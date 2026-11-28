@@ -13,7 +13,6 @@ test.beforeEach(async ({ context }) => { await english(context) })
 const runUrl = (id: string) => tenantUrl(w.t, `/backup-runs/${id}`)
 async function openDownload(page: Page, runId: string) {
   await page.goto(runUrl(runId))
-  await page.getByText('More', { exact: true }).click()
   await page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name: 'Download', exact: true }).click()
 }
 
