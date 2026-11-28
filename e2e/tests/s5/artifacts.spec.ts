@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { state } from '../../state'
 import { english, signIn, tenantUrl, watch, world, type World } from './support'
 
