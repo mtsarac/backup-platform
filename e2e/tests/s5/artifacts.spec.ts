@@ -7,11 +7,6 @@ test.beforeAll(async () => { w = await world() })
 test.beforeEach(async ({ context }) => { await english(context) })
 
 const runUrl = (id: string) => tenantUrl(w.populated, `/backup-runs/${id}`)
-async function more(page: Page) {
-  await page.getByText('More', { exact: true }).click()
-}
-/** The artifact's own More menu; the computer-logs panel has its own Download button. */
-const moreMenu = (page: Page) => page.locator('details').filter({ has: page.locator('summary', { hasText: /^More$/ }) })
 
 /** The dialog blocks until the artifact name is typed; the name is read from the label the user sees. */
 async function confirmDelete(page: Page) {
@@ -43,25 +38,22 @@ test.describe('artifact detail (inside the run detail)', () => {
     await expect(page.getByRole('tabpanel').getByText('Replication healthy')).toBeVisible()
   })
 
-  test('UserAdmin sees Download, Share and Delete under More', async ({ page }) => {
+  test('UserAdmin sees Download, Share and Delete', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
-    await more(page)
-    for (const name of ['Download', 'Share', 'Delete']) await expect(moreMenu(page).getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Download', 'Share', 'Delete']) await expect(page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name, exact: true })).toBeVisible()
   })
 
   test('PlatformAdmin cannot download directly and is told why', async ({ page }) => {
     await signIn(page, state().accounts.platformAdmin)
     await page.goto(runUrl(w.runs.view))
     await expect(page.getByText('Platform administrators cannot download directly', { exact: false })).toBeVisible()
-    await more(page)
-    await expect(moreMenu(page).getByRole('button', { name: 'Download', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('tabpanel', { name: 'Summary' }).getByRole('button', { name: 'Download', exact: true })).toHaveCount(0)
   })
 
   test('delete: dialog explains consequences, Escape leaves the artifact untouched', async ({ page }) => {
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.view))
-    await more(page)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
@@ -77,7 +69,6 @@ test.describe('artifact detail (inside the run detail)', () => {
     const health = watch(page)
     await signIn(page, w.populated.account)
     await page.goto(runUrl(w.runs.remove))
-    await more(page)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await confirmDelete(page)
     await expect(page.getByText('Deletion request received', { exact: false })).toBeVisible()
@@ -97,7 +88,6 @@ test.describe('artifact detail (inside the run detail)', () => {
     await page.goto(runUrl(w.runs.share))
     await page.route('**/backup-artifacts/*', (route) => route.request().method() === 'DELETE'
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue())
-    await more(page)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await confirmDelete(page)
     await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()

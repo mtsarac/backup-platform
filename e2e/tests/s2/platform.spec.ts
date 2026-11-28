@@ -47,15 +47,11 @@ test.describe('platform storage usage (/platform/storage)', () => {
     await expect(row).toHaveCount(1)
 
     // Reconcile usage
-    await row.getByText('İşlemler').click()
     await row.getByRole('button', { name: 'Kullanımı doğrula' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Uzlaştırmayı çalıştır' }).click()
     await expect(page.getByText(/tutarlılık denetimi tamamlandı/)).toBeVisible()
 
     // Rebuild usage (requires typing workspace name)
-    if (!(await row.getByRole('button', { name: 'Baştan hesapla' }).isVisible())) {
-      await row.getByText('İşlemler').click()
-    }
     await row.getByRole('button', { name: 'Baştan hesapla' }).click()
     const rebuildDialog = page.getByRole('dialog')
     await expect(rebuildDialog.getByRole('button', { name: 'Yeniden hesaplamayı çalıştır' })).toBeDisabled()
