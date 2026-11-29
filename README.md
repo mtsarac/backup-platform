@@ -37,7 +37,7 @@ The following describes the live end-to-end campaign on Fedora and Windows 11, n
 | S3-compatible | **Partially proven:** strict-TLS MinIO backup, restore and physical deletion passed. The API needs network access; private endpoints require an explicit CIDR allowlist. The connection test can misleadingly say `agent_side_storage` when the guard denies access ([#381](https://github.com/mtsarac/backup-platform/issues/381)). |
 | SFTP | **Proven:** backup, restore, capacity and deletion; direct download was verified. |
 | SMB | **Unproven:** feature flag off by default; the campaign test was blocked by network routing. |
-| Central | **Unproven:** not configured on the test server. |
+| Central | **Proven on Fedora:** connection test, capacity, PostgreSQL logical backup and checksum-matched restore, and physical deletion. The test used a shared 50 GiB filesystem; Windows was not tested. |
 
 S3 capacity is reported as not measurable. Configure private S3 access with `Backups__S3__AllowedPrivateNetworks__0` on the API, using the narrowest appropriate CIDR. The default is empty. Notification destinations use the separate `Notifications__AllowedPrivateNetworks__0` allowlist. These settings do not replace routing, TLS trust or credentials.
 
@@ -96,6 +96,10 @@ Before an upgrade, take and verify a PostgreSQL `pg_dump`, preserve the data-pro
 
 The API entrypoint applies migrations before starting. Back up agent update packages and any configured storage separately; a database dump does not contain those files.
 
+Central storage is a filesystem shared directly by the API and its agents, not an API upload relay. Mount the same filesystem into the API container and on each participating agent, then set `Backups__Storage__Central__RootDirectory` and `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` on the API and `Agent__Backup__CentralStorage__RootDirectory` and `Agent__Backup__CentralStorage__TenantScope` on the agent. Use the same lowercase scope for the tenant on both sides. The environment-variable tenant ID omits hyphens because container entrypoint shells can discard names containing them.
+
+The nexus-pi test deployment uses a fully allocated 50 GiB ext4 loopback image, mounted persistently through `/etc/fstab`, with a Fedora SSHFS automount using `_netdev` and `reconnect`. Docker's existing service requires the central mount before startup. A dedicated non-root SFTP account matches the API container UID/GID; its root-owned authorized key is restricted by source address, `restrict` and `command="internal-sftp"`. Fedora keeps the private key locally and pins the host key. Monitor host free space separately: the image reserves disk, while other host workloads can still consume the remaining space. Reboot recovery was not tested.
+
 ## Roles, tenancy and security
 
 `UserAdmin` operates within its tenant. `PlatformAdmin` has platform-wide administrative access, including access to tenant operations; this is audited, not a tenant-isolation boundary against the platform operator. Tenant isolation and audited platform access were tested. Audit integrity was tested without signing configured.
@@ -114,7 +118,7 @@ The interface supports Turkish and English. Both roles and languages were includ
 * [#383](https://github.com/mtsarac/backup-platform/issues/383): one installed agent per host.
 * [#305](https://github.com/mtsarac/backup-platform/issues/305): intermittent encrypted SQL Server restore acceptance failure remains unexplained.
 * [#352](https://github.com/mtsarac/backup-platform/issues/352): first-backup timing and additional accessibility measurement remain open.
-* Linux SQL Server, ZFS snapshots, SMB and central storage were not established by this campaign. Physical PostgreSQL backups need offline cluster recovery rather than the logical restore workflow.
+* Linux SQL Server, ZFS snapshots and SMB were not established by this campaign. Physical PostgreSQL backups need offline cluster recovery rather than the logical restore workflow.
 
 ## Development and tests
 
