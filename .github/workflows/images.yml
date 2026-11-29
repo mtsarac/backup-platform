@@ -1,0 +1,84 @@
+name: Images
+
+# Builds the API and frontend images natively on arm64 runners and pushes them to GHCR.
+# Never build these images on nexus-pi: a build there froze the whole host. Deploys pull by tag.
+on:
+  push:
+    branches: [main]
+  # Dispatch from main so branches without this workflow can still be built.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, commit SHA, or PR ref to build
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Image ${{ matrix.image }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backup-platform-api
+            context: backup-backend
+          - image: backup-platform-frontend
+            context: backup-frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The revision label and the tags come from the commit being built.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=raw,value=${{ steps.revision.outputs.sha }}
+            type=raw,value=main,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.opencontainers.image.revision=${{ steps.revision.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+      - name: Summary
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REVISION: ${{ steps.revision.outputs.sha }}
+        run: echo "${IMAGE,,}:${REVISION} ${DIGEST}" >> "$GITHUB_STEP_SUMMARY"

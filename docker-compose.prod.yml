@@ -1,5 +1,5 @@
 # Production: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d`.
-# Required in .env.prod: POSTGRES_PASSWORD, PUBLIC_HOST (the public DNS name), TLS_CERT_FILE and TLS_KEY_FILE (host paths of a certificate chain and key for PUBLIC_HOST; the stack never generates one).
+# Required in .env.prod: IMAGE_TAG (a commit SHA built by the Images workflow; images are pulled, never built), POSTGRES_PASSWORD, PUBLIC_HOST (the public DNS name), TLS_CERT_FILE and TLS_KEY_FILE (host paths of a certificate chain and key for PUBLIC_HOST; the stack never generates one).
 # First administrator (once): `docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm bootstrap` with BOOTSTRAP_ADMIN_LOGIN and BOOTSTRAP_ADMIN_PASSWORD set.
 # Everything (UI, API, agent paths, agent hub, OAuth callback) is served on https://PUBLIC_HOST:443 by nginx. PostgreSQL and the API are not published on the host.
 services:
@@ -19,9 +19,7 @@ services:
       retries: 5
 
   api:
-    build:
-      context: ./backup-backend
-      dockerfile: Dockerfile
+    image: ghcr.io/mtsarac/backup-platform-api:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -47,10 +45,8 @@ services:
       - api_gdrive_staging:/app/gdrive-staging
 
   bootstrap:
+    image: ghcr.io/mtsarac/backup-platform-api:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
     profiles: ["bootstrap"]
-    build:
-      context: ./backup-backend
-      dockerfile: Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=postgres;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
@@ -64,9 +60,7 @@ services:
         condition: service_healthy
 
   frontend:
-    build:
-      context: ./backup-frontend
-      dockerfile: Dockerfile
+    image: ghcr.io/mtsarac/backup-platform-frontend:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
     restart: unless-stopped
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST}
