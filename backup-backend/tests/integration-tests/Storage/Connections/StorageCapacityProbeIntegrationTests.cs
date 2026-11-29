@@ -457,7 +457,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await using var world = await AgentWorld.CreateAsync(fixture);
             var setup = await world.CreateTenantAsync();
             var foreign = await world.CreateTenantAsync();
-            var options = world.Factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BackupStorageOptions>>().Value;
+            var options = world.Factory.Services.GetRequiredService<BackupStorageOptions>();
             options.Central = new BackupCentralStorageSettings
             {
                 RootDirectory = root, TenantScopes = new() { [setup.Tenant.Id.Value.ToString()] = "capacity-test" }
