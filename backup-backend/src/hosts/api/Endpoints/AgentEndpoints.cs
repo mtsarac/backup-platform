@@ -70,6 +70,8 @@ public static class AgentEndpoints
             if (request.SigningRequestPem is null) return Error(StatusCodes.Status400BadRequest, "invalid_signing_request", null);
             var pem = authority.Issue(request.SigningRequestPem, agent.Identity!);
             await registry.BindCertificateAsync(agent.Identity!.TenantId, agent.Identity.AgentId, cancellationToken);
+            using (var issued = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem))
+                await registry.RecordCertificateIssuedAsync(agent.Identity.TenantId, agent.Identity.AgentId, issued.SerialNumber, context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow(), cancellationToken);
             return Results.Ok(new { certificatePem = pem });
         }
         catch (Exception exception) when (exception is ArgumentException or System.Security.Cryptography.CryptographicException)

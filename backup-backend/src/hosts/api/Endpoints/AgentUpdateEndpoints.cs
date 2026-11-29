@@ -36,6 +36,9 @@ public static class AgentUpdateEndpoints
         HttpRequest request,
         IAgentUpdateManifestStore store,
         IConfiguration configuration,
+        BackupPlatform.Application.Identity.ICurrentUser user,
+        BackupPlatform.Agents.Enrollment.IPlatformAgentSettingsStore audit,
+        TimeProvider time,
         CancellationToken cancellationToken)
     {
         AgentUpdateManifest? manifest;
@@ -65,6 +68,7 @@ public static class AgentUpdateEndpoints
         try { await store.SaveManifestAsync(manifest, request.Body, cancellationToken); }
         catch (AgentUpdatePackageMismatchException mismatch) { return Results.BadRequest(new { error = mismatch.Code, message = "Uploaded package does not match the manifest payload." }); }
         catch (AgentUpdateConflictException) { return Results.Conflict(new { error = "release_already_published" }); }
+        await audit.RecordUpdatePublishedAsync(user.UserId!, payload.Platform, payload.Version, payload.PackageSha256, payload.PackageSize, manifest.KeyId, time.GetUtcNow(), cancellationToken);
         return Results.Created($"/api/agent/updates/packages/{payload.Platform}/{payload.Version}", manifest);
     }
 

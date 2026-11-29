@@ -67,4 +67,15 @@ public sealed class PostgreSqlPlatformAgentSettingsStore(DbContextOptions<Platfo
             }
         }
     }
+
+    public async Task RecordUpdatePublishedAsync(UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        await using var context = PlatformOperationsDbContext.Create(options);
+        context.RecordAudit(AuditEvent.Record(
+            now, actor, AuditActorKind.PlatformAdmin, AuditActions.AgentUpdatePublished, null,
+            "agent_update", platform + "/" + version,
+            new Dictionary<string, object?> { ["platform"] = platform, ["version"] = version, ["packageSha256"] = packageSha256, ["packageSize"] = packageSize, ["keyId"] = keyId }));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
