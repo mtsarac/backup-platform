@@ -47,20 +47,10 @@ public static class AgentCertificateCommand
                 await store.SaveAsync(identity, cancellationToken).ConfigureAwait(false);
             }
             var credential = identity.Pending ?? identity.Current;
-            using var key = RSA.Create(3072);
-            var request = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-            using var enroll = new HttpRequestMessage(HttpMethod.Post, "/api/agent/certificate/enroll") { Content = JsonContent.Create(new { signingRequestPem = request.CreateSigningRequestPem() }) };
-            enroll.Headers.TryAddWithoutValidation("Authorization", credential.ToAuthorizationHeaderValue());
-            using var enrolled = await http.SendAsync(enroll, cancellationToken).ConfigureAwait(false);
-            Ensure(enrolled);
-            using var json = await enrolled.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken).ConfigureAwait(false);
-            using var publicCertificate = X509Certificate2.CreateFromPem(json!.RootElement.GetProperty("certificatePem").GetString()!);
-            using var certificate = publicCertificate.CopyWithPrivateKey(key);
-            var target = Path.Combine(directory, "client-certificate.pfx");
-            await AgentCertificateRenewalService.SavePfxAtomicallyAsync(certificate, target, password, cancellationToken).ConfigureAwait(false);
+            if (!await RequestAsync(http, credential, directory, password, cancellationToken).ConfigureAwait(false)) throw new InvalidOperationException(AgentText.Get(AgentMessage.CertificateRejected));
             if (identity.Pending is not null)
             {
-                using var savedCertificate = AgentMtlsTransport.LoadCertificate(target, password);
+                using var savedCertificate = AgentMtlsTransport.LoadCertificate(Path.Combine(directory, CertificateFileName), password);
                 using var confirmHandler = new SocketsHttpHandler { AllowAutoRedirect = false };
                 confirmHandler.SslOptions.ClientCertificates = [savedCertificate];
                 using var confirmClient = new HttpClient(confirmHandler) { BaseAddress = identity.ServerUri, Timeout = TimeSpan.FromSeconds(30) };
@@ -81,5 +71,34 @@ public static class AgentCertificateCommand
     private static void Ensure(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode) throw new InvalidOperationException(AgentText.Get(AgentMessage.CertificateRejected));
+    }
+
+    /// <summary>Issues the client certificate once; false when the backend has no certificate authority (mTLS not configured), so no certificate is required.</summary>
+    internal static async Task<bool> EnsureAsync(HttpClient http, IAgentCredentialStore store, string directory, string password, CancellationToken cancellationToken)
+    {
+        var identity = await store.LoadAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException(AgentText.Get(AgentMessage.CertificateEnrollFirst));
+        if (File.Exists(Path.Combine(directory, CertificateFileName))) return true;
+        return await RequestAsync(http, identity.Current, directory, password, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal const string CertificateFileName = "client-certificate.pfx";
+
+    internal static X509Certificate2? LoadStored(string directory, string password) =>
+        File.Exists(Path.Combine(directory, CertificateFileName)) ? AgentMtlsTransport.LoadCertificate(Path.Combine(directory, CertificateFileName), password) : null;
+
+    private static async Task<bool> RequestAsync(HttpClient http, AgentStoredCredential credential, string directory, string password, CancellationToken cancellationToken)
+    {
+        using var key = RSA.Create(3072);
+        var request = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var enroll = new HttpRequestMessage(HttpMethod.Post, "/api/agent/certificate/enroll") { Content = JsonContent.Create(new { signingRequestPem = request.CreateSigningRequestPem() }) };
+        enroll.Headers.TryAddWithoutValidation("Authorization", credential.ToAuthorizationHeaderValue());
+        using var enrolled = await http.SendAsync(enroll, cancellationToken).ConfigureAwait(false);
+        if (enrolled.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable) return false;
+        Ensure(enrolled);
+        using var json = await enrolled.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var publicCertificate = X509Certificate2.CreateFromPem(json!.RootElement.GetProperty("certificatePem").GetString()!);
+        using var certificate = publicCertificate.CopyWithPrivateKey(key);
+        await AgentCertificateRenewalService.SavePfxAtomicallyAsync(certificate, Path.Combine(directory, CertificateFileName), password, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 }
