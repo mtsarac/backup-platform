@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using BackupPlatform.Agents.Enrollment;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -14,6 +17,7 @@ public static class AgentDistributionEndpoints
         var dist = endpoints.MapGroup("/api/agent-dist").AllowAnonymous();
         dist.MapMethods("/install.ps1", ["GET", "HEAD"], () => Installer("install.ps1"));
         dist.MapMethods("/install-agent.sh", ["GET", "HEAD"], () => Installer("install-agent.sh"));
+        dist.MapMethods("/SHA256SUMS.txt", ["GET", "HEAD"], GetChecksums);
         dist.MapMethods("/packages/{platform}", ["GET", "HEAD"], GetPackage);
         dist.MapGet("/status", async (IConfiguration configuration, PlatformAgentSettingsService settings, CancellationToken cancellationToken) => Results.Ok(new
         {
@@ -29,12 +33,53 @@ public static class AgentDistributionEndpoints
         return endpoints;
     }
 
-    private static IResult Installer(string name)
+    private static string ReadInstaller(string name)
     {
         using var stream = typeof(AgentDistributionEndpoints).Assembly.GetManifestResourceStream($"BackupPlatform.AgentInstallers.{name}")
             ?? throw new InvalidOperationException($"Embedded agent installer '{name}' is missing.");
         using var reader = new StreamReader(stream);
-        return Results.Content(reader.ReadToEnd(), "text/plain; charset=utf-8");
+        return reader.ReadToEnd();
+    }
+
+    private static IResult Installer(string name) => Results.Content(ReadInstaller(name), "text/plain; charset=utf-8");
+
+    // sha256sum format over the exact bytes each route serves, so `sha256sum -c` and Get-FileHash agree with the download.
+    // These hashes come from the same origin as the files: they detect corruption and stale caches, not a compromised server.
+    private static async Task<IResult> GetChecksums(IConfiguration configuration, PlatformAgentSettingsService settings, HttpContext context, CancellationToken cancellationToken)
+    {
+        var lines = new List<string>();
+        foreach (var name in new[] { "install.ps1", "install-agent.sh" })
+            lines.Add($"{Convert.ToHexStringLower(SHA256.HashData(new UTF8Encoding(false).GetBytes(ReadInstaller(name))))}  {name}");
+        foreach (var platform in new[] { "win-x64", "linux-x64", "linux-arm64" })
+            if (PackagePath(platform, configuration) is { } path)
+                lines.Add($"{await FileHashAsync(path, cancellationToken)}  {Path.GetFileName(path)}");
+        var serverUrl = await settings.GetServerUrlAsync(cancellationToken) ?? PublicBaseUrl(configuration);
+        if (serverUrl is not null && PackagePath("win-x64-setup", configuration) is { } setupPath)
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            await using (var file = File.OpenRead(setupPath))
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await file.ReadAsync(buffer, cancellationToken)) > 0) hash.AppendData(buffer.AsSpan(0, read));
+            }
+            hash.AppendData(Encoding.UTF8.GetBytes($"{SetupTrailerPrefix}{serverUrl}\n"));
+            lines.Add($"{Convert.ToHexStringLower(hash.GetHashAndReset())}  {Path.GetFileName(setupPath)}");
+        }
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Text(string.Concat(lines.Select(line => line + "\n")), "text/plain; charset=utf-8");
+    }
+
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Modified, string Hash)> FileHashes = new();
+
+    private static async Task<string> FileHashAsync(string path, CancellationToken cancellationToken)
+    {
+        var info = new FileInfo(path);
+        if (FileHashes.TryGetValue(path, out var cached) && cached.Length == info.Length && cached.Modified == info.LastWriteTimeUtc) return cached.Hash;
+        await using var stream = File.OpenRead(path);
+        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
+        FileHashes[path] = (info.Length, info.LastWriteTimeUtc, hash);
+        return hash;
     }
 
     private static async Task<IResult> GetPackage(string platform, IConfiguration configuration, PlatformAgentSettingsService settings, CancellationToken cancellationToken)

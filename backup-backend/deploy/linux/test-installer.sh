@@ -48,7 +48,39 @@ PY
   printf 'Online installer acceptance passed: clean enrollment, same-server rerun, different-server refusal.\n'
   exit 0
 fi
-[[ $# -eq 1 ]] || { printf 'Usage: test-installer.sh /absolute/publish | --online https://server token\n' >&2; exit 1; }
+if [[ ${1:-} == --checksums && $# -eq 2 ]]; then
+  server=$2
+  unused=11111111111111111111111111111111.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  real_curl=$(command -v curl)
+  marker=$(mktemp -d)
+  trap 'rm -rf -- "$marker"' EXIT
+  # Passes everything to the real curl except the one download the scenario falsifies
+  cat > "$marker/curl" <<SH
+#!/usr/bin/env bash
+args=("\$@"); out=''; url=''
+for ((i = 0; i < \${#args[@]}; i++)); do [[ \${args[i]} == -o ]] && out=\${args[i+1]}; [[ \${args[i]} == https://* ]] && url=\${args[i]}; done
+case "\$url:\$SCENARIO" in
+  */packages/*:tampered) printf 'tampered' > "\$out" ;;
+  */SHA256SUMS.txt:unlisted) : > "\$out" ;;
+  *) exec "$real_curl" "\$@" ;;
+esac
+SH
+  chmod +x "$marker/curl"
+  refuses() {
+    local expected=$1; shift
+    if output=$(SCENARIO=${SCENARIO:-} PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused" "$@" 2>&1); then
+      printf 'Installer accepted a package it should refuse (%s).\n' "$expected" >&2; exit 1
+    fi
+    [[ $output == *"$expected"* ]] || { printf 'Expected "%s", got: %s\n' "$expected" "$output" >&2; exit 1; }
+    [[ ! -e /opt/backup-platform-agent && ! -e /etc/systemd/system/backup-platform-agent.service ]] || { printf 'Files were installed despite the refusal.\n' >&2; exit 1; }
+  }
+  SCENARIO=tampered refuses 'Package SHA-256 mismatch'
+  SCENARIO=unlisted refuses 'publishes no checksum'
+  SCENARIO= refuses 'Package SHA-256 mismatch' --sha256 0000000000000000000000000000000000000000000000000000000000000000
+  printf 'Checksum acceptance passed: tampered package, unlisted package and wrong pin are refused before any installation.\n'
+  exit 0
+fi
+[[ $# -eq 1 ]] || { printf 'Usage: test-installer.sh /absolute/publish | --online https://server token | --checksums https://server\n' >&2; exit 1; }
 bash "$script_dir/install-agent.sh" "$1" 0.0.1
 [[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.1 ]]
 [[ $(systemctl show backup-platform-agent.service --property User --value) = backup-agent ]]
