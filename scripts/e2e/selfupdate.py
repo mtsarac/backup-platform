@@ -61,8 +61,9 @@ def sign(version, pkg, key, key_id=KEY_ID, rid=RID):
 
 
 def publish(admin, manifest, pkg):
-    return admin.post(f"{api.BASE}/api/platform/agent-updates", json={"manifest": manifest, "packageBase64": base64.b64encode(pkg).decode()},
-                      headers={"Idempotency-Key": uuid.uuid4().hex}, timeout=300)
+    # The package is the raw request body, the signed manifest a base64 JSON header: the API streams the body to disk.
+    return admin.post(f"{api.BASE}/api/platform/agent-updates", data=pkg, timeout=300,
+                      headers={"Idempotency-Key": uuid.uuid4().hex, "Content-Type": "application/octet-stream", "X-Agent-Update-Manifest": base64.b64encode(json.dumps(manifest).encode()).decode()})
 
 
 def api_sh(cmd):

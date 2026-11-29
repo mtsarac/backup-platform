@@ -30,18 +30,34 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
                 DownloadUrl = "/api/agent/updates/packages/linux-x64/2.0.0"
             };
             var forged = AgentUpdateManifestSigner.Sign(payload, attacker, "release-key");
-            using var rejected = await administrator.SendAsync(HttpMethod.Post, "/api/platform/agent-updates", new { manifest = forged, packageBase64 = Convert.ToBase64String(bytes) });
+            using var rejected = await PublishAsync(administrator, forged, bytes);
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
             var manifest = AgentUpdateManifestSigner.Sign(payload, key, "release-key");
-            using var accepted = await administrator.SendAsync(HttpMethod.Post, "/api/platform/agent-updates", new { manifest, packageBase64 = Convert.ToBase64String(bytes) });
+            using var accepted = await PublishAsync(administrator, manifest, bytes);
             Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
             var restored = await new FileAgentUpdateManifestStore(root).GetPackageAsync("linux-x64", "2.0.0");
             Assert.Equal(manifest, restored!.Value.Manifest);
             Assert.Equal(bytes, restored.Value.PackageBytes);
             var changed = AgentUpdateManifestSigner.Sign(payload with { PublishedAt = payload.PublishedAt.AddSeconds(1) }, key, "release-key");
-            using var conflict = await administrator.SendAsync(HttpMethod.Post, "/api/platform/agent-updates", new { manifest = changed, packageBase64 = Convert.ToBase64String(bytes) });
+            using var conflict = await PublishAsync(administrator, changed, bytes);
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            var wrongHash = payload with { Version = "2.0.1", PackageSha256 = new string('a', 64) };
+            using var wrongPackage = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(wrongHash, key, "release-key"), bytes);
+            Assert.Equal(HttpStatusCode.BadRequest, wrongPackage.StatusCode);
+            Assert.Equal("package_hash_mismatch", AgentWorld.ReadJson(wrongPackage).GetProperty("error").GetString());
+            Assert.Null(await new FileAgentUpdateManifestStore(root).GetPackageAsync("linux-x64", "2.0.1"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>The package travels as the raw request body and the signed manifest as a base64 header, the shape the API streams to disk.</summary>
+    private static async Task<HttpResponseMessage> PublishAsync(BrowserSession administrator, AgentUpdateManifest manifest, byte[] package)
+    {
+        using var tokenResponse = await administrator.Client.GetAsync("/api/auth/antiforgery");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/platform/agent-updates") { Content = new ByteArrayContent(package) };
+        request.Content.Headers.ContentType = new("application/octet-stream");
+        request.Headers.Add("X-Agent-Update-Manifest", Convert.ToBase64String(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(manifest, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))));
+        request.Headers.Add("X-CSRF-TOKEN", AgentWorld.ReadJson(tokenResponse).GetProperty("requestToken").GetString()!);
+        return await administrator.Client.SendAsync(request);
     }
 }
