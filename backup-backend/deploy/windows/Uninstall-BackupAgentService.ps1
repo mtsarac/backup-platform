@@ -4,7 +4,7 @@ Stops and removes BackupAgent. Identity and its saved backend address are preser
 .PARAMETER RemoveIdentity
 Explicitly purges the agent identity store and the installation directory install.ps1 created (%ProgramFiles%\BackupAgent), so
 nothing is left that install.ps1 counts as an existing installation. Alias: PurgeIdentity. Requires enrolling again.
-Without it the directory stays: it holds the binaries that Install-BackupAgentService.ps1 -BinaryDirectory .\bin reinstalls from.
+Without it the directory stays: it holds the binaries that install.ps1 -BinaryDirectory .\bin reinstalls from.
 .PARAMETER StoreDirectory
 Identity store to purge. Defaults to the registered service's store, or %ProgramData%\BackupAgent.
 #>

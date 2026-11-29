@@ -5,7 +5,7 @@ Self-contained build: no .NET runtime has to be installed.
 
 Contents
   bin\                              published Agent.Host (BackupPlatform.Agent.Host.exe) and its runtime
-  Install-BackupAgentService.ps1    registers the Windows Service "BackupAgent" (account NT SERVICE\BackupAgent)
+  install.ps1                       registers the Windows Service "BackupAgent" (account NT SERVICE\BackupAgent)
   Uninstall-BackupAgentService.ps1  removes the service
   config\agent.settings.example.json  configuration keys with placeholders (no secrets)
 
@@ -25,7 +25,7 @@ Existing identity and uninstall
   Enrollment never silently replaces an identity. A failed attempt preserves any saved identity.
   .\Uninstall-BackupAgentService.ps1
     Stops/removes the service but retains its local identity and saved server.
-  .\Install-BackupAgentService.ps1 -BinaryDirectory .\bin
+  .\install.ps1 -BinaryDirectory .\bin
     Reinstalls without a new token, verifies the saved credential as the service account and retains AgentId.
   .\Uninstall-BackupAgentService.ps1 -RemoveIdentity
     Explicitly deletes local enrollment (alias -PurgeIdentity) and the installation directory C:\Program Files\BackupAgent, so the
@@ -36,7 +36,7 @@ Windows VSS snapshots (optional, off by default)
   A file source with SnapshotKind "Vss" reads a point-in-time shadow copy through the native VSS requester API. That needs two things:
     - Features__windowsVss=true in the service environment, and
     - NT SERVICE\BackupAgent in the local Backup Operators group. The agent never runs as an administrator.
-  Install with the group membership:  .\Install-BackupAgentService.ps1 -BinaryDirectory .\bin -EnableVss
+  Install with the group membership:  .\install.ps1 -BinaryDirectory .\bin -EnableVss
   The installer prints a warning first: Backup Operators carries SeBackupPrivilege and SeRestorePrivilege (any file can be read or
   written once they are enabled; the agent leaves them disabled). Without -EnableVss the group is never touched, and the first
   VSS backup fails with the cause "PermissionDenied" instead of a generic staging error.

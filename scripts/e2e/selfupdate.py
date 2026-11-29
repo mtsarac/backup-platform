@@ -234,7 +234,7 @@ if (Get-ScheduledTask -TaskName BackupAgentUpdate -ErrorAction SilentlyContinue)
         with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for path in old.rglob("*"):
                 if path.is_file(): archive.write(path, "bin/" + path.relative_to(old).as_posix())
-            for script in ("Install-BackupAgentService.ps1", "Uninstall-BackupAgentService.ps1"):
+            for script in ("install.ps1", "Uninstall-BackupAgentService.ps1"):
                 archive.write(installer / script, script)
         subprocess.run(["scp", "-q", str(bundle), f"{host}:{remote_zip}"], check=True)
         created = False
@@ -248,7 +248,7 @@ New-Item -ItemType File -Path "$root\\.e2e-owned" | Out-Null
 & icacls.exe $root /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) {{ throw 'Could not protect the scenario binary directory.' }}
 Expand-Archive -LiteralPath $bundle -DestinationPath $root
-& "$root\\Install-BackupAgentService.ps1" -BinaryDirectory "$root\\bin" -StoreDirectory $store -BackendUri '{SERVER}' -EnrollmentToken '{token}' -AgentName '{name}' -TrustedUpdateKeys @{{ e2e = @'
+& "$root\\install.ps1" -BinaryDirectory "$root\\bin" -StoreDirectory $store -BackendUri '{SERVER}' -EnrollmentToken '{token}' -AgentName '{name}' -TrustedUpdateKeys @{{ e2e = @'
 {pem}
 '@
 }}

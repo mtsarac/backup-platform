@@ -55,7 +55,7 @@ sys.exit(0 if valid else 1)
 PY
         arguments=(-BinaryDirectory "$binary_directory" -BackendUri "$backend_uri")
         [[ -z $store_directory ]] || arguments+=(-StoreDirectory "$store_directory")
-        run_redacted "$powershell" --file "$REPO_ROOT/backup-backend/deploy/windows/Install-BackupAgentService.ps1" -- "${arguments[@]}" ;;
+        run_redacted "$powershell" --file "$REPO_ROOT/backup-backend/deploy/windows/install.ps1" -- "${arguments[@]}" ;;
     uninstall)
         run_redacted "$powershell" --file "$REPO_ROOT/backup-backend/deploy/windows/Uninstall-BackupAgentService.ps1" ;;
     *)
