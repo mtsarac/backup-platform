@@ -43,16 +43,7 @@ internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDi
             var store = AgentCredentialStoreFactory.Create(storeDirectory);
             using var http = AgentEnrollmentCommand.CreateHttpClient();
             var enrollment = new AgentEnrollment(http, store);
-            if (string.IsNullOrEmpty(input.Token))
-            {
-                var identity = await store.LoadAsync(stoppingToken).ConfigureAwait(false)
-                    ?? throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
-                await enrollment.VerifyAsync(identity, stoppingToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await enrollment.EnrollAsync(AgentEnrollment.ValidateServer(input.Server), input.Token, input.Name, stoppingToken).ConfigureAwait(false);
-            }
+            await enrollment.EnrollOrVerifyAsync(input.Server, input.Token, input.Name, stoppingToken).ConfigureAwait(false);
             success = true;
             message = AgentText.Get(AgentMessage.ServiceIdentityVerified);
         }

@@ -57,10 +57,67 @@ public sealed class AgentEnrollmentCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Service_reinstall_without_server_or_token_verifies_saved_identity()
+    {
+        var previous = TestIdentity.Create();
+        await Store.SaveAsync(previous, CancellationToken.None);
+        RespondSuccessfully();
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        await CreateEnrollment().EnrollOrVerifyAsync(null, null, null, CancellationToken.None);
+        Assert.Equal(previous, await Store.LoadAsync(CancellationToken.None));
+        Assert.Equal(HttpMethod.Get, Assert.Single(_handler.Requests).Method);
+    }
+    [Fact]
+    public async Task Service_rerun_verifies_same_server_without_consuming_token()
+    {
+        var previous = TestIdentity.Create();
+        await Store.SaveAsync(previous, CancellationToken.None);
+        RespondSuccessfully();
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        await CreateEnrollment().EnrollOrVerifyAsync("https://BACKUP.example.test:443", Token, null, CancellationToken.None);
+        Assert.Equal(previous, await Store.LoadAsync(CancellationToken.None));
+        Assert.Equal(HttpMethod.Get, Assert.Single(_handler.Requests).Method);
+    }
+
+    [Fact]
+    public async Task Service_rerun_rejects_different_server_without_contact_or_identity_change()
+    {
+        var previous = TestIdentity.Create();
+        await Store.SaveAsync(previous, CancellationToken.None);
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        var error = await Assert.ThrowsAsync<AgentEnrollmentException>(() =>
+            CreateEnrollment().EnrollOrVerifyAsync("https://other.example.test/", Token, null, CancellationToken.None));
+        Assert.Contains("different server", error.Message, StringComparison.Ordinal);
+        Assert.Empty(_handler.Requests);
+        Assert.Equal(previous, await Store.LoadAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Service_with_no_identity_enrolls_once_with_token()
+    {
+        RespondSuccessfully();
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        await CreateEnrollment().EnrollOrVerifyAsync(Server.AbsoluteUri, Token, null, CancellationToken.None);
+        Assert.Equal(TestIdentity.AgentId, (await Store.LoadAsync(CancellationToken.None))!.AgentId);
+        Assert.Equal(new[] { HttpMethod.Post, HttpMethod.Get }, _handler.Requests.Select(request => request.Method));
+    }
+
+    [Fact]
+    public async Task Service_with_no_identity_or_token_fails_without_contact()
+    {
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        await Assert.ThrowsAsync<AgentEnrollmentException>(() =>
+            CreateEnrollment().EnrollOrVerifyAsync(Server.AbsoluteUri, null, null, CancellationToken.None));
+        Assert.Empty(_handler.Requests);
+        Assert.Null(await Store.LoadAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Already_enrolled_refuses_before_token_consumption_and_preserves_credential()
     {
         var previous = TestIdentity.Create();
         await Store.SaveAsync(previous, CancellationToken.None);
+
         using var lease = AgentEnrollmentLease.Acquire(_directory);
         var error = await Assert.ThrowsAsync<AgentEnrollmentException>(() => CreateEnrollment().EnrollAsync(Server, Token, null, CancellationToken.None));
         Assert.Contains("already enrolled", error.Message, StringComparison.Ordinal);
