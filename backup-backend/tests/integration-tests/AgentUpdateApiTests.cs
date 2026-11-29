@@ -35,18 +35,12 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var manifest = AgentUpdateManifestSigner.Sign(payload, key, "release-key");
             using var accepted = await PublishAsync(administrator, manifest, bytes);
             Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
-<<<<<<< HEAD
-            var store = new FileAgentUpdateManifestStore(root);
-            Assert.Equal(manifest, await store.GetLatestManifestAsync("linux-x64"));
-            await using (var stored = store.OpenPackage("linux-x64", "2.0.0")) { using var copy = new MemoryStream(); await stored!.CopyToAsync(copy); Assert.Equal(bytes, copy.ToArray()); }
-=======
             using var audit = await administrator.GetAsync("/api/platform/audit?pageSize=50");
             Assert.Contains(AgentWorld.ReadJson(audit).GetProperty("items").EnumerateArray(),
                 entry => entry.GetProperty("action").GetString() == "agent_update.published" && entry.GetProperty("targetId").GetString() == "linux-x64/2.0.0");
-            var restored = await new FileAgentUpdateManifestStore(root).GetPackageAsync("linux-x64", "2.0.0");
-            Assert.Equal(manifest, restored!.Value.Manifest);
-            Assert.Equal(bytes, restored.Value.PackageBytes);
->>>>>>> f8f9fafc (fix(audit): record agent update publishing and agent certificate issuance)
+            var store = new FileAgentUpdateManifestStore(root);
+            Assert.Equal(manifest, await store.GetLatestManifestAsync("linux-x64"));
+            await using (var stored = store.OpenPackage("linux-x64", "2.0.0")) { using var copy = new MemoryStream(); await stored!.CopyToAsync(copy); Assert.Equal(bytes, copy.ToArray()); }
             var changed = AgentUpdateManifestSigner.Sign(payload with { PublishedAt = payload.PublishedAt.AddSeconds(1) }, key, "release-key");
             using var conflict = await PublishAsync(administrator, changed, bytes);
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
