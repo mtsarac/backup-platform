@@ -107,6 +107,28 @@ public sealed class AgentReplicaDeletionServiceTests
         });
     }
 
+    [Theory]
+    [InlineData("vol2", true)]
+    [InlineData("local", true)]
+    [InlineData("Not A Volume", false)]
+    public async Task OnlyDefaultOrNamedLocalVolumeTargetsAreClaimable(string target, bool claimable)
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await SeedAsync(world);
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+                await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(context.Database,
+                    $"UPDATE backup_replicas SET \"StorageTarget\" = {target} WHERE \"Id\" = {seed.Backup.ReplicaId}");
+            var clock = new MutableClock(Due);
+            await RequestAsync(world, seed);
+            await DispatchAsync(world, clock);
+            var claim = await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(seed.Agent), default);
+            if (!claimable) { Assert.Null(claim); return; }
+            Assert.NotNull(claim);
+            Assert.Equal(target, claim.StorageTarget);
+        });
+    }
+
     [Fact]
     public async Task RenewalExtendsBackendClockLeaseAndFencesWrongOperationTokenAndExpiredHolder()
     {

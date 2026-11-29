@@ -202,7 +202,8 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
                 primary.StorageExecutionLocation != BackupStorageExecutionLocation.Agent ||
                 primary.StorageProvider != StorageProviderTypes.Local || replica.StorageProvider != primary.StorageProvider)
                 return DeleteReplicaFailureCodes.InvalidConfiguration;
-            if (replica.StorageTarget != primary.StorageProvider) return DeleteReplicaFailureCodes.StorageTargetUnknown;
+            // Besides the default disk, a named local volume is a valid target; the agent resolves it and refuses names it does not know.
+            if (replica.StorageTarget != primary.StorageProvider && !IsVolumeName(replica.StorageTarget)) return DeleteReplicaFailureCodes.StorageTargetUnknown;
         }
         if (!ManagedBackupLayout.TryParseStorageKey(replica.Key, out var key) || key is null || key.IsPartial && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ||
             key.TenantId != replica.TenantId.Value || key.JobId != authority!.JobId || key.RunId != authority.RunId ||
@@ -210,4 +211,8 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
             return DeleteReplicaFailureCodes.InvalidLocation;
         return null;
     }
+
+    /// <summary>The agent's LocalVolumes.IsValidName rule: one lowercase segment of letters, digits and '-', up to 32 characters.</summary>
+    private static bool IsVolumeName(string? name) =>
+        name is { Length: >= 1 and <= 32 } && name[0] != '-' && name[^1] != '-' && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 }
