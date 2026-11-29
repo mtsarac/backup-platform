@@ -10,13 +10,19 @@ if [[ ${1:-} == --online && $# -eq 3 ]]; then
   before=$(sha256sum "$identity")
   systemctl stop backup-platform-agent.service
   unused=11111111111111111111111111111111.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-  bash "$script_dir/install-agent.sh" --server "$server" --token "$unused"
+  marker=$(mktemp -d)
+  trap 'rm -rf -- "$marker"' EXIT
+  printf '#!/bin/sh\nexit 99\n' > "$marker/curl"
+  chmod +x "$marker/curl"
+  PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server "$server" --token "$unused"
   [[ $(sha256sum "$identity") == "$before" ]]
   systemctl is-active --quiet backup-platform-agent.service
-  if bash "$script_dir/install-agent.sh" --server https://different.invalid --token "$unused"; then
+  invocation=$(systemctl show backup-platform-agent.service --property InvocationID --value)
+  if PATH="$marker:$PATH" bash "$script_dir/install-agent.sh" --server https://different.invalid --token "$unused"; then
     printf 'A different server was unexpectedly accepted.\n' >&2; exit 1
   fi
   [[ $(sha256sum "$identity") == "$before" ]]
+  [[ $(systemctl show backup-platform-agent.service --property InvocationID --value) == "$invocation" ]]
   systemctl is-active --quiet backup-platform-agent.service
   printf 'Online installer acceptance passed: clean enrollment, same-server rerun, different-server refusal.\n'
   exit 0
