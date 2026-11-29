@@ -137,11 +137,11 @@ public static class BackupEndpoints
         catch (BackupJobArchivedException) { return Results.Conflict(new { error = "job_archived", message = "The backup job is archived and cannot be changed." }); }
     }
 
-    /// <summary>Archiving retires a job ("Korunan veriyi kaldır"): tenant administrators only, never undone. The job's history, backup files and shares stay.</summary>
+    /// <summary>Archiving retires a job for tenant and platform administrators; it cannot be undone, and the job's history, backup files and shares stay.</summary>
     private static async Task<IResult> ArchiveJobAsync(Guid jobId, ITenantContext tenant, BackupScheduleService schedules, IUserAccessStore users, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
-        if (await users.GetUserAsync(currentUser.UserId!, cancellationToken) is not { Role: UserRole.UserAdmin })
-            return Results.Json(new { error = "forbidden", message = "Only a user administrator of the tenant can archive a backup job." }, statusCode: StatusCodes.Status403Forbidden);
+        if (await users.GetUserAsync(currentUser.UserId!, cancellationToken) is not { Role: UserRole.UserAdmin or UserRole.PlatformAdmin })
+            return Results.Json(new { error = "forbidden", message = "Only a tenant or platform administrator can archive a backup job." }, statusCode: StatusCodes.Status403Forbidden);
         return await schedules.ArchiveAsync(tenant.TenantId!, jobId, cancellationToken, currentUser.UserId!) ? Results.NoContent() : Results.NotFound();
     }
 
