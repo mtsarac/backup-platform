@@ -5,8 +5,13 @@ name: Images
 on:
   push:
     branches: [main]
-  # Any branch or PR ref (for example refs/pull/410/head) can be built for a test deploy; it gets only the commit SHA tag.
+  # Dispatch from main so branches without this workflow can still be built.
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, commit SHA, or PR ref to build
+        required: true
+        default: main
 
 permissions:
   contents: read
@@ -34,7 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
+
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -50,8 +59,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           tags: |
-            type=raw,value=${{ github.sha }}
-            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=${{ steps.revision.outputs.sha }}
+            type=raw,value=main,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - id: build
         uses: docker/build-push-action@v7
@@ -61,7 +70,9 @@ jobs:
           push: true
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.opencontainers.image.revision=${{ steps.revision.outputs.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
 
@@ -69,4 +80,5 @@ jobs:
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: echo "${IMAGE,,}:${GITHUB_SHA} ${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+          REVISION: ${{ steps.revision.outputs.sha }}
+        run: echo "${IMAGE,,}:${REVISION} ${DIGEST}" >> "$GITHUB_STEP_SUMMARY"

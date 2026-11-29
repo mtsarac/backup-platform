@@ -73,7 +73,7 @@ Both proxies must remove client-supplied certificate headers before forwarding t
 
 ### Deploying images
 
-Never run `docker build` (or `compose up --build`) on nexus-pi. A build there froze the whole Raspberry Pi 5. The [Images workflow](.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref <branch>` (or `--ref refs/pull/<n>/head`). The packages are public, so the Pi pulls anonymously; if one is private, run `docker login ghcr.io` on the Pi with a token that has only `read:packages`.
+Never run `docker build` (or `compose up --build`) on nexus-pi. A build there froze the whole Raspberry Pi 5. The [Images workflow](.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` on the Pi with a token that has only `read:packages`.
 
 Deploy from the directory holding the production compose file, with `NEW` set to the commit SHA to run and the Images run for it green:
 
