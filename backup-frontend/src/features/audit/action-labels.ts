@@ -45,6 +45,8 @@ const actionLabels: Record<string, string> = {
   get 'agent.credential_rotation_started'() { return tx("Agent credential yenileme başlatıldı") },
   get 'agent.credential_rotation_confirmed'() { return tx("Agent credential yenileme onaylandı") },
   get 'agent.revoked'() { return tx("Agent yetkisi iptal edildi") },
+  get 'agent.certificate_issued'() { return tx("Agent sertifikası verildi") },
+  get 'agent_update.published'() { return tx("Agent güncellemesi yayımlandı") },
   get 'backup_job.created'() { return tx("Yedekleme görevi oluşturuldu") },
   get 'backup_job.updated'() { return tx("Yedekleme görevi güncellendi") },
   get 'backup_job.schedule_changed'() { return tx("Yedekleme zamanlaması değiştirildi") },
