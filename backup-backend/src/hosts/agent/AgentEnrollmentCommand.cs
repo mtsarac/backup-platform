@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using BackupPlatform.Agent.Core.Identity;
 
 namespace BackupPlatform.Agent.Host;
@@ -56,7 +57,15 @@ internal static class AgentEnrollmentCommand
         }
     }
 
-    internal static HttpClient CreateHttpClient() => new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+    internal static HttpClient CreateHttpClient(X509Certificate2? clientCertificate = null)
+    {
+        if (clientCertificate is null) return new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+        // A backend that requires certificates refuses the bearer alone once the agent has one
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
+        handler.SslOptions.ClientCertificates = [clientCertificate];
+        handler.SslOptions.LocalCertificateSelectionCallback = (_, _, _, _, _) => clientCertificate;
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+    }
 
     internal static string SafeError(Exception exception) => exception switch
     {

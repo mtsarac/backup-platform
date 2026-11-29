@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+
+namespace BackupPlatform.UnitTests.Agents;
+
+/// <summary>A test that needs PowerShell 7 on the PATH. Without it the test is reported as skipped, never as passed.</summary>
+public sealed class PowerShellFactAttribute : FactAttribute
+{
+    public PowerShellFactAttribute()
+    {
+        if (WindowsInstallerBehaviorTests.FindPowerShell() is null) Skip = "pwsh (PowerShell 7) is not on the PATH.";
+    }
+}
+
+public sealed class PowerShellTheoryAttribute : TheoryAttribute
+{
+    public PowerShellTheoryAttribute()
+    {
+        if (WindowsInstallerBehaviorTests.FindPowerShell() is null) Skip = "pwsh (PowerShell 7) is not on the PATH.";
+    }
+}
+
+/// <summary>
+/// Runs the decision logic of install.ps1 (the pure functions that choose between install, rerun, upgrade and refusal, and merge the service environment)
+/// in PowerShell. The Windows-only parts (service control, DPAPI) are proven on a Windows host, not here.
+/// </summary>
+public sealed class WindowsInstallerBehaviorTests
+{
+    internal static string? FindPowerShell() =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+            .Select(directory => Path.Combine(directory, OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh")).FirstOrDefault(File.Exists);
+
+    private static string Script
+    {
+        get
+        {
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            {
+                var candidate = Path.Combine(directory.FullName, "deploy", "windows", "install.ps1");
+                if (File.Exists(candidate)) return candidate;
+            }
+            throw new FileNotFoundException("deploy/windows/install.ps1 was not found above " + AppContext.BaseDirectory);
+        }
+    }
+
+    private static string Run(string body)
+    {
+        var harness = $$"""
+            $errors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile('{{Script}}', [ref] $null, [ref] $errors)
+            if ($errors) { throw ($errors | Out-String) }
+            foreach ($function in $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false)) { Invoke-Expression $function.Extent.Text }
+            {{body}}
+            """;
+        var start = new ProcessStartInfo(FindPowerShell()!) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command", harness }) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, error + output);
+        return output.Trim();
+    }
+
+    [PowerShellTheory]
+    [InlineData("", "1.0.0", "", "https://backup.example", "install")]
+    [InlineData("1.0.0", "1.0.0", "https://backup.example/", "https://backup.example", "rerun")]
+    [InlineData("1.0.0", "1.0.0", "", "https://backup.example", "rerun")]
+    [InlineData("1.0.0", "1.0.1", "https://backup.example", "https://BACKUP.example/", "upgrade")]
+    [InlineData("1.0.0", "1.0.1", "", "https://backup.example", "upgrade")]
+    // A self-updated agent is never downgraded by an older package
+    [InlineData("1.0.2", "1.0.0", "https://backup.example", "https://backup.example", "rerun")]
+    // A different server fails whatever the versions are, before anything changes
+    [InlineData("1.0.0", "1.0.1", "https://backup.example", "https://other.example", "wrong-server")]
+    [InlineData("1.0.0", "1.0.0", "https://backup.example", "https://backup.example:8443", "wrong-server")]
+    public void Install_plan_keeps_the_identity_upgrades_only_forward_and_refuses_a_different_server(string installed, string package, string installedServer, string requested, string expected) =>
+        Assert.Equal(expected, Run($"Get-InstallPlan '{installed}' '{package}' '{installedServer}' '{requested}'"));
+
+    [PowerShellFact]
+    public void Service_environment_merge_keeps_operator_settings_and_replaces_managed_ones_regardless_of_case()
+    {
+        var merged = Run("""
+            (Merge-ServiceEnvironment @('Features__windowsVss=true', 'AGENT_MTLS_CERTIFICATE_PATH=C:\old.pfx', 'Agent__Backup__FileSources__data__RootDirectory=D:\data') @('agent_mtls_certificate_path=C:\new.pfx', 'Agent__Updates__SettingsFile=C:\s.json')) -join '|'
+            """);
+
+        Assert.Equal(@"Features__windowsVss=true|Agent__Backup__FileSources__data__RootDirectory=D:\data|agent_mtls_certificate_path=C:\new.pfx|Agent__Updates__SettingsFile=C:\s.json", merged);
+    }
+
+    [PowerShellFact]
+    public void Installer_parses_accepts_the_wizard_and_service_parameters_and_stays_ascii_for_Windows_PowerShell()
+    {
+        var parameters = Run($$"""
+            $errors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile('{{Script}}', [ref] $null, [ref] $errors)
+            if ($errors) { throw ($errors | Out-String) }
+            ($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) -join ','
+            """).Split(',');
+
+        // The setup wizard and the host enroll command call it with these names
+        foreach (var name in new[] { "Server", "Token", "AgentName", "NonInteractive", "NoPrompt", "ReplaceExisting", "Language", "BinaryDirectory", "BackendUri", "EnrollmentToken", "StoreDirectory", "EnableVss" })
+            Assert.Contains(name, parameters);
+        Assert.DoesNotMatch(@"[^\x00-\x7F]", File.ReadAllText(Script).TrimStart('\uFEFF'));
+    }
+}
