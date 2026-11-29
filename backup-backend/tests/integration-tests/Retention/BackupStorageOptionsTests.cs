@@ -1,4 +1,5 @@
 using BackupPlatform.Api.Backups;
+using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -114,5 +115,50 @@ public sealed class BackupStorageOptionsTests
         var all = string.Join(' ', options.Validate()) + Assert.Throws<InvalidOperationException>(options.ThrowIfInvalid).Message;
 
         Assert.DoesNotContain(secret, all, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void MountGuardSettingsAreOffByDefaultAndValidatedTogether()
+    {
+        Assert.Empty(Central(Root, (TenantA.ToString(), "tenant-a")).Validate());
+        var onlyFile = Central(Root);
+        onlyFile.Central!.HostMountInfoPath = "/run/host-mountinfo";
+        Assert.Contains(onlyFile.Validate(), problem => problem.Contains("need RequireMount", StringComparison.Ordinal));
+
+        var half = Central(Root);
+        half.Central!.RequireMount = true;
+        half.Central.HostMountInfoPath = "/run/host-mountinfo";
+        Assert.Contains(half.Validate(), problem => problem.Contains("together", StringComparison.Ordinal));
+
+        var relative = Central(Root);
+        relative.Central!.RequireMount = true;
+        relative.Central.HostMountInfoPath = "run/host-mountinfo";
+        relative.Central.HostMountPoint = "srv/central";
+        Assert.Contains(relative.Validate(), problem => problem.Contains("absolute", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ResolverRefusesCentralWritesToAPlainDirectoryOnlyWhenTheMountIsRequired()
+    {
+        var dir = Directory.CreateTempSubdirectory("bp_test_resolver_mount_").FullName;
+        try
+        {
+            var plain = new ConfiguredBackupStorageResolver(Central(dir, (TenantA.ToString(), "tenant-a"))).ManagedStorages.Single().Provider;
+            await plain.PutAsync(new StorageObjectKey("ok.bak"), new MemoryStream([1]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
+            Assert.True(File.Exists(Path.Combine(dir, "tenants", "tenant-a", "ok.bak")));
+
+            var mountRequired = Central(dir, (TenantB.ToString(), "tenant-b"));
+            mountRequired.Central!.RequireMount = true;
+            var guarded = new ConfiguredBackupStorageResolver(mountRequired).ManagedStorages.Single().Provider;
+            var failure = await Assert.ThrowsAsync<StorageException>(() =>
+                guarded.PutAsync(new StorageObjectKey("no.bak"), new MemoryStream([1]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None));
+
+            Assert.Equal(StorageFailureKind.InvalidConfiguration, failure.Kind);
+            Assert.False(Directory.Exists(Path.Combine(dir, "tenants", "tenant-b")));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

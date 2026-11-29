@@ -82,4 +82,7 @@ public sealed class AgentCentralStorageOptions
 
     /// <summary>The one tenant this agent stores for, lowercase; the provider cannot address any other tenant's objects.</summary>
     public string? TenantScope { get; set; }
+
+    /// <summary>Opt in: refuse every central operation unless the root is a mount point, so an unmounted share cannot be written to the underlying disk. Linux only; off by default.</summary>
+    public bool RequireMount { get; set; }
 }

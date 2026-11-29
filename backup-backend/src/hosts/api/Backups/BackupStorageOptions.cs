@@ -47,6 +47,18 @@ public sealed class BackupStorageOptions
             }
             if (central.TenantScopes.Count == 0 && hasRoot && !Accepts(() => new CentralStorageOptions(root!, "scope")))
                 problems.Add("Backups:Storage:Central:RootDirectory must be an absolute path.");
+            if (central.RequireMount && !OperatingSystem.IsLinux())
+                problems.Add("Backups:Storage:Central:RequireMount is supported on Linux only.");
+            if (central.RequireMount && !hasRoot)
+                problems.Add("Backups:Storage:Central:RequireMount needs Backups:Storage:Central:RootDirectory.");
+            var hostFile = central.HostMountInfoPath;
+            var hostPoint = central.HostMountPoint;
+            if (!central.RequireMount && (hostFile is not null || hostPoint is not null))
+                problems.Add("Backups:Storage:Central:HostMountInfoPath and HostMountPoint need RequireMount.");
+            if ((hostFile is null) != (hostPoint is null))
+                problems.Add("Backups:Storage:Central:HostMountInfoPath and HostMountPoint are given together or not at all.");
+            if ((hostFile is not null && !Path.IsPathRooted(hostFile)) || (hostPoint is not null && !Path.IsPathRooted(hostPoint)))
+                problems.Add("Backups:Storage:Central:HostMountInfoPath and HostMountPoint must be absolute paths.");
         }
         return problems;
     }
@@ -67,6 +79,18 @@ public sealed class BackupStorageOptions
 public sealed class BackupCentralStorageSettings
 {
     public string? RootDirectory { get; set; }
+
+    /// <summary>Opt in: every operation first checks that the root is a mount point (see <see cref="CentralMountGuard"/>). Off by default; a plain directory root is unaffected.</summary>
+    public bool RequireMount { get; set; }
+
+    /// <summary>Containerised API only: a read-only bind of the host's init mountinfo (for example /proc/1/mountinfo), used to detect a stale bind of the root.</summary>
+    public string? HostMountInfoPath { get; set; }
+
+    /// <summary>Where the central storage is mounted on the host, as the host mountinfo spells it.</summary>
+    public string? HostMountPoint { get; set; }
+
+    public CentralMountGuard? CreateGuard() =>
+        RequireMount && RootDirectory is { } root ? new CentralMountGuard(root, HostMountInfoPath, HostMountPoint) : null;
 
     /// <summary>Tenant id (GUID text) to the storage scope that tenant's backups live under. A tenant without an entry has no central storage the backend may touch.</summary>
     public Dictionary<string, string> TenantScopes { get; set; } = new();

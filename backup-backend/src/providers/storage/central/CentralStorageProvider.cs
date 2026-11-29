@@ -7,7 +7,7 @@ namespace BackupPlatform.StorageProviders.Central;
 public sealed record CentralStorageOptions
 {
     /// <exception cref="ArgumentException">The directory is not an absolute path, or the tenant scope is not a single valid lowercase key segment.</exception>
-    public CentralStorageOptions(string rootDirectory, string tenantScope)
+    public CentralStorageOptions(string rootDirectory, string tenantScope, CentralMountGuard? mountGuard = null)
     {
         RootDirectory = FileSystemStorageRoot.Normalize(rootDirectory);
         ArgumentNullException.ThrowIfNull(tenantScope);
@@ -22,6 +22,7 @@ public sealed record CentralStorageOptions
         }
 
         TenantScope = new StorageObjectKey(tenantScope).Value;
+        MountGuard = mountGuard;
     }
 
     /// <summary>Absolute, normalised path of the platform's central storage root. It must already exist when the provider is used.</summary>
@@ -29,6 +30,9 @@ public sealed record CentralStorageOptions
 
     /// <summary>The one tenant this provider instance serves; one <see cref="StorageObjectKey"/> segment.</summary>
     public string TenantScope { get; }
+
+    /// <summary>When set, checked before every operation; absent keeps an ordinary directory-backed root working unchanged.</summary>
+    public CentralMountGuard? MountGuard { get; }
 }
 
 /// <summary>
@@ -51,7 +55,8 @@ public sealed class CentralStorageProvider : FileSystemStorageProvider
             StorageProviderId.Central,
             StorageTopology.AgentDirect,
             (options ?? throw new ArgumentNullException(nameof(options))).RootDirectory,
-            [TenantsDirectory, options.TenantScope])
+            [TenantsDirectory, options.TenantScope],
+            options.MountGuard is { } guard ? guard.EnsureMounted : null)
     {
     }
 }
