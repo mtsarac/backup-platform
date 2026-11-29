@@ -88,7 +88,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
     }
 
     [Fact]
-    public async Task OnlyAUserAdminOfTheTenantCanArchiveAndAnotherTenantsJobIsNeverTouched()
+    public async Task PlatformAdminCanArchiveAndAnotherTenantsJobIsNeverTouched()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, clock: new MutableClock(Start));
         var jobId = await scenario.CreateJobAsync();
@@ -103,11 +103,17 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         using var anonymous = await scenario.World.Anonymous.SendAsync(new(HttpMethod.Delete, scenario.Root + $"/backup-jobs/{jobId}"));
 
         Assert.Equal(HttpStatusCode.Forbidden, outsider.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, platformAdmin.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, platformAdmin.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, foreignRoot.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, foreignJob.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        Assert.Equal(JsonValueKind.Null, (await ReadAsync(scenario.Admin, scenario.Root + $"/backup-jobs/{jobId}")).GetProperty("archivedAt").ValueKind);
+        Assert.Equal(Start, (await ReadAsync(scenario.Admin, scenario.Root + $"/backup-jobs/{jobId}")).GetProperty("archivedAt").GetDateTimeOffset());
+
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.AsNoTracking()
+            .Where(e => e.Action == AuditActions.BackupJobArchived && e.TargetId == jobId.ToString("D"))
+            .ToListAsync();
+        Assert.Single(audit);
     }
 
     [Fact]
