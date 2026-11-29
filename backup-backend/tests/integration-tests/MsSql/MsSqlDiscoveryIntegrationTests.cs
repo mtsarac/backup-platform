@@ -69,16 +69,18 @@ public sealed class MsSqlDiscoveryIntegrationTests(MsSqlFixture fixture)
     [Fact]
     public async Task StateRecoveryModelAndCompatibilityLevelMatchTheCatalog()
     {
+        // Other test classes create and alter databases on this shared server, so only databases whose catalog row is the same before and after discovery are compared.
+        const string catalog = "SELECT name, state_desc, recovery_model_desc, compatibility_level, user_access_desc FROM sys.databases";
+        var before = (await fixture.QueryAsync(catalog)).ToDictionary(row => (string)row[0]!);
         var databases = (await _provider.DiscoverSqlServerAsync(fixture.Settings, fixture.Admin, CancellationToken.None)).Databases;
+        var after = (await fixture.QueryAsync(catalog)).ToDictionary(row => (string)row[0]!);
 
         // The catalog's own descriptions are the independent oracle for the numeric-code mapping.
-        var oracle = (await fixture.QueryAsync("SELECT name, state_desc, recovery_model_desc, compatibility_level, user_access_desc FROM sys.databases"))
-            .ToDictionary(row => (string)row[0]!);
-
-        Assert.Equal(oracle.Count, databases.Count);
-        foreach (var database in databases)
+        var stable = before.Where(pair => after.TryGetValue(pair.Key, out var row) && pair.Value.SequenceEqual(row)).ToList();
+        Assert.NotEmpty(stable);
+        foreach (var (name, row) in stable)
         {
-            var row = oracle[database.Name];
+            var database = Assert.Single(databases, d => d.Name == name);
             Assert.Equal(ParseDescription<SqlServerDatabaseState>((string)row[1]!), database.State);
             Assert.Equal(ParseDescription<SqlServerRecoveryModel>((string)row[2]!), database.RecoveryModel);
             Assert.Equal(ParseDescription<SqlServerUserAccess>((string)row[4]!), database.UserAccess);
