@@ -133,6 +133,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("POST", "/api/agent/enroll"), ("GET", "/api/features"),
             ("GET", "/api/agent-dist/install.ps1"), ("HEAD", "/api/agent-dist/install.ps1"),
             ("GET", "/api/agent-dist/install-agent.sh"), ("HEAD", "/api/agent-dist/install-agent.sh"),
+            ("GET", "/api/agent-dist/SHA256SUMS.txt"), ("HEAD", "/api/agent-dist/SHA256SUMS.txt"),
             ("GET", "/api/agent-dist/packages/{platform}"), ("HEAD", "/api/agent-dist/packages/{platform}"),
             ("GET", "/api/agent-dist/status"),
             ("GET", "/api/notifications/recipient/{route}"), ("POST", "/api/notifications/recipient/{route}"),
