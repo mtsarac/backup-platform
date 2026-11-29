@@ -26,13 +26,18 @@ public sealed class FileAgentUpdateManifestStoreTests : IDisposable
         var sha = Convert.ToHexStringLower(expected.GetHashAndReset());
 
         using var source = new PatternStream(PackageSize);
-        await new FileAgentUpdateManifestStore(_root).SaveManifestAsync(Manifest(PackageSize, sha), source);
+        var store = new FileAgentUpdateManifestStore(_root);
+        await store.SaveManifestAsync(Manifest(PackageSize, sha), source);
 
         // Memory is bounded by the largest single read the store asked for, not by the package: a buffering implementation would ask for the whole thing.
         Assert.InRange(source.LargestRead, 1, 256 * 1024);
         Assert.Equal(PackageSize, new FileInfo(Path.Combine(_root, "linux-x64", "2.0.0", "package")).Length);
-        await using var stored = File.OpenRead(Path.Combine(_root, "linux-x64", "2.0.0", "package"));
-        Assert.Equal(sha, Convert.ToHexStringLower(await SHA256.HashDataAsync(stored)));
+        // The download side hands the endpoint a file stream positioned at the start, never a byte array of the package.
+        await using var served = store.OpenPackage("linux-x64", "2.0.0");
+        Assert.IsType<FileStream>(served);
+        Assert.Equal(PackageSize, served.Length);
+        Assert.Equal(sha, Convert.ToHexStringLower(await SHA256.HashDataAsync(served)));
+        Assert.Null(store.OpenPackage("linux-x64", "9.9.9"));
     }
 
     [Fact]
