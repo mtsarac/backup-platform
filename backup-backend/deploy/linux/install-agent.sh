@@ -11,6 +11,46 @@ text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
 trap cleanup EXIT
+provision_mtls() {
+  local password=/etc/backup-platform-agent/mtls-pfx.pass
+  local certificate=/var/lib/backup-platform-agent/identity/client-certificate.pfx
+  local dropin_dir=/etc/systemd/system/backup-platform-agent.service.d
+  local dropin="$dropin_dir/mtls.conf"
+  local settings='[Service]
+LoadCredential=mtls-pfx-password:/etc/backup-platform-agent/mtls-pfx.pass
+Environment=AGENT_MTLS_CERTIFICATE_PATH=/var/lib/backup-platform-agent/identity/client-certificate.pfx
+Environment=AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=%d/mtls-pfx-password'
+  [[ ! -L /etc/backup-platform-agent && ! -L "$password" && ! -L "$certificate" && ! -L "$dropin_dir" && ! -L "$dropin" ]] || fail 'Unsafe mTLS configuration path.' 'Guvenli olmayan mTLS yapilandirma yolu.'
+  command -v systemd-run >/dev/null || fail 'systemd-run is required for mTLS enrollment.' 'mTLS kaydi icin systemd-run gerekir.'
+  if [[ -e "$dropin" ]]; then
+    printf '%s\n' "$settings" | cmp -s - "$dropin" || fail 'An existing mTLS service override differs; nothing was replaced.' 'Mevcut mTLS hizmet ayari farkli; hicbir sey degistirilmedi.'
+  fi
+  if [[ ! -e "$password" ]]; then
+    [[ ! -e "$certificate" ]] || fail 'The existing certificate password is missing; nothing was replaced.' 'Mevcut sertifika parolasi eksik; hicbir sey degistirilmedi.'
+    python3 - "$password" <<'PY' || fail 'Could not create the mTLS password.' 'mTLS parolasi olusturulamadi.'
+import base64, os, sys
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd, 'wb') as f:
+    f.write(base64.b64encode(os.urandom(32)))
+PY
+  fi
+  [[ -f "$password" && $(stat -c '%u:%a' "$password") == 0:600 ]] || fail 'The mTLS password must be a root-owned 0600 file.' 'mTLS parolasi root sahipli ve 0600 izinli olmalidir.'
+  if [[ ! -e "$certificate" ]]; then
+    if systemctl is-active --quiet backup-platform-agent.service; then systemctl stop backup-platform-agent.service; fi
+    if ! systemd-run --wait --pipe --collect -p User=backup-agent -p Group=backup-agent \
+      -p "LoadCredential=mtls-pfx-password:$password" /bin/sh -c \
+      'export AGENT_MTLS_CERTIFICATE_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/mtls-pfx-password"; exec /opt/backup-platform-agent/current/BackupPlatform.Agent.Host certificate enroll /var/lib/backup-platform-agent/identity' >/dev/null 2>&1; then
+      fail 'mTLS certificate enrollment failed; the identity was preserved. Check issuer configuration and rerun the installer.' 'mTLS sertifika kaydi basarisiz; kimlik korundu. Sertifika yetkilisini denetleyip kurulumu yeniden calistirin.'
+    fi
+  fi
+  [[ -f "$certificate" && ! -L "$certificate" ]] || fail 'mTLS certificate was not created.' 'mTLS sertifikasi olusturulamadi.'
+  install -d -m 0755 -o root -g root "$dropin_dir"
+  if [[ ! -e "$dropin" ]]; then
+    printf '%s\n' "$settings" > "$dropin"
+    chmod 0644 "$dropin"
+  fi
+  systemctl daemon-reload
+}
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
@@ -66,6 +106,7 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError):
 PY
     then
       [[ -x /opt/backup-platform-agent/current/BackupPlatform.Agent.Host && -f /etc/systemd/system/backup-platform-agent.service ]] || fail 'The existing agent installation is incomplete; nothing was changed.' 'Mevcut ajan kurulumu eksik; hicbir sey degistirilmedi.'
+      provision_mtls
       systemctl restart backup-platform-agent.service
       systemctl is-active --quiet backup-platform-agent.service || fail 'The service did not start; see journalctl -u backup-platform-agent.' 'Hizmet baslamadi; journalctl -u backup-platform-agent komutuna bakin.'
       text 'Existing agent verified and service started; enrollment token was not used.' 'Mevcut ajan dogrulandi ve hizmet baslatildi; kayit anahtari kullanilmadi.'; printf '\n'
@@ -125,6 +166,7 @@ PY
     fail 'Enrollment failed. The enrollment key is single-use and may be consumed: create a new key in the web UI and run the command again.' 'Kayit basarisiz. Kayit anahtari tek kullanimliktir ve harcanmis olabilir: arayuzden yeni bir anahtar uretin ve komutu yeniden calistirin.'
   fi
   unset BACKUP_AGENT_ENROLLMENT_TOKEN
+  provision_mtls
   systemctl start backup-platform-agent.service
   systemctl is-active --quiet backup-platform-agent.service || fail 'The service did not start; see journalctl -u backup-platform-agent.' 'Hizmet baslamadi; journalctl -u backup-platform-agent komutuna bakin.'
   text 'Agent installed; the service is active. Confirm Online in Agents after the heartbeat.' 'Ajan kuruldu; hizmet etkin. Yasam sinyalinden sonra Ajanlar sayfasinda cevrimici durumunu dogrulayin.'; printf '\n'

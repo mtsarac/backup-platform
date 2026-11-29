@@ -30,11 +30,11 @@ Install as a service (recommended)
        runuser -u backup-agent -- /opt/backup-platform-agent/current/BackupPlatform.Agent.Host enroll --server 'https://backup.example.com' --store-directory /var/lib/backup-platform-agent/identity
        systemctl start backup-platform-agent.service
   A backend that sets AgentDistribution__PackagesDirectory serves the same installer as a one-liner (Agents -> Add Agent) that also
-  downloads this archive for the machine's CPU (x64 or arm64), enrolls and starts the service. An enrollment key is single-use; if
-  enrollment fails, create a new key.
-  Uninstall: as root, `bash /usr/local/sbin/backup-platform-agent-uninstall` (the installer copies install/uninstall-agent.sh there) removes
-  the service and keeps identity and releases; add --remove-identity to also erase the identity and /opt/backup-platform-agent, after which
-  the installer needs a new enrollment key. Backups, staging and /etc/backup-platform-agent are never deleted.
+  downloads this archive for the machine's CPU (x64 or arm64), enrolls the agent and its client certificate, then starts the service.
+  Certificate enrollment must be enabled on the backend. An enrollment key is single-use; if agent enrollment fails, create a new key.
+  Uninstall: as root, `bash /usr/local/sbin/backup-platform-agent-uninstall` removes the service and keeps identity and releases.
+  Add --remove-identity to erase the local identity, certificate, mTLS password, service override and /opt/backup-platform-agent.
+  Purge does not contact the backend; revoke the agent in the web UI. Backups, staging and other configuration are preserved.
 
 Limitations of this release
   - The binaries and installer scripts are not code-signed.
