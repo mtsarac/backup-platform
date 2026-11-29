@@ -30,7 +30,8 @@ param(
     [switch] $NonInteractive,
     [switch] $ReplaceExisting,
     [switch] $NoPrompt,
-    [ValidateSet('tr', 'en')] [string] $Language = 'en'
+    [ValidateSet('tr', 'en')] [string] $Language = 'en',
+    [string] $Sha256
 )
 $ErrorActionPreference = 'Stop'
 function Text([string] $English, [string] $Turkish) {
@@ -62,6 +63,12 @@ function New-ProtectedDirectory([string] $Path) {
 function Merge-ServiceEnvironment([string[]] $Existing, [string[]] $Managed) {
     $names = @($Managed | ForEach-Object { $_.Split('=')[0] })
     @($Existing | Where-Object { $_ -and ($names -inotcontains $_.Split('=')[0]) }) + $Managed
+}
+# Exactly one well-formed sha256sum line for the file name, else an empty string
+function Get-PackageChecksum([string] $List, [string] $FileName) {
+    $hits = @(($List -split "`n") | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -cmatch '^[0-9a-f]{64}  \S+$' -and $_.Substring(66) -ceq $FileName })
+    if ($hits.Count -eq 1) { return $hits[0].Substring(0, 64) }
+    return ''
 }
 function Get-InstallPlan([string] $InstalledVersion, [string] $PackageVersion, [string] $InstalledServer, [string] $RequestedServer) {
     if ($InstalledServer -and $RequestedServer -and ([Uri] $InstalledServer).AbsoluteUri.TrimEnd('/') -ne ([Uri] $RequestedServer).AbsoluteUri.TrimEnd('/')) { return 'wrong-server' }
@@ -494,6 +501,7 @@ $uri = $null
 if (-not [Uri]::TryCreate($Server, [UriKind]::Absolute, [ref] $uri) -or $uri.Scheme -ne 'https' -or -not $uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $Server -match '[\s\\\x00-\x1F\x7F]') {
     Fail 'Use an absolute HTTPS server address without credentials, query or fragment.' 'Kimlik bilgisi, sorgu veya parca icermeyen mutlak HTTPS sunucu adresi kullanin.'
 }
+if ($Sha256 -and $Sha256 -cnotmatch '^[0-9a-fA-F]{64}$') { Fail 'The -Sha256 value must be 64 hexadecimal characters.' '-Sha256 degeri 64 onaltilik karakter olmalidir.' }
 if ($Token -and ($Token -cnotmatch '^[0-9a-fA-F]{32}\.[A-Za-z0-9_-]{43}$' -or $Token.StartsWith('00000000000000000000000000000000.'))) {
     Fail 'A complete valid enrollment token is required; automatic mode never prompts.' 'Eksiksiz ve gecerli kayit anahtari zorunludur; otomatik kip soru sormaz.'
 }
@@ -541,6 +549,20 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     try { Invoke-WebRequest -Uri "$Server/api/agent-dist/packages/win-x64" -OutFile $archivePath -UseBasicParsing -MaximumRedirection 0 }
     catch { Fail 'Package download failed; verify HTTPS trust and package availability.' 'Paket indirilemedi; HTTPS guvenini ve paket kullanilabilirligini denetleyin.' }
+    # Without -Sha256 the expected hash comes from the same server: it detects corruption and mismatches, not a compromised server.
+    # Pin the hash from the release SHA256SUMS.txt (-Sha256) to authenticate the package independently. TLS validation is never relaxed.
+    $expectedHash = $Sha256.ToLowerInvariant()
+    if (-not $expectedHash) {
+        try {
+            $sums = (Invoke-WebRequest -Uri "$Server/api/agent-dist/SHA256SUMS.txt" -UseBasicParsing -MaximumRedirection 0).Content
+            if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+        } catch { Fail 'Checksum list download failed; nothing was installed.' 'Saglama toplami listesi indirilemedi; kurulum yapilmadi.' }
+        $expectedHash = Get-PackageChecksum $sums 'backup-agent-win-x64.zip'
+        if (-not $expectedHash) { Fail 'The server publishes no checksum for this package; nothing was installed.' 'Sunucu bu paket icin saglama toplami yayinlamiyor; kurulum yapilmadi.' }
+    }
+    if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expectedHash) {
+        Fail 'Package SHA-256 mismatch; nothing was installed.' 'Paket SHA-256 degeri eslesmiyor; kurulum yapilmadi.'
+    }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
     $entries = @()

@@ -61,4 +61,4 @@ Limitations of this release
     (see the repository README). This archive can still be extracted and enrolled manually as described above.
   - The binaries and installer scripts are not code-signed.
 
-Verify the download with the SHA256SUMS.txt file attached to the release.
+Verify the download with the SHA256SUMS.txt file attached to the release. install.ps1 also checks the package against the server's /api/agent-dist/SHA256SUMS.txt (same origin: it detects corruption, not a compromised server); pass -Sha256 <hash> from the release file to pin the package independently.
