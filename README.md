@@ -58,8 +58,8 @@ The bootstrap account is created once. The example passwords are public and must
 
 ### Production
 
-* `docker-compose.prod.yml` serves the UI and API through nginx on port 443. Set `POSTGRES_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD` in a private environment file. The production compose file does not itself configure an agent mTLS issuer: provision and configure it explicitly before relying on agent mTLS.
-* `docker-compose.traefik.yml` uses an existing `traefik-net` network. Set `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `TRAEFIK_IP`, `AGENT_MTLS_ISSUER_PASSWORD` and `DATA_PROTECTION_CERT_PASSWORD`. Place `issuer.pfx` and `data-protection.pfx` under `DATA_DIR`; persist the database, data-protection keys and agent update packages. Traefik must define the `backup-mtls` TLS option with `RequestClientCert`.
+* `docker-compose.prod.yml` serves the UI and API through nginx on port 443. Set `IMAGE_TAG`, `POSTGRES_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD` in a private environment file. The production compose file does not itself configure an agent mTLS issuer: provision and configure it explicitly before relying on agent mTLS.
+* `docker-compose.traefik.yml` uses an existing `traefik-net` network. Set `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `TRAEFIK_IP`, `AGENT_MTLS_ISSUER_PASSWORD` and `DATA_PROTECTION_CERT_PASSWORD`. Place `issuer.pfx` and `data-protection.pfx` under `DATA_DIR`; persist the database, data-protection keys and agent update packages. Traefik must define the `backup-mtls` TLS option with `RequestClientCert`.
 * Configure Google Drive OAuth with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` when used. Passkey relying-party ID and origin are set from `PUBLIC_HOST` by the production compose files.
 
 For nginx, start the first administrator and stack after preparing `.env.prod`:
@@ -70,6 +70,22 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
 Both proxies must remove client-supplied certificate headers before forwarding the certificate from the TLS handshake. Trust only the proxy address. An intermediary that terminates TLS before Traefik cannot forward the agent's client certificate. See the [backend request boundary](backup-backend/README.md#request-boundary) and [mTLS setup](scripts/README.md#agent-mtls-enrollment-and-rotation).
+
+### Deploying images
+
+Never run `docker build` (or `compose up --build`) on nexus-pi. A build there froze the whole Raspberry Pi 5. The [Images workflow](.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref <branch>` (or `--ref refs/pull/<n>/head`). The packages are public, so the Pi pulls anonymously; if one is private, run `docker login ghcr.io` on the Pi with a token that has only `read:packages`.
+
+Deploy from the directory holding the production compose file, with `NEW` set to the commit SHA to run and the Images run for it green:
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres -Fc backup_platform > /srv/backup-platform/backups/pre-$NEW.dump
+for s in api frontend; do docker tag "$(docker compose images -q $s)" backup-platform-$s:rollback-pre-$NEW; done
+sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$NEW/" .env     # keep the old value; it is the rollback target
+docker compose pull api frontend
+docker compose up -d --no-build api frontend
+```
+
+Roll back by restoring the previous `IMAGE_TAG` and running `up -d --no-build`; the `rollback-pre-*` tags keep the old images from being pruned. Verify with `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' <container>`, which must print `$NEW`, and compare `docker compose images` digests with the workflow summary.
 
 ### Agents
 
