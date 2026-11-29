@@ -43,7 +43,7 @@ S3 capacity is reported as not measurable. Configure private S3 access with `Bac
 
 ## Install and deploy
 
-### Local development
+### Quick Start
 
 `docker-compose.yml` is for development only: it exposes PostgreSQL, uses a self-signed certificate and exposes plaintext HTTP on port 5174. Do not expose it publicly.
 
