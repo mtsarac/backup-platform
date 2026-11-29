@@ -66,6 +66,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     private readonly string _root;
     private readonly string _rootWithSeparator;
     private readonly string[] _keyPrefix;
+    private readonly Action? _rootGuard;
 
     /// <param name="id">The identity reported by <see cref="Id"/>.</param>
     /// <param name="topology">How bytes reach the storage.</param>
@@ -74,12 +75,14 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     /// Fixed leading path segments (each a valid single <see cref="StorageObjectKey"/> segment) under which every key is stored, for providers that
     /// scope their objects, for example to one tenant. The prefix directories are created on demand and are not part of the key.
     /// </param>
+    /// <param name="rootGuard">Optional check run before every operation; it throws a <see cref="StorageException"/> to refuse the operation, for example when the root is not the expected mount.</param>
     /// <exception cref="ArgumentException">The root is not an absolute path, or a prefix segment is invalid.</exception>
     protected FileSystemStorageProvider(
         StorageProviderId id,
         StorageTopology topology,
         string rootDirectory,
-        IReadOnlyList<string>? keyPrefix = null)
+        IReadOnlyList<string>? keyPrefix = null,
+        Action? rootGuard = null)
     {
         ArgumentNullException.ThrowIfNull(id);
         Id = id;
@@ -87,6 +90,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         _root = FileSystemStorageRoot.Normalize(rootDirectory);
         _rootWithSeparator = _root.EndsWith(Path.DirectorySeparatorChar) ? _root : _root + Path.DirectorySeparatorChar;
         _keyPrefix = [.. (keyPrefix ?? []).Select(ValidatePrefixSegment)];
+        _rootGuard = rootGuard;
         Capabilities = FileSystemCapabilities;
     }
 
@@ -519,6 +523,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
     private string ResolveCheckedPath(string[] segments)
     {
+        _rootGuard?.Invoke();
         if (!Directory.Exists(_root))
         {
             throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage root is not available.");

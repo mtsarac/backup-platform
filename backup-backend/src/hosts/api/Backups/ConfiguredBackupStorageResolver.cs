@@ -47,10 +47,11 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         }
         if (options.Central is { RootDirectory: { } centralRoot } central && !string.IsNullOrWhiteSpace(centralRoot))
         {
+            var guard = central.CreateGuard();
             foreach (var (tenantKey, scope) in central.TenantScopes.OrderBy(entry => entry.Key, StringComparer.Ordinal))
             {
                 var tenant = Guid.Parse(tenantKey);
-                var provider = new CentralStorageProvider(new CentralStorageOptions(centralRoot, scope));
+                var provider = new CentralStorageProvider(new CentralStorageOptions(centralRoot, scope, guard));
                 _central[tenant] = provider;
                 managed.Add(new BackupManagedStorage($"central:{tenant:N}", StorageProviderId.Central, new TenantId(tenant), provider));
             }

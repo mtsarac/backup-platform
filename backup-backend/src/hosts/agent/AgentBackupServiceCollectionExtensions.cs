@@ -140,10 +140,12 @@ public static class AgentBackupServiceCollectionExtensions
             .ToDictionary(entry => entry.Key, entry => (IStorageProvider)new LocalStorageProvider(new LocalStorageOptions(entry.Value)), StringComparer.Ordinal);
         services.AddSingleton(new LocalVolumes(defaultLocal, volumes));
 
-        if (options.CentralStorage is { RootDirectory: { } centralRoot, TenantScope: { } scope }
+        if (options.CentralStorage is { RootDirectory: { } centralRoot, TenantScope: { } scope } centralSettings
             && AgentBackupOptionsValidation.TryCreateCentral(centralRoot, scope, out var central))
         {
-            services.AddSingleton<IStorageProvider>(_ => new CentralStorageProvider(central));
+            services.AddSingleton<IStorageProvider>(_ => new CentralStorageProvider(centralSettings.RequireMount
+                ? new CentralStorageOptions(central.RootDirectory, central.TenantScope, new CentralMountGuard(central.RootDirectory))
+                : central));
         }
 
         return services;
@@ -311,6 +313,11 @@ internal static class AgentBackupOptionsValidation
             else if (central.TenantScope is null || !TryCreateCentral(central.RootDirectory, central.TenantScope, out _))
             {
                 yield return prefix + "CentralStorage:TenantScope must be one lowercase storage key segment (ASCII letters, digits, '.', '_', '-').";
+            }
+
+            if (central.RequireMount && !OperatingSystem.IsLinux())
+            {
+                yield return prefix + "CentralStorage:RequireMount is supported on Linux only.";
             }
         }
     }

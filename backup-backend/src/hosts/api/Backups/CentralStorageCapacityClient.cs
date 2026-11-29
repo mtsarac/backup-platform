@@ -14,6 +14,7 @@ public sealed class CentralStorageCapacityClient(BackupStorageOptions options) :
         if (central?.RootDirectory is not { } root || scope is null)
             throw new InvalidOperationException("No authorized Central filesystem is configured for this tenant.");
         var configured = new BackupPlatform.StorageProviders.Central.CentralStorageOptions(root, scope);
+        central.CreateGuard()?.EnsureMounted();
         var (total, used, free) = FileSystemCapacity.Query(Path.Combine(configured.RootDirectory, "tenants", configured.TenantScope));
         return Task.FromResult<(long?, long?, long?)>((total, used, free));
     }
