@@ -55,7 +55,7 @@ case "${component}" in
   agent-win-x64)
     publish src/hosts/agent/BackupPlatform.Agent.Host.csproj win-x64 -p:AgentPlatform=Windows
     check_version "${stage}/bin/BackupPlatform.Agent.Host.dll"
-    cp "${backend}/deploy/windows/Install-BackupAgentService.ps1" "${backend}/deploy/windows/Uninstall-BackupAgentService.ps1" "${stage}/"
+    cp "${backend}/deploy/windows/install.ps1" "${backend}/deploy/windows/Uninstall-BackupAgentService.ps1" "${stage}/"
     mkdir "${stage}/config"
     cp "${templates}/agent.settings.example.json" "${stage}/config/"
     readme README-agent-windows.txt

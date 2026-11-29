@@ -17,7 +17,7 @@ $marker = Join-Path $root 'smoke-owned.json'
 # Exercise the real installer with spaces in its binary path, not only a simplified fixture path.
 $binaryDirectory = Join-Path $root 'agent files'
 $storeDirectory = Join-Path $root 'identity'
-$installer = Join-Path $binaryDirectory 'deploy\windows\Install-BackupAgentService.ps1'
+$installer = Join-Path $binaryDirectory 'deploy\windows\install.ps1'
 $uninstaller = Join-Path $binaryDirectory 'deploy\windows\Uninstall-BackupAgentService.ps1'
 function Assert-OwnedRoot {
     if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or ((Get-Item -LiteralPath $root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {

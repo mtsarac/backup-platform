@@ -43,7 +43,7 @@ RUN dotnet ef migrations bundle --context PlatformDbContext --project src/core/i
 RUN mkdir -p /app/publish/agent-dist && \
     mkdir -p /tmp/win-stage/backup-agent-win-x64-1.0.0/bin /tmp/win-stage/backup-agent-win-x64-1.0.0/config && \
     dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r win-x64 --self-contained true -p:AgentPlatform=Windows -p:Version=1.0.0 -o /tmp/win-stage/backup-agent-win-x64-1.0.0/bin && \
-    cp deploy/windows/Install-BackupAgentService.ps1 deploy/windows/Uninstall-BackupAgentService.ps1 /tmp/win-stage/backup-agent-win-x64-1.0.0/ && \
+    cp deploy/windows/install.ps1 deploy/windows/Uninstall-BackupAgentService.ps1 /tmp/win-stage/backup-agent-win-x64-1.0.0/ && \
     cp deploy/release/agent.settings.example.json /tmp/win-stage/backup-agent-win-x64-1.0.0/config/ && \
     sed "s/@VERSION@/1.0.0/g" deploy/release/README-agent-windows.txt > /tmp/win-stage/backup-agent-win-x64-1.0.0/README.txt && \
     (cd /tmp/win-stage && zip -qr /app/publish/agent-dist/backup-agent-win-x64.zip backup-agent-win-x64-1.0.0) && \

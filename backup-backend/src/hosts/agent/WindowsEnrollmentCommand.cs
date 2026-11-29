@@ -26,7 +26,7 @@ internal static class WindowsEnrollmentCommand
         {
             throw new AgentEnrollmentException(AgentText.Get(AgentMessage.WindowsAlreadyEnrolled));
         }
-        var installer = Path.Combine(AppContext.BaseDirectory, "deploy", "windows", "Install-BackupAgentService.ps1");
+        var installer = Path.Combine(AppContext.BaseDirectory, "deploy", "windows", "install.ps1");
         if (!File.Exists(installer))
         {
             throw new AgentEnrollmentException(AgentText.Get(AgentMessage.WindowsInstallerMissing));
