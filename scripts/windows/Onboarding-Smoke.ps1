@@ -96,6 +96,11 @@ switch ($Action) {
     'purge' {
         Assert-OwnedRoot
         Assert-OwnedService | Out-Null
+        # A cert-bound agent leaves its mTLS files and journal in the store; the purge must accept them (#384).
+        if (Test-Path -LiteralPath $storeDirectory) {
+            foreach ($name in 'client-certificate.pfx', 'client-certificate.pass') { if (-not (Test-Path -LiteralPath (Join-Path $storeDirectory $name))) { Set-Content -LiteralPath (Join-Path $storeDirectory $name) -Value 'stub' } }
+            $null = New-Item -ItemType Directory -Path (Join-Path $storeDirectory 'logs') -Force
+        }
         & $uninstaller -StoreDirectory $storeDirectory -RemoveIdentity
         if (Test-Path -LiteralPath $storeDirectory) { throw 'Explicit purge left the identity directory behind.' }
         Write-Output 'Explicit purge removed local identity.'
