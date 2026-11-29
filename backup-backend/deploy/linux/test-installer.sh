@@ -17,4 +17,11 @@ bash "$script_dir/install-agent.sh" "$1" 0.0.2
 [[ -f /var/lib/backup-platform-agent/staging/preserve-across-upgrade ]]
 [[ -x /opt/backup-platform-agent/releases/0.0.1/BackupPlatform.Agent.Host ]]
 if bash "$script_dir/install-agent.sh" "$1" 0.0.2; then printf 'Existing release was unexpectedly replaced.\n' >&2; exit 1; fi
-printf 'Installer acceptance passed: unprivileged service, secure store, atomic version switch, preserved state, no enrollment side effect.\n'
+[[ -x /usr/local/sbin/backup-platform-agent-uninstall ]]
+bash "$script_dir/uninstall-agent.sh"
+[[ ! -e /etc/systemd/system/backup-platform-agent.service && -d /opt/backup-platform-agent/releases/0.0.2 && -d /var/lib/backup-platform-agent/identity ]]
+bash "$script_dir/install-agent.sh" "$1" 0.0.3
+[[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.3 ]]
+bash "$script_dir/uninstall-agent.sh" --remove-identity
+[[ ! -e /opt/backup-platform-agent && ! -e /var/lib/backup-platform-agent/identity && -f /var/lib/backup-platform-agent/staging/preserve-across-upgrade ]]
+printf 'Installer acceptance passed: unprivileged service, secure store, atomic version switch, preserved state, no enrollment side effect, uninstall with and without identity purge.\n'

@@ -66,7 +66,7 @@ case "${component}" in
     check_version "${stage}/bin/BackupPlatform.Agent.Host.dll"
     # install-agent.sh is the only Linux installer; it reads its unit and environment template from install/.
     mkdir "${stage}/config" "${stage}/install"
-    cp "${backend}/deploy/linux/install-agent.sh" "${backend}/deploy/linux/backup-platform-agent.service" "${backend}/deploy/linux/agent-environment.example" "${stage}/install/"
+    cp "${backend}/deploy/linux/install-agent.sh" "${backend}/deploy/linux/uninstall-agent.sh" "${backend}/deploy/linux/backup-platform-agent.service" "${backend}/deploy/linux/agent-environment.example" "${stage}/install/"
     cp "${templates}/agent.settings.example.json" "${stage}/config/"
     readme README-agent-linux.txt
     archive=tar
