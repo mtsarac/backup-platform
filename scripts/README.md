@@ -18,11 +18,11 @@ sudo runuser -u backup-agent -- /opt/backup-platform-agent/current/BackupPlatfor
 sudo systemctl start backup-platform-agent.service
 ```
 
-An enrollment key is single-use and cannot be recovered: if the command fails after the key was sent, create a new key. The online mode refuses a host that is already enrolled and a host with the old `install.sh` layout (`backup-agent.service`, `/opt/backup-agent`); remove that one first. Archives are built per architecture by `.github/scripts/package-release.sh agent-linux-x64|agent-linux-arm64 <version> <dir>`. The direct local-build installer's payload must be readable by the service account.
+An enrollment key is single-use and cannot be recovered: if the command fails after the key was sent, create a new key. An online rerun with an existing identity for the same server preserves the identity, restarts the service and does not use the key; a different server is refused. A host with the old `install.sh` layout (`backup-agent.service`, `/opt/backup-agent`) must have that installation removed first. Archives are built per architecture by `.github/scripts/package-release.sh agent-linux-x64|agent-linux-arm64 <version> <dir>`. The direct local-build installer's payload must be readable by the service account.
 
 The unprivileged `backup-agent` account owns `/opt/backup-platform-agent/releases` and the atomic `current` symlink, allowing signed self-update without root. The installer never overwrites an existing release; upgrades preserve state and earlier releases. Configuration is root-owned `/etc/backup-platform-agent/agent.env` (0640, group `backup-agent`); identity, staging and update directories are owner-only under `/var/lib/backup-platform-agent`. Removing a package stops/disables the service but intentionally retains identity, artifacts and releases. The systemd sandbox only permits writes to the install and state trees; grant additional backup-source/storage paths explicitly with a service override.
 
-On a **fresh disposable systemd VM only**, exercise the real installer with `sudo BACKUP_AGENT_DISPOSABLE_HOST=1 bash backup-backend/deploy/linux/test-installer.sh /absolute/publish`. It verifies service identity, secure permissions, no automatic enrollment, state preservation and the release switch.
+On a **fresh disposable systemd VM only**, exercise the local installer with `sudo BACKUP_AGENT_DISPOSABLE_HOST=1 bash backup-backend/deploy/linux/test-installer.sh /absolute/publish`. To test online enrollment and reruns instead, use `sudo BACKUP_AGENT_DISPOSABLE_HOST=1 bash backup-backend/deploy/linux/test-installer.sh --online https://backup.example.com '<one-time-token>'`. The online test leaves the agent enrolled and running.
 
 ### Docker and snapshots
 

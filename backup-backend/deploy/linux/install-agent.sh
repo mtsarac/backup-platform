@@ -38,7 +38,46 @@ PY
   (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
   case $(uname -m) in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Only Linux x64 and arm64 are supported.' 'Yalnizca Linux x64 ve arm64 desteklenir.' ;; esac
   [[ ! -e /etc/systemd/system/backup-agent.service && ! -e /opt/backup-agent ]] || fail 'A legacy install.sh agent (backup-agent.service, /opt/backup-agent) was found. Remove it first: systemctl disable --now backup-agent; rm -rf /opt/backup-agent /var/lib/backup-agent /etc/systemd/system/backup-agent.service' 'Eski install.sh ajani bulundu. Once kaldirin: systemctl disable --now backup-agent; rm -rf /opt/backup-agent /var/lib/backup-agent /etc/systemd/system/backup-agent.service'
-  [[ ! -e /var/lib/backup-platform-agent/identity/agent-identity.json ]] || fail 'This computer is already enrolled; nothing was changed.' 'Bu bilgisayar zaten kayitli; hicbir sey degistirilmedi.'
+  identity=/var/lib/backup-platform-agent/identity/agent-identity.json
+  if [[ -e "$identity" || -L "$identity" ]]; then
+    [[ -f "$identity" && ! -L "$identity" ]] || fail 'The existing identity is invalid; nothing was changed.' 'Mevcut kimlik gecersiz; hicbir sey degistirilmedi.'
+    if python3 - "$identity" "$SERVER" <<'PY'
+import json, re, sys, urllib.parse, uuid
+def uri(value):
+    p = urllib.parse.urlsplit(value)
+    if p.scheme != 'https' or not p.hostname or p.username or p.password or p.query or p.fragment:
+        raise ValueError()
+    return (p.hostname.lower(), p.port or 443, p.path.rstrip('/'))
+def guid(value):
+    return uuid.UUID(value).int != 0
+def credential(value):
+    return (isinstance(value, dict) and guid(value['CredentialId'])
+            and isinstance(value['Secret'], str) and re.fullmatch(r'[A-Za-z0-9_-]{43}', value['Secret'])
+            and type(value['Generation']) is int and value['Generation'] > 0)
+try:
+    with open(sys.argv[1], encoding='utf-8') as f: identity = json.load(f)
+    if (identity['Version'] != 1 or not guid(identity['AgentId']) or not guid(identity['InstallationId'])
+            or not credential(identity['Current']) or (identity.get('Pending') is not None
+            and (not credential(identity['Pending']) or identity['Pending']['Generation'] != identity['Current']['Generation'] + 1))):
+        raise ValueError()
+    sys.exit(0 if uri(identity['ServerUri']) == uri(sys.argv[2]) else 2)
+except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    sys.exit(1)
+PY
+    then
+      [[ -x /opt/backup-platform-agent/current/BackupPlatform.Agent.Host && -f /etc/systemd/system/backup-platform-agent.service ]] || fail 'The existing agent installation is incomplete; nothing was changed.' 'Mevcut ajan kurulumu eksik; hicbir sey degistirilmedi.'
+      systemctl restart backup-platform-agent.service
+      systemctl is-active --quiet backup-platform-agent.service || fail 'The service did not start; see journalctl -u backup-platform-agent.' 'Hizmet baslamadi; journalctl -u backup-platform-agent komutuna bakin.'
+      text 'Existing agent verified and service started; enrollment token was not used.' 'Mevcut ajan dogrulandi ve hizmet baslatildi; kayit anahtari kullanilmadi.'; printf '\n'
+      exit 0
+    else
+      status=$?
+      if [[ "$status" == 2 ]]; then
+        fail 'The existing agent belongs to a different server; nothing was changed.' 'Mevcut ajan farkli bir sunucuya ait; hicbir sey degistirilmedi.'
+      fi
+      fail 'The existing identity is invalid; nothing was changed.' 'Mevcut kimlik gecersiz; hicbir sey degistirilmedi.'
+    fi
+  fi
   WORK=$(mktemp -d /tmp/backup-agent-install.XXXXXXXX)
   # The unprivileged backup-agent account copies the payload from here.
   chmod 755 "$WORK"; umask 022
