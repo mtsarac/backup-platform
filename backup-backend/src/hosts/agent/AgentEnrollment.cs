@@ -32,6 +32,29 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
         }
     }
 
+    internal async Task EnrollOrVerifyAsync(string? requestedServer, string? token, string? name, CancellationToken cancellationToken)
+    {
+        var identity = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (identity is not null)
+        {
+            if (string.IsNullOrEmpty(requestedServer) && !string.IsNullOrEmpty(token))
+            {
+                throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServerInvalid));
+            }
+            if (!string.IsNullOrEmpty(requestedServer) && ValidateServer(identity.ServerUri.AbsoluteUri) != ValidateServer(requestedServer))
+            {
+                throw new AgentEnrollmentException("This agent is already enrolled with a different server. Its identity was preserved and the token was not used.");
+            }
+            await VerifyAsync(identity, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (string.IsNullOrEmpty(token))
+        {
+            throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
+        }
+        await EnrollAsync(ValidateServer(requestedServer), token, name, cancellationToken).ConfigureAwait(false);
+    }
+
     // The caller holds the secured cross-process enrollment lease before checking the store or contacting the backend.
     internal async Task<AgentLocalIdentity> EnrollAsync(Uri server, string token, string? name, CancellationToken cancellationToken)
     {
