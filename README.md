@@ -15,14 +15,14 @@ The API coordinates jobs, identities, storage connections and audit records. Age
 
 ## Proven capabilities
 
-The following describes the live end-to-end campaign on Fedora and Windows 11, not every operating system version or configuration. Database coverage is PostgreSQL on both platforms and SQL Server on Windows; Linux SQL Server with mapped staging was not tested.
+The following describes the live end-to-end campaign on Fedora and Windows 11, not every operating system version or configuration. Database coverage is PostgreSQL and SQL Server on both platforms.
 
 | Capability | Evidence and scope |
 |---|---|
 | Files | **Proven:** backup and restore on Linux and Windows, including filters and symlinks. LVM and Btrfs snapshots on Linux and VSS on Windows were tested; ZFS was not tested. |
 | PostgreSQL | **Proven:** logical, physical and streaming full backups on Linux and Windows. New and replacement database restores were tested for logical backups on both. Physical backups capture the entire cluster and are not eligible for the logical restore workflow; see [recovery instructions](scripts/README.md#postgresql-physical-and-streaming-copies). |
-| SQL Server | **Proven:** full backup and new or replacement database restore on Windows. Linux SQL Server was not tested; the tested Linux agent reported the engine unsupported without mapped staging. |
-| Discovery | **Proven:** PostgreSQL on Linux and Windows and SQL Server on Windows, including credential verification. |
+| SQL Server | **Proven:** full backup and new or replacement database restore on Windows and on Fedora with SQL Server 2022 in a container. Linux requires `Mapped` staging: bind mount the same directory into SQL Server and configure the paths seen by the server and agent. The operator must ensure SQL Server can write backups and read agent-created restore files, and the agent can read and delete server-created files. In the Fedora test, an inherited ACL granted the container's SQL Server UID read access to agent-created files. Without mapped staging, the tested agent reported the engine unsupported. Differential and log backups are unsupported. |
+| Discovery | **Proven:** PostgreSQL and SQL Server on Linux and Windows, including credential verification. The Linux SQL Server container was discovered through its localhost listener. |
 | Scheduling and retention | **Proven:** scheduled runs, overlap policies, retention deletion and bandwidth profiles. |
 | Replicas and restore | **Proven:** replica repair, restore prechecks, verification, cancellation and error handling. File restore was checked on both platforms; database coverage is as above. |
 | Encryption and sharing | **Proven:** encrypted backups and offline recovery-key decryption on both platforms; share creation and revocation, ticket download and SFTP direct download were exercised. |
