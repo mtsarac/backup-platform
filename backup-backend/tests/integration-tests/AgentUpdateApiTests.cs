@@ -35,9 +35,9 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var manifest = AgentUpdateManifestSigner.Sign(payload, key, "release-key");
             using var accepted = await PublishAsync(administrator, manifest, bytes);
             Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
-            var restored = await new FileAgentUpdateManifestStore(root).GetPackageAsync("linux-x64", "2.0.0");
-            Assert.Equal(manifest, restored!.Value.Manifest);
-            Assert.Equal(bytes, restored.Value.PackageBytes);
+            var store = new FileAgentUpdateManifestStore(root);
+            Assert.Equal(manifest, await store.GetLatestManifestAsync("linux-x64"));
+            await using (var stored = store.OpenPackage("linux-x64", "2.0.0")) { using var copy = new MemoryStream(); await stored!.CopyToAsync(copy); Assert.Equal(bytes, copy.ToArray()); }
             var changed = AgentUpdateManifestSigner.Sign(payload with { PublishedAt = payload.PublishedAt.AddSeconds(1) }, key, "release-key");
             using var conflict = await PublishAsync(administrator, changed, bytes);
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
@@ -45,7 +45,7 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             using var wrongPackage = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(wrongHash, key, "release-key"), bytes);
             Assert.Equal(HttpStatusCode.BadRequest, wrongPackage.StatusCode);
             Assert.Equal("package_hash_mismatch", AgentWorld.ReadJson(wrongPackage).GetProperty("error").GetString());
-            Assert.Null(await new FileAgentUpdateManifestStore(root).GetPackageAsync("linux-x64", "2.0.1"));
+            Assert.Null(new FileAgentUpdateManifestStore(root).OpenPackage("linux-x64", "2.0.1"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

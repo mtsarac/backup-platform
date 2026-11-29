@@ -24,7 +24,7 @@ public static class AgentUpdateEndpoints
             .RequireAuthorization(AuthorizationPolicies.Agent);
 
         agent.MapGet("/manifest", GetLatestManifestAsync);
-        agent.MapGet("/packages/{platform}/{version}", DownloadPackageAsync);
+        agent.MapGet("/packages/{platform}/{version}", DownloadPackage);
 
         return endpoints;
     }
@@ -87,21 +87,20 @@ public static class AgentUpdateEndpoints
         return Results.Ok(manifest);
     }
 
-    private static async Task<IResult> DownloadPackageAsync(
+    private static IResult DownloadPackage(
         string platform,
         string version,
-        IAgentUpdateManifestStore store,
-        CancellationToken cancellationToken)
+        IAgentUpdateManifestStore store)
     {
         if (platform is not ("linux-x64" or "linux-arm64" or "win-x64")
             || !Version.TryParse(version, out var parsed) || parsed.ToString() != version)
             return Results.BadRequest(new { error = "invalid_release" });
-        var result = await store.GetPackageAsync(platform, version, cancellationToken);
-        if (result is null)
+        var package = store.OpenPackage(platform, version);
+        if (package is null)
         {
             return Results.NotFound(new { error = "package_not_found" });
         }
 
-        return Results.File(result.Value.PackageBytes, "application/octet-stream", $"backup-agent-{platform}-{version}" + (platform == "win-x64" ? ".zip" : ".tar.gz"));
+        return Results.File(package, "application/octet-stream", $"backup-agent-{platform}-{version}" + (platform == "win-x64" ? ".zip" : ".tar.gz"));
     }
 }

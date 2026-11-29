@@ -82,12 +82,9 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
         return null;
     }
 
-    public async Task<(AgentUpdateManifest Manifest, byte[] PackageBytes)?> GetPackageAsync(string platform, string version, CancellationToken cancellationToken = default)
+    public Stream? OpenPackage(string platform, string version)
     {
-        var path = ReleasePath(platform, version);
-        if (!Directory.Exists(path)) return null;
-        var manifest = JsonSerializer.Deserialize<AgentUpdateManifest>(await File.ReadAllTextAsync(Path.Combine(path, "manifest.json"), cancellationToken))
-            ?? throw new InvalidDataException("Invalid persisted agent update manifest.");
-        return (manifest, await File.ReadAllBytesAsync(Path.Combine(path, "package"), cancellationToken));
+        var package = Path.Combine(ReleasePath(platform, version), "package");
+        return File.Exists(package) ? new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, FileOptions.Asynchronous | FileOptions.SequentialScan) : null;
     }
 }
