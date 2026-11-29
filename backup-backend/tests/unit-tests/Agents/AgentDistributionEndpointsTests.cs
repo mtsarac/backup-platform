@@ -178,6 +178,7 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
             State = new PlatformAgentSettingsState(serverUrl, enrollmentTokenLifetimeMinutes, now);
             return Task.CompletedTask;
         }
+        public Task RecordUpdatePublishedAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
     }
     // The refusal names how to proceed on each platform; Windows also names the uninstall script because a plain uninstall keeps the identity store, which still counts as an installation.
     // The Windows script cannot run here, so it is compared as text.

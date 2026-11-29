@@ -35,6 +35,9 @@ public interface IAgentRegistryStore
     /// <summary>Marks the agent bound to client-certificate authentication so bearer-only requests are refused thereafter.</summary>
     Task BindCertificateAsync(TenantId tenantId, AgentId agentId, CancellationToken cancellationToken);
 
+    /// <summary>Audits one issued client certificate (enrollment or renewal): the agent and the certificate serial, never key material.</summary>
+    Task RecordCertificateIssuedAsync(TenantId tenantId, AgentId agentId, string serialNumber, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>Null when the agent does not exist in the tenant. Terminal; revokes every non-revoked credential.</summary>
     Task<AgentRevocationCommit?> RevokeAgentAsync(TenantId tenantId, AgentId agentId, UserId? actor, DateTimeOffset now, CancellationToken cancellationToken);
 }

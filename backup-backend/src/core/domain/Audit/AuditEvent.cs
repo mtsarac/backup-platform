@@ -24,6 +24,7 @@ public static class AuditActions
     public const string MembershipRemoved = "membership.removed";
     public const string EnrollmentPolicyChanged = "agent_enrollment.policy_changed";
     public const string AgentSettingsChanged = "agent_settings.changed";
+    public const string AgentUpdatePublished = "agent_update.published";
     public const string UserCreated = "user.created";
     public const string UserUpdated = "user.updated";
 
@@ -49,6 +50,7 @@ public static class AuditActions
     public const string AgentCredentialRotationStarted = "agent.credential_rotation_started";
     public const string AgentCredentialRotationConfirmed = "agent.credential_rotation_confirmed";
     public const string AgentRevoked = "agent.revoked";
+    public const string AgentCertificateIssued = "agent.certificate_issued";
 
     // Backup job lifecycle events
     public const string BackupJobCreated = "backup_job.created";

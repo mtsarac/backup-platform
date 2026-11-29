@@ -58,4 +58,7 @@ public interface IPlatformAgentSettingsStore
 
     /// <summary>Upserts the singleton. An actual change is audited in the same transaction; saving identical values writes nothing.</summary>
     Task SaveAsync(string? serverUrl, int enrollmentTokenLifetimeMinutes, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Audits a published agent update release (a platform-wide change that reaches every agent of the platform); identifiers and the package hash only.</summary>
+    Task RecordUpdatePublishedAsync(UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken);
 }

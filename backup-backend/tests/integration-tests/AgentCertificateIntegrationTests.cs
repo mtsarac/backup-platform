@@ -35,6 +35,11 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
         Assert.NotNull(identity);
         Assert.Equal(agent.AgentId, identity.AgentId.Value);
         Assert.Equal(agent.CredentialId, identity.CredentialId);
+        // Issuing a certificate is a credential-granting act: it leaves an audit entry naming the agent.
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        using var audit = await admin.GetAsync($"/api/platform/audit?tenantId={agent.TenantId}&pageSize=50");
+        Assert.Contains(AgentWorld.ReadJson(audit).GetProperty("items").EnumerateArray(),
+            entry => entry.GetProperty("action").GetString() == "agent.certificate_issued" && entry.GetProperty("targetId").GetString() == agent.AgentId.ToString());
     }
 
     [Fact]
