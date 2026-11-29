@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using System.Security.Cryptography;
 using BackupPlatform.Application.Agents;
@@ -17,24 +18,46 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
         return Path.Combine(Root, platform, version);
     }
 
-    public async Task SaveManifestAsync(AgentUpdateManifest manifest, byte[] packageBytes, CancellationToken cancellationToken = default)
+    private const int CopyBufferSize = 81_920;
+
+    public async Task SaveManifestAsync(AgentUpdateManifest manifest, Stream package, CancellationToken cancellationToken = default)
     {
         var target = ReleasePath(manifest.Payload.Platform, manifest.Payload.Version);
-        if (packageBytes.LongLength != manifest.Payload.PackageSize || !string.Equals(Convert.ToHexStringLower(SHA256.HashData(packageBytes)), manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Release package does not match its manifest.");
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var staging = target + ".partial-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(staging);
         try
         {
-            await File.WriteAllBytesAsync(Path.Combine(staging, "package"), packageBytes, cancellationToken);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            long total = 0;
+            await using (var file = new FileStream(Path.Combine(staging, "package"), FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize, useAsync: true))
+            {
+                var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
+                try
+                {
+                    int read;
+                    while ((read = await package.ReadAsync(buffer.AsMemory(0, CopyBufferSize), cancellationToken)) > 0)
+                    {
+                        total += read;
+                        // Stop at the declared size: an oversized upload must not fill the disk.
+                        if (total > manifest.Payload.PackageSize) throw new AgentUpdatePackageMismatchException("package_size_mismatch");
+                        hash.AppendData(buffer, 0, read);
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    }
+                }
+                finally { ArrayPool<byte>.Shared.Return(buffer); }
+            }
+            if (total != manifest.Payload.PackageSize) throw new AgentUpdatePackageMismatchException("package_size_mismatch");
+            if (!string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
+                throw new AgentUpdatePackageMismatchException("package_hash_mismatch");
             await File.WriteAllTextAsync(Path.Combine(staging, "manifest.json"), JsonSerializer.Serialize(manifest), cancellationToken);
             try { Directory.Move(staging, target); }
             catch (IOException) when (Directory.Exists(target))
             {
-                var existing = await GetPackageAsync(manifest.Payload.Platform, manifest.Payload.Version, cancellationToken);
-                if (existing is null || existing.Value.Manifest != manifest || !existing.Value.PackageBytes.AsSpan().SequenceEqual(packageBytes))
-                    throw new AgentUpdateConflictException();
+                // The uploaded bytes match the manifest's hash and the stored release was verified when it was published, so equal manifests mean the same release.
+                var storedManifest = Path.Combine(target, "manifest.json");
+                var existing = File.Exists(storedManifest) ? JsonSerializer.Deserialize<AgentUpdateManifest>(await File.ReadAllTextAsync(storedManifest, cancellationToken)) : null;
+                if (existing != manifest) throw new AgentUpdateConflictException();
             }
         }
         finally

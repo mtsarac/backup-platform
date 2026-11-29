@@ -29,50 +29,43 @@ public static class AgentUpdateEndpoints
         return endpoints;
     }
 
-    public sealed record PublishUpdateRequest
-    {
-        public required AgentUpdateManifest Manifest { get; init; }
-        public required string PackageBase64 { get; init; }
-    }
+    /// <summary>Header carrying the signed manifest, base64 of its JSON; the request body is the raw package, streamed to disk without being held in memory.</summary>
+    public const string ManifestHeader = "X-Agent-Update-Manifest";
 
     private static async Task<IResult> PublishUpdateAsync(
-        PublishUpdateRequest request,
+        HttpRequest request,
         IAgentUpdateManifestStore store,
         IConfiguration configuration,
         CancellationToken cancellationToken)
     {
-        if (request.Manifest?.Payload is not { PackageSize: > 0 and <= 256L * 1024 * 1024 } payload
-            || string.IsNullOrWhiteSpace(request.Manifest.KeyId)
+        AgentUpdateManifest? manifest;
+        try
+        {
+            var header = request.Headers[ManifestHeader].ToString();
+            manifest = header.Length is > 0 and <= 32_768
+                ? System.Text.Json.JsonSerializer.Deserialize<AgentUpdateManifest>(Convert.FromBase64String(header), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+                : null;
+        }
+        catch (Exception exception) when (exception is FormatException or System.Text.Json.JsonException) { manifest = null; }
+        if (manifest?.Payload is not { PackageSize: > 0 and <= 256L * 1024 * 1024 } payload
+            || string.IsNullOrWhiteSpace(manifest.KeyId)
             || !Version.TryParse(payload.Version, out var version) || version.ToString() != payload.Version
             || !Version.TryParse(payload.MinimumSupportedVersion, out var minimum) || minimum > version
             || payload.Platform is not ("linux-x64" or "linux-arm64" or "win-x64")
-            || request.PackageBase64 is null || request.PackageBase64.Length > 358_000_000)
+            || (request.ContentLength is { } length && length != payload.PackageSize))
             return Results.BadRequest(new { error = "invalid_manifest" });
-        var trustedPem = configuration.GetSection("AgentUpdates:TrustedKeys")[request.Manifest.KeyId];
+        var trustedPem = configuration.GetSection("AgentUpdates:TrustedKeys")[manifest.KeyId];
         if (string.IsNullOrWhiteSpace(trustedPem)) return Results.BadRequest(new { error = "untrusted_signing_key" });
         using var publicKey = System.Security.Cryptography.ECDsa.Create();
         try { publicKey.ImportFromPem(trustedPem); }
         catch (ArgumentException) { return Results.Problem("The configured update verification key is invalid.", statusCode: 503); }
-        if (!AgentUpdateManifestVerifier.Verify(request.Manifest, publicKey.ExportSubjectPublicKeyInfo()))
+        if (!AgentUpdateManifestVerifier.Verify(manifest, publicKey.ExportSubjectPublicKeyInfo()))
             return Results.BadRequest(new { error = "invalid_manifest_signature" });
-        byte[] packageBytes;
-        try { packageBytes = Convert.FromBase64String(request.PackageBase64); }
-        catch (FormatException) { return Results.BadRequest(new { error = "invalid_package_encoding" }); }
-        var computedHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(packageBytes));
 
-        if (!string.Equals(computedHash, request.Manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
-        {
-            return Results.BadRequest(new { error = "package_hash_mismatch", message = "Uploaded package SHA256 does not match manifest payload." });
-        }
-
-        if (packageBytes.LongLength != request.Manifest.Payload.PackageSize)
-        {
-            return Results.BadRequest(new { error = "package_size_mismatch", message = "Uploaded package size does not match manifest payload." });
-        }
-
-        try { await store.SaveManifestAsync(request.Manifest, packageBytes, cancellationToken); }
+        try { await store.SaveManifestAsync(manifest, request.Body, cancellationToken); }
+        catch (AgentUpdatePackageMismatchException mismatch) { return Results.BadRequest(new { error = mismatch.Code, message = "Uploaded package does not match the manifest payload." }); }
         catch (AgentUpdateConflictException) { return Results.Conflict(new { error = "release_already_published" }); }
-        return Results.Created($"/api/agent/updates/packages/{request.Manifest.Payload.Platform}/{request.Manifest.Payload.Version}", request.Manifest);
+        return Results.Created($"/api/agent/updates/packages/{payload.Platform}/{payload.Version}", manifest);
     }
 
     private static async Task<IResult> GetLatestManifestAsync(
