@@ -35,9 +35,13 @@ function Assert-PurgeStore([string] $Path) {
         if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw 'Identity store must be a directory.' }
         foreach ($item in Get-ChildItem -LiteralPath $full -Force) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing identity purge containing a reparse point.' }
-            if ($item.PSIsContainer -or ($item.Name -ne 'agent-identity.bin' -and $item.Name -ne '.enrollment.lock' -and $item.Name -notmatch '^\.agent-identity\.bin\.[a-fA-F0-9]{32}\.tmp$')) {
+            # Everything the agent itself writes here: the identity, the mTLS client certificate and its DPAPI password (and their atomic-write temporaries), the journal folder.
+            $owned = if ($item.PSIsContainer) { $item.Name -eq 'logs' }
+                else { $item.Name -in 'agent-identity.bin', '.enrollment.lock', 'client-certificate.pfx', 'client-certificate.pass' -or $item.Name -match '^\.agent-identity\.bin\.[a-fA-F0-9]{32}\.tmp$' -or $item.Name -match '^client-certificate\.(pfx|pass)\.[a-fA-F0-9]{32}$' }
+            if (-not $owned) {
                 throw 'Refusing identity purge: this directory contains data not owned by the agent credential store.'
             }
+            if ($item.PSIsContainer -and @(Get-ChildItem -LiteralPath $item.FullName -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Refusing identity purge containing a reparse point.' }
         }
     }
     return $full
