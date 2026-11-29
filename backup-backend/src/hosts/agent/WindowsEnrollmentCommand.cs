@@ -22,10 +22,6 @@ internal static class WindowsEnrollmentCommand
         {
             throw new AgentEnrollmentException(AgentText.Get(AgentMessage.WindowsNeedsElevation));
         }
-        if (File.Exists(Path.Combine(input.StoreDirectory, "agent-identity.bin")))
-        {
-            throw new AgentEnrollmentException(AgentText.Get(AgentMessage.WindowsAlreadyEnrolled));
-        }
         var installer = Path.Combine(AppContext.BaseDirectory, "deploy", "windows", "install.ps1");
         if (!File.Exists(installer))
         {

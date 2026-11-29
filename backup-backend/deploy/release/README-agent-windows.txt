@@ -21,12 +21,17 @@ Install and enroll (elevated PowerShell)
   4. The wizard shows enrollment progress and Online after authenticated heartbeat and capability sync.
      The HTTPS certificate must already be trusted on this machine; certificate validation is not disabled.
 
-Existing identity and uninstall
+Reruns, upgrades and uninstall
   Enrollment never silently replaces an identity. A failed attempt preserves any saved identity.
+  Enrollment also issues the agent's client certificate (mTLS) to NT SERVICE\BackupAgent; its PFX password is stored with DPAPI machine
+  protection, and the service environment is set so no manual step follows. A failure is reported by the installer.
   .\Uninstall-BackupAgentService.ps1
     Stops/removes the service but retains its local identity and saved server.
   .\install.ps1 -BinaryDirectory .\bin
-    Reinstalls without a new token, verifies the saved credential as the service account and retains AgentId.
+    Reruns without a token: verifies the saved credential as the service account against the saved server (a different -BackendUri fails
+    without changing anything), keeps the AgentId and starts the service. The one-line installer from Add Agent does the same on an
+    enrolled computer, never uses the new token, and upgrades the program when it serves a newer version; if the upgrade fails the
+    previous version, its configuration and the identity are restored.
   .\Uninstall-BackupAgentService.ps1 -RemoveIdentity
     Explicitly deletes local enrollment (alias -PurgeIdentity) and the installation directory C:\Program Files\BackupAgent, so the
     platform installer (install.ps1) no longer finds an existing installation. Does not delete/revoke the backend Agent record.

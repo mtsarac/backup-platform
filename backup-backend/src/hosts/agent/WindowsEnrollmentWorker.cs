@@ -41,18 +41,30 @@ internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDi
             }
             using var lease = AgentEnrollmentLease.Acquire(storeDirectory);
             var store = AgentCredentialStoreFactory.Create(storeDirectory);
-            using var http = AgentEnrollmentCommand.CreateHttpClient();
+            var password = AgentMtlsPasswordFile.ResolveOrCreate();
+            using var clientCertificate = AgentCertificateCommand.LoadStored(storeDirectory, password);
+            using var http = AgentEnrollmentCommand.CreateHttpClient(clientCertificate);
             var enrollment = new AgentEnrollment(http, store);
             await enrollment.EnrollOrVerifyAsync(input.Server, input.Token, input.Name, stoppingToken).ConfigureAwait(false);
+            var identity = await store.LoadAsync(stoppingToken).ConfigureAwait(false) ?? throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
+            using var certificateHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { BaseAddress = identity.ServerUri, Timeout = TimeSpan.FromSeconds(30) };
+            try { await AgentCertificateCommand.EnsureAsync(certificateHttp, store, storeDirectory, password, stoppingToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
+            {
+                throw new AgentEnrollmentException(AgentText.Get(AgentMessage.CertificateFailed));
+            }
             success = true;
             message = AgentText.Get(AgentMessage.ServiceIdentityVerified);
         }
         catch (Exception exception) when (exception is AgentEnrollmentException or AgentCredentialStoreException or ArgumentException
-            or IOException or UnauthorizedAccessException or CryptographicException or JsonException or OperationCanceledException)
+            or IOException or UnauthorizedAccessException or CryptographicException or JsonException or OperationCanceledException or InvalidOperationException or HttpRequestException)
         {
-            message = exception is CryptographicException or JsonException or OperationCanceledException
-                ? AgentText.Get(AgentMessage.ServiceRequestUnreadable)
-                : AgentEnrollmentCommand.SafeError(exception);
+            message = exception switch
+            {
+                CryptographicException or JsonException or OperationCanceledException => AgentText.Get(AgentMessage.ServiceRequestUnreadable),
+                InvalidOperationException or HttpRequestException => AgentText.Get(AgentMessage.CertificateFailed),
+                _ => AgentEnrollmentCommand.SafeError(exception)
+            };
         }
         finally
         {
