@@ -281,12 +281,12 @@ public static class BackupArtifactEngine
         return DatabaseEngines.IsValid(engine) ? engine : null;
     }
 
-    /// <summary>True for a PostgreSQL base backup (<c>postgreSqlDetails.archiveFormat</c> starting with "physical"), which no restore path can read.</summary>
+    /// <summary>True for a PostgreSQL base backup (stored <c>details["archive-format"]</c> starting with "physical"), which no restore path can read.</summary>
     public static bool IsPhysical(string metadata)
     {
         using var document = JsonDocument.Parse(metadata);
-        return document.RootElement.TryGetProperty("postgreSqlDetails", out var details) && details.ValueKind == JsonValueKind.Object
-            && details.TryGetProperty("archiveFormat", out var format) && format.ValueKind == JsonValueKind.String
+        return document.RootElement.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Object
+            && details.TryGetProperty("archive-format", out var format) && format.ValueKind == JsonValueKind.String
             && format.GetString()!.StartsWith("physical", StringComparison.OrdinalIgnoreCase);
     }
 }
