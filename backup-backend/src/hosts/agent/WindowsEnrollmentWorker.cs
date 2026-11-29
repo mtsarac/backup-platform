@@ -44,6 +44,13 @@ internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDi
             using var http = AgentEnrollmentCommand.CreateHttpClient();
             var enrollment = new AgentEnrollment(http, store);
             await enrollment.EnrollOrVerifyAsync(input.Server, input.Token, input.Name, stoppingToken).ConfigureAwait(false);
+            var identity = await store.LoadAsync(stoppingToken).ConfigureAwait(false) ?? throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
+            using var certificateHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { BaseAddress = identity.ServerUri, Timeout = TimeSpan.FromSeconds(30) };
+            try { await AgentCertificateCommand.EnsureAsync(certificateHttp, store, storeDirectory, AgentMtlsPasswordFile.ResolveOrCreate(), stoppingToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
+            {
+                throw new AgentEnrollmentException(AgentText.Get(AgentMessage.CertificateFailed));
+            }
             success = true;
             message = AgentText.Get(AgentMessage.ServiceIdentityVerified);
         }

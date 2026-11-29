@@ -6,12 +6,13 @@ Run in elevated Windows PowerShell. Use -Interactive for guided installation, or
 -NonInteractive -Server HTTPS_URL -Token TOKEN for unattended installation.
 For a published binary directory, use -BinaryDirectory with -BackendUri and
 -EnrollmentToken, or omit the token to verify an existing identity.
-An existing installation (BackupAgent service, %ProgramFiles%\BackupAgent, %ProgramData%\BackupAgent) is only replaced
-after the new package was downloaded and validated, and only with consent: with a terminal the script asks (default
-no); without one it refuses unless -ReplaceExisting (yes without asking) is given. -NoPrompt declares that nobody can answer
-(a hidden console, as in the setup wizard, looks like a terminal but is not one): the script never prompts and refuses
-instead, unless -ReplaceExisting is given. Replacing removes the service,
-binaries and the agent identity (a new token is enrolled); backups already stored in backup storage locations are not deleted.
+An existing installation (BackupAgent service, %ProgramFiles%\BackupAgent, %ProgramData%\BackupAgent) is never removed implicitly.
+A rerun on an enrolled host keeps its identity, verifies it against the requested server and starts the service; the token is not used.
+A newer package is validated first and then swapped in; the previous version, service configuration and identity are restored when
+the upgrade fails. A different server, or an installation registered with another identity store, fails without changing anything.
+-ReplaceExisting is the explicit purge: it removes the service, binaries and the agent identity and enrolls again with the token.
+Backups already stored in backup storage locations are never deleted. -NoPrompt declares that nobody can answer (a hidden console,
+as in the setup wizard, looks like a terminal but is not one).
 #>
 [CmdletBinding()]
 param(
@@ -58,7 +59,40 @@ function New-ProtectedDirectory([string] $Path) {
     $null = [IO.Directory]::CreateDirectory($Path)
     Set-Acl -Path $Path -AclObject $security
 }
-function Refuse-Existing { Fail 'An existing agent installation was found; nothing was replaced. Run Uninstall-BackupAgentService.ps1 -RemoveIdentity first, then run this installer again. Alternatively run it in a terminal to be asked, or add -ReplaceExisting to remove the existing agent and reinstall without asking.' 'Mevcut bir ajan kurulumu bulundu; hicbir sey degistirilmedi. Once Uninstall-BackupAgentService.ps1 -RemoveIdentity calistirin, ardindan bu kurulumu yeniden calistirin. Ya da sorulmasi icin bir terminalde calistirin, veya sormadan kaldirip yeniden kurmak icin -ReplaceExisting ekleyin.' }
+function Merge-ServiceEnvironment([string[]] $Existing, [string[]] $Managed) {
+    $names = @($Managed | ForEach-Object { $_.Split('=')[0] })
+    @($Existing | Where-Object { $_ -and ($names -inotcontains $_.Split('=')[0]) }) + $Managed
+}
+function Get-InstallPlan([string] $InstalledVersion, [string] $PackageVersion, [string] $InstalledServer, [string] $RequestedServer) {
+    if ($InstalledServer -and $RequestedServer -and ([Uri] $InstalledServer).AbsoluteUri.TrimEnd('/') -ne ([Uri] $RequestedServer).AbsoluteUri.TrimEnd('/')) { return 'wrong-server' }
+    if (-not $InstalledVersion) { return 'install' }
+    if ([Version] $PackageVersion -gt [Version] $InstalledVersion) { return 'upgrade' }
+    return 'rerun'
+}
+# The running release: update-control\active.json (the self-updater moves it), else the packaged executable.
+function Get-InstalledVersion([string] $InstallPath) {
+    $executable = Join-Path $InstallPath 'bin\BackupPlatform.Agent.Host.exe'
+    if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { return }
+    $active = Join-Path $InstallPath 'bin\update-control\active.json'
+    if (Test-Path -LiteralPath $active -PathType Leaf) {
+        $version = (Get-Content -LiteralPath $active -Raw | ConvertFrom-Json).Version
+        if ($version) { return $version }
+    }
+    return [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
+}
+function Get-ServiceState {
+    $cim = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
+    @{ Path = $cim.PathName; StartMode = $cim.StartMode; Running = ($cim.State -eq 'Running')
+       Environment = @((Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\BackupAgent' -Name Environment -ErrorAction SilentlyContinue).Environment | Where-Object { $_ }) }
+}
+function Restore-ServiceState($State) {
+    if ($State.Environment.Count) { Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\BackupAgent' -Name Environment -Type MultiString -Value $State.Environment }
+    $service = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
+    $null = Invoke-CimMethod -InputObject $service -MethodName Change -Arguments @{ PathName = $State.Path }
+    $mode = switch ($State.StartMode) { 'Manual' { 'demand' } 'Disabled' { 'disabled' } default { 'delayed-auto' } }
+    & sc.exe config BackupAgent start= $mode | Out-Null
+}
+function Start-PreviousService($State) { if ($State -and $State.Running) { Start-Service -Name BackupAgent } }
 # Same protections as Uninstall-BackupAgentService.ps1 -RemoveIdentity: only the agent credential store files may be present.
 function Assert-PurgeStore([string] $Path) {
     $full = (Assert-SafePath $Path).TrimEnd('\')
@@ -68,7 +102,9 @@ function Assert-PurgeStore([string] $Path) {
         if (-not (Test-Path -LiteralPath $full -PathType Container)) { Fail 'The identity store must be a directory.' 'Kimlik deposu bir dizin olmalidir.' }
         foreach ($item in Get-ChildItem -LiteralPath $full -Force) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Fail 'Refusing removal through a reparse point.' 'Yeniden ayristirma noktasi uzerinden silme reddedildi.' }
-            if ($item.PSIsContainer -or ($item.Name -ne 'agent-identity.bin' -and $item.Name -ne '.enrollment.lock' -and $item.Name -notmatch '^\.agent-identity\.bin\.[a-fA-F0-9]{32}\.tmp$')) {
+            $owned = if ($item.PSIsContainer) { $item.Name -eq 'logs' }
+                else { $item.Name -in 'agent-identity.bin', '.enrollment.lock', 'client-certificate.pfx', 'client-certificate.pass' -or $item.Name -match '^\.agent-identity\.bin\.[a-fA-F0-9]{32}\.tmp$' -or $item.Name -match '^client-certificate\.(pfx|pass)\.[a-fA-F0-9]{32}$' }
+            if (-not $owned) {
                 Fail 'Refusing removal: a directory contains data not owned by the agent credential store; nothing was removed.' 'Silme reddedildi: bir dizin ajan kimlik deposuna ait olmayan veri iceriyor; hicbir sey silinmedi.'
             }
         }
@@ -132,6 +168,7 @@ function Install-AgentService {
     & {
         param($BinaryDirectory, $BackendUri, $EnrollmentToken, $AgentName, $StoreDirectory, $TrustedUpdateKeys, $EnableVss, $DataDirectory)
 $ErrorActionPreference = 'Stop'
+$script:PreviousService = $null
 $ServiceName = 'BackupAgent'
 $account = "NT SERVICE\$ServiceName"
 
@@ -197,6 +234,19 @@ $backupsDirectory = Join-Path $data 'backups'
 $executable = Join-Path $binary 'BackupPlatform.Agent.Host.exe'
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw 'BackupPlatform.Agent.Host.exe was not found in BinaryDirectory.' }
 $null = Assert-SafePath $executable
+$activeFile = Join-Path $binary 'update-control\active.json'
+$keepActive = $false
+if (Test-Path -LiteralPath $activeFile -PathType Leaf) {
+    # A self-updated release newer than the packaged one stays the running release
+    $active = Get-Content -LiteralPath $activeFile -Raw | ConvertFrom-Json
+    $activeVersion = $null
+    $packagedVersion = [Version] [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
+    if ([Version]::TryParse($active.Version, [ref] $activeVersion) -and $activeVersion -ge $packagedVersion -and
+        $active.Executable.StartsWith("$binary\", [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $active.Executable -PathType Leaf)) {
+        $executable = $active.Executable
+        $keepActive = $true
+    }
+}
 # Refuse executable replacement by an ordinary account rather than quietly installing a privileged service over it.
 $installerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $trustedBinaryOwners = @('S-1-5-18', 'S-1-5-32-544', $installerSid)
@@ -223,14 +273,17 @@ for ($ancestor = [IO.Path]::GetDirectoryName($binary); $ancestor; $ancestor = [I
         }
     }
 }
-if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { throw 'BackupAgent already exists. Uninstall without -RemoveIdentity before reinstalling; its identity will be preserved.' }
+$existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 $hasIdentity = Test-Path -LiteralPath (Join-Path $store 'agent-identity.bin')
-if ($hasIdentity -and $EnrollmentToken) { throw 'This store is already enrolled. Identity was preserved and the token was not used. Omit EnrollmentToken to reinstall.' }
-if (-not $hasIdentity) {
+# An enrolled host never spends a token
+if ($hasIdentity) { $EnrollmentToken = $null }
+if ($BackendUri -or -not $hasIdentity) {
     $uri = $null
     if (-not [Uri]::TryCreate($BackendUri, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https' -or -not $uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
         throw 'BackendUri must be an absolute HTTPS address without user information, query or fragment.'
     }
+}
+if (-not $hasIdentity) {
     if (-not $EnrollmentToken) {
         $secureToken = Read-Host 'Enrollment token (hidden)' -AsSecureString
         $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
@@ -244,16 +297,23 @@ if (-not $hasIdentity) {
 if ($AgentName -and ($AgentName.Length -gt 255 -or $AgentName -match '[\x00-\x1F\x7F]' -or -not $AgentName.Trim())) { throw 'AgentName must contain 1-255 characters without control characters.' }
 
 if (-not [Diagnostics.EventLog]::SourceExists($ServiceName)) { New-EventLog -LogName Application -Source $ServiceName }
-$creation = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{
-    Name = $ServiceName
-    DisplayName = 'Backup Platform Agent'
-    PathName = "`"$executable`""
-    ServiceType = [byte] 16
-    ErrorControl = [byte] 1
-    StartMode = 'Manual'
-    StartName = $account
+if ($existingService) {
+    $script:PreviousService = Get-ServiceState
+    if ($existingService.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force; $existingService.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+    $existingService.Dispose()
 }
-if ($creation.ReturnValue -ne 0) { throw 'Windows Service registration failed.' }
+else {
+    $creation = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{
+        Name = $ServiceName
+        DisplayName = 'Backup Platform Agent'
+        PathName = "`"$executable`""
+        ServiceType = [byte] 16
+        ErrorControl = [byte] 1
+        StartMode = 'Manual'
+        StartName = $account
+    }
+    if ($creation.ReturnValue -ne 0) { throw 'Windows Service registration failed.' }
+}
 $serviceSid = (New-Object Security.Principal.NTAccount $account).Translate([Security.Principal.SecurityIdentifier])
 $stage = "$store.enrollment-$([Guid]::NewGuid().ToString('N'))"
 $registered = $true
@@ -314,8 +374,10 @@ if ($EnableVss) {
     $releaseVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
     $parsedVersion = $null
     if (-not [Version]::TryParse($releaseVersion, [ref]$parsedVersion) -or $parsedVersion.ToString() -ne $releaseVersion) { throw 'Publish a canonical numeric agent version before installing.' }
-    $active = @{ Version = $releaseVersion; Executable = $executable } | ConvertTo-Json
-    [IO.File]::WriteAllText((Join-Path $control 'active.json'), $active, (New-Object Text.UTF8Encoding $false))
+    if (-not $keepActive) {
+        $active = @{ Version = $releaseVersion; Executable = $executable } | ConvertTo-Json
+        [IO.File]::WriteAllText((Join-Path $control 'active.json'), $active, (New-Object Text.UTF8Encoding $false))
+    }
     $action = New-ScheduledTaskAction -Execute $executable -Argument "--apply-update `"$settingsPath`"" -WorkingDirectory $binary
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $taskSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
@@ -332,10 +394,16 @@ if ($EnableVss) {
     finally { [Array]::Clear($plain, 0, $plain.Length); $request = $null; $EnrollmentToken = $null }
     $requestPath = Join-Path $stage 'request.bin'
     [IO.File]::WriteAllBytes($requestPath, $encrypted)
-    $environment = @("Agent__CredentialStoreDirectory=$store", "Agent__Updates__SettingsFile=$settingsPath",
-        'Agent__Backup__Staging__Mapping=SameHost', "Agent__Backup__Staging__AgentDirectory=$stagingDirectory", "Agent__Backup__LocalStorage__RootDirectory=$backupsDirectory")
-    if ($postgreSqlTools) { $environment += "Agent__Backup__PostgreSql__ClientToolsDirectory=$postgreSqlTools" }
-    if ($BackendUri -and -not $hasIdentity) { $environment += "Agent__Backend__BaseUri=$BackendUri" }
+    $certificateFile = Join-Path $store 'client-certificate.pfx'
+    $managed = @("Agent__CredentialStoreDirectory=$store", "Agent__Updates__SettingsFile=$settingsPath",
+        'Agent__Backup__Staging__Mapping=SameHost', "Agent__Backup__Staging__AgentDirectory=$stagingDirectory", "Agent__Backup__LocalStorage__RootDirectory=$backupsDirectory",
+        "AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=$(Join-Path $store 'client-certificate.pass')")
+    if ($postgreSqlTools) { $managed += "Agent__Backup__PostgreSql__ClientToolsDirectory=$postgreSqlTools" }
+    if ($BackendUri -and -not $hasIdentity) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
+    if (Test-Path -LiteralPath $certificateFile) { $managed += "AGENT_MTLS_CERTIFICATE_PATH=$certificateFile" }
+    # Settings the operator added (feature flags, file sources) survive a rerun or an upgrade
+    $previousEnvironment = if ($script:PreviousService) { $script:PreviousService.Environment } else { @() }
+    $environment = Merge-ServiceEnvironment $previousEnvironment $managed
     Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -Type MultiString -Value $environment
     Set-ServiceExecutable "`"$executable`" --service-enroll `"$requestPath`" `"$store`""
     Start-Service $ServiceName
@@ -350,6 +418,11 @@ if ($EnableVss) {
     $service.Dispose()
     $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
     if (-not $result.success) { throw $result.message }
+    # The service account just obtained its client certificate (or already had one): the running service presents it and bearer-only access is refused
+    if (Test-Path -LiteralPath $certificateFile) {
+        $environment = Merge-ServiceEnvironment $environment @("AGENT_MTLS_CERTIFICATE_PATH=$certificateFile")
+        Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -Type MultiString -Value $environment
+    }
     Set-ServiceExecutable "`"$executable`""
     & sc.exe config $ServiceName start= delayed-auto | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Windows Service runtime configuration failed.' }
@@ -383,6 +456,7 @@ finally {
             Remove-Item -LiteralPath $stage -Recurse -Force
         }
     }
+    if (-not $completed -and $script:PreviousService) { Restore-ServiceState $script:PreviousService }
 }
     } $BinaryDirectory $BackendUri $EnrollmentToken $AgentName $StoreDirectory $TrustedUpdateKeys $EnableVss $DataDirectory
 }
@@ -390,19 +464,23 @@ if ($BinaryDirectory) {
     $current = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal $current
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run PowerShell as Administrator.' }
-    Install-AgentService -BinaryDirectory $BinaryDirectory -BackendUri $BackendUri -EnrollmentToken $EnrollmentToken -AgentName $AgentName -StoreDirectory $StoreDirectory -TrustedUpdateKeys $TrustedUpdateKeys -EnableVss:$EnableVss -DataDirectory $DataDirectory
+    try { Install-AgentService -BinaryDirectory $BinaryDirectory -BackendUri $BackendUri -EnrollmentToken $EnrollmentToken -AgentName $AgentName -StoreDirectory $StoreDirectory -TrustedUpdateKeys $TrustedUpdateKeys -EnableVss:$EnableVss -DataDirectory $DataDirectory }
+    catch { Start-PreviousService $script:PreviousService; throw }
     return
 }
 if ($Interactive -and $NonInteractive) { Fail 'Choose only one interaction mode.' 'Yalnizca bir etkilesim kipi secin.' }
+$installPath = Assert-SafePath (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'BackupAgent')
+$storePath = Assert-SafePath (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgent')
+$hasIdentity = Test-Path -LiteralPath (Join-Path $storePath 'agent-identity.bin')
 # SSH/ConPTY has a real console even when Windows reports no interactive desktop session. A hidden console (setup wizard) also looks like one, hence -NoPrompt.
 $canPrompt = -not $NoPrompt -and -not [Console]::IsInputRedirected
-$guided = $Interactive -or (-not $NonInteractive -and $canPrompt -and ([string]::IsNullOrWhiteSpace($Server) -or [string]::IsNullOrWhiteSpace($Token)))
+$guided = $Interactive -or (-not $NonInteractive -and $canPrompt -and ([string]::IsNullOrWhiteSpace($Server) -or ([string]::IsNullOrWhiteSpace($Token) -and -not $hasIdentity)))
 if ($guided -and -not $canPrompt) { Fail 'Interactive mode requires a terminal.' 'Etkilesimli kip icin terminal gerekir.' }
 if ($guided) {
     Write-Host (Text 'Backup Platform agent installation' 'Backup Platform ajan kurulumu')
     Write-Host (Text '1. Use a trusted HTTPS server address and a one-time token from Add agent.' '1. Guvenilir HTTPS sunucu adresini ve Ajan ekle ekranindaki tek kullanimlik kayit anahtarini kullanin.')
     if ([string]::IsNullOrWhiteSpace($Server)) { $Server = Read-Host (Text 'Server address' 'Sunucu adresi') }
-    if ([string]::IsNullOrWhiteSpace($Token)) {
+    if ([string]::IsNullOrWhiteSpace($Token) -and -not $hasIdentity) {
         $secure = Read-Host (Text 'Enrollment token (hidden)' 'Kayit anahtari (gizli)') -AsSecureString
         $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
         try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
@@ -416,7 +494,10 @@ $uri = $null
 if (-not [Uri]::TryCreate($Server, [UriKind]::Absolute, [ref] $uri) -or $uri.Scheme -ne 'https' -or -not $uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $Server -match '[\s\\\x00-\x1F\x7F]') {
     Fail 'Use an absolute HTTPS server address without credentials, query or fragment.' 'Kimlik bilgisi, sorgu veya parca icermeyen mutlak HTTPS sunucu adresi kullanin.'
 }
-if ($Token -cnotmatch '^[0-9a-fA-F]{32}\.[A-Za-z0-9_-]{43}$' -or $Token.StartsWith('00000000000000000000000000000000.')) {
+if ($Token -and ($Token -cnotmatch '^[0-9a-fA-F]{32}\.[A-Za-z0-9_-]{43}$' -or $Token.StartsWith('00000000000000000000000000000000.'))) {
+    Fail 'A complete valid enrollment token is required; automatic mode never prompts.' 'Eksiksiz ve gecerli kayit anahtari zorunludur; otomatik kip soru sormaz.'
+}
+if (-not $Token -and ($ReplaceExisting -or -not $hasIdentity)) {
     Fail 'A complete valid enrollment token is required; automatic mode never prompts.' 'Eksiksiz ve gecerli kayit anahtari zorunludur; otomatik kip soru sormaz.'
 }
 if ([string]::IsNullOrWhiteSpace($AgentName) -or $AgentName.Length -gt 255 -or $AgentName -match '\p{Cc}') {
@@ -431,11 +512,18 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     Fail 'Run PowerShell as Administrator.' 'PowerShell uygulamasini yonetici olarak calistirin.'
 }
 $Server = $uri.AbsoluteUri.TrimEnd('/')
-$installPath = Assert-SafePath (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'BackupAgent')
-$storePath = Assert-SafePath (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgent')
 $existing = [bool]((Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $installPath) -or (Test-Path -LiteralPath $storePath))
-# No terminal and no explicit consent: refuse before downloading anything.
-if ($existing -and -not $ReplaceExisting -and -not $canPrompt) { Refuse-Existing }
+$installedServer = Get-ServiceSetting 'Agent__Backend__BaseUri'
+$registeredStore = Get-ServiceSetting 'Agent__CredentialStoreDirectory'
+# Refused before anything is downloaded or touched
+if ($existing -and -not $ReplaceExisting) {
+    if ($registeredStore -and -not $registeredStore.Equals($storePath, [StringComparison]::OrdinalIgnoreCase)) {
+        Fail 'The installed agent uses another identity store; nothing was changed. Use Uninstall-BackupAgentService.ps1 -RemoveIdentity, or add -ReplaceExisting to purge it explicitly.' 'Kurulu ajan baska bir kimlik deposu kullaniyor; hicbir sey degistirilmedi. Uninstall-BackupAgentService.ps1 -RemoveIdentity calistirin veya acikca silmek icin -ReplaceExisting ekleyin.'
+    }
+    if ((Get-InstallPlan (Get-InstalledVersion $installPath) '0.0.0' $installedServer $Server) -eq 'wrong-server') {
+        Fail 'This agent is enrolled with a different server; nothing was changed. Use the server it was enrolled with, or purge it explicitly with -ReplaceExisting.' 'Bu ajan farkli bir sunucuya kayitli; hicbir sey degistirilmedi. Kayitli sunucuyu kullanin veya -ReplaceExisting ile acikca silin.'
+    }
+}
 if ($guided) {
     Write-Host (Text '3. Installation summary (token hidden)' '3. Kurulum ozeti (kayit anahtari gizli)')
     Write-Host "  $Server`n  $AgentName`n  $installPath`n  BackupAgent / NT SERVICE\BackupAgent"
@@ -490,38 +578,67 @@ try {
         }
     } catch { Fail 'The package is invalid or unsafe; nothing was installed.' 'Paket gecersiz veya guvensiz; kurulum yapilmadi.' }
     finally { $archive.Dispose() }
-    # The new package is valid; only now may the old installation be removed.
-    if ($existing) {
-        if (-not $ReplaceExisting) {
-            Write-Host (Text 'An existing agent installation was found:' 'Mevcut bir ajan kurulumu bulundu:')
-            Write-Host ("  " + (Text 'Service: ' 'Hizmet: ') + $(if (Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) { 'BackupAgent' } else { '-' }))
-            Write-Host ("  " + (Text 'Install path: ' 'Kurulum yolu: ') + $installPath)
-            Write-Host ("  " + (Text 'Identity store: ' 'Kimlik deposu: ') + $storePath)
-            $enrolled = Get-ServiceSetting 'Agent__Backend__BaseUri'
-            if ($enrolled) { Write-Host ("  " + (Text 'Server: ' 'Sunucu: ') + $enrolled) }
-            Write-Host (Text 'Removing deletes the service, binaries and agent identity (re-enrollment with the new token). Backups already stored in backup storage locations are not deleted.' 'Kaldirma hizmeti, ikili dosyalari ve ajan kimligini siler (yeni anahtarla yeniden kayit yapilir). Yedekleme depolama konumlarindaki mevcut yedekler silinmez.')
-            $answer = Read-Host (Text 'Remove it and reinstall? (y/n)' 'Mevcut ajan kurulumu bulundu. Kaldirilip yeniden kurulsun mu? (e/h)')
-            $accepted = if ($Language -eq 'tr') { '^[eE]$' } else { '^[yY]$' }
-            if ($answer -notmatch $accepted) { Refuse-Existing }
-        }
+    # The new package is valid; only now may anything on the machine change.
+    if ($existing -and $ReplaceExisting) {
         Write-Host (Text 'Removing the existing agent installation...' 'Mevcut ajan kurulumu kaldiriliyor...')
         Remove-ExistingAgent $installPath $storePath
+        $existing = $false
+        $installedServer = $null
     }
-    # Directory.Move refuses an existing destination; keep the protected ACL on the binary tree.
-    [IO.Directory]::Move($package, $installPath)
+    $installedVersion = Get-InstalledVersion $installPath
+    $packageVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $package 'bin\BackupPlatform.Agent.Host.exe')).ProductVersion.Split('+')[0]
+    $plan = Get-InstallPlan $installedVersion $packageVersion $installedServer $Server
+    if ($plan -eq 'wrong-server') { Fail 'This agent is enrolled with a different server; nothing was changed.' 'Bu ajan farkli bir sunucuya kayitli; hicbir sey degistirilmedi.' }
+    $previousService = if (Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) { Get-ServiceState }
+    $backup = $null
     try {
-        # Execute the trusted package installer in memory without changing the machine's execution policy.
-        $serviceInstaller = [scriptblock]::Create([IO.File]::ReadAllText((Join-Path $installPath 'install.ps1')))
-        & $serviceInstaller -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath *> $null
+        if ($plan -ne 'rerun') {
+            if ($previousService) {
+                Stop-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue
+                $running = Get-Service -Name BackupAgent
+                if ($running.Status -ne 'Stopped') { Stop-Service -Name BackupAgent -Force; $running.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+                $running.Dispose()
+            }
+            if (Test-Path -LiteralPath $installPath) {
+                $backup = "$installPath.previous-$([Guid]::NewGuid().ToString('N'))"
+                [IO.Directory]::Move($installPath, $backup)
+            }
+            # Directory.Move refuses an existing destination; keep the protected ACL on the binary tree.
+            [IO.Directory]::Move($package, $installPath)
+            $savedSettings = if ($backup) { Join-Path $backup 'bin\update-control\update-settings.json' }
+            if ($savedSettings -and (Test-Path -LiteralPath $savedSettings -PathType Leaf)) {
+                # Keeps the trusted update keys of the previous installation
+                $control = Join-Path $installPath 'bin\update-control'
+                $null = [IO.Directory]::CreateDirectory($control)
+                Copy-Item -LiteralPath $savedSettings -Destination $control
+            }
+        }
+        Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -DataDirectory $DataDirectory *> $null
         $service = Get-Service -Name BackupAgent
         try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30)); $service.Refresh(); if ($service.Status -ne 'Running') { throw 'Service is not running.' } }
         finally { $service.Dispose() }
         $configuration = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
         if ($configuration.StartName -ne 'NT SERVICE\BackupAgent' -or $configuration.StartMode -ne 'Auto') { throw 'Unexpected service configuration.' }
     } catch {
-        Fail 'Service enrollment or activation failed. Any identity and installation were preserved; the token may have been consumed. Check Windows service events and the server before retrying.' 'Hizmet kaydi veya etkinlestirme basarisiz. Kimlik ve kurulum korundu; anahtar kullanilmis olabilir. Yeniden denemeden once Windows hizmet olaylarini ve sunucuyu denetleyin.'
+        $failure = $_.Exception.Message
+        if ($backup -and (Test-Path -LiteralPath $backup)) {
+            $broken = Get-Service -Name BackupAgent -ErrorAction SilentlyContinue
+            if ($broken -and $broken.Status -ne 'Stopped') { Stop-Service -Name BackupAgent -Force -ErrorAction SilentlyContinue; $broken.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+            if (Test-Path -LiteralPath $installPath) { Remove-Item -LiteralPath $installPath -Recurse -Force }
+            [IO.Directory]::Move($backup, $installPath)
+            $backup = $null
+            if ($previousService) { Restore-ServiceState $previousService; Start-PreviousService $previousService }
+            Fail "The upgrade failed ($failure). The previous version, its configuration and the agent identity were restored." "Yukseltme basarisiz ($failure). Onceki surum, yapilandirmasi ve ajan kimligi geri yuklendi."
+        }
+        if ($previousService) { Restore-ServiceState $previousService; Start-PreviousService $previousService }
+        Fail "Service enrollment or activation failed ($failure). Any identity and installation were preserved; the token may have been consumed. Check Windows service events and the server before retrying." "Hizmet kaydi veya etkinlestirme basarisiz ($failure). Kimlik ve kurulum korundu; anahtar kullanilmis olabilir. Yeniden denemeden once Windows hizmet olaylarini ve sunucuyu denetleyin."
     }
-    Write-Host (Text 'Agent installed; the automatic service is running. Confirm Online in Agents after heartbeat.' 'Ajan kuruldu; otomatik hizmet calisiyor. Yasam sinyalinden sonra Ajanlar sayfasinda cevrimici durumunu dogrulayin.')
+    if ($backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+    switch ($plan) {
+        'rerun' { Write-Host (Text 'Agent already installed; its identity was verified, the token was not used and the service is running.' 'Ajan zaten kurulu; kimligi dogrulandi, kayit anahtari kullanilmadi ve hizmet calisiyor.') }
+        'upgrade' { Write-Host (Text 'Agent upgraded; its identity and configuration were kept and the service is running.' 'Ajan yukseltildi; kimligi ve yapilandirmasi korundu ve hizmet calisiyor.') }
+        default { Write-Host (Text 'Agent installed; the automatic service is running. Confirm Online in Agents after heartbeat.' 'Ajan kuruldu; otomatik hizmet calisiyor. Yasam sinyalinden sonra Ajanlar sayfasinda cevrimici durumunu dogrulayin.') }
+    }
 } finally {
     $Token = $null
     if (Test-Path -LiteralPath $work) { $null = Assert-SafePath $work; Remove-Item -LiteralPath $work -Recurse -Force }
