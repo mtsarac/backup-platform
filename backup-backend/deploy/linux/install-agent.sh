@@ -147,6 +147,8 @@ runuser -u backup-agent -- chmod -R go-w "$staged"
 runuser -u backup-agent -- mv -T -- "$staged" "$release"
 trap - EXIT
 install -m 0644 -o root -g root "$script_dir/backup-platform-agent.service" /etc/systemd/system/backup-platform-agent.service
+# Root-owned copy outside the agent-writable /opt tree; packages built before the uninstaller existed do not carry it.
+[[ ! -f "$script_dir/uninstall-agent.sh" ]] || install -m 0755 -o root -g root "$script_dir/uninstall-agent.sh" /usr/local/sbin/backup-platform-agent-uninstall
 # cp -a keeps the label of the source (user_tmp_t under /tmp), which systemd may not execute on SELinux hosts.
 if command -v restorecon >/dev/null; then restorecon -RF /opt/backup-platform-agent /var/lib/backup-platform-agent /etc/backup-platform-agent /etc/systemd/system/backup-platform-agent.service; fi
 if systemctl is-active --quiet backup-platform-agent.service; then systemctl stop backup-platform-agent.service; fi

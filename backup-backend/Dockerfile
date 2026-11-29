@@ -53,7 +53,7 @@ RUN mkdir -p /app/publish/agent-dist && \
       mkdir -p $stage/bin $stage/config $stage/install && \
       dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r linux-$arch --self-contained true -p:AgentPlatform=Linux -p:Version=1.0.0 -o $stage/bin && \
       cp deploy/release/agent.settings.example.json $stage/config/ && \
-      cp deploy/linux/install-agent.sh deploy/linux/backup-platform-agent.service deploy/linux/agent-environment.example $stage/install/ && \
+      cp deploy/linux/install-agent.sh deploy/linux/uninstall-agent.sh deploy/linux/backup-platform-agent.service deploy/linux/agent-environment.example $stage/install/ && \
       sed "s/@VERSION@/1.0.0/g" deploy/release/README-agent-linux.txt > $stage/README.txt && \
       tar -C /tmp/linux-stage -czf /app/publish/agent-dist/backup-agent-linux-$arch.tar.gz backup-agent-linux-$arch-1.0.0 || exit 1; \
     done && \
