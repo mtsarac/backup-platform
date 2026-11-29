@@ -83,6 +83,9 @@ public static class AgentCertificateCommand
 
     internal const string CertificateFileName = "client-certificate.pfx";
 
+    internal static X509Certificate2? LoadStored(string directory, string password) =>
+        File.Exists(Path.Combine(directory, CertificateFileName)) ? AgentMtlsTransport.LoadCertificate(Path.Combine(directory, CertificateFileName), password) : null;
+
     private static async Task<bool> RequestAsync(HttpClient http, AgentStoredCredential credential, string directory, string password, CancellationToken cancellationToken)
     {
         using var key = RSA.Create(3072);

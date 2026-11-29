@@ -399,7 +399,7 @@ if ($EnableVss) {
         'Agent__Backup__Staging__Mapping=SameHost', "Agent__Backup__Staging__AgentDirectory=$stagingDirectory", "Agent__Backup__LocalStorage__RootDirectory=$backupsDirectory",
         "AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=$(Join-Path $store 'client-certificate.pass')")
     if ($postgreSqlTools) { $managed += "Agent__Backup__PostgreSql__ClientToolsDirectory=$postgreSqlTools" }
-    if ($BackendUri -and -not $hasIdentity) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
+    if ($BackendUri) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
     if (Test-Path -LiteralPath $certificateFile) { $managed += "AGENT_MTLS_CERTIFICATE_PATH=$certificateFile" }
     # Settings the operator added (feature flags, file sources) survive a rerun or an upgrade
     $previousEnvironment = if ($script:PreviousService) { $script:PreviousService.Environment } else { @() }
@@ -589,11 +589,11 @@ try {
     $packageVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $package 'bin\BackupPlatform.Agent.Host.exe')).ProductVersion.Split('+')[0]
     $plan = Get-InstallPlan $installedVersion $packageVersion $installedServer $Server
     if ($plan -eq 'wrong-server') { Fail 'This agent is enrolled with a different server; nothing was changed.' 'Bu ajan farkli bir sunucuya kayitli; hicbir sey degistirilmedi.' }
-    $previousService = if (Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) { Get-ServiceState }
+    $serviceBefore = if (Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) { Get-ServiceState }
     $backup = $null
     try {
         if ($plan -ne 'rerun') {
-            if ($previousService) {
+            if ($serviceBefore) {
                 Stop-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue
                 $running = Get-Service -Name BackupAgent
                 if ($running.Status -ne 'Stopped') { Stop-Service -Name BackupAgent -Force; $running.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
@@ -627,10 +627,10 @@ try {
             if (Test-Path -LiteralPath $installPath) { Remove-Item -LiteralPath $installPath -Recurse -Force }
             [IO.Directory]::Move($backup, $installPath)
             $backup = $null
-            if ($previousService) { Restore-ServiceState $previousService; Start-PreviousService $previousService }
+            if ($serviceBefore) { Restore-ServiceState $serviceBefore; Start-PreviousService $serviceBefore }
             Fail "The upgrade failed ($failure). The previous version, its configuration and the agent identity were restored." "Yukseltme basarisiz ($failure). Onceki surum, yapilandirmasi ve ajan kimligi geri yuklendi."
         }
-        if ($previousService) { Restore-ServiceState $previousService; Start-PreviousService $previousService }
+        if ($serviceBefore) { Restore-ServiceState $serviceBefore; Start-PreviousService $serviceBefore }
         Fail "Service enrollment or activation failed ($failure). Any identity and installation were preserved; the token may have been consumed. Check Windows service events and the server before retrying." "Hizmet kaydi veya etkinlestirme basarisiz ($failure). Kimlik ve kurulum korundu; anahtar kullanilmis olabilir. Yeniden denemeden once Windows hizmet olaylarini ve sunucuyu denetleyin."
     }
     if ($backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
