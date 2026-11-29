@@ -75,17 +75,23 @@ Both proxies must remove client-supplied certificate headers before forwarding t
 
 Never run `docker build` (or `compose up --build`) on nexus-pi. A build there froze the whole Raspberry Pi 5. The [Images workflow](.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` on the Pi with a token that has only `read:packages`.
 
-Deploy from the directory holding the production compose file, with `NEW` set to the commit SHA to run and the Images run for it green:
+For the Traefik deployment on nexus-pi, use the compose project in `~/homelab/server/backup-platform` and retain its central storage override. Install the reviewed `docker-compose.traefik.yml` and `backup-frontend/nginx.traefik.conf` for the target revision in `/srv/backup-platform/source` before deploying. Set `NEW` to the full commit SHA of a successful Images run:
 
 ```bash
-docker compose exec -T postgres pg_dump -U postgres -Fc backup_platform > /srv/backup-platform/backups/pre-$NEW.dump
-for s in api frontend; do docker tag "$(docker compose images -q $s)" backup-platform-$s:rollback-pre-$NEW; done
-sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$NEW/" .env     # keep the old value; it is the rollback target
-docker compose pull api frontend
-docker compose up -d --no-build api frontend
+cd ~/homelab/server/backup-platform
+set -eu
+umask 077
+sudo docker compose exec -T postgres pg_dump -U postgres -Fc backup_platform > "/srv/backup-platform/backups/pre-$NEW.dump"
+test -s "/srv/backup-platform/backups/pre-$NEW.dump"
+sudo docker compose exec -T postgres pg_restore -l < "/srv/backup-platform/backups/pre-$NEW.dump" > /dev/null
+for s in api frontend; do sudo docker tag "$(sudo docker compose images -q "$s")" "backup-platform-$s:rollback-pre-$NEW"; done
+# Record the previous IMAGE_TAG and set IMAGE_TAG to $NEW in /srv/backup-platform/.env.
+sudo docker compose pull api frontend
+sudo docker compose up -d --no-build --no-deps --wait api frontend
+sudo docker inspect backup-platform-api-1 backup-platform-frontend-1 --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Image}}'
 ```
 
-Roll back by restoring the previous `IMAGE_TAG` and running `up -d --no-build`; the `rollback-pre-*` tags keep the old images from being pruned. Verify with `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' <container>`, which must print `$NEW`, and compare `docker compose images` digests with the workflow summary.
+Both revision labels must equal `$NEW`. To roll back, retag each saved rollback image as `ghcr.io/mtsarac/backup-platform-<service>:rollback`, set `IMAGE_TAG=rollback`, and run `sudo docker compose up -d --no-build --no-deps api frontend`. Image rollback does not reverse database migrations; retain the dump.
 
 ### Agents
 
