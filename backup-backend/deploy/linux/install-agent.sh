@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The one Linux installer. Run as root.
 #   install-agent.sh /absolute/published-agent version                    install a local build, no enrollment
-#   install-agent.sh --server https://host --token T [--name N] [--language tr|en]
-#                                                                         download the package for this CPU, install, enroll, start
+#   install-agent.sh --server https://host --token T [--name N] [--language tr|en] [--sha256 HEX]
+#                                                                         download the package for this CPU, verify its SHA-256, install, enroll, start
 # Layout: /opt/backup-platform-agent/{releases/<version>,current,supervisor}, state /var/lib/backup-platform-agent, config /etc/backup-platform-agent.
 set -euo pipefail
 umask 077
-SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK=''
+SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN=''
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
@@ -54,14 +54,15 @@ PY
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
-      --server|--token|--name|--language)
+      --server|--token|--name|--language|--sha256)
         (( $# >= 2 )) && [[ "$2" != --* ]] || fail 'Missing option value.' 'Parametre degeri eksik.'
-        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; esac
+        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; esac
         shift 2 ;;
       *) fail 'Unknown installer option.' 'Bilinmeyen kurulum parametresi.' ;;
     esac
   done
   [[ "$LANGUAGE" == en || "$LANGUAGE" == tr ]] || fail 'Language must be tr or en.' 'Dil tr veya en olmalidir.'
+  [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
   [[ -n "$SERVER" && -n "$TOKEN" ]] || fail 'Server and enrollment token are required; the installer never prompts.' 'Sunucu ve kayit anahtari zorunludur; kurulum soru sormaz.'
   [[ "$TOKEN" =~ ^[[:xdigit:]]{32}\.[A-Za-z0-9_-]{43}$ && "$TOKEN" != 00000000000000000000000000000000.* ]] || fail 'Invalid enrollment token.' 'Kayit anahtari gecersiz.'
@@ -124,6 +125,25 @@ PY
   chmod 755 "$WORK"; umask 022
   text 'Downloading and validating the agent package...' 'Ajan paketi indiriliyor ve dogrulaniyor...'; printf '\n'
   curl --fail --silent --proto '=https' --tlsv1.2 --max-redirs 0 "$SERVER/api/agent-dist/packages/linux-$arch" -o "$WORK/agent.tar.gz" || fail 'Package download failed; verify HTTPS trust and package availability.' 'Paket indirilemedi; HTTPS guvenini ve paket kullanilabilirligini denetleyin.'
+  # Without --sha256 the expected hash comes from the same server, so this detects corruption and mismatches but cannot authenticate a compromised server.
+  # Pin the hash from the release SHA256SUMS.txt (--sha256) to authenticate the package independently. TLS validation is never relaxed.
+  expected=$PIN
+  if [[ -z "$expected" ]]; then
+    curl --fail --silent --proto '=https' --tlsv1.2 --max-redirs 0 "$SERVER/api/agent-dist/SHA256SUMS.txt" -o "$WORK/SHA256SUMS.txt" || fail 'Checksum list download failed; nothing was installed.' 'Saglama toplami listesi indirilemedi; kurulum yapilmadi.'
+    expected=$(python3 - "$WORK/SHA256SUMS.txt" "backup-agent-linux-$arch.tar.gz" <<'PY' || true
+import re, sys
+hits = []
+for line in open(sys.argv[1], encoding='utf-8').read().splitlines():
+    match = re.fullmatch(r'([0-9a-f]{64})  (\S+)', line)
+    if match and match.group(2) == sys.argv[2]:
+        hits.append(match.group(1))
+print(hits[0] if len(hits) == 1 else '')
+PY
+)
+    [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail 'The server publishes no checksum for this package; nothing was installed.' 'Sunucu bu paket icin saglama toplami yayinlamiyor; kurulum yapilmadi.'
+  fi
+  actual=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$WORK/agent.tar.gz")
+  [[ "$actual" == "$expected" ]] || fail 'Package SHA-256 mismatch; nothing was installed.' 'Paket SHA-256 degeri eslesmiyor; kurulum yapilmadi.'
   # Accept only the official release layout, regular files and directories. Never follow archive links.
   python3 - "$WORK" "$arch" <<'PY' || fail 'The package is invalid or unsafe; nothing was installed.' 'Paket gecersiz veya guvensiz; kurulum yapilmadi.'
 import pathlib, re, shutil, sys, tarfile

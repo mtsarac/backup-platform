@@ -76,6 +76,25 @@ public sealed class WindowsInstallerBehaviorTests
     public void Install_plan_keeps_the_identity_upgrades_only_forward_and_refuses_a_different_server(string installed, string package, string installedServer, string requested, string expected) =>
         Assert.Equal(expected, Run($"Get-InstallPlan '{installed}' '{package}' '{installedServer}' '{requested}'"));
 
+    private static readonly string Good = new('a', 64);
+    private static readonly string Other = new('b', 64);
+
+    [PowerShellTheory]
+    [InlineData("{G}  backup-agent-win-x64.zip\n{O}  install.ps1\n", "{G}")]
+    [InlineData("{O}  install.ps1\r\n{G}  backup-agent-win-x64.zip\r\n", "{G}")]
+    // Duplicate entries are ambiguous, a different file name, a single space, upper case or a short hash is not a checksum for this package
+    [InlineData("{G}  backup-agent-win-x64.zip\n{O}  backup-agent-win-x64.zip\n", "")]
+    [InlineData("{G}  xbackup-agent-win-x64.zip\n", "")]
+    [InlineData("{G} backup-agent-win-x64.zip\n", "")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA  backup-agent-win-x64.zip\n", "")]
+    [InlineData("abc  backup-agent-win-x64.zip\n", "")]
+    [InlineData("", "")]
+    public void Package_checksum_is_taken_only_from_one_exact_sha256sum_line(string list, string expected)
+    {
+        var text = list.Replace("{G}", Good).Replace("{O}", Other).Replace("\r", "`r").Replace("\n", "`n");
+        Assert.Equal(expected.Replace("{G}", Good), Run($"Get-PackageChecksum \"{text}\" 'backup-agent-win-x64.zip'"));
+    }
+
     [PowerShellFact]
     public void Service_environment_merge_keeps_operator_settings_and_replaces_managed_ones_regardless_of_case()
     {
@@ -97,7 +116,7 @@ public sealed class WindowsInstallerBehaviorTests
             """).Split(',');
 
         // The setup wizard and the host enroll command call it with these names
-        foreach (var name in new[] { "Server", "Token", "AgentName", "NonInteractive", "NoPrompt", "ReplaceExisting", "Language", "BinaryDirectory", "BackendUri", "EnrollmentToken", "StoreDirectory", "EnableVss" })
+        foreach (var name in new[] { "Server", "Token", "AgentName", "NonInteractive", "NoPrompt", "ReplaceExisting", "Language", "Sha256", "BinaryDirectory", "BackendUri", "EnrollmentToken", "StoreDirectory", "EnableVss" })
             Assert.Contains(name, parameters);
         Assert.DoesNotMatch(@"[^\x00-\x7F]", File.ReadAllText(Script).TrimStart('\uFEFF'));
     }
