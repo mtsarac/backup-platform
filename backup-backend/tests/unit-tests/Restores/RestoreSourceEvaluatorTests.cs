@@ -50,7 +50,8 @@ public sealed class RestoreSourceEvaluatorTests
     [InlineData("custom", null)]
     public void APhysicalPostgreSqlBaseBackupIsNotOfferedForRestore(string archiveFormat, RestoreSourceRejection? expected)
     {
-        var metadata = $"{{\"engine\":\"postgres\",\"postgreSqlDetails\":{{\"archiveFormat\":\"{archiveFormat}\"}}}}";
+        // The shape the agent's metadata is stored in (not the camelCase API view).
+        var metadata = $"{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"{archiveFormat}\"}}}}";
         var artifact = new BackupArtifact(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), 1000, Hash, Hash, "sha256", Now.AddDays(-1), metadata, "{}");
         var replica = AddTo(artifact, CentralReplica(artifact));
 
