@@ -305,9 +305,10 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         await one.StartAsync();
         await two.StartAsync();
 
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var started = DateTime.UtcNow;
         var samples = new List<int>();
-        while (DateTime.UtcNow < deadline)
+        // At least 12 s of sampling, and on a loaded runner keep going (up to 60 s) until enough occurrences have fired; the check below is about no duplicates, not about speed.
+        while (DateTime.UtcNow - started < TimeSpan.FromSeconds(12) || (DateTime.UtcNow - started < TimeSpan.FromSeconds(60) && (await _kit.RunsOfAsync(job)).Count < 4))
         {
             samples.Add((await QuartzNode.WakeUpsAsync(fixture, job.Id)).Count);
             await Task.Delay(100);
