@@ -51,6 +51,9 @@ services:
       Authentication__Passkeys__RelyingPartyId: ${PUBLIC_HOST}
       Authentication__Passkeys__Origins__0: https://${PUBLIC_HOST}
       GoogleDrive__StagingDirectory: /app/gdrive-staging
+      # Signed agent updates: published releases live on a volume (they were lost on every recreate) and the manifest signing public key (PEM, "\n" escaped in .env) is trusted under the key id "release"; unset means no update can be published.
+      AgentUpdates__PackagesDirectory: /app/agent-updates
+      AgentUpdates__TrustedKeys__release: ${AGENT_UPDATE_PUBLIC_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,6 +61,7 @@ services:
       - ${DATA_DIR}/dp-keys:/app/dp-keys
       - ${DATA_DIR}/gdrive-staging:/app/gdrive-staging
       - ${DATA_DIR}/issuer.pfx:/run/agent-ca/issuer.pfx:ro
+      - ${DATA_DIR}/agent-updates:/app/agent-updates
       - ${DATA_DIR}/data-protection.pfx:/run/data-protection/certificate.pfx:ro
     networks: [default, traefik-net]
     labels:
