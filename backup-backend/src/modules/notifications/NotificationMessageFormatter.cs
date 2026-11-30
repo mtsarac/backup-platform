@@ -172,6 +172,7 @@ public static class NotificationMessageFormatter
         "network_unavailable" => tr ? "depolama sunucusuna ağ üzerinden ulaşılamadı" : "the storage server could not be reached over the network",
         "secret_unavailable" => tr ? "kimlik bilgisi kullanılamıyor" : "the credential is unavailable",
         "insufficient_space" or "disk_full" => tr ? "depolamada yeterli boş alan yok" : "there is not enough free space in storage",
+        "QuotaExceeded" => tr ? "depolama kotası aşıldı" : "the storage quota was exceeded",
         "invalid_configuration" => tr ? "bağlantı ayarı geçersiz" : "the connection setting is invalid",
         "admission_denied" => tr ? "yeni yedekleme başlatılamadı" : "a new backup could not be started",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"

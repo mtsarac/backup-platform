@@ -48,6 +48,16 @@ public sealed partial class NotificationLanguageTests
     }
 
     private static string Visible(string text) => text.Replace(NotificationMessageFormatter.Product, "").Replace("nightly", "").Replace("(UTC)", "");
+    [Theory]
+    [InlineData(NotificationLanguage.Turkish, "depolama kotası aşıldı")]
+    [InlineData(NotificationLanguage.English, "the storage quota was exceeded")]
+    public void Quota_refusal_is_explained_to_the_customer(NotificationLanguage language, string reason)
+    {
+        var work = Work(NotificationChannelKind.Email, "a@example.com", type: NotificationEventTypes.BackupFailed,
+            facts: new Dictionary<string, string> { ["code"] = "QuotaExceeded" });
+        Assert.Contains(reason, NotificationMessageFormatter.Render(work.Event, language).Text);
+    }
+
 
     [Fact]
     public void Every_event_renders_fully_in_turkish_in_turkish_mode()
