@@ -44,6 +44,8 @@ public sealed class HttpTaskStorageProviderFactory(
 
     public IStorageProvider CreateRestore(RestoreTaskSnapshot task)
     {
+        if (task.Source.Access == "CentralStorage" && task.Source.StorageProvider == AgentStorageProviders.Central)
+            return new CentralDownloadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.OperationId, task.Source.StorageKey);
         if (task.Source.Access == "AgentDirect" && AgentStorageProviders.External(task.Source.StorageProvider) && Guid.TryParse(task.Source.StorageTarget, out var connectionId))
         {
             return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
@@ -56,6 +58,81 @@ public sealed class HttpTaskStorageProviderFactory(
     public IStorageProvider CreateScoped(DirectStorageScope scope) =>
         new DirectTaskStorageProvider(http, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
             scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork);
+
+    /// <summary>
+    /// Reads one central replica back from the platform for a restore. Only the object the leased restore operation names can be read, and the
+    /// platform checks the stream against the evidence it recorded when it stored it; this provider adds no checks of its own beyond the size and key.
+    /// </summary>
+    private sealed class CentralDownloadProvider(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
+        Guid attemptId, Guid lease, Guid operationId, string objectKey) : IStorageProvider
+    {
+        public StorageProviderId Id { get; } = StorageProviderId.Central;
+        public StorageTopology Topology => StorageTopology.BackendRelayed;
+        public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read]);
+
+        public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options, IProgress<long>? progress, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A restore never writes to central storage.");
+
+        public async Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
+            await GetMetadataAsync(key, cancellationToken).ConfigureAwait(false) is not null;
+
+        public async Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken)
+        {
+            using var response = await SendAsync("metadata", key, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound) return null;
+            if (!response.IsSuccessStatusCode) throw await CentralUploadProvider.RefusalAsync(response, cancellationToken).ConfigureAwait(false);
+            CentralUploadResponse? info;
+            try { info = await response.Content.ReadFromJsonAsync<CentralUploadResponse>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false); }
+            catch (JsonException) { info = null; }
+            if (info is null || info.Key != key.Value || info.SizeBytes <= 0 || info.Checksum is not { Length: 64 })
+                throw new StorageException(StorageFailureKind.Io, "The platform's answer about the stored copy is invalid.");
+            return new StorageObjectMetadata(new StorageLocation(Id, key), info.SizeBytes, new ContentChecksum(ChecksumAlgorithm.Sha256, info.Checksum), DateTimeOffset.UtcNow);
+        }
+
+        public async Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken)
+        {
+            var location = new StorageLocation(Id, key);
+            var stored = await GetMetadataAsync(key, cancellationToken).ConfigureAwait(false);
+            if (stored is null) return new(location, StorageVerificationStatus.Missing, StorageVerificationMethod.ServerSideChecksum, null, null);
+            var status = stored.SizeBytes != expected.SizeBytes ? StorageVerificationStatus.SizeMismatch
+                : stored.Checksum != expected.Checksum ? StorageVerificationStatus.ChecksumMismatch : StorageVerificationStatus.Verified;
+            return new(location, status, StorageVerificationMethod.ServerSideChecksum, stored.SizeBytes, stored.Checksum);
+        }
+
+        public async Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken)
+        {
+            var response = await SendAsync("content", key, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (response.StatusCode == HttpStatusCode.NotFound) throw new StorageException(StorageFailureKind.NotFound, "The stored copy does not exist.");
+                if (!response.IsSuccessStatusCode) throw await CentralUploadProvider.RefusalAsync(response, cancellationToken).ConfigureAwait(false);
+                var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                return new ResponseStream(stream, response);
+            }
+            catch { response.Dispose(); throw; }
+        }
+
+        public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A restore never deletes central objects.");
+
+        public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "This storage cannot be enumerated.");
+
+        private async Task<HttpResponseMessage> SendAsync(string operation, StorageObjectKey key, HttpCompletionOption completion, CancellationToken cancellationToken)
+        {
+            if (key.Value != objectKey) throw new StorageException(StorageFailureKind.AccessDenied, "The restore may only read the object it was given.");
+            var identity = await identities.LoadAsync(cancellationToken).ConfigureAwait(false)
+                ?? throw new StorageException(StorageFailureKind.AccessDenied, "The agent identity is unavailable.");
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint.BaseUri, $"api/agent/restore-tasks/{attemptId:D}/central/{operation}"));
+            request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
+            request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, operationId.ToString("D"));
+            try { return await http.SendAsync(request, completion, cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The platform is unreachable.", exception); }
+        }
+    }
 
     /// <summary>
     /// The central destination over HTTPS: the artifact is streamed to the platform, which stores it under the tenant's own area. The platform
@@ -130,7 +207,7 @@ public sealed class HttpTaskStorageProviderFactory(
         private StorageObjectMetadata Metadata(StorageObjectKey key, CentralUploadResponse stored) =>
             new(new StorageLocation(Id, key), stored.SizeBytes, new ContentChecksum(ChecksumAlgorithm.Sha256, stored.Checksum), DateTimeOffset.UtcNow);
 
-        private static async Task<StorageException> RefusalAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+        internal static async Task<StorageException> RefusalAsync(HttpResponseMessage response, CancellationToken cancellationToken)
         {
             string? error = null;
             try { error = (await response.Content.ReadFromJsonAsync<AgentApiError>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false))?.Error; }

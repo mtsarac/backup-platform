@@ -70,7 +70,8 @@ public static class AgentHostServiceCollectionExtensions
             provider.GetServices<StagingArea>(),
             provider.GetService<ITaskStorageProviderFactory>(),
             provider.GetService<LocalVolumes>(),
-            provider.GetService<IArtifactKeyClient>()));
+            provider.GetService<IArtifactKeyClient>(),
+            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue<bool>("CentralUpload")));
         services.AddSingleton<RestoreTaskWorker>();
         services.AddSingleton<RestoreCleanupWorker>();
         services.TryAddSingleton<IDeleteReplicaProviderResolver, DeleteReplicaProviderResolver>();

@@ -21,8 +21,8 @@ public sealed class AgentBackupOptions
     public AgentCentralStorageOptions? CentralStorage { get; set; }
 
     /// <summary>
-    /// Send central backups to the platform over HTTPS instead of a mounted <see cref="CentralStorage"/> root. The agent then advertises the
-    /// central upload capability, and the platform records the size and SHA-256 of what it stored itself. Restores still read a mounted root until a read route exists.
+    /// Send central backups to the platform over HTTPS and read central restores back from it, instead of a mounted <see cref="CentralStorage"/> root.
+    /// The agent then advertises the central upload capability, and the platform records the size and SHA-256 of what it stored itself.
     /// </summary>
     public bool CentralUpload { get; set; }
 

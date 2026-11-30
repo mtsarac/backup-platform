@@ -14,7 +14,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 public sealed class RestoreTaskRequestFactory(
     IBackupTaskCredentialResolver credentials,
     IEnumerable<StagingArea> stagingAreas,
-    ITaskStorageProviderFactory? storageFactory = null, LocalVolumes? volumes = null, IArtifactKeyClient? artifactKeys = null)
+    ITaskStorageProviderFactory? storageFactory = null, LocalVolumes? volumes = null, IArtifactKeyClient? artifactKeys = null, bool centralUpload = false)
 {
     private const int MaxDatabaseNameLength = 128;
     private const int MaxHostLength = 253;
@@ -79,7 +79,10 @@ public sealed class RestoreTaskRequestFactory(
                     _ => RestorePipelinePurpose.Execution
                 })
             {
-                StorageOverride = task.Source.Access is "BackendRelayed" or "AgentDirect" ? storageFactory!.CreateRestore(task) : LocalVolumeOverride(task.Source),
+                StorageOverride = task.Source.Access is "BackendRelayed" or "AgentDirect" ? storageFactory!.CreateRestore(task)
+                    : centralUpload && task.Source.Access == "CentralStorage"
+                        ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task)
+                        : LocalVolumeOverride(task.Source),
                 Decryption = decryption,
                 Files = task.Options.Files is { } files ? new FileRestoreSelection(files.Paths, files.RelativeDirectory) : null
             };

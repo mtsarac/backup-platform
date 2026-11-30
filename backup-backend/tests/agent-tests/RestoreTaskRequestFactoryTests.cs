@@ -208,6 +208,32 @@ public sealed class RestoreTaskRequestFactoryTests
         Assert.Equal(0, factory.RestoreCalls);
     }
 
+    [Fact]
+    public async Task AnAgentSetUpForCentralUploadReadsCentralSourcesThroughThePlatformAndKeepsLocalOnesLocal()
+    {
+        var stubProvider = new StubStorageProvider();
+        var factory = new FakeTaskStorageProviderFactory(stubProvider);
+        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], factory, centralUpload: true);
+
+        var central = await requestFactory.CreateAsync(CreateSnapshot("CentralStorage", "central", "Backend", "default"), CancellationToken.None);
+        var local = await requestFactory.CreateAsync(CreateSnapshot("AgentLocal", "local", "Agent", "local"), CancellationToken.None);
+
+        Assert.Same(stubProvider, central.StorageOverride);
+        Assert.Null(local.StorageOverride);
+        Assert.Equal(1, factory.RestoreCalls);
+    }
+
+    [Fact]
+    public async Task AnAgentSetUpForCentralUploadWithoutAStorageFactoryRefusesACentralRestore()
+    {
+        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], centralUpload: true);
+
+        var failure = await Assert.ThrowsAsync<RestoreTaskRequestException>(() =>
+            requestFactory.CreateAsync(CreateSnapshot("CentralStorage", "central", "Backend", "default"), CancellationToken.None).AsTask());
+
+        Assert.Equal(RestoreAgentFailureCodes.AgentNotConfigured, failure.FailureCode);
+    }
+
     [Theory]
     [InlineData("Execution")]
     [InlineData("Precheck")]
