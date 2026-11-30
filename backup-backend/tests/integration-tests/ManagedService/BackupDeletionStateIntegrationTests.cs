@@ -25,7 +25,7 @@ public sealed class BackupDeletionStateIntegrationTests(PostgreSqlFixture fixtur
         var adminPath = $"/api/platform/tenants/{tenant.Id.Value}/backup-deletion";
         var tenantPath = $"/api/tenants/{tenant.Id.Value}/backup-deletion";
 
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, SubscriptionPath(tenant.Id.Value), new { planId = plan, endsAt = end })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, SubscriptionPath(tenant.Id.Value), new { planId = plan, endsAt = end.ToOffset(TimeSpan.FromHours(3)) })).Status);
         await using (var context = fixture.CreatePlatformContext())
         {
             var saved = await context.Tenants.AsNoTracking().SingleAsync(row => row.Id == tenant.Id);

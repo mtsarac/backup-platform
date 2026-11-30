@@ -284,7 +284,7 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         }
         var subscription = TenantSubscription.Start(tenantId, planId, limitOverride, now, endsAt, actor);
         var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
-        tenant.ScheduleBackupDeletion(endsAt, deletionOptions.GracePeriod);
+        tenant.ScheduleBackupDeletion(subscription.EndsAt, deletionOptions.GracePeriod);
         context.TenantSubscriptions.Add(subscription);
         var details = new Dictionary<string, object?>
         {
