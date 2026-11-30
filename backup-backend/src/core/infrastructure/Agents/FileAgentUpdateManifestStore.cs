@@ -75,6 +75,7 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
                      .Where(name => Version.TryParse(name, out _)).OrderByDescending(name => Version.Parse(name!)))
         {
             var manifestPath = Path.Combine(path, version!, "manifest.json");
+            if (File.Exists(Path.Combine(path, version!, "retired"))) continue;
             if (!File.Exists(manifestPath)) continue;
             return JsonSerializer.Deserialize<AgentUpdateManifest>(await File.ReadAllTextAsync(manifestPath, cancellationToken))
                 ?? throw new InvalidDataException("Invalid persisted agent update manifest.");
@@ -82,8 +83,19 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
         return null;
     }
 
+    public async Task<bool> SetRetiredAsync(string platform, string version, bool retired, CancellationToken cancellationToken = default)
+    {
+        var release = ReleasePath(platform, version);
+        if (!File.Exists(Path.Combine(release, "manifest.json"))) return false;
+        var marker = Path.Combine(release, "retired");
+        if (retired) await File.WriteAllTextAsync(marker, "", cancellationToken);
+        else File.Delete(marker);
+        return true;
+    }
+
     public Stream? OpenPackage(string platform, string version)
     {
+        if (File.Exists(Path.Combine(ReleasePath(platform, version), "retired"))) return null;
         var package = Path.Combine(ReleasePath(platform, version), "package");
         return File.Exists(package) ? new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read, 81_920, FileOptions.Asynchronous | FileOptions.SequentialScan) : null;
     }

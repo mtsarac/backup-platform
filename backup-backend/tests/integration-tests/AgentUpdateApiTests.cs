@@ -49,6 +49,20 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             Assert.Equal(HttpStatusCode.BadRequest, wrongPackage.StatusCode);
             Assert.Equal("package_hash_mismatch", AgentWorld.ReadJson(wrongPackage).GetProperty("error").GetString());
             Assert.Null(new FileAgentUpdateManifestStore(root).OpenPackage("linux-x64", "2.0.1"));
+            var ordinaryUser = await world.SignInAsync(await world.SeedUserAsync());
+            using var denied = await ordinaryUser.SendAsync(HttpMethod.Put, "/api/platform/agent-updates/linux-x64/2.0.0/retirement");
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            using var retired = await administrator.SendAsync(HttpMethod.Put, "/api/platform/agent-updates/linux-x64/2.0.0/retirement");
+            Assert.Equal(HttpStatusCode.NoContent, retired.StatusCode);
+            Assert.Null(await store.GetLatestManifestAsync("linux-x64"));
+            Assert.Null(store.OpenPackage("linux-x64", "2.0.0"));
+            using var restored = await administrator.SendAsync(HttpMethod.Delete, "/api/platform/agent-updates/linux-x64/2.0.0/retirement");
+            Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+            Assert.Equal(manifest, await store.GetLatestManifestAsync("linux-x64"));
+            using var auditAfter = await administrator.GetAsync("/api/platform/audit?pageSize=50");
+            var actions = AgentWorld.ReadJson(auditAfter).GetProperty("items").EnumerateArray().Select(entry => entry.GetProperty("action").GetString()).ToArray();
+            Assert.Contains("agent_update.retired", actions);
+            Assert.Contains("agent_update.restored", actions);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

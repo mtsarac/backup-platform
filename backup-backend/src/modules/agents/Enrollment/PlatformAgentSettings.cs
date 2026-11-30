@@ -61,4 +61,5 @@ public interface IPlatformAgentSettingsStore
 
     /// <summary>Audits a published agent update release (a platform-wide change that reaches every agent of the platform); identifiers and the package hash only.</summary>
     Task RecordUpdatePublishedAsync(UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task RecordUpdateRetirementAsync(UserId actor, string platform, string version, bool retired, DateTimeOffset now, CancellationToken cancellationToken);
 }

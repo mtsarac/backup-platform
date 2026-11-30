@@ -17,6 +17,8 @@ public static class AgentUpdateEndpoints
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
 
         platform.MapPost("", PublishUpdateAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(360L * 1024 * 1024));
+        platform.MapPut("/{platform}/{version}/retirement", RetireUpdateAsync);
+        platform.MapDelete("/{platform}/{version}/retirement", RestoreUpdateAsync);
 
         // Agents can check for manifest and download package
         var agent = endpoints.MapGroup("/api/agent/updates")
@@ -70,6 +72,27 @@ public static class AgentUpdateEndpoints
         catch (AgentUpdateConflictException) { return Results.Conflict(new { error = "release_already_published" }); }
         await audit.RecordUpdatePublishedAsync(user.UserId!, payload.Platform, payload.Version, payload.PackageSha256, payload.PackageSize, manifest.KeyId, time.GetUtcNow(), cancellationToken);
         return Results.Created($"/api/agent/updates/packages/{payload.Platform}/{payload.Version}", manifest);
+    }
+
+    private static Task<IResult> RetireUpdateAsync(string platform, string version, IAgentUpdateManifestStore store,
+        BackupPlatform.Application.Identity.ICurrentUser user, BackupPlatform.Agents.Enrollment.IPlatformAgentSettingsStore audit,
+        TimeProvider time, CancellationToken cancellationToken) => SetRetirementAsync(platform, version, true, store, user, audit, time, cancellationToken);
+
+    private static Task<IResult> RestoreUpdateAsync(string platform, string version, IAgentUpdateManifestStore store,
+        BackupPlatform.Application.Identity.ICurrentUser user, BackupPlatform.Agents.Enrollment.IPlatformAgentSettingsStore audit,
+        TimeProvider time, CancellationToken cancellationToken) => SetRetirementAsync(platform, version, false, store, user, audit, time, cancellationToken);
+
+    private static async Task<IResult> SetRetirementAsync(string platform, string version, bool retired, IAgentUpdateManifestStore store,
+        BackupPlatform.Application.Identity.ICurrentUser user, BackupPlatform.Agents.Enrollment.IPlatformAgentSettingsStore audit,
+        TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (platform is not ("linux-x64" or "linux-arm64" or "win-x64")
+            || !Version.TryParse(version, out var parsed) || parsed.ToString() != version)
+            return Results.BadRequest(new { error = "invalid_release" });
+        if (!await store.SetRetiredAsync(platform, version, retired, cancellationToken))
+            return Results.NotFound(new { error = "release_not_found" });
+        await audit.RecordUpdateRetirementAsync(user.UserId!, platform, version, retired, time.GetUtcNow(), cancellationToken);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> GetLatestManifestAsync(
