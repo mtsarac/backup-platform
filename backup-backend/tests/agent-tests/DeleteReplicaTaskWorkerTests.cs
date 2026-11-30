@@ -4,12 +4,35 @@ using BackupPlatform.Agent.Host;
 using BackupPlatform.AgentTests.Support;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.AgentTests;
 
 public sealed class DeleteReplicaTaskWorkerTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unexpected_delete_failure_logs_type_without_secret(bool storageException)
+    {
+        const string secret = "secret-password-and-signed-url-token";
+        using var logs = new CaptureLoggerProvider();
+        using var factory = logs.CreateFactory();
+        await using var harness = new DeleteReplicaHarness(logger: factory.CreateLogger<DeleteReplicaTaskWorker>());
+        var envelope = harness.Envelope();
+        harness.Storage.BeforeDelete = _ => throw (storageException
+            ? new StorageException(StorageFailureKind.Unexpected, secret)
+            : new InvalidOperationException(secret));
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "failure completion");
+        Assert.Equal(DeleteReplicaFailureCodes.Unexpected, Assert.Single(harness.Client.Completions).FailureCode);
+        Assert.Contains(storageException ? nameof(StorageException) : nameof(InvalidOperationException), logs.AllText);
+        Assert.Contains("[message redacted]", logs.AllText);
+        Assert.DoesNotContain(secret, logs.AllText);
+    }
+
     [Theory]
     [InlineData(true, "backups")]
     [InlineData(false, "")]

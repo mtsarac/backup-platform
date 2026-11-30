@@ -3,6 +3,7 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -13,6 +14,45 @@ namespace BackupPlatform.IntegrationTests;
 /// </summary>
 public sealed class RetentionServiceTests
 {
+    private sealed class CapturedLogger : ILogger<BackupRetentionService>
+    {
+        public List<string> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add($"{formatter(state, exception)} {exception}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnexpectedDeleteFailureLogsTypeWithoutSecretAndKeepsRetry(bool storageException)
+    {
+        const string secret = "secret-password-and-signed-url-token";
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var clock = new MutableClock(A);
+            var logger = new CapturedLogger();
+            var service = new BackupRetentionService(world.Store(), world.Resolver, new BackupRetentionOptions(),
+                new BackupNodeIdentity("node-a"), clock, logger);
+            await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
+            world.Storage.FailNextDelete(storageException
+                ? new StorageException(StorageFailureKind.Unexpected, secret)
+                : new InvalidOperationException(secret));
+            var due = A + TimeSpan.FromHours(3);
+            Assert.Equal(1, (await CycleAsync(service, clock, due)).Failed);
+            var replica = await world.ReplicaAsync(backup.ReplicaId);
+            Assert.Equal("unexpected", replica.DeleteFailureCode);
+            Assert.Equal(due + TimeSpan.FromMinutes(1), replica.DeleteNextAttemptAt);
+            var text = string.Join("\n", logger.Entries);
+            Assert.Contains(storageException ? nameof(StorageException) : nameof(InvalidOperationException), text);
+            Assert.Contains("[message redacted]", text);
+            Assert.DoesNotContain(secret, text);
+            Assert.Equal(1, (await CycleAsync(service, clock, due + TimeSpan.FromMinutes(1))).Deleted);
+        });
+    }
+
     private static readonly DateTimeOffset A = RetentionServiceWorld.Accepted;
 
     /// <summary>Expires two hours after acceptance; the grace period then lasts one more hour, so the file may go at A + 3h.</summary>

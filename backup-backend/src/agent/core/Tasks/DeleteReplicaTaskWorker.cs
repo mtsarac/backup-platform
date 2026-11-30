@@ -164,17 +164,21 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
         }
         catch (StorageException exception)
         {
-            return Completion(task, exception.Kind switch
+            var code = exception.Kind switch
             {
                 StorageFailureKind.InvalidConfiguration => DeleteReplicaFailureCodes.InvalidConfiguration,
                 StorageFailureKind.AccessDenied => DeleteReplicaFailureCodes.AccessDenied,
                 StorageFailureKind.NotSupported => DeleteReplicaFailureCodes.DeleteNotSupported,
                 StorageFailureKind.Io => DeleteReplicaFailureCodes.IoError,
                 _ => DeleteReplicaFailureCodes.Unexpected
-            });
+            };
+            if (code == DeleteReplicaFailureCodes.Unexpected)
+                _logger.LogWarning("Backup replica {ReplicaId} delete failed with {ExceptionType}: [message redacted].", task.ReplicaId, exception.GetType().Name);
+            return Completion(task, code);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            _logger.LogWarning("Backup replica {ReplicaId} delete failed with {ExceptionType}: [message redacted].", task.ReplicaId, exception.GetType().Name);
             return Completion(task, DeleteReplicaFailureCodes.Unexpected);
         }
     }
