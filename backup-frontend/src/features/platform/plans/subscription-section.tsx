@@ -9,7 +9,7 @@ import { Fact, Facts, Section } from '@/components/ui/section'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { formatDateTime } from '@/lib/format'
 import { AssignPlanDialog } from './assign-plan-dialog'
-import { useResumeSubscription, useSuspendSubscription, useTenantSubscription } from './hooks'
+import { useRemoveSubscription, useResumeSubscription, useSuspendSubscription, useTenantSubscription } from './hooks'
 import { OverrideDialog } from './override-dialog'
 import { formatExactBytes } from './storage'
 import { subscriptionActions, type SubscriptionAction } from './subscription-actions'
@@ -26,6 +26,7 @@ const actionLabels: Record<SubscriptionAction, () => string> = {
   suspend: () => tx('Askıya al'),
   resume: () => tx('Yeniden etkinleştir'),
   override: () => tx('Özel limit'),
+  remove: () => tx('Planı kaldır'),
 }
 
 function Current({ subscription }: { subscription: Subscription }) {
@@ -56,6 +57,7 @@ export function SubscriptionSection({ tenantId, tenantName }: { tenantId: string
   const query = useTenantSubscription(tenantId)
   const suspend = useSuspendSubscription(tenantId)
   const resume = useResumeSubscription(tenantId)
+  const remove = useRemoveSubscription(tenantId)
   const [dialog, setDialog] = useState<SubscriptionAction | null>(null)
   const subscription = query.data?.subscription ?? null
   const { primary, others } = subscriptionActions(subscription)
@@ -63,6 +65,7 @@ export function SubscriptionSection({ tenantId, tenantName }: { tenantId: string
   function open(action: SubscriptionAction) {
     suspend.reset()
     resume.reset()
+    remove.reset()
     setDialog(action)
   }
   const button = (action: SubscriptionAction, variant: 'default' | 'outline') => <Button key={action} variant={variant} onClick={() => open(action)}>{actionLabels[action]()}</Button>
@@ -98,5 +101,13 @@ export function SubscriptionSection({ tenantId, tenantName }: { tenantId: string
       }}
       pending={resume.isPending} error={resume.error}
       onConfirm={() => resume.mutate(undefined, { onSuccess: close })} />
+    <ConfirmDialog open={dialog === 'remove'} onClose={close} title={tx("Plan kaldırılsın mı?")} confirmLabel={tx("Planı kaldır")}
+      consequence={{
+        what: tx("“{0}” çalışma alanının planı kaldırılır, yeni yedekler hemen durur ve yedek silme geri sayımı başlar.", { "0": tenantName }),
+        who: tx("Bu çalışma alanının tüm kullanıcıları ve yedekleme işleri etkilenir."),
+        reversible: tx("Kısmen. Yeni bir plan atandığında bekleyen silmeler geri alınır; başlamış silmeler geri alınamaz."),
+      }}
+      pending={remove.isPending} error={remove.error}
+      onConfirm={() => remove.mutate(undefined, { onSuccess: close })} />
   </div>
 }

@@ -7,10 +7,10 @@ describe('subscription action matrix', () => {
     expect(subscriptionActions(null)).toEqual({ primary: 'assign', others: [] })
   })
   it('Active: change plan first, then suspend and override', () => {
-    expect(subscriptionActions(makeSubscription({ status: 'Active' }))).toEqual({ primary: 'change', others: ['suspend', 'override'] })
+    expect(subscriptionActions(makeSubscription({ status: 'Active' }))).toEqual({ primary: 'change', others: ['suspend', 'override', 'remove'] })
   })
   it('Suspended: resume first, then change plan and override', () => {
-    expect(subscriptionActions(makeSubscription({ status: 'Suspended' }))).toEqual({ primary: 'resume', others: ['change', 'override'] })
+    expect(subscriptionActions(makeSubscription({ status: 'Suspended' }))).toEqual({ primary: 'resume', others: ['change', 'override', 'remove'] })
   })
   it('Expired: assign a new plan only', () => {
     expect(subscriptionActions(makeSubscription({ status: 'Expired' }))).toEqual({ primary: 'assign', others: [] })

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  assignSubscriptionPlan, createPlan, getPlans, getSubscriptionHistory, getTenantSubscription, resumeSubscription,
+  assignSubscriptionPlan, createPlan, getPlans, getSubscriptionHistory, getTenantSubscription, removeSubscription, resumeSubscription,
   setPlanEnabled, setStorageLimitOverride, suspendSubscription, updatePlan,
 } from '../api'
 import { platformKeys } from '../hooks'
@@ -81,6 +81,11 @@ export function useAssignSubscriptionPlan(tenantId: string) {
 export function useSuspendSubscription(tenantId: string) {
   const client = useQueryClient()
   return useMutation({ mutationFn: () => suspendSubscription(tenantId), onSettled: () => refreshSubscriptionViews(client, tenantId) })
+}
+
+export function useRemoveSubscription(tenantId: string) {
+  const client = useQueryClient()
+  return useMutation({ mutationFn: () => removeSubscription(tenantId), onSettled: () => refreshSubscriptionViews(client, tenantId) })
 }
 
 export function useResumeSubscription(tenantId: string) {
