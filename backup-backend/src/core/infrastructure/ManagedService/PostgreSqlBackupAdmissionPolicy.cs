@@ -78,6 +78,19 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
             return BackupAdmissionDecision.Admitted;
         }
         var estimate = await EstimateAsync(context, request, policy, cancellationToken);
+        if (estimate is null && policy.EnforcementMode == QuotaEnforcementMode.BlockNewBackups)
+        {
+            var configuration = request.Configuration ?? await context.BackupJobs.AsNoTracking()
+                .Where(job => job.TenantId == request.TenantId && job.Id == request.JobId)
+                .Select(job => job.Configuration).SingleAsync(cancellationToken);
+            if (await TenantUsageEngine.CountCopiesAsync(context, request.TenantId, configuration, policy, request.Now, cancellationToken) is null)
+                return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaSizeUnknown);
+            var agentId = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == request.TenantId && job.Id == request.JobId)
+                .Select(job => job.AgentId).SingleAsync(cancellationToken);
+            if (!await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, request.TenantId, agentId, cancellationToken))
+                return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported);
+            return BackupAdmissionDecision.Admitted;
+        }
         var decision = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, estimate ?? 0);
         if (!decision.Allowed)
         {
@@ -86,10 +99,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
                 request.TenantId, decision.DenialCode, decision.State, usage.UsedBytes, usage.ReservedBytes, estimate, entitlement.StorageLimit!.Value.Bytes,
                 policy.Key, policy.Version, request.TriggerType, request.RunId);
             return BackupAdmissionDecision.Denied(decision.DenialCode!);
-        }
-        if (estimate is null && policy.EnforcementMode == QuotaEnforcementMode.BlockNewBackups)
-        {
-            return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaSizeUnknown);
         }
         if (estimate is > 0 && policy.EnforcementMode == QuotaEnforcementMode.BlockNewBackups)
         {
@@ -189,6 +198,7 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var consumed = await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken, run.Id);
         var ownRemaining = Math.Max(0, reservation.Bytes - consumed);
         var desiredRemaining = Math.Max(0, desired - consumed);
+        if (reservation.Measured && desired > reservation.Bytes) return (false, false);
         var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
         var otherReserved = usage.ReservedBytes == long.MaxValue
             ? await TenantUsageEngine.ComputeReservedAsync(context, tenantId, cancellationToken, run.Id)

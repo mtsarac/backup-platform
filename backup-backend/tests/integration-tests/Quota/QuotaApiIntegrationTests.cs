@@ -652,7 +652,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     // ---- manual run start ------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task AManualRunStartIsRefusedWith409ForNoSubscriptionAndForQuotaAndAdmittedOnceCapacityIsBack()
+    public async Task AManualFirstRunRequiresSubscriptionAndWaitsForMeasuredSizeEvenWhenOverQuota()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, entitled: false);
         var tenantId = scenario.Setup.Tenant.Id;
@@ -673,28 +673,17 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value), new { planId })).Status);
         var agent = new StoreAgent(tenantId, new AgentId(scenario.Agent.AgentId));
         await _quota.PublishAsync(_quota.RunStore(), agent, await _quota.JobAsync(agent), 5_500_000_000, Central, Stamp());
-        using (var overQuota = await scenario.StartRawAsync(jobId, "key-2"))
-        {
-            AssertDenied(overQuota, "quota_exceeded");
-        }
-        Assert.Equal(0, await harness.CountRunsAsync(jobId));
+        var runId = await scenario.StartRunAsync(jobId, "key-2");
+        Assert.Equal(1, await harness.CountRunsAsync(jobId));
         var quota = AgentWorld.ReadJson(await scenario.Admin.GetAsync(scenario.Root + "/storage-quota"));
         Assert.Equal(("OverQuota", false), (quota.GetProperty("state").GetString(), quota.GetProperty("newBackupsAllowed").GetBoolean()));
 
-        // Unknown-size first runs need an unlimited override (or history) rather than a zero-byte hard reservation.
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value) + "/storage-limit-override", new { kind = "unlimited" })).Status);
-        var runId = await scenario.StartRunAsync(jobId, "key-2");
-        Assert.Equal(1, await harness.CountRunsAsync(jobId));
         Assert.Equal("Pending", BackupApiScenario.StatusOf(await scenario.RunAsync(runId)));
 
-        // Over the plan limit again: a replay still returns the original run (it is answered before admission), a new key is refused.
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value) + "/storage-limit-override", new { kind = "none" })).Status);
         Assert.Equal(runId, await scenario.StartRunAsync(jobId, "key-2"));
-        using (var refused = await scenario.StartRawAsync(jobId, "key-3"))
-        {
-            AssertDenied(refused, "quota_exceeded");
-        }
-        Assert.Equal(1, await harness.CountRunsAsync(jobId));
+        var second = await scenario.StartRunAsync(jobId, "key-3");
+        Assert.NotEqual(runId, second);
+        Assert.Equal(2, await harness.CountRunsAsync(jobId));
     }
 
     private static void AssertDenied(HttpResponseMessage response, string code)

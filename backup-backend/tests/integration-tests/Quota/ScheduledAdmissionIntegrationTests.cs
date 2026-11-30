@@ -35,56 +35,39 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
     }
 
     [Fact]
-    public async Task ACountedFirstScheduledRunWithLazyDefaultsFailsClosedInsideItsCreationTransaction()
+    public async Task ACountedFirstScheduledRunWaitsForItsMeasuredSize()
     {
         var policy = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
         var agent = await _world.AgentAsync(5 * QuotaWorld.Gb, policy.Key);
         var job = await _kit.AddJobAsync(agent);
         await _kit.SeenAsync(agent, H(1, 19));
         var evaluation = await _world.ScheduleStore().EvaluateAsync(agent.TenantId, job.Id, H(1, 20), default);
-        Assert.Null(evaluation.CreatedRunId);
-        Assert.Equal(BackupAdmissionDenialCodes.QuotaSizeUnknown, Assert.Single(evaluation.Recorded).Reason);
-        Assert.Equal(0, await _world.Harness.CountRunsAsync(job.Id));
+        Assert.NotNull(evaluation.CreatedRunId);
+        Assert.Equal(1, await _world.Harness.CountRunsAsync(job.Id));
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
     }
 
     private static Task<BackupScheduleEvaluation> EvaluateAsync(Scheduled scheduled, DateTimeOffset now) =>
         scheduled.Store.EvaluateAsync(scheduled.Job.TenantId, scheduled.Job.Id, now, default);
 
-    private async Task MakeOverQuotaAsync(StoreAgent agent)
-    {
-        var publisher = await AddAgentAsync(_world, agent.TenantId);
-        await _world.PublishAsync(_world.RunStore(), publisher, await CreateJobAsync(_world, publisher), 5_500_000_000, Central, T0);
-    }
 
-    public enum Cause { OverQuota, Suspended, NoSubscription, UnknownSize }
+    public enum Cause { Suspended, NoSubscription }
 
     [Theory]
-    [InlineData(Cause.OverQuota)]
     [InlineData(Cause.Suspended)]
     [InlineData(Cause.NoSubscription)]
-    [InlineData(Cause.UnknownSize)]
     public async Task ADueOccurrenceOfATenantThatCannotStartRunsIsRecordedAsDeniedAndCreatesNoRun(Cause cause)
     {
         var scheduled = await ScheduleAsync(subscribe: cause != Cause.NoSubscription);
         var tenant = scheduled.Agent.TenantId;
         switch (cause)
         {
-            case Cause.OverQuota:
-                await MakeOverQuotaAsync(scheduled.Agent);
-                break;
             case Cause.Suspended:
                 await SuspendAsync(_world, tenant);
-                break;
-            case Cause.UnknownSize:
-                var policy = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
-                await _world.AssignAsync(tenant, await _world.PlanAsync(5 * QuotaWorld.Gb, policy.Key));
                 break;
         }
         var code = cause switch
         {
-            Cause.OverQuota => BackupAdmissionDenialCodes.QuotaExceeded,
-            Cause.UnknownSize => BackupAdmissionDenialCodes.QuotaSizeUnknown,
             _ => BackupAdmissionDenialCodes.SubscriptionRequired
         };
         await _kit.SeenAsync(scheduled.Agent, H(1, 19));
@@ -120,9 +103,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         // Capacity is back: the NEXT instant is decided on its own and creates a normal scheduled run.
         switch (cause)
         {
-            case Cause.OverQuota:
-                await SetOverrideAsync(_world, tenant, StorageLimitOverride.Limited(10 * Gb));
-                break;
             case Cause.Suspended:
                 await ResumeAsync(_world, tenant);
                 break;
@@ -130,8 +110,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
                 await _world.AssignAsync(tenant, await _world.PlanAsync(5 * Gb));
                 break;
         }
-        // This job has no size history: recovery uses an explicit unlimited override, not a zero-byte hard reservation.
-        await SetOverrideAsync(_world, tenant, StorageLimitOverride.Unlimited);
         await _kit.SeenAsync(scheduled.Agent, H(2, 9));
         var created = await EvaluateAsync(scheduled, H(2, 10));
 

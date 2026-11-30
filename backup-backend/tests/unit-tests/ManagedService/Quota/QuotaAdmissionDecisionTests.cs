@@ -104,6 +104,14 @@ public sealed class QuotaAdmissionDecisionTests
     }
 
     [Fact]
+    public void MeasuredSizeUsesRemainingCapacityOrAnExplicitUnlimitedOverride()
+    {
+        Assert.True(Decide(used: 300, reserved: 200, estimate: Limit - 500).Allowed);
+        Assert.False(Decide(used: 300, reserved: 200, estimate: Limit - 499).Allowed);
+        Assert.True(Decide(used: Limit, reserved: Limit, estimate: Limit, entitlement: Active(Limit, StorageLimitOverride.Unlimited)).Allowed);
+    }
+
+    [Fact]
     public void WithoutHistoryAnyRoomLeftAdmitsTheRun() =>
         Assert.True(Decide(used: 999_999_999, estimate: 0).Allowed);
 

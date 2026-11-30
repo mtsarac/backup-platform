@@ -144,6 +144,19 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var invalidQuota = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/quota-reservation", agent.CredentialId, agent.Secret,
             body: new BackupQuotaReservationRequest { LeaseToken = token, SizeBytes = -1 });
         Assert.Equal(HttpStatusCode.BadRequest, invalidQuota.StatusCode);
+        using var foreignDecision = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/quota-decision", stranger.CredentialId, stranger.Secret,
+            body: new BackupQuotaReservationRequest { LeaseToken = token, SizeBytes = 101 });
+        Assert.Equal(HttpStatusCode.NotFound, foreignDecision.StatusCode);
+        using var staleDecision = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/quota-decision", agent.CredentialId, agent.Secret,
+            body: new BackupQuotaReservationRequest { LeaseToken = Guid.NewGuid(), SizeBytes = 101 });
+        Assert.Equal(HttpStatusCode.Conflict, staleDecision.StatusCode);
+        using var invalidDecision = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/quota-decision", agent.CredentialId, agent.Secret,
+            body: new BackupQuotaReservationRequest { LeaseToken = token, SizeBytes = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidDecision.StatusCode);
+        using var decision = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/quota-decision", agent.CredentialId, agent.Secret,
+            body: new BackupQuotaReservationRequest { LeaseToken = token, SizeBytes = 101 });
+        Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
+        Assert.Equal("upload", AgentWorld.ReadJson(decision).GetProperty("decision").GetString());
         using var missingArtifact = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/complete", agent.CredentialId, agent.Secret,
             body: new BackupTaskCompletionRequest { LeaseToken = token, Status = "Succeeded" });
         Assert.Equal(HttpStatusCode.BadRequest, missingArtifact.StatusCode);

@@ -48,6 +48,7 @@ public sealed class QuotaReservation : ITenantOwned
     public Guid RunId { get; private set; }
     public TenantId TenantId { get; private set; }
     public long Bytes { get; private set; }
+    public bool Measured { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     /// <summary>After this instant an unreleased reservation is swept: a run that never finishes cannot hold capacity forever.</summary>
     public DateTimeOffset ExpiresAt { get; private set; }
