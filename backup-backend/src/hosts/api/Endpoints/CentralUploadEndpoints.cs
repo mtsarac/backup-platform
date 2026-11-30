@@ -15,8 +15,6 @@ public sealed class CentralUploadFaults
     public Func<CancellationToken, Task>? AfterPublish { get; set; }
 }
 
-public sealed record CentralUploadResponse(string Key, long SizeBytes, string Checksum);
-
 /// <summary>
 /// The central destination's upload path: the agent streams one artifact to the platform. The tenant comes from the agent identity only, the
 /// size and SHA-256 recorded as evidence are computed here while writing, and the declared size is the quota reservation the stream may not exceed.
@@ -59,7 +57,7 @@ public static class CentralUploadEndpoints
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
             return Refuse("lease_conflict", "The attempt lease is invalid.");
         var storage = storages.Resolve(tenant, "central", "central");
-        if (storage is null) return Refuse("central_unavailable", "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        if (storage is null) return Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
 
         var name = key!.FileName;
         var temporary = key.Value[..^name.Length] + "." + name + "." + Guid.NewGuid().ToString("N") + ".partial";
@@ -69,8 +67,8 @@ public static class CentralUploadEndpoints
         if (opened != CentralUploadOpen.Opened)
             return opened switch
             {
-                CentralUploadOpen.QuotaExceeded => Refuse("quota_exceeded", "The upload exceeds the remaining storage quota."),
-                CentralUploadOpen.Busy => Refuse("upload_in_progress", "An upload is already open for this backup run."),
+                CentralUploadOpen.QuotaExceeded => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeds the remaining storage quota."),
+                CentralUploadOpen.Busy => Refuse(CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
                 _ => Refuse("central_upload_refused", "The central upload is not permitted for this attempt.")
             };
 
@@ -88,10 +86,10 @@ public static class CentralUploadEndpoints
             await sessions.AbortAsync(tenant.Value, sessionId, DateTimeOffset.UtcNow, CancellationToken.None);
             return exception switch
             {
-                QuotaStopException => Refuse("quota_exceeded", "The upload exceeded the storage quota and was stopped."),
-                StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse("integrity_mismatch", "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
+                QuotaStopException => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
+                StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
                 OperationCanceledException => Refuse("upload_cancelled", "The upload was cancelled.", StatusCodes.Status400BadRequest),
-                _ => Refuse("upload_incomplete", "The upload could not be completed.", StatusCodes.Status400BadRequest)
+                _ => Refuse(CentralUploadErrors.Incomplete, "The upload could not be completed.", StatusCodes.Status400BadRequest)
             };
         }
 
