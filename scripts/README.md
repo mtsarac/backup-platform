@@ -22,6 +22,14 @@ An enrollment key is single-use and cannot be recovered: if the command fails af
 
 The server publishes `GET /api/agent-dist/SHA256SUMS.txt` (sha256sum format: both installers and every available package, hashed over the exact bytes served, including the server address stamped into the setup wizard). The online Linux and Windows installers verify the downloaded package against it and install nothing on a mismatch. These hashes come from the same origin as the files, so they catch corruption and stale caches but cannot authenticate a compromised server. For independent authentication pass `--sha256 <hash>` (Linux) or `-Sha256 <hash>` (Windows) taken from the release `SHA256SUMS.txt` (the file name inside is `backup-agent-linux-<x64|arm64>-<version>.tar.gz`; hash the package you expect). TLS validation is never disabled. On a disposable VM, `test-installer.sh --checksums https://backup.example.com` proves that a tampered package, an unlisted package and a wrong pin are refused before any installation.
 
+For a CI-built Linux x64 test update without a tag or GitHub release, dispatch the Release workflow on `main` with
+`agent_version` and `published_version_floor`. Use plain `major.minor.patch` values. Before dispatch, inspect the
+target product's update store and audit history read-only, including retired versions, and set the floor to the
+highest published version across platforms. CI validates the supplied floor but cannot independently verify it.
+Recheck the store before publishing. Download the `release-agent-update-linux-x64` workflow artifact, verify `SHA256SUMS.txt`,
+confirm its commit and embedded assembly version, and review the exact update package before signing and publishing it.
+The workflow produces no Git tag or GitHub release.
+
 The unprivileged `backup-agent` account owns `/opt/backup-platform-agent/releases` and the atomic `current` symlink, allowing signed self-update without root. The installer never overwrites an existing release; upgrades preserve state and earlier releases. Configuration is root-owned `/etc/backup-platform-agent/agent.env` (0640, group `backup-agent`); identity, staging and update directories are owner-only under `/var/lib/backup-platform-agent`. Removing a package stops/disables the service but intentionally retains identity, artifacts and releases. The systemd sandbox only permits writes to the install and state trees; grant additional backup-source/storage paths explicitly with a service override.
 
 `uninstall-agent.sh --remove-identity` removes the local identity, client certificate, password and mTLS service override but does not contact the server. Revoke the agent in the web UI to prevent its credentials from being used elsewhere.
