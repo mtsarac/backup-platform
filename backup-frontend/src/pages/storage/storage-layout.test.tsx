@@ -49,6 +49,16 @@ describe('Depolama', () => {
     expect(screen.getByRole('link', { name: 'Depolama bağlantısı ekle' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/new')
     expect(screen.queryByText('Silinemeyen yedek dosyaları')).not.toBeInTheDocument()
   })
+  it('shows the package limit and usage in English when the language is English', async () => {
+    localStorage.setItem('bp_language', 'en')
+    try {
+      mount()
+      expect(await screen.findByText(/Total size: .*GB · Quota: .*GB/)).toBeInTheDocument()
+      expect(screen.queryByText(/Toplam boyut/)).not.toBeInTheDocument()
+    } finally {
+      localStorage.removeItem('bp_language')
+    }
+  })
   it('hides the meter without a quota and links failed deletions to their attempts', async () => {
     vi.mocked(storageApi.getTenantStorageQuota).mockResolvedValue({ ...quota, limitBytes: null })
     vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeConnection()] })

@@ -99,6 +99,14 @@ public sealed class ManagedServiceAdministrationService(IManagedServiceStore sto
         return MapAsync(store.ResumeAsync(tenantId, actor, now, cancellationToken), now);
     }
 
+    public Task<ManagedServiceChange<SubscriptionView>> RemoveAsync(TenantId tenantId, UserId actor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenantId);
+        ArgumentNullException.ThrowIfNull(actor);
+        var now = timeProvider.GetUtcNow();
+        return MapAsync(store.RemoveAsync(tenantId, actor, now, cancellationToken), now);
+    }
+
     public Task<ManagedServiceChange<SubscriptionView>> SetStorageLimitOverrideAsync(
         TenantId tenantId, string? kind, long? bytes, UserId actor, CancellationToken cancellationToken)
     {

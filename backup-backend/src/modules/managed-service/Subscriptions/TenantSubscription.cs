@@ -118,6 +118,22 @@ public sealed class TenantSubscription : ITenantOwned
         UpdatedAt = now.ToUniversalTime();
     }
 
+    /// <summary>Ends an open, unexpired row now because the package is removed. The end is stored as the expiry, so the row reads as Expired from this instant.</summary>
+    public void End(DateTimeOffset now)
+    {
+        if (!IsOpen)
+        {
+            throw new SubscriptionTransitionException(SubscriptionTransitionCodes.NotOpen);
+        }
+        if (IsPastEnd(now))
+        {
+            throw new SubscriptionTransitionException(SubscriptionTransitionCodes.Expired);
+        }
+        Status = SubscriptionStatus.Expired;
+        EndsAt = Later(now, StartsAt);
+        UpdatedAt = now.ToUniversalTime();
+    }
+
     /// <summary>Closes an open, unexpired row because a plan change replaces it.</summary>
     public void Supersede(DateTimeOffset now)
     {
