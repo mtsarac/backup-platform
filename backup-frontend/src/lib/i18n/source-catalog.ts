@@ -864,6 +864,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Abonelik askıya alındı": {"tr":"Abonelik askıya alındı","en":"Subscription suspended"},
   "Abonelik yeniden etkinleştirildi": {"tr":"Abonelik yeniden etkinleştirildi","en":"Subscription reactivated"},
   "Depolama limiti override değiştirildi": {"tr":"Depolama sınırı için özel değer değiştirildi","en":"Storage limit override changed"},
+  "Yedek silme duraklatıldı": {"tr":"Yedek silme duraklatıldı","en":"Backup deletion paused"},
+  "Yedek silme yeniden başlatıldı": {"tr":"Yedek silme yeniden başlatıldı","en":"Backup deletion resumed"},
   "Kota politikası oluşturuldu": {"tr":"Kota politikası oluşturuldu","en":"Quota policy created"},
   "Kota politikası değiştirildi": {"tr":"Kota politikası değiştirildi","en":"Quota policy changed"},
   "Depolama kullanımı baştan hesaplandı (Rebuild)": {"tr":"Depolama kullanımı baştan hesaplandı","en":"Storage usage recalculated from scratch"},
