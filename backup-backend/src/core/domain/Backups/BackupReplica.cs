@@ -196,10 +196,10 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <summary>DeletePending to Available. A delete that has begun (or finished, or failed) is never taken back.</summary>
-    internal bool CancelDelete()
+    /// <summary>DeletePending to Available. A delete that has begun (or finished, or failed) is never taken back. <paramref name="onlyReason"/> limits it to deletes of that reason.</summary>
+    internal bool CancelDelete(BackupDeleteReason? onlyReason = null)
     {
-        if (Status != BackupReplicaStatus.DeletePending || VerificationState != "Verified") return false;
+        if (Status != BackupReplicaStatus.DeletePending || VerificationState != "Verified" || (onlyReason is not null && DeleteReason != onlyReason)) return false;
         Status = BackupReplicaStatus.Available;
         DeleteRequestedAt = null;
         DeleteReason = null;

@@ -63,9 +63,17 @@ public static class ManagedServicePlatformEndpoints
         platform.MapPut("/tenants/{tenantId:guid}/subscription/storage-limit-override", SetOverrideAsync);
         platform.MapGet("/tenants/{tenantId:guid}/backup-deletion", GetDeletionStateAsync);
         platform.MapPut("/tenants/{tenantId:guid}/backup-deletion", SetDeletionStateAsync);
+        platform.MapGet("/tenants/{tenantId:guid}/backup-deletion-records", GetDeletionRecordsAsync);
+        endpoints.MapTenantGroup().MapGet("/backup-deletion-records", GetTenantDeletionRecordsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         endpoints.MapTenantGroup().MapGet("/backup-deletion", GetTenantDeletionStateAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         return endpoints;
     }
+
+    private static async Task<IResult> GetDeletionRecordsAsync(Guid tenantId, IBackupDeletionStateStore store, CancellationToken cancellationToken) =>
+        Results.Ok(new { items = await store.ListBackupDeletionRecordsAsync(new TenantId(tenantId), 200, cancellationToken) });
+
+    private static async Task<IResult> GetTenantDeletionRecordsAsync(ITenantContext tenant, IBackupDeletionStateStore store, CancellationToken cancellationToken) =>
+        Results.Ok(new { items = await store.ListBackupDeletionRecordsAsync(tenant.TenantId!, 200, cancellationToken) });
 
     private static async Task<IResult> GetDeletionStateAsync(Guid tenantId, IBackupDeletionStateStore store, TimeProvider time, CancellationToken cancellationToken)
     {

@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
@@ -285,6 +286,8 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         var subscription = TenantSubscription.Start(tenantId, planId, limitOverride, now, endsAt, actor);
         var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
         tenant.ScheduleBackupDeletion(subscription.EndsAt, deletionOptions.GracePeriod);
+        // A package assigned before any physical delete began takes the pending deletions back; one already running is not stopped.
+        await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken);
         context.TenantSubscriptions.Add(subscription);
         var details = new Dictionary<string, object?>
         {
@@ -329,20 +332,48 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
 
     public async Task<BackupDeletionState?> SetBackupDeletionPausedAsync(TenantId tenantId, bool paused, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        if (!await LockTenantAsync(context, tenantId, cancellationToken)) return null;
-        var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
-        if (tenant.BackupDeletionPaused != paused)
+        // A delete worker may claim a replica between the read and the write; the retry then sees the committed state.
+        for (var attempt = 1; ; attempt++)
         {
+            await using var context = PlatformOperationsDbContext.Create(options);
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            if (!await LockTenantAsync(context, tenantId, cancellationToken)) return null;
+            var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
+            if (tenant.BackupDeletionPaused == paused) return DeletionState(tenant, now);
             tenant.SetBackupDeletionPaused(paused);
+            // Pausing also takes back deletions still waiting out their grace period; resuming lets the next worker pass request them again.
+            var cancelled = paused ? await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken) : 0;
             context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin,
                 paused ? "backup_deletion.paused" : "backup_deletion.resumed", tenantId,
-                "tenant", tenantId.Value.ToString("D"), new Dictionary<string, object?> { ["paused"] = paused }));
-            await context.SaveChangesAsync(cancellationToken);
+                "tenant", tenantId.Value.ToString("D"), new Dictionary<string, object?> { ["paused"] = paused, ["artifactsRestored"] = cancelled }));
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 3)
+            {
+                continue;
+            }
             await transaction.CommitAsync(cancellationToken);
+            return DeletionState(tenant, now);
         }
-        return DeletionState(tenant, now);
+    }
+
+    public async Task<IReadOnlyList<BackupDeletionRecordView>> ListBackupDeletionRecordsAsync(TenantId tenantId, int limit, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.BackupDeletionRecords.AsNoTracking().Where(record => record.TenantId == tenantId.Value)
+            .OrderByDescending(record => record.DeletedAt).ThenBy(record => record.ArtifactId).Take(Math.Clamp(limit, 1, 200))
+            .Select(record => new BackupDeletionRecordView(record.ArtifactId, record.JobId, record.SizeBytes, record.CreatedAt, record.DeletedAt, record.Reason))
+            .ToListAsync(cancellationToken);
+    }
+
+    private static async Task<int> CancelPendingExpiryDeletionsAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var artifacts = await context.BackupArtifacts.Include(a => a.Replicas)
+            .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.DeletePending && r.DeleteReason == BackupDeleteReason.PlanExpired))
+            .AsSplitQuery().ToListAsync(cancellationToken);
+        return artifacts.Count(a => a.CancelDelete(now, BackupDeleteReason.PlanExpired) > 0);
     }
 
     private static BackupDeletionState DeletionState(BackupPlatform.Domain.Tenancy.Tenant tenant, DateTimeOffset now) =>

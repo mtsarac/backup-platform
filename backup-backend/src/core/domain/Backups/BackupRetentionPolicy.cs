@@ -45,7 +45,9 @@ public enum BackupDeleteReason
     /// <summary>The artifact's <see cref="BackupArtifact.RetentionExpiresAt"/> passed.</summary>
     RetentionExpired = 1,
     /// <summary>An administrator asked for it.</summary>
-    Manual
+    Manual,
+    /// <summary>The tenant's subscription ended and the post-expiry period ran out.</summary>
+    PlanExpired
 }
 
 /// <summary>
