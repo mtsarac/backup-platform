@@ -1,4 +1,5 @@
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Infrastructure.ManagedService;
 using BackupPlatform.Infrastructure.Backups;
 using System.Net;
 using BackupPlatform.Agents.Capabilities;

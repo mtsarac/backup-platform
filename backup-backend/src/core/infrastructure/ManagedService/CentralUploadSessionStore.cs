@@ -2,14 +2,14 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Storage;
-using BackupPlatform.Infrastructure.ManagedService;
+using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.ManagedService.Entitlement;
 using BackupPlatform.ManagedService.Quota;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace BackupPlatform.Infrastructure.Backups;
+namespace BackupPlatform.Infrastructure.ManagedService;
 
 public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext> options)
 {
