@@ -144,7 +144,9 @@ public static class AgentBackupServiceCollectionExtensions
             && AgentBackupOptionsValidation.TryCreateCentral(centralRoot, scope, out var central))
         {
             services.AddSingleton<IStorageProvider>(_ => new CentralStorageProvider(centralSettings.RequireMount
-                ? new CentralStorageOptions(central.RootDirectory, central.TenantScope, new CentralMountGuard(central.RootDirectory))
+                ? new CentralStorageOptions(central.RootDirectory, central.TenantScope, new CentralMountGuard(central.RootDirectory,
+                    expectedSource: centralSettings.ExpectedMountSource, expectedFsType: centralSettings.ExpectedMountFsType,
+                    expectedUuid: centralSettings.ExpectedMountUuid, expectedMarker: centralSettings.ExpectedMountMarker))
                 : central));
         }
 
@@ -319,6 +321,12 @@ internal static class AgentBackupOptionsValidation
             {
                 yield return prefix + "CentralStorage:RequireMount is supported on Linux only.";
             }
+            if (central.RequireMount && (string.IsNullOrWhiteSpace(central.ExpectedMountSource) || string.IsNullOrWhiteSpace(central.ExpectedMountFsType)))
+                yield return prefix + "CentralStorage:RequireMount needs ExpectedMountSource and ExpectedMountFsType.";
+            if (central.ExpectedMountUuid is { } uuid && (uuid.Length == 0 || uuid.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
+                yield return prefix + "CentralStorage:ExpectedMountUuid must contain only ASCII letters, digits and hyphens.";
+            if (central.ExpectedMountMarker is { } marker && (string.IsNullOrWhiteSpace(marker) || marker.Length > 128 || marker != marker.Trim() || marker.Any(char.IsControl)))
+                yield return prefix + "CentralStorage:ExpectedMountMarker must be a nonblank token of at most 128 characters without surrounding whitespace.";
         }
     }
 }

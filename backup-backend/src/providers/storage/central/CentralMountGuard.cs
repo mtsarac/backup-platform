@@ -3,18 +3,7 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.StorageProviders.Central;
 
-/// <summary>
-/// Opt-in check that the central storage root is a real mount and, for a containerised writer, still the mount the host has now.
-/// It reads only mountinfo files, never the storage itself, so a hung network file system cannot block it beyond <see cref="ReadTimeout"/>.
-/// <list type="bullet">
-/// <item><description>Host process (agent): the root must be a mount point in its own mountinfo. A mount that disappears fails the next operation.</description></item>
-/// <item><description>Container (API): the root must be a mount point, and its device, file system type and source must equal the host mount named by
-/// <c>hostMountPoint</c> in the host mountinfo file bound into the container. A host unmount, or a remount that left the container bind on the old
-/// file system, fails the operation.</description></item>
-/// </list>
-/// Not covered: the check runs before each operation, not during one, so a mount lost mid-upload is only caught by the next call. The host
-/// mountinfo file must be the init namespace's; a file equal to the container's own view is rejected, any other substitute is not detected.
-/// </summary>
+/// <summary>Checks the configured central mount before operations and across writes.</summary>
 public sealed partial class CentralMountGuard
 {
     public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
@@ -23,8 +12,15 @@ public sealed partial class CentralMountGuard
     private readonly string? _hostMountInfoPath;
     private readonly string? _hostMountPoint;
     private readonly string _selfMountInfoPath;
+    private readonly string? _expectedSource;
+    private readonly string? _expectedFsType;
+    private readonly string? _expectedUuid;
+    private readonly string? _expectedMarker;
+    private readonly string _uuidDirectory;
 
-    public CentralMountGuard(string rootDirectory, string? hostMountInfoPath = null, string? hostMountPoint = null, string selfMountInfoPath = "/proc/self/mountinfo")
+    public CentralMountGuard(string rootDirectory, string? hostMountInfoPath = null, string? hostMountPoint = null, string selfMountInfoPath = "/proc/self/mountinfo",
+        string? expectedSource = null, string? expectedFsType = null, string? expectedUuid = null, string? expectedMarker = null,
+        string uuidDirectory = "/dev/disk/by-uuid")
     {
         ArgumentNullException.ThrowIfNull(rootDirectory);
         if ((hostMountInfoPath is null) != (hostMountPoint is null))
@@ -33,20 +29,86 @@ public sealed partial class CentralMountGuard
         _hostMountInfoPath = hostMountInfoPath;
         _hostMountPoint = hostMountPoint is null ? null : Normalize(hostMountPoint);
         _selfMountInfoPath = selfMountInfoPath;
+        _expectedSource = expectedSource;
+        _expectedFsType = expectedFsType;
+        _expectedUuid = expectedUuid;
+        _expectedMarker = expectedMarker;
+        _uuidDirectory = uuidDirectory;
     }
 
     /// <exception cref="StorageException"><see cref="StorageFailureKind.InvalidConfiguration"/> when the mount is missing, unreadable or stale.</exception>
-    public void EnsureMounted()
+    public void EnsureMounted() => _ = GetMount();
+
+    public Action BeginWrite()
+    {
+        var initial = GetMount();
+        return () =>
+        {
+            var current = GetMount();
+            if (current.MountId != initial.MountId || current.Device != initial.Device)
+                throw Unavailable("The central storage mount changed during the write.");
+        };
+    }
+
+    private MountEntry GetMount()
     {
         var self = Read(_selfMountInfoPath);
         var own = Find(self, _root) ?? throw Unavailable("The central storage root is not a mount point.");
-        if (_hostMountInfoPath is null) return;
+        if ((_expectedSource is not null && own.Source != _expectedSource) ||
+            (_expectedFsType is not null && own.FsType != _expectedFsType))
+            throw Unavailable("The central storage mount does not match its expected source and filesystem type.");
+        if (_expectedUuid is not null && ResolveUuid(own.Source) != ResolveUuid(Path.Combine(_uuidDirectory, _expectedUuid)))
+            throw Unavailable("The central storage filesystem UUID does not match.");
+        if (_expectedMarker is not null && ReadMarker().Trim() != _expectedMarker)
+            throw Unavailable("The central storage marker does not match.");
+        if (_hostMountInfoPath is not null)
+        {
+            var hostText = Read(_hostMountInfoPath);
+            if (hostText == self) throw Unavailable("The host mountinfo file is this process's own view, not the host's.");
+            var host = Find(hostText, _hostMountPoint!) ?? throw Unavailable("The host no longer has the central storage mounted.");
+            if (own.Device != host.Device || own.FsType != host.FsType || own.Source != host.Source)
+                throw Unavailable("The central storage mount differs from the host's mount; restart the service.");
+        }
+        return own;
+    }
 
-        var hostText = Read(_hostMountInfoPath);
-        if (hostText == self) throw Unavailable("The host mountinfo file is this process's own view, not the host's.");
-        var host = Find(hostText, _hostMountPoint!) ?? throw Unavailable("The host no longer has the central storage mounted.");
-        if (own.Device != host.Device || own.FsType != host.FsType || own.Source != host.Source)
-            throw Unavailable("The central storage mount differs from the host's mount; restart the service.");
+    private string ReadMarker()
+    {
+        try
+        {
+            var read = Task.Run(() =>
+            {
+                using var reader = new StreamReader(Path.Combine(_root, ".backup-platform-mount-id"));
+                var buffer = new char[130];
+                var count = reader.ReadBlock(buffer, 0, buffer.Length);
+                if (count == buffer.Length) throw Unavailable("The central storage marker is too long.");
+                return new string(buffer, 0, count);
+            });
+            if (!read.Wait(ReadTimeout)) throw Unavailable("Reading the central storage marker timed out.");
+            return read.Result;
+        }
+        catch (AggregateException exception) when (exception.InnerException is StorageException storage)
+        {
+            throw storage;
+        }
+        catch (AggregateException exception) when (exception.InnerException is IOException or UnauthorizedAccessException)
+        {
+            throw new StorageException(StorageFailureKind.InvalidConfiguration, "The central storage marker cannot be read.", exception.InnerException);
+        }
+    }
+
+    private static string ResolveUuid(string path)
+    {
+        try
+        {
+            var resolve = Task.Run(() => new FileInfo(path).ResolveLinkTarget(true)?.FullName ?? Path.GetFullPath(path));
+            if (!resolve.Wait(ReadTimeout)) throw Unavailable("Resolving the central storage filesystem UUID timed out.");
+            return resolve.Result;
+        }
+        catch (AggregateException exception) when (exception.InnerException is IOException or UnauthorizedAccessException)
+        {
+            throw new StorageException(StorageFailureKind.InvalidConfiguration, "The central storage filesystem UUID cannot be resolved.", exception.InnerException);
+        }
     }
 
     private static StorageException Unavailable(string message) => new(StorageFailureKind.InvalidConfiguration, message);
@@ -67,7 +129,7 @@ public sealed partial class CentralMountGuard
 
     private static string Normalize(string path) => path.Length > 1 ? path.TrimEnd('/') : path;
 
-    internal sealed record MountEntry(string Device, string FsType, string Source);
+    internal sealed record MountEntry(string MountId, string Device, string FsType, string Source);
 
     /// <summary>The last entry for <paramref name="mountPoint"/>: a later mount hides an earlier one.</summary>
     internal static MountEntry? Find(string mountInfo, string mountPoint)
@@ -78,7 +140,7 @@ public sealed partial class CentralMountGuard
             var fields = line.Split(' ');
             var separator = Array.IndexOf(fields, "-", 6);
             if (separator < 0 || fields.Length < separator + 3 || Unescape(fields[4]) != mountPoint) continue;
-            found = new MountEntry(fields[2], fields[separator + 1], Unescape(fields[separator + 2]));
+            found = new MountEntry(fields[0], fields[2], fields[separator + 1], Unescape(fields[separator + 2]));
         }
 
         return found;

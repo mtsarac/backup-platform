@@ -85,4 +85,9 @@ public sealed class AgentCentralStorageOptions
 
     /// <summary>Opt in: refuse every central operation unless the root is a mount point, so an unmounted share cannot be written to the underlying disk. Linux only; off by default.</summary>
     public bool RequireMount { get; set; }
+
+    public string? ExpectedMountSource { get; set; }
+    public string? ExpectedMountFsType { get; set; }
+    public string? ExpectedMountUuid { get; set; }
+    public string? ExpectedMountMarker { get; set; }
 }

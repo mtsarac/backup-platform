@@ -56,7 +56,8 @@ public sealed class CentralStorageProvider : FileSystemStorageProvider
             StorageTopology.AgentDirect,
             (options ?? throw new ArgumentNullException(nameof(options))).RootDirectory,
             [TenantsDirectory, options.TenantScope],
-            options.MountGuard is { } guard ? guard.EnsureMounted : null)
+            options.MountGuard is { } guard ? guard.EnsureMounted : null,
+            options.MountGuard is { } writeGuard ? writeGuard.BeginWrite : null)
     {
     }
 }
