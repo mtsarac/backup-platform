@@ -168,7 +168,8 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         Assert.Equal(RestoreReasonCodes.TargetProtected, (await FirstFailureAsync(fixture.Credential, "bp_old_" + Guid.NewGuid().ToString("N"), DatabaseRestoreMode.NewDatabase)).ReasonCode);
         Assert.Equal(RestoreReasonCodes.TargetProtected, (await FirstFailureAsync(fixture.Credential, fixture.Name(), DatabaseRestoreMode.IsolatedVerification)).ReasonCode);
         Assert.Equal(PostgreSqlReasons.RestoreRolePrivilege, (await FirstFailureAsync(plain, verification, DatabaseRestoreMode.IsolatedVerification)).ReasonCode);
-        Assert.Equal(PostgreSqlReasons.RestoreRolePrivilege, (await FirstFailureAsync(creator, fixture.Name(), DatabaseRestoreMode.NewDatabase)).ReasonCode);
+        Assert.Equal(PostgreSqlReasons.RestoreRolePrivilege, (await FirstFailureAsync(plain, fixture.Name(), DatabaseRestoreMode.NewDatabase)).ReasonCode);
+        Assert.Equal(PostgreSqlReasons.RestoreRolePrivilege, (await FirstFailureAsync(creator, fixture.Name(), DatabaseRestoreMode.ReplaceExistingDatabase)).ReasonCode);
 
         // A normal restore that somehow got past planning still refuses a reserved name, and creates nothing.
         var request = await VerificationRequestAsync(fixture.Name(RestoreDatabaseNames.NewVerificationName()), file, creator, inspection);
