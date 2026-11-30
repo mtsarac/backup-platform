@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.PostgreSql.Connectivity;
+using BackupPlatform.BackupProviders.PostgreSql.Discovery;
 using BackupPlatform.BackupProviders.PostgreSql.Tools;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Restore;
@@ -49,24 +50,31 @@ internal static class PostgreSqlRestoreExecutor
             var items = new List<BackupPreCheckItem>();
             await PostgreSqlRestoreProvider.CheckTargetAsync(session, request.DatabaseName, request.Mode, request.TerminateActiveConnections, items, token).ConfigureAwait(false);
             await PostgreSqlRestoreProvider.CheckArchiveAsync(session, inspection, tool, request.Mode, items, token).ConfigureAwait(false);
+            var stripped = request.Mode == DatabaseRestoreMode.NewDatabase
+                && !(await PostgreSqlDiscovery.ReadRoleAsync(session, token).ConfigureAwait(false)).IsSuperuser;
             previousOid = await DatabaseOidAsync(session, request.DatabaseName, token).ConfigureAwait(false);
             var sql = inspection.EngineDetails![PostgreSqlArchive.DatabaseSqlKey].Split('\n');
             Report(RestoreExecutionStage.PreparingTarget);
             creationAttempted = true;
             using (var creation = new CancellationTokenSource(MaintenanceTimeout))
             {
-                await session.ExecuteAsync(PostgreSqlArchive.RewriteDatabaseStatement(sql[0], inspection.Header.DatabaseName, scratch), MaintenanceTimeout, creation.Token).ConfigureAwait(false);
+                var create = stripped
+                    ? PostgreSqlArchive.RewriteVerificationCreateStatement(sql[0], inspection.Header.DatabaseName, scratch)
+                    : PostgreSqlArchive.RewriteDatabaseStatement(sql[0], inspection.Header.DatabaseName, scratch);
+                await session.ExecuteAsync(create, MaintenanceTimeout, creation.Token).ConfigureAwait(false);
                 scratchOid = await DatabaseOidAsync(session, scratch, creation.Token).ConfigureAwait(false);
                 await MarkAsync(session, scratch, "scratch", request.DatabaseName, scratch, creation.Token).ConfigureAwait(false);
             }
             stage = RestoreExecutionStage.Restoring;
             restoreStarted = provider.Clock.GetUtcNow();
             Report(stage);
-            await RunPgRestoreAsync(tool, target, scratch, path, ["--exit-on-error"], request.RestoreTimeout, token).ConfigureAwait(false);
+            await RunPgRestoreAsync(tool, target, scratch, path,
+                stripped ? ["--exit-on-error", "--no-owner", "--no-acl", "--no-tablespaces"] : ["--exit-on-error"],
+                request.RestoreTimeout, token).ConfigureAwait(false);
             restoreFinished = provider.Clock.GetUtcNow();
-            // pg_restore without --create deliberately targets scratch. Apply the archived database owner, ACL and settings explicitly.
-            foreach (var statement in sql.Skip(1).Where(statement => !statement.StartsWith("COMMENT ON DATABASE ", StringComparison.Ordinal)))
-                await session.ExecuteAsync(PostgreSqlArchive.RewriteDatabaseStatement(statement, inspection.Header.DatabaseName, scratch), MaintenanceTimeout, token).ConfigureAwait(false);
+            if (!stripped)
+                foreach (var statement in sql.Skip(1).Where(statement => !statement.StartsWith("COMMENT ON DATABASE ", StringComparison.Ordinal)))
+                    await session.ExecuteAsync(PostgreSqlArchive.RewriteDatabaseStatement(statement, inspection.Header.DatabaseName, scratch), MaintenanceTimeout, token).ConfigureAwait(false);
             await session.ExecuteAsync($"ALTER DATABASE {Q(scratch)} ALLOW_CONNECTIONS false", MaintenanceTimeout, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             stage = RestoreExecutionStage.Finalizing;

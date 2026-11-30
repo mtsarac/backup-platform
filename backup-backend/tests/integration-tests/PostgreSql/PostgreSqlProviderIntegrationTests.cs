@@ -323,15 +323,24 @@ public sealed class PostgreSqlProviderIntegrationTests(PostgreSqlProviderFixture
     }
 
     [Fact]
-    public async Task RestoreRefusesNonSuperuserRatherThanSilentlyDiscardingOwnership()
+    public async Task CreatedbLoginRestoresNewDatabaseWithoutSourceOwnershipOrGrants()
     {
-        var role = await fixture.RoleAsync();
-        await fixture.ExecuteAsync(null, $"ALTER ROLE {PostgreSqlProviderFixture.Q(role)} LOGIN CREATEDB PASSWORD 'isolated-provider-test-only'");
-        var credential = new PasswordDatabaseCredential(role, new DatabaseSecret("isolated-provider-test-only"));
-        var result = await fixture.Restore.PreCheckRestoreAsync(fixture.Settings, credential,
-            new RestorePreCheckRequest(fixture.Name(), DatabaseRestoreMode.NewDatabase, false, null), CancellationToken.None);
-        Assert.False(result.CanProceed);
-        Assert.Contains(result.Items, item => item.ReasonCode == PostgreSqlReasons.RestoreRolePrivilege && item.Cause == BackupFailureCause.PermissionDenied);
+        var source = await fixture.DatabaseAsync(populated: true);
+        var file = await fixture.DumpAsync(source);
+        var credential = await fixture.LoginRoleAsync(createDatabase: true);
+        var destination = fixture.Name();
+        var precheck = await fixture.Restore.PreCheckRestoreAsync(fixture.Settings, credential,
+            new RestorePreCheckRequest(destination, DatabaseRestoreMode.NewDatabase, false, null), CancellationToken.None);
+        Assert.True(precheck.CanProceed);
+        Assert.Contains(precheck.Items, item => item.ReasonCode == PostgreSqlWarningCodes.OwnershipNotPreserved && item.Status == BackupPreCheckStatus.Warning);
+        var request = await fixture.RequestAsync(destination, file);
+        var result = await fixture.Restore.ExecuteRestoreAsync(fixture.Settings, credential, request, null, CancellationToken.None);
+        AssertSuccess(result);
+        Assert.Equal(await fixture.ScalarAsync<string>(source, "SELECT string_agg(name, ',' ORDER BY id) FROM business.customer"),
+            await fixture.ScalarAsync<string>(destination, "SELECT string_agg(name, ',' ORDER BY id) FROM business.customer"));
+        Assert.Equal(credential.UserName, await fixture.ScalarAsync<string>(destination, "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid='business.customer'::regclass"));
+        Assert.False(await fixture.ScalarAsync<bool>(destination, "SELECT EXISTS(SELECT 1 FROM aclexplode((SELECT relacl FROM pg_class WHERE oid='business.customer'::regclass)) WHERE grantee=0 AND privilege_type='SELECT')"));
+        Assert.Equal("SCHEMA FUNCTION", await fixture.ScalarAsync<string>(destination, "SELECT business.label('schema function')"));
     }
 
     [Fact]

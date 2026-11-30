@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 namespace BackupPlatform.BackupProviders.PostgreSql;
 
 /// <summary>
-/// Logical full restore, preserving ownership and ACLs. A superuser is required; cluster roles are never created from an archive.
-/// An <see cref="DatabaseRestoreMode.IsolatedVerification"/> restore is the exception: it keeps neither owners nor ACLs, so a login with only CREATEDB is enough.
+/// Logical full restore. Superusers preserve ownership and ACLs; a CREATEDB login can restore a new database without them.
+/// Cluster roles are never created from an archive.
 /// </summary>
 public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
@@ -134,12 +134,16 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         if (server.Major < PostgreSqlDiscovery.MinimumServerMajor)
             throw PostgreSqlArchive.Failure(PostgreSqlReasons.ServerVersionUnsupported, "This PostgreSQL server version is not supported.", BackupFailureCause.Unsupported);
         var verification = mode == DatabaseRestoreMode.IsolatedVerification;
-        if (verification ? !role.IsSuperuser && !role.CanCreateDatabase : !role.IsSuperuser)
+        var stripped = !role.IsSuperuser && mode == DatabaseRestoreMode.NewDatabase;
+        if (!role.IsSuperuser && (!role.CanCreateDatabase || mode == DatabaseRestoreMode.ReplaceExistingDatabase))
             throw PostgreSqlArchive.Failure(PostgreSqlReasons.RestoreRolePrivilege,
-                verification ? "A PostgreSQL verification restore requires a login with the CREATEDB privilege (or a superuser)."
-                    : "PostgreSQL restore requires a superuser to preserve object owners, ACLs, large objects and extensions.", BackupFailureCause.PermissionDenied);
+                "A new PostgreSQL restore requires CREATEDB; replacement requires a superuser.", BackupFailureCause.PermissionDenied);
         items.Add(Pass("postgres.restore-permission", verification ? "The login may create the disposable verification database."
-            : "The login can preserve ownership, ACLs and extension privileges."));
+            : stripped ? "The CREATEDB login can restore a new database without preserving ownership or privileges."
+            : "The superuser can preserve ownership, ACLs and extension privileges."));
+        if (stripped)
+            items.Add(new BackupPreCheckItem("postgres.restore-scope", BackupPreCheckStatus.Warning, PostgreSqlWarningCodes.OwnershipNotPreserved,
+                "Ownership, grants, tablespaces and database-level settings are not preserved. PostgreSQL default privileges apply and may allow different access. Extensions requiring a superuser will fail."));
         var database = await PostgreSqlDiscovery.FindDatabaseAsync(session, name, token).ConfigureAwait(false);
         if (database?.IsSystem == true) throw PostgreSqlArchive.Failure(RestoreReasonCodes.TargetProtected, "The target is a protected database.");
         if (mode is DatabaseRestoreMode.NewDatabase or DatabaseRestoreMode.IsolatedVerification && database is not null)
@@ -167,10 +171,12 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
             if (await session.ScalarAsync("SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = @name)", token, ("name", extension)).ConfigureAwait(false) is not true)
                 throw PostgreSqlArchive.Failure(PostgreSqlReasons.ExtensionUnavailable, "An extension required by the archive is unavailable on the target.", BackupFailureCause.Unsupported);
         items.Add(Pass("postgres.archive-compatibility", "Source, archive writer, restore client, target version and extension availability are compatible."));
-        if (mode == DatabaseRestoreMode.IsolatedVerification)
+        var role = await PostgreSqlDiscovery.ReadRoleAsync(session, token).ConfigureAwait(false);
+        if (mode == DatabaseRestoreMode.IsolatedVerification || mode == DatabaseRestoreMode.NewDatabase && !role.IsSuperuser)
         {
-            items.Add(new BackupPreCheckItem("postgres.verification-scope", BackupPreCheckStatus.Warning, PostgreSqlWarningCodes.OwnershipNotPreserved,
-                "A verification intentionally does not preserve object owners, ACLs or database-level settings, and extensions that only a superuser may create fail the restore immediately."));
+            if (mode == DatabaseRestoreMode.IsolatedVerification)
+                items.Add(new BackupPreCheckItem("postgres.verification-scope", BackupPreCheckStatus.Warning, PostgreSqlWarningCodes.OwnershipNotPreserved,
+                    "A verification intentionally does not preserve object owners, ACLs or database-level settings, and extensions that only a superuser may create fail the restore immediately."));
             items.Add(new BackupPreCheckItem("postgres.archive-trust", BackupPreCheckStatus.Warning, "trusted-archive-required",
                 "Restore only trusted platform artifacts: archive schema SQL and extensions execute with the restore login's privileges."));
             return;

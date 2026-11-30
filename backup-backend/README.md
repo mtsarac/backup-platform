@@ -434,6 +434,10 @@ Updates are deferred whenever active work is queued or executing (backup, restor
 - Privileged Helper: fixed Scheduled Task `BackupAgentUpdate` running as `SYSTEM` pointing strictly to the original protected binary `BackupPlatform.Agent.Host.exe --apply-update "<settingsPath>"`. The service account holds `GRGX` permissions (can trigger via `schtasks /Run /TN BackupAgentUpdate`, but cannot edit or replace the action).
 - Staging & Rollback: downloads stage into protected `%ProgramData%\BackupAgent.updates`. The helper revalidates package digest and signature before extraction, stages into `releases\{version}`, waits for old host clean termination via lease lock, updates `binPath`, starts the updated service, and monitors the startup health acknowledgement. If startup fails or times out, the helper rolls back `binPath` to the previous release executable and restarts the service.
 
+## PostgreSQL restore privileges
+
+NewDatabase restores use a superuser to preserve archive ownership, grants, tablespaces and database-level settings. A login with CREATEDB but without superuser privileges instead restores objects under its own ownership without archive grants or tablespaces or database-level settings. PostgreSQL default privileges apply and may allow different access; review them before restoring. Extensions that require superuser privileges cannot be restored with this login. ReplaceExistingDatabase still requires a superuser. Restore only trusted archives because their SQL executes with the restore login's privileges.
+
 ## Tests
 
 Run from this directory.
