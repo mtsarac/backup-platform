@@ -888,6 +888,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Agent yetkisi iptal edildi": {"tr":"Yedekleme bilgisayarı yetkisi iptal edildi","en":"Backup computer authorization revoked"},
   "Agent sertifikası verildi": {"tr":"Yedekleme bilgisayarı sertifikası verildi","en":"Backup computer certificate issued"},
   "Agent güncellemesi yayımlandı": {"tr":"Yedekleme bilgisayarı güncellemesi yayımlandı","en":"Backup computer update published"},
+  "Agent güncellemesi kullanımdan kaldırıldı": {"tr":"Yedekleme bilgisayarı güncellemesi kullanımdan kaldırıldı","en":"Backup computer update retired"},
+  "Agent güncellemesi yeniden kullanıma açıldı": {"tr":"Yedekleme bilgisayarı güncellemesi yeniden kullanıma açıldı","en":"Backup computer update restored"},
   "Yedekleme görevi oluşturuldu": {"tr":"Yedekleme işi oluşturuldu","en":"Backup job created"},
   "Yedekleme görevi güncellendi": {"tr":"Yedekleme işi güncellendi","en":"Backup job updated"},
   "Yedekleme zamanlaması değiştirildi": {"tr":"Yedekleme zamanlaması değiştirildi","en":"Backup schedule changed"},
