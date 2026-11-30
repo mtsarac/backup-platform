@@ -36,7 +36,7 @@ export function DashboardQuotaAttention() {
   return <Section title={tx("Limite yakın ve limiti aşan tenantlar")}
     description={pending ? undefined : tx("{0} tenant limiti aştı, {1} kritik, {2} uyarı düzeyinde.", { "0": over.data?.totalCount ?? 0, "1": critical.data?.totalCount ?? 0, "2": warning.data?.totalCount ?? 0 })}
     flush className="overflow-hidden"
-    actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx("Tüm depolama kullanımı")}</Link>}>
+    actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx("Tüm kota durumları")}</Link>}>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={pending} error={error}>
       <DataList className={bareListClass} rows={rows} columns={columns} keyExtractor={(row) => row.tenantId} emptyMessage={tx("Limite yaklaşan veya limiti aşan tenant yok.")} />
     </QueryState>
