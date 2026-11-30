@@ -59,7 +59,7 @@ export function BackupsPage() {
       const artifact = [...run.attempts].reverse().flatMap((attempt) => attempt.artifacts)[0]
       if (!artifact) return '—'
       const copies = artifact.replication?.verifiedReplicas ?? run.replication?.verifiedReplicas ?? artifact.replicas.filter((replica) => replica.usable).length
-      const deletion = artifact.state === 'DeletePending' ? tx('Silme bekliyor') : artifact.state === 'DeleteFailed' ? tx('Silme başarısız') : artifact.state === 'Deleted' ? tx('Silindi') : null
+      const deletion = artifact.state === 'DeletePending' ? tx('Silme bekliyor') : artifact.state === 'DeleteFailed' ? tx('Silme başarısız') : artifact.state === 'Deleted' ? tx('Silindi') : artifact.state === 'Unverified' ? tx('Doğrulanmadı') : null
       return <div><p>{formatBytes(artifact.sizeBytes)} · {tx('{0} kopya', { '0': copies })}</p><p>{artifact.retentionExpiresAt ? tx('Saklama sonu: {0}', { '0': formatDateTime(artifact.retentionExpiresAt) }) : tx('Süre sınırı yok')}</p>{deletion && <p>{deletion}</p>}</div>
     } },
     { key: 'createdAt', sortable: true, header: tx('Oluşturulma'), render: (run) => <RelativeTime value={run.createdAt} /> },

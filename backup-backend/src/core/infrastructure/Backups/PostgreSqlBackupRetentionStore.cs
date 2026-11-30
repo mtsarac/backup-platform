@@ -89,7 +89,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
     }
 
     // One row per artifact with everything the list sorts or searches by resolved in SQL (job and database names by joining the run and the job).
-    // StateRank is the lifecycle state the API reports: 0 Available, 1 DeletePending, 2 Deleting, 3 DeleteFailed, 4 Deleted (the filter and the sort share it).
+    // StateRank is the lifecycle state reported by the API; the filter and sort share it.
     private sealed class ArtifactRow
     {
         public required Guid Id { get; init; }
@@ -101,7 +101,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         public required int StateRank { get; init; }
     }
 
-    private static readonly string[] ArtifactStates = ["Available", "DeletePending", "Deleting", "DeleteFailed", "Deleted"];
+    private static readonly string[] ArtifactStates = ["Available", "DeletePending", "Deleting", "DeleteFailed", "Deleted", "Unverified"];
 
     private static readonly SortMap<ArtifactRow> ArtifactSorts = SortMap<ArtifactRow>.Create()
         .Date("createdAt", row => row.CreatedAt)
@@ -127,11 +127,12 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                        Id = artifact.Id, CreatedAt = artifact.CreatedAt, SizeBytes = artifact.SizeBytes, JobName = job.Name, DatabaseName = run.Configuration.Database,
                        FileName = artifact.Replicas.OrderBy(replica => replica.CreatedAt).ThenBy(replica => replica.Id)
                            .Select(replica => Regex.Replace(replica.Key, "^.*/", "")).FirstOrDefault(),
-                       StateRank = artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Available) ? 0
+                       StateRank = artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified") ? 0
                            : artifact.Replicas.Any() && artifact.Replicas.All(replica => replica.Status == BackupReplicaStatus.Deleted) ? 4
                            : artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.DeleteFailed && replica.DeleteFailureCode != null) ? 3
                            : artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Deleting) ? 2
-                           : 1
+                           : artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.DeletePending) ? 1
+                           : 5
                    };
         if (query.State is { } state)
         {

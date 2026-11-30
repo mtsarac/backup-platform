@@ -35,7 +35,7 @@ public static class BackupArtifactEndpoints
         [AsParameters] ListParams list, ITenantContext tenant, BackupArtifactService service, CancellationToken cancellationToken)
     {
         var listQuery = list.ToQuery();
-        if (state is not null && state is not ("Available" or "DeletePending" or "Deleting" or "DeleteFailed" or "Deleted"))
+        if (state is not null && state is not ("Available" or "DeletePending" or "Deleting" or "DeleteFailed" or "Deleted" or "Unverified"))
             return Results.BadRequest(new { error = "invalid_request", message = "Unknown artifact state." });
         if (from > to)
             return Results.BadRequest(new { error = "invalid_request", message = "From must not be later than to." });

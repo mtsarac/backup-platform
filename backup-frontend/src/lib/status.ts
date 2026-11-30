@@ -45,6 +45,7 @@ const dictionary = {
     DeleteFailed: { level: 'urgent', get label() { return tx("Silme başarısız") } },
     Deleted: { level: 'neutral', get label() { return tx("Silindi") } },
     Deleting: { level: 'attention', get label() { return tx("Fiziksel silme sürüyor") } },
+    Unverified: { level: 'attention', get label() { return tx("Doğrulanmadı") } },
     Verified: { level: 'safe', get label() { return tx("Doğrulandı") } },
   },
   agent: {
