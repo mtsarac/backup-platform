@@ -20,6 +20,12 @@ public sealed class AgentBackupOptions
     /// <summary>The platform's central storage root, reachable by the agent as a directory (a mounted or shared volume).</summary>
     public AgentCentralStorageOptions? CentralStorage { get; set; }
 
+    /// <summary>
+    /// Send central backups to the platform over HTTPS instead of a mounted <see cref="CentralStorage"/> root. The agent then advertises the
+    /// central upload capability, and the platform records the size and SHA-256 of what it stored itself. Restores still read a mounted root until a read route exists.
+    /// </summary>
+    public bool CentralUpload { get; set; }
+
     /// <summary>Optional directory containing pg_dump and pg_restore; absent uses the process PATH.</summary>
     public AgentPostgreSqlOptions? PostgreSql { get; set; }
     public Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>? FileSources { get; set; }

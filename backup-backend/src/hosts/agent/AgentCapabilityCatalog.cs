@@ -36,7 +36,7 @@ public sealed class AgentCapabilityCatalog
     /// <paramref name="sqlServer"/> is whether this agent's configuration can run SQL Server work at all (see <see cref="SqlServerEligibility"/>). When it cannot,
     /// the SQL Server capabilities are reported Unsupported so the backend refuses SQL Server jobs for this agent up front.
     /// </summary>
-    public static AgentCapabilityCatalog Create(bool sqlServer)
+    public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false)
     {
         Func<string, AgentCapabilityReport> sql = sqlServer ? Supported : Unsupported;
         return new(
@@ -75,6 +75,7 @@ public sealed class AgentCapabilityCatalog
         Supported("backup.three-two-one"),
         Supported(BackupTaskProtocol.MultiDestinationCapability),
         Supported(BackupTaskProtocol.QuotaBoundedUploadCapability),
+        .. centralUpload ? (AgentCapabilityReport[])[Supported(BackupTaskProtocol.CentralUploadCapability)] : [],
         Supported(BackupTaskProtocol.UploadBandwidthLimitCapability),
         Supported(DiscoveryProtocol.Capability),
         Supported(BackupPlatform.Contracts.Storage.CapacityProbeProtocol.Capability),

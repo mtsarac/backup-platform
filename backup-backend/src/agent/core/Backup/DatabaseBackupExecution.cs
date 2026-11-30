@@ -911,7 +911,7 @@ internal sealed class DatabaseBackupExecution
         StorageFailureKind.HostKeyMismatch => BackupFailureCause.StorageHostKeyMismatch,
         StorageFailureKind.InvalidConfiguration => BackupFailureCause.InvalidConfiguration,
         StorageFailureKind.NotSupported => BackupFailureCause.Unsupported,
-        StorageFailureKind.InsufficientSpace or StorageFailureKind.AlreadyExists => BackupFailureCause.Unclassified,
+        StorageFailureKind.InsufficientSpace or StorageFailureKind.AlreadyExists or StorageFailureKind.QuotaExceeded => BackupFailureCause.Unclassified,
         _ => BackupFailureCause.StorageUnavailable
     };
 
@@ -920,6 +920,7 @@ internal sealed class DatabaseBackupExecution
         StorageFailureKind.AlreadyExists => BackupPipelineReasons.StorageAlreadyExists,
         StorageFailureKind.IntegrityMismatch => BackupPipelineReasons.StorageIntegrityMismatch,
         StorageFailureKind.InsufficientSpace => BackupPipelineReasons.StorageInsufficientSpace,
+        StorageFailureKind.QuotaExceeded => BackupPipelineReasons.QuotaExceeded,
         StorageFailureKind.AccessDenied => BackupPipelineReasons.StorageAccessDenied,
         StorageFailureKind.AuthenticationFailed => BackupPipelineReasons.StorageAuthenticationFailed,
         StorageFailureKind.HostKeyMismatch => BackupPipelineReasons.StorageHostKeyMismatch,

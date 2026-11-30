@@ -9,7 +9,8 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 /// <summary>Resolves only host-registered staging and local credential names; task input can never choose a staging path.</summary>
 public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver credentials, IEnumerable<StagingArea> stagingAreas,
-    ITaskStorageProviderFactory? storageFactory = null, Func<BackupTaskSnapshot, IUploadBandwidth>? uploadBandwidth = null, LocalVolumes? volumes = null, TimeSpan? uploadStallTimeout = null)
+    ITaskStorageProviderFactory? storageFactory = null, Func<BackupTaskSnapshot, IUploadBandwidth>? uploadBandwidth = null, LocalVolumes? volumes = null, TimeSpan? uploadStallTimeout = null,
+    bool centralUpload = false)
 {
     private readonly StagingArea? _staging = stagingAreas.SingleOrDefault();
 
@@ -35,7 +36,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
         if (configuration.Engine == "postgres" && credential is not PasswordDatabaseCredential) throw new BackupTaskCredentialException();
         var targets = configuration.Destinations.Select(destination => new BackupPipelineDestination(
             new StorageProviderId(destination.StorageProvider),
-            AgentStorageProviders.External(destination.StorageProvider)
+            AgentStorageProviders.External(destination.StorageProvider) || centralUpload && destination.StorageProvider == AgentStorageProviders.Central
                 ? (storageFactory ?? throw new AgentNotConfiguredException()).CreateBackup(task, destination)
                 : destination.StorageProvider == AgentStorageProviders.Local && destination.StorageTarget is { } volume
                     ? volumes?.Resolve(volume) ?? throw new AgentNotConfiguredException()
