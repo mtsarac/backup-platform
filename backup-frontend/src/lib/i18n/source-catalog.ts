@@ -1410,7 +1410,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Backup başarısız": {"tr":"Yedekleme başarısız","en":"Backup failed"},
   "Backup güncel değil": {"tr":"Yedekleme güncel değil","en":"Backup out of date"},
   "Agent çevrimdışı": {"tr":"Yedekleme bilgisayarı çevrimdışı","en":"Backup computer offline"},
-  "Kota kritik": {"tr":"Kota kritik düzeyde","en":"Quota critical"},
+  "Kota eşiği": {"tr":"Kota eşiği (%80, %90, %100)","en":"Quota threshold (80%, 90%, 100%)"},
   "Replica bozuldu": {"tr":"Kopya sorunlu","en":"Replica degraded"},
   "Depolama kapasitesi kritik": {"tr":"Depolama kapasitesi kritik","en":"Storage capacity critical"},
   "Test bildirimi": {"tr":"Test bildirimi","en":"Test notification"},

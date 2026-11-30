@@ -267,11 +267,41 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         await quota.PublishAsync(store, tight, await quota.JobAsync(tight), 9_500_000_000, [new ReplicaSpec("central", "default")], Now);
         await quota.PublishAsync(store, roomy, await quota.JobAsync(roomy), 1_000_000_000, [new ReplicaSpec("central", "default")], Now);
 
-        Assert.Equal(1, await SweepAsync());
+        Assert.Equal(2, await SweepAsync());
 
-        var e = Assert.Single(await _world.EventsAsync(tight.TenantId));
-        Assert.Equal((NotificationEventTypes.QuotaCritical, NotificationSeverity.Critical, "critical", "95"), (e.Type, e.Severity, e.Facts["state"], e.Facts["percent"]));
+        // 95 percent has crossed 80 and 90: one notification for each, none for the 100 percent limit, none for the tenant with headroom.
+        var events = await _world.EventsAsync(tight.TenantId);
+        Assert.Equal(new[] { ("critical", NotificationSeverity.Critical), ("warning", NotificationSeverity.Warning) }, events.Select(e => (e.Facts["state"], e.Severity)).OrderBy(x => x.Item1).ToArray());
+        Assert.All(events, e => Assert.Equal((NotificationEventTypes.QuotaCritical, "95"), (e.Type, e.Facts["percent"])));
         Assert.Empty(await _world.EventsAsync(roomy.TenantId));
+    }
+
+    [Fact]
+    public async Task Each_quota_threshold_is_announced_once_when_it_is_crossed()
+    {
+        var quota = _world.Quota;
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb);
+        await _world.AddEmailAsync(agent.TenantId);
+        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        var store = quota.RunStore();
+        var job = await quota.JobAsync(agent);
+        var central = new[] { new ReplicaSpec("central", "default") };
+
+        async Task<List<string>> StatesAsync() => [.. (await _world.EventsAsync(agent.TenantId)).Where(e => e.Phase == NotificationPhase.Raised).Select(e => e.Facts["state"])];
+
+        await quota.PublishAsync(store, agent, job, 7_900_000_000, central, Now);
+        Assert.Equal(0, await SweepAsync());
+        await quota.PublishAsync(store, agent, job, 100_000_000, central, Now);
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal(0, await SweepAsync());
+        Assert.Equal(["warning"], await StatesAsync());
+        await quota.PublishAsync(store, agent, job, 1_000_000_000, central, Now);
+        Assert.Equal(1, await SweepAsync());
+        await quota.PublishAsync(store, agent, job, 1_000_000_000, central, Now);
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal(0, await SweepAsync());
+        Assert.Equal(["critical", "exceeded", "warning"], (await StatesAsync()).Order().ToArray());
+        Assert.Equal(["100", "80", "90"], (await _world.EventsAsync(agent.TenantId)).Select(e => e.Facts["percent"]).Order().ToArray());
     }
 
     [Fact]

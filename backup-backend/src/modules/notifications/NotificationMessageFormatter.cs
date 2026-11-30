@@ -99,7 +99,12 @@ public static class NotificationMessageFormatter
     {
         string Fact(string key) => e.Facts.TryGetValue(key, out var value) ? Flatten(value) : (tr ? "bilinmiyor" : "unknown");
         string Fixed(string key, string fallback) => e.Facts.TryGetValue(key, out var value) ? Flatten(value) : fallback;
-        var quota = Fixed("state", "critical") == "exceeded" ? (tr ? "aşıldı" : "exceeded") : (tr ? "kritik" : "critical");
+        var quota = Fixed("state", "critical") switch
+        {
+            "exceeded" => tr ? "aşıldı" : "exceeded",
+            "warning" => tr ? "uyarı" : "warning",
+            _ => tr ? "kritik" : "critical"
+        };
         var replicas = Fixed("status", "degraded") == "insufficient" ? (tr ? "yetersiz" : "insufficient") : (tr ? "azaldı" : "degraded");
         var reason = ReasonText(e.Facts.TryGetValue("code", out var code) ? code : null, tr);
         return e.Type switch
@@ -149,8 +154,8 @@ public static class NotificationMessageFormatter
             ? ($"Yedekleme bilgisayarı yeniden çevrimiçi: {name}", $"\"{name}\" yedekleme bilgisayarı yeniden bağlandı.")
             : ($"Backup computer back online: {name}", $"Backup computer \"{name}\" is connected again."),
         NotificationEventTypes.QuotaCritical => tr
-            ? ("Depolama kotası normale döndü", "Yedekleme depolama alanı yeniden kritik eşiğin altına indi.")
-            : ("Storage quota back to normal", "The backup storage is below the critical threshold again."),
+            ? ("Depolama kotası kullanımı eşiğin altına indi", "Yedekleme depolama alanı kullanımı bildirilen eşiğin yeniden altına indi.")
+            : ("Storage quota usage back below a threshold", "The backup storage usage is below the reported threshold again."),
         NotificationEventTypes.ReplicaDegraded => tr
             ? ($"Yedek kopyaları yeniden sağlıklı: {name}", $"\"{name}\" işinin son yedeği kopya gereksinimini yeniden karşılıyor.")
             : ($"Backup replicas healthy again: {name}", $"The latest backup of job \"{name}\" meets its replica requirement again."),

@@ -8,7 +8,7 @@ export const eventTypeLabels: Record<EventType | 'test' | 'recipient_verificatio
   get backup_failed() { return tx("Backup başarısız") },
   get backup_stale() { return tx("Backup güncel değil") },
   get agent_offline() { return tx("Agent çevrimdışı") },
-  get quota_critical() { return tx("Kota kritik") },
+  get quota_critical() { return tx("Kota eşiği") },
   get replica_degraded() { return tx("Replica bozuldu") },
   get storage_capacity_critical() { return tx("Depolama kapasitesi kritik") },
   get backup_size_anomaly() { return tx("Boyut anomalisi") },
