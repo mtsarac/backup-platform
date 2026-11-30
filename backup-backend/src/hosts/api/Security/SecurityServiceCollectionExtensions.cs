@@ -126,6 +126,7 @@ public static class SecurityServiceCollectionExtensions
         });
         services.AddScoped<IBackupRunStore, PostgreSqlBackupRunStore>();
         services.AddScoped<IBackupRunPlatformStore, PostgreSqlBackupRunPlatformStore>();
+        services.AddScoped<CentralUploadSessionStore>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();
         services.AddScoped<IBackupHealthStore, PostgreSqlBackupHealthStore>();
         services.AddScoped<IBackupHealthPlatformStore, PostgreSqlBackupHealthPlatformStore>();
@@ -140,6 +141,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IUploadBandwidthPlatformStore, PostgreSqlUploadBandwidthPlatformStore>();
         services.AddScoped<UploadBandwidthService>();
         services.AddHostedService<StaleBackupDetector>();
+        services.AddSingleton<CentralUploadRecoveryWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<CentralUploadRecoveryWorker>());
         services.AddSingleton<BackupRetryWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<BackupRetryWorker>());
         AddBackupRetention(services);

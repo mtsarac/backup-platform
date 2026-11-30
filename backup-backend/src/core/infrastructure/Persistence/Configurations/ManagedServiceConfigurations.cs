@@ -190,6 +190,7 @@ internal sealed class QuotaReservationConfiguration : IEntityTypeConfiguration<Q
         builder.Property(reservation => reservation.RunId).ValueGeneratedNever().IsRequired();
         builder.Property(reservation => reservation.TenantId).HasConversion<TenantIdConverter>().HasColumnType("uuid").IsRequired();
         builder.Property(reservation => reservation.Bytes).HasColumnType("bigint").IsRequired();
+        builder.Property<bool>("TrackingOnly").HasDefaultValue(false);
         builder.Property(reservation => reservation.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(reservation => reservation.ExpiresAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(reservation => reservation.ReleasedAt).HasColumnType("timestamp with time zone");

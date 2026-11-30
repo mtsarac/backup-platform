@@ -5,6 +5,7 @@ public static class BackupTaskProtocol
 {
     public const string MultiDestinationCapability = "backup.multi-destination";
     public const string QuotaBoundedUploadCapability = "backup.quota-bounded-upload";
+    public const string CentralUploadCapability = "storage.central-upload";
 
     /// <summary>The agent paces its upload bytes to the limits the backend sets (<see cref="UploadPolicyResponse"/>). A run that a limit applies to is never given to an agent without it.</summary>
     public const string UploadBandwidthLimitCapability = "backup.upload-bandwidth-limit";
