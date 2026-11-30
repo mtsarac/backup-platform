@@ -6,7 +6,7 @@ namespace BackupPlatform.BackupProviders.PostgreSql.Backup;
 
 internal static class PostgreSqlBackupChecks
 {
-    public static void CheckFacts(List<BackupPreCheckItem> items, PostgreSqlBackupFacts facts, FullBackupPreCheckRequest request)
+    public static void CheckFacts(List<BackupPreCheckItem> items, PostgreSqlBackupFacts facts, FullBackupPreCheckRequest request, double stagingSpaceMultiplier = 2.0)
     {
         var capabilities = PostgreSqlCapabilityEvaluator.EvaluateDatabase(PostgreSqlCapabilityEvaluator.EvaluateInstance(facts.Server), facts.Database);
         var full = capabilities.Single(capability => capability.Id == PostgreSqlCapabilityIds.FullBackup);
@@ -33,19 +33,21 @@ internal static class PostgreSqlBackupChecks
         if (facts.LargeObjectsReadable is null)
             items.Add(new BackupPreCheckItem("permission.large-objects", BackupPreCheckStatus.Warning, PostgreSqlWarningCodes.LargeObjectPrivilegeUnverified,
                 "Large-object privileges could not be checked in advance; pg_dump must read every object successfully before any artifact is published."));
-        if (request.Staging is { } staging) CheckStaging(items, staging, facts.Database.SizeBytes);
+        if (request.Staging is { } staging) CheckStaging(items, staging, facts.Database.SizeBytes, stagingSpaceMultiplier);
     }
 
-    public static void CheckStaging(List<BackupPreCheckItem> items, StagingArea staging, long? estimatedBytes)
+    /// <summary>A conservative guard, not a guarantee: the dump size is unknown until it is written, so it asks for a multiple of the database size.</summary>
+    public static void CheckStaging(List<BackupPreCheckItem> items, StagingArea staging, long? estimatedBytes, double multiplier = 2.0)
     {
         var access = new AgentStagingDirectory(staging.AgentDirectory).Inspect();
         items.Add(access.DirectoryExists && access.CanWrite && access.CanList
             ? PostgreSqlFailures.Passed(BackupPreCheckIds.StagingAgentAccess, "The agent can access its staging directory; PostgreSQL needs no shared server directory.")
             : PostgreSqlFailures.Failed(BackupPreCheckIds.StagingAgentAccess, PostgreSqlReasons.StagingAgentDirectoryMissing,
                 "The agent staging directory must exist and be readable and writable.", BackupFailureCause.StagingInvalid));
-        if (access.FreeBytes is { } free && estimatedBytes is { } estimate && free < estimate)
-            items.Add(new BackupPreCheckItem(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Warning, PostgreSqlReasons.StagingInsufficientSpace,
-                "Available staging space is smaller than the uncompressed database; the dump may run out of space."));
+        if (access.FreeBytes is { } free && estimatedBytes is { } estimate && Math.Ceiling(estimate * multiplier) is var needed && free < needed)
+            items.Add(PostgreSqlFailures.Failed(BackupPreCheckIds.StagingDiskSpace, PostgreSqlReasons.StagingInsufficientSpace,
+                $"The staging directory has {free} bytes free but the backup needs at least {needed:0} bytes ({multiplier}x the {estimate} byte database). No backup was started.",
+                BackupFailureCause.StagingInvalid));
     }
 
     public static BackupPreCheckItem CheckTool(PostgreSqlToolResolution resolution, string tool, int? serverMajor = null)

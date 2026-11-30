@@ -89,6 +89,10 @@ public sealed record DatabaseBackupPipelineRequest
     public long? MaxArtifactBytes { get; init; }
     public Func<long, CancellationToken, Task<bool>>? AdjustQuotaReservationAsync { get; init; }
 
+    /// <summary>True for a first backup without a size estimate: the measured artifact size is sent to <see cref="DecideQuotaAsync"/> (true means upload) before any transfer.</summary>
+    public bool QuotaDecisionRequired { get; init; }
+    public Func<long, CancellationToken, Task<bool>>? DecideQuotaAsync { get; init; }
+
     /// <summary>
     /// Every place the one artifact is copied to, in order (the primary first). Empty means the single destination named by
     /// <see cref="Storage"/> and <see cref="StorageOverride"/>; <see cref="EffectiveDestinations"/> is the one answer to "where does it go".

@@ -26,6 +26,7 @@ public sealed record BackupTransferIntent(Guid StorageConnectionId, string Key, 
 public sealed record BackupClaim(BackupRun Run, BackupRunAttempt Attempt)
 {
     public long? MaxArtifactBytes { get; init; }
+    public bool QuotaDecisionRequired { get; init; }
 }
 public sealed record BackupLeaseResult(DateTimeOffset LeaseExpiresAt, bool CancellationRequested, bool PauseRequested = false);
 public enum BackupMutationResult { Accepted, NotFound, Conflict }
