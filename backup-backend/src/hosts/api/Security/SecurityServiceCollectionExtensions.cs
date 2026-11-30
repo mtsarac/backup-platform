@@ -103,6 +103,16 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IPlatformAgentStore, PostgreSqlPlatformAgentStore>();
         services.AddScoped<PlatformAgentQueryService>();
         services.AddScoped<IManagedServiceStore, PostgreSqlManagedServiceStore>();
+        services.AddScoped<IBackupDeletionStateStore>(provider => (PostgreSqlManagedServiceStore)provider.GetRequiredService<IManagedServiceStore>());
+        services.AddSingleton(provider =>
+        {
+            var grace = provider.GetRequiredService<IConfiguration>().GetValue<TimeSpan?>("ManagedService:BackupDeletion:GracePeriod") ?? TimeSpan.FromDays(90);
+            var environment = provider.GetRequiredService<IHostEnvironment>();
+            if (grace <= TimeSpan.Zero || grace > TimeSpan.FromDays(90) ||
+                (grace != TimeSpan.FromDays(90) && !environment.IsDevelopment() && !environment.IsEnvironment("Testing")))
+                throw new InvalidOperationException("Backup deletion grace must be 90 days outside development and testing.");
+            return new BackupDeletionOptions(grace);
+        });
         services.AddScoped<ITenantEntitlementReader, PostgreSqlTenantEntitlementReader>();
         services.AddScoped<ManagedServiceAdministrationService>();
         AddQuota(services);

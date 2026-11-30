@@ -21,6 +21,9 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
             .ValueGeneratedNever()
             .IsRequired();
         builder.Property(tenant => tenant.Name).IsRequired();
+        builder.Property(tenant => tenant.BackupDeletionStartsAt).HasColumnType("timestamp with time zone");
+        builder.Property(tenant => tenant.BackupDeletionDeadline).HasColumnType("timestamp with time zone");
+        builder.Property(tenant => tenant.BackupDeletionPaused).IsRequired();
         builder.Property<uint>("xmin").IsRowVersion();
     }
 }

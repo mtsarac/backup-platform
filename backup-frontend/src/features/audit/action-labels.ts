@@ -19,6 +19,8 @@ const actionLabels: Record<string, string> = {
   get 'subscription.suspended'() { return tx("Abonelik askıya alındı") },
   get 'subscription.resumed'() { return tx("Abonelik yeniden etkinleştirildi") },
   get 'subscription.storage_limit_override_changed'() { return tx("Depolama limiti override değiştirildi") },
+  get 'backup_deletion.paused'() { return tx("Yedek silme duraklatıldı") },
+  get 'backup_deletion.resumed'() { return tx("Yedek silme yeniden başlatıldı") },
   get 'quota_policy.created'() { return tx("Kota politikası oluşturuldu") },
   get 'quota_policy.changed'() { return tx("Kota politikası değiştirildi") },
   get 'tenant_storage_usage.rebuilt'() { return tx("Depolama kullanımı baştan hesaplandı (Rebuild)") },

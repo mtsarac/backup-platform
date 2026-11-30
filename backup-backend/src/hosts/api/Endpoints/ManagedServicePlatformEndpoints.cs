@@ -1,5 +1,6 @@
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
+using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.ManagedService;
@@ -36,6 +37,11 @@ public sealed class AssignPlanRequest
     public DateTimeOffset? EndsAt { get; init; }
 }
 
+public sealed class BackupDeletionPauseRequest
+{
+    public bool? Paused { get; init; }
+}
+
 /// <summary>
 /// Plan and tenant-subscription administration. Every route requires the PlatformAdmin policy and none is tenant-scoped: a
 /// tenant Owner/Admin membership grants nothing here. They manage the commercial records and audit every change; the quota policies a plan references are administered in QuotaEndpoints.
@@ -55,7 +61,29 @@ public static class ManagedServicePlatformEndpoints
         platform.MapPost("/tenants/{tenantId:guid}/subscription/suspend", SuspendAsync);
         platform.MapPost("/tenants/{tenantId:guid}/subscription/resume", ResumeAsync);
         platform.MapPut("/tenants/{tenantId:guid}/subscription/storage-limit-override", SetOverrideAsync);
+        platform.MapGet("/tenants/{tenantId:guid}/backup-deletion", GetDeletionStateAsync);
+        platform.MapPut("/tenants/{tenantId:guid}/backup-deletion", SetDeletionStateAsync);
+        endpoints.MapTenantGroup().MapGet("/backup-deletion", GetTenantDeletionStateAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         return endpoints;
+    }
+
+    private static async Task<IResult> GetDeletionStateAsync(Guid tenantId, IBackupDeletionStateStore store, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var state = await store.GetBackupDeletionStateAsync(new TenantId(tenantId), time.GetUtcNow(), cancellationToken);
+        return state is null ? Results.NotFound() : Results.Ok(state);
+    }
+
+    private static async Task<IResult> GetTenantDeletionStateAsync(ITenantContext tenant, IBackupDeletionStateStore store, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var state = await store.GetBackupDeletionStateAsync(tenant.TenantId!, time.GetUtcNow(), cancellationToken);
+        return state is null ? Results.NotFound() : Results.Ok(state);
+    }
+
+    private static async Task<IResult> SetDeletionStateAsync(Guid tenantId, BackupDeletionPauseRequest? request, ICurrentUser user, IBackupDeletionStateStore store, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (request?.Paused is not { } paused) return Results.BadRequest(new { error = "invalid_request", field = "paused", code = "required" });
+        var state = await store.SetBackupDeletionPausedAsync(new TenantId(tenantId), paused, user.UserId!, time.GetUtcNow(), cancellationToken);
+        return state is null ? Results.NotFound() : Results.Ok(state);
     }
 
     private static async Task<IResult> ListPlansAsync(

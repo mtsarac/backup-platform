@@ -35,7 +35,7 @@ internal static class ManagedServiceTestSupport
     public static PostgreSqlStorageUsageService UsageOf(PostgreSqlFixture fixture) =>
         new(OptionsOf(fixture), new BackupPlatform.ManagedService.Quota.QuotaOptions(), Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgreSqlStorageUsageService>.Instance);
 
-    public static PostgreSqlManagedServiceStore StoreOf(PostgreSqlFixture fixture) => new(OptionsOf(fixture), UsageOf(fixture), TimeProvider.System);
+    public static PostgreSqlManagedServiceStore StoreOf(PostgreSqlFixture fixture) => new(OptionsOf(fixture), UsageOf(fixture), TimeProvider.System, new BackupDeletionOptions(TimeSpan.FromDays(90)));
 
     /// <summary>
     /// What the M1 upgrade gives every pre-existing tenant: an Active, unlimited legacy subscription assigned by the system. Suites about running
