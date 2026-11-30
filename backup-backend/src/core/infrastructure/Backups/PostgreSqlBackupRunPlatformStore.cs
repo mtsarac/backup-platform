@@ -30,7 +30,7 @@ namespace BackupPlatform.Infrastructure.Backups;
 /// agent limits are decided against a consistent count of Leased/Running attempts by any number of backend instances. Releasing
 /// transitions (complete, expire, cancel) never wait on that lock, so the two lock orders cannot cycle.
 /// </summary>
-public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null, QuotaOptions? quota = null) : IBackupRunPlatformStore
+public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunPlatformStore
 {
     // Arbitrary fixed application key for the claim critical section.
     private const long ClaimLockKey = 0x4250_434C_4149_4D01;
@@ -204,39 +204,16 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
         if (!await TenantUsageEngine.LockTenantAsync(context, command.TenantId, cancellationToken)) return conflict;
         if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
-        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, command.TenantId, cancellationToken);
-        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, command.TenantId, command.Now, cancellationToken);
-        var copies = await TenantUsageEngine.CountCopiesAsync(context, command.TenantId, run.Configuration, policy, command.Now, cancellationToken);
-        if (copies is null || (copies > 0 && sizeBytes > long.MaxValue / copies.Value)) return conflict;
-        if (copies == 0) return new(BackupMutationResult.Accepted, true);
-        var bytes = sizeBytes * copies.Value;
-        var existing = await context.QuotaReservations.AsNoTracking().SingleOrDefaultAsync(row =>
-            row.TenantId == command.TenantId && row.RunId == run.Id && row.ReleasedAt == null, cancellationToken);
-        if (existing is not null)
-            return existing.Measured && existing.Bytes == bytes ? new(BackupMutationResult.Accepted, true) : conflict;
-        if (await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.RunId == run.Id, cancellationToken)) return conflict;
-        var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, command.TenantId, policy, command.Now, cancellationToken);
-        var decision = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, bytes);
-        if (!decision.Allowed)
+        var outcome = await PostgreSqlBackupAdmissionPolicy.DecideMeasuredSizeAsync(context, command.TenantId, run, sizeBytes, command.Now, cancellationToken);
+        if (outcome == MeasuredOutcome.Conflict || !run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
+        if (outcome == MeasuredOutcome.Denied)
         {
-            if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
-            if (decision.DenialCode != QuotaAdmissionDecision.QuotaExceededCode) return conflict;
             run.Complete(command.LeaseToken, command.Now, new DomainCompletion(BackupStatus.Failed, BackupFailureCodes.QuotaExceeded, null), Jitter());
             BackupAudit.RecordCompletion(context, run, false, false, command.Now);
             await context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new(BackupMutationResult.Accepted, false);
         }
-        if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
-        if (await TenantUsageEngine.InsertReservationAsync(context, command.TenantId, run.Id, bytes, command.Now,
-            (quota ?? new QuotaOptions()).ReservationTimeToLive, cancellationToken) != 1) return conflict;
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE quota_reservations SET "Measured" = TRUE
-            WHERE "TenantId" = {command.TenantId.Value} AND "RunId" = {run.Id} AND "ReleasedAt" IS NULL
-            """, cancellationToken);
-        await TenantUsageEngine.RefreshReservedAsync(context, command.TenantId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(BackupMutationResult.Accepted, true);
+        return new(BackupMutationResult.Accepted, outcome != MeasuredOutcome.Denied);
     }
 
     public Task<BackupMutationResult> StartAttemptAsync(BackupLeaseCommand command, CancellationToken cancellationToken) =>

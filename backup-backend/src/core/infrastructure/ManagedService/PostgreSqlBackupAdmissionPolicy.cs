@@ -174,6 +174,37 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
     }
 
     /// <summary>
+    /// The first-backup decision on the measured artifact size, inside the caller's transaction (agent and tenant already locked). Reserves exactly
+    /// the counted bytes or refuses; a reservation made by this decision is final and a repeated call with the same size is a no-op.
+    /// </summary>
+    internal static async Task<MeasuredOutcome> DecideMeasuredSizeAsync(
+        PlatformDbContext context, TenantId tenantId, BackupRun run, long sizeBytes, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
+        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
+        var copies = await TenantUsageEngine.CountCopiesAsync(context, tenantId, run.Configuration, policy, now, cancellationToken);
+        if (copies is null || (copies > 0 && sizeBytes > long.MaxValue / copies.Value)) return MeasuredOutcome.Conflict;
+        if (copies == 0) return MeasuredOutcome.Reserved;
+        var bytes = sizeBytes * copies.Value;
+        var existing = await context.QuotaReservations.AsNoTracking().SingleOrDefaultAsync(row =>
+            row.TenantId == tenantId && row.RunId == run.Id && row.ReleasedAt == null, cancellationToken);
+        if (existing is not null) return existing.Measured && existing.Bytes == bytes ? MeasuredOutcome.Reserved : MeasuredOutcome.Conflict;
+        if (await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.RunId == run.Id, cancellationToken)) return MeasuredOutcome.Conflict;
+        var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
+        var decision = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, bytes);
+        if (!decision.Allowed) return decision.DenialCode == QuotaAdmissionDecision.QuotaExceededCode ? MeasuredOutcome.Denied : MeasuredOutcome.Conflict;
+        // A live run's reservation never expires by time, so the default lifetime only bounds an abandoned row
+        if (await TenantUsageEngine.InsertReservationAsync(context, tenantId, run.Id, bytes, now, new QuotaOptions().ReservationTimeToLive, cancellationToken) != 1)
+            return MeasuredOutcome.Conflict;
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE quota_reservations SET "Measured" = TRUE
+            WHERE "TenantId" = {tenantId.Value} AND "RunId" = {run.Id} AND "ReleasedAt" IS NULL
+            """, cancellationToken);
+        await TenantUsageEngine.RefreshReservedAsync(context, tenantId, cancellationToken);
+        return MeasuredOutcome.Reserved;
+    }
+
+    /// <summary>
     /// Grows the run's hold to the staged artifact size inside the caller's transaction (tenant already locked). <c>Adjusted</c> is false when nothing
     /// needed changing (the answer is <c>Granted</c>); otherwise the hold fits the limit (<c>Granted</c>) or does not.
     /// </summary>
@@ -252,3 +283,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         return size is not > 0 ? null : size > long.MaxValue / copies.Value ? long.MaxValue : size.Value * copies.Value;
     }
 }
+
+/// <summary>Result of the first-backup size decision.</summary>
+internal enum MeasuredOutcome { Conflict, Reserved, Denied }
