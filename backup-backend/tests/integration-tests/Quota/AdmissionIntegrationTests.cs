@@ -25,11 +25,11 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
     // ---- the quota gate ----------------------------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(4_500_000_000, BackupAdmissionDenialCodes.QuotaSizeUnknown)]
-    [InlineData(4_999_999_999, BackupAdmissionDenialCodes.QuotaSizeUnknown)]
-    [InlineData(5_000_000_000, BackupAdmissionDenialCodes.QuotaExceeded)]
-    [InlineData(5_500_000_000, BackupAdmissionDenialCodes.QuotaExceeded)]
-    public async Task AFirstCountedRunNeverBypassesHardQuota(long usedBytes, string denialCode)
+    [InlineData(4_500_000_000)]
+    [InlineData(4_999_999_999)]
+    [InlineData(5_000_000_000)]
+    [InlineData(5_500_000_000)]
+    public async Task AFirstCountedRunWaitsForItsMeasuredSize(long usedBytes)
     {
         var agent = await _world.AgentAsync();
         var history = await _world.JobAsync(agent);
@@ -41,10 +41,9 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
 
         Assert.Equal(usedBytes, (await _world.StoredUsageAsync(agent.TenantId))!.UsedBytes);
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(denialCode, result.DenialCode);
-        Assert.Null(result.Run);
-        Assert.Equal(0, await _world.Harness.CountRunsAsync(fresh.Id));
+        Assert.Equal(BackupStartOutcome.Started, result.Outcome);
+        Assert.NotNull(result.Run);
+        Assert.Equal(1, await _world.Harness.CountRunsAsync(fresh.Id));
     }
 
     [Theory]
@@ -184,7 +183,7 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         var history = await _world.JobAsync(agent);
         var store = _world.RunStore();
         await _world.PublishAsync(store, agent, history, Gb, Central, T0);
-        var one = await _world.JobAsync(agent);
+        var one = history;
         var two = history;
         var three = history;
 
@@ -216,8 +215,8 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         var history = await _world.JobAsync(agent);
         var store = _world.RunStore();
         await _world.PublishAsync(store, agent, history, 5_500_000_000, Central, T0);
-        var one = await _world.JobAsync(agent);
-        var two = await _world.JobAsync(agent);
+        var one = history;
+        var two = history;
         Assert.Equal(BackupStartOutcome.AdmissionDenied, (await store.StartRunAsync(agent.TenantId, one.Id, "k0", T0.AddMinutes(1), default)).Outcome);
 
         await SetOverrideAsync(_world, agent.TenantId, StorageLimitOverride.Unlimited);
@@ -236,7 +235,7 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
     {
         var agent = await _world.AgentAsync(10 * Gb);
         var history = await _world.JobAsync(agent);
-        var fresh = await _world.JobAsync(agent);
+        var fresh = history;
         var store = _world.RunStore();
         var (publishedRun, _) = await _world.PublishAsync(store, agent, history, 4_500_000_000, Central, T0);
         Assert.Equal(QuotaState.Normal, (await StatusAsync(agent.TenantId)).State);
@@ -570,7 +569,7 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
     }
 
     [Fact]
-    public async Task ParallelHardAdmissionsWithoutAnEstimateAreAllDenied()
+    public async Task ParallelHardAdmissionsWithoutAnEstimateAreAdmittedWithoutReservations()
     {
         const int racers = 8;
         var first = await _world.AgentAsync();
@@ -583,9 +582,9 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         var results = await Task.WhenAll(jobs.Select((job, index) =>
             _world.RunStore().StartRunAsync(first.TenantId, job.Id, $"race-{index}", T0, default)));
 
-        Assert.All(results, result => Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.QuotaSizeUnknown), (result.Outcome, result.DenialCode)));
+        Assert.All(results, result => Assert.Equal(BackupStartOutcome.Started, result.Outcome));
         Assert.Empty(await ReservationsAsync(fixture, first.TenantId));
-        Assert.Empty(await _world.RunStore().ListRunsAsync(first.TenantId, null, 200, default));
+        Assert.Equal(racers, (await _world.RunStore().ListRunsAsync(first.TenantId, null, 200, default)).Count);
         Assert.Equal(0, (await _world.StoredUsageAsync(first.TenantId))?.ReservedBytes ?? 0);
     }
 }

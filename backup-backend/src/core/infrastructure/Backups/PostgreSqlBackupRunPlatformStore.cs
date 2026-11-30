@@ -186,6 +186,36 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         return new(BackupMutationResult.Accepted, true);
     }
 
+    public async Task<BackupQuotaReservationResult> DecideMeasuredSizeAsync(BackupLeaseCommand command, long sizeBytes, CancellationToken cancellationToken)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var conflict = new BackupQuotaReservationResult(BackupMutationResult.Conflict, false);
+        if (sizeBytes <= 0) return conflict;
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        if (!await BackupRunQueries.LockAgentAsync(context, command.TenantId, command.AgentId, cancellationToken))
+            return new(BackupMutationResult.NotFound, false);
+        var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == command.TenantId && run.AgentId == command.AgentId &&
+            run.Attempts.Any(attempt => attempt.Id == command.AttemptId && attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId), cancellationToken);
+        if (run is null) return new(BackupMutationResult.NotFound, false);
+        if (run.CurrentAttempt.Id != command.AttemptId || run.CurrentAttempt.LeaseToken != command.LeaseToken) return conflict;
+        if (run.CurrentAttempt.Status == BackupStatus.Failed && run.CurrentAttempt.TerminalReason == BackupFailureCodes.QuotaExceeded)
+            return new(BackupMutationResult.Accepted, false);
+        if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
+        if (!await TenantUsageEngine.LockTenantAsync(context, command.TenantId, cancellationToken)) return conflict;
+        if (!run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
+        var outcome = await PostgreSqlBackupAdmissionPolicy.DecideMeasuredSizeAsync(context, command.TenantId, run, sizeBytes, command.Now, cancellationToken);
+        if (outcome == MeasuredOutcome.Conflict || !run.CurrentAttempt.HasLease(command.LeaseToken, command.Now + elapsed.Elapsed)) return conflict;
+        if (outcome == MeasuredOutcome.Denied)
+        {
+            run.Complete(command.LeaseToken, command.Now, new DomainCompletion(BackupStatus.Failed, BackupFailureCodes.QuotaExceeded, null), Jitter());
+            BackupAudit.RecordCompletion(context, run, false, false, command.Now);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return new(BackupMutationResult.Accepted, outcome != MeasuredOutcome.Denied);
+    }
+
     public Task<BackupMutationResult> StartAttemptAsync(BackupLeaseCommand command, CancellationToken cancellationToken) =>
         MutateAsync(command, run => run.Start(command.LeaseToken, command.Now, command.SoftwareVersion!, command.ProtocolVersion!, command.Platform!), cancellationToken);
     public Task<BackupMutationResult> ReportProgressAsync(BackupLeaseCommand command, BackupProgress progress, CancellationToken cancellationToken) =>

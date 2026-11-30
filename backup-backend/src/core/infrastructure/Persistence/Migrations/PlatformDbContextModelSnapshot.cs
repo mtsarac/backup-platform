@@ -4684,6 +4684,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("Measured")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("ReleaseReason")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");

@@ -35,6 +35,72 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public async Task FirstMeasuredSizeDecidesBeforeTransferAndIsIdempotent(long size, bool allowed)
+    {
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);
+        var store = World.RunStore();
+        var run = await StartAsync(store, job, "first-measured", T0);
+        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
+        var claim = await ClaimStartedAsync(store, agent, T0);
+        var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
+        var result = await store.DecideMeasuredSizeAsync(command, size, default);
+        Assert.Equal((BackupMutationResult.Accepted, allowed), (result.Mutation, result.Allowed));
+        Assert.Equal(allowed, (await store.DecideMeasuredSizeAsync(command, size, default)).Allowed);
+        if (allowed)
+        {
+            Assert.Equal(size, (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).Bytes);
+            Assert.False((await store.AdjustQuotaReservationAsync(command, size + 1, default)).Allowed);
+            Assert.Equal(BackupMutationResult.Conflict, (await store.DecideMeasuredSizeAsync(command, size + 1, default)).Mutation);
+        }
+        else
+        {
+            var failed = await RunAsync(World, agent.TenantId, run.Id);
+            Assert.Equal(BackupStatus.Failed, failed.Status);
+            Assert.Equal(BackupFailureCodes.QuotaExceeded, failed.CurrentAttempt.TerminalReason);
+            Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentFirstMeasuredSizesCannotReserveTheSameCapacity()
+    {
+        var (first, firstJob) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);
+        var second = await AddAgentAsync(World, first.TenantId);
+        var secondJob = await World.JobAsync(second);
+        var store = World.RunStore();
+        await StartAsync(store, firstJob, "first-measured-race", T0);
+        await StartAsync(store, secondJob, "second-measured-race", T0);
+        var one = await ClaimStartedAsync(store, first, T0);
+        var two = await ClaimStartedAsync(store, second, T0);
+        BackupLeaseCommand Command(StoreAgent agent, BackupClaim claim) =>
+            new(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
+        var results = await Task.WhenAll(
+            World.RunStore().DecideMeasuredSizeAsync(Command(first, one), 100, default),
+            World.RunStore().DecideMeasuredSizeAsync(Command(second, two), 100, default));
+        Assert.All(results, result => Assert.Equal(BackupMutationResult.Accepted, result.Mutation));
+        Assert.Single(results, result => result.Allowed);
+        Assert.Equal(100, (await World.StoredUsageAsync(first.TenantId))!.ReservedBytes);
+    }
+
+    [Fact]
+    public async Task UnlimitedTenantStillAccountsForMeasuredReservation()
+    {
+        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var agent = await World.AgentAsync(100, policy.Key);
+        await SetOverrideAsync(World, agent.TenantId, BackupPlatform.ManagedService.Subscriptions.StorageLimitOverride.Unlimited);
+        var job = await World.JobAsync(agent);
+        var store = World.RunStore();
+        var run = await StartAsync(store, job, "unlimited-measured", T0);
+        var claim = await ClaimStartedAsync(store, agent, T0);
+        var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
+        Assert.True((await store.DecideMeasuredSizeAsync(command, 100, default)).Allowed);
+        Assert.Equal(100, (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).Bytes);
+        Assert.Equal(100, (await World.StoredUsageAsync(agent.TenantId))!.ReservedBytes);
+    }
+
+    [Theory]
     [InlineData(QuotaAccountingMode.LogicalArtifactBytes, 100)]
     [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, 200)]
     public async Task CurrentDestinationsNotHistoricalReplicaCountDetermineReservation(QuotaAccountingMode mode, long expected)

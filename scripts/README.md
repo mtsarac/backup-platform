@@ -429,9 +429,9 @@ with a synthetic artifact of `--bytes` bytes (metadata only: no SQL Server, no f
 the other. Nothing here is a production agent, provider or database writer.
 
 The fixture syncs the bounded-upload capability and refuses synthetic metadata larger than a claimed hard-quota bound.
-A fresh counted job under a finite hard policy now returns `quota_size_unknown`; bootstrap history only through an explicit operator-chosen WarnOnly policy or unlimited override,
-then restore the hard policy before exercising reservations. The real download/SFTP smoke uses an explicit unlimited override for its disposable transport tenant;
-hard-quota behavior is verified separately by PostgreSQL integration tests.
+A fresh counted job under a finite hard policy starts without a reservation. The current protocol-only fixture cannot call the measured-size decision endpoint,
+so use an explicit WarnOnly policy or unlimited override for synthetic publication, then restore the hard policy before exercising reservations.
+Hard-quota decisions are verified separately by PostgreSQL integration tests.
 
 ## Secure download verification (M4)
 
@@ -525,9 +525,11 @@ destination never touches another's copy, and a verified copy is never rolled ba
   automatically; recovery is an operator action (fix the agent/job, then start a run). Occurrences recorded earlier as `multi_destination_execution_not_supported` stay history.
 - The relay authorizes every call per destination on the server (`X-Storage-Destination` is only a selector): tenant, agent, attempt lease, snapshot membership, relayed location,
   key layout and current connection state (a disabled connection takes no new upload). Another destination's, tenant's or run's connection is refused.
-- Hard quota: a counted first run without size history is refused (`quota_size_unknown`), never admitted with a zero reservation. History supplies the canonical size and the
-  current resolved destinations supply logical/physical multiplicity. Agents must advertise `backup.quota-bounded-upload` and honor `maxArtifactBytes` before any transfer;
-  the relay independently bounds upload lengths. Live runs/retries retain reservations beyond the old TTL; occupied bytes consume their reservation without double charging.
+- Hard quota: a counted first run without size history starts without a reservation. An agent can report the measured size to
+  `/api/agent/tasks/{attemptId}/quota-decision` before transfer; the backend reserves counted bytes atomically or fails the run with `QuotaExceeded`
+  and returns `quota_exceeded`. Existing agents still need the agent-side flow before they can complete such runs. History supplies the estimate for later runs,
+  and the current resolved destinations supply logical or physical multiplicity. The relay independently bounds upload lengths.
+  Live runs and retries retain reservations beyond the old TTL; occupied bytes consume their reservation without double charging.
 - Before remote PUT, tenant/attempt/connection/key and conservative bytes are persisted as unverified intent replicas. Failed/cancelled completion retains unresolved objects
   even with zero verified copies; successful completion preserves verified copies. Existing retention leases/retries recover after restart, fence stale workers and defer
   cleanup while the upload advisory lock is held. No remote sweep/listing is required for cataloged object cleanup.
