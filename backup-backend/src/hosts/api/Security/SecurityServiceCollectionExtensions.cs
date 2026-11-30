@@ -111,8 +111,12 @@ public static class SecurityServiceCollectionExtensions
             if (grace <= TimeSpan.Zero || grace > TimeSpan.FromDays(90) ||
                 (grace != TimeSpan.FromDays(90) && !environment.IsDevelopment() && !environment.IsEnvironment("Testing")))
                 throw new InvalidOperationException("Backup deletion grace must be 90 days outside development and testing.");
-            return new BackupDeletionOptions(grace);
+            var section = provider.GetRequiredService<IConfiguration>().GetSection("ManagedService:BackupDeletion");
+            return new BackupDeletionOptions(grace) { Enabled = section.GetValue("Enabled", true), Interval = section.GetValue<TimeSpan?>("Interval") ?? TimeSpan.FromMinutes(5) };
         });
+        services.AddScoped<IBackupDeletionService, PostgreSqlBackupDeletionService>();
+        services.AddSingleton<BackupPlatform.Api.Quota.BackupDeletionWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Quota.BackupDeletionWorker>());
         services.AddScoped<ITenantEntitlementReader, PostgreSqlTenantEntitlementReader>();
         services.AddScoped<ManagedServiceAdministrationService>();
         AddQuota(services);

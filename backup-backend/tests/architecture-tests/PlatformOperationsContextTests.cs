@@ -33,6 +33,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Identity/PostgreSqlUserAccessStore.cs",
         "core/infrastructure/Identity/UserBootstrapper.cs",
         "core/infrastructure/ManagedService/PostgreSqlBackupAdmissionPolicy.cs",
+        "core/infrastructure/ManagedService/PostgreSqlBackupDeletionService.cs",
         "core/infrastructure/ManagedService/PostgreSqlManagedServiceStore.cs",
         "core/infrastructure/ManagedService/PostgreSqlQuotaPolicyStore.cs",
         "core/infrastructure/ManagedService/PostgreSqlStorageUsageService.cs",

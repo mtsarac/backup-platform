@@ -210,9 +210,9 @@ public sealed class BackupArtifact : ITenantOwned
     }
 
     /// <summary>An administrator's delete: never physical, always the same soft delete with the artifact's grace period.</summary>
-    public BackupArtifactDeleteOutcome RequestDelete(DateTimeOffset now, Guid? requestedBy)
+    public BackupArtifactDeleteOutcome RequestDelete(DateTimeOffset now, Guid? requestedBy, BackupDeleteReason reason = BackupDeleteReason.Manual)
     {
-        var moved = _replicas.Count(replica => replica.RequestDelete(now, BackupDeleteReason.Manual, RetentionGracePeriod, requestedBy));
+        var moved = _replicas.Count(replica => replica.RequestDelete(now, reason, RetentionGracePeriod, requestedBy));
         if (moved > 0) return BackupArtifactDeleteOutcome.Requested;
         return _replicas.Count > 0 && _replicas.All(replica => replica.Status == BackupReplicaStatus.Deleted)
             ? BackupArtifactDeleteOutcome.AlreadyDeleted
@@ -222,12 +222,12 @@ public sealed class BackupArtifact : ITenantOwned
     /// <summary>
     /// Cancels a pending deletion: every replica still in its grace period becomes Available again. A replica whose physical delete has begun
     /// is never restored. If the artifact had already expired it is pinned, otherwise the very next retention scan would delete it again.
-    /// Returns the replicas restored (0: there was nothing to cancel).
+    /// <paramref name="onlyReason"/> limits it to deletes of that reason. Returns the replicas restored (0: there was nothing to cancel).
     /// </summary>
-    public int CancelDelete(DateTimeOffset now)
+    public int CancelDelete(DateTimeOffset now, BackupDeleteReason? onlyReason = null)
     {
-        var restored = _replicas.Count(replica => replica.CancelDelete());
-        if (restored > 0 && HasExpired(now)) RetentionPinnedAt ??= BackupGuard.Timestamp(now);
+        var restored = _replicas.Count(replica => replica.CancelDelete(onlyReason));
+        if (restored > 0 && onlyReason is null && HasExpired(now)) RetentionPinnedAt ??= BackupGuard.Timestamp(now);
         return restored;
     }
     internal bool SameResult(BackupArtifact other) => SizeBytes == other.SizeBytes && SourceChecksum == other.SourceChecksum &&
