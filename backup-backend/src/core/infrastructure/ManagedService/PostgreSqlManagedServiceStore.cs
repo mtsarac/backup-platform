@@ -27,7 +27,7 @@ namespace BackupPlatform.Infrastructure.ManagedService;
 /// second writer fails with a unique violation, which is reported as a concurrent update and never leaves two open rows.
 /// The previous row is closed and flushed before the new one is inserted, because a unique index is checked per statement.
 /// </remarks>
-public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbContext> options, IStorageUsageService usage, TimeProvider time) : IManagedServiceStore
+public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbContext> options, IStorageUsageService usage, TimeProvider time, BackupDeletionOptions deletionOptions) : IManagedServiceStore, IBackupDeletionStateStore
 {
     private sealed class PlanRow
     {
@@ -283,6 +283,8 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             await context.SaveChangesAsync(cancellationToken);
         }
         var subscription = TenantSubscription.Start(tenantId, planId, limitOverride, now, endsAt, actor);
+        var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
+        tenant.ScheduleBackupDeletion(endsAt, deletionOptions.GracePeriod);
         context.TenantSubscriptions.Add(subscription);
         var details = new Dictionary<string, object?>
         {
@@ -317,6 +319,34 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         var record = (await ToRecordsAsync(context, [new Row { Subscription = subscription, Plan = plan }], cancellationToken))[0];
         return new(ManagedServiceOutcome.Changed, new SubscriptionAssignment(record, superseded));
     }
+
+    public async Task<BackupDeletionState?> GetBackupDeletionStateAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var tenant = await context.Tenants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken);
+        return tenant is null ? null : DeletionState(tenant, now);
+    }
+
+    public async Task<BackupDeletionState?> SetBackupDeletionPausedAsync(TenantId tenantId, bool paused, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        if (!await LockTenantAsync(context, tenantId, cancellationToken)) return null;
+        var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
+        if (tenant.BackupDeletionPaused != paused)
+        {
+            tenant.SetBackupDeletionPaused(paused);
+            context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin,
+                paused ? "backup_deletion.paused" : "backup_deletion.resumed", tenantId,
+                "tenant", tenantId.Value.ToString("D"), new Dictionary<string, object?> { ["paused"] = paused }));
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        return DeletionState(tenant, now);
+    }
+
+    private static BackupDeletionState DeletionState(BackupPlatform.Domain.Tenancy.Tenant tenant, DateTimeOffset now) =>
+        new(tenant.BackupDeletionStartsAt <= now ? tenant.BackupDeletionDeadline : null, tenant.BackupDeletionPaused);
 
     public Task<ManagedServiceChange<SubscriptionRecord>> SuspendAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) =>
         TransitionAsync(tenantId, actor, now, ManagedServiceAuditActions.SubscriptionSuspended,

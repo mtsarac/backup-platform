@@ -51,7 +51,7 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
 
     public PostgreSqlQuotaPolicyStore PolicyStore() => new(Options(), Usage(), TimeProvider.System, NullLogger<PostgreSqlQuotaPolicyStore>.Instance);
 
-    public PostgreSqlManagedServiceStore ManagedStore() => new(Options(), Usage(), TimeProvider.System);
+    public PostgreSqlManagedServiceStore ManagedStore() => new(Options(), Usage(), TimeProvider.System, new BackupDeletionOptions(TimeSpan.FromDays(90)));
 
     private UserId? _actor;
 

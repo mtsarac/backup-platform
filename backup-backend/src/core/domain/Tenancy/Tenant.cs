@@ -14,6 +14,17 @@ public sealed class Tenant
 
     public TenantId Id { get; }
     public string Name { get; private set; }
+    public DateTimeOffset? BackupDeletionStartsAt { get; private set; }
+    public DateTimeOffset? BackupDeletionDeadline { get; private set; }
+    public bool BackupDeletionPaused { get; private set; }
+
+    public void ScheduleBackupDeletion(DateTimeOffset? subscriptionEnd, TimeSpan grace)
+    {
+        BackupDeletionStartsAt = subscriptionEnd;
+        BackupDeletionDeadline = subscriptionEnd?.Add(grace);
+    }
+
+    public void SetBackupDeletionPaused(bool paused) => BackupDeletionPaused = paused;
 
     public void Rename(string name)
     {

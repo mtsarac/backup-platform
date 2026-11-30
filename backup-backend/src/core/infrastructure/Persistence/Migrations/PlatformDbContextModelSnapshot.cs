@@ -3932,6 +3932,15 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("BackupDeletionDeadline")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("BackupDeletionPaused")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("BackupDeletionStartsAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
