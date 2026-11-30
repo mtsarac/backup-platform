@@ -7,6 +7,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Local;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -25,14 +26,14 @@ internal sealed class DeleteReplicaHarness : IAsyncDisposable
     public DeleteReplicaTaskWorker Worker { get; }
     public DeletionScopedStorageFactory External { get; }
 
-    public DeleteReplicaHarness(bool externalFactory = true)
+    public DeleteReplicaHarness(bool externalFactory = true, ILogger<DeleteReplicaTaskWorker>? logger = null)
     {
         Directory.CreateDirectory(Root);
         Local = new LocalStorageProvider(new LocalStorageOptions(Root));
         Storage = new RecordingDeletionProvider(Local);
         Client = new DeletionClient(Time);
         External = new DeletionScopedStorageFactory(Storage);
-        Worker = new DeleteReplicaTaskWorker(Client, Store, new RecordingDeletionResolver(Local, Storage), Time, NullLogger<DeleteReplicaTaskWorker>.Instance,
+        Worker = new DeleteReplicaTaskWorker(Client, Store, new RecordingDeletionResolver(Local, Storage), Time, logger ?? NullLogger<DeleteReplicaTaskWorker>.Instance,
             externalFactory ? External : null);
     }
 

@@ -132,7 +132,7 @@ public sealed class BackupRetentionService(
         }
         catch (StorageException exception)
         {
-            return exception.Kind switch
+            var code = exception.Kind switch
             {
                 StorageFailureKind.AccessDenied or StorageFailureKind.AuthenticationFailed => BackupDeleteFailureCodes.AccessDenied,
                 StorageFailureKind.InvalidConfiguration or StorageFailureKind.NotFound or StorageFailureKind.NetworkUnavailable or StorageFailureKind.Timeout => BackupDeleteFailureCodes.StorageUnavailable,
@@ -140,9 +140,13 @@ public sealed class BackupRetentionService(
                 StorageFailureKind.NotSupported => BackupDeleteFailureCodes.DeleteNotSupported,
                 _ => BackupDeleteFailureCodes.Unexpected
             };
+            if (code == BackupDeleteFailureCodes.Unexpected)
+                logger.LogWarning("Backup replica {ReplicaId} delete failed with {ExceptionType}: [message redacted].", claim.ReplicaId, exception.GetType().Name);
+            return code;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            logger.LogWarning("Backup replica {ReplicaId} delete failed with {ExceptionType}: [message redacted].", claim.ReplicaId, exception.GetType().Name);
             return BackupDeleteFailureCodes.Unexpected;
         }
     }
