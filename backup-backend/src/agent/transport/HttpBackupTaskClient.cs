@@ -35,6 +35,8 @@ public sealed class HttpBackupTaskClient : IBackupTaskClient
                 return AgentBackendResult<BackupQuotaReservationResponse>.Fail(new AgentBackendFailure(AgentBackendFailureKind.Transient, "the backend answer could not be read"));
             return AgentBackendResult<BackupQuotaReservationResponse>.Success(new BackupQuotaReservationResponse { Allowed = allowed.GetBoolean() });
         }, cancellationToken);
+    public Task<AgentBackendResult<BackupQuotaDecisionResponse>> DecideQuotaAsync(AgentLocalIdentity identity, Guid attemptId, BackupQuotaReservationRequest request, CancellationToken cancellationToken) =>
+        _client.SendAsync<BackupQuotaDecisionResponse>(identity, HttpMethod.Post, Path(attemptId, "quota-decision"), Content(request), cancellationToken);
 
 
     public Task<AgentBackendResult<UploadPolicyResponse>> GetUploadPolicyAsync(AgentLocalIdentity identity, Guid attemptId, UploadPolicyRequest request, CancellationToken cancellationToken) =>

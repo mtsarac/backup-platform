@@ -276,6 +276,17 @@ internal static class TenantUsageEngine
         return Math.Max(0, reserved - consumed) / copies.Value;
     }
 
+    /// <summary>A hard run whose counted size was never decided: it has had no reservation at all, not even a released one.</summary>
+    internal static async Task<bool> IsSizeDecisionPendingAsync(
+        PlatformDbContext context, BackupRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var policy = await ResolvePolicyAsync(context, run.TenantId, cancellationToken);
+        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, run.TenantId, now, cancellationToken);
+        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups || entitlement.StorageLimit is not { IsUnlimited: false }) return false;
+        if (await CountCopiesAsync(context, run.TenantId, run.Configuration, policy, now, cancellationToken) is not > 0) return false;
+        return !await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.TenantId == run.TenantId && row.RunId == run.Id, cancellationToken);
+    }
+
     internal static Task<bool> SupportsQuotaBoundedUploadAsync(
         PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
         context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId

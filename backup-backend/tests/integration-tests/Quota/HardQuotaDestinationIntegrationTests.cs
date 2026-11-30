@@ -44,6 +44,8 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
         var run = await StartAsync(store, job, "first-measured", T0);
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
         var claim = await ClaimStartedAsync(store, agent, T0);
+        Assert.True(claim.QuotaDecisionRequired);
+        Assert.Equal(0L, claim.MaxArtifactBytes);
         var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
         var result = await store.DecideMeasuredSizeAsync(command, size, default);
         Assert.Equal((BackupMutationResult.Accepted, allowed), (result.Mutation, result.Allowed));
@@ -51,11 +53,16 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
         if (allowed)
         {
             Assert.Equal(size, (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).Bytes);
+            var decided = (await store.GetAttemptAsync(agent.TenantId, agent.AgentId, claim.Attempt.Id, default))!;
+            Assert.False(decided.QuotaDecisionRequired);
+            Assert.Equal(size, decided.MaxArtifactBytes);
             Assert.False((await store.AdjustQuotaReservationAsync(command, size + 1, default)).Allowed);
             Assert.Equal(BackupMutationResult.Conflict, (await store.DecideMeasuredSizeAsync(command, size + 1, default)).Mutation);
         }
         else
         {
+            Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command,
+                new BackupPlatform.Application.Backups.BackupCompletion("Failed", BackupFailureCodes.QuotaExceeded, null), default));
             var failed = await RunAsync(World, agent.TenantId, run.Id);
             Assert.Equal(BackupStatus.Failed, failed.Status);
             Assert.Equal(BackupFailureCodes.QuotaExceeded, failed.CurrentAttempt.TerminalReason);

@@ -210,6 +210,14 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
                     if (!response.IsSuccess || response.Value is null) throw new IOException("The hard-quota reservation could not be adjusted.");
                     return response.Value.Allowed;
                 },
+                QuotaDecisionRequired = task.QuotaDecisionRequired,
+                DecideQuotaAsync = async (size, token) =>
+                {
+                    var response = await BackupTaskLease.CallAsync(_identities, null, identity => _client.DecideQuotaAsync(identity, task.AttemptId,
+                        new BackupQuotaReservationRequest { LeaseToken = task.LeaseToken, SizeBytes = size }, token), token).ConfigureAwait(false);
+                    if (!response.IsSuccess || response.Value is null) throw new IOException("The first-backup size decision could not be obtained.");
+                    return response.Value.Decision == "upload";
+                },
                 RecordCheckpointAsync = async (checkpoint, _) =>
                 {
                     var response = await BackupTaskLease.CallAsync(_identities, null, identity => _client.ReportProgressAsync(identity, task.AttemptId,

@@ -38,6 +38,9 @@ public sealed class AgentPostgreSqlOptions
 {
     public string? ClientToolsDirectory { get; set; }
     public PostgreSqlBackupMode BackupMode { get; set; } = PostgreSqlBackupMode.Logical;
+
+    /// <summary>Free staging space required before a logical backup, as a multiple of the database size (default 2, at least 1).</summary>
+    public double StagingSpaceMultiplier { get; set; } = 2.0;
 }
 
 /// <summary>
