@@ -94,7 +94,7 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         var stored = await Put(key, new MemoryStream());
 
         Assert.Equal(0, stored.SizeBytes);
-        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData([])), stored.Checksum!.Hex);
+        Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", stored.Checksum!.Hex);
         Assert.True(await Provider.ExistsAsync(key, CancellationToken.None));
     }
 

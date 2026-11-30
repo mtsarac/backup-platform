@@ -4655,6 +4655,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("TrackingOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.HasKey("RunId");
 
                     b.HasIndex("ExpiresAt")

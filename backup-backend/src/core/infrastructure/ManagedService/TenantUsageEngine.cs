@@ -97,7 +97,7 @@ internal static class TenantUsageEngine
     public static async Task<long> ComputeReservedAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken, Guid? excludeRunId = null)
     {
         var policy = await ResolvePolicyAsync(context, tenantId, cancellationToken);
-        var reservations = await context.QuotaReservations.AsNoTracking().Where(row => row.TenantId == tenantId && row.ReleasedAt == null && row.RunId != excludeRunId)
+        var reservations = await context.QuotaReservations.AsNoTracking().Where(row => row.TenantId == tenantId && row.ReleasedAt == null && row.RunId != excludeRunId && !EF.Property<bool>(row, "TrackingOnly"))
             .Select(row => new { row.RunId, row.Bytes }).ToListAsync(cancellationToken);
         var total = 0L;
         foreach (var reservation in reservations)
@@ -197,8 +197,11 @@ internal static class TenantUsageEngine
     {
         var releasedAt = now.ToUniversalTime();
         return context.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE quota_reservations SET "ReleasedAt" = {releasedAt}, "ReleaseReason" = {reason}
-            WHERE "RunId" = {runId} AND "TenantId" = {tenantId.Value} AND "ReleasedAt" IS NULL
+            UPDATE quota_reservations q SET "ReleasedAt" = {releasedAt}, "ReleaseReason" = {reason}
+            WHERE q."RunId" = {runId} AND q."TenantId" = {tenantId.Value} AND q."ReleasedAt" IS NULL
+              AND NOT EXISTS (SELECT 1 FROM central_upload_sessions s
+                              WHERE s."ReservationId" = q."RunId" AND s."TenantId" = q."TenantId"
+                                AND s."State" IN ('Open', 'Publishing'))
             """, cancellationToken);
     }
 
@@ -213,6 +216,9 @@ internal static class TenantUsageEngine
         var released = await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE quota_reservations q SET "ReleasedAt" = {at}, "ReleaseReason" = 'expired'
             WHERE q."TenantId" = {tenantId.Value} AND q."ReleasedAt" IS NULL AND q."ExpiresAt" <= {at}
+              AND NOT EXISTS (SELECT 1 FROM central_upload_sessions s
+                              WHERE s."ReservationId" = q."RunId" AND s."TenantId" = q."TenantId"
+                                AND s."State" IN ('Open', 'Publishing'))
               AND NOT EXISTS (SELECT 1 FROM backup_runs r
                               WHERE r."Id" = q."RunId" AND r."TenantId" = q."TenantId" AND r."Status" NOT IN (4, 5, 6, 7))
             """, cancellationToken);
@@ -220,10 +226,16 @@ internal static class TenantUsageEngine
             UPDATE quota_reservations q SET "ReleasedAt" = {at}, "ReleaseReason" = 'run_finished'
             FROM backup_runs r
             WHERE q."TenantId" = {tenantId.Value} AND q."ReleasedAt" IS NULL AND r."Id" = q."RunId" AND r."TenantId" = q."TenantId" AND r."Status" IN (4, 5, 6, 7)
+              AND NOT EXISTS (SELECT 1 FROM central_upload_sessions s
+                              WHERE s."ReservationId" = q."RunId" AND s."TenantId" = q."TenantId"
+                                AND s."State" IN ('Open', 'Publishing'))
             """, cancellationToken);
         released += await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE quota_reservations q SET "ReleasedAt" = {at}, "ReleaseReason" = 'orphaned'
             WHERE q."TenantId" = {tenantId.Value} AND q."ReleasedAt" IS NULL AND q."CreatedAt" <= {orphanedBefore}
+              AND NOT EXISTS (SELECT 1 FROM central_upload_sessions s
+                              WHERE s."ReservationId" = q."RunId" AND s."TenantId" = q."TenantId"
+                                AND s."State" IN ('Open', 'Publishing'))
               AND NOT EXISTS (SELECT 1 FROM backup_runs r WHERE r."Id" = q."RunId" AND r."TenantId" = q."TenantId")
             """, cancellationToken);
         return released;
