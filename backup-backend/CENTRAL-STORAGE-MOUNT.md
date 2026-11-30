@@ -17,6 +17,12 @@ Before every central operation (upload, read, delete, enumerate, capacity) the p
 A refused operation fails with an `InvalidConfiguration` storage error and writes nothing. Reading mountinfo cannot hang on
 a failed network file system; a read that takes longer than 5 seconds is also a refusal.
 
+The API's `/api/readiness` returns 503 with `central_mount_unavailable` when this opt-in check fails; Docker's healthcheck
+uses that endpoint every 15 seconds with three failures before an unhealthy status. A 200 result only means the mount
+identity check passed at that instant; it does not prove storage health or prevent the operation race described below.
+With the guard disabled, directory-backed storage is unaffected. Each mountinfo read has a five-second wait bound;
+the underlying synchronous read can remain blocked after a timeout.
+
 ## Deployment prerequisites (the guard does not replace them)
 
 1. The underlying mount point directory is owned by root, mode 755 or stricter, and empty. The API and agent run as

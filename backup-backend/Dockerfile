@@ -72,7 +72,7 @@ ENV ASPNETCORE_URLS=http://+:5000 \
 
 EXPOSE 5000
 USER app
-# The runtime image has no curl or wget; bash's /dev/tcp is enough to see the anonymous features endpoint answer 200.
-HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=3 \
-    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000 && printf 'GET /api/features HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+# Readiness checks the configured central mount guard when enabled; it does not prove storage health.
+HEALTHCHECK --interval=15s --timeout=15s --start-period=120s --retries=3 \
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000 && printf 'GET /api/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

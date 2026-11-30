@@ -11,6 +11,53 @@ public sealed class FeatureFlagsApiIntegrationTests(PostgreSqlFixture fixture) :
     private static readonly Feature[] Off = [Features.Smb, Features.Sms, Features.SizeAnomaly, Features.ReplicaRepair];
 
     [Fact]
+    public async Task ReadinessLeavesDirectoryStorageUnaffectedWhenMountCheckIsDisabled()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+        {
+            ["Backups:Storage:Central:RootDirectory"] = Path.GetTempPath()
+        });
+        using var response = await world.Anonymous.GetAsync("/api/readiness");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReadinessDegradesForMissingAndStaleMountsAndRecoversForMatchingMount()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateTempSubdirectory("bp-readiness-").FullName;
+        var hostFile = Path.Combine(dir, "mountinfo");
+        try
+        {
+            var rootLine = File.ReadLines("/proc/self/mountinfo").Last(line => line.Split(' ')[4] == "/");
+            var fields = rootLine.Split(' ');
+            var separator = Array.IndexOf(fields, "-");
+            var hostLine = $"1 1 {fields[2]} / /host-central rw - {fields[separator + 1]} {fields[separator + 2]} rw\n";
+            await File.WriteAllTextAsync(hostFile, hostLine);
+            await using var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+            {
+                ["Backups:Storage:Central:RootDirectory"] = "/",
+                ["Backups:Storage:Central:RequireMount"] = "true",
+                ["Backups:Storage:Central:HostMountInfoPath"] = hostFile,
+                ["Backups:Storage:Central:HostMountPoint"] = "/host-central"
+            });
+            using var valid = await world.Anonymous.GetAsync("/api/readiness");
+            Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+            await File.WriteAllTextAsync(hostFile, "");
+            using var missing = await world.Anonymous.GetAsync("/api/readiness");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, missing.StatusCode);
+            Assert.Equal("central_mount_unavailable", AgentWorld.ReadJson(missing).GetProperty("reason").GetString());
+            await File.WriteAllTextAsync(hostFile, hostLine.Replace(fields[2], "999:999", StringComparison.Ordinal));
+            using var stale = await world.Anonymous.GetAsync("/api/readiness");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, stale.StatusCode);
+            await File.WriteAllTextAsync(hostFile, hostLine);
+            using var recovered = await world.Anonymous.GetAsync("/api/readiness");
+            Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public async Task A_disabled_feature_is_reported_off_and_its_routes_answer_404()
     {
         await using var env = await StorageConnectionApiIntegrationTests.ApiWorld.CreateAsync(fixture,
