@@ -179,6 +179,7 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
             return Task.CompletedTask;
         }
         public Task RecordUpdatePublishedAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RecordUpdateRetirementAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, bool retired, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
     }
     // The Windows-only files below are not served by the backend, so they are read from the repository (deploy/windows) next to the build output.
     internal static string DeployWindowsFile(string relativePath)

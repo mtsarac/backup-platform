@@ -73,6 +73,18 @@ public sealed class AgentUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Arm64_package_without_agent_executable_is_never_published()
+    {
+        var bytes = Tar(name: "README.txt");
+        var manifest = Sign(bytes, "linux-arm64");
+        var package = Path.Combine(_root, "package");
+        await _updates.DownloadAsync(new MemoryStream(bytes), package, manifest, "linux-arm64", Keys, default);
+        var releases = Path.Combine(_root, "releases");
+        await Assert.ThrowsAsync<InvalidDataException>(() => _updates.StageAsync(package, releases, manifest, "linux-arm64", Keys, default));
+        Assert.Empty(Directory.GetFileSystemEntries(releases));
+    }
+
+    [Fact]
     public async Task Unpinned_or_forged_signature_is_rejected_before_reading_source_or_creating_files()
     {
         var bytes = Zip(("BackupPlatform.Agent.Host.exe", 0));

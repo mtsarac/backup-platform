@@ -142,5 +142,6 @@ public sealed class AgentDistributionChecksumTests : IAsyncLifetime
         public Task<PlatformAgentSettingsState?> GetAsync(CancellationToken cancellationToken) => Task.FromResult<PlatformAgentSettingsState?>(null);
         public Task SaveAsync(string? serverUrl, int enrollmentTokenLifetimeMinutes, BackupPlatform.Domain.Identity.UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task RecordUpdatePublishedAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RecordUpdateRetirementAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, bool retired, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

@@ -78,4 +78,13 @@ public sealed class PostgreSqlPlatformAgentSettingsStore(DbContextOptions<Platfo
             new Dictionary<string, object?> { ["platform"] = platform, ["version"] = version, ["packageSha256"] = packageSha256, ["packageSize"] = packageSize, ["keyId"] = keyId }));
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task RecordUpdateRetirementAsync(UserId actor, string platform, string version, bool retired, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin,
+            retired ? AuditActions.AgentUpdateRetired : AuditActions.AgentUpdateRestored, null,
+            "agent_update", platform + "/" + version, new Dictionary<string, object?> { ["platform"] = platform, ["version"] = version }));
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }

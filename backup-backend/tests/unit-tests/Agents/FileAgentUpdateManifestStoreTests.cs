@@ -54,6 +54,27 @@ public sealed class FileAgentUpdateManifestStoreTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_root, "linux-x64")));
     }
 
+    [Fact]
+    public async Task Retirement_hides_release_and_package_without_affecting_other_platforms_and_is_reversible()
+    {
+        var bytes = "package"u8.ToArray();
+        var manifest = Manifest(bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        var store = new FileAgentUpdateManifestStore(_root);
+        await store.SaveManifestAsync(manifest, new MemoryStream(bytes));
+        var arm = manifest with { Payload = manifest.Payload with { Platform = "linux-arm64" } };
+        await store.SaveManifestAsync(arm, new MemoryStream(bytes));
+        Assert.True(await store.SetRetiredAsync("linux-arm64", "2.0.0", true));
+        var restarted = new FileAgentUpdateManifestStore(_root);
+        Assert.Null(await restarted.GetLatestManifestAsync("linux-arm64"));
+        Assert.Null(restarted.OpenPackage("linux-arm64", "2.0.0"));
+        Assert.Equal(manifest, await restarted.GetLatestManifestAsync("linux-x64"));
+        await using (var package = restarted.OpenPackage("linux-x64", "2.0.0")) Assert.NotNull(package);
+        Assert.True(await restarted.SetRetiredAsync("linux-arm64", "2.0.0", false));
+        Assert.Equal(arm, await restarted.GetLatestManifestAsync("linux-arm64"));
+        await using (var package = restarted.OpenPackage("linux-arm64", "2.0.0")) Assert.NotNull(package);
+        Assert.False(await restarted.SetRetiredAsync("linux-arm64", "3.0.0", true));
+    }
+
     /// <summary>Deterministic bytes of a given length that are never held in memory; not seekable, so nothing can ask for its Length.</summary>
     private sealed class PatternStream(long length) : Stream
     {
