@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Notice } from '@/components/ui/notice'
 import { usePlatformEncryptionStatus, usePlatformSummary } from '@/features/platform/hooks'
 import { platformPaths } from '@/features/platform/paths'
+import { DashboardQuotaAttention } from '@/features/platform/storage/dashboard-quota-attention'
 import { DashboardStorage } from '@/features/platform/storage/dashboard-storage'
 import type { PlatformSummary } from '@/features/platform/types'
 import { QueryState } from '@/components/data/query-state'
@@ -41,6 +42,7 @@ export function PlatformDashboardPage() {
           <Link to={platformPaths.agents()} className="block rounded-lg"><KpiCard label={tx("Yedekleme bilgisayarları")} value={data.agents.total} hint={tx("{0} çevrimiçi · {1} iptal edilmiş", { "0": data.agents.online, "1": data.agents.revoked })} className="h-full hover:bg-surface-2" /></Link>
           <KpiCard label={tx("Etkin yedekleme işleri")} value={data.enabledBackupJobs} />
         </div>
+        <DashboardQuotaAttention />
         <DashboardStorage />
       </>}
     </QueryState>
