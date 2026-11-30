@@ -130,7 +130,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
         var anonymous = new HashSet<(string Method, string Pattern)>
         {
             ("GET", "/api/auth/antiforgery"), ("GET", "/api/auth/session"), ("POST", "/api/auth/login"),
-            ("POST", "/api/agent/enroll"), ("GET", "/api/features"),
+            ("POST", "/api/agent/enroll"), ("GET", "/api/features"), ("GET", "/api/readiness"),
             ("GET", "/api/agent-dist/install.ps1"), ("HEAD", "/api/agent-dist/install.ps1"),
             ("GET", "/api/agent-dist/install-agent.sh"), ("HEAD", "/api/agent-dist/install-agent.sh"),
             ("GET", "/api/agent-dist/SHA256SUMS.txt"), ("HEAD", "/api/agent-dist/SHA256SUMS.txt"),
