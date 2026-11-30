@@ -18,6 +18,7 @@ public sealed class ArtifactListIntegrationTests(PostgreSqlFixture fixture) : IC
     private sealed class Data(BackupApiScenario scenario, Dictionary<string, Guid> artifacts, Dictionary<string, Guid> jobs, Dictionary<string, string> attempts)
     {
         public Guid Job(string name) => jobs[name];
+        public Guid Artifact(string label) => artifacts[label];
         public string Attempt(string label) => attempts[label];
 
         public async Task<JsonElement> GetAsync(string query, HttpStatusCode expected = HttpStatusCode.OK)
@@ -194,6 +195,22 @@ public sealed class ArtifactListIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(3, combined.GetProperty("totalCount").GetInt32());
         Assert.Equal("a2", data.Labels(combined)[0]);
         Assert.Equal(2, data.Labels(combined).Length);
+    }
+
+    [Fact]
+    public async Task AnUnverifiedReplicaIsNotReportedOrFilteredAsPendingDeletion()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var data = await SeedAsync(scenario);
+        var id = data.Artifact("a3");
+        await fixture.ExecuteAsync($"UPDATE backup_replicas SET \"VerificationState\" = 'Failed', \"VerifiedAt\" = NULL WHERE \"ArtifactId\" = '{id}'");
+
+        using var detail = await scenario.Admin.GetAsync($"{scenario.Root}/backup-artifacts/{id}");
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        Assert.Equal("Unverified", AgentWorld.ReadJson(detail).GetProperty("state").GetString());
+        Assert.Equal(["a3"], await data.OrderAsync("state=Unverified"));
+        Assert.DoesNotContain("a3", await data.OrderAsync("state=DeletePending"));
+        Assert.DoesNotContain("a3", await data.OrderAsync("state=Available"));
     }
 
     [Fact]

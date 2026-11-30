@@ -11,6 +11,7 @@ export function artifactAvailability(artifact: BackupArtifact): ArtifactAvailabi
   if (artifact.state === 'Deleted') return { level: 'neutral', label: tx('Silindi'), reason: restoreIneligibility(artifact) }
   if (artifact.state === 'DeleteFailed' || artifact.replicas.some(r => r.status === 'DeleteFailed')) return { level: 'urgent', label: tx('Silme başarısız'), reason: null }
   if (artifact.state === 'DeletePending' || artifact.state === 'Deleting' || deletionInProgress(artifact)) return { level: 'attention', label: tx('Siliniyor'), reason: restoreIneligibility(artifact) }
+  if (artifact.state === 'Unverified') return { level: 'attention', label: tx('Doğrulanmadı'), reason: restoreIneligibility(artifact) }
   const reason = restoreIneligibility(artifact)
   if (reason) {
     const verifying = artifact.backupType === 'Full' && artifact.replicas.some(r => r.verificationState === 'Pending')

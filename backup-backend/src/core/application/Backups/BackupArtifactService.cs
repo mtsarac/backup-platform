@@ -67,6 +67,7 @@ public sealed class BackupArtifactService(IBackupRetentionStore store, IBackupSc
         var artifact = record.Artifact;
         var state = artifact.State == BackupArtifactState.Available ? "Available"
             : artifact.State == BackupArtifactState.Deleted ? "Deleted"
+            : artifact.State == BackupArtifactState.Unverified ? "Unverified"
             : artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.DeleteFailed && replica.DeleteFailureCode is not null) ? "DeleteFailed"
             : artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Deleting) ? "Deleting"
             : "DeletePending";

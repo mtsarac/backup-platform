@@ -62,7 +62,7 @@ export interface StartReplicaRepairRequest {
   storageProvider?: string | null
 }
 
-export type ArtifactState = 'Available' | 'DeletePending' | 'DeleteFailed' | 'Deleted'
+export type ArtifactState = 'Available' | 'DeletePending' | 'Deleting' | 'DeleteFailed' | 'Deleted' | 'Unverified'
 
 export interface BackupReplica {
   id: string

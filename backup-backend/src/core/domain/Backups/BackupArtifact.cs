@@ -186,16 +186,13 @@ public sealed class BackupArtifact : ITenantOwned
 
     public bool HasExpired(DateTimeOffset now) => RetentionExpiresAt is { } expires && expires <= now;
 
-    /// <summary>
-    /// The logical state, derived from the replicas so it cannot drift: Available while any replica is still Available, Deleted once every
-    /// replica is Deleted, DeletePending in between (nothing usable is guaranteed to remain, but removal is not finished). Requires the
-    /// replicas to be loaded.
-    /// </summary>
+    /// <summary>The logical state derived from the loaded replicas.</summary>
     public BackupArtifactState State =>
         // A copy that never verified (an orphan kept only so its bytes stay accounted for) never makes the artifact Available.
         _replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified") ? BackupArtifactState.Available
         : _replicas.Count > 0 && _replicas.All(replica => replica.Status == BackupReplicaStatus.Deleted) ? BackupArtifactState.Deleted
-        : BackupArtifactState.DeletePending;
+        : _replicas.Any(replica => replica.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) ? BackupArtifactState.DeletePending
+        : BackupArtifactState.Unverified;
 
     /// <summary>
     /// Automatic retention: once the artifact has expired (and nobody pinned it) every Available replica enters DeletePending with the
@@ -296,7 +293,8 @@ public enum BackupArtifactState
 {
     Available = 1,
     DeletePending,
-    Deleted
+    Deleted,
+    Unverified
 }
 
 public enum BackupArtifactDeleteOutcome

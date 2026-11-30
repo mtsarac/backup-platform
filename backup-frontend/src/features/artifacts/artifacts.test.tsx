@@ -199,9 +199,11 @@ describe('Backup dosyaları', () => {
   })
 
   it('doğrulanmış kopya yoksa sağlam demez; silinmiş dosya geri yüklenemez', async () => {
-    request.mockResolvedValue(artifact({ replicas: [{ ...replica, verificationState: 'Pending' }] }))
+    request.mockResolvedValue(artifact({ state: 'Unverified', replicas: [{ ...replica, verificationState: 'Failed', usable: false }] }))
     mount()
     await screen.findByText('Kısaca durum')
+    expect(screen.getAllByText('Doğrulanmadı').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Siliniyor')).not.toBeInTheDocument()
     expect(screen.queryByText('Sağlam')).not.toBeInTheDocument()
     cleanup()
     request.mockResolvedValue(artifact({ state: 'Deleted', replicas: [{ ...replica, status: 'Deleted', usable: false, deletedAt: '2026-10-06T10:00:00Z' }] }))
