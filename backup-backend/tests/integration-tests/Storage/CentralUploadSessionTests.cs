@@ -181,13 +181,13 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         var temporary = key[..(slash + 1)] + "." + key[(slash + 1)..] + "." + Guid.NewGuid().ToString("N") + ".partial";
         var command = new BackupLeaseCommand(scenario.Setup.Tenant.Id, new AgentId(scenario.Agent.AgentId), attempt.AttemptId, attempt.LeaseToken, now);
         var sessions = new CentralUploadSessionStore(fixture.Options);
-        Assert.False(await sessions.TryOpenAsync(command with { TenantId = TenantId.New() }, Guid.NewGuid(), temporary, key, 1024, TimeSpan.FromMinutes(5), CancellationToken.None));
+        Assert.Equal(CentralUploadOpen.Refused, await sessions.TryOpenAsync(command with { TenantId = TenantId.New() }, Guid.NewGuid(), temporary, key, 1024, TimeSpan.FromMinutes(5), CancellationToken.None));
         var otherId = Guid.NewGuid();
         var opened = await Task.WhenAll(
             sessions.TryOpenAsync(command, id, temporary, key, 1024, TimeSpan.FromMinutes(5), CancellationToken.None),
             sessions.TryOpenAsync(command, otherId, temporary, key, 1024, TimeSpan.FromMinutes(5), CancellationToken.None));
-        Assert.Single(opened, result => result);
-        if (!opened[0]) id = otherId;
+        Assert.Equal([CentralUploadOpen.Opened, CentralUploadOpen.Busy], opened.Order());
+        if (opened[0] != CentralUploadOpen.Opened) id = otherId;
         Assert.True(await sessions.ExtendAsync(command, id, 3, TimeSpan.FromMinutes(5), CancellationToken.None));
         Assert.False(await sessions.ExtendAsync(command, id, 2, TimeSpan.FromMinutes(5), CancellationToken.None));
         await using (var scope = scenario.World.Factory.Services.CreateAsyncScope())
