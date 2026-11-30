@@ -67,6 +67,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     private readonly string _rootWithSeparator;
     private readonly string[] _keyPrefix;
     private readonly Action? _rootGuard;
+    private readonly Func<Action>? _beginWriteGuard;
 
     /// <param name="id">The identity reported by <see cref="Id"/>.</param>
     /// <param name="topology">How bytes reach the storage.</param>
@@ -82,7 +83,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         StorageTopology topology,
         string rootDirectory,
         IReadOnlyList<string>? keyPrefix = null,
-        Action? rootGuard = null)
+        Action? rootGuard = null,
+        Func<Action>? beginWriteGuard = null)
     {
         ArgumentNullException.ThrowIfNull(id);
         Id = id;
@@ -91,6 +93,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         _rootWithSeparator = _root.EndsWith(Path.DirectorySeparatorChar) ? _root : _root + Path.DirectorySeparatorChar;
         _keyPrefix = [.. (keyPrefix ?? []).Select(ValidatePrefixSegment)];
         _rootGuard = rootGuard;
+        _beginWriteGuard = beginWriteGuard;
         Capabilities = FileSystemCapabilities;
     }
 
@@ -123,12 +126,23 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         cancellationToken.ThrowIfCancellationRequested();
         var published = false;
         string? temporaryPath = null;
+        Action? checkWrite = null;
+        var safeToClean = true;
+        void CheckWrite()
+        {
+            try { checkWrite?.Invoke(); }
+            catch { safeToClean = false; throw; }
+        }
         try
         {
+            checkWrite = _beginWriteGuard?.Invoke();
             var finalPath = ResolveCheckedPath(key);
             if (options.RecordCheckpointAsync is not null && File.Exists(finalPath) && options.ExpectedChecksum is { } expectedChecksum && options.ExpectedLength is { } expectedLength &&
                 (await VerifyAsync(key, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false)).Status == StorageVerificationStatus.Verified)
+            {
+                CheckWrite();
                 return new(new(Id, key), expectedLength, expectedChecksum, new(File.GetLastWriteTimeUtc(finalPath), TimeSpan.Zero));
+            }
             EnsureKeyIsFree(finalPath, options.Overwrite);
 
             var directory = Path.GetDirectoryName(finalPath)!;
@@ -144,18 +158,37 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             options = options with { Checkpoint = new(options.Checkpoint?.VerifiedByteOffset ?? 0, temporaryName) };
 
             var (length, checksum) = await WriteTemporaryAsync(temporaryPath, content, options, progress, cancellationToken).ConfigureAwait(false);
+            CheckWrite();
 
             Publish(temporaryPath, finalPath, options.Overwrite);
             published = true;
+            CheckWrite();
             return new StorageObjectMetadata(new StorageLocation(Id, key), length, checksum, new DateTimeOffset(File.GetLastWriteTimeUtc(finalPath), TimeSpan.Zero));
+        }
+        catch (StorageException)
+        {
+            CheckWrite();
+            throw;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            CheckWrite();
             throw StorageIoErrors.Map(exception);
+        }
+        catch (OperationCanceledException)
+        {
+            try { CheckWrite(); }
+            catch (StorageException) { }
+            throw;
+        }
+        catch
+        {
+            CheckWrite();
+            throw;
         }
         finally
         {
-            if (!published && temporaryPath is not null && options.RecordCheckpointAsync is null)
+            if (safeToClean && !published && temporaryPath is not null && options.RecordCheckpointAsync is null)
             {
                 DeleteQuietly(temporaryPath);
             }

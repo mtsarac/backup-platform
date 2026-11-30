@@ -37,6 +37,82 @@ public sealed class CentralMountGuardTests : IDisposable
         provider.PutAsync(new StorageObjectKey(name), new MemoryStream([1, 2, 3]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
 
     private static void AssertRefused(StorageException exception) => Assert.Equal(StorageFailureKind.InvalidConfiguration, exception.Kind);
+    private sealed class SyncProgress(Action<long> callback) : IProgress<long>
+    {
+        public void Report(long value) => callback(value);
+    }
+
+    [Theory]
+    [InlineData("tmpfs", "tmpfs")]
+    [InlineData("fuse.sshfs", "bp@other:/srv")]
+    public async Task ExpectedSourceAndTypeRejectDifferentMounts(string fs, string source)
+    {
+        File.WriteAllText(_self, SelfLine(fs: fs, source: source));
+        var guard = new CentralMountGuard(_root, selfMountInfoPath: _self, expectedSource: "bp@nas:/srv", expectedFsType: "fuse.sshfs");
+        AssertRefused(await Assert.ThrowsAsync<StorageException>(() => Put(Provider(guard))));
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public async Task ARemountWithTheSameStableIdentityIsAccepted()
+    {
+        File.WriteAllText(_self, SelfLine());
+        var guard = new CentralMountGuard(_root, selfMountInfoPath: _self, expectedSource: "bp@nas:/srv", expectedFsType: "fuse.sshfs");
+        await Put(Provider(guard), "before.bak");
+        File.WriteAllText(_self, SelfLine(device: "0:99").Replace("100 90", "101 90"));
+        await Put(Provider(guard), "after.bak");
+        Assert.True(File.Exists(Path.Combine(_root, "tenants", "tenant-a", "after.bak")));
+    }
+
+    [Fact]
+    public async Task TheOptionalMarkerRejectsAnIdenticallyDescribedReplacement()
+    {
+        File.WriteAllText(_self, SelfLine());
+        File.WriteAllText(Path.Combine(_root, ".backup-platform-mount-id"), "original\n");
+        var guard = new CentralMountGuard(_root, selfMountInfoPath: _self, expectedMarker: "original");
+        await Put(Provider(guard), "before.bak");
+        File.WriteAllText(Path.Combine(_root, ".backup-platform-mount-id"), "replacement\n");
+        AssertRefused(await Assert.ThrowsAsync<StorageException>(() => Put(Provider(guard), "after.bak")));
+        Assert.False(File.Exists(Path.Combine(_root, "tenants", "tenant-a", "after.bak")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReplacementDuringAWriteFailsPermanentlyEvenIfItsStableAttributesMatch(bool ioError)
+    {
+        File.WriteAllText(_self, SelfLine());
+        var guard = new CentralMountGuard(_root, selfMountInfoPath: _self, expectedSource: "bp@nas:/srv", expectedFsType: "fuse.sshfs");
+        var progress = new SyncProgress(_ =>
+        {
+            File.WriteAllText(_self, SelfLine(device: "0:99").Replace("100 90", "101 90"));
+            if (ioError) throw new IOException("synthetic write failure");
+        });
+        var provider = Provider(guard);
+        var error = await Assert.ThrowsAsync<StorageException>(() => provider.PutAsync(new StorageObjectKey("changed.bak"),
+            new MemoryStream([1, 2, 3]), new StoragePutOptions(StorageOverwritePolicy.Fail), progress, CancellationToken.None));
+        AssertRefused(error);
+        Assert.False(File.Exists(Path.Combine(_root, "tenants", "tenant-a", "changed.bak")));
+    }
+
+    [Fact]
+    public async Task ExpectedUuidMustResolveToTheMountedSource()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var source = Path.Combine(_dir, "device");
+        File.WriteAllText(source, "");
+        var uuidDir = Path.Combine(_dir, "uuid");
+        Directory.CreateDirectory(uuidDir);
+        File.CreateSymbolicLink(Path.Combine(uuidDir, "1234-ABCD"), source);
+        File.WriteAllText(_self, SelfLine(fs: "ext4", source: source));
+        var guard = new CentralMountGuard(_root, selfMountInfoPath: _self, expectedSource: source, expectedFsType: "ext4",
+            expectedUuid: "1234-ABCD", uuidDirectory: uuidDir);
+        await Put(Provider(guard), "before.bak");
+        File.Delete(Path.Combine(uuidDir, "1234-ABCD"));
+        File.CreateSymbolicLink(Path.Combine(uuidDir, "1234-ABCD"), _self);
+        AssertRefused(await Assert.ThrowsAsync<StorageException>(() => Put(Provider(guard), "after.bak")));
+    }
+
 
     [Fact]
     public async Task ARootThatIsNotAMountPointRefusesEveryWriteAndCreatesNothing()

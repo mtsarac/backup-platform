@@ -61,6 +61,16 @@ public sealed class BackupExecutionCompositionTests
         Assert.Contains("PostgreSql:ClientToolsDirectory", Fail(("Agent:Backup:PostgreSql:ClientToolsDirectory", directory)), StringComparison.Ordinal);
 
     [Fact]
+    public void MountRequiredAgentNeedsStableMountIdentity()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.Contains("ExpectedMountSource", Fail(
+            ("Agent:Backup:CentralStorage:RootDirectory", Path.Combine(Root, "c")),
+            ("Agent:Backup:CentralStorage:TenantScope", "tenant-a"),
+            ("Agent:Backup:CentralStorage:RequireMount", "true")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheRelationBetweenServerAndAgentStagingDirectoriesIsNeverGuessed()
     {
         Assert.Contains("Agent:Backup:Staging:Mapping is required", Fail(("Agent:Backup:Staging:AgentDirectory", Path.Combine(Root, "s"))), StringComparison.Ordinal);
