@@ -27,6 +27,17 @@ public sealed class AgentCapabilityCatalogTests
     }
 
     [Fact]
+    public void Central_upload_is_advertised_only_when_the_agent_is_set_up_for_it()
+    {
+        const string id = "storage.central-upload";
+
+        Assert.DoesNotContain(AgentCapabilityCatalog.CreateDefault().Capabilities, c => c.Identifier == id);
+        var enabled = AgentCapabilityCatalog.Create(sqlServer: true, centralUpload: true);
+        Assert.Equal(AgentCapabilitySupportNames.Supported, Assert.Single(enabled.Capabilities, c => c.Identifier == id).Support);
+        Assert.NotEqual(AgentCapabilityCatalog.CreateDefault().Revision, enabled.Revision);
+    }
+
+    [Fact]
     public async Task The_source_advertises_the_catalog_revision_and_sends_the_catalog_only_when_asked_to_sync()
     {
         var catalog = AgentCapabilityCatalog.CreateDefault();

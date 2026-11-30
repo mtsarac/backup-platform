@@ -28,6 +28,19 @@ public sealed record TaskStorageResponse
 
 public sealed record TaskStorageVerifyRequest(long SizeBytes, string Checksum);
 
+/// <summary>What the server computed and stored for one central upload. This, never an agent-side figure, is the evidence of the stored object.</summary>
+public sealed record CentralUploadResponse(string Key, long SizeBytes, string Checksum);
+
+/// <summary>Error codes of the central upload route (<c>PUT api/agent/tasks/{attemptId}/central-upload</c>).</summary>
+public static class CentralUploadErrors
+{
+    public const string QuotaExceeded = "quota_exceeded";
+    public const string IntegrityMismatch = "integrity_mismatch";
+    public const string UploadInProgress = "upload_in_progress";
+    public const string Unavailable = "central_unavailable";
+    public const string Incomplete = "upload_incomplete";
+}
+
 public sealed record TaskStorageAccessResponse
 {
     public required string ProviderType { get; init; }

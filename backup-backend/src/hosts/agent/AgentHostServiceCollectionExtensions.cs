@@ -42,9 +42,12 @@ public static class AgentHostServiceCollectionExtensions
         services.AddSingleton<IAgentCredentialStore>(static provider =>
             AgentCredentialStoreFactory.Create(provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.CredentialStoreDirectory));
         services.AddSingleton(static _ => AgentSoftwareInfo.Detect(typeof(AgentHostServiceCollectionExtensions).Assembly));
-        services.AddSingleton(static provider => AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>()?.Staging,
-            OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory)));
+        services.AddSingleton(static provider =>
+        {
+            var backup = provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>();
+            return AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(backup?.Staging, OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory),
+                backup?.CentralUpload ?? false);
+        });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 
 #if AGENT_PLATFORM_WINDOWS
@@ -59,7 +62,8 @@ public static class AgentHostServiceCollectionExtensions
             provider.GetService<ITaskStorageProviderFactory>(),
             PacedUploads(provider),
             provider.GetService<LocalVolumes>(),
-            UploadStallTimeout(provider)));
+            UploadStallTimeout(provider),
+            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue<bool>("CentralUpload")));
         services.AddSingleton<BackupTaskWorker>();
         services.AddSingleton(provider => new RestoreTaskRequestFactory(
             provider.GetRequiredService<IBackupTaskCredentialResolver>(),
