@@ -468,6 +468,24 @@ public sealed class BackupTaskWorkerTests
         var completion = Assert.Single(harness.Client.Completions);
         Assert.Equal("Failed", completion.Status);
         Assert.Equal(expected, completion.FailureCode);
+    }
+
+    [Fact]
+    public async Task Storage_insufficient_space_reason_maps_to_non_retryable_wire_code()
+    {
+        await using var harness = new BackupTaskHarness();
+        harness.Pipeline.Execute = (_, _, _) => Task.FromResult(new DatabaseBackupPipelineResult
+        {
+            Status = DatabaseBackupStatus.Failed, FinalStage = BackupExecutionStage.Failed,
+            StartedAt = harness.Time.GetUtcNow(), FinishedAt = harness.Time.GetUtcNow(),
+            Failure = new BackupFailure(BackupFailureKind.StorageWriteFailed, BackupExecutionStage.Uploading, BackupPipelineReasons.StorageInsufficientSpace, "Central full")
+        });
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(harness.Envelope(false)));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "insufficient space failure result");
+        var completion = Assert.Single(harness.Client.Completions);
+        Assert.Equal("Failed", completion.Status);
+        Assert.Equal("StorageInsufficientSpace", completion.FailureCode);
         Assert.DoesNotContain("should-not-be-forwarded", JsonSerializer.Serialize(completion), StringComparison.Ordinal);
         Assert.DoesNotContain("internal-detail", JsonSerializer.Serialize(completion), StringComparison.Ordinal);
     }

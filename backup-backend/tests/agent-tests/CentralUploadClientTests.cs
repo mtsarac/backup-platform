@@ -101,6 +101,7 @@ public sealed class CentralUploadClientTests
 
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "quota_exceeded", StorageFailureKind.QuotaExceeded)]
+    [InlineData(HttpStatusCode.Conflict, "insufficient_space", StorageFailureKind.InsufficientSpace)]
     [InlineData(HttpStatusCode.Conflict, "lease_conflict", StorageFailureKind.AccessDenied)]
     [InlineData(HttpStatusCode.Conflict, "central_upload_refused", StorageFailureKind.AccessDenied)]
     [InlineData(HttpStatusCode.Unauthorized, null, StorageFailureKind.AccessDenied)]

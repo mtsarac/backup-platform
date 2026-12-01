@@ -108,18 +108,22 @@ public sealed class PostgreSqlStorageUsageService(
                 : EntitlementStatus.Expired
         };
 
-    public async Task<PagedResult<TenantStorageUsageListItem>> ListStorageUsageAsync(
+    public async Task<StorageUsageListResult> ListStorageUsageAsync(
         StorageUsageFilter filter, ListQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
         await using var context = PlatformOperationsDbContext.Create(options);
+        var sold = await Standings(context, context.Tenants.AsNoTracking(), now)
+            .Where(row => (row.Status == EntitlementStatus.Active || row.Status == EntitlementStatus.Suspended) && row.Limit > 0)
+            .SumAsync(row => (decimal?)row.Limit, cancellationToken) ?? 0m;
+        var soldBytes = sold >= long.MaxValue ? long.MaxValue : (long)sold;
         var rows = Standings(context, context.Tenants.AsNoTracking().ApplySearch(query, tenant => tenant.Name), now);
         if (filter.SubscriptionStatus is { } status) rows = rows.Where(row => row.Status == status);
         if (filter.State is { } state) rows = rows.Where(row => row.State == state);
         var slice = await rows.ApplySort(StandingSorts, query, "tenant", row => row.TenantId).ToPagedResultAsync(query, cancellationToken);
         var policies = await context.QuotaPolicies.AsNoTracking().Where(policy => policy.Enabled).ToListAsync(cancellationToken);
         var standings = await ResolveStandingsAsync(context, [.. slice.Items.Select(row => new TenantName(row.TenantId, row.Name))], policies, now, cancellationToken);
-        return new PagedResult<TenantStorageUsageListItem>(standings, slice.TotalCount, query.Page, query.PageSize);
+        return new StorageUsageListResult(standings, slice.TotalCount, query.Page, query.PageSize, soldBytes);
     }
 
     private sealed record TenantName(TenantId Id, string Name);

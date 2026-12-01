@@ -28,6 +28,7 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.AuthenticationFailed,
         BackupFailureCodes.PermissionDenied,
         BackupFailureCodes.QuotaExceeded,
+        BackupFailureCodes.StorageInsufficientSpace,
         BackupFailureCodes.EncryptionRequired,
         BackupFailureCodes.StagingInvalid,
         BackupFailureCodes.StorageAuthenticationFailed,
@@ -44,7 +45,7 @@ public sealed class BackupFailureCodesTests
     [
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
-        "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
+        "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
         "ServerCertificateUntrusted", "AgentNotConfigured"
     ];
 

@@ -135,6 +135,10 @@ public sealed class BackupStorageOptionsTests
         relative.Central.HostMountInfoPath = "run/host-mountinfo";
         relative.Central.HostMountPoint = "srv/central";
         Assert.Contains(relative.Validate(), problem => problem.Contains("absolute", StringComparison.Ordinal));
+
+        var nonPositiveReserve = Central(Root);
+        nonPositiveReserve.Central!.ReservedFreeBytes = 0;
+        Assert.Contains(nonPositiveReserve.Validate(), problem => problem.Contains("ReservedFreeBytes", StringComparison.Ordinal));
     }
 
     [Fact]
