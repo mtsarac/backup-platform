@@ -59,10 +59,6 @@ public sealed class HttpTaskStorageProviderFactory(
         new DirectTaskStorageProvider(http, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
             scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork);
 
-    /// <summary>
-    /// Reads one central replica back from the platform for a restore. Only the object the leased restore operation names can be read, and the
-    /// platform checks the stream against the evidence it recorded when it stored it; this provider adds no checks of its own beyond the size and key.
-    /// </summary>
     private sealed class CentralDownloadProvider(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
         Guid attemptId, Guid lease, Guid operationId, string objectKey) : IStorageProvider
     {

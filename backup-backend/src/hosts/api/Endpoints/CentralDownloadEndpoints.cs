@@ -13,11 +13,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// The read side of the central destination: an agent restoring a central replica streams it from the platform instead of a mounted filesystem.
-/// The tenant and the object come only from the agent identity and the restore operation it leases, never from the request, and the bytes are
-/// checked against the evidence the platform recorded when it stored them before the last block is released.
-/// </summary>
 public static class CentralDownloadEndpoints
 {
     private const int Block = 256 * 1024;

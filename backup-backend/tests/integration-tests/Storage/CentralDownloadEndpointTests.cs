@@ -20,7 +20,6 @@ using Xunit;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>Restoring a central replica through the platform: the read route is fenced by the restore lease and tenant, and checks the bytes against the recorded evidence.</summary>
 public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private sealed class TenantCentral(string root) : IBackupStorageResolver
@@ -66,9 +65,7 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
         });
         var backup = await scenario.AcceptBackupAsync(agentLocal: agentLocal);
         var data = Content(3 * 1024 * 1024 + 5);
-        // The replica carries the platform's evidence of what it stored: make that evidence describe the real object.
         var checksum = Convert.ToHexStringLower(SHA256.HashData(data));
-        // One statement: the replica's size is part of a composite key to its artifact, so both rows must change together.
         await scenario.ExecuteAsync("""
             WITH artifact AS (UPDATE backup_artifacts SET "ArtifactChecksum" = @c, "SizeBytes" = @s WHERE "Id" = @a RETURNING 1)
             UPDATE backup_replicas SET "Checksum" = @c, "SizeBytes" = @s WHERE "ArtifactId" = @a
@@ -76,7 +73,6 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
         var path = System.IO.Path.Combine(root, "tenants", scenario.TenantId.ToString("N"), backup.Key);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, data);
-        // The restore is only accepted while the platform can see the object, so it is written before the restore starts.
         await scenario.StartAsync(backup.ArtifactId);
         var task = await scenario.MustPollRestoreAsync();
         using var started = await scenario.StartAttemptRawAsync(task);
