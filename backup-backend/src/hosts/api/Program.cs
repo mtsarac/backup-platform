@@ -79,6 +79,7 @@ app.MapArtifactEncryptionEndpoints();
 app.MapAgentDownloadEndpoints();
 app.MapAgentStorageTransferEndpoints();
 app.MapCentralUploadEndpoints();
+app.MapCentralDownloadEndpoints();
 app.MapAgentDistributionEndpoints();
 app.MapHub<InAppNotificationHub>("/hubs/notifications").RequireAuthorization();
 app.MapAgentHub();

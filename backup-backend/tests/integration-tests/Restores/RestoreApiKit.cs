@@ -32,9 +32,10 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
     public MutableClock Clock => Backup.Clock;
     public Guid TenantId => Backup.Setup.Tenant.Id.Value;
 
-    public static async Task<RestoreApiScenario> CreateAsync(PostgreSqlFixture database, bool restoreCapable = true, IReadOnlyDictionary<string, string?>? configuration = null)
+    public static async Task<RestoreApiScenario> CreateAsync(PostgreSqlFixture database, bool restoreCapable = true, IReadOnlyDictionary<string, string?>? configuration = null,
+        Action<IServiceCollection>? configureServices = null, bool kestrel = false)
     {
-        var scenario = new RestoreApiScenario(await BackupApiScenario.CreateAsync(database, configuration));
+        var scenario = new RestoreApiScenario(await BackupApiScenario.CreateAsync(database, configuration, kestrel: kestrel, configureServices: configureServices));
         if (restoreCapable) await scenario.SyncCapabilityAsync(scenario.Agent);
         return scenario;
     }
