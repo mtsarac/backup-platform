@@ -293,7 +293,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                     WHERE "TenantId" = {command.TenantId.Value} AND "AttemptId" = {command.AttemptId}
                       AND "State" = 'Published'
                     """).ToListAsync(cancellationToken);
-                if ((centralProtocol || hasCentralSession)
+                if ((centralProtocol || hasCentralSession || !(flags?.IsEnabled(Features.MountedCentral) ?? true))
                     && run.Configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Central)
                     && (completion.Outcome == "Succeeded" || completion.Artifact?.Replicas.Any(replica =>
                         replica.StorageProvider == StorageProviderTypes.Central && replica.VerificationState == "Verified") == true))

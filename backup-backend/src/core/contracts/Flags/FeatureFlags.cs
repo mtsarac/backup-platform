@@ -22,6 +22,8 @@ public static class Features
     public static readonly Feature ExternalSecrets = Register("externalSecrets", enabledByDefault: false);
     /// <summary>Policy exception: on by default, so multi-destination repair keeps working; off disables manual and automatic repair.</summary>
     public static readonly Feature ReplicaRepair = Register("replicaRepair", enabledByDefault: true);
+    /// <summary>Internal-network option: on lets agents without the central upload capability write central backups through a mounted share; off requires the upload protocol and server-owned evidence.</summary>
+    public static readonly Feature MountedCentral = Register("mountedCentral", enabledByDefault: false);
 
     private static Feature Register(string key, bool enabledByDefault)
     {
