@@ -1,6 +1,7 @@
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.IntegrationTests.Quota;
+using BackupPlatform.ManagedService.Subscriptions;
 using BackupPlatform.Notifications;
 using Microsoft.EntityFrameworkCore;
 using static BackupPlatform.IntegrationTests.BackupStoreHarness;
@@ -269,7 +270,6 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
 
         Assert.Equal(2, await SweepAsync());
 
-        // 95 percent has crossed 80 and 90: one notification for each, none for the 100 percent limit, none for the tenant with headroom.
         var events = await _world.EventsAsync(tight.TenantId);
         Assert.Equal(new[] { ("critical", NotificationSeverity.Critical), ("warning", NotificationSeverity.Warning) }, events.Select(e => (e.Facts["state"], e.Severity)).OrderBy(x => x.Item1).ToArray());
         Assert.All(events, e => Assert.Equal((NotificationEventTypes.QuotaCritical, "95"), (e.Type, e.Facts["percent"])));
@@ -302,6 +302,13 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         Assert.Equal(0, await SweepAsync());
         Assert.Equal(["critical", "exceeded", "warning"], (await StatesAsync()).Order().ToArray());
         Assert.Equal(["100", "80", "90"], (await _world.EventsAsync(agent.TenantId)).Select(e => e.Facts["percent"]).Order().ToArray());
+        _world.Clock.Advance(TimeSpan.FromHours(25));
+        Assert.Equal(0, await SweepAsync());
+        await AdmissionTestKit.SetOverrideAsync(quota, agent.TenantId, StorageLimitOverride.Limited(20 * QuotaWorld.Gb));
+        Assert.Equal(3, await SweepAsync());
+        await AdmissionTestKit.SetOverrideAsync(quota, agent.TenantId, StorageLimitOverride.Limited(10 * QuotaWorld.Gb));
+        Assert.Equal(3, await SweepAsync());
+        Assert.Equal(6, (await StatesAsync()).Count);
     }
 
     [Fact]

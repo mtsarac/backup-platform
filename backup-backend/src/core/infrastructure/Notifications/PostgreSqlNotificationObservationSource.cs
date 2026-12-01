@@ -163,20 +163,18 @@ public sealed class PostgreSqlNotificationObservationSource(
             record.LastSeenAt + threshold, new Dictionary<string, string> { ["minutes"] = ((long)(now - record.LastSeenAt).TotalMinutes).ToString() })).ToList();
     }
 
-    /// <summary>
-    /// One condition per threshold (the policy's warning and critical percentages, and the limit itself), each active while usage is at or above it: a
-    /// notification when usage first reaches it, one recovery when it falls back below it, nothing in between. Jumping past several thresholds raises each.
-    /// </summary>
     private async Task<IReadOnlyList<NotificationObservation>> QuotaAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (await usage.GetQuotaStatusAsync(policy.TenantId, now, cancellationToken) is not { LimitBytes: > 0 } status || status.State is not (QuotaState.Warning or QuotaState.Critical or QuotaState.OverQuota)) return [];
+        if (await usage.GetQuotaStatusAsync(policy.TenantId, now, cancellationToken) is not { LimitBytes: > 0 } status) return [];
         var committed = QuotaStateResolver.Committed(status.UsedBytes, status.ReservedBytes);
-        var percent = ((long)Math.Min(999, (double)committed * 100 / status.LimitBytes.Value)).ToString(CultureInfo.InvariantCulture);
+        var ratio = (decimal)committed * 100 / status.LimitBytes.Value;
+        var percent = ((long)Math.Min(999, ratio)).ToString(CultureInfo.InvariantCulture);
         NotificationObservation At(string level, NotificationSeverity severity, string state) => new($"{NotificationEventTypes.QuotaCritical}:{policy.TenantId.Value:N}:{level}",
             NotificationEventTypes.QuotaCritical, severity, new("quota", policy.TenantId.Value, "Storage quota"), now, new Dictionary<string, string> { ["percent"] = percent, ["state"] = state });
-        var observations = new List<NotificationObservation> { At("warning", NotificationSeverity.Warning, "warning") };
-        if (status.State is QuotaState.Critical or QuotaState.OverQuota) observations.Add(At("critical", NotificationSeverity.Critical, "critical"));
-        if (status.State == QuotaState.OverQuota) observations.Add(At("exceeded", NotificationSeverity.Critical, "exceeded"));
+        var observations = new List<NotificationObservation>();
+        if (ratio >= 80) observations.Add(At("warning", NotificationSeverity.Warning, "warning"));
+        if (ratio >= 90) observations.Add(At("critical", NotificationSeverity.Critical, "critical"));
+        if (ratio >= 100) observations.Add(At("exceeded", NotificationSeverity.Critical, "exceeded"));
         return observations;
     }
 
