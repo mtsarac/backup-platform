@@ -1,4 +1,7 @@
 using BackupPlatform.Application.Lists;
+using BackupPlatform.Application.Backups;
+using BackupPlatform.IntegrationTests.Quota;
+using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -47,6 +50,36 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         _world.Clock.Advance(wait);
         await _world.Engine().SweepAsync(default);
     }
+    [Fact]
+    public async Task Measured_quota_refusal_reaches_the_customer_once()
+    {
+        await using var smtp = new TestSmtpServer();
+        var quota = _world.Quota;
+        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var agent = await quota.AgentAsync(100, policy.Key);
+        var job = await quota.JobAsync(agent);
+        await _world.AddEmailAsync(agent.TenantId);
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupFailed]);
+        var at = Now.AddMinutes(1);
+        var store = quota.RunStore();
+        await AdmissionTestKit.StartAsync(store, job, "quota-notification", at);
+        var claim = await AdmissionTestKit.ClaimStartedAsync(store, agent, at);
+        Assert.True(claim.QuotaDecisionRequired);
+        var decision = await store.DecideMeasuredSizeAsync(new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id,
+            claim.Attempt.LeaseToken!.Value, at), 101, default);
+        Assert.False(decision.Allowed);
+        _world.Clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(1, await _world.Engine().SweepAsync(default));
+        Assert.Equal(0, await _world.Engine().SweepAsync(default));
+        var notification = Assert.Single(await _world.EventsAsync(agent.TenantId));
+        Assert.Equal(NotificationEventTypes.BackupFailed, notification.Type);
+        Assert.Equal(BackupFailureCodes.QuotaExceeded, notification.Facts["code"]);
+        Assert.Equal(1, await _world.DeliverAsync());
+        Assert.Single(smtp.Messages);
+        Assert.Contains("depolama kotası aşıldı", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).TextBody);
+    }
+
 
     [Fact]
     public async Task An_offline_agent_reaches_the_inbox_and_the_endpoint_through_an_outage_a_restart_and_repeated_sweeps_and_its_return_is_announced()

@@ -82,7 +82,7 @@ public sealed class MultiDestinationPipelineTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task First_backup_size_decision_precedes_every_destination_and_a_refusal_deletes_the_kept_staged_copy(bool upload)
+    public async Task SqlServer_first_backup_size_decision_precedes_every_destination_and_a_refusal_deletes_the_kept_staged_copy(bool upload)
     {
         var stores = new[] { NewStorage(), NewStorage() };
         var calls = 0;
