@@ -33,6 +33,22 @@ public sealed class DeleteReplicaTaskWorkerTests
         Assert.DoesNotContain(secret, logs.AllText);
     }
 
+    [Fact]
+    public async Task Network_policy_denial_reports_failure_without_deleting_the_replica()
+    {
+        await using var harness = new DeleteReplicaHarness();
+        var envelope = harness.ExternalEnvelope("sftp");
+        await harness.PutAsync(envelope.DeleteReplica!);
+        harness.Storage.BeforeDelete = _ => throw new StorageException(StorageFailureKind.NetworkDenied, "denied");
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "network denial completion");
+        var completion = Assert.Single(harness.Client.Completions);
+        Assert.False(completion.AbsenceVerified);
+        Assert.Equal(DeleteReplicaFailureCodes.NetworkDenied, completion.FailureCode);
+        Assert.True(File.Exists(harness.ObjectPath(envelope.DeleteReplica!)));
+    }
+
     [Theory]
     [InlineData(true, "backups")]
     [InlineData(false, "")]

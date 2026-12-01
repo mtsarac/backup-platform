@@ -1,3 +1,5 @@
+using System.Text.Json;
+using BackupPlatform.Domain.Audit;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
@@ -50,6 +52,32 @@ public sealed class RetentionServiceTests
             Assert.Contains("[message redacted]", text);
             Assert.DoesNotContain(secret, text);
             Assert.Equal(1, (await CycleAsync(service, clock, due + TimeSpan.FromMinutes(1))).Deleted);
+        });
+    }
+
+    [Fact]
+    public async Task NetworkPolicyDenialIsRecordedAndAuditedWithRetryWithoutDeleting()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var clock = new MutableClock(A);
+            var service = world.Service("node-a", clock);
+            await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
+            world.Storage.FailNextDelete(new StorageException(StorageFailureKind.NetworkDenied, "secret"));
+            var due = A + TimeSpan.FromHours(3);
+            Assert.Equal(1, (await CycleAsync(service, clock, due)).Failed);
+            var replica = await world.ReplicaAsync(backup.ReplicaId);
+            Assert.Equal(BackupReplicaStatus.DeleteFailed, replica.Status);
+            Assert.Equal("network_denied", replica.DeleteFailureCode);
+            Assert.Equal(due + TimeSpan.FromMinutes(1), replica.DeleteNextAttemptAt);
+            Assert.True(world.Exists(backup.Key));
+            await using var context = world.Harness.Database.CreatePlatformContext();
+            var audit = await context.AuditEvents.SingleAsync(e => e.TargetId == backup.ReplicaId.ToString("D") && e.Action == AuditActions.BackupReplicaPhysicalDeleteFailed);
+            using var details = JsonDocument.Parse(audit.DetailsJson);
+            Assert.Equal("network_denied", details.RootElement.GetProperty("failureCode").GetString());
+            Assert.Equal("retry_scheduled", details.RootElement.GetProperty("result").GetString());
+            Assert.DoesNotContain("secret", audit.DetailsJson);
         });
     }
 
