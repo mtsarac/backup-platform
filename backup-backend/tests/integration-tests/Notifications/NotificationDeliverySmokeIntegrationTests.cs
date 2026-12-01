@@ -3,7 +3,6 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.IntegrationTests.Quota;
 using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.IntegrationTests.Quota;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
 using Microsoft.EntityFrameworkCore;
