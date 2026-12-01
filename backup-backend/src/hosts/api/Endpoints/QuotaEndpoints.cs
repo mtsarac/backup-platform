@@ -1,3 +1,4 @@
+using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
@@ -84,7 +85,8 @@ public static class QuotaEndpoints
     }
 
     private static async Task<IResult> ListStorageUsageAsync(
-        string? quotaState, string? subscriptionStatus, [AsParameters] ListParams list, IStorageUsageService usage, TimeProvider time, CancellationToken cancellationToken)
+        string? quotaState, string? subscriptionStatus, [AsParameters] ListParams list, IStorageUsageService usage,
+        CentralStorageCapacityClient centralCapacity, TimeProvider time, CancellationToken cancellationToken)
     {
         if (!TryEnum<QuotaState>(quotaState, out var state))
         {
@@ -95,7 +97,26 @@ public static class QuotaEndpoints
             return Results.BadRequest(new { error = "invalid_request", field = "subscriptionStatus", code = "invalid_value" });
         }
         var result = await usage.ListStorageUsageAsync(new StorageUsageFilter(state, status), list.ToQuery(), time.GetUtcNow(), cancellationToken);
-        return Results.Ok(new { items = result.Items.Select(ToListItemResponse).ToList(), totalCount = result.TotalCount, page = result.Page, pageSize = result.PageSize });
+        var central = centralCapacity.ProbeVolume();
+        return Results.Ok(new
+        {
+            items = result.Items.Select(ToListItemResponse).ToList(),
+            totalCount = result.TotalCount,
+            page = result.Page,
+            pageSize = result.PageSize,
+            soldBytes = result.SoldBytes,
+            centralCapacity = new
+            {
+                configured = central.Configured,
+                status = central.Status,
+                totalBytes = central.TotalBytes,
+                usedBytes = central.UsedBytes,
+                freeBytes = central.FreeBytes,
+                reservedFreeBytes = central.ReservedFreeBytes,
+                uploadsAccepted = central.UploadsAccepted,
+                reportedAt = central.ReportedAt
+            }
+        });
     }
 
     private static async Task<IResult> GetPlatformQuotaAsync(Guid tenantId, IStorageUsageService usage, TimeProvider time, CancellationToken cancellationToken)

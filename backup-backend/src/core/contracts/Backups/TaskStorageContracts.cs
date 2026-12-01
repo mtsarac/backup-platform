@@ -35,6 +35,7 @@ public sealed record CentralUploadResponse(string Key, long SizeBytes, string Ch
 public static class CentralUploadErrors
 {
     public const string QuotaExceeded = "quota_exceeded";
+    public const string InsufficientSpace = "insufficient_space";
     public const string IntegrityMismatch = "integrity_mismatch";
     public const string UploadInProgress = "upload_in_progress";
     public const string Unavailable = "central_unavailable";

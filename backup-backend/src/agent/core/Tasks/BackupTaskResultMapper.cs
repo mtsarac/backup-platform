@@ -26,6 +26,7 @@ public enum BackupTaskFailureCode
     PermissionDenied,
     StagingInvalid,
     QuotaExceeded,
+    StorageInsufficientSpace,
     SnapshotFailed,
     StorageAuthenticationFailed,
     StorageHostKeyMismatch,
@@ -94,6 +95,8 @@ internal static class BackupTaskResultMapper
 
     private static BackupTaskFailureCode MapFailure(BackupFailure? failure) => failure?.ReasonCode == BackupPipelineReasons.QuotaExceeded
         ? BackupTaskFailureCode.QuotaExceeded
+        : failure?.ReasonCode == BackupPipelineReasons.StorageInsufficientSpace
+        ? BackupTaskFailureCode.StorageInsufficientSpace
         : failure?.Kind == BackupFailureKind.Cancelled
         ? BackupTaskFailureCode.Cancelled
         : failure?.Cause switch

@@ -1,3 +1,4 @@
+using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
@@ -23,6 +24,7 @@ public static class CentralUploadEndpoints
 {
     private static readonly TimeSpan SessionLease = TimeSpan.FromMinutes(5);
     private const long ProgressBytes = 8 * 1024 * 1024;
+    private const long SpaceCheckBytes = 1024 * 1024;
 
     public static IEndpointRouteBuilder MapCentralUploadEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -37,7 +39,8 @@ public static class CentralUploadEndpoints
         Results.Json(new AgentApiError { Error = error, Message = message }, statusCode: status);
 
     private static async Task<IResult> UploadAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralUploadSessionStore sessions, CentralUploadFaults faults, CancellationToken cancellationToken)
+        IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults,
+        CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
@@ -59,6 +62,13 @@ public static class CentralUploadEndpoints
         var storage = storages.Resolve(tenant, "central", "central");
         if (storage is null) return Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
 
+        var space = capacity.TryReserveUpload(storage, length, out var spaceLease);
+        if (space != CentralSpaceDecision.Accepted)
+            return space == CentralSpaceDecision.InsufficientSpace
+                ? Refuse(CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload.")
+                : Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        using var heldSpace = spaceLease;
+
         var name = key!.FileName;
         var temporary = key.Value[..^name.Length] + "." + name + "." + Guid.NewGuid().ToString("N") + ".partial";
         var sessionId = Guid.NewGuid();
@@ -77,7 +87,8 @@ public static class CentralUploadEndpoints
         try
         {
             var body = new BoundedBody(request.Body, length,
-                (bytes, publishing) => sessions.ExtendAsync(command with { Now = DateTimeOffset.UtcNow }, sessionId, bytes, SessionLease, CancellationToken.None, publishing));
+                (bytes, publishing) => sessions.ExtendAsync(command with { Now = DateTimeOffset.UtcNow }, sessionId, bytes, SessionLease, CancellationToken.None, publishing),
+                spaceLease is null ? null : spaceLease.CheckProgress);
             stored = await storage.PutAsync(key, body, new StoragePutOptions(StorageOverwritePolicy.Fail, expected, length), null, cancellationToken);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -87,6 +98,8 @@ public static class CentralUploadEndpoints
             return exception switch
             {
                 QuotaStopException => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
+                InsufficientSpaceStopException or StorageException { Kind: StorageFailureKind.InsufficientSpace } =>
+                    Refuse(CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload."),
                 StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
                 OperationCanceledException => Refuse("upload_cancelled", "The upload was cancelled.", StatusCodes.Status400BadRequest),
                 _ => Refuse(CentralUploadErrors.Incomplete, "The upload could not be completed.", StatusCodes.Status400BadRequest)
@@ -103,11 +116,14 @@ public static class CentralUploadEndpoints
 
     private sealed class QuotaStopException : Exception;
 
+    private sealed class InsufficientSpaceStopException : Exception;
+
     /// <summary>Counts the bytes as they are read, extends the session lease and re-checks the reservation as data arrives, and flips the session to Publishing at the end of the stream.</summary>
-    private sealed class BoundedBody(Stream inner, long length, Func<long, bool, Task<bool>> report) : Stream
+    private sealed class BoundedBody(Stream inner, long length, Func<long, bool, Task<bool>> report, Func<long, bool>? checkSpace) : Stream
     {
         private long _total;
         private long _reported;
+        private long _spaceChecked;
 
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -117,9 +133,15 @@ public static class CentralUploadEndpoints
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            if (checkSpace is not null && _total - _spaceChecked >= SpaceCheckBytes)
+            {
+                if (!checkSpace(_total)) throw new InsufficientSpaceStopException();
+                _spaceChecked = _total;
+            }
             var read = await inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, length - _total + 1)], cancellationToken).ConfigureAwait(false);
             if (read == 0)
             {
+                if (checkSpace is not null && !checkSpace(_total)) throw new InsufficientSpaceStopException();
                 if (!await report(_total, true).ConfigureAwait(false)) throw new QuotaStopException();
                 return 0;
             }

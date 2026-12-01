@@ -305,7 +305,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Storage.IStorageCapacitySnapshotStore, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacitySnapshotStore>();
         services.AddScoped<BackupPlatform.Storage.IStorageCapacityTaskQueue, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacityTaskQueue>();
         services.AddScoped<BackupPlatform.Api.Backups.AgentCapacityProbeService>();
-        services.AddScoped<BackupPlatform.Storage.IPlatformStorageCapacityClient, BackupPlatform.Api.Backups.CentralStorageCapacityClient>();
+        services.TryAddSingleton<BackupPlatform.Api.Backups.CentralStorageCapacityClient>();
+        services.AddScoped<BackupPlatform.Storage.IPlatformStorageCapacityClient>(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.CentralStorageCapacityClient>());
         services.AddScoped<BackupPlatform.Storage.IGoogleDriveCapacityClient>(provider =>
         {
             var http = provider.GetService<HttpClient>() ?? provider.GetRequiredService<IHttpClientFactory>().CreateClient("google-drive");

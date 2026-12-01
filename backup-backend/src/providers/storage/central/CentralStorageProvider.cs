@@ -50,6 +50,8 @@ public sealed class CentralStorageProvider : FileSystemStorageProvider
 {
     public const string TenantsDirectory = "tenants";
 
+    public CentralStorageOptions Options { get; }
+
     public CentralStorageProvider(CentralStorageOptions options)
         : base(
             StorageProviderId.Central,
@@ -59,5 +61,6 @@ public sealed class CentralStorageProvider : FileSystemStorageProvider
             options.MountGuard is { } guard ? guard.EnsureMounted : null,
             options.MountGuard is { } writeGuard ? writeGuard.BeginWrite : null)
     {
+        Options = options;
     }
 }

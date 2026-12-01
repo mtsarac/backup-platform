@@ -59,6 +59,8 @@ public sealed class BackupStorageOptions
                 problems.Add("Backups:Storage:Central:HostMountInfoPath and HostMountPoint are given together or not at all.");
             if ((hostFile is not null && !Path.IsPathRooted(hostFile)) || (hostPoint is not null && !Path.IsPathRooted(hostPoint)))
                 problems.Add("Backups:Storage:Central:HostMountInfoPath and HostMountPoint must be absolute paths.");
+            if (central.ReservedFreeBytes is <= 0)
+                problems.Add("Backups:Storage:Central:ReservedFreeBytes must be positive.");
         }
         return problems;
     }
@@ -78,7 +80,17 @@ public sealed class BackupStorageOptions
 
 public sealed class BackupCentralStorageSettings
 {
+    public const double DefaultReservedFreeRatio = 0.05;
+
     public string? RootDirectory { get; set; }
+
+    public long? ReservedFreeBytes { get; set; }
+
+    public static long ResolveDefaultReservedFreeBytes(long totalBytes) =>
+        totalBytes <= 0 ? 0 : Math.Max(1L, (long)Math.Ceiling(totalBytes * DefaultReservedFreeRatio));
+
+    public long ResolveReservedFreeBytes(long totalBytes) =>
+        ReservedFreeBytes ?? ResolveDefaultReservedFreeBytes(totalBytes);
 
     /// <summary>Opt in: every operation first checks that the root is a mount point (see <see cref="CentralMountGuard"/>). Off by default; a plain directory root is unaffected.</summary>
     public bool RequireMount { get; set; }

@@ -457,6 +457,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupFailureCodes.VerificationFailed => "The database backup did not pass verification.",
         BackupFailureCodes.HashFailed => "The backup checksum could not be computed.",
         BackupFailureCodes.QuotaExceeded => "The actual backup size exceeds the space available under the hard storage quota; the destination upload was refused.",
+        BackupFailureCodes.StorageInsufficientSpace => "The backup storage does not have enough free space for this backup.",
         BackupFailureCodes.EncryptionRequired => "The job requires encryption but the backup artifact was not encrypted.",
         BackupFailureCodes.ReplicaVerificationFailed => "The stored backup replica did not pass verification.",
         BackupFailureCodes.DatabaseUnavailable => "The database server could not be reached.",

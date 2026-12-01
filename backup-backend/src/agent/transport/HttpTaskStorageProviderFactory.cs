@@ -211,6 +211,7 @@ public sealed class HttpTaskStorageProviderFactory(
             return error switch
             {
                 CentralUploadErrors.QuotaExceeded => new(StorageFailureKind.QuotaExceeded, "The storage package of this account does not have room for this backup."),
+                CentralUploadErrors.InsufficientSpace => new(StorageFailureKind.InsufficientSpace, "The platform central storage does not have enough free space for this backup."),
                 CentralUploadErrors.IntegrityMismatch => new(StorageFailureKind.IntegrityMismatch, "The platform received different content than was sent."),
                 CentralUploadErrors.UploadInProgress or CentralUploadErrors.Unavailable => new(StorageFailureKind.NetworkUnavailable, "The platform cannot take the upload right now."),
                 CentralUploadErrors.Incomplete => new(StorageFailureKind.Io, "The platform did not receive the complete upload."),

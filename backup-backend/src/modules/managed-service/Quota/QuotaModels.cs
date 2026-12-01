@@ -43,6 +43,9 @@ public sealed record TenantStorageUsageListItem(
 public sealed record StorageUsageMaintenanceReport(
     int ReservationsExpired, int ProjectionsInitialized, int ProjectionsReconciled, int DriftCorrected, IReadOnlyList<Exception> Errors);
 
+public sealed record StorageUsageListResult(
+    IReadOnlyList<TenantStorageUsageListItem> Items, long TotalCount, int Page, int PageSize, long SoldBytes);
+
 /// <summary>
 /// Tenant storage usage: reads, and the operations that recompute it from the sources. Callers authorize first; implementations read and
 /// write by explicit tenant id. A null result means the tenant does not exist.
@@ -56,7 +59,7 @@ public interface IStorageUsageService
     /// One page of every tenant's standing, read in bulk from the stored projections (no per-tenant query, and nothing is recomputed or written by
     /// a list). Filtering by quota state or subscription status is applied to the derived values before paging; searching is by tenant name; sorting by tenant, used, limit or state (unknown field: <see cref="InvalidListQueryException"/>).
     /// </summary>
-    Task<PagedResult<TenantStorageUsageListItem>> ListStorageUsageAsync(
+    Task<StorageUsageListResult> ListStorageUsageAsync(
         StorageUsageFilter filter, ListQuery query, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>Effective limit (M1 entitlement) + policy + usage. Same freshness guarantee as <see cref="GetUsageAsync"/>.</summary>

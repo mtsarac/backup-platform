@@ -28,6 +28,7 @@ public static class BackupFailureCodes
     public const string StagingInvalid = "StagingInvalid";
     public const string SnapshotFailed = "SnapshotFailed";
     public const string QuotaExceeded = "QuotaExceeded";
+    public const string StorageInsufficientSpace = "StorageInsufficientSpace";
     /// <summary>A storage destination rejected the credentials. Distinct from <see cref="AuthenticationFailed"/>, which is the database login.</summary>
     public const string StorageAuthenticationFailed = "StorageAuthenticationFailed";
     /// <summary>An SFTP destination's host key does not match the pinned fingerprint (changed server or interception); never retried, an operator must verify the key.</summary>
@@ -65,6 +66,7 @@ public static class BackupFailureCodes
         [AuthenticationFailed] = false,
         [PermissionDenied] = false,
         [QuotaExceeded] = false,
+        [StorageInsufficientSpace] = false,
         [StorageAuthenticationFailed] = false,
         [StorageHostKeyMismatch] = false,
         [EncryptionRequired] = false,
