@@ -5,6 +5,7 @@ import { DataList, type Column } from '@/components/data/data-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
+import { Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { bareListClass, ListEmpty } from '@/features/lists/list-empty'
@@ -67,6 +68,7 @@ export function PlatformQuotaPoliciesPage() {
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshCw aria-hidden="true" className={`size-4 ${query.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{tx("Yenile")}</Button>
       <Button onClick={() => setIsCreating(true)}><Plus aria-hidden="true" className="size-4" />{tx("Yeni politika")}</Button>
     </>} />
+    <Notice tone="info" title={tx("Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez")}>{tx("Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.")}</Notice>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
       {query.data && (policies.length === 0
         ? <ListEmpty message={tx("Tanımlı kota politikası bulunamadı.")} />

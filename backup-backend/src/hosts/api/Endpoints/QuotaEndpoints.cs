@@ -178,6 +178,7 @@ public static class QuotaEndpoints
         accountingMode = policy.AccountingMode.ToString(),
         includedStorageScopes = ScopesResponse(policy.IncludedStorageScopes),
         enforcementMode = policy.EnforcementMode.ToString(),
+        finitePackageBehavior = "AllDestinationsHardLimit",
         warningThresholdPercent = policy.WarningThresholdPercent,
         criticalThresholdPercent = policy.CriticalThresholdPercent,
         enabled = policy.Enabled,

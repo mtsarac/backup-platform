@@ -1595,6 +1595,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Plan etkinleştirilsin mi?": {"tr":"Plan etkinleştirilsin mi?","en":"Enable plan?"},
   "Tenant'ların depolama hesaplama yöntemlerini, eşiklerini ve engelleme kurallarını yönetin.": {"tr":"Çalışma alanlarının depolama hesaplama yöntemlerini, eşiklerini ve engelleme kurallarını yönetin.","en":"Manage storage calculation methods, thresholds, and blocking rules for workspaces."},
   "Yeni politika": {"tr":"Yeni politika","en":"New policy"},
+  "Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez": {"tr":"Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez","en":"Scope and enforcement mode do not relax a finite package"},
+  "Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.": {"tr":"Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.","en":"For workspaces with a finite package, every storage destination is counted and the limit is always hard. These policy settings only shape usage accounting for unlimited packages."},
   "Tanımlı kota politikası bulunamadı.": {"tr":"Tanımlı kota politikası bulunamadı.","en":"No quota policies have been defined."},
   "Kota politikaları": {"tr":"Kota politikaları","en":"Quota policies"},
   "Politika ara": {"tr":"Politika ara","en":"Search policies"},
