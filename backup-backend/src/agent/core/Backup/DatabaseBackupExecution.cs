@@ -208,7 +208,7 @@ internal sealed class DatabaseBackupExecution
             _preCheck = await provider.PreCheckFullBackupAsync(
                 _request.Connection,
                 _request.Credential,
-                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging),
+                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging) { Files = _request.Options.Files },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not StageFailedException)
@@ -224,7 +224,10 @@ internal sealed class DatabaseBackupExecution
         if (!_preCheck.CanProceed)
         {
             var first = _preCheck.Items.First(item => item.Status == BackupPreCheckStatus.Failed);
-            throw Fail(stage, first.ReasonCode, first.Message, kind: BackupFailureKind.PreCheckFailed, cause: first.Cause);
+            throw new StageFailedException(Classify(stage, first.ReasonCode, first.Message, null, BackupFailureKind.PreCheckFailed, first.Cause) with
+            {
+                StagingNeededBytes = first.StagingNeededBytes, StagingAvailableBytes = first.StagingAvailableBytes
+            });
         }
     }
 

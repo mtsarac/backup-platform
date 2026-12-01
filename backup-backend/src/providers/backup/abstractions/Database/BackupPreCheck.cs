@@ -89,6 +89,8 @@ public sealed record BackupPreCheckItem
 
     /// <summary>Engine-independent classification of a failed check; <see cref="BackupFailureCause.Unclassified"/> when unknown or not a failure.</summary>
     public BackupFailureCause Cause { get; }
+    public long? StagingNeededBytes { get; init; }
+    public long? StagingAvailableBytes { get; init; }
 }
 
 /// <summary>The ordered results of a pre-check run together with their aggregate.</summary>
@@ -177,4 +179,5 @@ public sealed record FullBackupPreCheckRequest
 
     /// <summary>The staging directory seen from the database server and from the agent, when the plan stages backups on disk.</summary>
     public StagingArea? Staging { get; }
+    public FileBackupSelection? Files { get; init; }
 }

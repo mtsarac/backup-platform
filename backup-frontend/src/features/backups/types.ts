@@ -28,6 +28,8 @@ export interface BackupAttempt {
   completedAt: string | null
   reasonCode: string | null
   reason: string | null
+  stagingNeededBytes?: number | null
+  stagingAvailableBytes?: number | null
   retryable: boolean | null
   progressStage: string | null
   progressPercent: number | null

@@ -1,5 +1,6 @@
 // UI source copy only. Stable wire values and customer-entered names are never catalog lookups.
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.": { tr: "Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", en: "Staging has {1} bytes available; at least {0} bytes are needed. The backup was not started." },
   "Mevcut şifrenizi girin.": { tr: "Mevcut şifrenizi girin.", en: "Enter your current password." },
   "Mevcut şifreniz hatalı.": { tr: "Mevcut şifreniz hatalı.", en: "Your current password is incorrect." },
   "TOTP kurulumu geçersiz veya süresi dolmuş. Kurulumu yeniden başlatın.": { tr: "TOTP kurulumu geçersiz veya süresi dolmuş. Kurulumu yeniden başlatın.", en: "TOTP setup is invalid or expired. Start setup again." },

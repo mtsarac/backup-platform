@@ -14,6 +14,7 @@ import type { BackupRun } from '@/features/backups/types'
 import { BackupDetailPage } from './backup-detail-page'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import { formatBytes, formatDateTime } from '@/lib/format'
+import { changeLanguage } from '@/lib/i18n/runtime'
 
 const state = vi.hoisted(() => ({
   query: { data: undefined as BackupRun | undefined, isPending: false, error: null as unknown },
@@ -53,6 +54,26 @@ beforeEach(() => {
 })
 
 describe('run detail controls and attention', () => {
+  it.each([
+    ['tr', 'Hazırlama alanında 50 bayt boş; en az 200 bayt gerekiyor. Yedekleme başlatılmadı.'],
+    ['en', 'Staging has 50 bytes available; at least 200 bytes are needed. The backup was not started.'],
+  ] as const)('shows staging shortage in %s', (language, message) => {
+    changeLanguage(language)
+    try {
+      const run = makeRun({ status: 'Failed', reasonCode: 'StagingInvalid' })
+      run.attempts[0] = { ...run.attempts[0], status: 'Failed', reasonCode: 'StagingInvalid', stagingNeededBytes: 200, stagingAvailableBytes: 50 }
+      state.query.data = run
+      renderDetail()
+      expect(screen.getByText(message)).toBeInTheDocument()
+    } finally { changeLanguage('tr') }
+  })
+
+  it('does not invent staging byte counts for an older agent', () => {
+    state.query.data = makeRun({ status: 'Failed', reasonCode: 'StagingInvalid' })
+    renderDetail()
+    expect(screen.queryByText(/bayt boş/)).not.toBeInTheDocument()
+  })
+
   it.each([
     ['Available', true],
     ['DeletePending', false],

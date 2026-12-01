@@ -7,7 +7,7 @@ public sealed record FileSystemRoot(string RootDirectory, SnapshotKind? Snapshot
     string SnapshotRelativePath = ".", string? LvmSize = null);
 
 /// <summary>Runs configured file-source references through the existing artifact, encryption, replica and restore lifecycle.</summary>
-public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time)
+public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time, double stagingSpaceMultiplier = 2.0)
     : IDatabaseBackupProvider, IDatabaseRestoreProvider
 {
     public DatabaseEngineId Engine { get; } = new("file-system");
@@ -30,6 +30,24 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         var items = report.Items.ToList();
         if (request.Staging is not { Kind: StagingMappingKind.SameHost } staging || !new AgentStagingDirectory(staging.AgentDirectory).Inspect().CanWrite)
             items.Add(new("file-system.staging", BackupPreCheckStatus.Failed, "staging-invalid", "File backups require writable same-host staging.", BackupFailureCause.StagingInvalid));
+        else if (report.CanProceed && request.Files is { } selection)
+        {
+            try
+            {
+                var access = new AgentStagingDirectory(staging.AgentDirectory).Inspect();
+                var size = archives.EstimateSize(roots[request.DatabaseName].RootDirectory, selection, cancellationToken);
+                var needed = Math.Ceiling(size * stagingSpaceMultiplier);
+                if (access.FreeBytes is { } free && free < needed)
+                    items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "staging-insufficient-space",
+                        $"The staging directory has {free} bytes free but the backup needs at least {needed:0} bytes ({stagingSpaceMultiplier}x the {size} byte selection). No backup was started.",
+                        BackupFailureCause.StagingInvalid) { StagingNeededBytes = needed >= long.MaxValue ? long.MaxValue : (long)needed, StagingAvailableBytes = free });
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.IO.InvalidDataException or OverflowException)
+            {
+                items.Add(new(BackupPreCheckIds.StagingDiskSpace, BackupPreCheckStatus.Failed, "file-source-unavailable",
+                    "The selected files could not be inspected before backup.", BackupFailureCause.InvalidConfiguration));
+            }
+        }
         foreach (var capability in request.RequestedCapabilities)
             if (Capabilities.SupportOf(capability) != DatabaseCapabilitySupport.Supported)
                 items.Add(new(BackupPreCheckIds.RequestedCapability(capability), BackupPreCheckStatus.Failed, "unsupported", "The requested file-backup capability is unavailable.", BackupFailureCause.Unsupported));

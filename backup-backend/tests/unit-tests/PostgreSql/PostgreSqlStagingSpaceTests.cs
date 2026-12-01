@@ -27,6 +27,9 @@ public sealed class PostgreSqlStagingSpaceTests : IDisposable
         Assert.Equal(BackupFailureCause.StagingInvalid, item.Cause);
         Assert.Contains($"at least {Math.Ceiling(size * 2.0):0} bytes", item.Message);
         Assert.Contains("bytes free", item.Message);
+        Assert.Equal((long)Math.Ceiling(size * 2.0), item.StagingNeededBytes);
+        Assert.True(item.StagingAvailableBytes >= 0);
+        Assert.True(item.StagingNeededBytes > item.StagingAvailableBytes);
     }
 
     [Fact]
