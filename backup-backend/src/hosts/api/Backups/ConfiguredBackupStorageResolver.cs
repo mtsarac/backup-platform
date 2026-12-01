@@ -24,7 +24,12 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
     private const string DefaultTarget = "default";
 
     private readonly IStorageProvider? _local;
-    private readonly Dictionary<Guid, IStorageProvider> _central = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, IStorageProvider> _central = [];
+    private readonly HashSet<Guid> _configuredCentral = [];
+    private readonly IReadOnlyList<BackupManagedStorage> _managed;
+    private readonly string? _centralRoot;
+    private readonly CentralMountGuard? _centralGuard;
+    private readonly bool _allTenants;
     private readonly IServiceScopeFactory? _scopes;
     private readonly SftpConnectionProviderFactory? _sftp;
     private readonly GoogleDriveConnectionProviderFactory? _googleDrive;
@@ -53,13 +58,34 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
                 var tenant = Guid.Parse(tenantKey);
                 var provider = new CentralStorageProvider(new CentralStorageOptions(centralRoot, scope, guard));
                 _central[tenant] = provider;
+                _configuredCentral.Add(tenant);
                 managed.Add(new BackupManagedStorage($"central:{tenant:N}", StorageProviderId.Central, new TenantId(tenant), provider));
             }
+            _centralRoot = centralRoot;
+            _centralGuard = guard;
+            _allTenants = central.AllTenants;
         }
-        ManagedStorages = managed;
+        _managed = managed;
     }
 
-    public IReadOnlyList<BackupManagedStorage> ManagedStorages { get; }
+    public IReadOnlyList<BackupManagedStorage> ManagedStorages => _allTenants ? [.. _managed, .. DerivedCentralStorages()] : _managed;
+
+    private IEnumerable<BackupManagedStorage> DerivedCentralStorages()
+    {
+        var tenants = Path.Combine(_centralRoot!, "tenants");
+        if (!Directory.Exists(tenants)) yield break;
+        foreach (var directory in Directory.EnumerateDirectories(tenants).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(directory);
+            if (!Guid.TryParseExact(name, "N", out var tenant) || tenant == Guid.Empty || name != tenant.ToString("N") || _configuredCentral.Contains(tenant)) continue;
+            yield return new BackupManagedStorage($"central:{tenant:N}", StorageProviderId.Central, new TenantId(tenant), CentralFor(tenant)!);
+        }
+    }
+
+    private IStorageProvider? CentralFor(Guid tenant) =>
+        _central.TryGetValue(tenant, out var provider) ? provider
+        : _allTenants ? _central.GetOrAdd(tenant, id => new CentralStorageProvider(new CentralStorageOptions(_centralRoot!, id.ToString("N"), _centralGuard)))
+        : null;
 
     public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget)
     {
@@ -83,7 +109,7 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         return storageProvider switch
         {
             "local" => _local,
-            "central" => _central.GetValueOrDefault(tenantId.Value),
+            "central" => CentralFor(tenantId.Value),
             _ => null
         };
     }

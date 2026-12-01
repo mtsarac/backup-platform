@@ -165,4 +165,22 @@ public sealed class BackupStorageOptionsTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void AllTenantsNeedsARootAndForbidsGivingATenantAnotherTenantsDerivedScope()
+    {
+        var noRoot = new BackupStorageOptions { Central = new BackupCentralStorageSettings { AllTenants = true } };
+        Assert.Contains(noRoot.Validate(), problem => problem.Contains("AllTenants", StringComparison.Ordinal));
+
+        var stolen = Central(Root, (TenantA.ToString(), TenantB.ToString("N")));
+        stolen.Central!.AllTenants = true;
+        Assert.Single(stolen.Validate());
+
+        var own = Central(Root, (TenantA.ToString(), TenantA.ToString("N")));
+        own.Central!.AllTenants = true;
+        Assert.Empty(own.Validate());
+        Assert.Equal(TenantA.ToString("N"), own.Central.ScopeFor(TenantA));
+        Assert.Equal(TenantB.ToString("N"), own.Central.ScopeFor(TenantB));
+        Assert.Null(Central(Root).Central!.ScopeFor(TenantB));
+    }
 }

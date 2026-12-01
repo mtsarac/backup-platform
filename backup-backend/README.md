@@ -48,6 +48,8 @@ Storage packages are plans with decimal byte limits. Every deployment, fresh or 
 
 A finite storage package is a hard limit across every destination. For a tenant whose plan has a finite limit, the effective quota policy counts all destinations and blocks new backups, central uploads and repairs at the limit, whatever scope, `WarnOnly` or `None` the saved quota policy says; the accounting mode and the warning and critical thresholds still come from the policy. The saved scope and enforcement mode only apply to tenants with an unlimited plan. Quota policy responses carry `finitePackageBehavior: "AllDestinationsHardLimit"`, and the platform admin quota policy page and dialog say so in both languages. Projections computed before this rule are marked stale by the `HardPackageProjection` migration and rebuilt by the usage maintenance sweep.
 
+Central storage for every tenant: with `Backups:Storage:Central:AllTenants=true` (and `RootDirectory` set), a tenant without a `TenantScopes` entry gets central storage under the scope of its own id without hyphens, so a new tenant can back up to Managed Storage without any per-tenant setting. Tenants listed in `TenantScopes` keep their configured scope, and a configured scope may not be another tenant's id. The storage sweep also covers these tenant directories. Agents upload central backups over HTTPS by default (`Agent:Backup:CentralUpload` is `true` unless set to `false`); set it to `false` only for an agent that still writes through a mounted central share.
+
 Upgrade the API before agents when deploying `network_denied` deletion classification. Older APIs reject the new agent completion code; both backend and agent deletions keep their existing retry schedule.
 
 ### Agent logs

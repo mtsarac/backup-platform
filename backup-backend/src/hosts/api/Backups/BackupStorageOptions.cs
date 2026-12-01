@@ -44,9 +44,13 @@ public sealed class BackupStorageOptions
                     problems.Add("Backups:Storage:Central:TenantScopes has a scope that is not one lowercase storage key segment, or the root directory is not absolute.");
                 // Two tenants on one scope would share a directory: the tenant binding of the central provider would be void.
                 else if (!scopes.Add(text)) problems.Add("Backups:Storage:Central:TenantScopes gives the same scope to more than one tenant.");
+                else if (central.AllTenants && Guid.TryParseExact(text, "N", out var named) && named != tenant)
+                    problems.Add("Backups:Storage:Central:TenantScopes gives a tenant the scope another tenant gets from AllTenants.");
             }
             if (central.TenantScopes.Count == 0 && hasRoot && !Accepts(() => new CentralStorageOptions(root!, "scope")))
                 problems.Add("Backups:Storage:Central:RootDirectory must be an absolute path.");
+            if (central.AllTenants && !hasRoot)
+                problems.Add("Backups:Storage:Central:AllTenants needs Backups:Storage:Central:RootDirectory.");
             if (central.RequireMount && !OperatingSystem.IsLinux())
                 problems.Add("Backups:Storage:Central:RequireMount is supported on Linux only.");
             if (central.RequireMount && !hasRoot)
@@ -104,8 +108,14 @@ public sealed class BackupCentralStorageSettings
     public CentralMountGuard? CreateGuard() =>
         RequireMount && RootDirectory is { } root ? new CentralMountGuard(root, HostMountInfoPath, HostMountPoint) : null;
 
-    /// <summary>Tenant id (GUID text) to the storage scope that tenant's backups live under. A tenant without an entry has no central storage the backend may touch.</summary>
+    /// <summary>Tenant id (GUID text) to the storage scope that tenant's backups live under. A tenant without an entry has no central storage the backend may touch, unless <see cref="AllTenants"/> is on.</summary>
     public Dictionary<string, string> TenantScopes { get; set; } = new();
+
+    public bool AllTenants { get; set; }
+
+    public string? ScopeFor(Guid tenant) =>
+        TenantScopes.FirstOrDefault(entry => Guid.TryParse(entry.Key, out var key) && key == tenant).Value
+        ?? (AllTenants && !string.IsNullOrWhiteSpace(RootDirectory) ? tenant.ToString("N") : null);
 }
 
 public sealed class BackupLocalStorageSettings

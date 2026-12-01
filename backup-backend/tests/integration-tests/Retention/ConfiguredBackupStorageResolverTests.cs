@@ -109,4 +109,41 @@ public sealed class ConfiguredBackupStorageResolverTests
 
         Assert.Throws<InvalidOperationException>(() => new ConfiguredBackupStorageResolver(invalid));
     }
+
+    [Fact]
+    public void WithAllTenantsEveryTenantGetsItsOwnCentralScopeAndTheSweepFindsItsDirectory()
+    {
+        var root = Path.Combine(Root, "all-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var resolver = new ConfiguredBackupStorageResolver(new BackupStorageOptions
+            {
+                Central = new BackupCentralStorageSettings
+                {
+                    RootDirectory = root, AllTenants = true,
+                    TenantScopes = new Dictionary<string, string> { [TenantA.Value.ToString()] = "tenant-a" }
+                }
+            });
+
+            var derived = resolver.Resolve(Unconfigured, "central", "central");
+
+            Assert.NotNull(derived);
+            Assert.Same(derived, resolver.Resolve(Unconfigured, "central", "default"));
+            Assert.NotSame(derived, resolver.Resolve(TenantA, "central", "central"));
+            Assert.Equal(Unconfigured.Value.ToString("N"), Assert.IsType<BackupPlatform.StorageProviders.Central.CentralStorageProvider>(derived).Options.TenantScope);
+            Assert.Equal([TenantA.Value], resolver.ManagedStorages.Select(storage => storage.TenantScope!.Value));
+
+            Directory.CreateDirectory(Path.Combine(root, "tenants", Unconfigured.Value.ToString("N")));
+            Directory.CreateDirectory(Path.Combine(root, "tenants", "not-a-tenant"));
+            Directory.CreateDirectory(Path.Combine(root, "tenants", TenantA.Value.ToString("N")));
+
+            var swept = resolver.ManagedStorages;
+            Assert.Equal(new[] { TenantA.Value, Unconfigured.Value }.Order(), swept.Select(storage => storage.TenantScope!.Value).Order());
+            Assert.Same(derived, Assert.Single(swept, storage => storage.TenantScope == Unconfigured).Provider);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }
