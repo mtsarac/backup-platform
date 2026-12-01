@@ -11,7 +11,7 @@ import type { FieldErrors } from '@/features/backup-jobs/job-field-kit'
 import { initialValues, resetSource, switchEngine, type Engine, type EngineMemory, type JobDraft, type JobPrefill, type JobValues } from '@/features/backup-jobs/job-form-values'
 import { stepOfField, validateJob } from '@/features/backup-jobs/job-wizard-model'
 import { useTenantConnections, useTenantProviders } from '@/features/storage-connections/hooks'
-import { connectionUnavailableReason, primaryDestination, resolveDestinationConnection } from '@/features/storage-connections/job-connection-picker-utils'
+import { connectionUnavailableReason, managedStorageDestination, primaryDestination, resolveDestinationConnection } from '@/features/storage-connections/job-connection-picker-utils'
 import type { BackupConfiguration, BackupJob, BackupJobInput } from '@/features/backup-jobs/types'
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError } from '@/lib/idempotency-key'
@@ -83,14 +83,16 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     setResults({})
   }
   // A connection just created in the storage wizard becomes the primary target once the refreshed lists know it.
-  const adopted = useRef(false)
-  const adoptable = storageConnectionId ? connectionItems.find(item => item.id === storageConnectionId) : undefined
+  const [adopted, setAdopted] = useState(false)
+  const managed = !storageConnectionId && !job && !draft ? managedStorageDestination(connectionItems, providerItems) : null
+  const adoptable = connectionItems.find(item => item.id === (storageConnectionId ?? managed?.storageConnectionId))
   const adoptableLocation = providerItems.find(item => item.providerType === adoptable?.providerType)?.executionLocation
-  useEffect(() => {
-    if (adopted.current || !adoptable || !adoptableLocation) return
-    adopted.current = true
-    setValues(current => ({ ...current, configuration: { ...current.configuration, destinations: current.configuration.destinations.map(item => item.isPrimary ? { ...item, storageProvider: adoptable.providerType, storageConnectionId: adoptable.id, storageExecutionLocation: adoptableLocation } : item) } }))
-  }, [adoptable, adoptableLocation])
+  if (!adopted && adoptable && adoptableLocation) {
+    setAdopted(true)
+    const adopt = (current: JobValues): JobValues => ({ ...current, configuration: { ...current.configuration, destinations: current.configuration.destinations.map(item => item.isPrimary ? { ...item, storageProvider: adoptable.providerType, storageConnectionId: adoptable.id, storageExecutionLocation: adoptableLocation } : item) } })
+    setValues(adopt)
+    if (!storageConnectionId) setSaved(adopt)
+  }
   const listPath = `/tenants/${tenantId}/backup-jobs`
   useEffect(() => {
     if (!finished) return

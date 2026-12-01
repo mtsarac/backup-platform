@@ -15,6 +15,8 @@ import { discoveredDatabasesPath } from '@/lib/routes'
 import { isUncertainError } from '@/lib/idempotency-key'
 import type { BackupJobInput } from '@/features/backup-jobs/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
+import { useTenantConnections, useTenantProviders } from '@/features/storage-connections/hooks'
+import { managedStorageDestination } from '@/features/storage-connections/job-connection-picker-utils'
 
 type Step = 'computer' | 'data' | 'summary'
 /** `''` until jobs exist; from then on the earlier steps are closed. `ready`: created only, first backup waits for its schedule. */
@@ -34,6 +36,14 @@ export function FirstBackupPage() {
   const [names, setNames] = useState<Record<string, string>>({})
   const [items, setItems] = useState<FirstBackupItem[]>([])
   const [settings, setSettings] = useState<FirstBackupSettings>(defaultSettings)
+  const connections = useTenantConnections()
+  const providers = useTenantProviders()
+  const [destinationDefaulted, setDestinationDefaulted] = useState(false)
+  if (!destinationDefaulted && connections.data && providers.data) {
+    setDestinationDefaulted(true)
+    const managed = managedStorageDestination(connections.data.items, providers.data.items)
+    if (managed) setSettings(current => ({ ...current, destinations: [managed] }))
+  }
   const [results, setResults] = useState<Record<string, ItemResult>>({})
   const [pending, setPending] = useState(false)
   const uncertain = useRef(new Map<string, BackupJobInput>())

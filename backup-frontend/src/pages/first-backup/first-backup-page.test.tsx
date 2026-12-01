@@ -195,6 +195,25 @@ describe('first backup flow', () => {
     expect(options).toEqual(['Yerel disk', 'Merkezi depolama'])
   })
 
+  it('starts on Managed Storage when the tenant has it and sends that connection', async () => {
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
+    const user = userEvent.setup()
+    mount()
+    await toSummary(user)
+    expect(screen.getAllByRole('definition')[0]).toHaveTextContent('Merkezi depolama')
+    await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: 'conn-central', storageExecutionLocation: 'Backend', isPrimary: true }])
+  })
+
+  it('keeps the local disk when Managed Storage is unavailable', async () => {
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged({ availability: 'Planned' })] })
+    const user = userEvent.setup()
+    mount()
+    await toSummary(user)
+    expect(screen.getAllByRole('definition')[0]).toHaveTextContent('Yerel disk')
+  })
+
   it('switching encryption on in the summary sends Required; untouched it sends Off', async () => {
     const user = userEvent.setup()
     mount()

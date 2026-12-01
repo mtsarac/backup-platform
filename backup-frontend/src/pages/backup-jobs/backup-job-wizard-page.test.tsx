@@ -104,7 +104,7 @@ describe('iş formu', () => {
       ...pinned,
       configuration: {
         ...source, encrypt: true, trustServerCertificate: false, compressionPolicy: 'Preferred', encryptionPolicy: 'Off', stagingReference: 'default', storagePrefix: '', requiredVerifiedReplicaCount: 1,
-        destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
+        destinations: [{ storageProvider: 'central', storageConnectionId: 'conn-central', storageExecutionLocation: 'Backend', isPrimary: true }],
       },
     })
   })
@@ -242,7 +242,8 @@ describe('iş formu', () => {
     expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument()
     expect(saveBackupJob).not.toHaveBeenCalled()
   })
-  it('yeni iş tek bir birincil local hedefle ve varsayılan bağlantı (null) ile gönderilir', async () => {
+  it('Managed Storage kullanılamıyorsa yeni iş tek bir birincil local hedefle ve varsayılan bağlantı (null) ile gönderilir', async () => {
+    vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged({ availability: 'Planned' })] })
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
     renderPage()
     await reach(1)
@@ -265,6 +266,8 @@ describe('iş formu', () => {
     vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ enabled: false }), makeManaged()] })
     renderPage()
     await reach(1)
+    await waitFor(() => expect(screen.getByLabelText("Depolama sağlayıcısı")).toHaveValue('central'))
+    fireEvent.change(screen.getByLabelText("Depolama sağlayıcısı"), { target: { value: 'local' } })
     expect(await screen.findByText(/Yeni iş veya yeni hedef/)).toHaveTextContent('varsayılan seçimi bu engeli aşmaz')
     expect(within(screen.getByLabelText('Depolama bağlantısı')).getByRole('option', { name: 'Yerel disk · Devre dışı' })).toBeDisabled()
     next(2)
@@ -291,6 +294,8 @@ describe('iş formu', () => {
     ] })
     renderPage()
     await reach(1)
+    await waitFor(() => expect(screen.getByLabelText("Depolama sağlayıcısı")).toHaveValue('central'))
+    fireEvent.change(screen.getByLabelText("Depolama sağlayıcısı"), { target: { value: 'local' } })
     const select = screen.getByLabelText('Depolama bağlantısı')
     await waitFor(() => expect(select).toBeEnabled())
     expect(within(select).getByRole('option', { name: 'Yerel disk · Kullanılabilir' })).toBeEnabled()
@@ -348,7 +353,7 @@ describe('iş formu', () => {
     expect(screen.getByRole('heading', { name: 'Yeni yedekleme işi' })).toBeInTheDocument()
     expect(saveBackupJob).toHaveBeenCalledTimes(1)
   })
-  it.each([['Bu depolamayı kullan', 'Merkezi depolama'], ['Vazgeç', 'Yerel disk']])('"Yeni depolama ekle" opens the storage wizard and "%s" returns to the review with the draft kept', async (button, target) => {
+  it.each([['Bu depolamayı kullan', 'Merkezi depolama'], ['Vazgeç', 'Merkezi depolama']])('"Yeni depolama ekle" opens the storage wizard and "%s" returns to the review with the draft kept', async (button, target) => {
     const { router } = renderPageWithRouter()
     await reach(3)
     fireEvent.click(screen.getByRole('button', { name: 'Yeni depolama ekle' }))
