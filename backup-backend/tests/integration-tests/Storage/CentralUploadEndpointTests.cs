@@ -372,4 +372,328 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.False(File.Exists(a.PathOf(key.Value)));
         Assert.Empty(await StatesAsync(a));
     }
+
+    private sealed class TruncatedContent(byte[] slice, long declaredLength) : HttpContent
+    {
+        protected override bool TryComputeLength(out long length)
+        {
+            length = declaredLength;
+            return true;
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
+        {
+            await stream.WriteAsync(slice);
+            await stream.FlushAsync();
+        }
+    }
+
+    private static Task<HttpResponseMessage> GetStatusAsync(Arrangement a, string key, EnrolledAgent? agent = null, TaskClaim? claim = null)
+    {
+        var caller = agent ?? a.Scenario.Agent;
+        var active = claim ?? a.Claim;
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/api/agent/tasks/{active.AttemptId}/central-upload");
+        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(caller.CredentialId, caller.Secret));
+        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        request.Headers.Add(TaskStorageProtocol.LeaseHeader, active.LeaseToken.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.KeyHeader, key);
+        return a.Scenario.World.Anonymous.SendAsync(request);
+    }
+
+    private static Task<HttpResponseMessage> PutRangeRawAsync(BackupApiScenario scenario, EnrolledAgent caller, TaskClaim active, HttpContent content,
+        string key, long offset, long chunkLength, long totalLength, string? sha = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, $"/api/agent/tasks/{active.AttemptId}/central-upload") { Content = content };
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        content.Headers.ContentLength = chunkLength;
+        if (offset > 0) content.Headers.ContentRange = new ContentRangeHeaderValue(offset, offset + chunkLength - 1, totalLength);
+        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(caller.CredentialId, caller.Secret));
+        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        request.Headers.Add(TaskStorageProtocol.LeaseHeader, active.LeaseToken.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.KeyHeader, key);
+        if (sha is not null) request.Headers.Add(TaskStorageProtocol.ChecksumHeader, sha);
+        return scenario.World.Anonymous.SendAsync(request);
+    }
+
+    private static Task<HttpResponseMessage> PutRangeAsync(Arrangement a, HttpContent content, string key, long offset, long chunkLength, long totalLength,
+        string? sha = null, EnrolledAgent? agent = null, TaskClaim? claim = null) =>
+        PutRangeRawAsync(a.Scenario, agent ?? a.Scenario.Agent, claim ?? a.Claim, content, key, offset, chunkLength, totalLength, sha);
+
+    [Fact]
+    public async Task AnInterruptedUploadResumesFromConfirmedOffsetAndMatchesSha256()
+    {
+        await using var a = await ArrangeAsync();
+        var total = 11 * (int)Mb + 321;
+        var data = Content(total);
+        var expectedHex = Convert.ToHexStringLower(SHA256.HashData(data));
+        var key = a.NewKey();
+        var firstCut = 4 * (int)Mb + 123_457;
+        var secondCut = 8 * (int)Mb + 910_113;
+
+        using (var initialStatus = await GetStatusAsync(a, key))
+        {
+            Assert.Equal(HttpStatusCode.OK, initialStatus.StatusCode);
+            var body = AgentWorld.ReadJson(initialStatus);
+            Assert.Equal(0, body.GetProperty("offsetBytes").GetInt64());
+            Assert.False(body.GetProperty("published").GetBoolean());
+        }
+
+        using (var drop1 = await PutRangeAsync(a, new TruncatedContent(data[..firstCut], total), key, 0, total, total, sha: expectedHex))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, drop1.StatusCode);
+            Assert.Equal(CentralUploadErrors.Incomplete, ErrorOf(drop1));
+        }
+        Assert.Equal(["Open"], await StatesAsync(a));
+        Assert.False(File.Exists(a.PathOf(key)));
+
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var tempKey = await db.Database.SqlQuery<string>(
+                $"SELECT \"TemporaryKey\" AS \"Value\" FROM central_upload_sessions WHERE \"AttemptId\" = {a.Claim.AttemptId}").SingleAsync();
+            Assert.True(File.Exists(a.PathOf(tempKey)));
+            Assert.Equal(firstCut, new FileInfo(a.PathOf(tempKey)).Length);
+        }
+
+        using (var status1 = await GetStatusAsync(a, key))
+        {
+            Assert.Equal(HttpStatusCode.OK, status1.StatusCode);
+            var body = AgentWorld.ReadJson(status1);
+            Assert.Equal(firstCut, body.GetProperty("offsetBytes").GetInt64());
+            Assert.False(body.GetProperty("published").GetBoolean());
+        }
+
+        using (var ahead = await PutRangeAsync(a, new ByteArrayContent(data[(firstCut + 100)..]), key, firstCut + 100, total - firstCut - 100, total, sha: expectedHex))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, ahead.StatusCode);
+            Assert.Equal(CentralUploadErrors.OffsetMismatch, ErrorOf(ahead));
+        }
+
+        var remainingAfterFirst = total - firstCut;
+        using (var drop2 = await PutRangeAsync(a, new TruncatedContent(data[firstCut..secondCut], remainingAfterFirst), key, firstCut, remainingAfterFirst, total, sha: expectedHex))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, drop2.StatusCode);
+            Assert.Equal(CentralUploadErrors.Incomplete, ErrorOf(drop2));
+        }
+
+        using (var status2 = await GetStatusAsync(a, key))
+        {
+            Assert.Equal(HttpStatusCode.OK, status2.StatusCode);
+            Assert.Equal(secondCut, AgentWorld.ReadJson(status2).GetProperty("offsetBytes").GetInt64());
+        }
+
+        var finalTail = data[secondCut..];
+        using (var resumed = await PutRangeAsync(a, new ByteArrayContent(finalTail), key, secondCut, finalTail.Length, total, sha: expectedHex))
+        {
+            Assert.Equal(HttpStatusCode.OK, resumed.StatusCode);
+            var reply = AgentWorld.ReadJson(resumed);
+            Assert.Equal(expectedHex, reply.GetProperty("checksum").GetString());
+            Assert.Equal(total, reply.GetProperty("sizeBytes").GetInt64());
+        }
+
+        Assert.Equal(["Published"], await StatesAsync(a));
+        Assert.DoesNotContain(Directory.EnumerateFiles(a.Root, "*", SearchOption.AllDirectories), path => path.Contains(".partial"));
+        Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key)));
+
+        using (var statusPublished = await GetStatusAsync(a, key))
+        {
+            Assert.Equal(HttpStatusCode.OK, statusPublished.StatusCode);
+            var body = AgentWorld.ReadJson(statusPublished);
+            Assert.True(body.GetProperty("published").GetBoolean());
+            Assert.Equal(total, body.GetProperty("sizeBytes").GetInt64());
+            Assert.Equal(expectedHex, body.GetProperty("checksum").GetString());
+        }
+
+        using var completed = await a.Scenario.CompleteRawAsync(a.Claim, Completion(a));
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+    }
+
+    [Fact]
+    public async Task AnAbandonedPartialUploadAndItsQuotaReservationDisappearAfterTheTimeLimit()
+    {
+        await using var a = await ArrangeAsync(limit: 10 * Mb, reservation: 6 * Mb);
+        var total = 6 * (int)Mb;
+        var cut = 2 * (int)Mb + 777;
+        var data = Content(total);
+        var key = a.NewKey();
+
+        using (var drop = await PutRangeAsync(a, new TruncatedContent(data[..cut], total), key, 0, total, total))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, drop.StatusCode);
+            Assert.Equal(CentralUploadErrors.Incomplete, ErrorOf(drop));
+        }
+
+        Assert.Contains(Directory.EnumerateFiles(a.Root, "*", SearchOption.AllDirectories), path => path.Contains(".partial"));
+
+        var earlyWorker = new CentralUploadRecoveryWorker(
+            fixture.Options, new TenantCentral(a.Root), new OffsetClock(TimeSpan.FromHours(1)), NullLogger<CentralUploadRecoveryWorker>.Instance);
+        await earlyWorker.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(["Open"], await StatesAsync(a));
+        Assert.Contains(Directory.EnumerateFiles(a.Root, "*", SearchOption.AllDirectories), path => path.Contains(".partial"));
+        await using (var dbBefore = fixture.CreatePlatformContext())
+        {
+            var reservationBefore = await dbBefore.QuotaReservations.AsNoTracking().SingleAsync(r => r.RunId == a.Run);
+            Assert.Null(reservationBefore.ReleasedAt);
+        }
+
+        var dueWorker = new CentralUploadRecoveryWorker(
+            fixture.Options, new TenantCentral(a.Root), new OffsetClock(TimeSpan.FromHours(7)), NullLogger<CentralUploadRecoveryWorker>.Instance);
+        await dueWorker.RunOnceAsync(CancellationToken.None);
+        await dueWorker.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(["Expired"], await StatesAsync(a));
+        Assert.DoesNotContain(Directory.EnumerateFiles(a.Root, "*", SearchOption.AllDirectories), path => path.Contains(".partial"));
+        Assert.False(File.Exists(a.PathOf(key)));
+
+        await using (var dbAfter = fixture.CreatePlatformContext())
+        {
+            var reservationAfter = await dbAfter.QuotaReservations.AsNoTracking().SingleAsync(r => r.RunId == a.Run);
+            Assert.NotNull(reservationAfter.ReleasedAt);
+            var runAfter = await dbAfter.BackupRuns.AsNoTracking().SingleAsync(r => r.Id == a.Run);
+            Assert.True(BackupPlatform.Domain.Backups.BackupRun.IsTerminalStatus(runAfter.Status));
+        }
+
+        await using var scope = a.Scenario.World.Factory.Services.CreateAsyncScope();
+        var usage = await scope.ServiceProvider.GetRequiredService<IStorageUsageService>().GetUsageAsync(a.Tenant, CancellationToken.None);
+        Assert.Equal(0, usage!.ReservedBytes);
+        Assert.Equal(0, usage.UsedBytes);
+    }
+
+    [Fact]
+    public async Task ACancelledRunExpiresItsPartialUploadAndReservationWithoutWaitingForTheAgeLimit()
+    {
+        await using var a = await ArrangeAsync(limit: 10 * Mb, reservation: 4 * Mb);
+        var total = 4 * (int)Mb;
+        var data = Content(total);
+        var key = a.NewKey();
+
+        using (var drop = await PutRangeAsync(a, new TruncatedContent(data[..(int)Mb], total), key, 0, total, total))
+            Assert.Equal(HttpStatusCode.BadRequest, drop.StatusCode);
+
+        using (var cancel = await a.Scenario.CancelRawAsync(a.Run))
+            Assert.True(cancel.IsSuccessStatusCode);
+
+        var worker = new CentralUploadRecoveryWorker(
+            fixture.Options, new TenantCentral(a.Root), new OffsetClock(TimeSpan.FromMinutes(3)), NullLogger<CentralUploadRecoveryWorker>.Instance);
+        await worker.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(["Expired"], await StatesAsync(a));
+        Assert.DoesNotContain(Directory.EnumerateFiles(a.Root, "*", SearchOption.AllDirectories), path => path.Contains(".partial"));
+        await using var db = fixture.CreatePlatformContext();
+        Assert.NotNull((await db.QuotaReservations.AsNoTracking().SingleAsync(r => r.RunId == a.Run)).ReleasedAt);
+    }
+
+    [Fact]
+    public async Task ConcurrentUploadsOfOneTenantDoNotExceedItsQuotaInTotal()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configureServices: services =>
+        {
+            services.RemoveAll<IBackupStorageResolver>();
+            services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
+        });
+        try
+        {
+            var tenant = scenario.Setup.Tenant.Id;
+            var quota = new QuotaWorld(fixture);
+            var limit = 10 * Mb;
+            await quota.AssignAsync(tenant, await quota.PlanAsync(limit));
+            scenario.Clock.Advance(TimeSpan.FromSeconds(2));
+
+            var agents = new List<EnrolledAgent> { scenario.Agent };
+            for (var i = 0; i < 3; i++)
+                agents.Add(await scenario.World.DeclareBackupCapabilityAsync(await scenario.World.EnrollAsync(scenario.Setup)));
+
+            await using (var capDb = fixture.CreatePlatformContext())
+            {
+                foreach (var enrolled in agents)
+                {
+                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
+                        BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
+                        BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+                }
+                await capDb.SaveChangesAsync();
+            }
+
+            var starts = new List<(EnrolledAgent Agent, Guid Job, Guid Run, TaskClaim Claim, string Key)>();
+            for (var i = 0; i < agents.Count; i++)
+            {
+                using var created = await scenario.CreateJobRawAsync(new
+                {
+                    name = $"Concurrent central {i}", agentId = agents[i].AgentId,
+                    configuration = new BackupExecutionConfiguration
+                    {
+                        Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()]
+                    }
+                });
+                Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+                var job = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+                var run = await scenario.StartRunAsync(job);
+                var claim = await scenario.ClaimAsync(agents[i]);
+                using var started = await scenario.StartAttemptRawAsync(claim, agent: agents[i]);
+                Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+                var key = ManagedBackupLayout.AttemptScope(tenant.Value, job, run, claim.AttemptId)
+                    + "/" + ManagedBackupLayout.StagedFileName("master", DateTimeOffset.UtcNow, Guid.NewGuid());
+                starts.Add((agents[i], job, run, claim, key));
+            }
+
+            var sixMb = Content(6 * (int)Mb);
+            var threeMb = Content(3 * (int)Mb);
+            var twoMb = Content(2 * (int)Mb);
+
+            var headToHead = await Task.WhenAll(
+                PutRangeRawAsync(scenario, starts[0].Agent, starts[0].Claim, new ByteArrayContent(sixMb), starts[0].Key, 0, sixMb.Length, sixMb.Length),
+                PutRangeRawAsync(scenario, starts[1].Agent, starts[1].Claim, new ByteArrayContent(sixMb), starts[1].Key, 0, sixMb.Length, sixMb.Length));
+            using var r0 = headToHead[0];
+            using var r1 = headToHead[1];
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], new[] { r0.StatusCode, r1.StatusCode }.OrderBy(s => (int)s));
+            var winnerIndex = r0.StatusCode == HttpStatusCode.OK ? 0 : 1;
+            var loserResponse = winnerIndex == 0 ? r1 : r0;
+            Assert.Equal(CentralUploadErrors.QuotaExceeded, ErrorOf(loserResponse));
+
+            var completeWinner = scenario.SuccessRequest(starts[winnerIndex].Claim);
+            var replicaWinner = completeWinner.Artifact!.Replicas.Single() with { StorageProvider = "central", StorageTarget = "central" };
+            using (var doneWinner = await scenario.CompleteRawAsync(starts[winnerIndex].Claim,
+                completeWinner with { Artifact = completeWinner.Artifact with { Replicas = [replicaWinner] } }, starts[winnerIndex].Agent))
+                Assert.Equal(HttpStatusCode.NoContent, doneWinner.StatusCode);
+
+            using (var interrupted = await PutRangeRawAsync(scenario, starts[2].Agent, starts[2].Claim,
+                new TruncatedContent(threeMb[..(int)Mb], threeMb.Length), starts[2].Key, 0, threeMb.Length, threeMb.Length))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, interrupted.StatusCode);
+            }
+
+            using (var overWhilePartialHeld = await PutRangeRawAsync(scenario, starts[3].Agent, starts[3].Claim,
+                new ByteArrayContent(twoMb), starts[3].Key, 0, twoMb.Length, twoMb.Length))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, overWhilePartialHeld.StatusCode);
+                Assert.Equal(CentralUploadErrors.QuotaExceeded, ErrorOf(overWhilePartialHeld));
+            }
+
+            var tail = threeMb[(int)Mb..];
+            using (var finishTwo = await PutRangeRawAsync(scenario, starts[2].Agent, starts[2].Claim,
+                new ByteArrayContent(tail), starts[2].Key, Mb, tail.Length, threeMb.Length))
+            {
+                Assert.Equal(HttpStatusCode.OK, finishTwo.StatusCode);
+            }
+
+            var completeTwo = scenario.SuccessRequest(starts[2].Claim);
+            var replicaTwo = completeTwo.Artifact!.Replicas.Single() with { StorageProvider = "central", StorageTarget = "central" };
+            using (var doneTwo = await scenario.CompleteRawAsync(starts[2].Claim,
+                completeTwo with { Artifact = completeTwo.Artifact with { Replicas = [replicaTwo] } }, starts[2].Agent))
+                Assert.Equal(HttpStatusCode.NoContent, doneTwo.StatusCode);
+
+            await using var scope = scenario.World.Factory.Services.CreateAsyncScope();
+            var finalUsage = await scope.ServiceProvider.GetRequiredService<IStorageUsageService>().GetUsageAsync(tenant, CancellationToken.None);
+            Assert.Equal(9 * Mb, finalUsage!.UsedBytes);
+            Assert.Equal(0, finalUsage.ReservedBytes);
+            Assert.True(finalUsage.UsedBytes + finalUsage.ReservedBytes <= limit);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
