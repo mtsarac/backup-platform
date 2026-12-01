@@ -255,9 +255,9 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var steps = new (string Accounting, object Scopes, long ExpectedBytes, int Version)[]
         {
             ("PhysicalReplicaBytes", all, 6 * Gb, 2),
-            ("PhysicalReplicaBytes", new[] { new { kind = "providerType", values = new[] { "central", "sftp" } } }, 4 * Gb, 3),
-            ("PhysicalReplicaBytes", new[] { new { kind = "ownershipType", values = new[] { "platformmanaged" } } }, 2 * Gb, 4),
-            ("PhysicalReplicaBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }, 4 * Gb, 5),
+            ("PhysicalReplicaBytes", new[] { new { kind = "providerType", values = new[] { "central", "sftp" } } }, 6 * Gb, 3),
+            ("PhysicalReplicaBytes", new[] { new { kind = "ownershipType", values = new[] { "platformmanaged" } } }, 6 * Gb, 4),
+            ("PhysicalReplicaBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }, 6 * Gb, 5),
             ("LogicalArtifactBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }, 2 * Gb, 6)
         };
         foreach (var (accounting, scopes, expectedBytes, version) in steps)
@@ -299,7 +299,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var tenant = agent.TenantId.Value;
         var scopes = new[] { new { kind = "all" } };
         var quota = await CallAsync(admin, HttpMethod.Get, Quota(tenant));
-        Assert.Equal((key, "WarnOnly"), (quota.Json.GetProperty("policy").GetProperty("key").GetString(), quota.Json.GetProperty("enforcementMode").GetString()));
+        Assert.Equal((key, "BlockNewBackups"), (quota.Json.GetProperty("policy").GetProperty("key").GetString(), quota.Json.GetProperty("enforcementMode").GetString()));
         var name = (await CallAsync(admin, HttpMethod.Get, Policies)).Json.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("policyId").GetGuid() == policyId).GetProperty("name").GetString()!;
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
@@ -312,7 +312,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", scopes, "WarnOnly", enabled: true));
         var back = await CallAsync(admin, HttpMethod.Get, Quota(tenant));
-        Assert.Equal((key, "WarnOnly"), (back.Json.GetProperty("policy").GetProperty("key").GetString(), back.Json.GetProperty("enforcementMode").GetString()));
+        Assert.Equal((key, "BlockNewBackups"), (back.Json.GetProperty("policy").GetProperty("key").GetString(), back.Json.GetProperty("enforcementMode").GetString()));
     }
 
     [Fact]
@@ -652,7 +652,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     // ---- manual run start ------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task AManualFirstRunRequiresSubscriptionAndWaitsForMeasuredSizeEvenWhenOverQuota()
+    public async Task AManualFirstRunRequiresSubscriptionAndIsDeniedWhenOverQuota()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, entitled: false);
         var tenantId = scenario.Setup.Tenant.Id;
@@ -673,17 +673,15 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value), new { planId })).Status);
         var agent = new StoreAgent(tenantId, new AgentId(scenario.Agent.AgentId));
         await _quota.PublishAsync(_quota.RunStore(), agent, await _quota.JobAsync(agent), 5_500_000_000, Central, Stamp());
-        var runId = await scenario.StartRunAsync(jobId, "key-2");
-        Assert.Equal(1, await harness.CountRunsAsync(jobId));
+        using (var denied = await scenario.StartRawAsync(jobId, "key-2"))
+            AssertDenied(denied, "quota_exceeded");
+        Assert.Equal(0, await harness.CountRunsAsync(jobId));
         var quota = AgentWorld.ReadJson(await scenario.Admin.GetAsync(scenario.Root + "/storage-quota"));
         Assert.Equal(("OverQuota", false), (quota.GetProperty("state").GetString(), quota.GetProperty("newBackupsAllowed").GetBoolean()));
 
-        Assert.Equal("Pending", BackupApiScenario.StatusOf(await scenario.RunAsync(runId)));
-
-        Assert.Equal(runId, await scenario.StartRunAsync(jobId, "key-2"));
-        var second = await scenario.StartRunAsync(jobId, "key-3");
-        Assert.NotEqual(runId, second);
-        Assert.Equal(2, await harness.CountRunsAsync(jobId));
+        using var second = await scenario.StartRawAsync(jobId, "key-3");
+        AssertDenied(second, "quota_exceeded");
+        Assert.Equal(0, await harness.CountRunsAsync(jobId));
     }
 
     private static void AssertDenied(HttpResponseMessage response, string code)

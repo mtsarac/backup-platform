@@ -11,10 +11,10 @@ namespace BackupPlatform.Infrastructure.ManagedService;
 
 /// <summary>What the projection row holds for one tenant.</summary>
 internal sealed record UsageRow(
-    long UsedBytes, long ReservedBytes, QuotaPolicyId PolicyId, int PolicyVersion, QuotaAccountingMode AccountingMode, DateTimeOffset CalculatedAt, long Revision)
+    long UsedBytes, long ReservedBytes, QuotaPolicyId PolicyId, int PolicyVersion, QuotaAccountingMode AccountingMode, DateTimeOffset CalculatedAt, long Revision, bool PackageEnforced)
 {
     public bool IsComputedUnder(QuotaPolicy policy) =>
-        PolicyId == policy.Id && PolicyVersion == policy.Version && AccountingMode == policy.AccountingMode;
+        PolicyId == policy.Id && PolicyVersion == policy.Version && AccountingMode == policy.AccountingMode && PackageEnforced == policy.PackageEnforced;
 }
 
 /// <summary>
@@ -54,7 +54,8 @@ internal static class TenantUsageEngine
         var candidates = await context.QuotaPolicies.AsNoTracking()
             .Where(policy => policy.Enabled && (policy.IsDefault || (reference != null && policy.Key == reference)))
             .ToListAsync(cancellationToken);
-        return ChoosePolicy(candidates, reference);
+        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, DateTimeOffset.UtcNow, cancellationToken);
+        return ChoosePolicy(candidates, reference).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
     }
 
     /// <summary>The one selection rule, shared by the per-tenant resolution and the bulk read: the referenced policy when it is among the enabled ones, otherwise the default.</summary>
@@ -68,7 +69,7 @@ internal static class TenantUsageEngine
         var usage = await context.TenantStorageUsages.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken);
         return usage is null
             ? null
-            : new UsageRow(usage.UsedBytes, usage.ReservedBytes, usage.PolicyId, usage.PolicyVersion, usage.AccountingMode, usage.CalculatedAt, usage.Revision);
+            : new UsageRow(usage.UsedBytes, usage.ReservedBytes, usage.PolicyId, usage.PolicyVersion, usage.AccountingMode, usage.CalculatedAt, usage.Revision, usage.PackageEnforced);
     }
 
     /// <summary>Usage from the artifacts and replicas, counted by <paramref name="policy"/>. Streams the tenant's occupying replicas once; nothing is summed in SQL, so the rule exists only in the accumulator.</summary>
@@ -126,12 +127,12 @@ internal static class TenantUsageEngine
         var policyId = policy.Id.Value;
         var calculatedAt = now.ToUniversalTime();
         return context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO tenant_storage_usage ("TenantId", "UsedBytes", "ReservedBytes", "CalculatedAt", "AccountingMode", "PolicyId", "PolicyVersion", "Revision")
-            VALUES ({tenantId.Value}, {usedBytes}, {reservedBytes}, {calculatedAt}, {accounting}, {policyId}, {policy.Version}, 0)
+            INSERT INTO tenant_storage_usage ("TenantId", "UsedBytes", "ReservedBytes", "CalculatedAt", "AccountingMode", "PolicyId", "PolicyVersion", "Revision", "PackageEnforced")
+            VALUES ({tenantId.Value}, {usedBytes}, {reservedBytes}, {calculatedAt}, {accounting}, {policyId}, {policy.Version}, 0, {policy.PackageEnforced})
             ON CONFLICT ("TenantId") DO UPDATE SET
                 "UsedBytes" = EXCLUDED."UsedBytes", "ReservedBytes" = EXCLUDED."ReservedBytes", "CalculatedAt" = EXCLUDED."CalculatedAt",
                 "AccountingMode" = EXCLUDED."AccountingMode", "PolicyId" = EXCLUDED."PolicyId", "PolicyVersion" = EXCLUDED."PolicyVersion",
-                "Revision" = tenant_storage_usage."Revision" + 1
+                "PackageEnforced" = EXCLUDED."PackageEnforced", "Revision" = tenant_storage_usage."Revision" + 1
             """, cancellationToken);
     }
 

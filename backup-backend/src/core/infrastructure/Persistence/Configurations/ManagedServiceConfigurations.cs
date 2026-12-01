@@ -162,6 +162,7 @@ internal sealed class TenantStorageUsageConfiguration : IEntityTypeConfiguration
         builder.Property(usage => usage.AccountingMode).HasConversion<int>().IsRequired();
         builder.Property(usage => usage.PolicyId).HasConversion<QuotaPolicyIdConverter>().HasColumnType("uuid").IsRequired();
         builder.Property(usage => usage.PolicyVersion).IsRequired();
+        builder.Property(usage => usage.PackageEnforced).IsRequired();
         builder.Property(usage => usage.Revision).HasColumnType("bigint").IsRequired();
         builder.HasOne<Tenant>().WithMany().HasForeignKey(usage => usage.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<QuotaPolicy>().WithMany().HasForeignKey(usage => usage.PolicyId).OnDelete(DeleteBehavior.Restrict);

@@ -18,9 +18,6 @@ namespace BackupPlatform.Infrastructure.ManagedService;
 /// <see cref="IBackupAdmissionPolicy"/>; every plan, policy and usage detail stays here.
 /// </summary>
 /// <remarks>
-/// Read order inside the transaction: lock the tenant → subscription entitlement → effective policy → release stale reservations → current
-/// projection (recomputed from the sources when missing or stale, so a deployment that has not backfilled yet still decides on correct usage) →
-/// decision → reservation. A tenant with no limit, or whose policy enforces nothing, is decided without touching the projection.
 /// The run and schedule stores call it inside their own (agent-locked) transaction, so the reservation and the run are created or discarded together;
 /// <see cref="AdmitNewRunAsync"/> is the same decision in a transaction of its own.
 /// </remarks>
@@ -77,6 +74,8 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         {
             return BackupAdmissionDecision.Admitted;
         }
+        var standing = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, 0);
+        if (!standing.Allowed) return BackupAdmissionDecision.Denied(standing.DenialCode!);
         var estimate = await EstimateAsync(context, request, policy, cancellationToken);
         if (estimate is null && policy.EnforcementMode == QuotaEnforcementMode.BlockNewBackups)
         {

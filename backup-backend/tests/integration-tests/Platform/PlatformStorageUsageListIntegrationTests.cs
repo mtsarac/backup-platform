@@ -98,7 +98,7 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         var rows = page.GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("tenantName").GetString()![..^(tag.Length + 1)]);
         string? State(string label) => rows[label].GetProperty("state").GetString();
         string Status(string label) => rows[label].GetProperty("subscriptionStatus").GetString()!;
-        Assert.Equal(new string?[] { "Normal", "OverQuota", "Unlimited", null, "Warning", "Critical", "Normal", "Normal", "Normal", "Normal", "Unlimited", "Normal" },
+        Assert.Equal(new string?[] { "Normal", "OverQuota", "Unlimited", null, "Warning", "Critical", "Normal", "Normal", "Normal", "Normal", "Critical", "Normal" },
             new[] { "aa", "bb", "cc", "dd", "ee", "ff", "gg", "hh", "ii", "jj", "kk", "ll" }.Select(State));
         Assert.Equal(["Expired", "Suspended", "NoSubscription"], [Status("gg"), Status("ii"), Status("dd")]);
         Assert.Equal(2 * Gb, rows["jj"].GetProperty("limitBytes").GetInt64());

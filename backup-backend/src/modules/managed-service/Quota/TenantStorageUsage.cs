@@ -25,6 +25,7 @@ public sealed class TenantStorageUsage : ITenantOwned
     public QuotaAccountingMode AccountingMode { get; private set; }
     public QuotaPolicyId PolicyId { get; private set; }
     public int PolicyVersion { get; private set; }
+    public bool PackageEnforced { get; private set; }
     /// <summary>Incremented by every write; lets a reader notice that a projection changed under it.</summary>
     public long Revision { get; private set; }
 }

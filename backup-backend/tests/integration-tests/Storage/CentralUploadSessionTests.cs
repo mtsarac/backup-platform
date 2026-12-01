@@ -143,6 +143,47 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData(QuotaEnforcementMode.None)]
+    [InlineData(QuotaEnforcementMode.WarnOnly)]
+    public async Task FinitePackageRejectsOversizeCentralUploadDespitePolicy(QuotaEnforcementMode mode)
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var quota = new QuotaWorld(fixture);
+        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
+        var key = await AdmissionTestKit.CreatePolicyAsync(quota, mode, scopes: scopes);
+        await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(100, key));
+        scenario.Clock.Advance(TimeSpan.FromSeconds(2));
+        await using var db = fixture.CreatePlatformContext();
+        db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
+            BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+        db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
+            BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+        await db.SaveChangesAsync();
+        using var created = await scenario.CreateJobRawAsync(new
+        {
+            name = "Central upload", agentId = scenario.Agent.AgentId,
+            configuration = new BackupExecutionConfiguration
+            {
+                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()]
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var job = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        var run = await scenario.StartRunAsync(job);
+        var attempt = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(attempt);
+        var now = scenario.Clock.GetUtcNow();
+        await AdmissionTestKit.InsertReservationAsync(fixture, scenario.Setup.Tenant.Id, run, 100, now, now.AddHours(1));
+        var final = ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, job, run, attempt.AttemptId)
+            + "/" + ManagedBackupLayout.StagedFileName("master", now, Guid.NewGuid());
+        var slash = final.LastIndexOf('/');
+        var temporary = final[..(slash + 1)] + "." + final[(slash + 1)..] + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var command = new BackupLeaseCommand(scenario.Setup.Tenant.Id, new AgentId(scenario.Agent.AgentId), attempt.AttemptId, attempt.LeaseToken, now);
+        var sessions = new CentralUploadSessionStore(fixture.Options);
+        Assert.Equal(CentralUploadOpen.QuotaExceeded, await sessions.TryOpenAsync(command, Guid.NewGuid(), temporary, final, 101, TimeSpan.FromMinutes(5), CancellationToken.None));
+    }
+
     [Fact]
     public async Task NewProtocolRequiresPublishedEvidenceAndUsesItsChecksumAndSize()
     {

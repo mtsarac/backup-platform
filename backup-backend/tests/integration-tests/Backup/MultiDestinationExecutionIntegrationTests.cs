@@ -36,7 +36,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
     private async Task<Multi> SetupAsync(bool capable = true, int required = 2, bool scheduled = false, QuotaAccountingMode? mode = null)
     {
         var policy = await World.CreatePolicyAsync(mode ?? QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
-        var agent = await World.AgentAsync(100 * QuotaWorld.Gb, policy.Key);
+        var agent = await World.AgentAsync(null, policy.Key);
         var (_, central) = await _connections.DefaultsAsync(agent.TenantId);
         var sftp = await _connections.AddAsync(agent.TenantId, "sftp-1", "sftp");
         var drive = await _connections.AddAsync(agent.TenantId, "drive-1", "google-drive");

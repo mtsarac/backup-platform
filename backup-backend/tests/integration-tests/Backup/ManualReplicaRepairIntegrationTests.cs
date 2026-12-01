@@ -469,8 +469,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     [Theory]
     [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, null, false)]
     [InlineData(QuotaAccountingMode.LogicalArtifactBytes, null, true)]
-    [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, "central", true)]
-    [InlineData(QuotaAccountingMode.LogicalArtifactBytes, "sftp", false)]
+    [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, "central", false)]
+    [InlineData(QuotaAccountingMode.LogicalArtifactBytes, "sftp", true)]
     public async Task Repair_quota_admission_counts_only_additional_bytes_in_policy_scope(
         QuotaAccountingMode mode, string? countedProvider, bool allowed)
     {
@@ -1112,7 +1112,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         await SeedDiscoveryArtifactsAsync(setup, 55, now.AddMinutes(1), ["central", "sftp"]);
         var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
         var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
-        await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(Content.Length, policy));
+        await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(55 * 200 + Content.Length * 3, policy));
 
         // Each newer 100-byte repair is denied; the older eight-byte repair fits. One tick may inspect only 50 candidates.
         Assert.Empty(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));

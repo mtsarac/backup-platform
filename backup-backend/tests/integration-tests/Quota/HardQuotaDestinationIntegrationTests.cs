@@ -209,26 +209,26 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
 
 
     [Fact]
-    public async Task CurrentScopeCountsNewDestinationEvenWhenHistoryWasEntirelyOutsideScope()
+    public async Task FinitePackageCountsNewDestinationAndHistoryOutsideSavedScope()
     {
         var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, Providers("sftp"));
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
         var run = await StartAsync(World.RunStore(), job, "new-counted-target", T0.AddMinutes(1));
-        Assert.Equal(100L, (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).Bytes);
-        Assert.Equal(0L, (await World.StoredUsageAsync(agent.TenantId))!.UsedBytes);
+        Assert.Equal(200L, (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).Bytes);
+        Assert.Equal(100L, (await World.StoredUsageAsync(agent.TenantId))!.UsedBytes);
     }
 
     [Fact]
-    public async Task FirstRunOutsideScopeHasNoReservationOrHardArtifactBound()
+    public async Task FirstRunOutsideSavedScopeIsStillBounded()
     {
         var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, Providers("sftp"));
         await StartAsync(World.RunStore(), job, "outside", T0);
         var claim = await ClaimStartedAsync(World.RunStore(), agent, T0);
-        Assert.Null(claim.MaxArtifactBytes);
+        Assert.Equal(0, claim.MaxArtifactBytes);
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
         var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
-        Assert.True((await World.RunStore().AdjustQuotaReservationAsync(command, long.MaxValue, default)).Allowed);
+        Assert.False((await World.RunStore().AdjustQuotaReservationAsync(command, long.MaxValue, default)).Allowed);
     }
 
     [Theory]
@@ -318,9 +318,9 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
 
     [Theory]
     [InlineData(QuotaEnforcementMode.BlockNewBackups, false)]
-    [InlineData(QuotaEnforcementMode.WarnOnly, true)]
-    [InlineData(QuotaEnforcementMode.None, true)]
-    public async Task OldAgentsAreRefusedOnlyForCountedHardQuota(QuotaEnforcementMode enforcement, bool allowed)
+    [InlineData(QuotaEnforcementMode.WarnOnly, false)]
+    [InlineData(QuotaEnforcementMode.None, false)]
+    public async Task OldAgentsAreRefusedForEveryFinitePackage(QuotaEnforcementMode enforcement, bool allowed)
     {
         var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, enforcement);
         var agent = await World.AgentAsync(1000, policy.Key);
