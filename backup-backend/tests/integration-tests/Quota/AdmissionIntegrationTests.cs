@@ -25,11 +25,11 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
     // ---- the quota gate ----------------------------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(4_500_000_000)]
-    [InlineData(4_999_999_999)]
-    [InlineData(5_000_000_000)]
-    [InlineData(5_500_000_000)]
-    public async Task AFirstCountedRunWaitsForItsMeasuredSize(long usedBytes)
+    [InlineData(4_500_000_000, true)]
+    [InlineData(4_999_999_999, true)]
+    [InlineData(5_000_000_000, false)]
+    [InlineData(5_500_000_000, false)]
+    public async Task AFirstCountedRunWaitsForItsMeasuredSizeWhenCapacityRemains(long usedBytes, bool allowed)
     {
         var agent = await _world.AgentAsync();
         var history = await _world.JobAsync(agent);
@@ -41,9 +41,9 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
 
         Assert.Equal(usedBytes, (await _world.StoredUsageAsync(agent.TenantId))!.UsedBytes);
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
-        Assert.Equal(BackupStartOutcome.Started, result.Outcome);
-        Assert.NotNull(result.Run);
-        Assert.Equal(1, await _world.Harness.CountRunsAsync(fresh.Id));
+        Assert.Equal(allowed ? BackupStartOutcome.Started : BackupStartOutcome.AdmissionDenied, result.Outcome);
+        Assert.Equal(allowed ? null : BackupAdmissionDenialCodes.QuotaExceeded, result.DenialCode);
+        Assert.Equal(allowed ? 1 : 0, await _world.Harness.CountRunsAsync(fresh.Id));
     }
 
     [Theory]
@@ -98,44 +98,40 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(2, await _world.Harness.CountRunsAsync(history.Id));
     }
 
-    [Fact]
-    public async Task WarnOnlyPolicyAdmitsEvenThoughTheTenantIsOverQuota()
+    [Theory]
+    [InlineData(QuotaEnforcementMode.None)]
+    [InlineData(QuotaEnforcementMode.WarnOnly)]
+    [InlineData(QuotaEnforcementMode.BlockNewBackups)]
+    public async Task FinitePackageCountsExcludedDestinationsAndRefusesAtLimit(QuotaEnforcementMode enforcement)
     {
-        var key = await CreatePolicyAsync(_world, QuotaEnforcementMode.WarnOnly);
+        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
+        var key = await CreatePolicyAsync(_world, enforcement, scopes: scopes);
         var agent = await _world.AgentAsync(5 * Gb, key);
         var history = await _world.JobAsync(agent);
         var fresh = await _world.JobAsync(agent);
         var store = _world.RunStore();
-        await _world.PublishAsync(store, agent, history, 5_500_000_000, Central, T0);
-
+        await _world.PublishAsync(store, agent, history, 5 * Gb, Central, T0);
+        await using (var context = fixture.CreatePlatformContext())
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE tenant_storage_usage SET \"PackageEnforced\" = FALSE, \"UsedBytes\" = 0 WHERE \"TenantId\" = {agent.TenantId.Value}");
         var status = await StatusAsync(agent.TenantId);
-        Assert.Equal((QuotaState.OverQuota, QuotaEnforcementMode.WarnOnly, key), (status.State, status.EnforcementMode, status.PolicyKey));
-        Assert.True(status.NewBackupsAllowed);
-        Assert.Null(status.DenialCode);
-
-        var viaFreshJob = await StartAsync(store, fresh, "fresh", T0.AddMinutes(1));
-        // The job whose last artifact alone would overflow is admitted too: nothing is ever refused, it is only shown.
-        var viaHistoryJob = await StartAsync(store, history, "history", T0.AddMinutes(2));
-
-        Assert.NotEqual(viaFreshJob.Id, viaHistoryJob.Id);
-        Assert.Equal(QuotaState.OverQuota, (await StatusAsync(agent.TenantId)).State);
+        Assert.Equal((5 * Gb, QuotaState.OverQuota, QuotaEnforcementMode.BlockNewBackups), (status.UsedBytes, status.State, status.EnforcementMode));
+        var denied = await store.StartRunAsync(agent.TenantId, fresh.Id, "hard", T0.AddMinutes(1), default);
+        Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.QuotaExceeded), (denied.Outcome, denied.DenialCode));
     }
 
     [Fact]
-    public async Task NonePolicyDecidesNothingAndReservesNothing()
+    public async Task UnlimitedPackageRetainsSavedPolicyScopeAndAllowsBackups()
     {
-        var key = await CreatePolicyAsync(_world, QuotaEnforcementMode.None);
-        var agent = await _world.AgentAsync(5 * Gb, key);
-        var history = await _world.JobAsync(agent);
+        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
+        var key = await CreatePolicyAsync(_world, QuotaEnforcementMode.None, scopes: scopes);
+        var agent = await _world.AgentAsync(null, key);
+        var job = await _world.JobAsync(agent);
         var store = _world.RunStore();
-        await _world.PublishAsync(store, agent, history, 5_500_000_000, Central, T0);
-
-        await StartAsync(store, history, "again", T0.AddMinutes(1));
-
-        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
+        await _world.PublishAsync(store, agent, job, 5 * Gb, Central, T0);
         var status = await StatusAsync(agent.TenantId);
-        Assert.Equal(QuotaState.Unlimited, status.State);
-        Assert.Equal(5_500_000_000, status.UsedBytes);
+        Assert.Equal((0, QuotaState.Unlimited, QuotaEnforcementMode.None), (status.UsedBytes, status.State, status.EnforcementMode));
+        Assert.True(status.IncludedStorageScopes.Equals(scopes));
+        Assert.Equal(BackupStartOutcome.Started, (await store.StartRunAsync(agent.TenantId, job.Id, "unlimited", T0.AddMinutes(1), default)).Outcome);
     }
 
     [Fact]
@@ -537,7 +533,9 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
     {
         // Every job's last artifact is previousBytes, so the tenant uses racers * previousBytes (4 GB / 4.4 GB of 5 GB) and each new run
         // estimates previousBytes: one fits (4.8 / 4.95 GB), a second would project 5.6 / 5.5 GB.
-        var first = await _world.AgentAsync();
+        var scope = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
+        var key = await CreatePolicyAsync(_world, QuotaEnforcementMode.None, scopes: scope);
+        var first = await _world.AgentAsync(5 * Gb, key);
         var agents = new List<StoreAgent> { first };
         for (var index = 1; index < racers; index++)
         {

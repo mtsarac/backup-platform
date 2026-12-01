@@ -4737,6 +4737,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CalculatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("PackageEnforced")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("PolicyId")
                         .HasColumnType("uuid");
 

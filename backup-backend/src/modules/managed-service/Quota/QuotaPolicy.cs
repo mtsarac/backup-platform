@@ -64,6 +64,19 @@ public sealed class QuotaPolicy
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool PackageEnforced { get; private set; }
+
+    public QuotaPolicy ForPackage(bool finite)
+    {
+        if (!finite) return this;
+        var effective = (QuotaPolicy)MemberwiseClone();
+        effective.IncludedStorageScopes = QuotaScopeRule.All;
+        effective.EnforcementMode = QuotaEnforcementMode.BlockNewBackups;
+        effective.PackageEnforced = true;
+        return effective;
+    }
+
     /// <summary>Returns false, leaving <see cref="Version"/> and <see cref="UpdatedAt"/> untouched, when every value is already current.</summary>
     public bool Update(
         string name, QuotaAccountingMode accountingMode, QuotaScopeRule includedStorageScopes, QuotaEnforcementMode enforcementMode,

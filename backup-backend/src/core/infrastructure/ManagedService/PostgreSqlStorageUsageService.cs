@@ -97,7 +97,7 @@ public sealed class PostgreSqlStorageUsageService(
             Used = usage == null ? null : committed,
             Limit = limit,
             State = usage == null ? null
-                : limit == null || policy.EnforcementMode == QuotaEnforcementMode.None ? QuotaState.Unlimited
+                : limit == null ? QuotaState.Unlimited
                 : limit <= 0 || committed >= limit ? QuotaState.OverQuota
                 : committed * 100 >= limit * policy.CriticalThresholdPercent ? QuotaState.Critical
                 : committed * 100 >= limit * policy.WarningThresholdPercent ? QuotaState.Warning
@@ -147,9 +147,9 @@ public sealed class PostgreSqlStorageUsageService(
             currentByTenant.TryGetValue(tenant.Id, out var current);
             var plan = current is null ? null : plans[current.PlanId];
             var entitlement = TenantEntitlement.Resolve(tenant.Id, current, plan, now);
-            var policy = TenantUsageEngine.ChoosePolicy(enabledPolicies, plan?.QuotaPolicyReference);
+            var policy = TenantUsageEngine.ChoosePolicy(enabledPolicies, plan?.QuotaPolicyReference).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
             var hasUsage = usages.TryGetValue(tenant.Id, out var stored);
-            var usageCurrent = hasUsage && new UsageRow(stored!.UsedBytes, stored.ReservedBytes, stored.PolicyId, stored.PolicyVersion, stored.AccountingMode, stored.CalculatedAt, stored.Revision).IsComputedUnder(policy);
+            var usageCurrent = hasUsage && new UsageRow(stored!.UsedBytes, stored.ReservedBytes, stored.PolicyId, stored.PolicyVersion, stored.AccountingMode, stored.CalculatedAt, stored.Revision, stored.PackageEnforced).IsComputedUnder(policy);
             var quota = TenantQuotaStatus.Resolve(entitlement, policy, stored?.UsedBytes ?? 0, stored?.ReservedBytes ?? 0, stored?.CalculatedAt ?? default) with
             {
                 Plan = plan is null ? null : new TenantPlanSummary(plan.Name, plan.IsSystem, plan.SystemKey, current!.EndsAt)

@@ -45,7 +45,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [Fact]
     public async Task ChangingThePolicyOfAPlanRecomputesItsTenantsWithoutAnyCodeChange()
     {
-        var (agent, policy) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 10 * Gb);
+        var (agent, policy) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, null);
         var job = await _world.JobAsync(agent);
         await _world.PublishCopiesAsync(agent, job, 2 * Gb, UsageTestKit.AllThree);
         await _world.PublishCopiesAsync(agent, job, Gb, ReplicaSpec.SftpLike);
@@ -131,7 +131,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
             _ => (UsageTestKit.Providers("central", "googledrive"), new[] { "central", "googledrive" })
         };
         var replicas = layout == "sftp" ? new[] { ReplicaSpec.SftpLike } : UsageTestKit.AllThree;
-        var (agent, _) = await _world.TenantOnPolicyAsync(mode, scope);
+        var (agent, _) = await _world.TenantOnPolicyAsync(mode, scope, null);
         var job = await _world.JobAsync(agent);
 
         await _world.PublishCopiesAsync(agent, job, 2 * Gb, replicas);
@@ -170,7 +170,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
             "tenant" => UsageTestKit.Ownership(StorageOwnership.TenantManaged),
             _ => UsageTestKit.Providers("local")
         };
-        var (agent, _) = await _world.TenantOnPolicyAsync(mode, scope);
+        var (agent, _) = await _world.TenantOnPolicyAsync(mode, scope, null);
         var job = await _world.JobAsync(agent, location: BackupStorageExecutionLocation.Agent);
 
         await _world.PublishCopiesAsync(agent, job, Gb, UsageTestKit.AgentLocal);
