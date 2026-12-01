@@ -778,6 +778,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Limite yaklaşan veya limiti aşan tenant yok.": {"tr":"Limite yaklaşan veya limiti aşan tenant yok.","en":"No tenant is near or over its limit."},
   "Doluluk": {"tr":"Doluluk","en":"Usage"},
   "Tüm kota durumları": {"tr":"Tüm kota durumları","en":"All quota states"},
+  "Kota durumu sayfaları": {"tr":"Kota durumu sayfaları","en":"Quota status pages"},
   "Henüz depolama kullanım kaydı yok.": {"tr":"Henüz depolama kullanım kaydı yok.","en":"No storage usage records yet."},
   "En az bir provider türü girmelisiniz (örn. central, local).": {"tr":"En az bir sağlayıcı türü girmelisiniz (örn. merkezi, yerel).","en":"You must enter at least one provider type (e.g. central, local)."},
   "En az bir sahiplik türü seçmelisiniz.": {"tr":"En az bir sahiplik türü seçmelisiniz.","en":"You must select at least one ownership type."},

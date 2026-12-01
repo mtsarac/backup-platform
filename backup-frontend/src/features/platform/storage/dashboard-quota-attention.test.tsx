@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
 import { paged, renderPlatform } from '@/features/platform/test-utils'
 import type { QuotaState, StorageUsageRow } from '@/features/storage/types'
@@ -41,6 +42,20 @@ describe('platform quota attention overview', () => {
     expect(screen.getByText('%91')).toBeInTheDocument()
     expect(screen.getByText('%80')).toBeInTheDocument()
     expect(screen.getByText('1 tenant limiti aştı, 1 kritik, 2 uyarı düzeyinde.')).toBeInTheDocument()
+  })
+
+  it('pages through every state without omitting tenants beyond the first page', async () => {
+    const warningRows = Array.from({ length: 6 }, (_, index) => row(`Warning ${index + 1}`, 'Warning', 8_000_000_000))
+    vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => {
+      const items = filters.quotaState === 'Warning' ? warningRows : []
+      const page = filters.page ?? 1
+      return paged(items.slice((page - 1) * 5, page * 5), { page, pageSize: 5, totalCount: items.length })
+    })
+    renderPlatform(<DashboardQuotaAttention />)
+    expect(await screen.findByText('Warning 5')).toBeInTheDocument()
+    expect(screen.queryByText('Warning 6')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(await screen.findByText('Warning 6')).toBeInTheDocument()
   })
 
   it('says so in plain words when nobody is near a limit', async () => {
