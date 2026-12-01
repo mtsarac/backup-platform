@@ -561,6 +561,21 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task APlatformQuotaRefusalFailsTheRunAsQuotaExceededAndRemovesTheStagedFile()
+    {
+        using var harness = new PipelineHarness();
+        harness.Storage.OnPut = (_, _, _, _) => throw new StorageException(StorageFailureKind.QuotaExceeded, "The storage package does not have room for this backup.");
+
+        var result = await harness.RunAsync();
+
+        Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
+        Assert.Equal(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
+        Assert.Equal(StagingCleanupStatus.Deleted, result.StagingCleanup.Status);
+        Assert.Empty(harness.StagedFiles);
+        Assert.Empty(harness.Storage.Objects);
+    }
+
+    [Fact]
     public async Task TheStagedNameIsReleasedAfterCancellation()
     {
         var usage = new StagingUsageRegistry();

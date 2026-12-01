@@ -87,7 +87,7 @@ public static class BackupTaskEndpoints
         if (request.LeaseToken == Guid.Empty || request.SizeBytes <= 0) return Invalid();
         var result = await store.DecideMeasuredSizeAsync(service.Command(agent.Identity!, attemptId, request.LeaseToken), request.SizeBytes, cancellationToken);
         return result.Mutation == BackupMutationResult.Accepted
-            ? Results.Ok(new { decision = result.Allowed ? "upload" : "discard", code = result.Allowed ? null : "quota_exceeded" })
+            ? Results.Ok(new BackupQuotaDecisionResponse { Decision = result.Allowed ? "upload" : "discard", Code = result.Allowed ? null : "quota_exceeded" })
             : Mutation(result.Mutation);
     }
 

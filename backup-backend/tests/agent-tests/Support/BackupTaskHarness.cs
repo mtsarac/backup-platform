@@ -128,6 +128,13 @@ internal sealed class TaskClient(TimeProvider time) : IBackupTaskClient
         QuotaReservations.Enqueue((attemptId, request, identity.Current.CredentialId));
         return Task.FromResult(OnQuotaReservation?.Invoke(request) ?? AgentBackendResult<BackupQuotaReservationResponse>.Success(new BackupQuotaReservationResponse { Allowed = true }));
     }
+    public ConcurrentQueue<BackupQuotaReservationRequest> QuotaDecisions { get; } = new();
+    public Func<BackupQuotaReservationRequest, AgentBackendResult<BackupQuotaDecisionResponse>>? OnQuotaDecision { get; set; }
+    public Task<AgentBackendResult<BackupQuotaDecisionResponse>> DecideQuotaAsync(AgentLocalIdentity identity, Guid attemptId, BackupQuotaReservationRequest request, CancellationToken cancellationToken)
+    {
+        QuotaDecisions.Enqueue(request);
+        return Task.FromResult(OnQuotaDecision?.Invoke(request) ?? AgentBackendResult<BackupQuotaDecisionResponse>.Success(new BackupQuotaDecisionResponse { Decision = "upload" }));
+    }
     public Task<AgentBackendResult<bool>> CanReleaseRetainedTransferAsync(AgentLocalIdentity identity, Guid attemptId, CancellationToken cancellationToken) =>
         Task.FromResult(AgentBackendResult<bool>.Success(false));
 

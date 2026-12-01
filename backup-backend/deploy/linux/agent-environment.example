@@ -5,5 +5,7 @@ Agent__Backup__Staging__Mapping=SameHost
 Agent__Backup__LocalStorage__RootDirectory=/var/lib/backup-platform-agent/backups
 # Optional PostgreSQL physical backup: Logical (default), Physical (WAL fetch), Streaming.
 Agent__Backup__PostgreSql__BackupMode=Logical
+# Free staging space required before a logical backup, as a multiple of the database size (default 2). A conservative guard, not a guarantee.
+Agent__Backup__PostgreSql__StagingSpaceMultiplier=2
 # PostgreSQL tools must be installed separately and match the server major for physical backups.
 # Agent__Backup__PostgreSql__ClientToolsDirectory=/usr/lib/postgresql/18/bin

@@ -7,8 +7,8 @@ namespace BackupPlatform.BackupProviders.PostgreSql.Tools;
 /// <summary>Logical database dump, physical cluster copy with WAL fetch, or physical cluster copy with concurrent WAL streaming.</summary>
 public enum PostgreSqlBackupMode { Logical, Physical, Streaming }
 
-/// <summary>Agent-local native PostgreSQL tool configuration; null directory searches PATH.</summary>
-public sealed record PostgreSqlProviderOptions(string? ClientToolsDirectory = null, PostgreSqlBackupMode BackupMode = PostgreSqlBackupMode.Logical);
+/// <summary>Agent-local native PostgreSQL tool configuration; null directory searches PATH. <paramref name="StagingSpaceMultiplier"/> times the database size must be free in staging before a logical backup starts.</summary>
+public sealed record PostgreSqlProviderOptions(string? ClientToolsDirectory = null, PostgreSqlBackupMode BackupMode = PostgreSqlBackupMode.Logical, double StagingSpaceMultiplier = 2.0);
 
 internal enum PostgreSqlToolStatus
 {

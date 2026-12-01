@@ -114,8 +114,8 @@ describe('subscription summary', () => {
   })
 
   it.each([
-    ['Active', ['Planı değiştir'], ['Askıya al', 'Özel limit']],
-    ['Suspended', ['Yeniden etkinleştir'], ['Planı değiştir', 'Özel limit']],
+    ['Active', ['Planı değiştir'], ['Askıya al', 'Özel limit', 'Planı kaldır']],
+    ['Suspended', ['Yeniden etkinleştir'], ['Planı değiştir', 'Özel limit', 'Planı kaldır']],
     ['Expired', ['Plan ata'], []],
   ] as const)('%s offers exactly the valid actions, one primary and the rest under "Diğer işlemler"', async (status, primary, others) => {
     serve(makeSubscription({ status }))
@@ -328,6 +328,23 @@ describe('suspend, resume and override', () => {
     expect(await screen.findByRole('button', { name: 'Yeniden etkinleştir' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Askıya al' })).not.toBeInTheDocument()
     expect(screen.getAllByText('Askıda').length).toBeGreaterThan(0)
+  })
+
+  it('removes the plan only after a consequence dialog and then offers assigning a plan', async () => {
+    const removed = { ...active, status: 'Expired' as const }
+    vi.mocked(api.removeSubscription).mockResolvedValue(removed)
+    mount()
+    await screen.findByText('Abonelik geçmişi')
+    await openOthers()
+    await userEvent.click(screen.getByRole('button', { name: 'Planı kaldır' }))
+    const dialog = await dialogByName()
+    expect(dialog).toHaveTextContent('Plan kaldırılsın mı?')
+    expect(dialog).toHaveTextContent('yedek silme geri sayımı başlar')
+    expect(api.removeSubscription).not.toHaveBeenCalled()
+    serve(removed)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Planı kaldır' }))
+    await waitFor(() => expect(api.removeSubscription).toHaveBeenCalledWith('tenant-a'))
+    expect(await screen.findByRole('button', { name: 'Plan ata' })).toBeInTheDocument()
   })
 
   it('resumes a suspended subscription after a plain consequence dialog', async () => {

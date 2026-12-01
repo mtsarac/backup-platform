@@ -185,7 +185,10 @@ public enum StorageFailureKind
     AuthenticationFailed,
     Timeout,
     NetworkDenied,
-    NetworkUnavailable
+    NetworkUnavailable,
+
+    /// <summary>The platform refused or stopped the write because it would exceed the tenant's storage quota. Retrying cannot help.</summary>
+    QuotaExceeded
 }
 
 /// <summary>

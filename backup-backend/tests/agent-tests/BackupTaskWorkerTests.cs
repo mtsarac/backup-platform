@@ -33,6 +33,29 @@ public sealed class BackupTaskWorkerTests
     }
 
     [Fact]
+    public async Task First_backup_size_decision_is_sent_with_the_current_lease_and_upload_means_true()
+    {
+        await using var harness = new BackupTaskHarness();
+        var envelope = harness.Envelope();
+        envelope = envelope with { Backup = envelope.Backup! with { MaxArtifactBytes = 0, QuotaDecisionRequired = true } };
+        var uploads = new List<bool>();
+        harness.Client.OnQuotaDecision = request => AgentBackendResult<BackupQuotaDecisionResponse>.Success(
+            new BackupQuotaDecisionResponse { Decision = request.SizeBytes <= 256 ? "upload" : "discard", Code = request.SizeBytes <= 256 ? null : "quota_exceeded" });
+        harness.Pipeline.Execute = async (request, _, token) =>
+        {
+            Assert.True(request.QuotaDecisionRequired);
+            uploads.Add(await request.DecideQuotaAsync!(256, token));
+            uploads.Add(await request.DecideQuotaAsync!(257, token));
+            return harness.Success(request);
+        };
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "decided result");
+        Assert.Equal([true, false], uploads);
+        Assert.All(harness.Client.QuotaDecisions, request => Assert.Equal(envelope.Backup!.LeaseToken, request.LeaseToken));
+    }
+
+    [Fact]
     public async Task PostgreSqlBackupSnapshotUsesItsEngineAndNamedPasswordCredential()
     {
         await using var harness = new BackupTaskHarness();

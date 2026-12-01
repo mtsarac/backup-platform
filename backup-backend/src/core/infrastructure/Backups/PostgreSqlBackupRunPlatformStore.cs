@@ -150,7 +150,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         await transaction.CommitAsync(cancellationToken);
         return new BackupClaim(next, next.CurrentAttempt)
         {
-            MaxArtifactBytes = maxArtifactBytes
+            MaxArtifactBytes = maxArtifactBytes,
+            QuotaDecisionRequired = maxArtifactBytes == 0 && await TenantUsageEngine.IsSizeDecisionPendingAsync(context, next, now, cancellationToken)
         };
     }
     public async Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken)
@@ -160,7 +161,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             run.Attempts.Any(attempt => attempt.Id == attemptId && attempt.TenantId == tenantId && attempt.AgentId == agentId), cancellationToken);
         return run is null ? null : new BackupClaim(run, run.Attempts.Single(attempt => attempt.Id == attemptId))
         {
-            MaxArtifactBytes = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, run, run.CurrentAttempt.LeasedAt ?? run.CreatedAt, cancellationToken)
+            MaxArtifactBytes = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, run, run.CurrentAttempt.LeasedAt ?? run.CreatedAt, cancellationToken),
+            QuotaDecisionRequired = await TenantUsageEngine.IsSizeDecisionPendingAsync(context, run, run.CurrentAttempt.LeasedAt ?? run.CreatedAt, cancellationToken)
         };
     }
     public async Task<BackupQuotaReservationResult> AdjustQuotaReservationAsync(BackupLeaseCommand command, long sizeBytes, CancellationToken cancellationToken)
@@ -248,7 +250,20 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 BackupStorageExecutionLocation.Backend, storageConnectionId: transfer.StorageConnectionId));
             run.CurrentAttempt.RecordTransfer(command.LeaseToken, command.Now, artifact);
         }, cancellationToken);
-    public Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, ApplicationCompletion completion, CancellationToken cancellationToken)
+    public async Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, ApplicationCompletion completion, CancellationToken cancellationToken)
+    {
+        // The decision call already ended the attempt as QuotaExceeded; the agent's own report of the same refusal only confirms it
+        if (completion is { Outcome: "Failed", ReasonCode: BackupFailureCodes.QuotaExceeded })
+        {
+            await using var context = PlatformOperationsDbContext.Create(options);
+            if (await context.BackupRunAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId
+                && attempt.Id == command.AttemptId && attempt.LeaseToken == command.LeaseToken && attempt.Status == BackupStatus.Failed
+                && attempt.TerminalReason == BackupFailureCodes.QuotaExceeded, cancellationToken))
+                return BackupMutationResult.Accepted;
+        }
+        return await CompleteAttemptCoreAsync(command, completion, cancellationToken);
+    }
+    private Task<BackupMutationResult> CompleteAttemptCoreAsync(BackupLeaseCommand command, ApplicationCompletion completion, CancellationToken cancellationToken)
     {
         if (completion.Outcome == "Paused")
         {

@@ -2,12 +2,60 @@ using System.IO.Compression;
 using System.Text.Json;
 using BackupPlatform.BackupProviders.Abstractions;
 using BackupPlatform.BackupProviders.FileSystem;
+using BackupPlatform.Agent.Core.Backup;
+using BackupPlatform.BackupProviders.Abstractions.Database;
+using BackupPlatform.StorageProviders.Abstractions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace BackupPlatform.UnitTests.Backup;
 
 public sealed class FileSystemBackupProviderTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task First_file_backup_is_measured_before_upload_and_refusal_deletes_staging(bool upload)
+    {
+        using var harness = new PipelineHarness();
+        var source = Path.Combine(Path.GetTempPath(), "bp-file-source-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(source, "data.txt"), "customer data");
+            var provider = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) },
+                new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null), TimeProvider.System);
+            var pipeline = new DatabaseBackupPipeline([provider], [harness.Storage], new PassThroughArtifactPreparer(),
+                NullLogger<DatabaseBackupPipeline>.Instance);
+            long measured = 0;
+            var request = new DatabaseBackupPipelineRequest(provider.Engine, new(new DatabaseEndpoint("localhost")),
+                IntegratedDatabaseCredential.Instance, "files", harness.Staging, StorageProviderId.Local, new StorageObjectKey("files"),
+                new FullBackupOptions { Files = new FileBackupSelection([], [], [], "Skip") }, stagingOnFailure: StagingFailurePolicy.Keep)
+            {
+                QuotaDecisionRequired = true,
+                DecideQuotaAsync = (size, _) =>
+                {
+                    measured = size;
+                    Assert.Empty(harness.Storage.Objects);
+                    return Task.FromResult(upload);
+                }
+            };
+            var result = await pipeline.RunFullBackupAsync(request, null, default);
+            Assert.True(measured > 0);
+            Assert.Equal(upload ? DatabaseBackupStatus.Succeeded : DatabaseBackupStatus.Failed, result.Status);
+            if (upload) Assert.Equal(measured, Assert.Single(harness.Storage.Objects).Value.LongLength);
+            else
+            {
+                Assert.Equal(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
+                Assert.Empty(harness.Storage.Objects);
+                Assert.Equal(StagingCleanupStatus.Deleted, result.StagingCleanup.Status);
+            }
+            Assert.Empty(harness.StagedFiles);
+            Assert.Equal("customer data", await File.ReadAllTextAsync(Path.Combine(source, "data.txt")));
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+
     [Fact]
     public async Task CreateBackup_and_Restore_roundtrips_files_preserves_hashes_and_excludes_patterns()
     {

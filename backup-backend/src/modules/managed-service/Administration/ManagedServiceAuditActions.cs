@@ -11,6 +11,7 @@ public static class ManagedServiceAuditActions
     public const string SubscriptionChanged = "subscription.changed";
     public const string SubscriptionSuspended = "subscription.suspended";
     public const string SubscriptionResumed = "subscription.resumed";
+    public const string SubscriptionRemoved = "subscription.removed";
     public const string StorageLimitOverrideChanged = "subscription.storage_limit_override_changed";
 
     public const string QuotaPolicyCreated = "quota_policy.created";
