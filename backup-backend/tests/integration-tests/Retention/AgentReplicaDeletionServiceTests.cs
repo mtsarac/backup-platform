@@ -1,3 +1,6 @@
+using System.Text.Json;
+using BackupPlatform.Domain.Audit;
+using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
@@ -268,8 +271,10 @@ public sealed class AgentReplicaDeletionServiceTests
         });
     }
 
-    [Fact]
-    public async Task RetryableFailureWaitsForConfiguredBackoffThenRedispatchesWithFreshFencing()
+    [Theory]
+    [InlineData(DeleteReplicaFailureCodes.IoError)]
+    [InlineData(DeleteReplicaFailureCodes.NetworkDenied)]
+    public async Task RetryableFailureWaitsForConfiguredBackoffThenRedispatchesWithFreshFencing(string code)
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
@@ -279,8 +284,21 @@ public sealed class AgentReplicaDeletionServiceTests
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
             for (var attempt = 1; attempt <= 4; attempt++)
             {
-                Assert.Equal(BackupMutationResult.Accepted, await Service(world, clock).CompleteAsync(identity, task.ReplicaId, Failure(task, DeleteReplicaFailureCodes.IoError), default));
+                Assert.Equal(BackupMutationResult.Accepted, await Service(world, clock).CompleteAsync(identity, task.ReplicaId, Failure(task, code), default));
                 var failed = await world.ReplicaAsync(task.ReplicaId);
+                Assert.Equal(BackupReplicaStatus.DeleteFailed, failed.Status);
+                Assert.Equal(code, failed.DeleteFailureCode);
+                await using (var context = world.Harness.Database.CreatePlatformContext())
+                {
+                    var events = await context.AuditEvents.Where(e => e.TargetId == task.ReplicaId.ToString("D") && e.Action == AuditActions.BackupReplicaPhysicalDeleteFailed).ToListAsync();
+                    Assert.Equal(attempt, events.Count);
+                    Assert.All(events, entry =>
+                    {
+                        using var details = JsonDocument.Parse(entry.DetailsJson);
+                        Assert.Equal(code, details.RootElement.GetProperty("failureCode").GetString());
+                        Assert.Equal("retry_scheduled", details.RootElement.GetProperty("result").GetString());
+                    });
+                }
                 var expectedDelay = TimeSpan.FromSeconds(Math.Min(40, 10 * Math.Pow(2, attempt - 1)));
                 Assert.Equal(clock.GetUtcNow() + expectedDelay, failed.DeleteNextAttemptAt);
                 RetentionServiceWorld.SetClock(clock, failed.DeleteNextAttemptAt!.Value.AddMilliseconds(-1));
@@ -292,7 +310,7 @@ public sealed class AgentReplicaDeletionServiceTests
                 Assert.NotNull(next);
                 Assert.Equal(task.OperationId, next.OperationId);
                 Assert.NotEqual(task.LeaseToken, next.LeaseToken);
-                Assert.Equal(BackupMutationResult.Conflict, await Service(world, clock).CompleteAsync(identity, task.ReplicaId, Failure(task, DeleteReplicaFailureCodes.IoError), default));
+                Assert.Equal(BackupMutationResult.Conflict, await Service(world, clock).CompleteAsync(identity, task.ReplicaId, Failure(task, code), default));
                 task = next;
             }
             Assert.Equal(5, (await world.ReplicaAsync(task.ReplicaId)).DeleteAttempts);

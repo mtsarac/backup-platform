@@ -46,6 +46,8 @@ Subscription expiry starts a 90-day countdown (`subscription end + 90 days`). Te
 
 Storage packages are plans with decimal byte limits. Every deployment, fresh or upgraded, has the standard 1, 2, 5, 20 and 50 GB plans (1,000,000,000, 2,000,000,000, 5,000,000,000, 20,000,000,000 and 50,000,000,000 bytes); the migration `StandardStoragePlans` creates missing ones and corrects a wrong limit on a plan of the same name, and can run again safely. A platform administrator assigns or changes a package with `PUT /api/platform/tenants/{tenantId}/subscription` (`{"planId":"..."}`) and removes it with `DELETE` on the same path, which ends the subscription now: new backups are refused with `subscription_required`, and the deletion countdown above starts. Each step is audited (`subscription.assigned`, `subscription.changed`, `subscription.removed`) and the next backup run is admitted or refused against the new limit. The one limit per tenant covers every destination.
 
+Upgrade the API before agents when deploying `network_denied` deletion classification. Older APIs reject the new agent completion code; both backend and agent deletions keep their existing retry schedule.
+
 ### Agent logs
 
 The agent records an allowlist of structured operational events under its credential-store

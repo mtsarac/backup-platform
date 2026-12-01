@@ -168,6 +168,7 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
             {
                 StorageFailureKind.InvalidConfiguration => DeleteReplicaFailureCodes.InvalidConfiguration,
                 StorageFailureKind.AccessDenied => DeleteReplicaFailureCodes.AccessDenied,
+                StorageFailureKind.NetworkDenied => DeleteReplicaFailureCodes.NetworkDenied,
                 StorageFailureKind.NotSupported => DeleteReplicaFailureCodes.DeleteNotSupported,
                 StorageFailureKind.Io => DeleteReplicaFailureCodes.IoError,
                 _ => DeleteReplicaFailureCodes.Unexpected

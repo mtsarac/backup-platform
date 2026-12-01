@@ -209,7 +209,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         if (replica is null || !replica.FailDelete(leaseToken, now, failureCode, nextAttemptAt)) return false;
         var safeCode = failureCode is BackupDeleteFailureCodes.StorageNotConfigured or BackupDeleteFailureCodes.DeleteNotSupported or
             BackupDeleteFailureCodes.InvalidLocation or BackupDeleteFailureCodes.AccessDenied or BackupDeleteFailureCodes.StorageUnavailable or
-            BackupDeleteFailureCodes.IoError or BackupDeleteFailureCodes.DeleteNotVerified or BackupDeleteFailureCodes.Unexpected
+            BackupDeleteFailureCodes.IoError or BackupDeleteFailureCodes.DeleteNotVerified or BackupDeleteFailureCodes.NetworkDenied or BackupDeleteFailureCodes.Unexpected
             ? failureCode : BackupDeleteFailureCodes.Unexpected;
         context.RecordAudit(AuditEvent.Record(
             now, UserId.System, AuditActorKind.System, AuditActions.BackupReplicaPhysicalDeleteFailed, replica.TenantId,

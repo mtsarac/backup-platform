@@ -118,6 +118,7 @@ public sealed class BackupRetentionServiceTests
     [Theory]
     [InlineData(StorageFailureKind.AccessDenied, "access_denied")]
     [InlineData(StorageFailureKind.AuthenticationFailed, "access_denied")]
+    [InlineData(StorageFailureKind.NetworkDenied, "network_denied")]
     [InlineData(StorageFailureKind.NetworkUnavailable, "storage_unavailable")]
     [InlineData(StorageFailureKind.Timeout, "storage_unavailable")]
     [InlineData(StorageFailureKind.InvalidConfiguration, "storage_unavailable")]
