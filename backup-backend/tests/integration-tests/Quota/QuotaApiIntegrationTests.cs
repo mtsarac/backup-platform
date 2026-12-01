@@ -290,6 +290,20 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     private static JsonElement Details(AuditEvent row) => JsonDocument.Parse(row.DetailsJson).RootElement;
 
     [Fact]
+    public async Task EveryPolicyStatesThatAFinitePackageIsAHardLimitAcrossAllDestinations()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var admin = await PlatformAdminAsync(world);
+        var (policyId, _) = await CreatePolicyAsync(admin, enforcement: "None");
+        var list = await CallAsync(admin, HttpMethod.Get, Policies);
+        var items = list.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Contains(items, item => item.GetProperty("policyId").GetGuid() == policyId && item.GetProperty("enforcementMode").GetString() == "None");
+        Assert.All(items, item => Assert.Equal("AllDestinationsHardLimit", item.GetProperty("finitePackageBehavior").GetString()));
+        var updated = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(UniqueName("Policy"), "LogicalArtifactBytes", new[] { new { kind = "providerType", values = new[] { "sftp" } } }, "WarnOnly"));
+        Assert.Equal("AllDestinationsHardLimit", updated.Json.GetProperty("policy").GetProperty("finitePackageBehavior").GetString());
+    }
+
+    [Fact]
     public async Task DisablingAPolicySendsItsTenantsToTheDefaultPolicyAndEnablingItBringsThemBack()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { ApiError } from '@/lib/api/client'
 import { FormDialog } from '@/components/ui/form-dialog'
+import { Notice } from '@/components/ui/notice'
 import { CheckField } from '@/components/ui/check-field'
 import { TextInput, TextArea } from '@/components/ui/text-input'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -139,6 +140,7 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <Notice tone="info" title={tx("Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez")}>{tx("Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.")}</Notice>
       {scopeError && <p role="alert" className="text-sm text-error">{scopeError}</p>}
       <fieldset className="space-y-4">
         <legend className="mb-3 text-sm font-semibold text-text-heading">{tx("Kimlik ve durum")}</legend>

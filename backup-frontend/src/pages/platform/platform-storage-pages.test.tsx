@@ -255,6 +255,23 @@ describe('Platform Quota Policies Page and Dialog', () => {
     expect(names()[0]).toContain('Alfa')
   })
 
+  it('states in both languages that scope and enforcement never relax a finite package', async () => {
+    vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [samplePolicy] })
+    const view = renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    expect(await screen.findByText('Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Düzenle' }))
+    expect(within(await screen.findByRole('dialog')).getByText(/limit her zaman engelleyicidir/)).toBeInTheDocument()
+    view.unmount()
+    localStorage.setItem('bp_language', 'en')
+    try {
+      renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+      expect(await screen.findByText('Scope and enforcement mode do not relax a finite package')).toBeInTheDocument()
+      expect(screen.getByText(/every storage destination is counted and the limit is always hard/)).toBeInTheDocument()
+    } finally {
+      localStorage.removeItem('bp_language')
+    }
+  })
+
   it('keeps policy creation available from the header when no policies exist', async () => {
     vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [] })
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
