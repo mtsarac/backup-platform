@@ -173,6 +173,8 @@ public sealed record BackupFailure
 
     /// <summary>Engine-independent classification of the failure; <see cref="BackupFailureCause.Unclassified"/> when unknown.</summary>
     public BackupFailureCause Cause { get; }
+    public long? StagingNeededBytes { get; init; }
+    public long? StagingAvailableBytes { get; init; }
 }
 
 /// <summary>A non-fatal observation (an option fell back, a check could not be verified, a probe left something behind).</summary>

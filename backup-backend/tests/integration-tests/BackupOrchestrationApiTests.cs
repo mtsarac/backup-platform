@@ -8,6 +8,41 @@ namespace BackupPlatform.IntegrationTests;
 
 public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Staging_space_failure_persists_validated_details_and_accepts_older_agents(bool details)
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        await world.EntitleAsync(setup.Tenant);
+        var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(setup));
+        var root = $"/api/tenants/{setup.Tenant.Id.Value}";
+        using var create = await setup.Admin.SendAsync(HttpMethod.Post, root + "/backup-jobs", Job(agent.AgentId));
+        var jobId = AgentWorld.ReadJson(create).GetProperty("id").GetGuid();
+        using var run = await StartAsync(setup.Admin, root, jobId, "staging-failure");
+        var runId = AgentWorld.ReadJson(run).GetProperty("id").GetGuid();
+        using var poll = await world.PollAsync(agent);
+        var task = Assert.Single(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray()).GetProperty("backup");
+        var attempt = task.GetProperty("attemptId").GetGuid();
+        var token = task.GetProperty("leaseToken").GetGuid();
+        var path = $"/api/agent/tasks/{attempt}";
+        using var started = await world.SendAgentAsync(HttpMethod.Post, path + "/start", agent.CredentialId, agent.Secret,
+            body: new BackupTaskStartRequest { LeaseToken = token, SoftwareVersion = "1", ProtocolVersion = "1.0", Platform = "linux" });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var completion = new BackupTaskCompletionRequest { LeaseToken = token, Status = "Failed", FailureCode = "StagingInvalid" };
+        using var invalid = await world.SendAgentAsync(HttpMethod.Post, path + "/complete", agent.CredentialId, agent.Secret,
+            body: completion with { StagingNeededBytes = -1, StagingAvailableBytes = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        if (details) completion = completion with { StagingNeededBytes = 200, StagingAvailableBytes = 50 };
+        using var complete = await world.SendAgentAsync(HttpMethod.Post, path + "/complete", agent.CredentialId, agent.Secret, body: completion);
+        Assert.Equal(HttpStatusCode.NoContent, complete.StatusCode);
+        using var response = await setup.Admin.GetAsync(root + $"/backup-runs/{runId}");
+        var result = Assert.Single(AgentWorld.ReadJson(response).GetProperty("attempts").EnumerateArray());
+        Assert.Equal<long?>(details ? 200L : null, result.GetProperty("stagingNeededBytes").ValueKind == JsonValueKind.Null ? null : result.GetProperty("stagingNeededBytes").GetInt64());
+        Assert.Equal<long?>(details ? 50L : null, result.GetProperty("stagingAvailableBytes").ValueKind == JsonValueKind.Null ? null : result.GetProperty("stagingAvailableBytes").GetInt64());
+    }
+
     [Fact]
     public async Task ManualStartIsIdempotentAndPendingCancellationPreventsClaim()
     {

@@ -1,5 +1,6 @@
 // UI source copy only. Stable wire values and customer-entered names are never catalog lookups.
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.": { tr: "Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", en: "Staging has {1} bytes available; at least {0} bytes are needed. The backup was not started." },
   "Mevcut şifrenizi girin.": { tr: "Mevcut şifrenizi girin.", en: "Enter your current password." },
   "Mevcut şifreniz hatalı.": { tr: "Mevcut şifreniz hatalı.", en: "Your current password is incorrect." },
   "TOTP kurulumu geçersiz veya süresi dolmuş. Kurulumu yeniden başlatın.": { tr: "TOTP kurulumu geçersiz veya süresi dolmuş. Kurulumu yeniden başlatın.", en: "TOTP setup is invalid or expired. Start setup again." },
@@ -766,6 +767,11 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Abonelik yok": {"tr":"Abonelik yok","en":"No subscription"},
   "Abonelik askıya alınsın mı?": {"tr":"Abonelik askıya alınsın mı?","en":"Suspend subscription?"},
   "Abonelik yeniden etkinleştirilsin mi?": {"tr":"Abonelik yeniden etkinleştirilsin mi?","en":"Reactivate subscription?"},
+  "Planı kaldır": {"tr":"Planı kaldır","en":"Remove plan"},
+  "Plan kaldırılsın mı?": {"tr":"Plan kaldırılsın mı?","en":"Remove plan?"},
+  "“{0}” çalışma alanının planı kaldırılır, yeni yedekler hemen durur ve yedek silme geri sayımı başlar.": {"tr":"“{0}” çalışma alanının planı kaldırılır, yeni yedekler hemen durur ve yedek silme geri sayımı başlar.","en":"The plan of workspace “{0}” is removed, new backups stop immediately and the backup deletion countdown starts."},
+  "Kısmen. Yeni bir plan atandığında bekleyen silmeler geri alınır; başlamış silmeler geri alınamaz.": {"tr":"Kısmen. Yeni bir plan atandığında bekleyen silmeler geri alınır; başlamış silmeler geri alınamaz.","en":"Partly. Assigning a new plan takes back deletions that are still waiting; deletions already started cannot be undone."},
+  "Abonelik kaldırıldı": {"tr":"Abonelik kaldırıldı","en":"Subscription removed"},
   "Kullanılan": {"tr":"Kullanılan","en":"Used"},
   "Henüz hesaplanmadı": {"tr":"Henüz hesaplanmadı","en":"Not yet calculated"},
   "Limit tanımlı değil": {"tr":"Limit tanımlı değil","en":"No limit defined"},
@@ -1416,7 +1422,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Backup başarısız": {"tr":"Yedekleme başarısız","en":"Backup failed"},
   "Backup güncel değil": {"tr":"Yedekleme güncel değil","en":"Backup out of date"},
   "Agent çevrimdışı": {"tr":"Yedekleme bilgisayarı çevrimdışı","en":"Backup computer offline"},
-  "Kota kritik": {"tr":"Kota kritik düzeyde","en":"Quota critical"},
+  "Kota eşiği": {"tr":"Kota eşiği (%80, %90, %100)","en":"Quota threshold (80%, 90%, 100%)"},
   "Replica bozuldu": {"tr":"Kopya sorunlu","en":"Replica degraded"},
   "Depolama kapasitesi kritik": {"tr":"Depolama kapasitesi kritik","en":"Storage capacity critical"},
   "Test bildirimi": {"tr":"Test bildirimi","en":"Test notification"},

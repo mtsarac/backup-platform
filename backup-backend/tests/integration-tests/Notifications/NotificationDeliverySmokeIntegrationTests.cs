@@ -1,4 +1,7 @@
 using BackupPlatform.Application.Lists;
+using BackupPlatform.Application.Backups;
+using BackupPlatform.IntegrationTests.Quota;
+using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -47,6 +50,36 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         _world.Clock.Advance(wait);
         await _world.Engine().SweepAsync(default);
     }
+    [Fact]
+    public async Task Measured_quota_refusal_reaches_the_customer_once()
+    {
+        await using var smtp = new TestSmtpServer();
+        var quota = _world.Quota;
+        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var agent = await quota.AgentAsync(100, policy.Key);
+        var job = await quota.JobAsync(agent);
+        await _world.AddEmailAsync(agent.TenantId);
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupFailed]);
+        var at = Now.AddMinutes(1);
+        var store = quota.RunStore();
+        await AdmissionTestKit.StartAsync(store, job, "quota-notification", at);
+        var claim = await AdmissionTestKit.ClaimStartedAsync(store, agent, at);
+        Assert.True(claim.QuotaDecisionRequired);
+        var decision = await store.DecideMeasuredSizeAsync(new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id,
+            claim.Attempt.LeaseToken!.Value, at), 101, default);
+        Assert.False(decision.Allowed);
+        _world.Clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(1, await _world.Engine().SweepAsync(default));
+        Assert.Equal(0, await _world.Engine().SweepAsync(default));
+        var notification = Assert.Single(await _world.EventsAsync(agent.TenantId));
+        Assert.Equal(NotificationEventTypes.BackupFailed, notification.Type);
+        Assert.Equal(BackupFailureCodes.QuotaExceeded, notification.Facts["code"]);
+        Assert.Equal(1, await _world.DeliverAsync());
+        Assert.Single(smtp.Messages);
+        Assert.Contains("depolama kotası aşıldı", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).TextBody);
+    }
+
 
     [Fact]
     public async Task An_offline_agent_reaches_the_inbox_and_the_endpoint_through_an_outage_a_restart_and_repeated_sweeps_and_its_return_is_announced()
@@ -97,6 +130,37 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var history = await _world.Admin().ListDeliveriesAsync(agent.TenantId, null, null, null, new ListQuery(), default);
         Assert.Equal(4, history.TotalCount);
         Assert.All(history.Items, item => Assert.Equal("sent", item.Status));
+    }
+
+    [Fact]
+    public async Task Crossing_80_90_and_100_percent_of_the_quota_reaches_the_inbox_and_the_endpoint_once_each_in_the_product_language()
+    {
+        await using var smtp = new TestSmtpServer();
+        await using var hook = new TestHttpsServer(_ => new TestResponse(200));
+        var quota = _world.Quota;
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb);
+        await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.AddWebhookAsync(agent.TenantId, hook.Url());
+        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        var store = quota.RunStore();
+        var job = await quota.JobAsync(agent);
+        var central = new[] { new ReplicaSpec("central", "default") };
+
+        foreach (var bytes in new long[] { 7_900_000_000, 100_000_000, 1_000_000_000, 1_000_000_000 })
+        {
+            await quota.PublishAsync(store, agent, job, bytes, central, Now);
+            await _world.Engine().SweepAsync(default);
+            await _world.Engine().SweepAsync(default);
+            await _world.DeliverAsync();
+        }
+
+        Assert.Equal(3, smtp.Messages.Count);
+        Assert.Equal(["Depolama kotası uyarı: %80 kullanıldı", "Depolama kotası kritik: %90 kullanıldı", "Depolama kotası aşıldı: %100 kullanıldı"],
+            smtp.Messages.Select(raw => Subject(raw).Replace("[Backup Platform] ", "")).ToArray());
+        Assert.Equal(3, hook.Requests.Count);
+        Assert.Equal(["warning", "critical", "exceeded"], hook.Requests.Select(request => System.Text.Json.JsonDocument.Parse(request.Body).RootElement.GetProperty("facts").GetProperty("state").GetString()!).ToArray());
+        Assert.All(await _world.DeliveriesAsync(agent.TenantId), delivery => Assert.Equal(NotificationDeliveryStatus.Sent, delivery.Status));
     }
 
     [Fact]

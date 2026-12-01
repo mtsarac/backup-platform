@@ -135,6 +135,7 @@ public sealed class BackupRetentionService(
             var code = exception.Kind switch
             {
                 StorageFailureKind.AccessDenied or StorageFailureKind.AuthenticationFailed => BackupDeleteFailureCodes.AccessDenied,
+                StorageFailureKind.NetworkDenied => BackupDeleteFailureCodes.NetworkDenied,
                 StorageFailureKind.InvalidConfiguration or StorageFailureKind.NotFound or StorageFailureKind.NetworkUnavailable or StorageFailureKind.Timeout => BackupDeleteFailureCodes.StorageUnavailable,
                 StorageFailureKind.Io or StorageFailureKind.InsufficientSpace => BackupDeleteFailureCodes.IoError,
                 StorageFailureKind.NotSupported => BackupDeleteFailureCodes.DeleteNotSupported,

@@ -43,6 +43,8 @@ public sealed class BackupRunAttempt : ITenantOwned
     public double? ProgressPercent { get; private set; }
     public DateTimeOffset? ProgressAt { get; private set; }
     public string? TerminalReason { get; private set; }
+    public long? StagingNeededBytes { get; private set; }
+    public long? StagingAvailableBytes { get; private set; }
     public bool PauseRequested { get; private set; }
     public TransferPauseReason? PauseReason { get; private set; }
     public IReadOnlyList<BackupArtifact> Artifacts => _artifactView ??= _artifacts.AsReadOnly();
@@ -180,6 +182,8 @@ public sealed class BackupRunAttempt : ITenantOwned
                 throw new ArgumentException("Destination outcome does not belong to this attempt.");
             _outcomes.Add(outcome);
         }
+        StagingNeededBytes = completion.StagingNeededBytes;
+        StagingAvailableBytes = completion.StagingAvailableBytes;
         Finish(completion.Status, completion.FailureCode, now);
         return true;
     }
@@ -206,6 +210,7 @@ public sealed class BackupRunAttempt : ITenantOwned
         return true;
     }
     private bool Matches(BackupCompletion completion) => Status == completion.Status && TerminalReason == completion.FailureCode &&
+        StagingNeededBytes == completion.StagingNeededBytes && StagingAvailableBytes == completion.StagingAvailableBytes &&
         (completion.Artifact is null ? _artifacts.Count == 0 : _artifacts.Count == 1 && _artifacts[0].SameResult(completion.Artifact)) &&
         _outcomes.Count == (completion.Outcomes?.Count ?? 0) && (completion.Outcomes ?? []).All(incoming => _outcomes.Any(stored => stored.SameResult(incoming)));
     private void Finish(BackupStatus status, string? reason, DateTimeOffset now)

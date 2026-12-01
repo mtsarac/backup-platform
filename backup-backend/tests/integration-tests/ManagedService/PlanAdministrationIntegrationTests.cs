@@ -30,6 +30,7 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
             (HttpMethod.Get, SubscriptionPath(tenant), null),
             (HttpMethod.Get, SubscriptionPath(tenant, "s"), null),
             (HttpMethod.Put, SubscriptionPath(tenant), new { planId }),
+            (HttpMethod.Delete, SubscriptionPath(tenant), null),
             (HttpMethod.Post, SubscriptionPath(tenant, "/suspend"), null),
             (HttpMethod.Post, SubscriptionPath(tenant, "/resume"), null),
             (HttpMethod.Put, SubscriptionPath(tenant, "/storage-limit-override"), new { kind = "unlimited" })

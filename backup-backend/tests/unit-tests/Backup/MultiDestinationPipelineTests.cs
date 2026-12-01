@@ -18,11 +18,11 @@ public sealed class MultiDestinationPipelineTests : IDisposable
     private static BackupPipelineDestination Destination(string provider, InMemoryStorage storage, bool primary = false) =>
         new(new StorageProviderId(provider), storage, Guid.NewGuid(), primary);
 
-    private DatabaseBackupPipelineRequest Request(IReadOnlyList<BackupPipelineDestination> destinations, int required = 1, TimeSpan? timeout = null, long? maxBytes = null)
+    private DatabaseBackupPipelineRequest Request(IReadOnlyList<BackupPipelineDestination> destinations, int required = 1, TimeSpan? timeout = null, long? maxBytes = null, StagingFailurePolicy? onFailure = null)
     {
         var single = _h.Request();
         return new DatabaseBackupPipelineRequest(single.Engine, single.Connection, single.Credential, single.DatabaseName, single.Staging,
-            destinations[0].Storage, single.StoragePrefix, single.Options, single.Overwrite, stagingOnFailure: single.StagingOnFailure)
+            destinations[0].Storage, single.StoragePrefix, single.Options, single.Overwrite, stagingOnFailure: onFailure ?? single.StagingOnFailure)
         {
             StorageOverride = destinations[0].StorageOverride,
             Destinations = destinations,
@@ -77,6 +77,47 @@ public sealed class MultiDestinationPipelineTests : IDisposable
         Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
         Assert.NotEqual(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
         Assert.All(stores, store => Assert.Empty(store.Objects));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SqlServer_first_backup_size_decision_precedes_every_destination_and_a_refusal_deletes_the_kept_staged_copy(bool upload)
+    {
+        var stores = new[] { NewStorage(), NewStorage() };
+        var calls = 0;
+        var request = Request([Destination("local", stores[0], true), Destination("sftp", stores[1])], onFailure: StagingFailurePolicy.Keep) with
+        {
+            QuotaDecisionRequired = true,
+            DecideQuotaAsync = (size, _) =>
+            {
+                calls++;
+                Assert.Equal(PipelineHarness.BackupBytes.LongLength, size);
+                Assert.All(stores, store => Assert.Empty(store.Objects));
+                return Task.FromResult(upload);
+            }
+        };
+        var result = await _h.RunAsync(request);
+        Assert.Equal(1, calls);
+        Assert.Equal(upload ? DatabaseBackupStatus.Succeeded : DatabaseBackupStatus.Failed, result.Status);
+        if (upload) Assert.All(stores, store => Assert.Equal(PipelineHarness.BackupBytes, Assert.Single(store.Objects).Value));
+        else
+        {
+            Assert.Equal(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
+            Assert.Equal(StagingCleanupStatus.Deleted, result.StagingCleanup.Status);
+            Assert.All(stores, store => Assert.Empty(store.Objects));
+        }
+        Assert.Empty(_h.StagedFiles);
+    }
+
+    [Fact]
+    public async Task First_backup_without_a_size_decision_channel_never_writes_a_destination()
+    {
+        var store = NewStorage();
+        var result = await _h.RunAsync(Request([Destination("local", store, true)]) with { QuotaDecisionRequired = true });
+        Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
+        Assert.NotEqual(BackupPipelineReasons.QuotaExceeded, result.Failure!.ReasonCode);
+        Assert.Empty(store.Objects);
     }
 
     /// <summary>The agent upload ceiling is the aggregate of the agent's uploads only because a run writes its destinations one after another; this fails when they start to overlap.</summary>

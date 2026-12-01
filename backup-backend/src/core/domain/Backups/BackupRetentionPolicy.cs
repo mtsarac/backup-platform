@@ -62,6 +62,7 @@ public static class BackupDeleteFailureCodes
     /// <summary>The persisted location is not a valid storage key.</summary>
     public const string InvalidLocation = "invalid_location";
     public const string AccessDenied = "access_denied";
+    public const string NetworkDenied = "network_denied";
     public const string StorageUnavailable = "storage_unavailable";
     public const string IoError = "io_error";
     /// <summary>The provider reported the delete as done but the object is still present.</summary>

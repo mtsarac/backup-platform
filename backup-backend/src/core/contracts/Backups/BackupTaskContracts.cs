@@ -81,6 +81,8 @@ public sealed record BackupTaskSnapshot
     public IReadOnlyList<TransferCheckpointContract> Checkpoints { get; init; } = [];
     /// <summary>Hard-quota bound checked before any transfer; null means no hard bound, zero refuses storage.</summary>
     public long? MaxArtifactBytes { get; init; }
+    /// <summary>True while a hard-quota run has no size estimate: the agent reports the measured artifact size and uploads only when the backend answers upload.</summary>
+    public bool QuotaDecisionRequired { get; init; }
     /// <summary>Null means the job does not encrypt. Carries the tenant's PUBLIC wrap key only; no private or symmetric key ever travels to the agent.</summary>
     public BackupEncryptionInstruction? Encryption { get; init; }
 }
@@ -102,6 +104,13 @@ public sealed record BackupQuotaReservationRequest
 public sealed record BackupQuotaReservationResponse
 {
     public bool Allowed { get; init; }
+}
+
+public sealed record BackupQuotaDecisionResponse
+{
+    /// <summary><c>upload</c> or <c>discard</c>.</summary>
+    public string Decision { get; init; } = string.Empty;
+    public string? Code { get; init; }
 }
 
 public sealed record BackupTaskLeaseRequest
@@ -135,6 +144,8 @@ public sealed record BackupTaskCompletionRequest
     public Guid LeaseToken { get; init; }
     public string Status { get; init; } = string.Empty;
     public string? FailureCode { get; init; }
+    public long? StagingNeededBytes { get; init; }
+    public long? StagingAvailableBytes { get; init; }
     /// <summary>On failure/cancellation, metadata with no verified replicas is permitted only to account for ObjectMayRemain destinations and schedule their cleanup.</summary>
     public BackupTaskArtifact? Artifact { get; init; }
     public IReadOnlyList<BackupTaskDestinationResult> Destinations { get; init; } = [];

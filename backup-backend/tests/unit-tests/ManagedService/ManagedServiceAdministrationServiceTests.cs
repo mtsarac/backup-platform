@@ -63,6 +63,9 @@ public sealed class ManagedServiceAdministrationServiceTests
         public Task<ManagedServiceChange<SubscriptionRecord>> ResumeAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<ManagedServiceChange<SubscriptionRecord>> RemoveAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<ManagedServiceChange<SubscriptionRecord>> SetStorageLimitOverrideAsync(
             TenantId tenantId, StorageLimitOverride limitOverride, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
         {

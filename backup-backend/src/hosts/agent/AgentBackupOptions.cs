@@ -20,9 +20,16 @@ public sealed class AgentBackupOptions
     /// <summary>The platform's central storage root, reachable by the agent as a directory (a mounted or shared volume).</summary>
     public AgentCentralStorageOptions? CentralStorage { get; set; }
 
+    /// <summary>
+    /// Send central backups to the platform over HTTPS instead of a mounted <see cref="CentralStorage"/> root. The agent then advertises the
+    /// central upload capability, and the platform records the size and SHA-256 of what it stored itself. Restores still read a mounted root until a read route exists.
+    /// </summary>
+    public bool CentralUpload { get; set; }
+
     /// <summary>Optional directory containing pg_dump and pg_restore; absent uses the process PATH.</summary>
     public AgentPostgreSqlOptions? PostgreSql { get; set; }
     public Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>? FileSources { get; set; }
+    public double FileStagingSpaceMultiplier { get; set; } = 2.0;
 
     /// <summary>How long an upload may move no bytes before the storage counts as unreachable and the transfer pauses (default 2 minutes).</summary>
     public TimeSpan? UploadStallTimeout { get; set; }
@@ -32,6 +39,9 @@ public sealed class AgentPostgreSqlOptions
 {
     public string? ClientToolsDirectory { get; set; }
     public PostgreSqlBackupMode BackupMode { get; set; } = PostgreSqlBackupMode.Logical;
+
+    /// <summary>Free staging space required before a logical backup, as a multiple of the database size (default 2, at least 1).</summary>
+    public double StagingSpaceMultiplier { get; set; } = 2.0;
 }
 
 /// <summary>

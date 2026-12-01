@@ -108,6 +108,10 @@ public static class BackupInputValidation
     public static bool IsValidCompletion(BackupTaskCompletionRequest request, BackupConfiguration configuration)
     {
         if (request.LeaseToken == Guid.Empty || request.Destinations is not { Count: <= MaxDestinations } || request.Destinations.Any(d => d is null)) return false;
+        if (request.StagingNeededBytes is not null || request.StagingAvailableBytes is not null)
+            if (request.Status != "Failed" || request.FailureCode != BackupFailureCodes.StagingInvalid ||
+                request.StagingNeededBytes is null or < 0 || request.StagingAvailableBytes is null or < 0 ||
+                request.StagingNeededBytes <= request.StagingAvailableBytes) return false;
         if (request.Status == "Paused") return request.Artifact is null && request.Destinations.Count == 0 &&
             request.FailureCode is "Operator" or "TimeRule" or "PausedByNetworkError";
         var snapshot = configuration.Destinations;

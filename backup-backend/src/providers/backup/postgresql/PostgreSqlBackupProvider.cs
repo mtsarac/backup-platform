@@ -14,12 +14,16 @@ public sealed class PostgreSqlBackupProvider : IDatabaseBackupProvider
     private readonly PostgreSqlClientTools _tools;
     private readonly TimeProvider _time;
     private readonly PostgreSqlBackupMode _mode;
+    private readonly double _stagingSpaceMultiplier;
 
     public PostgreSqlBackupProvider(ILogger<PostgreSqlBackupProvider> logger, PostgreSqlProviderOptions? options = null, TimeProvider? timeProvider = null)
     {
         _logger = logger;
         _tools = new PostgreSqlClientTools(options ?? new PostgreSqlProviderOptions(), logger);
-        _mode = (options ?? new PostgreSqlProviderOptions()).BackupMode;
+        var resolved = options ?? new PostgreSqlProviderOptions();
+        _mode = resolved.BackupMode;
+        _stagingSpaceMultiplier = resolved.StagingSpaceMultiplier;
+        if (!double.IsFinite(_stagingSpaceMultiplier) || _stagingSpaceMultiplier < 1) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(_mode)) throw new ArgumentOutOfRangeException(nameof(options));
         _time = timeProvider ?? TimeProvider.System;
     }
@@ -60,7 +64,7 @@ public sealed class PostgreSqlBackupProvider : IDatabaseBackupProvider
             items.Add(PostgreSqlFailures.Passed(BackupPreCheckIds.Authentication, "The login authenticated to the requested database."));
             facts = await PostgreSqlBackupFacts.ReadAsync(session, request.DatabaseName, cancellationToken).ConfigureAwait(false);
             items.Add(PostgreSqlFailures.Passed(BackupPreCheckIds.DatabaseExists, "The requested database exists and accepts this login."));
-            PostgreSqlBackupChecks.CheckFacts(items, facts, request);
+            PostgreSqlBackupChecks.CheckFacts(items, facts, request, _stagingSpaceMultiplier);
         }
         catch (DatabaseProviderException exception)
         {

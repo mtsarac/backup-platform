@@ -44,7 +44,7 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton<IDatabaseRestoreProvider, SqlServerRestoreProvider>();
         var postgreSql = configuration.GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName)
             .GetSection("PostgreSql").Get<AgentPostgreSqlOptions>();
-        var clientTools = new PostgreSqlProviderOptions(postgreSql?.ClientToolsDirectory, postgreSql?.BackupMode ?? PostgreSqlBackupMode.Logical);
+        var clientTools = new PostgreSqlProviderOptions(postgreSql?.ClientToolsDirectory, postgreSql?.BackupMode ?? PostgreSqlBackupMode.Logical, postgreSql?.StagingSpaceMultiplier ?? 2.0);
         services.AddSingleton<IDatabaseBackupProvider>(provider => new PostgreSqlBackupProvider(
             provider.GetRequiredService<ILogger<PostgreSqlBackupProvider>>(), clientTools, provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IDatabaseRestoreProvider>(provider => new PostgreSqlRestoreProvider(
@@ -77,7 +77,8 @@ public static class AgentBackupServiceCollectionExtensions
                 provider.GetServices<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotProvider>(),
                 provider.GetService<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions>()));
             services.AddSingleton(provider => new BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine(fileSources,
-                provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider>(), provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupProvider>(), provider.GetRequiredService<TimeProvider>(),
+                configuration.GetValue("Agent:Backup:FileStagingSpaceMultiplier", 2.0)));
             services.AddSingleton<IDatabaseBackupProvider>(provider => provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine>());
             services.AddSingleton<IDatabaseRestoreProvider>(provider => provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSystemBackupEngine>());
         }
@@ -232,6 +233,10 @@ internal static class AgentBackupOptionsValidation
             yield return prefix + "PostgreSql:ClientToolsDirectory must be an absolute directory path.";
         if (options.PostgreSql is { } pg && !Enum.IsDefined(pg.BackupMode))
             yield return prefix + "PostgreSql:BackupMode must be Logical, Physical or Streaming.";
+        if (options.PostgreSql is { } pgSpace && (!double.IsFinite(pgSpace.StagingSpaceMultiplier) || pgSpace.StagingSpaceMultiplier < 1))
+            yield return prefix + "PostgreSql:StagingSpaceMultiplier must be a number of at least 1.";
+        if (!double.IsFinite(options.FileStagingSpaceMultiplier) || options.FileStagingSpaceMultiplier < 1)
+            yield return prefix + "FileStagingSpaceMultiplier must be a number of at least 1.";
         foreach (var pair in options.FileSources ?? [])
         {
             if (!LocalVolumes.IsValidName(pair.Key) || !IsAbsolute(pair.Value.RootDirectory))

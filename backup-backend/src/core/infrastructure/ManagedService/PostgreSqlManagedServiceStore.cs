@@ -387,6 +387,54 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         TransitionAsync(tenantId, actor, now, ManagedServiceAuditActions.SubscriptionResumed,
             subscription => { subscription.Resume(now); return null; }, cancellationToken);
 
+    public async Task<ManagedServiceChange<SubscriptionRecord>> RemoveAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        if (!await LockTenantAsync(context, tenantId, cancellationToken))
+        {
+            return new(ManagedServiceOutcome.TenantNotFound);
+        }
+        var subscription = await LoadOpenAsync(context, tenantId, cancellationToken);
+        if (subscription is null)
+        {
+            return new(ManagedServiceOutcome.SubscriptionNotFound);
+        }
+        var plan = await context.Plans.AsNoTracking().SingleAsync(row => row.Id == subscription.PlanId, cancellationToken);
+        var previousStatus = subscription.Status;
+        try
+        {
+            subscription.End(now);
+        }
+        catch (SubscriptionTransitionException exception)
+        {
+            return new(ManagedServiceOutcome.InvalidTransition, null, exception.Code);
+        }
+        var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
+        tenant.ScheduleBackupDeletion(subscription.EndsAt, deletionOptions.GracePeriod);
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, ManagedServiceAuditActions.SubscriptionRemoved, tenantId,
+            ManagedServiceAuditActions.SubscriptionTargetType, Id(subscription.Id), new Dictionary<string, object?>
+            {
+                ["planId"] = Id(plan.Id),
+                ["planName"] = plan.Name,
+                ["planStorageLimitBytes"] = plan.StorageLimitBytes,
+                ["previousStatus"] = previousStatus.ToString(),
+                ["status"] = subscription.Status.ToString(),
+                ["endsAt"] = subscription.EndsAt
+            }));
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception) || exception is DbUpdateConcurrencyException)
+        {
+            return new(ManagedServiceOutcome.ConcurrentUpdate);
+        }
+        var record = (await ToRecordsAsync(context, [new Row { Subscription = subscription, Plan = plan }], cancellationToken))[0];
+        return new(ManagedServiceOutcome.Changed, record);
+    }
+
     public Task<ManagedServiceChange<SubscriptionRecord>> SetStorageLimitOverrideAsync(
         TenantId tenantId, StorageLimitOverride limitOverride, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) =>
         TransitionAsync(tenantId, actor, now, ManagedServiceAuditActions.StorageLimitOverrideChanged, subscription =>

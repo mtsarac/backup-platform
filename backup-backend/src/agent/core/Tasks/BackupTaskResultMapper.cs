@@ -49,6 +49,8 @@ internal static class BackupTaskResultMapper
             LeaseToken = task.LeaseToken,
             Status = result.Status.ToString(),
             FailureCode = result.Status == DatabaseBackupStatus.Succeeded ? null : MapFailure(result.Failure).ToString(),
+            StagingNeededBytes = result.Failure?.StagingNeededBytes,
+            StagingAvailableBytes = result.Failure?.StagingAvailableBytes,
             Artifact = artifact,
             Destinations = MapDestinations(result)
         };

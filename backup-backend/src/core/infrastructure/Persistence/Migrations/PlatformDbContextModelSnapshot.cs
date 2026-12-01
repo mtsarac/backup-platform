@@ -1387,6 +1387,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<long?>("StagingAvailableBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("StagingNeededBytes")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 

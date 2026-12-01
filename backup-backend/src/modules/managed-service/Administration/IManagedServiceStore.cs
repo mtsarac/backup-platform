@@ -35,6 +35,9 @@ public interface IManagedServiceStore
 
     Task<ManagedServiceChange<SubscriptionRecord>> ResumeAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>Ends the open subscription now (the package is removed). The tenant then has no entitlement and the backup deletion countdown starts.</summary>
+    Task<ManagedServiceChange<SubscriptionRecord>> RemoveAsync(TenantId tenantId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
+
     Task<ManagedServiceChange<SubscriptionRecord>> SetStorageLimitOverrideAsync(
         TenantId tenantId, StorageLimitOverride limitOverride, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
 }

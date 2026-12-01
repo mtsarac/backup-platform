@@ -83,7 +83,9 @@ public sealed class NotificationEngine(
                     condition = new NotificationCondition(Guid.NewGuid(), policy.TenantId, observation.Key, observation.Type, observation.Subject, now);
                     session.AddCondition(condition);
                 }
-                var decision = condition.ObserveActive(observation.Subject, observation.Severity, emitter.Admits(observation.Type, observation.Severity), reminder, options.FlapCooldown, now);
+                var quota = observation.Type == NotificationEventTypes.QuotaCritical;
+                var decision = condition.ObserveActive(observation.Subject, observation.Severity, emitter.Admits(observation.Type, observation.Severity),
+                    quota ? TimeSpan.Zero : reminder, quota ? TimeSpan.Zero : options.FlapCooldown, now);
                 if (decision is NotificationConditionDecision.Raise or NotificationConditionDecision.Remind)
                     await emitter.EmitAsync(NotificationPhase.Raised, observation.Type, observation.Severity, observation.Subject, observation.Facts, condition.EventKey(decision), observation.OccurredAt);
             }

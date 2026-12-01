@@ -140,10 +140,10 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         (request.AbsenceVerified ? request.FailureCode is null : request.FailureCode is
             DeleteReplicaFailureCodes.StorageTargetUnknown or DeleteReplicaFailureCodes.InvalidLocation or
             DeleteReplicaFailureCodes.InvalidConfiguration or DeleteReplicaFailureCodes.AccessDenied or DeleteReplicaFailureCodes.IoError or
-            DeleteReplicaFailureCodes.DeleteNotSupported or DeleteReplicaFailureCodes.DeleteNotVerified or DeleteReplicaFailureCodes.Unexpected);
+            DeleteReplicaFailureCodes.DeleteNotSupported or DeleteReplicaFailureCodes.DeleteNotVerified or DeleteReplicaFailureCodes.NetworkDenied or DeleteReplicaFailureCodes.Unexpected);
 
     private static bool IsRetryable(string code) => code is DeleteReplicaFailureCodes.IoError or
-        DeleteReplicaFailureCodes.DeleteNotVerified or DeleteReplicaFailureCodes.Unexpected;
+        DeleteReplicaFailureCodes.DeleteNotVerified or DeleteReplicaFailureCodes.NetworkDenied or DeleteReplicaFailureCodes.Unexpected;
 
     private static void RecordDeletionOutcome(PlatformDbContext context, BackupReplica replica, AgentIdentity identity,
         DateTimeOffset now, bool absenceVerified, string? failureCode) =>

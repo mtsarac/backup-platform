@@ -1,5 +1,11 @@
+extern alias AgentCore;
+extern alias AgentTransport;
+
 using System.Net;
 using System.Net.Http.Headers;
+using AgentCore::BackupPlatform.Agent.Core.Connectivity;
+using AgentCore::BackupPlatform.Agent.Core.Identity;
+using AgentTransport::BackupPlatform.Agent.Transport;
 using System.Security.Cryptography;
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Api.Backups;
@@ -73,11 +79,11 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var scenario = await BackupApiScenario.CreateAsync(fixture, configureServices: services =>
+        var scenario = await BackupApiScenario.CreateAsync(fixture, kestrel: kestrel, configureServices: services =>
         {
             services.RemoveAll<IBackupStorageResolver>();
             services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
@@ -307,5 +313,63 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         await using var db = fixture.CreatePlatformContext();
         var artifact = await db.BackupArtifacts.AsNoTracking().SingleAsync(row => row.AttemptId == a.Claim.AttemptId);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(data)), artifact.ArtifactChecksum);
+    }
+
+    private sealed class StaticCredentialStore(AgentLocalIdentity identity) : IAgentCredentialStore
+    {
+        public Task<AgentLocalIdentity?> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<AgentLocalIdentity?>(identity);
+        public Task SaveAsync(AgentLocalIdentity identity, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DeleteAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private IStorageProvider AgentClient(Arrangement a, out HttpClient http)
+    {
+        var address = a.Scenario.World.ServerAddress!;
+        var identity = new AgentLocalIdentity(a.Scenario.Agent.AgentId, address, Guid.NewGuid(), new AgentStoredCredential(a.Scenario.Agent.CredentialId, a.Scenario.Agent.Secret, 1));
+        http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = address };
+        var destination = new BackupDestinationContract { StorageProvider = "central", StorageExecutionLocation = "Backend", IsPrimary = true };
+        var task = new BackupTaskSnapshot
+        {
+            AttemptId = a.Claim.AttemptId, TenantId = a.Tenant.Value, JobId = a.Job, RunId = a.Run, LeaseToken = a.Claim.LeaseToken,
+            LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
+            Configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [destination] }
+        };
+        return new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(address), new StaticCredentialStore(identity)).CreateBackup(task, destination);
+    }
+
+    [Fact]
+    public async Task TheAgentClientUploadsOverRealHttpAndReportsTheServersEvidence()
+    {
+        await using var a = await ArrangeAsync(kestrel: true);
+        var provider = AgentClient(a, out var http);
+        using var _ = http;
+        var data = Content(5 * (int)Mb + 3);
+        var key = new StorageObjectKey(a.NewKey());
+        var checksum = ContentChecksum.Sha256(SHA256.HashData(data));
+
+        var stored = await provider.PutAsync(key, new MemoryStream(data), new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, data.Length), null, CancellationToken.None);
+
+        Assert.Equal(checksum, stored.Checksum);
+        Assert.Equal(data.Length, stored.SizeBytes);
+        Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key.Value)));
+        Assert.Equal(StorageVerificationStatus.Verified, (await provider.VerifyAsync(key, new StorageVerificationExpectation(data.Length, checksum), CancellationToken.None)).Status);
+        Assert.Equal(["Published"], await StatesAsync(a));
+    }
+
+    [Fact]
+    public async Task TheAgentClientTurnsAnOverQuotaRefusalIntoANonRetryableQuotaFailure()
+    {
+        await using var a = await ArrangeAsync(limit: 1000, kestrel: true);
+        var provider = AgentClient(a, out var http);
+        using var _ = http;
+        var data = Content(5000);
+        var key = new StorageObjectKey(a.NewKey());
+
+        var failure = await Assert.ThrowsAsync<StorageException>(() => provider.PutAsync(key, new MemoryStream(data),
+            new StoragePutOptions(StorageOverwritePolicy.Fail, ContentChecksum.Sha256(SHA256.HashData(data)), data.Length), null, CancellationToken.None));
+
+        Assert.Equal(StorageFailureKind.QuotaExceeded, failure.Kind);
+        Assert.False(File.Exists(a.PathOf(key.Value)));
+        Assert.Empty(await StatesAsync(a));
     }
 }

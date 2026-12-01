@@ -13,7 +13,7 @@ const entry = (action: string, index: number, overrides: Partial<PlatformAuditEn
 describe('audit action labels', () => {
   it.each([
     ['plan.created', 'Plan oluşturuldu'], ['plan.changed', 'Plan değiştirildi'], ['plan.enabled', 'Plan etkinleştirildi'], ['plan.disabled', 'Plan devre dışı bırakıldı'],
-    ['subscription.assigned', 'Abonelik atandı'], ['subscription.changed', 'Abonelik planı değiştirildi'], ['subscription.suspended', 'Abonelik askıya alındı'],
+    ['subscription.assigned', 'Abonelik atandı'], ['subscription.changed', 'Abonelik planı değiştirildi'], ['subscription.suspended', 'Abonelik askıya alındı'], ['subscription.removed', 'Abonelik kaldırıldı'],
     ['subscription.resumed', 'Abonelik yeniden etkinleştirildi'], ['subscription.storage_limit_override_changed', 'Depolama sınırı için özel değer değiştirildi'],
     ['storage_connection.created', 'Depolama bağlantısı oluşturuldu'], ['storage_connection.updated', 'Depolama bağlantısı güncellendi'],
     ['storage_connection.enabled', 'Depolama bağlantısı etkinleştirildi'], ['storage_connection.disabled', 'Depolama bağlantısı devre dışı bırakıldı'],

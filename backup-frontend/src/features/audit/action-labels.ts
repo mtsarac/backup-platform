@@ -18,6 +18,7 @@ const actionLabels: Record<string, string> = {
   get 'subscription.changed'() { return tx("Abonelik planı değiştirildi") },
   get 'subscription.suspended'() { return tx("Abonelik askıya alındı") },
   get 'subscription.resumed'() { return tx("Abonelik yeniden etkinleştirildi") },
+  get 'subscription.removed'() { return tx("Abonelik kaldırıldı") },
   get 'subscription.storage_limit_override_changed'() { return tx("Depolama limiti override değiştirildi") },
   get 'backup_deletion.paused'() { return tx("Yedek silme duraklatıldı") },
   get 'backup_deletion.resumed'() { return tx("Yedek silme yeniden başlatıldı") },

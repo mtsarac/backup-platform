@@ -114,7 +114,7 @@ internal sealed class DatabaseBackupExecution
         }
 
         var cancelled = failure.Kind == BackupFailureKind.Cancelled;
-        await CleanupAfterFailureAsync(cancelled).ConfigureAwait(false);
+        await CleanupAfterFailureAsync(cancelled, failure).ConfigureAwait(false);
         var final = cancelled ? BackupExecutionStage.Cancelled : BackupExecutionStage.Failed;
         _tracker.Enter(final);
         return Build(cancelled ? DatabaseBackupStatus.Cancelled : DatabaseBackupStatus.Failed, final, failure);
@@ -155,7 +155,16 @@ internal sealed class DatabaseBackupExecution
                 _providerResult?.Verification ?? BackupVerification.NotRun, _startedAt, _providerResult?.BackupStartedAt, _providerResult?.BackupFinishedAt);
             _retained.Save(_staging, _request.AttemptId);
         }
-        if (_request.MaxArtifactBytes is not null)
+        if (_request.QuotaDecisionRequired)
+        {
+            if (_request.DecideQuotaAsync is null)
+                throw Fail(BackupExecutionStage.HashingArtifact, BackupPipelineReasons.Unexpected,
+                    "The first-backup size decision is unavailable; no destination was written.");
+            if (!await _request.DecideQuotaAsync(_artifact!.SizeBytes, cancellationToken).ConfigureAwait(false))
+                throw Fail(BackupExecutionStage.HashingArtifact, BackupPipelineReasons.QuotaExceeded,
+                    "The backup does not fit the remaining storage quota; it was not uploaded and the local copy was removed.", kind: BackupFailureKind.PreCheckFailed);
+        }
+        else if (_request.MaxArtifactBytes is not null)
         {
             if (_request.AdjustQuotaReservationAsync is null)
                 throw Fail(BackupExecutionStage.HashingArtifact, BackupPipelineReasons.Unexpected,
@@ -199,7 +208,7 @@ internal sealed class DatabaseBackupExecution
             _preCheck = await provider.PreCheckFullBackupAsync(
                 _request.Connection,
                 _request.Credential,
-                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging),
+                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging) { Files = _request.Options.Files },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not StageFailedException)
@@ -215,7 +224,10 @@ internal sealed class DatabaseBackupExecution
         if (!_preCheck.CanProceed)
         {
             var first = _preCheck.Items.First(item => item.Status == BackupPreCheckStatus.Failed);
-            throw Fail(stage, first.ReasonCode, first.Message, kind: BackupFailureKind.PreCheckFailed, cause: first.Cause);
+            throw new StageFailedException(Classify(stage, first.ReasonCode, first.Message, null, BackupFailureKind.PreCheckFailed, first.Cause) with
+            {
+                StagingNeededBytes = first.StagingNeededBytes, StagingAvailableBytes = first.StagingAvailableBytes
+            });
         }
     }
 
@@ -749,7 +761,7 @@ internal sealed class DatabaseBackupExecution
         _stagingCleanup = new StagingCleanup(StagingCleanupStatus.Deleted);
     }
 
-    private async Task CleanupAfterFailureAsync(bool cancelled)
+    private async Task CleanupAfterFailureAsync(bool cancelled, BackupFailure failure)
     {
         // Destinations clean up their own unverified objects as they fail (TransferOneAsync); only staging is left.
         ReleaseJournal();
@@ -760,7 +772,8 @@ internal sealed class DatabaseBackupExecution
             return;
         }
 
-        if (!cancelled && _request.StagingOnFailure == StagingFailurePolicy.Keep)
+        // A quota refusal means the copy can never be uploaded, so keeping it would only fill the disk
+        if (!cancelled && _request.StagingOnFailure == StagingFailurePolicy.Keep && failure.ReasonCode != BackupPipelineReasons.QuotaExceeded)
         {
             _stagingCleanup = new StagingCleanup(StagingCleanupStatus.Kept);
             return;
@@ -911,7 +924,7 @@ internal sealed class DatabaseBackupExecution
         StorageFailureKind.HostKeyMismatch => BackupFailureCause.StorageHostKeyMismatch,
         StorageFailureKind.InvalidConfiguration => BackupFailureCause.InvalidConfiguration,
         StorageFailureKind.NotSupported => BackupFailureCause.Unsupported,
-        StorageFailureKind.InsufficientSpace or StorageFailureKind.AlreadyExists => BackupFailureCause.Unclassified,
+        StorageFailureKind.InsufficientSpace or StorageFailureKind.AlreadyExists or StorageFailureKind.QuotaExceeded => BackupFailureCause.Unclassified,
         _ => BackupFailureCause.StorageUnavailable
     };
 
@@ -920,6 +933,7 @@ internal sealed class DatabaseBackupExecution
         StorageFailureKind.AlreadyExists => BackupPipelineReasons.StorageAlreadyExists,
         StorageFailureKind.IntegrityMismatch => BackupPipelineReasons.StorageIntegrityMismatch,
         StorageFailureKind.InsufficientSpace => BackupPipelineReasons.StorageInsufficientSpace,
+        StorageFailureKind.QuotaExceeded => BackupPipelineReasons.QuotaExceeded,
         StorageFailureKind.AccessDenied => BackupPipelineReasons.StorageAccessDenied,
         StorageFailureKind.AuthenticationFailed => BackupPipelineReasons.StorageAuthenticationFailed,
         StorageFailureKind.HostKeyMismatch => BackupPipelineReasons.StorageHostKeyMismatch,

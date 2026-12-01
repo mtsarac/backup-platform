@@ -132,6 +132,10 @@ export function suspendSubscription(tenantId: string) {
   return apiRequest<Subscription>(`${subscriptionUrl(tenantId)}/suspend`, { method: 'POST' })
 }
 
+export function removeSubscription(tenantId: string) {
+  return apiRequest<Subscription>(subscriptionUrl(tenantId), { method: 'DELETE' })
+}
+
 export function resumeSubscription(tenantId: string) {
   return apiRequest<Subscription>(`${subscriptionUrl(tenantId)}/resume`, { method: 'POST' })
 }

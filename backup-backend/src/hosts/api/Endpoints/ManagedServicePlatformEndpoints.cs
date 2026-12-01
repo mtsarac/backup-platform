@@ -58,6 +58,7 @@ public static class ManagedServicePlatformEndpoints
         platform.MapGet("/tenants/{tenantId:guid}/subscription", GetSubscriptionAsync);
         platform.MapGet("/tenants/{tenantId:guid}/subscriptions", ListSubscriptionsAsync).WithListQuery();
         platform.MapPut("/tenants/{tenantId:guid}/subscription", AssignPlanAsync);
+        platform.MapDelete("/tenants/{tenantId:guid}/subscription", RemoveSubscriptionAsync);
         platform.MapPost("/tenants/{tenantId:guid}/subscription/suspend", SuspendAsync);
         platform.MapPost("/tenants/{tenantId:guid}/subscription/resume", ResumeAsync);
         platform.MapPut("/tenants/{tenantId:guid}/subscription/storage-limit-override", SetOverrideAsync);
@@ -159,6 +160,14 @@ public static class ManagedServicePlatformEndpoints
                 subscription = ToResponse(assignment.Subscription),
                 previousSubscriptionId = assignment.SupersededSubscriptionId?.Value
             });
+        });
+
+    private static Task<IResult> RemoveSubscriptionAsync(
+        Guid tenantId, ICurrentUser currentUser, ManagedServiceAdministrationService service, CancellationToken cancellationToken) =>
+        GuardAsync(async () =>
+        {
+            var change = await service.RemoveAsync(new TenantId(tenantId), currentUser.UserId!, cancellationToken);
+            return IsSuccess(change.Outcome) ? Results.Ok(ToResponse(change.Value!)) : Failure(change.Outcome, change.Code);
         });
 
     private static Task<IResult> SuspendAsync(
