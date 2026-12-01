@@ -47,7 +47,7 @@ internal static class PostgreSqlBackupChecks
         if (access.FreeBytes is { } free && estimatedBytes is { } estimate && Math.Ceiling(estimate * multiplier) is var needed && free < needed)
             items.Add(PostgreSqlFailures.Failed(BackupPreCheckIds.StagingDiskSpace, PostgreSqlReasons.StagingInsufficientSpace,
                 $"The staging directory has {free} bytes free but the backup needs at least {needed:0} bytes ({multiplier}x the {estimate} byte database). No backup was started.",
-                BackupFailureCause.StagingInvalid));
+                BackupFailureCause.StagingInvalid) with { StagingNeededBytes = needed >= long.MaxValue ? long.MaxValue : (long)needed, StagingAvailableBytes = free });
     }
 
     public static BackupPreCheckItem CheckTool(PostgreSqlToolResolution resolution, string tool, int? serverMajor = null)

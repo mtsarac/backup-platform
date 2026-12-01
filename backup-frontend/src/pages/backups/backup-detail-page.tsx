@@ -31,6 +31,13 @@ import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/li
 import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import { artifactState } from '@/features/artifacts/format'
+function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }) {
+  if (attempt?.stagingNeededBytes == null || attempt.stagingAvailableBytes == null) return null
+  return <Notice tone="warning">{tx("Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", {
+    '0': attempt.stagingNeededBytes.toLocaleString(currentLocale()), '1': attempt.stagingAvailableBytes.toLocaleString(currentLocale()),
+  })}</Notice>
+}
+
 
 
 type Tab = 'summary' | 'attempts' | 'replication'
@@ -176,6 +183,7 @@ function BackupDetail({ id }: { id: string }) {
               {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted
                 ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
                 : <ErrorNotice {...failureNotice(run)} />)}
+              <StagingSpaceFailure attempt={latest} />
               {run.status === 'RetryPending' && <Notice tone="warning">{tx("Otomatik yeniden deneme bekleniyor. Sonraki deneme:")}{' '}{formatDateTime(run.retry.nextAttemptAt)}. {describeFailure(run.retry.lastFailureCode).what}</Notice>}
               {run.status === 'CancellationRequested' && <Notice tone="warning">{tx("İptal istendi; yedekleme denemesi henüz iptal edilmiş değildir. Yedekleme bilgisayarı sonucu bildirdiğinde durum güncellenir.")}</Notice>}
               {run.status === 'Paused' && <Notice tone="warning">{run.pauseReason === 'PausedByNetworkError' ? tx('Ağ kesintisi nedeniyle aktarım duraklatıldı. Bağlantıyı kontrol edip Devam Et ile sürdürün.') : tx('Aktarım duraklatıldı. Hazırlanmış yedek korunur; Devam Et ile aynı baytlardan sürdürülür.')}</Notice>}
@@ -202,6 +210,7 @@ function BackupDetail({ id }: { id: string }) {
                   </Facts>
                   <AttemptProgress attempt={attempt} />
                   {attempt.reasonCode && <ErrorNotice failureCode={attempt.reasonCode} />}
+                  <StagingSpaceFailure attempt={attempt} />
                   <TechnicalDetails items={attemptTechnicalItems(attempt)} />
                   <section aria-label={tx("{0}. deneme çıktıları", { "0": attempt.number })} className="space-y-3 border-t border-border pt-4">
                     <h3 className="text-sm font-medium text-text-heading">{tx("Yedek dosyaları")}</h3>

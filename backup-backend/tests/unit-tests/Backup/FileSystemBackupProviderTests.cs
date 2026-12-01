@@ -12,6 +12,84 @@ namespace BackupPlatform.UnitTests.Backup;
 
 public sealed class FileSystemBackupProviderTests
 {
+    [Fact]
+    public async Task File_precheck_uses_selected_files_and_rejects_insufficient_staging_before_backup()
+    {
+        using var harness = new PipelineHarness();
+        var source = Path.Combine(Path.GetTempPath(), "bp-file-selection-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(source, "selected"));
+            await File.WriteAllBytesAsync(Path.Combine(source, "selected", "keep.txt"), new byte[100]);
+            await File.WriteAllBytesAsync(Path.Combine(source, "selected", "ignore.log"), new byte[200]);
+            await File.WriteAllBytesAsync(Path.Combine(source, "other.txt"), new byte[300]);
+            var selection = new FileBackupSelection(["selected"], ["**"], ["**/*.log"], "Skip");
+            var archives = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            Assert.Equal(100, archives.EstimateSize(source, selection, default));
+            var free = new AgentStagingDirectory(harness.Staging.AgentDirectory).Inspect().FreeBytes!.Value;
+            var multiplier = (double)free + 1;
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System, multiplier);
+            var pipeline = new DatabaseBackupPipeline([engine], [harness.Storage], new PassThroughArtifactPreparer(), NullLogger<DatabaseBackupPipeline>.Instance);
+            var request = new DatabaseBackupPipelineRequest(engine.Engine, new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                "files", harness.Staging, StorageProviderId.Local, new StorageObjectKey("files"), new FullBackupOptions { Files = selection });
+            var result = await pipeline.RunFullBackupAsync(request, null, default);
+            Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
+            Assert.Equal("staging-insufficient-space", result.Failure!.ReasonCode);
+            Assert.Contains("bytes free", result.Failure.Message);
+            Assert.True(result.Failure.StagingNeededBytes > result.Failure.StagingAvailableBytes);
+            Assert.True(result.Failure.StagingAvailableBytes >= 0);
+            Assert.Contains("bytes (", result.Failure.Message);
+            Assert.Contains("No backup was started", result.Failure.Message);
+            Assert.Empty(harness.StagedFiles);
+            Assert.Empty(harness.Storage.Objects);
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+
+    [LinuxFact]
+    public async Task File_size_estimate_does_not_follow_symlinks()
+    {
+        var source = Path.Combine(Path.GetTempPath(), "bp-file-links-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(source, "file"), new byte[10]);
+            Directory.CreateSymbolicLink(Path.Combine(source, "link"), Path.GetTempPath());
+            var archives = new FileSystemBackupProvider([], null);
+            Assert.Equal(10, archives.EstimateSize(source, new FileBackupSelection([], [], [], "Preserve"), default));
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+    [Fact]
+    public async Task Archive_write_failure_removes_partial_file()
+    {
+        using var harness = new PipelineHarness();
+        var source = Path.Combine(Path.GetTempPath(), "bp-file-full-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(source);
+        try
+        {
+            await File.WriteAllBytesAsync(Path.Combine(source, "data"), new byte[1024]);
+            var archives = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System);
+            var request = new FullBackupRequest("files", harness.Staging, "backup.zip", new FullBackupOptions
+            {
+                Files = new FileBackupSelection([], [], [], "Skip")
+            }, onFailure: StagingFailurePolicy.Keep);
+            var result = await engine.ExecuteFullBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                request, new DiskFullProgress(), default);
+            Assert.Equal(FullBackupStatus.Failed, result.Status);
+            Assert.Empty(harness.StagedFiles);
+        }
+        finally { Directory.Delete(source, recursive: true); }
+    }
+
+    private sealed class DiskFullProgress : IProgress<BackupProgress>
+    {
+        public void Report(BackupProgress value) => throw new IOException("disk full");
+    }
+
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

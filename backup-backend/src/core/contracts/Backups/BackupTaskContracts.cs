@@ -144,6 +144,8 @@ public sealed record BackupTaskCompletionRequest
     public Guid LeaseToken { get; init; }
     public string Status { get; init; } = string.Empty;
     public string? FailureCode { get; init; }
+    public long? StagingNeededBytes { get; init; }
+    public long? StagingAvailableBytes { get; init; }
     /// <summary>On failure/cancellation, metadata with no verified replicas is permitted only to account for ObjectMayRemain destinations and schedule their cleanup.</summary>
     public BackupTaskArtifact? Artifact { get; init; }
     public IReadOnlyList<BackupTaskDestinationResult> Destinations { get; init; } = [];

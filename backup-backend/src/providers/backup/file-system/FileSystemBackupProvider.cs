@@ -35,6 +35,36 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const UnixFileMode SafeModes = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
         | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
         | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+    public long EstimateSize(string sourceDirectory, BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken)
+    {
+        var root = ExistingRoot(sourceDirectory);
+        var includes = CompileGlobs(selection.Includes.Count == 0 ? ["**"] : selection.Includes);
+        var excludes = CompileGlobs(selection.Excludes);
+        var selected = (selection.Paths.Count > 0 ? selection.Paths : ["."]).Select(path => Normalize(path, allowRoot: true)).Distinct(Paths).ToArray();
+        foreach (var path in selected) _ = CheckedPath(root, path, allowFinalLink: true);
+        var queue = new Queue<string>();
+        queue.Enqueue("");
+        long bytes = 0;
+        while (queue.TryDequeue(out var directory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var item in new DirectoryInfo(CheckedPath(root, directory)).EnumerateFileSystemInfos())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var relative = directory.Length == 0 ? item.Name : directory + "/" + item.Name;
+                _ = Normalize(relative);
+                var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+                if ((item.Attributes & FileAttributes.ReparsePoint) != 0 || Excluded(relative, excludes) ||
+                    !selected.Any(path => Covers(path, relative) || isDirectory && Covers(relative, path))) continue;
+                var path = CheckedPath(root, relative);
+                if (isDirectory) queue.Enqueue(relative);
+                else if (Included(relative, includes) && selected.Any(selectionPath => Covers(selectionPath, relative)))
+                    bytes = checked(bytes + new FileInfo(path).Length);
+            }
+        }
+        return bytes;
+    }
+
 
     public async Task<(FileBackupManifest Manifest, string StagedArchivePath)> CreateBackupAsync(FileSystemBackupSource source,
         string stagingDirectory, IProgress<long>? progress, CancellationToken cancellationToken)
