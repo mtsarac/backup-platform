@@ -269,16 +269,15 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
     }
 
     [Fact]
-    public async Task AMisconfiguredQuotaPolicyFailsClosed()
+    public async Task FinitePackageOverridesWarnOnlyPolicy()
     {
         await using var a = await ArrangeAsync(limit: 100 * Mb, enforcement: QuotaEnforcementMode.WarnOnly);
         var key = a.NewKey();
 
         using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), key);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("central_upload_refused", ErrorOf(response));
-        Assert.False(File.Exists(a.PathOf(key)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(File.Exists(a.PathOf(key)));
     }
 
     [Fact]

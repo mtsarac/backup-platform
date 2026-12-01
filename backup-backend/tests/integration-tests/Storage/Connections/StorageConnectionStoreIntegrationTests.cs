@@ -322,7 +322,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     [Fact]
     public async Task ChangingAQuotaScopeRecomputesTheTenantsUsageUnderItsPolicyAtOnceAndChangingItBackRestoresTheFigure()
     {
-        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeOf("managed"));
+        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeOf("managed"), null);
         var job = await _world.Quota.JobAsync(agent);
         await _world.Quota.PublishCopiesAsync(agent, job, 2 * QuotaWorld.Gb, ReplicaSpec.Central);
         await _world.Quota.AssertUsedAsync(agent.TenantId, 2 * QuotaWorld.Gb);
@@ -351,7 +351,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     [Fact]
     public async Task ChangingAQuotaScopeToTheSameLabelRecordsNothingAndLeavesTheProjectionAlone()
     {
-        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeOf("managed"));
+        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeOf("managed"), null);
         var job = await _world.Quota.JobAsync(agent);
         await _world.Quota.PublishCopiesAsync(agent, job, QuotaWorld.Gb, ReplicaSpec.Central);
         var before = await _world.Quota.StoredUsageAsync(agent.TenantId);

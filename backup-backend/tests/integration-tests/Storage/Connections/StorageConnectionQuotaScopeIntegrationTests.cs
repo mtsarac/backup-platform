@@ -35,7 +35,7 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
     private async Task CountByAsync(StoreAgent agent, QuotaAccountingMode mode, QuotaScopeRule scope)
     {
         var policy = await _world.Quota.CreatePolicyAsync(mode, scope);
-        await _world.Quota.AssignAsync(agent.TenantId, await _world.Quota.PlanAsync(100 * Gb, policy.Key));
+        await _world.Quota.AssignAsync(agent.TenantId, await _world.Quota.PlanAsync(null, policy.Key));
         Assert.NotNull(await _world.Quota.Usage().GetUsageAsync(agent.TenantId, default));
     }
 
@@ -165,7 +165,7 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
     [Fact]
     public async Task ARunTargetingASecondConnectionPublishesItsReplicaThereAndOnlyAPolicyThatSelectsThatScopeCountsIt()
     {
-        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.QuotaScope, "premium"));
+        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.QuotaScope, "premium"), null);
         await _world.DefaultsAsync(agent.TenantId);
         var premium = await _world.AddAsync(agent.TenantId, "Premium target", "central", StorageOwnership.PlatformManaged, "premium");
         var defaultJob = await _world.Quota.JobAsync(agent);
