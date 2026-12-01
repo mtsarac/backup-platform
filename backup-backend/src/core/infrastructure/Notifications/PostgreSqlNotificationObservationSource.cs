@@ -165,12 +165,17 @@ public sealed class PostgreSqlNotificationObservationSource(
 
     private async Task<IReadOnlyList<NotificationObservation>> QuotaAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (await usage.GetQuotaStatusAsync(policy.TenantId, now, cancellationToken) is not { LimitBytes: > 0 } status || status.State is not (QuotaState.Critical or QuotaState.OverQuota)) return [];
+        if (await usage.GetQuotaStatusAsync(policy.TenantId, now, cancellationToken) is not { LimitBytes: > 0 } status) return [];
         var committed = QuotaStateResolver.Committed(status.UsedBytes, status.ReservedBytes);
-        var percent = (long)Math.Min(999, (double)committed * 100 / status.LimitBytes.Value);
-        return [new($"{NotificationEventTypes.QuotaCritical}:{policy.TenantId.Value:N}", NotificationEventTypes.QuotaCritical, NotificationSeverity.Critical,
-            new("quota", policy.TenantId.Value, "Storage quota"), now,
-            new Dictionary<string, string> { ["percent"] = percent.ToString(), ["state"] = status.State == QuotaState.OverQuota ? "exceeded" : "critical" })];
+        var ratio = (decimal)committed * 100 / status.LimitBytes.Value;
+        var percent = ((long)Math.Min(999, ratio)).ToString(CultureInfo.InvariantCulture);
+        NotificationObservation At(string level, NotificationSeverity severity, string state) => new($"{NotificationEventTypes.QuotaCritical}:{policy.TenantId.Value:N}:{level}",
+            NotificationEventTypes.QuotaCritical, severity, new("quota", policy.TenantId.Value, "Storage quota"), now, new Dictionary<string, string> { ["percent"] = percent, ["state"] = state });
+        var observations = new List<NotificationObservation>();
+        if (ratio >= 80) observations.Add(At("warning", NotificationSeverity.Warning, "warning"));
+        if (ratio >= 90) observations.Add(At("critical", NotificationSeverity.Critical, "critical"));
+        if (ratio >= 100) observations.Add(At("exceeded", NotificationSeverity.Critical, "exceeded"));
+        return observations;
     }
 
     private async Task<IReadOnlyList<NotificationObservation>> DegradedReplicasAsync(NotificationPolicy policy, CancellationToken cancellationToken)

@@ -133,6 +133,37 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Crossing_80_90_and_100_percent_of_the_quota_reaches_the_inbox_and_the_endpoint_once_each_in_the_product_language()
+    {
+        await using var smtp = new TestSmtpServer();
+        await using var hook = new TestHttpsServer(_ => new TestResponse(200));
+        var quota = _world.Quota;
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb);
+        await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.AddWebhookAsync(agent.TenantId, hook.Url());
+        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        var store = quota.RunStore();
+        var job = await quota.JobAsync(agent);
+        var central = new[] { new ReplicaSpec("central", "default") };
+
+        foreach (var bytes in new long[] { 7_900_000_000, 100_000_000, 1_000_000_000, 1_000_000_000 })
+        {
+            await quota.PublishAsync(store, agent, job, bytes, central, Now);
+            await _world.Engine().SweepAsync(default);
+            await _world.Engine().SweepAsync(default);
+            await _world.DeliverAsync();
+        }
+
+        Assert.Equal(3, smtp.Messages.Count);
+        Assert.Equal(["Depolama kotası uyarı: %80 kullanıldı", "Depolama kotası kritik: %90 kullanıldı", "Depolama kotası aşıldı: %100 kullanıldı"],
+            smtp.Messages.Select(raw => Subject(raw).Replace("[Backup Platform] ", "")).ToArray());
+        Assert.Equal(3, hook.Requests.Count);
+        Assert.Equal(["warning", "critical", "exceeded"], hook.Requests.Select(request => System.Text.Json.JsonDocument.Parse(request.Body).RootElement.GetProperty("facts").GetProperty("state").GetString()!).ToArray());
+        Assert.All(await _world.DeliveriesAsync(agent.TenantId), delivery => Assert.Equal(NotificationDeliveryStatus.Sent, delivery.Status));
+    }
+
+    [Fact]
     public async Task Providers_that_are_down_end_as_failed_history_after_a_bounded_number_of_attempts_and_never_disturb_a_backup()
     {
         var smtp = new TestSmtpServer();
