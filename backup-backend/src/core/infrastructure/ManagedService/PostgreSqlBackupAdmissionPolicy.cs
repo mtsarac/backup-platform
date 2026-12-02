@@ -86,7 +86,8 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
                 return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaSizeUnknown);
             var agentId = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == request.TenantId && job.Id == request.JobId)
                 .Select(job => job.AgentId).SingleAsync(cancellationToken);
-            if (!await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, request.TenantId, agentId, cancellationToken))
+            if (!await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, request.TenantId, agentId, cancellationToken,
+                BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaDecisionCapability))
                 return BackupAdmissionDecision.Denied(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported);
             return BackupAdmissionDecision.Admitted;
         }

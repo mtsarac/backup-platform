@@ -61,6 +61,9 @@ internal static class AdmissionTestKit
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, tenantId,
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability,
             BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "quota", T0));
+        context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, tenantId,
+            BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaDecisionCapability,
+            BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "quota", T0));
         await context.SaveChangesAsync();
         return agent;
     }

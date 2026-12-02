@@ -289,9 +289,10 @@ internal static class TenantUsageEngine
     }
 
     internal static Task<bool> SupportsQuotaBoundedUploadAsync(
-        PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
+        PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken,
+        string capability = BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability) =>
         context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
-            && record.Identifier == BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability
+            && record.Identifier == capability
             && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
 
     /// <summary>What the scope selectors can see of each of the tenant's storage connections.</summary>

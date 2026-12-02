@@ -336,6 +336,22 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
+    public async Task AFirstBackupOfAnAgentThatCannotReportItsMeasuredSizeIsRefusedBeforeItRuns()
+    {
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaDecisionCapability).ExecuteDeleteAsync();
+        }
+
+        var result = await World.RunStore().StartRunAsync(agent.TenantId, job.Id, "pre-decision-agent", T0, default);
+
+        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
+        Assert.Equal(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported, result.DenialCode);
+        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
+    }
+
+    [Fact]
     public async Task UnknownDestinationIdentityCannotBeMistakenForUncountedStorage()
     {
         var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);

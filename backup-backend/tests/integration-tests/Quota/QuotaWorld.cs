@@ -90,6 +90,9 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
             context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
                 BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability,
                 BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "quota", T0));
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
+                BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaDecisionCapability,
+                BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "quota", T0));
             await context.SaveChangesAsync();
         }
         if (subscribe)
