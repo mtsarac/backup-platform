@@ -3,6 +3,7 @@ import { ApiError } from '@/lib/api/client'
 import { capabilityLabel, testMessage, configurationSummary, invalidFieldName, isPlatformCreatable, secretStatusLabel, tenantCreateState } from './labels'
 import { statusMeta } from '@/lib/status'
 import { catalog, fakeProvider, makeConnection } from './test-fixtures'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { errorMessage } from '@/lib/api/failure-messages'
 
 describe('tenantCreateState', () => {
@@ -44,6 +45,17 @@ describe('presentation helpers', () => {
     const text = testMessage({ code, message: 'English backend sentence.' })
     expect(text).not.toBe('English backend sentence.')
     expect(text).toMatch(/[ıİşŞğĞüÜöÖçÇ]|\./)
+  })
+
+  it('explains the operator action for a network-denied storage test in both languages', () => {
+    try {
+      changeLanguage('tr')
+      expect(testMessage({ code: 'network_denied', message: '' })).toContain('platform yöneticisinden izin isteyin')
+      changeLanguage('en')
+      expect(testMessage({ code: 'network_denied', message: '' })).toContain('Ask the platform operator')
+    } finally {
+      changeLanguage('tr')
+    }
   })
 
   it('uses a translated fallback rather than the backend message for an unknown or missing code', () => {

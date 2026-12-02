@@ -669,7 +669,7 @@ public static class StorageTestMessages
         StorageTestCodes.HostKeyMismatch => "The remote SSH host key does not match the configured fingerprint.",
         StorageTestCodes.AuthenticationFailed => "The storage credentials were rejected by the provider.",
         StorageTestCodes.Timeout => "The connection to the storage provider timed out.",
-        StorageTestCodes.NetworkDenied => "Access to this network destination is not permitted by operator policy.",
+        StorageTestCodes.NetworkDenied => "The platform cannot reach this address under its network security policy. Ask the platform operator to allow the private network.",
         StorageTestCodes.NetworkUnavailable => "The storage provider could not be reached over the network.",
         _ => "The connection test failed unexpectedly."
     };
