@@ -24,7 +24,7 @@ public sealed class AgentBackupOptions
     /// Send central backups to the platform over HTTPS and read central restores back from it, instead of a mounted <see cref="CentralStorage"/> root.
     /// The agent then advertises the central upload capability, and the platform records the size and SHA-256 of what it stored itself.
     /// </summary>
-    public bool CentralUpload { get; set; }
+    public bool CentralUpload { get; set; } = true;
 
     /// <summary>Optional directory containing pg_dump and pg_restore; absent uses the process PATH.</summary>
     public AgentPostgreSqlOptions? PostgreSql { get; set; }

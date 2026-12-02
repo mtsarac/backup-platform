@@ -157,4 +157,26 @@ public sealed class BackupExecutionCompositionTests
 
         Assert.Contains("Agent:Backup:LocalStorage:RootDirectory must be an absolute path", error.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void CentralUploadIsAdvertisedUnlessTheAgentOptsOut(string? setting, bool advertised)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Agent:Backend:BaseUri"] = "https://backup.example.test/",
+            ["Agent:Backup:LocalStorage:RootDirectory"] = Path.Combine(Root, "l")
+        });
+        if (setting is not null) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Agent:Backup:CentralUpload"] = setting });
+        builder.Services.AddLogging();
+        builder.Services.AddAgentHost(builder.Configuration);
+        using var host = builder.Build();
+
+        var capabilities = host.Services.GetRequiredService<AgentCapabilityCatalog>().Capabilities;
+
+        Assert.Equal(advertised, capabilities.Any(capability => capability.Identifier == "storage.central-upload"));
+    }
 }

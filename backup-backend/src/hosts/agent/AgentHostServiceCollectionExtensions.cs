@@ -46,7 +46,7 @@ public static class AgentHostServiceCollectionExtensions
         {
             var backup = provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>();
             return AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(backup?.Staging, OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory),
-                backup?.CentralUpload ?? false);
+                backup?.CentralUpload ?? true);
         });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 
@@ -63,7 +63,7 @@ public static class AgentHostServiceCollectionExtensions
             PacedUploads(provider),
             provider.GetService<LocalVolumes>(),
             UploadStallTimeout(provider),
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue<bool>("CentralUpload")));
+            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue("CentralUpload", true)));
         services.AddSingleton<BackupTaskWorker>();
         services.AddSingleton(provider => new RestoreTaskRequestFactory(
             provider.GetRequiredService<IBackupTaskCredentialResolver>(),
@@ -71,7 +71,7 @@ public static class AgentHostServiceCollectionExtensions
             provider.GetService<ITaskStorageProviderFactory>(),
             provider.GetService<LocalVolumes>(),
             provider.GetService<IArtifactKeyClient>(),
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue<bool>("CentralUpload")));
+            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue("CentralUpload", true)));
         services.AddSingleton<RestoreTaskWorker>();
         services.AddSingleton<RestoreCleanupWorker>();
         services.TryAddSingleton<IDeleteReplicaProviderResolver, DeleteReplicaProviderResolver>();
