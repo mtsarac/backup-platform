@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
@@ -7,6 +8,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Infrastructure.ManagedService;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
@@ -28,25 +30,71 @@ public static class CentralUploadEndpoints
 
     public static IEndpointRouteBuilder MapCentralUploadEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPut("/api/agent/tasks/{attemptId:guid}/central-upload", UploadAsync)
+        var group = endpoints.MapGroup("/api/agent/tasks/{attemptId:guid}/central-upload")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
             .RequireAuthorization(AuthorizationPolicies.Agent)
             .DisableAntiforgery();
+        group.MapGet("", GetStatusAsync);
+        group.MapPut("", UploadAsync).WithMetadata(new DisableRequestSizeLimitAttribute());
         return endpoints;
     }
 
     private static IResult Refuse(string error, string message, int status = StatusCodes.Status409Conflict) =>
         Results.Json(new AgentApiError { Error = error, Message = message }, statusCode: status);
 
+    private static async Task<IResult> GetStatusAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
+        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, CancellationToken cancellationToken)
+    {
+        if (agent.Identity is null) return Results.Unauthorized();
+        if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
+            || !StorageObjectKey.TryCreate(request.Headers[TaskStorageProtocol.KeyHeader].ToString(), out var key))
+            return Refuse("invalid_request", "A lease and a storage key are required.", StatusCodes.Status400BadRequest);
+        var tenant = agent.Identity.TenantId;
+        var now = DateTimeOffset.UtcNow;
+        var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
+        if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
+            return Refuse("lease_conflict", "The attempt lease is invalid.");
+        var storage = storages.Resolve(tenant, "central", "central");
+        if (storage is null) return Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
+        var status = await sessions.GetStatusAsync(command, key!.Value, retention.PartialUploadMinimumAge, cancellationToken);
+        if (status.StaleTemporaryKey is { } stale)
+        {
+            try { await storage.DeleteAsync(new StorageObjectKey(stale), cancellationToken); } catch { }
+        }
+        return status.Outcome switch
+        {
+            CentralUploadOpen.AlreadyPublished => Results.Ok(new CentralUploadStatusResponse(
+                status.Published!.Key, status.Published.SizeBytes, true, status.Published.SizeBytes, status.Published.Checksum)),
+            CentralUploadOpen.Busy => Refuse(CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
+            CentralUploadOpen.Opened when status.TemporaryKey is { } temporary => Results.Ok(new CentralUploadStatusResponse(
+                key.Value, (await storage.GetMetadataAsync(new StorageObjectKey(temporary), cancellationToken))?.SizeBytes ?? 0)),
+            CentralUploadOpen.Opened => Results.Ok(new CentralUploadStatusResponse(key.Value, 0)),
+            _ => Refuse("central_upload_refused", "The central upload is not permitted for this attempt.")
+        };
+    }
+
     private static async Task<IResult> UploadAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults,
+        IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults, BackupRetentionOptions retention,
         CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
             || request.ContentLength is not > 0 || !StorageObjectKey.TryCreate(request.Headers[TaskStorageProtocol.KeyHeader].ToString(), out var key))
             return Refuse("invalid_request", "A lease, a storage key and a content length are required.", StatusCodes.Status400BadRequest);
-        var length = request.ContentLength.Value;
+        var chunkLength = request.ContentLength.Value;
+        long offsetBytes = 0;
+        var totalLength = chunkLength;
+        if (request.Headers.ContentRange.ToString() is { Length: > 0 } rawRange)
+        {
+            if (!ContentRangeHeaderValue.TryParse(rawRange, out var range)
+                || !string.Equals(range.Unit, "bytes", StringComparison.OrdinalIgnoreCase)
+                || range is not { HasRange: true, HasLength: true, From: { } from, To: { } to, Length: { } total }
+                || from < 0 || to < from || total <= to || to - from + 1 != chunkLength)
+                return Refuse("invalid_request", "The content range is invalid.", StatusCodes.Status400BadRequest);
+            offsetBytes = from;
+            totalLength = total;
+        }
         ContentChecksum? expected = null;
         if (request.Headers[TaskStorageProtocol.ChecksumHeader].ToString() is { Length: > 0 } hex)
         {
@@ -62,45 +110,77 @@ public static class CentralUploadEndpoints
         var storage = storages.Resolve(tenant, "central", "central");
         if (storage is null) return Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
 
-        var space = capacity.TryReserveUpload(storage, length, out var spaceLease);
+        var space = capacity.TryReserveUpload(storage, chunkLength, out var spaceLease);
         if (space != CentralSpaceDecision.Accepted)
             return space == CentralSpaceDecision.InsufficientSpace
                 ? Refuse(CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload.")
                 : Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
         using var heldSpace = spaceLease;
-
-        var name = key!.FileName;
-        var temporary = key.Value[..^name.Length] + "." + name + "." + Guid.NewGuid().ToString("N") + ".partial";
-        var sessionId = Guid.NewGuid();
         var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
-        var opened = await sessions.TryOpenAsync(command, sessionId, temporary, key.Value, length, SessionLease, cancellationToken);
-        if (opened != CentralUploadOpen.Opened)
-            return opened switch
+        var ticket = await sessions.OpenOrResumeAsync(
+            command, key!.Value, totalLength, offsetBytes, SessionLease, retention.PartialUploadMinimumAge, cancellationToken);
+        if (ticket.StaleTemporaryKey is { } stale)
+        {
+            try { await storage.DeleteAsync(new StorageObjectKey(stale), cancellationToken); } catch { }
+        }
+        if (ticket.Outcome != CentralUploadOpen.Opened)
+            return ticket.Outcome switch
             {
+                CentralUploadOpen.AlreadyPublished when expected is not null && !string.Equals(expected.Hex, ticket.Published!.Checksum, StringComparison.OrdinalIgnoreCase) =>
+                    Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
+                CentralUploadOpen.AlreadyPublished => Results.Ok(ticket.Published!),
                 CentralUploadOpen.QuotaExceeded => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeds the remaining storage quota."),
                 CentralUploadOpen.Busy => Refuse(CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
+                CentralUploadOpen.OffsetMismatch => Refuse(CentralUploadErrors.OffsetMismatch, "The upload offset does not match the retained partial upload."),
                 _ => Refuse("central_upload_refused", "The central upload is not permitted for this attempt.")
             };
 
-        request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize = length;
+        var sessionId = ticket.SessionId;
+        var temporaryKey = new StorageObjectKey(ticket.TemporaryKey!);
+        var existingPartial = await storage.GetMetadataAsync(temporaryKey, cancellationToken);
+        var diskBytes = existingPartial?.SizeBytes ?? 0;
+        if (offsetBytes > diskBytes)
+        {
+            await sessions.SuspendAsync(tenant.Value, sessionId, diskBytes, DateTimeOffset.UtcNow, CancellationToken.None);
+            return Refuse(CentralUploadErrors.OffsetMismatch, "The upload offset exceeds the retained partial upload.");
+        }
+
+        request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize = chunkLength;
         StorageObjectMetadata stored;
         try
         {
-            var body = new BoundedBody(request.Body, length,
+            var body = new BoundedBody(request.Body, offsetBytes, chunkLength,
                 (bytes, publishing) => sessions.ExtendAsync(command with { Now = DateTimeOffset.UtcNow }, sessionId, bytes, SessionLease, CancellationToken.None, publishing),
                 spaceLease is null ? null : spaceLease.CheckProgress);
-            stored = await storage.PutAsync(key, body, new StoragePutOptions(StorageOverwritePolicy.Fail, expected, length), null, cancellationToken);
+            var options = new StoragePutOptions(StorageOverwritePolicy.Fail, expected, totalLength)
+            {
+                ContentOffset = offsetBytes,
+                KeepPartialOnFailure = true,
+                Checkpoint = new StorageTransferCheckpoint(offsetBytes, temporaryKey.FileName)
+            };
+            stored = await storage.PutAsync(key, body, options, null, cancellationToken);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // The provider removes its partial file on every failure that precedes publication; nothing is kept.
-            await sessions.AbortAsync(tenant.Value, sessionId, DateTimeOffset.UtcNow, CancellationToken.None);
+            if (exception is QuotaStopException
+                or StorageException { Kind: StorageFailureKind.IntegrityMismatch or StorageFailureKind.AlreadyExists or StorageFailureKind.AccessDenied or StorageFailureKind.InvalidConfiguration })
+            {
+                try { await storage.DeleteAsync(temporaryKey, CancellationToken.None); } catch { }
+                await sessions.AbortAsync(tenant.Value, sessionId, DateTimeOffset.UtcNow, CancellationToken.None);
+                return exception switch
+                {
+                    QuotaStopException => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
+                    StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
+                    _ => Refuse("central_upload_refused", "The central upload could not be accepted.")
+                };
+            }
+            long flushed = 0;
+            try { flushed = (await storage.GetMetadataAsync(temporaryKey, CancellationToken.None))?.SizeBytes ?? 0; } catch { }
+            await sessions.SuspendAsync(tenant.Value, sessionId, flushed, DateTimeOffset.UtcNow, CancellationToken.None);
             return exception switch
             {
-                QuotaStopException => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
                 InsufficientSpaceStopException or StorageException { Kind: StorageFailureKind.InsufficientSpace } =>
                     Refuse(CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload."),
-                StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
                 OperationCanceledException => Refuse("upload_cancelled", "The upload was cancelled.", StatusCodes.Status400BadRequest),
                 _ => Refuse(CentralUploadErrors.Incomplete, "The upload could not be completed.", StatusCodes.Status400BadRequest)
             };
@@ -117,11 +197,11 @@ public static class CentralUploadEndpoints
     private sealed class QuotaStopException : Exception;
 
     private sealed class InsufficientSpaceStopException : Exception;
+    private sealed class IncompleteUploadException : Exception;
 
-    /// <summary>Counts the bytes as they are read, extends the session lease and re-checks the reservation as data arrives, and flips the session to Publishing at the end of the stream.</summary>
-    private sealed class BoundedBody(Stream inner, long length, Func<long, bool, Task<bool>> report, Func<long, bool>? checkSpace) : Stream
+    private sealed class BoundedBody(Stream inner, long offset, long chunkLength, Func<long, bool, Task<bool>> report, Func<long, bool>? checkSpace) : Stream
     {
-        private long _total;
+        private long _received;
         private long _reported;
         private long _spaceChecked;
 
@@ -133,24 +213,26 @@ public static class CentralUploadEndpoints
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            if (checkSpace is not null && _total - _spaceChecked >= SpaceCheckBytes)
+            if (checkSpace is not null && _received - _spaceChecked >= SpaceCheckBytes)
             {
-                if (!checkSpace(_total)) throw new InsufficientSpaceStopException();
-                _spaceChecked = _total;
+                if (!checkSpace(_received)) throw new InsufficientSpaceStopException();
+                _spaceChecked = _received;
             }
-            var read = await inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, length - _total + 1)], cancellationToken).ConfigureAwait(false);
+            var limit = chunkLength - _received < buffer.Length ? (int)(chunkLength - _received) + 1 : buffer.Length;
+            var read = await inner.ReadAsync(buffer[..limit], cancellationToken).ConfigureAwait(false);
             if (read == 0)
             {
-                if (checkSpace is not null && !checkSpace(_total)) throw new InsufficientSpaceStopException();
-                if (!await report(_total, true).ConfigureAwait(false)) throw new QuotaStopException();
+                if (_received < chunkLength) throw new IncompleteUploadException();
+                if (checkSpace is not null && !checkSpace(_received)) throw new InsufficientSpaceStopException();
+                if (!await report(offset + _received, true).ConfigureAwait(false)) throw new QuotaStopException();
                 return 0;
             }
-            _total += read;
-            if (_total > length) throw new QuotaStopException();
-            if (_total - _reported >= ProgressBytes)
+            _received += read;
+            if (_received > chunkLength) throw new QuotaStopException();
+            if (_received - _reported >= ProgressBytes)
             {
-                if (!await report(_total, false).ConfigureAwait(false)) throw new QuotaStopException();
-                _reported = _total;
+                if (!await report(offset + _received, false).ConfigureAwait(false)) throw new QuotaStopException();
+                _reported = _received;
             }
             return read;
         }

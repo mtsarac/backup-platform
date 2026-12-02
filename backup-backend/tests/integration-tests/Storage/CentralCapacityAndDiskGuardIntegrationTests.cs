@@ -457,7 +457,6 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             Assert.Equal("insufficient_space", concurrentError);
             Assert.Equal(HttpStatusCode.Conflict, firstResponse.StatusCode);
             Assert.Equal("insufficient_space", AgentWorld.ReadJson(firstResponse).GetProperty("error").GetString());
-            Assert.DoesNotContain(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories), path => path.Contains(".partial", StringComparison.Ordinal));
         }
         finally
         {
