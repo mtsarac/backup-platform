@@ -10,6 +10,35 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class AgentReplicaDeletionApiTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 6, 9, 0, 0, TimeSpan.Zero);
+    [Fact]
+    public async Task AdministratorCanAbandonWaitingReplicaButOtherTenantsAndNonmembersCannot()
+    {
+        await using var scenario = await CreateAsync();
+        var backup = await AcceptAgentBackupAsync(scenario);
+        await MakeDueAsync(scenario);
+        var replicaId = ReplicaOf(await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("id").GetGuid();
+        var path = $"/backup-artifacts/{backup.ArtifactId}/replicas/{replicaId}/abandon-delete";
+        var other = await scenario.World.CreateTenantAsync();
+        var nonmember = await scenario.SessionAsync(member: false);
+        using var forbidden = await nonmember.SendAsync(HttpMethod.Post, scenario.Root + path);
+        using var missing = await other.Admin.SendAsync(HttpMethod.Post, BackupApiScenario.RootOf(other) + path);
+        using var anonymous = await scenario.World.Anonymous.PostAsync(scenario.Root + path, null);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var abandoned = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + path);
+        Assert.Equal(HttpStatusCode.OK, abandoned.StatusCode);
+        var replica = ReplicaOf(AgentWorld.ReadJson(abandoned));
+        Assert.Equal("DeleteFailed", replica.GetProperty("status").GetString());
+        Assert.Equal("agent_unavailable", replica.GetProperty("deleteFailureCode").GetString());
+        Assert.True(IsNull(replica, "deleteNextAttemptAt"));
+        Assert.False(IsNull(replica, "deleteAbandonedAt"));
+        Assert.True(IsNull(replica, "deletedAt"));
+        using var again = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + path);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Empty(await TasksAsync(scenario));
+    }
+
 
     [Fact]
     public async Task OwningAgentAloneCanClaimAndCompleteWithExactDuplicateCompletionAccepted()

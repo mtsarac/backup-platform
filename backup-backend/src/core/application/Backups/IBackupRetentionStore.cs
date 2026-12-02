@@ -29,6 +29,9 @@ public sealed record BackupArtifactDeleteResult(BackupArtifactDeleteKind Kind, B
 public enum BackupArtifactCancelKind { NotFound = 1, Restored, NothingToCancel }
 public sealed record BackupArtifactCancelResult(BackupArtifactCancelKind Kind, BackupArtifactRecord? Artifact);
 
+public enum BackupReplicaAbandonKind { NotFound = 1, Abandoned, NotEligible }
+public sealed record BackupReplicaAbandonResult(BackupReplicaAbandonKind Kind, BackupArtifactRecord? Artifact);
+
 /// <summary>What the retention scan did in one batch.</summary>
 /// <param name="ArtifactsExamined">Expired, unpinned artifacts the batch looked at; a full batch means there may be more.</param>
 /// <param name="ReplicasMoved">Replicas that entered DeletePending.</param>
@@ -64,6 +67,7 @@ public interface IBackupRetentionStore
     Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
     /// <summary>DeletePending back to Available. Refused once a physical delete has begun. Race-safe against the delete workers and against the retention scan.</summary>
     Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null);
+    Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
     /// <summary>Newest first (by acceptance), optionally of one job. Includes artifacts whose replicas are all Deleted: history is never dropped.</summary>
     Task<IReadOnlyList<BackupArtifactRecord>> ListArtifactsAsync(TenantId tenantId, Guid? jobId, int limit, CancellationToken cancellationToken);

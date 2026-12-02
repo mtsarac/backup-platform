@@ -26,7 +26,7 @@ public sealed class BackupDeletionRecords : Migration
         migrationBuilder.CreateIndex(name: "ux_backup_deletion_records_artifact", table: "backup_deletion_records", column: "ArtifactId", unique: true);
         migrationBuilder.CreateIndex(name: "IX_backup_deletion_records_TenantId_DeletedAt", table: "backup_deletion_records", columns: ["TenantId", "DeletedAt"]);
         migrationBuilder.DropCheckConstraint(name: "ck_backup_replica_lifecycle", table: "backup_replicas");
-        migrationBuilder.AddCheckConstraint(name: "ck_backup_replica_lifecycle", table: "backup_replicas", sql: ReplicaLifecycleSql.Check);
+        migrationBuilder.AddCheckConstraint(name: "ck_backup_replica_lifecycle", table: "backup_replicas", sql: ReplicaLifecycleSql.PriorCheck);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
@@ -41,6 +41,6 @@ public sealed class BackupDeletionRecords : Migration
             """);
         migrationBuilder.DropTable(name: "backup_deletion_records");
         migrationBuilder.DropCheckConstraint(name: "ck_backup_replica_lifecycle", table: "backup_replicas");
-        migrationBuilder.AddCheckConstraint(name: "ck_backup_replica_lifecycle", table: "backup_replicas", sql: ReplicaLifecycleSql.Check.Replace(",'PlanExpired'", ""));
+        migrationBuilder.AddCheckConstraint(name: "ck_backup_replica_lifecycle", table: "backup_replicas", sql: ReplicaLifecycleSql.PriorCheck.Replace(",'PlanExpired'", ""));
     }
 }

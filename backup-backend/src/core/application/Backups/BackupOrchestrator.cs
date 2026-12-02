@@ -49,7 +49,7 @@ public sealed record ArtifactRecipientView(string Type, string KeyId, int KeyVer
 public sealed record BackupReplicaView(Guid Id, string StorageProvider, string StorageTarget, string Key, long SizeBytes, string Checksum, string ChecksumAlgorithm, string VerificationState, string VerificationMethod, DateTimeOffset CreatedAt, DateTimeOffset? VerifiedAt,
     string Status = "Available", bool Usable = true, DateTimeOffset? DeleteRequestedAt = null, DateTimeOffset? DeleteAfter = null, string? DeleteReason = null, DateTimeOffset? DeletedAt = null,
     int DeleteAttempts = 0, string? DeleteFailureCode = null, DateTimeOffset? DeleteNextAttemptAt = null,
-    string DeletionExecutor = "Backend", bool WaitingForAgent = false, Guid? StorageConnectionId = null);
+    string DeletionExecutor = "Backend", bool WaitingForAgent = false, Guid? StorageConnectionId = null, DateTimeOffset? DeleteAbandonedAt = null);
 /// <summary>
 /// Replication compliance, the backend's authoritative answer to "do the verified copies satisfy the job's policy". It is independent of the run's status and of
 /// the engine's outcome: a run can be Succeeded and Degraded, or Succeeded and InsufficientReplicas. <see cref="Status"/> is Healthy, Degraded, InsufficientReplicas or Unavailable.
@@ -389,7 +389,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     public static BackupReplicaView ToView(BackupReplica r) => new(r.Id, r.StorageProvider, r.StorageTarget, r.Key, r.SizeBytes, r.Checksum, r.ChecksumAlgorithm,
         r.VerificationState, r.VerificationMethod, r.CreatedAt, r.VerifiedAt, r.Status.ToString(), r.IsUsable, r.DeleteRequestedAt, r.DeleteAfter,
         r.DeleteReason?.ToString(), r.DeletedAt, r.DeleteAttempts, r.DeleteFailureCode, r.DeleteNextAttemptAt, r.AgentExecuted ? nameof(BackupStorageExecutionLocation.Agent) : r.ExecutionLocation.ToString(), r.WaitingForAgent,
-        r.StorageConnectionId == Guid.Empty ? null : r.StorageConnectionId);
+        r.StorageConnectionId == Guid.Empty ? null : r.StorageConnectionId, r.DeleteAbandonedAt);
 
     public static BackupJobView ToView(BackupJob job, DateTimeOffset now) => new(job.Id, job.AgentId.Value, job.Name, job.BackupType, job.OverlapPolicy.ToString(),
         ToView(job.RetryPolicy), job.Enabled, job.CreatedAt, ToWire(job.Configuration), job.Schedule is null ? null : ToView(job, job.Schedule, now), ToView(job.RetentionPolicy), ArchivedAt: job.ArchivedAt);

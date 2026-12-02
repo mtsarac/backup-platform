@@ -12,6 +12,12 @@ export function deletionInProgress(artifact: BackupArtifact): boolean {
     ['DeletePending', 'Deleting', 'DeleteFailed'].includes(replica.status))
 }
 
+export function deletionHasScheduledWork(artifact: BackupArtifact): boolean {
+  return artifact.state !== 'Deleted' && artifact.replicas.some((replica) =>
+    replica.status === 'DeletePending' || replica.status === 'Deleting' ||
+    (replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt !== null))
+}
+
 export function canCancelDeletion(artifact: BackupArtifact): boolean {
   if (artifact.cancelDeleteAllowed === false) return false
   return artifact.state !== 'Deleted'

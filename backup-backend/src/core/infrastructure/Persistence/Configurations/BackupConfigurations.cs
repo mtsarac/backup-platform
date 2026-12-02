@@ -287,6 +287,7 @@ internal sealed class BackupReplicaConfiguration : IEntityTypeConfiguration<Back
                 "((\"Status\" = 'Deleted' AND \"DeleteCompletionAbsenceVerified\" AND \"DeleteCompletionFailureCode\" IS NULL) OR " +
                 "(\"Status\" = 'DeleteFailed' AND NOT \"DeleteCompletionAbsenceVerified\" AND \"DeleteCompletionFailureCode\" = \"DeleteFailureCode\")))");
             table.HasCheckConstraint("ck_backup_replica_lifecycle", ReplicaLifecycleSql.Check);
+            table.HasCheckConstraint("ck_backup_replica_abandoned", "\"DeleteAbandonedAt\" IS NULL OR (\"Status\" = 'DeleteFailed' AND \"DeleteNextAttemptAt\" IS NULL)");
             table.HasCheckConstraint("ck_backup_replica_checksum", "\"ChecksumAlgorithm\" = 'sha256' AND \"Checksum\" ~ '^[0-9a-f]{64}$'");
             table.HasCheckConstraint("ck_backup_replica_verification", "\"VerificationState\" IN ('Verified','Unverified','Failed') AND ((\"VerificationState\" = 'Verified') = (\"VerifiedAt\" IS NOT NULL)) AND (\"VerifiedAt\" IS NULL OR \"VerifiedAt\" >= \"CreatedAt\")");
         });

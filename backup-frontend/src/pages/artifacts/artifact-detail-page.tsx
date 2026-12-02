@@ -43,8 +43,9 @@ export function ArtifactDetail({ id }: { id: string }) {
   const { user } = useAuth()
   const query = useArtifact(tenantId, id)
   const artifact = query.data
-  const { requestDelete, cancelDelete } = useArtifactActions(tenantId, id)
+  const { requestDelete, cancelDelete, abandonDelete } = useArtifactActions(tenantId, id)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [abandonReplicaId, setAbandonReplicaId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [showDownload, setShowDownload] = useState(false)
   const [showShares, setShowShares] = useState(false)
@@ -112,10 +113,10 @@ export function ArtifactDetail({ id }: { id: string }) {
       onError: (err) => setRepairError(describeError(err)),
     })
   }
-  const busy = requestDelete.isPending || cancelDelete.isPending
+  const busy = requestDelete.isPending || cancelDelete.isPending || abandonDelete.isPending
   const pending = artifact ? deletionInProgress(artifact) : false
   const cancellable = artifact ? canCancelDeletion(artifact) : false
-  const mutationError = requestDelete.error || cancelDelete.error
+  const mutationError = requestDelete.error || cancelDelete.error || abandonDelete.error
 
   function startDelete() {
     if (repairFinished) setActiveRepairId(null)
@@ -155,9 +156,18 @@ export function ArtifactDetail({ id }: { id: string }) {
           {user?.role === 'PlatformAdmin' && <Notice tone="info">{tx('Platform yöneticileri doğrudan indirme yapamaz. İndirmek için bu yedek dosyasına ait etkin bir paylaşım gerekir.')}</Notice>}
           {pending && <Section title={tx("Silme süreci")} className="border-warning-border">
             <div className="space-y-3">
-              {artifact.deleteAfter && <DeleteCountdown deleteAfter={artifact.deleteAfter} />}
-              <p className="text-sm text-text-muted">{cancellable ? tx('Fiziksel silme henüz başlamadı. Yönetici silme isteğini iptal edebilir.') : tx('Fiziksel silme başladığı için işlem artık iptal edilemez.')}</p>
+              {artifact.deleteAfter && artifact.replicas.some(replica => replica.status === 'DeletePending') && <DeleteCountdown deleteAfter={artifact.deleteAfter} />}
+              <p className="text-sm text-text-muted">{cancellable ? tx('Fiziksel silme henüz başlamadı. Yönetici silme isteğini iptal edebilir.') : tx('Silme isteği bu aşamada artık iptal edilemez.')}</p>
               {cancellable && <Button variant="outline" disabled={busy} onClick={cancelDeletion}>{cancelDelete.isPending ? tx('İptal ediliyor…') : tx('Silmeyi iptal et')}</Button>}
+            </div>
+          </Section>}
+          {artifact.replicas.some(replica => replica.deleteFailureCode) && <Section title={tx('Kopya silme sorunları')}>
+            <div className="space-y-3">
+              {artifact.replicas.filter(replica => replica.deleteFailureCode).map(replica => <div key={replica.id} className="space-y-2">
+                <p className="text-sm text-text"><strong>{storageProviderLabel(replica.storageProvider)}</strong>{': '}{describeFailure(replica.deleteFailureCode, 'delete').what}</p>
+                {replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt === null && <p className="text-sm text-text-muted">{tx('Silme denemeleri durduruldu. Dosya depolamada kalabilir ve kota kullanmaya devam eder.')}</p>}
+                {(replica.waitingForAgent || replica.status === 'DeleteFailed' && replica.deleteAbandonedAt == null) && <Button variant="outline" disabled={busy} onClick={() => { abandonDelete.reset(); setAbandonReplicaId(replica.id) }}>{replica.deleteNextAttemptAt === null ? tx('Bu kopyanın sorununu kabul et') : tx('Bu kopya için silmeyi durdur')}</Button>}
+              </div>)}
             </div>
           </Section>}
           {visibleNotice && <Notice tone="success">{visibleNotice}</Notice>}
@@ -179,6 +189,15 @@ export function ArtifactDetail({ id }: { id: string }) {
           reversible: tx("Evet, fiziksel silme başlamadan önce bu sayfadan “Silmeyi iptal et” ile vazgeçebilirsiniz. Süre dolunca silme geri alınamaz."),
         }}
         pending={requestDelete.isPending} error={requestDelete.error} confirmLabel={tx("Bekleme süresini başlat")} onConfirm={startDelete} />
+      <ConfirmDialog open={abandonReplicaId !== null} onClose={() => setAbandonReplicaId(null)} title={tx('Kopya silme denemeleri durdurulsun mu?')}
+        consequence={{
+          what: tx('Bu kopya için otomatik silme denemeleri durur. Dosyanın silindiği doğrulanmaz.'),
+          who: tx('Kopya kaydı, depolama bağlantısı ve kota kullanımı korunur.'),
+          reversible: tx('Bu işlem silinmiş olabilecek dosyaları geri getirmez.'),
+        }}
+        pending={abandonDelete.isPending} error={abandonDelete.error} confirmLabel={tx('Denemeleri durdur')} onConfirm={() => {
+          if (abandonReplicaId) abandonDelete.mutate(abandonReplicaId, { onSuccess: () => { setAbandonReplicaId(null); setNotice(tx('Kopya için silme denemeleri durduruldu.')) } })
+        }} />
       <ConfirmDialog open={Boolean(repairDestination) && canRepair} onClose={() => setRepairDestination(null)} title={tx("Replika onarılsın mı?")}
         consequence={{
           what: <>{tx("Doğrulanmış bir kopyadan")}{' '}<strong>{repairDestination ? storageProviderLabel(repairDestination.storageProvider) : ''}</strong>{' '}{tx("hedefine yeni bir kopya aktarılır ve sağlama toplamı doğrulanır.")}</>,

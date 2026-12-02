@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { cancelArtifactDeletion, deleteArtifact, getArtifact, listArtifacts, startReplicaRepair, getReplicaRepair, cancelReplicaRepair, listReplicaRepairs } from './api'
+import { abandonReplicaDeletion, cancelArtifactDeletion, deleteArtifact, getArtifact, listArtifacts, startReplicaRepair, getReplicaRepair, cancelReplicaRepair, listReplicaRepairs } from './api'
 import { storageQueryKeys, useRefreshQuotaWhenFinished } from '@/features/storage/hooks'
-import { deletionInProgress } from './format'
+import { deletionHasScheduledWork } from './format'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import type { ArtifactFilters, BackupArtifact, StartReplicaRepairRequest } from './types'
 
@@ -11,10 +11,10 @@ export function useArtifacts(tenantId: string, filters: ArtifactFilters) {
     queryFn: ({ signal }) => listArtifacts(tenantId, filters, signal),
     enabled: !filters.from || !filters.to || filters.from <= filters.to,
     placeholderData: keepPreviousData,
-    refetchInterval: (query) => query.state.data?.items.some(deletionInProgress) ? 5000 : false,
+    refetchInterval: (query) => query.state.data?.items.some(deletionHasScheduledWork) ? 5000 : false,
   })
   // Replica bytes leave the quota when the physical deletion is verified, not when it is requested.
-  useRefreshQuotaWhenFinished(tenantId, Boolean(query.data?.items.some(deletionInProgress)))
+  useRefreshQuotaWhenFinished(tenantId, Boolean(query.data?.items.some(deletionHasScheduledWork)))
   return query
 }
 
@@ -23,9 +23,9 @@ export function useArtifact(tenantId: string, id: string) {
     queryKey: ['tenant', tenantId, 'backup-artifacts', 'detail', id],
     queryFn: ({ signal }) => getArtifact(tenantId, id, signal),
     enabled: Boolean(id),
-    refetchInterval: (query) => query.state.data && deletionInProgress(query.state.data) ? 5000 : false,
+    refetchInterval: (query) => query.state.data && deletionHasScheduledWork(query.state.data) ? 5000 : false,
   })
-  useRefreshQuotaWhenFinished(tenantId, Boolean(query.data && deletionInProgress(query.data)))
+  useRefreshQuotaWhenFinished(tenantId, Boolean(query.data && deletionHasScheduledWork(query.data)))
   return query
 }
 
@@ -42,7 +42,8 @@ export function useArtifactActions(tenantId: string, id: string) {
   }
   const requestDelete = useMutation({ mutationFn: () => deleteArtifact(tenantId, id), onSuccess: updated })
   const cancelDelete = useMutation({ mutationFn: () => cancelArtifactDeletion(tenantId, id), onSuccess: updated })
-  return { requestDelete, cancelDelete }
+  const abandonDelete = useMutation({ mutationFn: (replicaId: string) => abandonReplicaDeletion(tenantId, id, replicaId), onSuccess: updated })
+  return { requestDelete, cancelDelete, abandonDelete }
 }
 
 export function useReplicaRepair(tenantId: string, id: string) {

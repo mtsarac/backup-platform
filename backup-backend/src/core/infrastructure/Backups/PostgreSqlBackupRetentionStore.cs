@@ -69,6 +69,26 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         return new BackupArtifactCancelResult(result.Outcome > 0 ? BackupArtifactCancelKind.Restored : BackupArtifactCancelKind.NothingToCancel, result.Record);
     }
 
+    public async Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var result = await MutateArtifactAsync(tenantId, artifactId,
+            artifact => artifact.Replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
+                ? replica.AbandonDelete(now) ? BackupReplicaAbandonKind.Abandoned : BackupReplicaAbandonKind.NotEligible
+                : BackupReplicaAbandonKind.NotFound,
+            cancellationToken,
+            (context, artifact, outcome) =>
+            {
+                if (outcome != BackupReplicaAbandonKind.Abandoned) return;
+                var replica = artifact.Replicas.Single(replica => replica.Id == replicaId);
+                context.RecordAudit(AuditEvent.Record(now, new UserId(requestedByUserId), AuditActorKind.UserAdmin,
+                    AuditActions.BackupReplicaDeleteAbandoned, tenantId, "backup_replica", replicaId.ToString("D"),
+                    new Dictionary<string, object?> { ["artifactId"] = artifactId.ToString("D"), ["failureCode"] = replica.DeleteFailureCode, ["absenceVerified"] = false }));
+            });
+        return result is null
+            ? new BackupReplicaAbandonResult(BackupReplicaAbandonKind.NotFound, null)
+            : new BackupReplicaAbandonResult(result.Outcome, result.Record);
+    }
+
     public async Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
         await using var context = Open(tenantId);
