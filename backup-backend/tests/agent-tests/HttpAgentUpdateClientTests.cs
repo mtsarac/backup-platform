@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Transport;
 using BackupPlatform.AgentTests.Support;
 using BackupPlatform.Contracts.Agents;
@@ -52,9 +53,25 @@ public sealed class HttpAgentUpdateClientTests
         var client = new HttpAgentUpdateClient(http, new AgentBackendEndpoint(new Uri("https://backup.example/")), TimeProvider.System);
         var keys = new Dictionary<string, string> { ["release"] = key.ExportSubjectPublicKeyInfoPem() };
         var manifest = Sign(key, [1], "https://attacker.example/package");
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAsync(TestIdentity.Create(), manifest, "unused", keys, default));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAsync(TestIdentity.Create(), manifest with { KeyId = "unknown" }, "unused", keys, default));
+        var wrongUrl = await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAsync(TestIdentity.Create(), manifest, "unused", keys, default));
+        var untrusted = await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAsync(TestIdentity.Create(), manifest with { KeyId = "unknown" }, "unused", keys, default));
+        Assert.Equal(AgentUpdateFailure.InvalidManifest, AgentUpdateFailure.Reason(wrongUrl));
+        Assert.Equal(AgentUpdateFailure.UntrustedKey, AgentUpdateFailure.Reason(untrusted));
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ResponseLengthMismatchReportsPackageSizeWithoutCreatingAFile()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var handler = new FakeHttpHandler { Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) }) };
+        using var http = new HttpClient(handler);
+        var client = new HttpAgentUpdateClient(http, new AgentBackendEndpoint(new Uri("https://backup.example/")), TimeProvider.System);
+        var manifest = Sign(key, [1, 2], "https://backup.example/api/agent/updates/packages/linux-x64/2.0.0");
+        var path = Path.Combine(Path.GetTempPath(), "update-download-" + Guid.NewGuid().ToString("N"));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAsync(TestIdentity.Create(), manifest, path, new Dictionary<string, string> { ["release"] = key.ExportSubjectPublicKeyInfoPem() }, default));
+        Assert.Equal(AgentUpdateFailure.PackageSize, AgentUpdateFailure.Reason(error));
+        Assert.False(File.Exists(path));
     }
 
     private static AgentUpdateManifest Sign(ECDsa key, byte[] bytes, string url) => AgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload

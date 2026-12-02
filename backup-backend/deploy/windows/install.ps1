@@ -64,6 +64,23 @@ function Merge-ServiceEnvironment([string[]] $Existing, [string[]] $Managed) {
     $names = @($Managed | ForEach-Object { $_.Split('=')[0] })
     @($Existing | Where-Object { $_ -and ($names -inotcontains $_.Split('=')[0]) }) + $Managed
 }
+function Read-PackagedUpdateKeys([string] $Path) {
+    $keys = @{}
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $saved = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+        foreach ($key in $saved.PSObject.Properties) {
+            if ($key.Name -cnotmatch '^[A-Za-z0-9._-]{1,64}$' -or $key.Value -isnot [string] -or $key.Value -notmatch '^\s*-----BEGIN PUBLIC KEY-----') { throw 'Invalid packaged update trust.' }
+            $keys[$key.Name] = $key.Value
+        }
+    }
+    return $keys
+}
+function Select-UpdateKeys([hashtable] $Explicit, [hashtable] $Saved, [hashtable] $Packaged) {
+    if ($Explicit.Count -gt 0) { return $Explicit }
+    if ($Saved.Count -gt 0) { return $Saved }
+    return $Packaged
+}
+$PackagedUpdateKeys = if ($PSScriptRoot) { Read-PackagedUpdateKeys (Join-Path $PSScriptRoot 'trusted-update-keys.json') } else { @{} }
 # Exactly one well-formed sha256sum line for the file name, else an empty string
 function Get-PackageChecksum([string] $List, [string] $FileName) {
     $hits = @(($List -split "`n") | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -cmatch '^[0-9a-f]{64}  \S+$' -and $_.Substring(66) -ceq $FileName })
@@ -171,9 +188,9 @@ function Remove-ExistingAgent([string] $InstallPath, [string] $StorePath) {
 }
 function Install-AgentService {
     param([string] $BinaryDirectory, [string] $BackendUri, [string] $EnrollmentToken, [string] $AgentName,
-        [string] $StoreDirectory, [hashtable] $TrustedUpdateKeys, [switch] $EnableVss, [string] $DataDirectory)
+        [string] $StoreDirectory, [hashtable] $TrustedUpdateKeys, [hashtable] $PackagedUpdateKeys, [switch] $EnableVss, [string] $DataDirectory)
     & {
-        param($BinaryDirectory, $BackendUri, $EnrollmentToken, $AgentName, $StoreDirectory, $TrustedUpdateKeys, $EnableVss, $DataDirectory)
+        param($BinaryDirectory, $BackendUri, $EnrollmentToken, $AgentName, $StoreDirectory, $TrustedUpdateKeys, $PackagedUpdateKeys, $EnableVss, $DataDirectory)
 $ErrorActionPreference = 'Stop'
 $script:PreviousService = $null
 $ServiceName = 'BackupAgent'
@@ -372,10 +389,12 @@ if ($EnableVss) {
     $null = New-Item -ItemType Directory -Path $releases -Force
     # These inherit only the binary tree's administrator/SYSTEM writes and the service's RX.
     $settingsPath = Join-Path $control 'update-settings.json'
-    if ((Test-Path -LiteralPath $settingsPath) -and $TrustedUpdateKeys.Count -eq 0) {
+    $savedKeys = @{}
+    if (Test-Path -LiteralPath $settingsPath) {
         $saved = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-        foreach ($key in $saved.TrustedKeys.PSObject.Properties) { $TrustedUpdateKeys[$key.Name] = $key.Value }
+        foreach ($key in $saved.TrustedKeys.PSObject.Properties) { $savedKeys[$key.Name] = $key.Value }
     }
+    $TrustedUpdateKeys = Select-UpdateKeys $TrustedUpdateKeys $savedKeys $PackagedUpdateKeys
     $settings = @{ Root = $binary; Staging = $updateStage; Store = $store; RuntimeConfiguration = (Join-Path $binary 'appsettings.json'); TrustedKeys = $TrustedUpdateKeys }
     [IO.File]::WriteAllText($settingsPath, ($settings | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
     $releaseVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
@@ -465,13 +484,13 @@ finally {
     }
     if (-not $completed -and $script:PreviousService) { Restore-ServiceState $script:PreviousService }
 }
-    } $BinaryDirectory $BackendUri $EnrollmentToken $AgentName $StoreDirectory $TrustedUpdateKeys $EnableVss $DataDirectory
+    } $BinaryDirectory $BackendUri $EnrollmentToken $AgentName $StoreDirectory $TrustedUpdateKeys $PackagedUpdateKeys $EnableVss $DataDirectory
 }
 if ($BinaryDirectory) {
     $current = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal $current
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run PowerShell as Administrator.' }
-    try { Install-AgentService -BinaryDirectory $BinaryDirectory -BackendUri $BackendUri -EnrollmentToken $EnrollmentToken -AgentName $AgentName -StoreDirectory $StoreDirectory -TrustedUpdateKeys $TrustedUpdateKeys -EnableVss:$EnableVss -DataDirectory $DataDirectory }
+    try { Install-AgentService -BinaryDirectory $BinaryDirectory -BackendUri $BackendUri -EnrollmentToken $EnrollmentToken -AgentName $AgentName -StoreDirectory $StoreDirectory -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -EnableVss:$EnableVss -DataDirectory $DataDirectory }
     catch { Start-PreviousService $script:PreviousService; throw }
     return
 }
@@ -600,6 +619,14 @@ try {
         }
     } catch { Fail 'The package is invalid or unsafe; nothing was installed.' 'Paket gecersiz veya guvensiz; kurulum yapilmadi.' }
     finally { $archive.Dispose() }
+    $archiveKeys = Read-PackagedUpdateKeys (Join-Path $package 'trusted-update-keys.json')
+    if ($PackagedUpdateKeys.Count -eq 0) { $PackagedUpdateKeys = $archiveKeys }
+    elseif ($archiveKeys.Count -ne 0) {
+        if ($PackagedUpdateKeys.Count -ne $archiveKeys.Count) { throw 'Packaged update trust does not match the installer.' }
+        foreach ($key in $PackagedUpdateKeys.Keys) {
+            if (-not $archiveKeys.ContainsKey($key) -or $archiveKeys[$key] -cne $PackagedUpdateKeys[$key]) { throw 'Packaged update trust does not match the installer.' }
+        }
+    }
     # The new package is valid; only now may anything on the machine change.
     if ($existing -and $ReplaceExisting) {
         Write-Host (Text 'Removing the existing agent installation...' 'Mevcut ajan kurulumu kaldiriliyor...')
@@ -635,7 +662,7 @@ try {
                 Copy-Item -LiteralPath $savedSettings -Destination $control
             }
         }
-        Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -DataDirectory $DataDirectory *> $null
+        Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -DataDirectory $DataDirectory *> $null
         $service = Get-Service -Name BackupAgent
         try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30)); $service.Refresh(); if ($service.Status -ne 'Running') { throw 'Service is not running.' } }
         finally { $service.Dispose() }

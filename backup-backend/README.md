@@ -431,6 +431,10 @@ Signed self-update is supported for `linux-x64`, `linux-arm64`, and `win-x64` us
 
 Updates are deferred whenever active work is queued or executing (backup, restore, download, cleanup, deletion, or probe); active jobs are never interrupted.
 
+Release CI requires the repository variable `AGENT_UPDATE_TRUSTED_KEYS`, a JSON object mapping key IDs to independently verified ECDSA P-256 public PEM keys. It embeds these public keys in each agent and its installer; never place a private key in this variable. A nonempty `TrustedKeys` setting overrides the embedded keys and is preserved on reinstall. Existing installations with no embedded or configured key must have the verified public key provisioned before they can accept an update. An empty key list is not a trust-all setting.
+
+Update deferrals report fixed reason codes: `untrusted_key` means the signing key ID is not trusted, `invalid_trust_key` means a configured public key is malformed, `invalid_signature` means the signed manifest failed verification, `package_size` and `package_hash` identify package integrity failures, and `unsafe_archive` means extraction was refused. Check the signing key, package and release workflow before publishing again; these codes contain no path or provider message.
+
 ### Linux (systemd)
 - Installer: `deploy/linux/install-agent.sh` is the only one (online one-liner or local build, see [`scripts/README.md`](../scripts/README.md)); archives exist for `linux-x64` and `linux-arm64`, there are no deb/rpm packages.
 - Executable: `/opt/backup-platform-agent/supervisor/BackupPlatform.Agent.Host --supervise-update /etc/backup-platform-agent/update-settings.json`

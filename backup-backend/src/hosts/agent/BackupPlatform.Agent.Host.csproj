@@ -28,6 +28,10 @@
     <Content Include="../../../deploy/windows/*.ps1" Link="deploy/windows/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(AgentUpdateTrustFile)' != ''">
+    <EmbeddedResource Include="$(AgentUpdateTrustFile)" LogicalName="BackupPlatform.Agent.UpdateTrust" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../agent/core/BackupPlatform.Agent.Core.csproj" />
     <ProjectReference Include="../../agent/transport/BackupPlatform.Agent.Transport.csproj" />

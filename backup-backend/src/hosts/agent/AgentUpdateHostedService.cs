@@ -61,7 +61,7 @@ internal sealed class AgentUpdateHostedService(IAgentUpdateClient client, IAgent
         {
             try { if (await CheckAsync(stoppingToken).ConfigureAwait(false)) return; }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
-            catch (Exception exception) { logger.LogWarning("Agent update deferred ({ExceptionType}).", exception.GetType().Name); }
+            catch (Exception exception) { logger.LogWarning("Agent update deferred ({Reason}).", AgentUpdateFailure.Reason(exception)); }
         } while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 

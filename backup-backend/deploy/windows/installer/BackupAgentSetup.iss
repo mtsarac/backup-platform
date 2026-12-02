@@ -14,6 +14,9 @@
 #ifndef FileVersion
   #error Pass /DFileVersion=<n.n.n.n>
 #endif
+#ifndef UpdateTrustFile
+  #error Pass /DUpdateTrustFile=<trusted public keys JSON>
+#endif
 
 [Setup]
 AppName=Backup Platform
@@ -40,6 +43,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "..\install.ps1"; Flags: dontcopy
+Source: "{#UpdateTrustFile}"; DestName: "trusted-update-keys.json"; Flags: dontcopy
 
 [CustomMessages]
 en.PageTitle=Add this computer
@@ -200,6 +204,7 @@ begin
   WizardForm.StatusLabel.Caption := CustomMessage('Installing');
   WizardForm.ProgressGauge.Style := npbstMarquee;
   ExtractTemporaryFile('install.ps1');
+  ExtractTemporaryFile('trusted-update-keys.json');
   DeleteFile(ExpandConstant('{tmp}\install-error.txt'));
   // The error text goes to a file relative to the working directory so no path has to be quoted into the command.
   Parameters := '-NoProfile -ExecutionPolicy Bypass -Command "try { & ''.\install.ps1'' -NonInteractive ' + Switch + ' -Server ''' + ServerUrl +

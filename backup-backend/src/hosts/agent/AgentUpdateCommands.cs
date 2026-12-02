@@ -14,6 +14,11 @@ public static class AgentUpdateCommands
         AgentUpdateService.AssertNoLinks(path);
         if (new FileInfo(path).Length > 128 * 1024) throw new InvalidDataException("Update settings are too large.");
         var settings = JsonSerializer.Deserialize<AgentUpdateSettings>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid update settings.");
+        if (settings.TrustedKeys.Count == 0)
+        {
+            using var embedded = typeof(AgentUpdateCommands).Assembly.GetManifestResourceStream("BackupPlatform.Agent.UpdateTrust");
+            settings = settings with { TrustedKeys = ResolveTrustedKeys(settings.TrustedKeys, embedded) };
+        }
         foreach (var directory in new[] { settings.Root, settings.Staging, settings.Store })
         {
             if (!Path.IsPathFullyQualified(directory)) throw new InvalidDataException("Update directories must be absolute.");
@@ -21,6 +26,11 @@ public static class AgentUpdateCommands
         }
         return settings;
     }
+
+    internal static Dictionary<string, string> ResolveTrustedKeys(Dictionary<string, string> configured, Stream? embedded) =>
+        configured.Count != 0 || embedded is null
+            ? configured
+            : JsonSerializer.Deserialize<Dictionary<string, string>>(embedded) ?? throw new InvalidDataException("Invalid embedded update trust.");
 
     public static void ConfigureRuntime(IConfigurationManager configuration)
     {
@@ -64,9 +74,17 @@ public static class AgentUpdateCommands
                 }
             }
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            Console.Error.WriteLine(AgentText.Get(AgentMessage.UpdateFailed));
+            var reason = AgentUpdateFailure.Reason(exception);
+            Console.Error.WriteLine($"{AgentText.Get(AgentMessage.UpdateFailed)} ({reason})");
+#if AGENT_PLATFORM_WINDOWS
+            if (OperatingSystem.IsWindows() && args[0] == "--apply-update")
+            {
+                try { EventLog.WriteEntry("BackupAgent", $"Agent update deferred ({reason}).", EventLogEntryType.Warning); }
+                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { }
+            }
+#endif
             Environment.ExitCode = 1;
         }
         return true;
