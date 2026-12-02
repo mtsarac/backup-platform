@@ -192,6 +192,11 @@ public sealed class BackupRunAttempt : ITenantOwned
         if (Status != BackupStatus.Pending) throw new InvalidOperationException("Attempt is not pending.");
         Finish(BackupStatus.Cancelled, "Cancelled", now);
     }
+    /// <summary>The agent stopped sending this attempt's upload and recovery discarded it. A no-op for a finished attempt.</summary>
+    internal void Abandon(DateTimeOffset now)
+    {
+        if (!IsTerminal) Finish(BackupStatus.AgentLost, BackupFailureCodes.AgentLost, now);
+    }
     internal bool Expire(DateTimeOffset now, bool retainTransfer = false)
     {
         if (Status is not (BackupStatus.Leased or BackupStatus.Running) || LeaseExpiresAt > now) return false;
