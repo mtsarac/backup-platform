@@ -11,7 +11,7 @@
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then
-  echo "usage: $0 <agent-win-x64|agent-linux-x64|agent-linux-arm64|agent-update-linux-x64|backend-linux-x64|frontend> <version> <output-dir>" >&2
+  echo "usage: $0 <agent-win-x64|agent-linux-x64|agent-linux-arm64|agent-update-linux-x64|agent-update-win-x64|backend-linux-x64|frontend> <version> <output-dir>" >&2
   exit 2
 fi
 component="$1"
@@ -76,6 +76,13 @@ case "${component}" in
     check_version "${stage}/bin/BackupPlatform.Agent.Host.dll"
     python3 "${repo}/.github/scripts/archive-agent-update.py" "${stage}/bin" "${output}/${name}.tar.gz"
     echo "${output}/${name}.tar.gz"
+    exit 0
+    ;;
+  agent-update-win-x64)
+    publish src/hosts/agent/BackupPlatform.Agent.Host.csproj win-x64 -p:AgentPlatform=Windows
+    check_version "${stage}/bin/BackupPlatform.Agent.Host.dll"
+    python3 "${repo}/.github/scripts/archive-agent-update.py" "${stage}/bin" "${output}/${name}.zip"
+    echo "${output}/${name}.zip"
     exit 0
     ;;
   backend-linux-x64)

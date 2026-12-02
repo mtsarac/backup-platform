@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       agent_version:
-        description: Optional plain version for a Linux x64 agent artifact
+        description: Optional plain version for Linux and Windows x64 agent artifacts
         required: false
         type: string
       published_version_floor:
@@ -77,7 +77,7 @@ jobs:
             publish=false
             prerelease=true
             manual_agent=true
-            components='["agent-update-linux-x64"]'
+            components='["agent-update-linux-x64","agent-update-win-x64"]'
           else
             version="0.0.0-dryrun.${RUN_NUMBER}"
             tag=""
@@ -149,7 +149,7 @@ jobs:
         if: ${{ needs.version.outputs.manual_agent == 'true' }}
         working-directory: release-out
         run: |
-          python3 ../.github/scripts/validate-agent-update.py backup-*.tar.gz
+          python3 ../.github/scripts/validate-agent-update.py backup-*
           sha256sum backup-* > SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
