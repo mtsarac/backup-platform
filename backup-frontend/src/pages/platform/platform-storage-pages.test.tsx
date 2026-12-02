@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
 import { paged, renderPlatform } from '@/features/platform/test-utils'
-import type { QuotaPolicy, StorageUsageRow, UsageReconciliation } from '@/features/storage/types'
+import type { CentralVolumeCapacity, QuotaPolicy, StorageUsageRow, UsageReconciliation } from '@/features/storage/types'
 import { ApiError } from '@/lib/api/client'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { PlatformStoragePage } from './platform-storage-page'
 import { PlatformQuotaPoliciesPage } from './platform-quota-policies-page'
 import { TenantStorageSection } from '@/features/platform/storage/tenant-storage-section'
@@ -496,5 +497,161 @@ describe('Platform Storage Usage Page list', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'used', dir: 'desc' }))
     await user.click(screen.getByRole('button', { name: 'Sınır' }))
     await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'quota', dir: 'desc' }))
+  })
+})
+
+describe('Platform central capacity summary', () => {
+  function centralCapacity(overrides: Partial<CentralVolumeCapacity> = {}): CentralVolumeCapacity {
+    return {
+      configured: true,
+      status: 'Available',
+      totalBytes: 50_000_000_000,
+      usedBytes: 15_000_000_000,
+      freeBytes: 35_000_000_000,
+      reservedFreeBytes: 2_500_000_000,
+      uploadsAccepted: true,
+      reportedAt: '2026-12-01T12:00:00Z',
+      ...overrides,
+    }
+  }
+
+  it('shows sold, used and free physical space in Turkish and English, including when sold exceeds physical size', async () => {
+    changeLanguage('tr')
+    try {
+      vi.mocked(storageApi.getStorageUsage).mockResolvedValue({
+        ...paged([sampleUsageRow]),
+        soldBytes: 80_000_000_000,
+        centralCapacity: centralCapacity(),
+      })
+      renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+
+      const section = (await screen.findByRole('heading', { name: 'Merkezi depolama' })).closest('section')!
+      expect(within(section).getByText('Satılan alan')).toBeInTheDocument()
+      expect(within(section).getByText('80 GB')).toBeInTheDocument()
+      expect(within(section).getByText('Kullanılan alan')).toBeInTheDocument()
+      expect(within(section).getByText('15 GB')).toBeInTheDocument()
+      expect(within(section).getByText('Boş alan')).toBeInTheDocument()
+      expect(within(section).getByText('35 GB')).toBeInTheDocument()
+      expect(within(section).getByText('Toplam fiziksel alan: 50 GB')).toBeInTheDocument()
+      expect(within(section).getByText('Korunan güvenlik payı: 2,5 GB')).toBeInTheDocument()
+      expect(within(section).getByText('30%')).toBeInTheDocument()
+      expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
+
+      act(() => changeLanguage('en'))
+      const enSection = screen.getByRole('heading', { name: 'Central storage' }).closest('section')!
+      expect(within(enSection).getByText('Sold space')).toBeInTheDocument()
+      expect(within(enSection).getByText('Used space')).toBeInTheDocument()
+      expect(within(enSection).getByText('Free space')).toBeInTheDocument()
+      expect(within(enSection).getByText('Total physical space: 50 GB')).toBeInTheDocument()
+      expect(within(enSection).getByText('Reserved safety margin: 2.5 GB')).toBeInTheDocument()
+    } finally {
+      act(() => changeLanguage('tr'))
+    }
+  })
+
+  it('shows the 80 percent fullness warning in Turkish and English', async () => {
+    changeLanguage('tr')
+    try {
+      vi.mocked(storageApi.getStorageUsage).mockResolvedValue({
+        ...paged([sampleUsageRow]),
+        soldBytes: 25_000_000_000,
+        centralCapacity: centralCapacity({
+          status: 'Warning',
+          totalBytes: 20_000_000,
+          usedBytes: 16_000_000,
+          freeBytes: 4_000_000,
+          reservedFreeBytes: 1_000_000,
+          uploadsAccepted: true,
+        }),
+      })
+      renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+
+      expect(await screen.findByText('Merkezi depolama alanı yüzde 80 doluluğu aştı')).toBeInTheDocument()
+      expect(screen.getByText('80%')).toBeInTheDocument()
+
+      act(() => changeLanguage('en'))
+      expect(screen.getByText('Central storage is at or above 80 percent full')).toBeInTheDocument()
+      expect(screen.getByText(/Physical free space is running low/)).toBeInTheDocument()
+    } finally {
+      act(() => changeLanguage('tr'))
+    }
+  })
+
+  it('shows the upload refusal alert before the volume is full in Turkish and English', async () => {
+    changeLanguage('tr')
+    try {
+      vi.mocked(storageApi.getStorageUsage).mockResolvedValue({
+        ...paged([sampleUsageRow]),
+        soldBytes: 25_000_000_000,
+        centralCapacity: centralCapacity({
+          status: 'Critical',
+          totalBytes: 20_000_000,
+          usedBytes: 19_200_000,
+          freeBytes: 800_000,
+          reservedFreeBytes: 1_000_000,
+          uploadsAccepted: false,
+        }),
+      })
+      renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Merkezi depolamaya yeni yüklemeler durduruldu')
+      expect(alert).toHaveTextContent('Diğer işlemler çalışmaya devam eder.')
+
+      act(() => changeLanguage('en'))
+      expect(screen.getByRole('alert')).toHaveTextContent('New central storage uploads are stopped')
+      expect(screen.getByRole('alert')).toHaveTextContent('All other operations continue working.')
+    } finally {
+      act(() => changeLanguage('tr'))
+    }
+  })
+
+  it('keeps sold space visible and explains when central storage is not configured or cannot be measured', async () => {
+    changeLanguage('tr')
+    try {
+      vi.mocked(storageApi.getStorageUsage).mockResolvedValue({
+        ...paged([sampleUsageRow]),
+        soldBytes: 7_000_000_000,
+        centralCapacity: centralCapacity({
+          configured: false,
+          status: 'CapacityUnavailable',
+          totalBytes: null,
+          usedBytes: null,
+          freeBytes: null,
+          reservedFreeBytes: null,
+          uploadsAccepted: false,
+        }),
+      })
+      const view = renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+
+      expect(await screen.findByText('Merkezi depolama diski bu sunucuda yapılandırılmamış.')).toBeInTheDocument()
+      expect(screen.getByText('7 GB')).toBeInTheDocument()
+
+      act(() => changeLanguage('en'))
+      expect(screen.getByText('Central storage is not configured on this server.')).toBeInTheDocument()
+      view.unmount()
+
+      act(() => changeLanguage('tr'))
+      vi.mocked(storageApi.getStorageUsage).mockResolvedValue({
+        ...paged([sampleUsageRow]),
+        soldBytes: 7_000_000_000,
+        centralCapacity: centralCapacity({
+          configured: true,
+          status: 'CapacityUnavailable',
+          totalBytes: null,
+          usedBytes: null,
+          freeBytes: null,
+          reservedFreeBytes: null,
+          uploadsAccepted: false,
+        }),
+      })
+      renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+      expect(await screen.findByText('Merkezi depolama diski şu anda ölçülemiyor.')).toBeInTheDocument()
+
+      act(() => changeLanguage('en'))
+      expect(screen.getByText('The central storage volume cannot be measured right now.')).toBeInTheDocument()
+    } finally {
+      act(() => changeLanguage('tr'))
+    }
   })
 })

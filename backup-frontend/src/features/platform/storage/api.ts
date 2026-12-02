@@ -1,16 +1,15 @@
 import { apiRequest } from '@/lib/api/client'
-import type { PagedResult } from '../types'
 import { query } from '../api'
 import type {
   CreateQuotaPolicyInput, PlatformTenantQuota, QuotaPolicy, QuotaPolicyInput, QuotaPolicyUpdateResult, StorageUsageFilters,
-  StorageUsageRow, UsageReconciliation,
+  StorageUsageResult, UsageReconciliation,
 } from '@/features/storage/types'
 
 const tenantUrl = (tenantId: string) => `platform/tenants/${encodeURIComponent(tenantId)}`
 
 /** One paginated read for every tenant: never one request per tenant. */
 export function getStorageUsage(filters: StorageUsageFilters, signal?: AbortSignal) {
-  return apiRequest<PagedResult<StorageUsageRow>>(`platform/storage-usage${query(filters)}`, { signal })
+  return apiRequest<StorageUsageResult>(`platform/storage-usage${query(filters)}`, { signal })
 }
 
 export function getPlatformTenantQuota(tenantId: string, signal?: AbortSignal) {
