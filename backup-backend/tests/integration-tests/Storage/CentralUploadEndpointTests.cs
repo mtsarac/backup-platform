@@ -703,7 +703,10 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             var reservationAfter = await dbAfter.QuotaReservations.AsNoTracking().SingleAsync(r => r.RunId == a.Run);
             Assert.NotNull(reservationAfter.ReleasedAt);
             var runAfter = await dbAfter.BackupRuns.AsNoTracking().SingleAsync(r => r.Id == a.Run);
-            Assert.True(BackupPlatform.Domain.Backups.BackupRun.IsTerminalStatus(runAfter.Status));
+            // Nobody cancelled it: the agent stopped uploading, and the discarded upload cannot be retried.
+            Assert.Equal(BackupPlatform.Domain.Backups.BackupStatus.AgentLost, runAfter.Status);
+            Assert.Equal(BackupPlatform.Domain.Backups.BackupFailureCodes.AgentLost, runAfter.TerminalReason);
+            Assert.Null(runAfter.CancellationRequestedAt);
         }
 
         await using var scope = a.Scenario.World.Factory.Services.CreateAsyncScope();

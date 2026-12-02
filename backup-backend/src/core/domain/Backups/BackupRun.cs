@@ -270,6 +270,19 @@ public sealed class BackupRun : ITenantOwned
         }
     }
 
+    /// <summary>
+    /// Ends a run whose central upload the agent abandoned and recovery discarded, with its partial upload and quota reservation gone, so nothing may
+    /// continue or retry it. Nobody cancelled it: an unfinished attempt ends as AgentLost, and a scheduled retry is withdrawn keeping the last failure.
+    /// False (and no change) for a finished run.
+    /// </summary>
+    public bool AbandonUpload(DateTimeOffset now)
+    {
+        if (IsTerminal) return false;
+        CurrentAttempt.Abandon(now);
+        EndTerminal(CurrentAttempt.Status, CurrentAttempt.TerminalReason, BackupRetryState.NotRetryable, now, "BackupRunFailed");
+        return true;
+    }
+
     public bool Expire(DateTimeOffset now, double jitter = 0, bool retainTransfer = false)
     {
         if (!CurrentAttempt.Expire(now, retainTransfer && !CancellationRequestedAt.HasValue)) return false;

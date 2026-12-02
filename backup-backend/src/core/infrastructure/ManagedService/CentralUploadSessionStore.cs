@@ -318,13 +318,10 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
             {
                 var wasTerminal = run.IsTerminal;
                 var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
-                run.RequestCancellation(now);
-                if (!run.IsTerminal)
-                {
-                    if (run.CurrentAttempt.LeaseExpiresAt <= now) run.Expire(now, 0, retainTransfer: false);
-                    else if (run.CurrentAttempt.LeaseToken is { } lease)
-                        run.Complete(lease, now, new BackupPlatform.Domain.Backups.BackupCompletion(BackupStatus.Cancelled, BackupFailureCodes.Cancelled, null));
-                }
+                if (run.CancellationRequestedAt is null) run.AbandonUpload(now);
+                else if (run.CurrentAttempt.LeaseExpiresAt <= now) run.Expire(now, 0, retainTransfer: false);
+                else if (run.CurrentAttempt.LeaseToken is { } lease)
+                    run.Complete(lease, now, new BackupPlatform.Domain.Backups.BackupCompletion(BackupStatus.Cancelled, BackupFailureCodes.Cancelled, null));
                 var checkpoints = await context.Set<TransferCheckpoint>()
                     .Where(item => item.TenantId == tenantId && item.AttemptId == attemptId)
                     .ToListAsync(cancellationToken);
