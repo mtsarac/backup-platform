@@ -120,6 +120,8 @@ public sealed record StoragePutOptions(
     long? ExpectedLength = null,
     TimeSpan TransferAllowance = default)
 {
+    public long ContentOffset { get; init; }
+    public bool KeepPartialOnFailure { get; init; }
     public StorageTransferCheckpoint? Checkpoint { get; init; }
     public Func<StorageTransferCheckpoint, CancellationToken, Task>? RecordCheckpointAsync { get; init; }
 }

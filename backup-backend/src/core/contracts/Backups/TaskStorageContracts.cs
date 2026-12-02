@@ -31,6 +31,8 @@ public sealed record TaskStorageVerifyRequest(long SizeBytes, string Checksum);
 /// <summary>What the server computed and stored for one central upload. This, never an agent-side figure, is the evidence of the stored object.</summary>
 public sealed record CentralUploadResponse(string Key, long SizeBytes, string Checksum);
 
+public sealed record CentralUploadStatusResponse(string Key, long OffsetBytes, bool Published = false, long? SizeBytes = null, string? Checksum = null);
+
 /// <summary>Error codes of the central upload route (<c>PUT api/agent/tasks/{attemptId}/central-upload</c>).</summary>
 public static class CentralUploadErrors
 {
@@ -40,6 +42,7 @@ public static class CentralUploadErrors
     public const string UploadInProgress = "upload_in_progress";
     public const string Unavailable = "central_unavailable";
     public const string Incomplete = "upload_incomplete";
+    public const string OffsetMismatch = "offset_mismatch";
 }
 
 public sealed record TaskStorageAccessResponse

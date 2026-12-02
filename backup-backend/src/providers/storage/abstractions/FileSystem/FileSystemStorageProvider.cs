@@ -123,6 +123,11 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             throw new ArgumentOutOfRangeException(nameof(options), "The expected length must not be negative.");
         }
 
+        if (options.ContentOffset < 0 || (options.ExpectedLength is { } totalLength && options.ContentOffset > totalLength))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The content offset is out of range.");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         var published = false;
         string? temporaryPath = null;
@@ -188,7 +193,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
         finally
         {
-            if (safeToClean && !published && temporaryPath is not null && options.RecordCheckpointAsync is null)
+            if (safeToClean && !published && temporaryPath is not null && options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure)
             {
                 DeleteQuietly(temporaryPath);
             }
@@ -623,7 +628,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         long total = 0;
         await using (var destination = new FileStream(temporaryPath, new FileStreamOptions
         {
-            Mode = options.RecordCheckpointAsync is null ? FileMode.CreateNew : FileMode.OpenOrCreate,
+            Mode = options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure ? FileMode.CreateNew : FileMode.OpenOrCreate,
             Access = FileAccess.ReadWrite,
             Share = FileShare.None,
             Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
@@ -634,24 +639,44 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             try
             {
                 var prefixLength = destination.Length;
-                if (options.ExpectedLength is { } bound && prefixLength > bound) throw LengthMismatch();
-                if (prefixLength > 0)
+                if (options.KeepPartialOnFailure)
                 {
-                    var remote = ArrayPool<byte>.Shared.Rent(BlockSize);
-                    try
+                    if (options.ContentOffset > prefixLength)
+                        throw new StorageException(StorageFailureKind.InvalidConfiguration, "The retained upload is shorter than the resume offset.");
+                    if (prefixLength > options.ContentOffset)
                     {
-                        while (total < prefixLength)
-                        {
-                            var count = (int)Math.Min(BlockSize, prefixLength - total);
-                            await content.ReadExactlyAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
-                            await destination.ReadExactlyAsync(remote.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
-                            if (!CryptographicOperations.FixedTimeEquals(buffer.AsSpan(0, count), remote.AsSpan(0, count)))
-                                throw new StorageException(StorageFailureKind.IntegrityMismatch, "The retained upload prefix does not match the artifact.");
-                            hash.AppendData(buffer, 0, count);
-                            total += count;
-                        }
+                        destination.SetLength(options.ContentOffset);
+                        prefixLength = options.ContentOffset;
                     }
-                    finally { ArrayPool<byte>.Shared.Return(remote); }
+                    while (total < prefixLength)
+                    {
+                        var count = (int)Math.Min(BlockSize, prefixLength - total);
+                        await destination.ReadExactlyAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                        hash.AppendData(buffer, 0, count);
+                        total += count;
+                    }
+                }
+                else
+                {
+                    if (options.ExpectedLength is { } bound && prefixLength > bound) throw LengthMismatch();
+                    if (prefixLength > 0)
+                    {
+                        var remote = ArrayPool<byte>.Shared.Rent(BlockSize);
+                        try
+                        {
+                            while (total < prefixLength)
+                            {
+                                var count = (int)Math.Min(BlockSize, prefixLength - total);
+                                await content.ReadExactlyAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                                await destination.ReadExactlyAsync(remote.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                                if (!CryptographicOperations.FixedTimeEquals(buffer.AsSpan(0, count), remote.AsSpan(0, count)))
+                                    throw new StorageException(StorageFailureKind.IntegrityMismatch, "The retained upload prefix does not match the artifact.");
+                                hash.AppendData(buffer, 0, count);
+                                total += count;
+                            }
+                        }
+                        finally { ArrayPool<byte>.Shared.Return(remote); }
+                    }
                 }
                 while (true)
                 {
@@ -686,6 +711,14 @@ public abstract class FileSystemStorageProvider : IStorageProvider
                     }
                     progress?.Report(total);
                 }
+            }
+            catch
+            {
+                if (options.KeepPartialOnFailure)
+                {
+                    try { destination.Flush(flushToDisk: true); } catch { }
+                }
+                throw;
             }
             finally
             {
