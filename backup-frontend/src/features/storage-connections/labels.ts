@@ -38,7 +38,7 @@ const testMessages: Record<string, string> = {
   get host_key_mismatch() { return tx("SFTP sunucu anahtarı parmak izi uyuşmuyor. Güvenilir kanaldan doğrulamadan değiştirmeyin.") },
   get authentication_failed() { return tx("SFTP kimlik doğrulaması başarısız. Kullanıcı ve yeni kimlik bilgisini kontrol edin.") },
   get timeout() { return tx("Depolama bağlantısı zaman aşımına uğradı.") },
-  get network_denied() { return tx("Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi.") },
+  get network_denied() { return tx("Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi. Özel ağ için platform yöneticisinden izin isteyin.") },
   get network_unavailable() { return tx("Depolama sunucusuna ağ üzerinden ulaşılamıyor.") },
 }
 

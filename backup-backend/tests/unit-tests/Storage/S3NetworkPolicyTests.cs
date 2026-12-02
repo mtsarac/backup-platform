@@ -106,7 +106,7 @@ public sealed class S3NetworkPolicyTests
     }
 
     [Fact]
-    public async Task TheConnectionTestAnswersNotTestableForARefusedEndpointAndTheSameForAnyPort()
+    public async Task TheConnectionTestReportsNetworkDeniedForARefusedEndpointAndTheSameForAnyPort()
     {
         var results = new List<StorageTestResult>();
         foreach (var port in new[] { 1, 443, 65000 })
@@ -115,8 +115,9 @@ public sealed class S3NetworkPolicyTests
             var tester = new S3ConnectionTester((_, _) => Provider(http, "127.0.0.1", port));
             results.Add(await tester.TestAsync(Connection(), null!, default));
         }
-        Assert.All(results, result => Assert.Equal((StorageTestStatus.NotTestable, StorageTestCodes.AgentSideStorage), (result.Status, result.Code)));
+        Assert.All(results, result => Assert.Equal((StorageTestStatus.Failed, StorageTestCodes.NetworkDenied), (result.Status, result.Code)));
         Assert.Single(results.Select(result => result.Message).Distinct());
+        Assert.Contains("platform operator", results[0].Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

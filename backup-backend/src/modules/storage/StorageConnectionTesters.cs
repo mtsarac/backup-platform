@@ -293,9 +293,7 @@ public sealed class S3ConnectionTester(Func<StorageConnection, ISecretProvider, 
         }
         catch (StorageException error) when (error.Kind == StorageFailureKind.NetworkDenied)
         {
-            // Same answer for every refused address, open port or not: the platform is not a port scanner. A private endpoint is the customer's own; the agent reaches it.
-            return new(StorageTestStatus.NotTestable, StorageTestCodes.AgentSideStorage,
-                "This storage is on a private network; it is reached by the agent and checked by the agent when a backup runs.");
+            return new(StorageTestStatus.Failed, StorageTestCodes.NetworkDenied, StorageTestMessages.For(StorageTestCodes.NetworkDenied));
         }
         catch (StorageException error)
         {

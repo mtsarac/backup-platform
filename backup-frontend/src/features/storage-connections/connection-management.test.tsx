@@ -282,6 +282,13 @@ describe('Storage connections list and detail', () => {
     expect(screen.queryByText(/cannot reach/)).not.toBeInTheDocument()
   })
 
+  it('explains the platform network restriction on a failed S3 connection', async () => {
+    serve([s3({ lastTest: { status: 'Failed', code: 'network_denied', message: '', testedAt: '2026-10-06T10:00:00Z' } })])
+    mount(detail('conn-s3', 'overview'))
+    expect(await screen.findByText(/platform yöneticisinden izin isteyin/)).toBeInTheDocument()
+    expect(screen.queryByText(/bu hedef backup çalışırken Agent tarafından denetlenir/)).not.toBeInTheDocument()
+  })
+
   it.each([
     ['read-only', { canEdit: false, canToggle: false, canDelete: false, canManageSecret: false, canTest: false }, false],
     ['edit-only', { canEdit: true, canToggle: false, canDelete: false, canManageSecret: false, canTest: false }, true],

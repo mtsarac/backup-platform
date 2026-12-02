@@ -1279,7 +1279,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "SFTP sunucu anahtarı parmak izi uyuşmuyor. Güvenilir kanaldan doğrulamadan değiştirmeyin.": {"tr":"SFTP sunucu anahtarı parmak izi uyuşmuyor. Güvenilir bir kanaldan doğrulamadan değiştirmeyin.","en":"SFTP host key fingerprint mismatch. Do not change it without verification through a trusted channel."},
   "SFTP kimlik doğrulaması başarısız. Kullanıcı ve yeni kimlik bilgisini kontrol edin.": {"tr":"SFTP kimlik doğrulaması başarısız. Kullanıcıyı ve yeni kimlik bilgisini kontrol edin.","en":"SFTP authentication failed. Check the user and the new credential."},
   "Depolama bağlantısı zaman aşımına uğradı.": {"tr":"Depolama bağlantısı zaman aşımına uğradı.","en":"The storage connection timed out."},
-  "Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi.": {"tr":"Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi.","en":"Access to the storage server was blocked by the network security policy."},
+  "Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi. Özel ağ için platform yöneticisinden izin isteyin.": {"tr":"Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi. Özel ağ için platform yöneticisinden izin isteyin.","en":"The network security policy blocks the platform from reaching this storage server. Ask the platform operator to allow the private network."},
   "Depolama sunucusuna ağ üzerinden ulaşılamıyor.": {"tr":"Depolama sunucusuna ağ üzerinden ulaşılamıyor.","en":"The storage server cannot be reached over the network."},
   "Test edilmedi": {"tr":"Test edilmedi","en":"Not tested"},
   "Bağlantı sorunu": {"tr":"Bağlantı sorunu","en":"Connection issue"},
