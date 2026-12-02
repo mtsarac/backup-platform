@@ -62,6 +62,14 @@ jobs:
             type=raw,value=${{ steps.revision.outputs.sha }}
             type=raw,value=main,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
+      - id: trust
+        if: ${{ matrix.image == 'backup-platform-api' }}
+        env:
+          AGENT_UPDATE_TRUSTED_KEYS: ${{ vars.AGENT_UPDATE_TRUSTED_KEYS }}
+        run: |
+          python3 .github/scripts/prepare-agent-update-trust.py "$RUNNER_TEMP/trusted-update-keys.json"
+          echo "keys=$(cat "$RUNNER_TEMP/trusted-update-keys.json")" >> "$GITHUB_OUTPUT"
+
       - id: build
         uses: docker/build-push-action@v7
         with:
@@ -70,11 +78,23 @@ jobs:
           push: true
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
+          build-args: ${{ matrix.image == 'backup-platform-api' && format('AGENT_UPDATE_TRUSTED_KEYS={0}', steps.trust.outputs.keys) || '' }}
           labels: |
             ${{ steps.meta.outputs.labels }}
             org.opencontainers.image.revision=${{ steps.revision.outputs.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+      - name: Check server-distributed agent trust
+        if: ${{ matrix.image == 'backup-platform-api' }}
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          REVISION: ${{ steps.revision.outputs.sha }}
+        run: |
+          container=$(docker create "${IMAGE,,}:${REVISION}")
+          docker cp "$container:/app/agent-dist" "$RUNNER_TEMP/agent-dist"
+          docker rm "$container"
+          python3 .github/scripts/check-agent-dist-trust.py "$RUNNER_TEMP/agent-dist" "$RUNNER_TEMP/trusted-update-keys.json"
 
       - name: Summary
         env:
