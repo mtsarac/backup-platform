@@ -52,6 +52,8 @@ public static class BackupAdmissionDenialCodes
     /// <summary>The job has several destinations and its agent does not advertise multi-destination execution. Fail-closed for manual and scheduled runs alike.</summary>
     public const string AgentMultiDestinationUnsupported = "agent_multi_destination_unsupported";
     public const string AgentDirectStorageUnsupported = "agent_direct_storage_unsupported";
+    /// <summary>The job writes to central storage and its agent does not advertise the HTTPS upload capability; mounted central access is switched off.</summary>
+    public const string AgentCentralUploadUnsupported = "agent_central_upload_unsupported";
     /// <summary>The job's destinations cannot all be executed as configured: the same connection twice after resolution, or a destination type or the 3-2-1 check its agent does not support.</summary>
     public const string DestinationCombinationUnsupported = "destination_combination_unsupported";
     /// <summary>The job enforces 3-2-1, but its resolved destinations do not span two media classes with one verified off-site copy.</summary>
@@ -59,7 +61,7 @@ public static class BackupAdmissionDenialCodes
     public const string AgentEngineUnsupported = "agent_engine_unsupported";
 
     public static bool IsKnown(string? code) => code is SubscriptionRequired or QuotaExceeded or QuotaSizeUnknown or StorageConnectionDisabled or StorageConnectionUnavailable
-        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported;
+        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported;
 }
 
 public static class BackupTriggerTypes

@@ -151,6 +151,9 @@ internal static class StorageTargetGate
                 if (!isDirect && dest.StorageProvider is StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive)
                     return new(null, BackupAdmissionDenialCodes.AgentDirectStorageUnsupported);
             }
+            if (dest.StorageProvider == StorageProviderTypes.Central && !(flags?.IsEnabled(Features.MountedCentral) ?? true)
+                && !await SupportsCapabilityAsync(context, tenantId, agentId, BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, cancellationToken))
+                return new(null, BackupAdmissionDenialCodes.AgentCentralUploadUnsupported);
             if (dest.StorageProvider is StorageProviderTypes.S3 or StorageProviderTypes.Smb
                 && (!isDirect || !await SupportsCapabilityAsync(context, tenantId, agentId, $"storage.{dest.StorageProvider}", cancellationToken)))
                 return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
