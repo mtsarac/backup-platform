@@ -97,8 +97,12 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
                 BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
             if (firstBackup)
+            {
                 db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
                     BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
+                    BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+            }
             await db.SaveChangesAsync();
         }
         if (firstBackup && limit is { } packageBytes)
@@ -762,6 +766,8 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
                         BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
                     capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
                         BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
+                        BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
                 }
                 await capDb.SaveChangesAsync();
             }

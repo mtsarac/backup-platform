@@ -54,7 +54,7 @@ const messages: Record<string, string> = {
   get InternalError() { return tx("İşlem tamamlanamadı. Sistem yöneticisiyle iletişime geçin.") },
   get Cancelled() { return tx("İşlem iptal edildi.") },
   get overlap_skipped() { return tx("Backup zaten çalışıyor.") },
-  get quota_exceeded() { return tx("Depolama kotası doldu; yeni backup başlatılamadı. Mevcut backup'lar silinmedi ve geri yüklenebilir.") },
+  get quota_exceeded() { return tx("Bu yedek, depolama kotasında kalan alana sığmıyor; yeni yedekleme başlatılmadı. Mevcut yedekler silinmedi ve geri yüklenebilir.") },
   get quota_size_unknown() { return tx("Backup boyutu henüz bilinmediği için kesin depolama kotasında güvenli alan ayrılamadı; yeni backup başlatılmadı. Boyut tahmininin belirlenmesi için yöneticiye başvurun.") },
   get quota_bounded_upload_unsupported() { return tx("Agent, yükleme öncesinde kesin depolama kotasını uygulamayı desteklemiyor; Agent'ı güncelleyin. Yeni backup başlatılmadı.") },
   get subscription_required() { return tx("Etkin bir abonelik bulunmadığı için yeni backup başlatılamadı.") },

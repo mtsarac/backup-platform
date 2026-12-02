@@ -75,6 +75,7 @@ public sealed class AgentCapabilityCatalog
         Supported("backup.three-two-one"),
         Supported(BackupTaskProtocol.MultiDestinationCapability),
         Supported(BackupTaskProtocol.QuotaBoundedUploadCapability),
+        Supported(BackupTaskProtocol.QuotaDecisionCapability),
         .. centralUpload ? (AgentCapabilityReport[])[Supported(BackupTaskProtocol.CentralUploadCapability)] : [],
         Supported(BackupTaskProtocol.UploadBandwidthLimitCapability),
         Supported(DiscoveryProtocol.Capability),
