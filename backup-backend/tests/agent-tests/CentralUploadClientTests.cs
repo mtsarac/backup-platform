@@ -67,6 +67,80 @@ public sealed class CentralUploadClientTests
         Assert.Equal(Hex(Data), stored.Checksum!.Hex);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1234)]
+    [InlineData(4599)]
+    public async Task Retry_queries_the_confirmed_offset_and_sends_only_the_tail(int offset)
+    {
+        using var handler = new FakeHttpHandler();
+        var puts = 0;
+        string? range = null;
+        handler.Respond = (request, _) =>
+        {
+            if (request.Method == HttpMethod.Get)
+                return Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, $$"""{"key":"{{Key.Value}}","offsetBytes":{{offset}}}"""));
+            range = request.Content!.Headers.ContentRange?.ToString();
+            if (++puts <= 2) throw new HttpRequestException("interrupted");
+            return Task.FromResult(Stored(Hex(Data)));
+        };
+        var provider = Provider(handler, Snapshot(), out var http);
+        using var _ = http;
+        await Assert.ThrowsAsync<StorageException>(() => provider.PutAsync(Key, new MemoryStream(Data), Options, null, default));
+        await Assert.ThrowsAsync<StorageException>(() => provider.PutAsync(Key, new MemoryStream(Data), Options, null, default));
+
+        var stored = await provider.PutAsync(Key, new MemoryStream(Data), Options, null, default);
+
+        Assert.Equal($"bytes {offset}-{Data.Length - 1}/{Data.Length}", range);
+        Assert.Equal(Encoding.ASCII.GetString(Data[offset..]), handler.Requests.Last().Body);
+        Assert.Equal(Data.Length, stored.SizeBytes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Checkpoint_or_resumed_task_resends_the_last_byte_of_a_complete_partial(bool hasCheckpoint)
+    {
+        using var handler = new FakeHttpHandler();
+        string? range = null;
+        handler.Respond = (request, _) =>
+        {
+            if (request.Method == HttpMethod.Get)
+                return Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, $$"""{"key":"{{Key.Value}}","offsetBytes":{{Data.Length}}}"""));
+            range = request.Content!.Headers.ContentRange?.ToString();
+            return Task.FromResult(Stored(Hex(Data)));
+        };
+        var provider = Provider(handler, Snapshot() with { ResumeTransfer = !hasCheckpoint }, out var http);
+        using var _ = http;
+        StorageTransferCheckpoint? recorded = null;
+        var options = Options with
+        {
+            Checkpoint = hasCheckpoint ? new StorageTransferCheckpoint(1, null) : null,
+            RecordCheckpointAsync = (checkpoint, _) => { recorded = checkpoint; return Task.CompletedTask; }
+        };
+
+        await provider.PutAsync(Key, new MemoryStream(Data), options, null, default);
+
+        Assert.Equal(Data.Length - 1, recorded!.VerifiedByteOffset);
+        Assert.Equal($"bytes {Data.Length - 1}-{Data.Length - 1}/{Data.Length}", range);
+        Assert.Equal(Encoding.ASCII.GetString(Data[^1..]), handler.Requests.Last().Body);
+    }
+
+    [Fact]
+    public async Task Checkpoint_accepts_server_evidence_of_a_completed_upload_without_sending_bytes()
+    {
+        using var handler = new FakeHttpHandler();
+        handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK,
+            $$"""{"key":"{{Key.Value}}","offsetBytes":{{Data.Length}},"published":true,"sizeBytes":{{Data.Length}},"checksum":"{{Hex(Data)}}"}"""));
+        var provider = Provider(handler, Snapshot(), out var http);
+        using var _ = http;
+
+        var stored = await provider.PutAsync(Key, new MemoryStream(Data), Options with { Checkpoint = new StorageTransferCheckpoint(0, null) }, null, default);
+
+        Assert.Equal(HttpMethod.Get, Assert.Single(handler.Requests).Method);
+        Assert.Equal(Hex(Data), stored.Checksum!.Hex);
+    }
+
     [Fact]
     public async Task Verification_is_the_platforms_evidence_compared_with_the_expectation_and_the_agent_never_hashes_it_itself()
     {

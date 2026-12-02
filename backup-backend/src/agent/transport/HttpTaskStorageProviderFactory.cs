@@ -37,7 +37,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, windowsSession, sftpNetwork: sftpNetwork);
         }
         if (destination.StorageProvider == AgentStorageProviders.Central)
-            return new CentralUploadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken);
+            return new CentralUploadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.ResumeTransfer);
         return new Provider(http, endpoint, identities,
             $"api/agent/tasks/{task.AttemptId:D}/storage", task.LeaseToken, null, destination.StorageProvider, destination.StorageConnectionId);
     }
@@ -135,13 +135,14 @@ public sealed class HttpTaskStorageProviderFactory(
     /// computes the size and SHA-256 itself and answers with them; that answer is the only evidence this provider ever reports, and the agent
     /// never hashes or vouches for the stored copy. The expected checksum is sent only as a check the platform may refuse on.
     /// </summary>
-    private sealed class CentralUploadProvider(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities, Guid attemptId, Guid lease) : IStorageProvider
+    private sealed class CentralUploadProvider(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities, Guid attemptId, Guid lease, bool resumeTransfer) : IStorageProvider
     {
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CentralUploadResponse> _stored = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, byte> _attempted = new(StringComparer.Ordinal);
 
         public StorageProviderId Id { get; } = StorageProviderId.Central;
         public StorageTopology Topology => StorageTopology.BackendRelayed;
-        public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.ServerSideChecksum]);
+        public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.ServerSideChecksum, StorageCapabilityIds.Resume]);
 
         public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken)
@@ -150,10 +151,53 @@ public sealed class HttpTaskStorageProviderFactory(
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "A bounded central upload is required.");
             var identity = await identities.LoadAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new StorageException(StorageFailureKind.AccessDenied, "The agent identity is unavailable.");
-            using var body = new BorrowedUploadContent(content, options.ExpectedLength.Value);
+            var offset = 0L;
+            var uri = new Uri(endpoint.BaseUri, $"api/agent/tasks/{attemptId:D}/central-upload");
+            if (resumeTransfer || options.Checkpoint is not null || !_attempted.TryAdd(key.Value, 0))
+            {
+                using var statusRequest = new HttpRequestMessage(HttpMethod.Get, uri);
+                statusRequest.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
+                statusRequest.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+                statusRequest.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
+                statusRequest.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
+                HttpResponseMessage statusResponse;
+                try { statusResponse = await http.SendAsync(statusRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false); }
+                catch (Exception exception) when (exception is HttpRequestException or IOException)
+                { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The platform is unreachable.", exception); }
+                using (statusResponse)
+                {
+                    if (!statusResponse.IsSuccessStatusCode) throw await RefusalAsync(statusResponse, cancellationToken).ConfigureAwait(false);
+                    CentralUploadStatusResponse? status;
+                    try { status = await statusResponse.Content.ReadFromJsonAsync<CentralUploadStatusResponse>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false); }
+                    catch (JsonException) { status = null; }
+                    if (status is null || status.Key != key.Value || status.OffsetBytes < 0 || status.OffsetBytes > options.ExpectedLength.Value)
+                        throw new StorageException(StorageFailureKind.Io, "The platform's answer to the upload is invalid.");
+                    if (status.Published)
+                    {
+                        if (status.SizeBytes != options.ExpectedLength || status.Checksum is not { Length: 64 })
+                            throw new StorageException(StorageFailureKind.Io, "The platform's answer to the upload is invalid.");
+                        var published = new CentralUploadResponse(key.Value, status.SizeBytes.Value, status.Checksum);
+                        _stored[key.Value] = published;
+                        progress?.Report(published.SizeBytes);
+                        return Metadata(key, published);
+                    }
+                    offset = Math.Min(status.OffsetBytes, options.ExpectedLength.Value - 1);
+                }
+            }
+            _attempted.TryAdd(key.Value, 0);
+            if (offset > 0)
+            {
+                if (!content.CanSeek) throw new StorageException(StorageFailureKind.InvalidConfiguration, "The upload source cannot resume.");
+                content.Seek(offset, SeekOrigin.Begin);
+            }
+            if (options.RecordCheckpointAsync is { } record)
+                await record(new StorageTransferCheckpoint(offset, null), cancellationToken).ConfigureAwait(false);
+            var remaining = options.ExpectedLength.Value - offset;
+            using var body = new BorrowedUploadContent(content, remaining);
             body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            body.Headers.ContentLength = options.ExpectedLength;
-            using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(endpoint.BaseUri, $"api/agent/tasks/{attemptId:D}/central-upload")) { Content = body };
+            body.Headers.ContentLength = remaining;
+            if (offset > 0) body.Headers.ContentRange = new ContentRangeHeaderValue(offset, options.ExpectedLength.Value - 1, options.ExpectedLength.Value);
+            using var request = new HttpRequestMessage(HttpMethod.Put, uri) { Content = body };
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
             request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
@@ -213,8 +257,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 CentralUploadErrors.QuotaExceeded => new(StorageFailureKind.QuotaExceeded, "The storage package of this account does not have room for this backup."),
                 CentralUploadErrors.InsufficientSpace => new(StorageFailureKind.InsufficientSpace, "The platform central storage does not have enough free space for this backup."),
                 CentralUploadErrors.IntegrityMismatch => new(StorageFailureKind.IntegrityMismatch, "The platform received different content than was sent."),
-                CentralUploadErrors.UploadInProgress or CentralUploadErrors.Unavailable => new(StorageFailureKind.NetworkUnavailable, "The platform cannot take the upload right now."),
-                CentralUploadErrors.Incomplete => new(StorageFailureKind.Io, "The platform did not receive the complete upload."),
+                CentralUploadErrors.UploadInProgress or CentralUploadErrors.Unavailable or CentralUploadErrors.Incomplete or CentralUploadErrors.OffsetMismatch => new(StorageFailureKind.NetworkUnavailable, "The platform cannot take the upload right now."),
                 _ when response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Conflict =>
                     new(StorageFailureKind.AccessDenied, "The platform refused the upload."),
                 _ when (int)response.StatusCode >= 500 => new(StorageFailureKind.NetworkUnavailable, "The platform cannot take the upload right now."),
@@ -356,9 +399,9 @@ public sealed class HttpTaskStorageProviderFactory(
     private sealed class BorrowedUploadContent(Stream source, long length) : HttpContent
     {
         protected override bool TryComputeLength(out long computedLength) { computedLength = length; return true; }
-        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => source.CopyToAsync(stream);
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => source.CopyToAsync(stream, 64 * 1024);
         protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context, CancellationToken cancellationToken) =>
-            source.CopyToAsync(stream, cancellationToken);
+            source.CopyToAsync(stream, 64 * 1024, cancellationToken);
     }
 
     private sealed class DirectTaskStorageProvider(

@@ -27,7 +27,11 @@ using Xunit;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
+[CollectionDefinition("CentralUploadSerial", DisableParallelization = true)]
+public sealed class CentralUploadSerialCollection;
+
 /// <summary>The central upload endpoint end to end on a real API host and PostgreSQL, with real files under a per-tenant central root.</summary>
+[Collection("CentralUploadSerial")]
 public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const long Mb = 1024 * 1024;
@@ -79,11 +83,11 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var scenario = await BackupApiScenario.CreateAsync(fixture, kestrel: kestrel, configureServices: services =>
+        var scenario = await BackupApiScenario.CreateAsync(fixture, kestrel: kestrel, clock: clock, configureServices: services =>
         {
             services.RemoveAll<IBackupStorageResolver>();
             services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
@@ -362,6 +366,100 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key.Value)));
         Assert.Equal(StorageVerificationStatus.Verified, (await provider.VerifyAsync(key, new StorageVerificationExpectation(data.Length, checksum), CancellationToken.None)).Status);
         Assert.Equal(["Published"], await StatesAsync(a));
+    }
+
+    private sealed class ZeroStream(long length) : Stream
+    {
+        private long _position;
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => length;
+        public override long Position { get => _position; set => _position = value; }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = (int)Math.Min(count, length - _position);
+            Array.Clear(buffer, offset, read);
+            _position += read;
+            return read;
+        }
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = (int)Math.Min(buffer.Length, length - _position);
+            buffer.Span[..read].Clear();
+            _position += read;
+            return ValueTask.FromResult(read);
+        }
+        public override long Seek(long offset, SeekOrigin origin) => Position = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => Position + offset,
+            SeekOrigin.End => length + offset,
+            _ => throw new ArgumentOutOfRangeException(nameof(origin))
+        };
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task AgentAndServerStreamMoreThanTwoGiBWithBoundedAllocations()
+    {
+        const long length = (long)int.MaxValue + 1;
+        using var content = new ZeroStream(length);
+        using var hash = SHA256.Create();
+        var checksum = ContentChecksum.Sha256(await hash.ComputeHashAsync(content));
+        content.Position = 0;
+        await using var a = await ArrangeAsync(kestrel: true, clock: new MutableClock(live: true));
+        var provider = AgentClient(a, out var http);
+        http.Timeout = Timeout.InfiniteTimeSpan;
+        using var _ = http;
+        var baseline = GC.GetTotalMemory(true);
+        long peak = baseline;
+        using var sampler = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        using var stopSampling = new CancellationTokenSource();
+        var renewing = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(stopSampling.Token))
+                {
+                    using var response = await a.Scenario.RenewRawAsync(a.Claim);
+                    Assert.True(response.IsSuccessStatusCode, $"Lease renewal returned {response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+                }
+            }
+            catch (OperationCanceledException) when (stopSampling.IsCancellationRequested) { }
+        });
+        var sampling = Task.Run(async () =>
+        {
+            try
+            {
+                while (await sampler.WaitForNextTickAsync(stopSampling.Token))
+                    peak = Math.Max(peak, GC.GetTotalMemory(false));
+            }
+            catch (OperationCanceledException) when (stopSampling.IsCancellationRequested) { }
+        });
+
+        StorageObjectMetadata stored;
+        try
+        {
+            stored = await provider.PutAsync(new StorageObjectKey(a.NewKey()), content,
+                new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, length), null, CancellationToken.None);
+        }
+        catch (StorageException exception)
+        {
+            throw new InvalidOperationException($"Upload failed with {new DriveInfo(Path.GetPathRoot(a.Root)!).AvailableFreeSpace} free bytes.", exception);
+        }
+        finally
+        {
+            stopSampling.Cancel();
+            await renewing;
+            await sampling;
+        }
+        Assert.Equal(length, stored.SizeBytes);
+        Assert.Equal(checksum, stored.Checksum);
+        Assert.True(peak - baseline < 256L * Mb, $"Managed heap grew by {peak - baseline} bytes.");
     }
 
     [Fact]
