@@ -187,7 +187,10 @@ internal static class SqlServerStagingPreCheck
             ? Item(id, BackupPreCheckStatus.Warning, SqlServerPreCheckReasons.DiskSpaceEstimateUncertain,
                 "The free space is below the estimate, which may overstate the backup (upper bound or compression): " + description + ".")
             : Item(id, BackupPreCheckStatus.Failed, SqlServerPreCheckReasons.DiskSpaceInsufficient,
-                "The staging volume does not have enough free space: " + description + ".");
+                "The staging volume does not have enough free space: " + description + ".") with
+            {
+                StagingNeededBytes = estimate.Bytes, StagingAvailableBytes = free
+            };
     }
 
     private static string FormatBytes(long bytes)

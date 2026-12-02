@@ -132,6 +132,8 @@ public sealed class SqlServerStagingPreCheckTests
 
         Assert.Equal(status, item.Status);
         Assert.Equal(reason, item.ReasonCode);
+        Assert.Equal(status == BackupPreCheckStatus.Failed ? estimate : null, item.StagingNeededBytes);
+        Assert.Equal(status == BackupPreCheckStatus.Failed ? free : null, item.StagingAvailableBytes);
     }
 
     [Fact]

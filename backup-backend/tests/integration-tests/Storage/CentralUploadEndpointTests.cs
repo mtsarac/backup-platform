@@ -79,7 +79,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -92,7 +92,16 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         {
             db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
                 BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
+            if (firstBackup)
+                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
+                    BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
             await db.SaveChangesAsync();
+        }
+        if (firstBackup && limit is { } packageBytes)
+        {
+            var quota = new QuotaWorld(fixture);
+            await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(packageBytes));
+            scenario.Clock.Advance(TimeSpan.FromSeconds(2));
         }
         using var created = await scenario.CreateJobRawAsync(new
         {
@@ -107,7 +116,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         var run = await scenario.StartRunAsync(job);
         var claim = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(claim);
-        if (limit is { } bytes)
+        if (!firstBackup && limit is { } bytes)
         {
             var quota = new QuotaWorld(fixture);
             var policy = enforcement is { } mode ? await AdmissionTestKit.CreatePolicyAsync(quota, mode) : null;
@@ -370,5 +379,48 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(StorageFailureKind.QuotaExceeded, failure.Kind);
         Assert.False(File.Exists(a.PathOf(key.Value)));
         Assert.Empty(await StatesAsync(a));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FirstBackupMeasuredDecisionControlsCentralUpload(bool fits)
+    {
+        await using var a = await ArrangeAsync(limit: 2048, firstBackup: true);
+        var data = Content(fits ? 1024 : 4096);
+        var key = a.NewKey();
+
+        using (var premature = await PutAsync(a, new ByteArrayContent(data), key))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, premature.StatusCode);
+            Assert.Equal("quota_exceeded", ErrorOf(premature));
+        }
+        Assert.False(File.Exists(a.PathOf(key)));
+
+        using var decision = await a.Scenario.AgentCallAsync(a.Claim, "quota-decision",
+            new BackupQuotaReservationRequest { LeaseToken = a.Claim.LeaseToken, SizeBytes = data.Length });
+        Assert.Equal(HttpStatusCode.OK, decision.StatusCode);
+        var decided = AgentWorld.ReadJson(decision);
+        Assert.Equal(fits ? "upload" : "discard", decided.GetProperty("decision").GetString());
+
+        if (fits)
+        {
+            using var upload = await PutAsync(a, new ByteArrayContent(data), key);
+            Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+            using var completed = await a.Scenario.CompleteRawAsync(a.Claim, Completion(a));
+            Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+            Assert.Equal("Succeeded", (await a.Scenario.RunAsync(a.Run)).GetProperty("status").GetString());
+            Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key)));
+        }
+        else
+        {
+            Assert.Equal("quota_exceeded", decided.GetProperty("code").GetString());
+            using var refused = await PutAsync(a, new ByteArrayContent(data), key);
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.False(File.Exists(a.PathOf(key)));
+            var finished = await a.Scenario.RunAsync(a.Run);
+            Assert.Equal("Failed", finished.GetProperty("status").GetString());
+            Assert.Equal("QuotaExceeded", finished.GetProperty("reasonCode").GetString());
+        }
     }
 }
