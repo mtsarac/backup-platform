@@ -22,11 +22,11 @@ public sealed class HttpAgentUpdateClient(HttpClient http, AgentBackendEndpoint 
             int count;
             while ((count = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
             {
-                if (metadata.Length + count > 65536) throw new InvalidDataException("Update manifest exceeds its limit.");
+                if (metadata.Length + count > 65536) throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidManifest);
                 metadata.Write(buffer, 0, count);
             }
             var manifest = JsonSerializer.Deserialize<AgentUpdateManifest>(metadata.GetBuffer().AsSpan(0, (int)metadata.Length), JsonSerializerOptions.Web)
-                ?? throw new InvalidDataException("Invalid update manifest.");
+                ?? throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidManifest);
             return AgentBackendResult<AgentUpdateManifest>.Success(manifest);
         }, cancellationToken);
     }
@@ -38,11 +38,11 @@ public sealed class HttpAgentUpdateClient(HttpClient http, AgentBackendEndpoint 
         var path = $"api/agent/updates/packages/{manifest.Payload.Platform}/{manifest.Payload.Version}";
         var expected = new Uri(endpoint.BaseUri, path);
         if (!Uri.TryCreate(endpoint.BaseUri, manifest.Payload.DownloadUrl, out var supplied) || supplied != expected)
-            throw new InvalidDataException("The signed download URL is not the authenticated release endpoint.");
+            throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidManifest);
         return _client.ReadAsync(identity, path, async (response, token) =>
         {
             if (response.Content.Headers.ContentLength is { } length && length != manifest.Payload.PackageSize)
-                throw new InvalidDataException("Update response length does not match its signed size.");
+                throw AgentUpdateFailure.Reject(AgentUpdateFailure.PackageSize);
             await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             await new AgentUpdateService().DownloadAsync(source, destination, manifest, manifest.Payload.Platform, trustedKeys, token).ConfigureAwait(false);
             return AgentBackendResult<bool>.Success(true);

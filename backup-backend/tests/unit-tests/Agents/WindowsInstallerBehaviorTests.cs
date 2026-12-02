@@ -76,6 +76,14 @@ public sealed class WindowsInstallerBehaviorTests
     public void Install_plan_keeps_the_identity_upgrades_only_forward_and_refuses_a_different_server(string installed, string package, string installedServer, string requested, string expected) =>
         Assert.Equal(expected, Run($"Get-InstallPlan '{installed}' '{package}' '{installedServer}' '{requested}'"));
 
+    [PowerShellFact]
+    public void UpdateTrustPrefersExplicitThenSavedThenPackagedKeys()
+    {
+        Assert.Equal("explicit", Run("(Select-UpdateKeys @{ release = 'explicit' } @{ release = 'saved' } @{ release = 'packaged' }).release"));
+        Assert.Equal("saved", Run("(Select-UpdateKeys @{} @{ release = 'saved' } @{ release = 'packaged' }).release"));
+        Assert.Equal("packaged", Run("(Select-UpdateKeys @{} @{} @{ release = 'packaged' }).release"));
+    }
+
     private static readonly string Good = new('a', 64);
     private static readonly string Other = new('b', 64);
 

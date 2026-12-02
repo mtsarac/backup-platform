@@ -232,7 +232,9 @@ for configuration in "$payload"/appsettings*.json; do
   fi
 done
 if [[ ! -e /etc/backup-platform-agent/update-settings.json ]]; then
-  printf '%s\n' '{"Root":"/opt/backup-platform-agent","Staging":"/var/lib/backup-platform-agent/updates","Store":"/var/lib/backup-platform-agent/identity","RuntimeConfiguration":"/etc/backup-platform-agent/appsettings.json","TrustedKeys":{}}' > /etc/backup-platform-agent/update-settings.json
+  trust='{}'
+  if [[ -f "$script_dir/trusted-update-keys.json" ]]; then trust=$(<"$script_dir/trusted-update-keys.json"); fi
+  printf '{"Root":"/opt/backup-platform-agent","Staging":"/var/lib/backup-platform-agent/updates","Store":"/var/lib/backup-platform-agent/identity","RuntimeConfiguration":"/etc/backup-platform-agent/appsettings.json","TrustedKeys":%s}\n' "$trust" > /etc/backup-platform-agent/update-settings.json
   chown root:backup-agent /etc/backup-platform-agent/update-settings.json
   chmod 0640 /etc/backup-platform-agent/update-settings.json
 fi

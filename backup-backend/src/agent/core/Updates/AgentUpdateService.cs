@@ -20,11 +20,13 @@ public sealed class AgentUpdateService
             || payload.Platform != platform || !CanonicalVersion(payload.Version, out var target)
             || !CanonicalVersion(payload.MinimumSupportedVersion, out var minimum) || minimum > target
             || payload.PackageSize is <= 0 or > MaximumPackageBytes || payload.PackageSha256?.Length != 64
-            || !payload.PackageSha256.All(char.IsAsciiHexDigit) || string.IsNullOrWhiteSpace(manifest.KeyId)
-            || !trustedKeys.TryGetValue(manifest.KeyId, out var pem)) throw new InvalidDataException("Invalid or untrusted update manifest.");
+            || !payload.PackageSha256.All(char.IsAsciiHexDigit) || string.IsNullOrWhiteSpace(manifest.KeyId))
+            throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidManifest);
+        if (!trustedKeys.TryGetValue(manifest.KeyId, out var pem)) throw AgentUpdateFailure.Reject(AgentUpdateFailure.UntrustedKey);
         using var key = ECDsa.Create();
-        key.ImportFromPem(pem);
-        if (!AgentUpdateManifestVerifier.Verify(manifest, key.ExportSubjectPublicKeyInfo())) throw new InvalidDataException("Invalid update signature.");
+        try { key.ImportFromPem(pem); }
+        catch (Exception exception) when (exception is ArgumentException or CryptographicException) { throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidTrustKey); }
+        if (!AgentUpdateManifestVerifier.Verify(manifest, key.ExportSubjectPublicKeyInfo())) throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidSignature);
         return target;
     }
 
@@ -56,12 +58,13 @@ public sealed class AgentUpdateService
             while ((count = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
             {
                 size += count;
-                if (size > manifest.Payload.PackageSize) throw new InvalidDataException("Update package exceeds its signed size.");
+                if (size > manifest.Payload.PackageSize) throw AgentUpdateFailure.Reject(AgentUpdateFailure.PackageSize);
                 hash.AppendData(buffer, 0, count);
                 await file.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
             }
-            if (size != manifest.Payload.PackageSize || !string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Update package integrity mismatch.");
+            if (size != manifest.Payload.PackageSize) throw AgentUpdateFailure.Reject(AgentUpdateFailure.PackageSize);
+            if (!string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
+                throw AgentUpdateFailure.Reject(AgentUpdateFailure.PackageHash);
             await file.FlushAsync(cancellationToken).ConfigureAwait(false);
             file.Flush(true);
         }
@@ -82,12 +85,15 @@ public sealed class AgentUpdateService
         try
         {
             await using var file = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
-            if (file.Length != manifest.Payload.PackageSize || !string.Equals(Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false)), manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Update package integrity mismatch.");
+            if (file.Length != manifest.Payload.PackageSize) throw AgentUpdateFailure.Reject(AgentUpdateFailure.PackageSize);
+            if (!string.Equals(Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false)), manifest.Payload.PackageSha256, StringComparison.OrdinalIgnoreCase))
+                throw AgentUpdateFailure.Reject(AgentUpdateFailure.PackageHash);
             file.Position = 0;
-            await ExtractAsync(file, stage, platform, cancellationToken).ConfigureAwait(false);
+            try { await ExtractAsync(file, stage, platform, cancellationToken).ConfigureAwait(false); }
+            catch (InvalidDataException) { throw AgentUpdateFailure.Reject(AgentUpdateFailure.UnsafeArchive); }
+            catch (EndOfStreamException) { throw AgentUpdateFailure.Reject(AgentUpdateFailure.UnsafeArchive); }
             var executable = Path.Combine(stage, platform == "win-x64" ? "BackupPlatform.Agent.Host.exe" : "BackupPlatform.Agent.Host");
-            if (!File.Exists(executable)) throw new InvalidDataException("The release has no agent executable.");
+            if (!File.Exists(executable)) throw AgentUpdateFailure.Reject(AgentUpdateFailure.UnsafeArchive);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             Directory.Move(stage, target);
             return target;

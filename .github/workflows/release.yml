@@ -49,6 +49,8 @@ jobs:
           persist-credentials: false
       - name: Test manual version validation
         run: bash .github/scripts/test-manual-agent-version.sh
+      - name: Test agent update trust
+        run: python3 .github/scripts/test-agent-update-trust.py
       - id: resolve
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -139,10 +141,17 @@ jobs:
         if: ${{ needs.version.outputs.manual_agent == 'true' }}
         run: python3 .github/scripts/test-agent-update-archive.py
 
+      - name: Prepare agent update trust
+        if: ${{ startsWith(matrix.component, 'agent-') }}
+        env:
+          AGENT_UPDATE_TRUSTED_KEYS: ${{ vars.AGENT_UPDATE_TRUSTED_KEYS }}
+        run: python3 .github/scripts/prepare-agent-update-trust.py "$RUNNER_TEMP/trusted-update-keys.json"
+
       - name: Build archive
         env:
           COMPONENT: ${{ matrix.component }}
           VERSION: ${{ needs.version.outputs.version }}
+          AGENT_UPDATE_TRUST_FILE: ${{ runner.temp }}/trusted-update-keys.json
         run: .github/scripts/package-release.sh "$COMPONENT" "$VERSION" release-out
 
       - name: Checksum manual agent artifact
@@ -181,13 +190,18 @@ jobs:
           if ((Get-FileHash inno.zip -Algorithm SHA256).Hash -ne 'F780898E402FF80612CC8D9FCB8C6E02932BD1CB4C900FFDAA31F9341CFB49F4') { throw 'Inno Setup package hash mismatch.' }
           Expand-Archive inno.zip inno
 
+      - name: Prepare agent update trust
+        env:
+          AGENT_UPDATE_TRUSTED_KEYS: ${{ vars.AGENT_UPDATE_TRUSTED_KEYS }}
+        run: python .github/scripts/prepare-agent-update-trust.py "$env:RUNNER_TEMP/trusted-update-keys.json"
+
       - name: Build setup wizard
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           # The file version must be numeric; the full semantic version stays in the product version and the file name.
           $fileVersion = ($env:VERSION -split '-')[0] + '.0'
-          & inno/tools/ISCC.exe "/DAppVersion=$env:VERSION" "/DFileVersion=$fileVersion" "/Fbackup-agent-win-x64-setup-$env:VERSION" /Orelease-out backup-backend/deploy/windows/installer/BackupAgentSetup.iss
+          & inno/tools/ISCC.exe "/DAppVersion=$env:VERSION" "/DFileVersion=$fileVersion" "/DUpdateTrustFile=$env:RUNNER_TEMP\trusted-update-keys.json" "/Fbackup-agent-win-x64-setup-$env:VERSION" /Orelease-out backup-backend/deploy/windows/installer/BackupAgentSetup.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
       - uses: actions/upload-artifact@v7

@@ -36,8 +36,12 @@ mkdir -p "${stage}"
 publish() { # <project> <rid> [extra msbuild args...]
   local project="$1" rid="$2"
   shift 2
+  local trust=()
+  if [[ "$project" == src/hosts/agent/* && -n "${AGENT_UPDATE_TRUST_FILE:-}" ]]; then
+    trust=("-p:AgentUpdateTrustFile=${AGENT_UPDATE_TRUST_FILE}")
+  fi
   dotnet publish "${backend}/${project}" -c Release -r "${rid}" --self-contained true \
-    -p:Version="${version}" -p:ContinuousIntegrationBuild=true -p:SatelliteResourceLanguages=en "$@" -o "${stage}/bin"
+    -p:Version="${version}" -p:ContinuousIntegrationBuild=true -p:SatelliteResourceLanguages=en "${trust[@]}" "$@" -o "${stage}/bin"
   # Development-only logging overrides do not belong in a deployment.
   rm -f "${stage}/bin/appsettings.Development.json"
 }
@@ -56,6 +60,7 @@ case "${component}" in
     publish src/hosts/agent/BackupPlatform.Agent.Host.csproj win-x64 -p:AgentPlatform=Windows
     check_version "${stage}/bin/BackupPlatform.Agent.Host.dll"
     cp "${backend}/deploy/windows/install.ps1" "${backend}/deploy/windows/Uninstall-BackupAgentService.ps1" "${stage}/"
+    if [[ -n "${AGENT_UPDATE_TRUST_FILE:-}" ]]; then cp "${AGENT_UPDATE_TRUST_FILE}" "${stage}/trusted-update-keys.json"; fi
     mkdir "${stage}/config"
     cp "${templates}/agent.settings.example.json" "${stage}/config/"
     readme README-agent-windows.txt
@@ -67,6 +72,7 @@ case "${component}" in
     # install-agent.sh is the only Linux installer; it reads its unit and environment template from install/.
     mkdir "${stage}/config" "${stage}/install"
     cp "${backend}/deploy/linux/install-agent.sh" "${backend}/deploy/linux/uninstall-agent.sh" "${backend}/deploy/linux/backup-platform-agent.service" "${backend}/deploy/linux/agent-environment.example" "${stage}/install/"
+    if [[ -n "${AGENT_UPDATE_TRUST_FILE:-}" ]]; then cp "${AGENT_UPDATE_TRUST_FILE}" "${stage}/install/trusted-update-keys.json"; fi
     cp "${templates}/agent.settings.example.json" "${stage}/config/"
     readme README-agent-linux.txt
     archive=tar

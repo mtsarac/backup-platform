@@ -145,9 +145,9 @@ def self_update(t):
         since = vm("date +%s")
         vm(f"sudo systemctl restart {UNIT}")
         deferred, end = "", time.time() + 120
-        while time.time() < end and "Agent update deferred (InvalidDataException)" not in deferred:
+        while time.time() < end and "Agent update deferred (invalid_signature)" not in deferred:
             time.sleep(3); deferred = vm(f"sudo journalctl -u {UNIT} --since @{since} --no-pager")
-        check("Agent update deferred (InvalidDataException)" in deferred, f"the agent never reported rejecting the tampered manifest; journal: {deferred[-500:]}")
+        check("Agent update deferred (invalid_signature)" in deferred, f"the agent never reported rejecting the tampered manifest; journal: {deferred[-500:]}")
         wait_agent(t, name, OLD, timeout=90)
         state = vm(f"readlink {ROOT}/current; ls -A {ROOT}/releases; sudo ls -A {STATE}/updates; test ! -e {ROOT}/.pending && echo no-pending")
         check(state.splitlines() == [f"releases/{OLD}", OLD, "no-pending"], f"after the rejection the agent has staged or activated something: {state!r}")
@@ -164,7 +164,7 @@ def self_update(t):
         # The WebRTC download helper ships in the release; an update that drops its execute bit silently ends agent-direct downloads on that agent.
         helper = f"{ROOT}/releases/{NEW}/backup-direct-download"
         check(vm(f"sudo test -x {helper} && echo yes") == "yes", "the updated release's backup-direct-download is not executable: " + vm(f"sudo ls -l {helper} {ROOT}/releases/{OLD}/backup-direct-download"))
-        return {"agent": name, "before": before["agentVersion"], "after": after["agentVersion"], "online": after["connectivity"], "rejected": "Agent update deferred (InvalidDataException)", "releases": [OLD, NEW]}
+        return {"agent": name, "before": before["agentVersion"], "after": after["agentVersion"], "online": after["connectivity"], "rejected": "Agent update deferred (invalid_signature)", "releases": [OLD, NEW]}
     finally:
         uninstall(t, name)
         shutil.rmtree(tmp, ignore_errors=True)

@@ -91,9 +91,10 @@ public sealed class AgentUpdateServiceTests : IDisposable
         var manifest = Sign(bytes);
         using var attacker = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var forged = AgentUpdateManifestSigner.Sign(manifest.Payload, attacker, "release");
-        foreach (var rejected in new[] { forged, manifest with { KeyId = "unknown" } })
+        foreach (var (rejected, reason) in new[] { (forged, AgentUpdateFailure.InvalidSignature), (manifest with { KeyId = "unknown" }, AgentUpdateFailure.UntrustedKey) })
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => _updates.DownloadAsync(Stream.Null, Path.Combine(_root, "package"), rejected, "win-x64", Keys, default));
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => _updates.DownloadAsync(Stream.Null, Path.Combine(_root, "package"), rejected, "win-x64", Keys, default));
+            Assert.Equal(reason, AgentUpdateFailure.Reason(error));
             Assert.Empty(Directory.GetFiles(_root));
         }
     }
@@ -110,7 +111,8 @@ public sealed class AgentUpdateServiceTests : IDisposable
         Array.Copy(bytes, invalid, Math.Min(bytes.Length, invalid.Length));
         if (delta == 0) invalid[0] ^= 1;
         var package = Path.Combine(_root, "package");
-        await Assert.ThrowsAsync<InvalidDataException>(() => _updates.DownloadAsync(new MemoryStream(invalid), package, manifest, "win-x64", Keys, default));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => _updates.DownloadAsync(new MemoryStream(invalid), package, manifest, "win-x64", Keys, default));
+        Assert.Equal(delta == 0 ? AgentUpdateFailure.PackageHash : AgentUpdateFailure.PackageSize, AgentUpdateFailure.Reason(error));
         Assert.False(File.Exists(package));
     }
 
@@ -200,7 +202,8 @@ public sealed class AgentUpdateServiceTests : IDisposable
         var package = Path.Combine(_root, "package");
         await File.WriteAllBytesAsync(package, bytes);
         var releases = Path.Combine(_root, "releases");
-        await Assert.ThrowsAsync<InvalidDataException>(() => _updates.StageAsync(package, releases, Sign(bytes, platform), platform, Keys, default));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => _updates.StageAsync(package, releases, Sign(bytes, platform), platform, Keys, default));
+        Assert.Equal(AgentUpdateFailure.UnsafeArchive, AgentUpdateFailure.Reason(error));
         Assert.Empty(Directory.GetDirectories(releases));
     }
 
@@ -223,6 +226,19 @@ public sealed class AgentUpdateServiceTests : IDisposable
         var manifest = Sign([1]);
         manifest = AgentUpdateManifestSigner.Sign(manifest.Payload with { Version = version }, _key, "release");
         Assert.Throws<InvalidDataException>(() => AgentUpdateService.ValidateManifest(manifest, "win-x64", Keys));
+    }
+
+    [Fact]
+    public void UnrecognizedExceptionsNeverExposeTheirMessages()
+    {
+        Assert.Equal("unexpected", AgentUpdateFailure.Reason(new IOException("secret path")));
+    }
+
+    [Fact]
+    public void InvalidConfiguredPublicKeyHasAStableReason()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => AgentUpdateService.ValidateManifest(Sign([1]), "win-x64", new Dictionary<string, string> { ["release"] = "not-a-public-key" }));
+        Assert.Equal(AgentUpdateFailure.InvalidTrustKey, AgentUpdateFailure.Reason(error));
     }
 
     [Fact]
