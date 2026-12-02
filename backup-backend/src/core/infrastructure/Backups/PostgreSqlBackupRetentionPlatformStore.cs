@@ -8,6 +8,7 @@ using System.Text;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
@@ -136,6 +137,17 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         if (ids.Count == 0) return [];
         var position = ids.Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
         var replicas = await context.BackupReplicas.Where(replica => ids.Contains(replica.Id)).ToListAsync(cancellationToken);
+        var agentReplicaIds = replicas.Where(replica => replica.OwningAgentId is not null).Select(replica => replica.Id).ToArray();
+        HashSet<Guid> revokedReplicas = [];
+        if (agentReplicaIds.Length != 0)
+        {
+            var revokedReplicaIds = await context.Database.SqlQuery<Guid>($"""
+                SELECT replica."Id" AS "Value" FROM backup_replicas replica
+                JOIN agents agent ON agent."Id" = replica."OwningAgentId" AND agent."TenantId" = replica."TenantId"
+                WHERE replica."Id" = ANY({agentReplicaIds}) AND agent."Status" = {(int)AgentStatus.Revoked}
+                """).ToListAsync(cancellationToken);
+            revokedReplicas = revokedReplicaIds.ToHashSet();
+        }
         var claimed = new List<ClaimedReplicaDeletion>(replicas.Count);
         var changed = false;
         foreach (var replica in replicas.OrderBy(replica => position[replica.Id]))
@@ -151,6 +163,13 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             {
                 changed |= replica.DispatchAgentDeletion(replica.DeleteOperationId ?? Guid.NewGuid(), now,
                     now + retentionOptions.DeleteRetryDelay(Math.Max(1, replica.DeleteAttempts)));
+                if (revokedReplicas.Contains(replica.Id) && replica.MarkOwnerRevoked())
+                {
+                    context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System,
+                        AuditActions.BackupReplicaPhysicalDeleteFailed, replica.TenantId, "backup_replica", replica.Id.ToString("D"),
+                        new Dictionary<string, object?> { ["artifactId"] = replica.ArtifactId.ToString("D"), ["result"] = "agent_revoked", ["failureCode"] = BackupDeleteFailureCodes.AgentRevoked, ["absenceVerified"] = false }));
+                    changed = true;
+                }
                 continue;
             }
             // The domain re-validates due-ness on the locked, freshly read row.

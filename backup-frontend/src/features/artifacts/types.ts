@@ -86,6 +86,7 @@ export interface BackupReplica {
   deleteAttempts: number
   deleteFailureCode: string | null
   deleteNextAttemptAt: string | null
+  deleteAbandonedAt?: string | null
   deletionExecutor: string
   waitingForAgent: boolean
 }

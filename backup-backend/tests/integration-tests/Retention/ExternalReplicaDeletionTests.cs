@@ -48,6 +48,27 @@ public sealed class ExternalReplicaDeletionTests
     [Theory]
     [InlineData("sftp")]
     [InlineData("google-drive")]
+    public async Task RevokingTheSourceAgentDoesNotStopAnotherCapableAgentDeletingAnExternalReplica(string provider)
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await SeedExternalAsync(world, provider);
+            var sibling = new StoreAgent(seed.Agent.TenantId, await world.Harness.AddAgentToAsync(seed.Agent.TenantId));
+            await EnableLifecycleAsync(world, sibling);
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+            {
+                var agent = await context.Agents.SingleAsync(entity => entity.Id == seed.Agent.AgentId);
+                agent.Revoke();
+                await context.SaveChangesAsync();
+            }
+            var task = await DispatchAndClaimAsync(world, seed, new MutableClock(Due), sibling);
+            Assert.Equal(seed.Backup.ReplicaId, task.ReplicaId);
+        });
+    }
+
+    [Theory]
+    [InlineData("sftp")]
+    [InlineData("google-drive")]
     public async Task RetentionDispatchesAnExternalReplicaAndOnlyALifecycleCapableAgentOfTheTenantClaimsItWithItsConnection(string provider)
     {
         await RetentionServiceWorld.RunAsync(async world =>

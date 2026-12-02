@@ -191,6 +191,8 @@ const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   },
   delete: {
     get unexpected() { return tx('Silme beklenmeyen bir nedenle tamamlanamadı.') },
+    get agent_unavailable() { return tx('Yedekleme bilgisayarına ulaşılamadı.') },
+    get agent_revoked() { return tx('Yedekleme bilgisayarının yetkisi iptal edildiği için bu kopya silinemiyor.') },
   },
 }
 const lookup = (table: Record<string, string>, code: string) => Object.hasOwn(table, code) ? table[code] : undefined

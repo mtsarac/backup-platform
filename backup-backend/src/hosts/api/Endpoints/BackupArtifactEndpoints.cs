@@ -21,6 +21,7 @@ public static class BackupArtifactEndpoints
         tenant.MapGet("/backup-artifacts/{artifactId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         if (endpoints.IsFeatureEnabled(Features.ReplicaRepair))
         {
             tenant.MapPost("/backup-artifacts/{artifactId:guid}/repairs", StartRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
@@ -73,6 +74,18 @@ public static class BackupArtifactEndpoints
             BackupArtifactCancelKind.Restored => Results.Ok(response.Artifact),
             BackupArtifactCancelKind.NothingToCancel =>
                 Results.Conflict(new { error = "not_cancellable", message = "The backup has no pending deletion to cancel, or its physical deletion has already started." }),
+            _ => Results.NotFound()
+        };
+    }
+
+    private static async Task<IResult> AbandonDeleteAsync(Guid artifactId, Guid replicaId, ITenantContext tenant, ICurrentUser user, BackupArtifactService service, CancellationToken cancellationToken)
+    {
+        if (user.UserId is not { } actor) return Results.Unauthorized();
+        var response = await service.AbandonDeleteAsync(tenant.TenantId!, artifactId, replicaId, actor.Value, cancellationToken);
+        return response.Kind switch
+        {
+            BackupReplicaAbandonKind.Abandoned => Results.Ok(response.Artifact),
+            BackupReplicaAbandonKind.NotEligible => Results.Conflict(new { error = "not_abandonable" }),
             _ => Results.NotFound()
         };
     }

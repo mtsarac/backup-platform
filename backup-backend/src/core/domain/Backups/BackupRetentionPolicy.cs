@@ -70,4 +70,5 @@ public static class BackupDeleteFailureCodes
     public const string Unexpected = "unexpected";
     /// <summary>The deletion is durably dispatched and awaiting the owning agent.</summary>
     public const string AgentUnavailable = "agent_unavailable";
+    public const string AgentRevoked = "agent_revoked";
 }

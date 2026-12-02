@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
 import { apiRequest } from '@/lib/api/client'
 import type { BackupArtifact, BackupReplica } from './types'
-import { canCancelDeletion, deletionInProgress } from './format'
+import { canCancelDeletion, deletionHasScheduledWork, deletionInProgress } from './format'
 import { getDownloadAvailability } from './api'
 import type * as ArtifactApi from './api'
 
@@ -165,10 +165,38 @@ describe('Backup dosyaları', () => {
   it('silme başlamış veya başarısız olmuşsa iptal sunmaz; hata içeriğini basmaz', async () => {
     request.mockResolvedValue(pending({ status: 'DeleteFailed', deleteAttempts: 1, deleteFailureCode: 'secret path /db/password=hidden' }))
     mount()
-    await screen.findByText(/Fiziksel silme başladığı için/)
+    await screen.findByText(/Silme isteği bu aşamada artık iptal edilemez/)
     expect(screen.queryByRole('button', { name: 'Silmeyi iptal et' })).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Silme tamamlanamadı')
     expect(screen.queryByText(/password=hidden/)).not.toBeInTheDocument()
+  })
+
+  it('stops a retrying replica only after confirmation and shows that storage remains accounted', async () => {
+    let current = pending({ status: 'DeleteFailed', deleteFailureCode: 'network_denied', deleteNextAttemptAt: '2099-10-06T10:05:00Z' })
+    request.mockImplementation(async (path, options) => {
+      if (options?.method === 'POST' && path.endsWith('/abandon-delete')) {
+        current = pending({ status: 'DeleteFailed', deleteFailureCode: 'network_denied', deleteNextAttemptAt: null, deleteAbandonedAt: '2099-10-06T10:00:00Z' })
+      }
+      return answering(path, current)
+    })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bu kopya için silmeyi durdur' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/kota kullanımı korunur/)).toBeVisible()
+    expect(request.mock.calls.some(([path]) => path.endsWith('/abandon-delete'))).toBe(false)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Denemeleri durdur' }))
+    await screen.findByText(/Dosya depolamada kalabilir ve kota kullanmaya devam eder/)
+    expect(request).toHaveBeenCalledWith('tenants/tenant-a/backup-artifacts/artifact-a/replicas/replica-internal/abandon-delete', { method: 'POST' })
+    expect(screen.queryByRole('button', { name: 'Bu kopya için silmeyi durdur' })).not.toBeInTheDocument()
+  })
+
+  it('shows a revoked owner as a terminal failure without claiming the copy was deleted', async () => {
+    request.mockResolvedValue(pending({ status: 'DeleteFailed', deleteFailureCode: 'agent_revoked', deleteNextAttemptAt: null }))
+    mount()
+    expect(await screen.findAllByText(/yetkisi iptal edildiği için bu kopya silinemiyor/)).not.toHaveLength(0)
+    expect(screen.getByText(/Dosya depolamada kalabilir ve kota kullanmaya devam eder/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Bu kopyanın sorununu kabul et' })).toBeInTheDocument()
+    expect(screen.queryByText(/Fiziksel silme işleminin başlaması bekleniyor/)).not.toBeInTheDocument()
   })
 
   it('silinmiş kaydı fiziksel dosyasız geçmiş olarak tutar ve storage key veya iç kimlikleri göstermez', async () => {
@@ -228,6 +256,8 @@ describe('Backup dosyaları', () => {
     expect(deletionInProgress(pending())).toBe(true)
     expect(deletionInProgress(pending({ status: 'DeleteFailed', deleteAttempts: 1 }))).toBe(true)
     expect(deletionInProgress(artifact())).toBe(false)
+    expect(deletionHasScheduledWork(pending({ status: 'DeleteFailed', deleteAttempts: 1 }))).toBe(false)
+    expect(deletionHasScheduledWork(pending({ status: 'DeleteFailed', deleteNextAttemptAt: '2099-10-06T10:05:00Z' }))).toBe(true)
     expect(deletionInProgress(artifact({ state: 'Deleted' }))).toBe(false)
     expect(canCancelDeletion(pending())).toBe(true)
     expect(canCancelDeletion(pending({ status: 'Deleting', deleteAttempts: 1 }))).toBe(false)

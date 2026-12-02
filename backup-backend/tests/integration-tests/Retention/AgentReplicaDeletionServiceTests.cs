@@ -11,6 +11,82 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class AgentReplicaDeletionServiceTests
 {
     [Fact]
+    public async Task RevokedOwnerStopsDispatchWithoutClaimingDeletionOrReleasingStorage()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await SeedAsync(world);
+            var clock = new MutableClock(Due);
+            await RequestAsync(world, seed);
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+            {
+                var agent = await context.Agents.SingleAsync(entity => entity.Id == seed.Agent.AgentId);
+                agent.Revoke();
+                await context.SaveChangesAsync();
+            }
+            await DispatchAsync(world, clock);
+            var failed = await world.ReplicaAsync(seed.Backup.ReplicaId);
+            Assert.Equal(BackupReplicaStatus.DeleteFailed, failed.Status);
+            Assert.Equal(BackupDeleteFailureCodes.AgentRevoked, failed.DeleteFailureCode);
+            Assert.Null(failed.DeleteNextAttemptAt);
+            Assert.Null(failed.DeletedAt);
+            Assert.Equal(0, failed.DeleteAttempts);
+            Assert.True(BackupReplicaStorage.Occupies(failed.Status));
+            Assert.True(world.Exists(seed.Backup.Key));
+            Assert.Contains(seed.Backup.Key, await world.Store().FindReferencedKeysAsync("local", [seed.Backup.Key], default));
+            var actor = Guid.NewGuid();
+            Assert.Equal(BackupReplicaAbandonKind.Abandoned,
+                (await world.Store().AbandonDeleteAsync(seed.Backup.TenantId, seed.Backup.ArtifactId, failed.Id, actor, clock.GetUtcNow(), default)).Kind);
+            Assert.Equal(clock.GetUtcNow(), (await world.ReplicaAsync(failed.Id)).DeleteAbandonedAt);
+            Assert.Equal(BackupReplicaAbandonKind.NotEligible,
+                (await world.Store().AbandonDeleteAsync(seed.Backup.TenantId, seed.Backup.ArtifactId, failed.Id, actor, clock.GetUtcNow(), default)).Kind);
+            clock.Advance(TimeSpan.FromDays(3));
+            await DispatchAsync(world, clock);
+            await using var verify = world.Harness.Database.CreatePlatformContext();
+            Assert.Single(await verify.AuditEvents.Where(entry => entry.TargetId == failed.Id.ToString("D") && entry.Action == AuditActions.BackupReplicaPhysicalDeleteFailed).ToListAsync());
+        });
+    }
+
+    [Fact]
+    public async Task AbandonRejectsActiveLeaseAndStopsNetworkDeniedRetriesWithoutReleasingStorage()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await SeedAsync(world);
+            var clock = new MutableClock(Due);
+            var task = await ClaimAsync(world, seed, clock);
+            var actor = Guid.NewGuid();
+            var store = world.Store(Options);
+            Assert.Equal(BackupReplicaAbandonKind.NotEligible,
+                (await store.AbandonDeleteAsync(seed.Backup.TenantId, seed.Backup.ArtifactId, task.ReplicaId, actor, clock.GetUtcNow(), default)).Kind);
+            Assert.Equal(BackupMutationResult.Accepted,
+                await Service(world, clock).CompleteAsync(AgentReplicaDeletionTestKit.Identity(seed.Agent), task.ReplicaId, Failure(task, DeleteReplicaFailureCodes.NetworkDenied), default));
+            Assert.Equal(BackupReplicaAbandonKind.Abandoned,
+                (await store.AbandonDeleteAsync(seed.Backup.TenantId, seed.Backup.ArtifactId, task.ReplicaId, actor, clock.GetUtcNow(), default)).Kind);
+            Assert.Equal(BackupReplicaAbandonKind.NotEligible,
+                (await store.AbandonDeleteAsync(seed.Backup.TenantId, seed.Backup.ArtifactId, task.ReplicaId, actor, clock.GetUtcNow(), default)).Kind);
+            var failed = await world.ReplicaAsync(task.ReplicaId);
+            Assert.Equal(BackupReplicaStatus.DeleteFailed, failed.Status);
+            Assert.Equal(DeleteReplicaFailureCodes.NetworkDenied, failed.DeleteFailureCode);
+            Assert.Null(failed.DeleteNextAttemptAt);
+            Assert.Equal(clock.GetUtcNow(), failed.DeleteAbandonedAt);
+            Assert.Null(failed.DeletedAt);
+            Assert.True(BackupReplicaStorage.Occupies(failed.Status));
+            Assert.True(world.Exists(seed.Backup.Key));
+            Assert.Contains(seed.Backup.Key, await store.FindReferencedKeysAsync("local", [seed.Backup.Key], default));
+            clock.Advance(TimeSpan.FromDays(3));
+            await DispatchAsync(world, clock);
+            Assert.Null(await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(seed.Agent), default));
+            await using var context = world.Harness.Database.CreatePlatformContext();
+            var audit = Assert.Single(await context.AuditEvents.Where(entry => entry.TargetId == task.ReplicaId.ToString("D") && entry.Action == AuditActions.BackupReplicaDeleteAbandoned).ToListAsync());
+            Assert.Equal(actor, audit.ActorUserId.Value);
+            using var details = JsonDocument.Parse(audit.DetailsJson);
+            Assert.False(details.RootElement.GetProperty("absenceVerified").GetBoolean());
+            Assert.Equal(DeleteReplicaFailureCodes.NetworkDenied, details.RootElement.GetProperty("failureCode").GetString());
+        });
+    }
+
+    [Fact]
     public async Task OfflineDispatchIsDurableVisibleAndNeverPerformsBackendPhysicalIo()
     {
         await RetentionServiceWorld.RunAsync(async world =>

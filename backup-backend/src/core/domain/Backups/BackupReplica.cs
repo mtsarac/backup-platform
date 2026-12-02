@@ -113,6 +113,7 @@ public sealed class BackupReplica : ITenantOwned
     public DateTimeOffset? LastDeleteAttemptAt { get; private set; }
     /// <summary>Retry time, or the next bounded check of an unclaimed agent dispatch. Null for terminal failures.</summary>
     public DateTimeOffset? DeleteNextAttemptAt { get; private set; }
+    public DateTimeOffset? DeleteAbandonedAt { get; private set; }
     /// <summary>The last failure, or agent_unavailable while dispatch waits for the owning agent.</summary>
     public string? DeleteFailureCode { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
@@ -181,6 +182,7 @@ public sealed class BackupReplica : ITenantOwned
         DeleteFailureCode = null;
         DeletedAt = null;
         DeleteAttempts = 0;
+        DeleteAbandonedAt = null;
     }
 
     /// <summary>Available to DeletePending. False (and no change) in any other state, so concurrent requesters cannot both win.</summary>
@@ -257,6 +259,24 @@ public sealed class BackupReplica : ITenantOwned
         DeleteFailureCode = failureCode;
         DeleteNextAttemptAt = BackupGuard.Timestamp(nextAttemptAt);
         ClearLease();
+        return true;
+    }
+
+    public bool AbandonDelete(DateTimeOffset now)
+    {
+        if ((Status != BackupReplicaStatus.DeleteFailed && !WaitingForAgent) || DeleteAbandonedAt is not null) return false;
+        Status = BackupReplicaStatus.DeleteFailed;
+        DeleteNextAttemptAt = null;
+        DeleteAbandonedAt = BackupGuard.Timestamp(now);
+        return true;
+    }
+
+    public bool MarkOwnerRevoked()
+    {
+        if (!WaitingForAgent) return false;
+        Status = BackupReplicaStatus.DeleteFailed;
+        DeleteFailureCode = BackupDeleteFailureCodes.AgentRevoked;
+        DeleteNextAttemptAt = null;
         return true;
     }
 

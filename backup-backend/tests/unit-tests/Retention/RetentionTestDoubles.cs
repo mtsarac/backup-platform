@@ -102,12 +102,15 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     // ---- artifacts ----
     public Func<TenantId, Guid, DateTimeOffset, BackupArtifactDeleteResult> OnRequestDelete { get; set; } = (_, _, _) => throw new NotSupportedException();
     public Func<TenantId, Guid, DateTimeOffset, BackupArtifactCancelResult> OnCancelDelete { get; set; } = (_, _, _) => throw new NotSupportedException();
+    public Func<TenantId, Guid, Guid, DateTimeOffset, BackupReplicaAbandonResult> OnAbandonDelete { get; set; } = (_, _, _, _) => throw new NotSupportedException();
     public Func<TenantId, Guid, BackupArtifactRecord?> OnGetArtifact { get; set; } = (_, _) => throw new NotSupportedException();
     public Func<TenantId, Guid?, int, IReadOnlyList<BackupArtifactRecord>> OnListArtifacts { get; set; } = (_, _, _) => throw new NotSupportedException();
     public Func<TenantId, BackupArtifactQuery, PagedResult<BackupArtifactRecord>> OnQueryArtifacts { get; set; } = (_, _) => throw new NotSupportedException();
     public List<(TenantId Tenant, Guid ArtifactId, Guid? User, DateTimeOffset Now)> DeleteRequests { get; } = [];
     public List<(TenantId Tenant, Guid ArtifactId, Guid? User, DateTimeOffset Now)> CancelRequests { get; } = [];
     public List<(TenantId Tenant, Guid? JobId, int Limit)> ListCalls { get; } = [];
+    public Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(OnAbandonDelete(tenantId, artifactId, replicaId, now));
 
     public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
