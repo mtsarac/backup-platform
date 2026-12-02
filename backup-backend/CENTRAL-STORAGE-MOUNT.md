@@ -1,6 +1,29 @@
 # Central storage on a mounted volume
 
-Issue 416: a central storage root is only a directory to the provider. If the share behind it is not mounted, the empty
+## When the mount model is appropriate
+
+Customers use central storage over HTTPS: the agent uploads each backup to the API, which stores it under the tenant's
+own scope, computes its size and SHA-256 itself, and enforces the tenant's package while writing. Nothing has to be
+mounted on a customer machine, and this is the default (`Agent__Backup__CentralUpload` is on, `Features__mountedCentral`
+is off).
+
+Mounting the central share on agents is an option only for a trusted internal network that the platform operator runs
+end to end, where every agent host with the mount is the operator's own. To use it, set `Features__mountedCentral=true`
+on the API and, on each such agent, `Agent__Backup__CentralUpload=false` plus the `Agent__Backup__CentralStorage__*`
+settings below. Its limits compared with HTTPS upload:
+
+- Tenant isolation rests on filesystem permissions on the share, not on the platform: a host that mounts the share can
+  read or write whatever its account may reach there.
+- The size and checksum of a stored backup are reported by the agent instead of being computed by the API.
+- The quota is checked against the agent's reservation, not while the API writes the bytes.
+- A lost or replaced mount can still swallow writes; the guard below narrows that window but cannot close it (see
+  Known limits).
+
+Never give the mount to a customer-run machine. Issue 416 tracks the mount-safety work for this internal option.
+
+## Mount loss
+
+A central storage root is only a directory to the provider. If the share behind it is not mounted, the empty
 directory underneath is still there and a write would fill the system disk. The mount guard is opt in; without it
 nothing changes.
 
