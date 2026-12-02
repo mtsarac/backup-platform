@@ -14,6 +14,13 @@ export function connectionUnavailableReason(connection: ConnectionView | undefin
   return null
 }
 
+export function managedStorageDestination(connections: readonly ConnectionView[], providers: readonly ProviderDescriptor[]): BackupDestination | null {
+  const connection = connections.find(item => item.providerType === 'central' && item.isDefault)
+  const provider = providers.find(item => item.providerType === 'central')
+  if (!connection || !provider?.executionLocation || connectionUnavailableReason(connection, provider)) return null
+  return { storageProvider: 'central', storageConnectionId: connection.id, storageExecutionLocation: provider.executionLocation, isPrimary: true }
+}
+
 export function primaryDestination(configuration: BackupConfiguration): BackupDestination {
   return configuration.destinations.find(destination => destination.isPrimary) ?? configuration.destinations[0]
 }
