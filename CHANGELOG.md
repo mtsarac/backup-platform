@@ -1,6 +1,6 @@
 # Release candidate draft
 
-**Proposed version:** `1.0.11`, subject to owner approval and a fresh check of all published and retired agent update versions. The latest agent update published during this work was `1.0.10`; the product and its agent packages use the release version together. This draft does not create a tag, release or update package.
+**App release version:** `v0.3.0`. Agent update packages use a separate `1.0.x` version series; the latest published agent update during this work was `1.0.10`. This draft does not create a tag, release or update package.
 
 ## Changes since the quota and central-storage work began
 
@@ -18,4 +18,4 @@
 - Complete and record the shortened expiry flow, including both warnings, pause, reassignment and physical deletion records.
 - Complete the final-build end-to-end matrix and Linux and Windows installer checks. Earlier proofs on other builds do not establish a final-build pass.
 - Resolve or obtain explicit owner acceptance for open release blockers, including #434 and #437. Inventory each test item before cleanup and record anything the product cannot remove.
-- Verify the approved update public key and signing process, deployed configuration, database backup and rollback procedure, and the highest published or retired agent update version before choosing the final version.
+- Verify the approved update public key and signing process, deployed configuration, database backup and rollback procedure, and the highest published or retired agent update version before selecting an agent package version.
