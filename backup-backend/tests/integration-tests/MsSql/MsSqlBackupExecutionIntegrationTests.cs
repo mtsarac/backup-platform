@@ -96,6 +96,17 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
     }
 
     [Fact]
+    public async Task BackupTimestampsStayOrderedWhenTheClockMovesBackwards()
+    {
+        var clock = new BackwardsClock();
+        var provider = new SqlServerBackupProvider(NullLogger<SqlServerBackupProvider>.Instance, timeProvider: clock);
+        var result = await RunAsync(NewRequest(fixture.Source, "clock"), provider: provider);
+
+        Assert.True(result.Status == FullBackupStatus.Succeeded, Describe(result));
+        Assert.True(result.BackupFinishedAt >= result.BackupStartedAt);
+    }
+
+    [Fact]
     public async Task CopyOnlyAndChecksumAreAppliedExactlyAsMsdbRecordsThem()
     {
         var request = NewRequest(fixture.Source, "opts", new FullBackupOptions(BackupOptionMode.Required, BackupOptionMode.Required));
@@ -500,6 +511,12 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
         Assert.Empty(Directory.GetFileSystemEntries(otherAgentDirectory.Path.Value));
         Assert.False(new AgentStagingDirectory(fixture.Staging.AgentDirectory).FileExists(request.StagedFileName));
         Assert.Equal(0, await fixture.CountRunningBackupRequestsAsync(fixture.Big));
+    }
+
+    private sealed class BackwardsClock : TimeProvider
+    {
+        private int _calls;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow - TimeSpan.FromSeconds(Interlocked.Increment(ref _calls));
     }
 
     private sealed class RecordingProgress : IProgress<BackupProgress>
