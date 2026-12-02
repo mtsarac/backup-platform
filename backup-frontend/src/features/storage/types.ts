@@ -84,6 +84,28 @@ export interface StorageUsageFilters extends ListQueryParams {
   subscriptionStatus?: EntitlementStatus
 }
 
+export type CentralCapacityStatus = 'Available' | 'Warning' | 'Critical' | 'CapacityUnavailable'
+
+export interface CentralVolumeCapacity {
+  configured: boolean
+  status: CentralCapacityStatus
+  totalBytes: number | null
+  usedBytes: number | null
+  freeBytes: number | null
+  reservedFreeBytes: number | null
+  uploadsAccepted: boolean
+  reportedAt: string
+}
+
+export interface StorageUsageResult {
+  items: StorageUsageRow[]
+  totalCount: number
+  page: number
+  pageSize: number
+  soldBytes?: number
+  centralCapacity?: CentralVolumeCapacity
+}
+
 export interface QuotaPolicy {
   policyId: string
   key: string

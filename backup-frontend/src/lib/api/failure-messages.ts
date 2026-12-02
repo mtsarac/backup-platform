@@ -42,6 +42,7 @@ const messages: Record<string, string> = {
   get StorageUnavailable() { return tx("Storage geçici olarak kullanılamıyor.") },
   get StorageWriteFailed() { return tx("Backup storage alanına yazılamadı.") },
   get QuotaExceeded() { return tx("Gerçek backup boyutu kesin depolama kotasında kullanılabilir alanı aşıyor; hedefe yükleme reddedildi.") },
+  get StorageInsufficientSpace() { return tx("Hedef depolamada bu yedek için yeterli boş alan yok; yükleme disk dolmadan önce reddedildi.") },
   get ReplicaVerificationFailed() { return tx("Storage kopyası doğrulanamadı.") },
   get VerificationFailed() { return tx("Backup doğrulaması başarısız oldu.") },
   get HashFailed() { return tx("Checksum hesaplanamadı.") },
@@ -235,7 +236,7 @@ const actionSentence = (action: FailureAction): string => ({
 const codeClasses: Record<Exclude<FailureAction, 'retry'>, readonly string[]> = {
   checkComputer: ['DatabaseUnavailable', 'OperationTimedOut', 'AgentLost', 'agent_unavailable', 'StorageUnavailable', 'storage_unavailable', 'timeout', 'network_unavailable', 'network_denied', 'ConnectionFailed', 'connection_failed', 'unreachable', 'scan_timeout', 'download_agent_unavailable', 'LeaseLost', 'dns_failed', 'connect_failed', 'smtp_unavailable'],
   fixCredentials: ['AuthenticationFailed', 'PermissionDenied', 'StorageAuthenticationFailed', 'StorageHostKeyMismatch', 'authentication_failed', 'permission_denied', 'host_key_mismatch', 'access_denied', 'secret_unavailable', 'secret_missing', 'smtp_auth_failed', 'credentials_required', 'credential_unavailable', 'rotation_test_failed', 'InvalidConfiguration', 'invalid_configuration', 'DatabaseNotFound', 'restore-role-privilege'],
-  manageStorage: ['quota_exceeded', 'QuotaExceeded', 'quota_size_unknown', 'insufficient_space'],
+  manageStorage: ['quota_exceeded', 'QuotaExceeded', 'quota_size_unknown', 'insufficient_space', 'StorageInsufficientSpace'],
   backupNow: ['ScheduleGraceExpired'],
 }
 const classOfCode = new Map(Object.entries(codeClasses).flatMap(([action, codes]) => codes.map(code => [code, action as FailureAction] as const)))

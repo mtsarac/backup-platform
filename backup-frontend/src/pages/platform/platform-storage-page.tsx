@@ -6,8 +6,10 @@ import { DataList, type Column } from '@/components/data/data-list'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { FilterField } from '@/components/ui/filters'
-import { Notice } from '@/components/ui/notice'
-import { Section } from '@/components/ui/section'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { Fact, Facts, Section } from '@/components/ui/section'
+import { ProgressBar } from '@/components/data/progress-bar'
+import { CapacityPill } from '@/features/storage-connections/connection-parts'
 import { bareListClass, ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListPager } from '@/features/lists/list-pager'
@@ -16,7 +18,8 @@ import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { QuotaMeter } from '@/features/storage/quota-meter'
-import { quotaStates, type StorageUsageRow, type EntitlementStatus } from '@/features/storage/types'
+import { allocatedPercent } from '@/features/storage/format'
+import { quotaStates, type CentralVolumeCapacity, type StorageUsageRow, type EntitlementStatus } from '@/features/storage/types'
 import { platformPaths } from '@/features/platform/paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { useStorageUsage, useReconcileUsage, useRebuildUsage } from '@/features/platform/storage/hooks'
@@ -33,6 +36,77 @@ const listConfig = {
   filters: { quotaState: quotaStates, subscriptionStatus: subscriptionStatuses },
   sort: { first: { tenant: 'asc', used: 'desc', quota: 'desc', state: 'asc' }, default: { key: 'tenant', dir: 'asc' } },
 } as const
+
+function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; central?: CentralVolumeCapacity }) {
+  useLanguage()
+  const hasPhysical = Boolean(central?.configured && central.status !== 'CapacityUnavailable' && central.totalBytes !== null && central.totalBytes > 0)
+  const percentUsed = hasPhysical && central ? (allocatedPercent(central.usedBytes ?? 0, 0, central.totalBytes) ?? 0) : 0
+  const isCritical = central?.status === 'Critical'
+  const isWarning = central?.status === 'Warning'
+  const uploadsStopped = hasPhysical && central?.uploadsAccepted === false
+
+  return (
+    <Section
+      title={<span className="flex flex-wrap items-center gap-2"><span>{tx("Merkezi depolama")}</span><CapacityPill status={central?.status} /></span>}
+      description={tx("Satılan paket toplamı ve merkezi diskteki fiziksel alan. Fiziksel boyuttan fazla paket satılabilir.")}
+    >
+      <div className="space-y-4">
+        {uploadsStopped && (
+          <ErrorNotice
+            title={tx("Merkezi depolamaya yeni yüklemeler durduruldu")}
+            what={tx("Sunucu ve veritabanının alanını korumak için yeni merkezi yüklemeler disk dolmadan önce reddediliyor. Diğer işlemler çalışmaya devam eder.")}
+          />
+        )}
+        {hasPhysical && !uploadsStopped && (isWarning || isCritical) && (
+          <Notice tone="warning" title={tx("Merkezi depolama alanı yüzde 80 doluluğu aştı")}>
+            {tx("Fiziksel boş alan azalıyor; güvenlik payına ulaşıldığında yeni merkezi yüklemeler otomatik olarak durdurulur.")}
+          </Notice>
+        )}
+        {central && !hasPhysical && (
+          <Notice tone={central.configured ? 'warning' : 'info'} title={tx("Kapasite bilgisi alınamadı")}>
+            {central.configured
+              ? tx("Merkezi depolama diski şu anda ölçülemiyor.")
+              : tx("Merkezi depolama diski bu sunucuda yapılandırılmamış.")}
+          </Notice>
+        )}
+        <Facts columns={3}>
+          <Fact label={tx("Satılan alan")} hint={tx("Etkin sınırlı paketlerin toplamı.")}>
+            <span className="text-lg font-semibold tabular-nums text-text-heading">{formatBytes(soldBytes)}</span>
+          </Fact>
+          <Fact
+            label={tx("Kullanılan alan")}
+            hint={hasPhysical && central?.totalBytes != null ? tx("Toplam fiziksel alan: {0}", { "0": formatBytes(central.totalBytes) }) : undefined}
+          >
+            <span className="text-lg font-semibold tabular-nums text-text-heading">
+              {hasPhysical && central?.usedBytes != null ? formatBytes(central.usedBytes) : '-'}
+            </span>
+          </Fact>
+          <Fact
+            label={tx("Boş alan")}
+            hint={hasPhysical && central?.reservedFreeBytes != null ? tx("Korunan güvenlik payı: {0}", { "0": formatBytes(central.reservedFreeBytes) }) : undefined}
+          >
+            <span className="text-lg font-semibold tabular-nums text-text-heading">
+              {hasPhysical && central?.freeBytes != null ? formatBytes(central.freeBytes) : '-'}
+            </span>
+          </Fact>
+        </Facts>
+        {hasPhysical && (
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs text-text-muted">
+              <span>{tx("Doluluk oranı")}</span>
+              <span>{percentUsed}%</span>
+            </div>
+            <ProgressBar
+              label={tx("Doluluk oranı")}
+              value={percentUsed}
+              tone={uploadsStopped || isCritical ? 'error' : isWarning ? 'warning' : 'primary'}
+            />
+          </div>
+        )}
+      </div>
+    </Section>
+  )
+}
 
 export function PlatformStoragePage() {
   useLanguage()
@@ -202,6 +276,9 @@ export function PlatformStoragePage() {
         <Link to={platformPaths.quotaPolicies} className={buttonVariants({ variant: 'outline' })}><ShieldCheck aria-hidden="true" className="size-4" />{tx("Kota politikaları")}</Link>
       </div>
       {statusMessage && <Notice tone="success">{statusMessage}</Notice>}
+      {data && (data.soldBytes !== undefined || data.centralCapacity !== undefined) && (
+        <CentralCapacitySection soldBytes={data.soldBytes ?? 0} central={data.centralCapacity} />
+      )}
       <ListToolbar state={state} label={tx("Depolama kullanım filtreleri")} total={data?.totalCount} search={{ label: tx("Tenant ara"), placeholder: tx("Tenant adı...") }}>
         <FilterField label={tx("Kota durumu")}><Select className="text-sm" value={quotaState} onChange={(event) => state.setFilter('quotaState', event.target.value)}>
           <option value="">{tx("Tümü")}</option><option value="Normal">{tx("Yeterli alan var")}</option><option value="Warning">{tx("Alan azalıyor")}</option><option value="Critical">{tx("Alan dolmak üzere")}</option><option value="OverQuota">{tx("Kota doldu")}</option><option value="Unlimited">{tx("Limitsiz")}</option>
