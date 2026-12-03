@@ -878,6 +878,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "İptal edilmiş": {"tr":"İptal edilmiş","en":"Canceled"},
   "Tenant oluşturuldu": {"tr":"Çalışma alanı oluşturuldu","en":"Workspace created"},
   "Tenant yeniden adlandırıldı": {"tr":"Çalışma alanı yeniden adlandırıldı","en":"Workspace renamed"},
+  "Tenant silme isteği oluşturuldu": {"tr":"Çalışma alanı silme isteği oluşturuldu","en":"Workspace deletion requested"},
   "Üyelik eklendi": {"tr":"Üyelik eklendi","en":"Membership added"},
   "Üyelik rolü değiştirildi": {"tr":"Üyelik rolü değiştirildi","en":"Membership role changed"},
   "Üyelik kaldırıldı": {"tr":"Üyelik kaldırıldı","en":"Membership removed"},
