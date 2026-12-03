@@ -19,7 +19,7 @@ beforeEach(() => vi.resetAllMocks())
 
 describe('tenant deletion', () => {
   it('requires typing the tenant name before the deletion request is sent', async () => {
-    vi.mocked(api.getTenantDeletion).mockRejectedValue(new ApiError(404))
+    vi.mocked(api.getTenantDeletion).mockResolvedValue(null)
     vi.mocked(api.requestTenantDeletion).mockResolvedValue(undefined)
     mount()
     await userEvent.click(await screen.findByRole('button', { name: 'Çalışma alanını sil' }))
