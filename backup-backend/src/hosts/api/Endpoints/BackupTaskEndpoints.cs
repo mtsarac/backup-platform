@@ -25,7 +25,7 @@ public static class BackupTaskEndpoints
         tasks.MapPost("/complete", CompleteAsync);
         tasks.MapGet("/retained-transfer-release", CanReleaseRetainedTransferAsync);
         var deletions = endpoints.MapGroup("/api/agent/replica-deletions/{replicaId:guid}")
-            .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4 * 1024))
+            .WithMetadata(new AgentApiEndpoint(), new AllowTenantCleanup(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4 * 1024))
             .RequireAuthorization(AuthorizationPolicies.Agent);
         deletions.MapPost("/lease", RenewDeletionAsync);
         deletions.MapPost("/complete", CompleteDeletionAsync);

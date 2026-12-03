@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
@@ -41,6 +42,51 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
             Assert.Equal("invalid_request", reply.Json.GetProperty("error").GetString());
             Assert.Equal("sort", reply.Json.GetProperty("field").GetString());
         }
+    }
+
+    [Fact]
+    public async Task TenantDeletionRequiresPlatformAdminAndMatchingConfirmation()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+        var (_, enrollmentToken) = await world.CreateTokenAsync(setup);
+        var adminAccount = await world.SeedUserAsync(platformAdmin: true);
+        var admin = await world.SignInAsync(adminAccount);
+        var path = $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = "wrong" })).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
+
+        var events = await AuditOfAsync(setup.Tenant.Id);
+        Assert.Single(events, entry => entry.Action == "tenant.deletion_requested" && entry.ActorUserId == adminAccount.UserId);
+        using var me = await world.AgentMeAsync(agent.CredentialId, agent.Secret);
+        Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+        using var poll = await world.PollAsync(agent);
+        Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
+        Assert.Empty(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray());
+        using var enrollment = await world.PostEnrollAsync(AgentWorld.EnrollmentRequest(enrollmentToken));
+        Assert.NotEqual(HttpStatusCode.Created, enrollment.StatusCode);
+        using var login = await world.Anonymous.PostAsJsonAsync("/api/auth/login", new { loginIdentifier = setup.Account.Identifier, password = setup.Account.Password });
+        Assert.NotEqual(HttpStatusCode.NoContent, login.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(setup.Admin, HttpMethod.Get, $"/api/tenants/{setup.Tenant.Id.Value}/context")).Status);
+    }
+
+    [Fact]
+    public async Task DeletingOneTenantPreservesSharedAccountAccessToAnotherTenant()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var other = await world.AddTenantAsync();
+        await world.GrantAsync(other, setup.Account);
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+
+        Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion", new { confirmation = setup.Tenant.Name })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Get, $"/api/tenants/{setup.Tenant.Id.Value}/context")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(setup.Admin, HttpMethod.Get, $"/api/tenants/{other.Id.Value}/context")).Status);
+        await world.SignInAsync(setup.Account);
     }
 
     [Fact]

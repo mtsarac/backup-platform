@@ -75,6 +75,31 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             policy?.IsEnabled ?? false, policy?.ChangedAt);
     }
 
+    public async Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken);
+    }
+
+    public async Task<PlatformChangeOutcome> RequestTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM tenants WHERE \"Id\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var tenant = await context.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId, cancellationToken);
+        if (tenant is null) return PlatformChangeOutcome.TenantNotFound;
+        if (!string.Equals(tenant.Name, confirmation, StringComparison.Ordinal)) return PlatformChangeOutcome.ConfirmationMismatch;
+        if (tenant.DeletionRequestedAt is not null) return PlatformChangeOutcome.Unchanged;
+        tenant.RequestDeletion(now);
+        var tokens = await context.EnrollmentTokens.Where(token => token.TenantId == tenantId && token.ConsumedAt == null && token.RevokedAt == null).ToListAsync(cancellationToken);
+        foreach (var token in tokens) token.Revoke(actor, now);
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "tenant.deletion_requested", tenantId,
+            "tenant", Id(tenantId), new Dictionary<string, object?> { ["name"] = tenant.Name }));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PlatformChangeOutcome.Changed;
+    }
+
     private static Task<bool> NameTakenAsync(PlatformDbContext context, string name, TenantId? except, CancellationToken cancellationToken)
     {
         var normalized = name.Trim().ToLower();

@@ -17,6 +17,9 @@ public sealed class Tenant
     public DateTimeOffset? BackupDeletionStartsAt { get; private set; }
     public DateTimeOffset? BackupDeletionDeadline { get; private set; }
     public bool BackupDeletionPaused { get; private set; }
+    public DateTimeOffset? DeletionRequestedAt { get; private set; }
+
+    public void RequestDeletion(DateTimeOffset now) => DeletionRequestedAt ??= now.ToUniversalTime();
 
     public void ScheduleBackupDeletion(DateTimeOffset? subscriptionEnd, TimeSpan grace)
     {

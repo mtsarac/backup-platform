@@ -24,7 +24,7 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
         if (user is null || user.Role == UserRole.PlatformAdmin) return [];
         return await (from membership in context.TenantMemberships
                       join tenant in context.Tenants on membership.TenantId equals tenant.Id
-                      where membership.UserId == userId
+                      where membership.UserId == userId && tenant.DeletionRequestedAt == null
                       orderby tenant.Name, tenant.Id
                       select new TenantAccess(tenant.Id, tenant.Name)).ToListAsync(cancellationToken);
     }
@@ -36,7 +36,7 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
         if (user is null || user.Role == UserRole.PlatformAdmin) return null;
         return await (from membership in context.TenantMemberships
                       join tenant in context.Tenants on membership.TenantId equals tenant.Id
-                      where membership.UserId == userId && membership.TenantId == tenantId
+                      where membership.UserId == userId && membership.TenantId == tenantId && tenant.DeletionRequestedAt == null
                       select new TenantAccess(tenant.Id, tenant.Name)).SingleOrDefaultAsync(cancellationToken);
     }
     public async Task<bool> IsPlatformAdminAsync(UserId userId, CancellationToken cancellationToken)

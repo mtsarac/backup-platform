@@ -1,5 +1,6 @@
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Infrastructure.Notifications;
@@ -85,6 +86,7 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
 
     public async Task<SessionAuthenticationState?> ValidateSessionAsync(Guid sessionId, UserId userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (await IsUserDisabledAsync(userId, cancellationToken)) return null;
         await using var context = PlatformOperationsDbContext.Create(options);
         var session = await context.UserSessions.AsNoTracking().SingleOrDefaultAsync(row => row.Id == sessionId && row.UserId == userId, cancellationToken);
         if (session is null || !session.IsActive(now)) return null;
@@ -366,7 +368,11 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         return await context.Users.AsNoTracking().Where(row => row.Id == userId)
-            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled)
+            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled ||
+                (row.Role != UserRole.PlatformAdmin &&
+                 context.TenantMemberships.Any(membership => membership.UserId == row.Id) &&
+                 !context.TenantMemberships.Any(membership => membership.UserId == row.Id &&
+                     context.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.DeletionRequestedAt == null))))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
