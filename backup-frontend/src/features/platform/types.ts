@@ -55,7 +55,7 @@ export interface TenantDeletionReplica {
 
 export interface TenantDeletionStatus {
   requestedAt: string
-  pendingAgentReplicas: TenantDeletionReplica[]
+  pendingReplicas: TenantDeletionReplica[]
 }
 
 export interface PlatformTenantDetail {

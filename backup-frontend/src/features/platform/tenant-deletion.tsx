@@ -50,9 +50,9 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
         <Button variant="outline" onClick={() => { complete.reset(); setDialog('complete') }}>{tx("Silmeyi tamamla")}</Button>
         <Button variant="destructive" onClick={() => { force.reset(); setDialog('force') }}>{tx("Zorla bitir")}</Button>
       </>}>
-      {deleting.pendingAgentReplicas.length === 0
-        ? <p className="text-sm text-text-muted">{tx("Yedekleme bilgisayarında bekleyen silme yok.")}</p>
-        : <ul className="space-y-1 text-sm">{deleting.pendingAgentReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap gap-x-3">
+      {deleting.pendingReplicas.length === 0
+        ? <p className="text-sm text-text-muted">{tx("Bekleyen silme yok.")}</p>
+        : <ul className="space-y-1 text-sm">{deleting.pendingReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap gap-x-3">
           <span className="font-mono">{replica.key}</span><span className="text-text-muted">{replica.provider} · {replica.target}</span><span>{replica.abandonedAt ? tx("Doğrulanamadı") : tx("Bekliyor")}</span>
         </li>)}</ul>}
     </Section>

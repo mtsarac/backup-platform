@@ -106,7 +106,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         var requested = await context.Tenants.Where(t => t.Id == tenantId).Select(t => t.DeletionRequestedAt).SingleOrDefaultAsync(cancellationToken);
         if (requested is null) return null;
         var replicas = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && r.Status != BackupReplicaStatus.Deleted).ToListAsync(cancellationToken);
-        return new TenantDeletionStatus(requested.Value, replicas.Where(r => r.AgentExecuted)
+        return new TenantDeletionStatus(requested.Value, replicas
             .Select(r => new TenantDeletionReplica(r.Id, r.ArtifactId, r.StorageProvider, r.StorageTarget, r.Key, r.Status.ToString(), r.OwningAgentId, r.DeleteAfter, r.DeleteAbandonedAt)).ToArray());
     }
 
@@ -121,8 +121,9 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         if (tenant.DeletionRequestedAt is null) return PlatformChangeOutcome.DeletionNotReady;
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM backup_replicas WHERE \"TenantId\" = {tenantId.Value} FOR UPDATE", cancellationToken);
         var replicas = await context.BackupReplicas.Where(r => r.TenantId == tenantId && r.Status != BackupReplicaStatus.Deleted).ToListAsync(cancellationToken);
-        if (replicas.Any(r => !r.AgentExecuted || r.DeleteAfter is null || r.DeleteAfter > now ||
-            (r.DeleteAbandonedAt is null && r.Status != BackupReplicaStatus.DeleteFailed && !r.WaitingForAgent)))
+        if (replicas.Any(r => r.DeleteAfter is null || r.DeleteAfter > now || (r.DeleteAbandonedAt is null && !(r.AgentExecuted
+                ? r.Status == BackupReplicaStatus.DeleteFailed || r.WaitingForAgent
+                : r.Status == BackupReplicaStatus.DeleteFailed && r.DeleteNextAttemptAt is null))))
             return PlatformChangeOutcome.DeletionNotReady;
         foreach (var replica in replicas.Where(r => r.DeleteAbandonedAt is null))
         {
