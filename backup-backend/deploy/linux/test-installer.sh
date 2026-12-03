@@ -3,7 +3,7 @@ set -euo pipefail
 [[ ${BACKUP_AGENT_DISPOSABLE_HOST:-} = 1 && ${EUID} -eq 0 ]] || { printf 'Run only on a disposable systemd VM.\n' >&2; exit 1; }
 [[ ! -e /opt/backup-platform-agent && ! -e /var/lib/backup-platform-agent/identity && ! -e /opt/backup-platform-agent-second && ! -e /var/lib/backup-platform-agent-second/identity ]] || { printf 'Refusing a host with an existing agent.\n' >&2; exit 1; }
 [[ ! -e /etc/backup-platform-agent/mtls-pfx.pass && ! -e /etc/systemd/system/backup-platform-agent.service.d/mtls.conf ]] || { printf 'Refusing existing mTLS configuration.\n' >&2; exit 1; }
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 if [[ ${1:-} == --online && $# -eq 3 ]]; then
   server=$2 token=$3
   bash "$script_dir/install-agent.sh" --server "$server" --token "$token"
@@ -76,7 +76,7 @@ SH
   }
   SCENARIO=tampered refuses 'Package SHA-256 mismatch'
   SCENARIO=unlisted refuses 'publishes no checksum'
-  SCENARIO= refuses 'Package SHA-256 mismatch' --sha256 0000000000000000000000000000000000000000000000000000000000000000
+  SCENARIO='' refuses 'Package SHA-256 mismatch' --sha256 0000000000000000000000000000000000000000000000000000000000000000
   printf 'Checksum acceptance passed: tampered package, unlisted package and wrong pin are refused before any installation.\n'
   exit 0
 fi

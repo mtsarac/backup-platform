@@ -221,7 +221,7 @@ if ! getent passwd $account >/dev/null; then
 fi
 release="$base/releases/$version"
 [[ ! -L "$base" && ! -L "$base/releases" && ! -e "$release" && ! -L "$release" ]] || { printf 'Release already exists or installation root is unsafe; no files changed.\n' >&2; exit 1; }
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 install -d -m 0755 -o $account -g $account "$base"
 runuser -u $account -- install -d -m 0755 "$base/releases"
 [[ ! -L $state ]] || { printf 'Unsafe state root.\n' >&2; exit 1; }
