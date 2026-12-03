@@ -44,6 +44,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Persistence/PlatformOperationsDbContext.cs",
         "core/infrastructure/Platform/PostgreSqlPlatformAdministrationStore.cs",
+        "core/infrastructure/Platform/PostgreSqlTenantPurgeService.cs",
         "core/infrastructure/Restores/PostgreSqlRestorePlatformStore.cs",
         "core/infrastructure/Scheduling/SchedulingServiceCollectionExtensions.cs",
         "core/infrastructure/Secrets/PostgreSqlSecretCiphertextRepository.cs",

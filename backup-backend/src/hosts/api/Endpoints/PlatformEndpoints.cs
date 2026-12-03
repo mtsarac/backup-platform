@@ -54,6 +54,7 @@ public static class PlatformEndpoints
         platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync);
         platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync);
         platform.MapPost("/tenants/{tenantId:guid}/deletion/force-finish", ForceFinishTenantDeletionAsync);
+        platform.MapPost("/tenants/{tenantId:guid}/deletion/complete", CompleteTenantDeletionAsync);
         platform.MapGet("/tenants/{tenantId:guid}/memberships", ListMembershipsAsync).WithListQuery();
         platform.MapPost("/tenants/{tenantId:guid}/memberships", AddMembershipAsync);
         platform.MapDelete("/tenants/{tenantId:guid}/memberships/{userId:guid}", RemoveMembershipAsync);
@@ -122,16 +123,31 @@ public static class PlatformEndpoints
         return result is null ? Results.NotFound() : Results.Ok(result);
     }
 
-    private static async Task<IResult> ForceFinishTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,
-        IPlatformAdministrationStore store, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> CompleteTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,
+        ITenantPurgeService purge, TimeProvider time, CancellationToken cancellationToken) =>
+        PurgeResult(await purge.CompleteAsync(new TenantId(tenantId), request?.Confirmation, false, user.UserId!, time.GetUtcNow(), cancellationToken));
+
+    private static IResult PurgeResult(TenantPurgeOutcome outcome) => outcome switch
     {
-        var result = await store.ForceFinishTenantDeletionAsync(new TenantId(tenantId), request?.Confirmation, user.UserId!, time.GetUtcNow(), cancellationToken);
+        TenantPurgeOutcome.TenantNotFound => TenantNotFound(),
+        TenantPurgeOutcome.ConfirmationMismatch => Results.BadRequest(new { error = "confirmation_mismatch" }),
+        TenantPurgeOutcome.NotDeleting => Results.Conflict(new { error = "deletion_not_requested" }),
+        TenantPurgeOutcome.ReplicasPending => Results.Conflict(new { error = "replicas_pending" }),
+        TenantPurgeOutcome.SecretsUnverifiable => Results.Conflict(new { error = "secrets_unverifiable" }),
+        _ => Results.Ok(new { completed = true })
+    };
+
+    private static async Task<IResult> ForceFinishTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,
+        IPlatformAdministrationStore store, ITenantPurgeService purge, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var id = new TenantId(tenantId);
+        var result = await store.ForceFinishTenantDeletionAsync(id, request?.Confirmation, user.UserId!, time.GetUtcNow(), cancellationToken);
         return result switch
         {
             PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
             PlatformChangeOutcome.ConfirmationMismatch => Results.BadRequest(new { error = "confirmation_mismatch" }),
             PlatformChangeOutcome.DeletionNotReady => Results.Conflict(new { error = "deletion_not_ready" }),
-            _ => Results.Accepted()
+            _ => PurgeResult(await purge.CompleteAsync(id, request?.Confirmation, true, user.UserId!, time.GetUtcNow(), cancellationToken))
         };
     }
 

@@ -99,6 +99,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<PasskeyService>();
         services.AddScoped<TenantResolutionService>();
         services.AddScoped<IPlatformAdministrationStore, PostgreSqlPlatformAdministrationStore>();
+        services.AddScoped<ITenantPurgeService, PostgreSqlTenantPurgeService>();
         services.AddScoped<PlatformAdministrationService>();
         services.AddScoped<IPlatformAgentStore, PostgreSqlPlatformAgentStore>();
         services.AddScoped<PlatformAgentQueryService>();

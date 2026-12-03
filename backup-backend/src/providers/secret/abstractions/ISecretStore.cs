@@ -33,4 +33,6 @@ public interface ISecretCiphertextRepository
     Task SetAsync(string name, string ciphertext, CancellationToken cancellationToken);
 
     Task<bool> DeleteAsync(string name, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken);
 }

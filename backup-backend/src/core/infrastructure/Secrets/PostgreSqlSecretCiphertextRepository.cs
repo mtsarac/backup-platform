@@ -22,6 +22,14 @@ internal sealed class SecretCiphertextRecord
 /// <summary>PostgreSQL persistence of secret ciphertext. Every call is its own short statement; there is no tenant scope because names are unguessable references and never enumerable.</summary>
 public sealed class PostgreSqlSecretCiphertextRepository(DbContextOptions<PlatformDbContext> options, TimeProvider time) : ISecretCiphertextRepository
 {
+    public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.Set<SecretCiphertextRecord>().AsNoTracking().Where(record => record.Name.StartsWith(prefix))
+            .Select(record => record.Name).ToListAsync(cancellationToken);
+    }
+
     public async Task<string?> GetAsync(string name, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
