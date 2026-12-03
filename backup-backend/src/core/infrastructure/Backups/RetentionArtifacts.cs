@@ -18,6 +18,9 @@ namespace BackupPlatform.Infrastructure.Backups;
 /// <summary>Artifact row lock and record projection the tenant and platform-operations retention stores share.</summary>
 internal static class RetentionArtifacts
 {
+    internal static async Task LockRetentionAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({tenantId.Value.ToString()}, 4778394325016135426))", cancellationToken);
+
     /// <summary>
     /// Locks the artifact row, tenant-qualified so another tenant's id is simply not found. With <paramref name="skipLocked"/> a row somebody else
     /// holds counts as not obtained instead of blocking.
