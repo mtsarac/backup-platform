@@ -45,6 +45,21 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task PlatformAdminCanViewDeletionAndMustConfirmForceFinish()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var path = $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion";
+        Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(setup.Admin, HttpMethod.Get, path)).Status);
+        var status = await CallAsync(admin, HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, status.Status);
+        Assert.Empty(status.Json.GetProperty("pendingAgentReplicas").EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path + "/force-finish", new { confirmation = "wrong" })).Status);
+    }
+
+    [Fact]
     public async Task TenantDeletionRequiresPlatformAdminAndMatchingConfirmation()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);

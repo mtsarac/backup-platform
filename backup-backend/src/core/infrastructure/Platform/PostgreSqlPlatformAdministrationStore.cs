@@ -100,6 +100,47 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         return PlatformChangeOutcome.Changed;
     }
 
+    public async Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var requested = await context.Tenants.Where(t => t.Id == tenantId).Select(t => t.DeletionRequestedAt).SingleOrDefaultAsync(cancellationToken);
+        if (requested is null) return null;
+        var replicas = await context.BackupReplicas.AsNoTracking().Where(r => r.TenantId == tenantId && r.Status != BackupReplicaStatus.Deleted).ToListAsync(cancellationToken);
+        return new TenantDeletionStatus(requested.Value, replicas.Where(r => r.AgentExecuted)
+            .Select(r => new TenantDeletionReplica(r.Id, r.ArtifactId, r.StorageProvider, r.StorageTarget, r.Key, r.Status.ToString(), r.OwningAgentId, r.DeleteAfter, r.DeleteAbandonedAt)).ToArray());
+    }
+
+    public async Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM tenants WHERE \"Id\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var tenant = await context.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant is null) return PlatformChangeOutcome.TenantNotFound;
+        if (!string.Equals(tenant.Name, confirmation, StringComparison.Ordinal)) return PlatformChangeOutcome.ConfirmationMismatch;
+        if (tenant.DeletionRequestedAt is null) return PlatformChangeOutcome.DeletionNotReady;
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM backup_replicas WHERE \"TenantId\" = {tenantId.Value} FOR UPDATE", cancellationToken);
+        var replicas = await context.BackupReplicas.Where(r => r.TenantId == tenantId && r.Status != BackupReplicaStatus.Deleted).ToListAsync(cancellationToken);
+        if (replicas.Any(r => !r.AgentExecuted || r.DeleteAfter is null || r.DeleteAfter > now ||
+            (r.DeleteAbandonedAt is null && r.Status != BackupReplicaStatus.DeleteFailed && !r.WaitingForAgent)))
+            return PlatformChangeOutcome.DeletionNotReady;
+        foreach (var replica in replicas.Where(r => r.DeleteAbandonedAt is null))
+        {
+            if (!replica.AbandonDelete(now)) return PlatformChangeOutcome.DeletionNotReady;
+            context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "tenant.deletion_replica_abandoned", tenantId,
+                "backup_replica", replica.Id.ToString("D"), new Dictionary<string, object?>
+                {
+                    ["artifactId"] = replica.ArtifactId, ["provider"] = replica.StorageProvider,
+                    ["target"] = replica.StorageTarget, ["key"] = replica.Key, ["absenceVerified"] = false
+                }));
+        }
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "tenant.deletion_force_finished", tenantId,
+            "tenant", Id(tenantId), new Dictionary<string, object?> { ["unverifiedReplicas"] = replicas.Count }));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return PlatformChangeOutcome.Changed;
+    }
+
     private static Task<bool> NameTakenAsync(PlatformDbContext context, string name, TenantId? except, CancellationToken cancellationToken)
     {
         var normalized = name.Trim().ToLower();
