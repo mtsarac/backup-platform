@@ -4,12 +4,70 @@ using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Application.Platform;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Infrastructure.Platform;
 using static BackupPlatform.IntegrationTests.AgentReplicaDeletionTestKit;
 
 namespace BackupPlatform.IntegrationTests;
 
 public sealed class AgentReplicaDeletionServiceTests
 {
+    [Fact]
+    public async Task ForceFinishRecordsTheOfflineReplicaWithoutClaimingTheBytesAreGone()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await SeedAsync(world);
+            var clock = new MutableClock(Due);
+            var actor = new UserId(Guid.NewGuid());
+            var platform = new PostgreSqlPlatformAdministrationStore(world.DbOptions());
+            string name;
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+            {
+                var tenant = await context.Tenants.SingleAsync(t => t.Id == seed.Backup.TenantId);
+                name = tenant.Name;
+                tenant.RequestDeletion(clock.GetUtcNow());
+                await context.SaveChangesAsync();
+            }
+            await RequestAsync(world, seed);
+            Assert.Equal(PlatformChangeOutcome.DeletionNotReady, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due.AddSeconds(-1), default));
+            await DispatchAsync(world, clock);
+            var status = await platform.GetTenantDeletionAsync(seed.Backup.TenantId, default);
+            Assert.Equal(seed.Backup.ReplicaId, Assert.Single(status!.PendingAgentReplicas).ReplicaId);
+            Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due, default));
+            var replica = await world.ReplicaAsync(seed.Backup.ReplicaId);
+            Assert.NotNull(replica.DeleteAbandonedAt);
+            Assert.Null(replica.DeletedAt);
+            Assert.True(world.Exists(seed.Backup.Key));
+            await using var read = world.Harness.Database.CreatePlatformContext();
+            var audit = Assert.Single(await read.AuditEvents.Where(e => e.Action == "tenant.deletion_replica_abandoned").ToListAsync());
+            Assert.Contains(seed.Backup.Key, audit.DetailsJson);
+        });
+    }
+
+    [Fact]
+    public async Task ForceFinishRefusesAnActiveAgentDeletionLease()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var seed = await SeedAsync(world);
+            var clock = new MutableClock(Due);
+            string name;
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+            {
+                var tenant = await context.Tenants.SingleAsync(t => t.Id == seed.Backup.TenantId);
+                name = tenant.Name;
+                tenant.RequestDeletion(clock.GetUtcNow());
+                await context.SaveChangesAsync();
+            }
+            await ClaimAsync(world, seed, clock);
+            var platform = new PostgreSqlPlatformAdministrationStore(world.DbOptions());
+            Assert.Equal(PlatformChangeOutcome.DeletionNotReady, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, new UserId(Guid.NewGuid()), Due, default));
+            Assert.Null((await world.ReplicaAsync(seed.Backup.ReplicaId)).DeleteAbandonedAt);
+        });
+    }
+
     [Fact]
     public async Task RevokedOwnerStopsDispatchWithoutClaimingDeletionOrReleasingStorage()
     {

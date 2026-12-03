@@ -32,7 +32,7 @@ public sealed class PostgreSqlBackupDeletionService(DbContextOptions<PlatformDbC
                 .OrderBy(t => t.BackupDeletionDeadline).Select(t => t.Id).Take(TenantBatch).ToListAsync(cancellationToken);
             foreach (var tenantId in warn) warnings += await WarnAsync(tenantId, now, cancellationToken);
             var due = await scan.Tenants.AsNoTracking()
-                .Where(t => t.BackupDeletionDeadline != null && !t.BackupDeletionPaused && t.BackupDeletionDeadline <= now
+                .Where(t => (t.DeletionRequestedAt != null || (t.BackupDeletionDeadline != null && !t.BackupDeletionPaused && t.BackupDeletionDeadline <= now))
                     && scan.BackupReplicas.Any(r => r.TenantId == t.Id && r.Status == BackupReplicaStatus.Available))
                 .OrderBy(t => t.BackupDeletionDeadline).Select(t => t.Id).Take(TenantBatch).ToListAsync(cancellationToken);
             foreach (var tenantId in due) requested += await RequestDeletionAsync(tenantId, now, cancellationToken);
@@ -68,14 +68,15 @@ public sealed class PostgreSqlBackupDeletionService(DbContextOptions<PlatformDbC
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await TenantUsageEngine.LockTenantAsync(context, tenantId, cancellationToken)) return 0;
         var tenant = await context.Tenants.AsNoTracking().SingleAsync(t => t.Id == tenantId, cancellationToken);
-        if (tenant.BackupDeletionDeadline is not { } deadline || tenant.BackupDeletionPaused || deadline > now) return 0;
+        var tenantDeletion = tenant.DeletionRequestedAt is not null;
+        if (!tenantDeletion && (tenant.BackupDeletionDeadline is not { } due || tenant.BackupDeletionPaused || due > now)) return 0;
         var artifacts = await context.BackupArtifacts.Include(a => a.Replicas)
             .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.Available))
             .OrderBy(a => a.Id).Take(ArtifactBatch).AsSplitQuery().ToListAsync(cancellationToken);
-        var moved = artifacts.Count(a => a.RequestDelete(now, null, BackupDeleteReason.PlanExpired) == BackupArtifactDeleteOutcome.Requested);
+        var moved = artifacts.Count(a => a.RequestDelete(now, null, tenantDeletion ? BackupDeleteReason.Manual : BackupDeleteReason.PlanExpired) == BackupArtifactDeleteOutcome.Requested);
         if (moved == 0) return 0;
         context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, "backup_deletion.requested", tenantId, "tenant", tenantId.Value.ToString("D"),
-            new Dictionary<string, object?> { ["artifacts"] = moved, ["deadline"] = deadline, ["reason"] = BackupDeletionRecord.SubscriptionExpired }));
+            new Dictionary<string, object?> { ["artifacts"] = moved, ["deadline"] = tenant.BackupDeletionDeadline, ["reason"] = tenantDeletion ? "tenant_deletion" : BackupDeletionRecord.SubscriptionExpired }));
         try
         {
             await context.SaveChangesAsync(cancellationToken);

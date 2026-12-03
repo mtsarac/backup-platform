@@ -100,6 +100,25 @@ public sealed class BackupDeletionLifecycleIntegrationTests
     }
 
     [Fact]
+    public async Task TenantDeletionRequestsPhysicalRemovalOnlyAfterTheArtifactGracePeriod()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var now = DateTimeOffset.UtcNow;
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            (await context.Tenants.SingleAsync(t => t.Id == s.Agent.TenantId)).RequestDeletion(now);
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal(1, (await s.Service.RunOnceAsync(now, default)).ArtifactsRequested);
+        var replica = await ReplicaAsync(s);
+        Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status);
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        Assert.Empty(await retention.ClaimDueDeletionsAsync("test", replica.DeleteAfter!.Value.AddTicks(-1), TimeSpan.FromMinutes(5), 10, default));
+        Assert.Single(await retention.ClaimDueDeletionsAsync("test", replica.DeleteAfter.Value.AddSeconds(1), TimeSpan.FromMinutes(5), 10, default));
+    }
+
+    [Fact]
     public async Task TheDeadlineCanBeShortenedInATestEnvironmentAndWarningsScaleWithIt()
     {
         await using var s = await ArrangeAsync(TimeSpan.FromHours(9));
