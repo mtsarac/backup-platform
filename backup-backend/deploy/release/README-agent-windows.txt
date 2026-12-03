@@ -37,6 +37,13 @@ Reruns, upgrades and uninstall
     platform installer (install.ps1) no longer finds an existing installation. Does not delete/revoke the backend Agent record.
     A plain uninstall keeps that directory: it holds the binaries the reinstall above uses.
 
+A second agent on the same computer
+  install.ps1 -Instance NAME (1-16 lowercase letters, digits or hyphens) installs another agent beside the default one: service
+  BackupAgent-NAME (account NT SERVICE\BackupAgent-NAME), update task BackupAgentUpdate-NAME, C:\Program Files\BackupAgent-NAME,
+  C:\ProgramData\BackupAgent-NAME and C:\ProgramData\BackupAgentData-NAME. It has its own identity and enrollment token. The default
+  agent keeps its names and is never touched. Pass the same -Instance to reruns and to Uninstall-BackupAgentService.ps1. With
+  -BinaryDirectory, each instance needs its own extracted copy; a copy used by another instance is refused.
+
 Windows VSS snapshots (optional, off by default)
   A file source with SnapshotKind "Vss" reads a point-in-time shadow copy through the native VSS requester API. That needs two things:
     - Features__windowsVss=true in the service environment, and

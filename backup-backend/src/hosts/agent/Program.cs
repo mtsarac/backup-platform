@@ -30,7 +30,7 @@ if (args.FirstOrDefault() == "--service-enroll")
 {
     if (args.Length != 3) { Console.Error.WriteLine(AgentText.Get(AgentMessage.ServiceInstallerRequired)); Environment.ExitCode = 1; return; }
     var bootstrap = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
-    bootstrap.Services.AddAgentPlatformHosting();
+    bootstrap.Services.AddAgentPlatformHosting(bootstrap.Configuration["Agent:Instance"]);
     bootstrap.Services.AddSingleton<IHostedService>(provider =>
         new WindowsEnrollmentWorker(args[1], args[2], provider.GetRequiredService<IHostApplicationLifetime>()));
     using var serviceHost = bootstrap.Build();
@@ -74,6 +74,6 @@ builder.Services.AddHttpClient<AgentLogSender>(client => client.Timeout = TimeSp
     .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
     .SetHandlerLifetime(TimeSpan.FromMinutes(2));
 builder.Services.AddHostedService(provider => provider.GetRequiredService<AgentLogSender>());
-builder.Services.AddAgentPlatformHosting();
+builder.Services.AddAgentPlatformHosting(builder.Configuration["Agent:Instance"]);
 using var host = builder.Build();
 await host.RunAsync();

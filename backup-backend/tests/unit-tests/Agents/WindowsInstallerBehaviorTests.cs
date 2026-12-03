@@ -113,6 +113,21 @@ public sealed class WindowsInstallerBehaviorTests
         Assert.Equal(@"Features__windowsVss=true|Agent__Backup__FileSources__data__RootDirectory=D:\data|agent_mtls_certificate_path=C:\new.pfx|Agent__Updates__SettingsFile=C:\s.json", merged);
     }
 
+    [PowerShellTheory]
+    [InlineData("", @"BackupAgent|BackupAgentUpdate|C:\Program Files\BackupAgent|C:\ProgramData\BackupAgent|C:\ProgramData\BackupAgentData")]
+    [InlineData("tenant-b", @"BackupAgent-tenant-b|BackupAgentUpdate-tenant-b|C:\Program Files\BackupAgent-tenant-b|C:\ProgramData\BackupAgent-tenant-b|C:\ProgramData\BackupAgentData-tenant-b")]
+    public void A_named_instance_gets_its_own_service_task_and_directories_and_the_default_keeps_the_existing_ones(string instance, string expected) =>
+        Assert.Equal(expected, Run($"$n = Get-AgentNames '{instance}' 'C:\\Program Files' 'C:\\ProgramData'; @($n.Service, $n.Task, $n.Install, $n.Store, $n.Data) -join '|'"));
+
+    [PowerShellTheory]
+    [InlineData("Tenant")]
+    [InlineData("-b")]
+    [InlineData("a b")]
+    [InlineData("..")]
+    [InlineData("abcdefghijklmnopq")]
+    public void An_unsafe_instance_name_is_refused(string instance) =>
+        Assert.Equal("refused", Run($"try {{ $null = Get-AgentNames '{instance}' 'C:\\Program Files' 'C:\\ProgramData'; 'accepted' }} catch {{ 'refused' }}"));
+
     [PowerShellFact]
     public void Installer_parses_accepts_the_wizard_and_service_parameters_and_stays_ascii_for_Windows_PowerShell()
     {
@@ -124,7 +139,7 @@ public sealed class WindowsInstallerBehaviorTests
             """).Split(',');
 
         // The setup wizard and the host enroll command call it with these names
-        foreach (var name in new[] { "Server", "Token", "AgentName", "NonInteractive", "NoPrompt", "ReplaceExisting", "Language", "Sha256", "BinaryDirectory", "BackendUri", "EnrollmentToken", "StoreDirectory", "EnableVss" })
+        foreach (var name in new[] { "Server", "Token", "AgentName", "NonInteractive", "NoPrompt", "ReplaceExisting", "Language", "Sha256", "BinaryDirectory", "BackendUri", "EnrollmentToken", "StoreDirectory", "EnableVss", "Instance" })
             Assert.Contains(name, parameters);
         Assert.DoesNotMatch(@"[^\x00-\x7F]", File.ReadAllText(Script).TrimStart('\uFEFF'));
     }

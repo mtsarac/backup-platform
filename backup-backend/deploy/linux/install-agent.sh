@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
 # The one Linux installer. Run as root.
-#   install-agent.sh /absolute/published-agent version                    install a local build, no enrollment
-#   install-agent.sh --server https://host --token T [--name N] [--language tr|en] [--sha256 HEX]
+#   install-agent.sh /absolute/published-agent version [instance]         install a local build, no enrollment
+#   install-agent.sh --server https://host --token T [--name N] [--language tr|en] [--sha256 HEX] [--instance NAME]
 #                                                                         download the package for this CPU, verify its SHA-256, install, enroll, start
 # Layout: /opt/backup-platform-agent/{releases/<version>,current,supervisor}, state /var/lib/backup-platform-agent, config /etc/backup-platform-agent.
 set -euo pipefail
 umask 077
-SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN=''
+SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE=''
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
 trap cleanup EXIT
+set_names() {
+  [[ -z "$INSTANCE" || "$INSTANCE" =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || fail 'Instance must be 1-16 lowercase letters, digits or hyphens and start with a letter or digit.' 'Ornek adi 1-16 kucuk harf, rakam veya tire olmali ve harf ya da rakamla baslamalidir.'
+  unit=backup-platform-agent${INSTANCE:+-$INSTANCE}
+  account=backup-agent${INSTANCE:+-$INSTANCE}
+  base=/opt/$unit
+  state=/var/lib/$unit
+  config=/etc/$unit
+}
 provision_mtls() {
-  local password=/etc/backup-platform-agent/mtls-pfx.pass
-  local certificate=/var/lib/backup-platform-agent/identity/client-certificate.pfx
-  local dropin_dir=/etc/systemd/system/backup-platform-agent.service.d
+  local password=$config/mtls-pfx.pass
+  local certificate=$state/identity/client-certificate.pfx
+  local dropin_dir=/etc/systemd/system/$unit.service.d
   local dropin="$dropin_dir/mtls.conf"
-  local settings='[Service]
-LoadCredential=mtls-pfx-password:/etc/backup-platform-agent/mtls-pfx.pass
-Environment=AGENT_MTLS_CERTIFICATE_PATH=/var/lib/backup-platform-agent/identity/client-certificate.pfx
-Environment=AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=%d/mtls-pfx-password'
-  [[ ! -L /etc/backup-platform-agent && ! -L "$password" && ! -L "$certificate" && ! -L "$dropin_dir" && ! -L "$dropin" ]] || fail 'Unsafe mTLS configuration path.' 'Guvenli olmayan mTLS yapilandirma yolu.'
+  local settings="[Service]
+LoadCredential=mtls-pfx-password:$config/mtls-pfx.pass
+Environment=AGENT_MTLS_CERTIFICATE_PATH=$state/identity/client-certificate.pfx
+Environment=AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=%d/mtls-pfx-password"
+  [[ ! -L $config && ! -L "$password" && ! -L "$certificate" && ! -L "$dropin_dir" && ! -L "$dropin" ]] || fail 'Unsafe mTLS configuration path.' 'Guvenli olmayan mTLS yapilandirma yolu.'
   command -v systemd-run >/dev/null || fail 'systemd-run is required for mTLS enrollment.' 'mTLS kaydi icin systemd-run gerekir.'
   if [[ -e "$dropin" ]]; then
     printf '%s\n' "$settings" | cmp -s - "$dropin" || fail 'An existing mTLS service override differs; nothing was replaced.' 'Mevcut mTLS hizmet ayari farkli; hicbir sey degistirilmedi.'
@@ -36,10 +44,10 @@ PY
   fi
   [[ -f "$password" && $(stat -c '%u:%a' "$password") == 0:600 ]] || fail 'The mTLS password must be a root-owned 0600 file.' 'mTLS parolasi root sahipli ve 0600 izinli olmalidir.'
   if [[ ! -e "$certificate" ]]; then
-    if systemctl is-active --quiet backup-platform-agent.service; then systemctl stop backup-platform-agent.service; fi
-    if ! systemd-run --wait --pipe --collect -p User=backup-agent -p Group=backup-agent \
+    if systemctl is-active --quiet $unit.service; then systemctl stop $unit.service; fi
+    if ! systemd-run --wait --pipe --collect -p User=$account -p Group=$account \
       -p "LoadCredential=mtls-pfx-password:$password" /bin/sh -c \
-      'export AGENT_MTLS_CERTIFICATE_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/mtls-pfx-password"; exec /opt/backup-platform-agent/current/BackupPlatform.Agent.Host certificate enroll /var/lib/backup-platform-agent/identity' >/dev/null 2>&1; then
+      'export AGENT_MTLS_CERTIFICATE_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/mtls-pfx-password"; exec "$0" certificate enroll "$1"' "$base/current/BackupPlatform.Agent.Host" "$state/identity" >/dev/null 2>&1; then
       fail 'mTLS certificate enrollment failed; the identity was preserved. Check issuer configuration and rerun the installer.' 'mTLS sertifika kaydi basarisiz; kimlik korundu. Sertifika yetkilisini denetleyip kurulumu yeniden calistirin.'
     fi
   fi
@@ -54,13 +62,14 @@ PY
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
-      --server|--token|--name|--language|--sha256)
+      --server|--token|--name|--language|--sha256|--instance)
         (( $# >= 2 )) && [[ "$2" != --* ]] || fail 'Missing option value.' 'Parametre degeri eksik.'
-        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; esac
+        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; esac
         shift 2 ;;
       *) fail 'Unknown installer option.' 'Bilinmeyen kurulum parametresi.' ;;
     esac
   done
+  set_names
   [[ "$LANGUAGE" == en || "$LANGUAGE" == tr ]] || fail 'Language must be tr or en.' 'Dil tr veya en olmalidir.'
   [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
@@ -79,7 +88,7 @@ PY
   (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
   case $(uname -m) in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Only Linux x64 and arm64 are supported.' 'Yalnizca Linux x64 ve arm64 desteklenir.' ;; esac
   [[ ! -e /etc/systemd/system/backup-agent.service && ! -e /opt/backup-agent ]] || fail 'A legacy install.sh agent (backup-agent.service, /opt/backup-agent) was found. Remove it first: systemctl disable --now backup-agent; rm -rf /opt/backup-agent /var/lib/backup-agent /etc/systemd/system/backup-agent.service' 'Eski install.sh ajani bulundu. Once kaldirin: systemctl disable --now backup-agent; rm -rf /opt/backup-agent /var/lib/backup-agent /etc/systemd/system/backup-agent.service'
-  identity=/var/lib/backup-platform-agent/identity/agent-identity.json
+  identity=$state/identity/agent-identity.json
   if [[ -e "$identity" || -L "$identity" ]]; then
     [[ -f "$identity" && ! -L "$identity" ]] || fail 'The existing identity is invalid; nothing was changed.' 'Mevcut kimlik gecersiz; hicbir sey degistirilmedi.'
     if python3 - "$identity" "$SERVER" <<'PY'
@@ -106,10 +115,10 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError):
     sys.exit(1)
 PY
     then
-      [[ -x /opt/backup-platform-agent/current/BackupPlatform.Agent.Host && -f /etc/systemd/system/backup-platform-agent.service ]] || fail 'The existing agent installation is incomplete; nothing was changed.' 'Mevcut ajan kurulumu eksik; hicbir sey degistirilmedi.'
+      [[ -x $base/current/BackupPlatform.Agent.Host && -f /etc/systemd/system/$unit.service ]] || fail 'The existing agent installation is incomplete; nothing was changed.' 'Mevcut ajan kurulumu eksik; hicbir sey degistirilmedi.'
       provision_mtls
-      systemctl restart backup-platform-agent.service
-      systemctl is-active --quiet backup-platform-agent.service || fail 'The service did not start; see journalctl -u backup-platform-agent.' 'Hizmet baslamadi; journalctl -u backup-platform-agent komutuna bakin.'
+      systemctl restart $unit.service
+      systemctl is-active --quiet $unit.service || fail "The service did not start; see journalctl -u $unit." "Hizmet baslamadi; journalctl -u $unit komutuna bakin."
       text 'Existing agent verified and service started; enrollment token was not used.' 'Mevcut ajan dogrulandi ve hizmet baslatildi; kayit anahtari kullanilmadi.'; printf '\n'
       exit 0
     else
@@ -181,87 +190,92 @@ PY
   export BACKUP_AGENT_ENROLLMENT_TOKEN="$TOKEN"
   unset TOKEN
   # The downloaded copy of this script is the one that matches the package; run it for the local install, then enroll.
-  bash "$WORK/package/$root/install/install-agent.sh" "$WORK/package/$root/bin" "$(<"$WORK/version")"
-  if ! runuser --user backup-agent --preserve-environment -- /opt/backup-platform-agent/current/BackupPlatform.Agent.Host enroll --server "$SERVER" --store-directory /var/lib/backup-platform-agent/identity --name "$AGENT_NAME" --non-interactive >"$WORK/enroll.log" 2>&1; then
+  bash "$WORK/package/$root/install/install-agent.sh" "$WORK/package/$root/bin" "$(<"$WORK/version")" ${INSTANCE:+"$INSTANCE"}
+  if ! runuser --user $account --preserve-environment -- $base/current/BackupPlatform.Agent.Host enroll --server "$SERVER" --store-directory $state/identity --name "$AGENT_NAME" --non-interactive >"$WORK/enroll.log" 2>&1; then
     fail 'Enrollment failed. The enrollment key is single-use and may be consumed: create a new key in the web UI and run the command again.' 'Kayit basarisiz. Kayit anahtari tek kullanimliktir ve harcanmis olabilir: arayuzden yeni bir anahtar uretin ve komutu yeniden calistirin.'
   fi
   unset BACKUP_AGENT_ENROLLMENT_TOKEN
   provision_mtls
-  systemctl start backup-platform-agent.service
-  systemctl is-active --quiet backup-platform-agent.service || fail 'The service did not start; see journalctl -u backup-platform-agent.' 'Hizmet baslamadi; journalctl -u backup-platform-agent komutuna bakin.'
+  systemctl start $unit.service
+  systemctl is-active --quiet $unit.service || fail "The service did not start; see journalctl -u $unit." "Hizmet baslamadi; journalctl -u $unit komutuna bakin."
   text 'Agent installed; the service is active. Confirm Online in Agents after the heartbeat.' 'Ajan kuruldu; hizmet etkin. Yasam sinyalinden sonra Ajanlar sayfasinda cevrimici durumunu dogrulayin.'; printf '\n'
   exit 0
 fi
 (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
-if [[ $# -ne 2 ]]; then
-  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version | --server https://host --token T [--name N] [--language tr|en]\n' >&2
+if [[ $# -ne 2 && $# -ne 3 ]]; then
+  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME]\n' >&2
   exit 1
 fi
 payload=$1
 version=$2
+INSTANCE=${3:-}
+set_names
+rendered=$(mktemp)
 [[ "$payload" = /* && -x "$payload/BackupPlatform.Agent.Host" ]] || { printf 'A published Linux agent directory is required.\n' >&2; exit 1; }
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}$ ]] || { printf 'Use a canonical numeric release version.\n' >&2; exit 1; }
 command -v systemctl >/dev/null
 command -v runuser >/dev/null
-if ! getent group backup-agent >/dev/null; then groupadd --system backup-agent; fi
-if ! getent passwd backup-agent >/dev/null; then
-  useradd --system --gid backup-agent --home-dir /var/lib/backup-platform-agent --shell /usr/sbin/nologin backup-agent
+if ! getent group $account >/dev/null; then groupadd --system $account; fi
+if ! getent passwd $account >/dev/null; then
+  useradd --system --gid $account --home-dir $state --shell /usr/sbin/nologin $account
 fi
-base=/opt/backup-platform-agent
 release="$base/releases/$version"
 [[ ! -L "$base" && ! -L "$base/releases" && ! -e "$release" && ! -L "$release" ]] || { printf 'Release already exists or installation root is unsafe; no files changed.\n' >&2; exit 1; }
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-install -d -m 0755 -o backup-agent -g backup-agent "$base"
-runuser -u backup-agent -- install -d -m 0755 "$base/releases"
-[[ ! -L /var/lib/backup-platform-agent ]] || { printf 'Unsafe state root.\n' >&2; exit 1; }
-install -d -m 0750 -o root -g backup-agent /var/lib/backup-platform-agent
+install -d -m 0755 -o $account -g $account "$base"
+runuser -u $account -- install -d -m 0755 "$base/releases"
+[[ ! -L $state ]] || { printf 'Unsafe state root.\n' >&2; exit 1; }
+install -d -m 0750 -o root -g $account $state
 for directory in identity staging backups updates; do
-  [[ ! -L "/var/lib/backup-platform-agent/$directory" ]] || { printf 'Unsafe state directory.\n' >&2; exit 1; }
-  install -d -m 0700 -o backup-agent -g backup-agent "/var/lib/backup-platform-agent/$directory"
+  [[ ! -L "$state/$directory" ]] || { printf 'Unsafe state directory.\n' >&2; exit 1; }
+  install -d -m 0700 -o $account -g $account "$state/$directory"
 done
-install -d -m 0750 -o root -g backup-agent /etc/backup-platform-agent
-if [[ ! -e /etc/backup-platform-agent/agent.env ]]; then
-  install -m 0640 -o root -g backup-agent "$script_dir/agent-environment.example" /etc/backup-platform-agent/agent.env
+install -d -m 0750 -o root -g $account $config
+if [[ ! -e $config/agent.env ]]; then
+  sed "s|/var/lib/backup-platform-agent/|$state/|" "$script_dir/agent-environment.example" > "$rendered"
+  install -m 0640 -o root -g $account "$rendered" $config/agent.env
 fi
 for configuration in "$payload"/appsettings*.json; do
   [[ -f "$configuration" ]] || continue
   name=${configuration##*/}
-  [[ ! -L "$configuration" && ! -L "/etc/backup-platform-agent/$name" ]] || { printf 'Unsafe configuration path.\n' >&2; exit 1; }
-  if [[ ! -e "/etc/backup-platform-agent/$name" ]]; then
-    install -m 0640 -o root -g backup-agent "$configuration" "/etc/backup-platform-agent/$name"
+  [[ ! -L "$configuration" && ! -L "$config/$name" ]] || { printf 'Unsafe configuration path.\n' >&2; exit 1; }
+  if [[ ! -e "$config/$name" ]]; then
+    install -m 0640 -o root -g $account "$configuration" "$config/$name"
   fi
 done
-if [[ ! -e /etc/backup-platform-agent/update-settings.json ]]; then
+if [[ ! -e $config/update-settings.json ]]; then
   trust='{}'
   if [[ -f "$script_dir/trusted-update-keys.json" ]]; then trust=$(<"$script_dir/trusted-update-keys.json"); fi
-  printf '{"Root":"/opt/backup-platform-agent","Staging":"/var/lib/backup-platform-agent/updates","Store":"/var/lib/backup-platform-agent/identity","RuntimeConfiguration":"/etc/backup-platform-agent/appsettings.json","TrustedKeys":%s}\n' "$trust" > /etc/backup-platform-agent/update-settings.json
-  chown root:backup-agent /etc/backup-platform-agent/update-settings.json
-  chmod 0640 /etc/backup-platform-agent/update-settings.json
+  printf '{"Root":"%s","Staging":"%s/updates","Store":"%s/identity","RuntimeConfiguration":"%s/appsettings.json","TrustedKeys":%s}\n' "$base" "$state" "$state" "$config" "$trust" > $config/update-settings.json
+  chown root:$account $config/update-settings.json
+  chmod 0640 $config/update-settings.json
 fi
 if [[ ! -d "$base/supervisor" ]]; then
-  install -d -m 0755 -o backup-agent -g backup-agent "$base/supervisor"
-  runuser -u backup-agent -- cp -a --no-preserve=ownership -- "$payload/." "$base/supervisor/"
-  runuser -u backup-agent -- chmod -R go-w "$base/supervisor"
+  install -d -m 0755 -o $account -g $account "$base/supervisor"
+  runuser -u $account -- cp -a --no-preserve=ownership -- "$payload/." "$base/supervisor/"
+  runuser -u $account -- chmod -R go-w "$base/supervisor"
 fi
-staged=$(runuser -u backup-agent -- mktemp -d "$base/releases/.install-XXXXXXXX")
-trap 'runuser -u backup-agent -- rm -rf -- "$staged"' EXIT
-runuser -u backup-agent -- cp -a --no-preserve=ownership -- "$payload/." "$staged/"
-runuser -u backup-agent -- chmod -R go-w "$staged"
-runuser -u backup-agent -- mv -T -- "$staged" "$release"
+staged=$(runuser -u $account -- mktemp -d "$base/releases/.install-XXXXXXXX")
+trap 'runuser -u $account -- rm -rf -- "$staged"' EXIT
+runuser -u $account -- cp -a --no-preserve=ownership -- "$payload/." "$staged/"
+runuser -u $account -- chmod -R go-w "$staged"
+runuser -u $account -- mv -T -- "$staged" "$release"
 trap - EXIT
-install -m 0644 -o root -g root "$script_dir/backup-platform-agent.service" /etc/systemd/system/backup-platform-agent.service
+sed -e "s|backup-platform-agent|$unit|g" -e "s|=backup-agent\$|=$account|" "$script_dir/backup-platform-agent.service" > "$rendered"
+install -m 0644 -o root -g root "$rendered" /etc/systemd/system/$unit.service
+rm -f -- "$rendered"
 # Root-owned copy outside the agent-writable /opt tree; packages built before the uninstaller existed do not carry it.
 [[ ! -f "$script_dir/uninstall-agent.sh" ]] || install -m 0755 -o root -g root "$script_dir/uninstall-agent.sh" /usr/local/sbin/backup-platform-agent-uninstall
 # cp -a keeps the label of the source (user_tmp_t under /tmp), which systemd may not execute on SELinux hosts.
-if command -v restorecon >/dev/null; then restorecon -RF /opt/backup-platform-agent /var/lib/backup-platform-agent /etc/backup-platform-agent /etc/systemd/system/backup-platform-agent.service; fi
-if systemctl is-active --quiet backup-platform-agent.service; then systemctl stop backup-platform-agent.service; fi
+if command -v restorecon >/dev/null; then restorecon -RF $base $state $config /etc/systemd/system/$unit.service; fi
+if systemctl is-active --quiet $unit.service; then systemctl stop $unit.service; fi
 next="$base/.current-$$"
-runuser -u backup-agent -- ln -s -- "releases/$version" "$next"
-runuser -u backup-agent -- mv -Tf -- "$next" "$base/current"
+runuser -u $account -- ln -s -- "releases/$version" "$next"
+runuser -u $account -- mv -Tf -- "$next" "$base/current"
 systemctl daemon-reload
-systemctl enable backup-platform-agent.service
-if [[ -f /var/lib/backup-platform-agent/identity/agent-identity.json ]]; then
-  systemctl start backup-platform-agent.service
+systemctl enable $unit.service
+if [[ -f $state/identity/agent-identity.json ]]; then
+  systemctl start $unit.service
 else
-  [[ -n "${BACKUP_AGENT_ENROLLMENT_TOKEN:-}" ]] || printf 'Installed. Enroll interactively as backup-agent, then start backup-platform-agent.service. No token was requested or stored by this installer.\n'
+  [[ -n "${BACKUP_AGENT_ENROLLMENT_TOKEN:-}" ]] || printf 'Installed. Enroll interactively as %s, then start %s.service. No token was requested or stored by this installer.\n' "$account" "$unit"
 fi
