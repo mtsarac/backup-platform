@@ -882,6 +882,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Yedek dosyasının silinmesi doğrulanamadı": {"tr":"Yedek dosyasının silindiği doğrulanamadı","en":"Backup file removal could not be verified"},
   "Tenant silme zorla tamamlandı": {"tr":"Çalışma alanı silme işlemi zorla tamamlandı","en":"Workspace deletion was force-finished"},
   "Üyelik eklendi": {"tr":"Üyelik eklendi","en":"Membership added"},
+  "Tenant silindi": {"tr":"Çalışma alanı silindi","en":"Workspace deleted"},
   "Üyelik rolü değiştirildi": {"tr":"Üyelik rolü değiştirildi","en":"Membership role changed"},
   "Üyelik kaldırıldı": {"tr":"Üyelik kaldırıldı","en":"Membership removed"},
   "Agent kayıt politikası değiştirildi": {"tr":"Yedekleme bilgisayarı kayıt politikası değiştirildi","en":"Backup computer registration policy changed"},
