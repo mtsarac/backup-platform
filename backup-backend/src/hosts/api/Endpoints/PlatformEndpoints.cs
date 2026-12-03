@@ -16,6 +16,11 @@ public sealed class PlatformTenantRequest
     public string? Name { get; init; }
 }
 
+public sealed class TenantDeletionRequest
+{
+    public string? Confirmation { get; init; }
+}
+
 public sealed class PlatformUserRequest
 {
     public string? Username { get; init; }
@@ -46,6 +51,7 @@ public static class PlatformEndpoints
         platform.MapPost("/tenants", CreateTenantAsync);
         platform.MapGet("/tenants/{tenantId:guid}", GetTenantAsync);
         platform.MapPut("/tenants/{tenantId:guid}", RenameTenantAsync);
+        platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync);
         platform.MapGet("/tenants/{tenantId:guid}/memberships", ListMembershipsAsync).WithListQuery();
         platform.MapPost("/tenants/{tenantId:guid}/memberships", AddMembershipAsync);
         platform.MapDelete("/tenants/{tenantId:guid}/memberships/{userId:guid}", RemoveMembershipAsync);
@@ -94,6 +100,18 @@ public static class PlatformEndpoints
         {
             return Invalid(exception);
         }
+    }
+
+    private static async Task<IResult> RequestTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,
+        IPlatformAdministrationStore store, TimeProvider time, CancellationToken cancellationToken)
+    {
+        var outcome = await store.RequestTenantDeletionAsync(new TenantId(tenantId), request?.Confirmation, user.UserId!, time.GetUtcNow(), cancellationToken);
+        return outcome switch
+        {
+            PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
+            PlatformChangeOutcome.ConfirmationMismatch => Results.BadRequest(new { error = "confirmation_mismatch" }),
+            _ => Results.Accepted()
+        };
     }
 
     private static async Task<IResult> GetTenantAsync(

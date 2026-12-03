@@ -35,7 +35,7 @@ public static class AgentEndpoints
         agent.MapPost("/heartbeat", HeartbeatAsync)
             .RequireAuthorization(AuthorizationPolicies.Agent)
             .RequireRateLimiting(AgentRateLimitOptions.Policies.Heartbeat)
-            .WithMetadata(new RequiresAgentProtocol(), new RequestSizeLimitAttribute(MaximumHeartbeatBytes));
+            .WithMetadata(new AllowTenantCleanup(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(MaximumHeartbeatBytes));
         agent.MapPut("/capabilities", SyncCapabilitiesAsync)
             .RequireAuthorization(AuthorizationPolicies.Agent)
             .RequireRateLimiting(AgentRateLimitOptions.Policies.Heartbeat)
@@ -43,7 +43,7 @@ public static class AgentEndpoints
         agent.MapGet("/tasks", PollAsync)
             .RequireAuthorization(AuthorizationPolicies.Agent)
             .RequireRateLimiting(AgentRateLimitOptions.Policies.Poll)
-            .WithMetadata(new RequiresAgentProtocol());
+            .WithMetadata(new AllowTenantCleanup(), new RequiresAgentProtocol());
         agent.MapPost("/capacity-probes/{taskId:guid}/complete", CompleteCapacityAsync)
             .RequireAuthorization(AuthorizationPolicies.Agent).RequireRateLimiting(AgentRateLimitOptions.Policies.Poll)
             .WithMetadata(new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4096));
@@ -173,7 +173,7 @@ public static class AgentEndpoints
     private static async Task<IResult> PollAsync(
         string? cursor, ICurrentAgent currentAgent, AgentConnectivityService service, BackupOrchestrator backups,
         AgentReplicaDeletionService deletions, ReplicaRepairService repairs, RestoreService restores, AgentDownloadSource downloads, ILogger<AgentDownloadSource> logger,
-        BackupPlatform.Api.Backups.AgentCapacityProbeService capacity,
+        BackupPlatform.Api.Backups.AgentCapacityProbeService capacity, HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var poll = await service.PollAsync(currentAgent.Identity!, cursor, cancellationToken);
@@ -182,6 +182,15 @@ public static class AgentEndpoints
             return Error(StatusCodes.Status400BadRequest, AgentErrorCodes.InvalidRequest, "Invalid field: cursor.");
         }
         var deletion = await deletions.ClaimAsync(currentAgent.Identity!, cancellationToken);
+        if (currentAgent.Identity is not null && httpContext.Items.ContainsKey(typeof(AllowTenantCleanup)))
+        {
+            return Results.Ok(new AgentPollResponse
+            {
+                Cursor = poll.Cursor,
+                Tasks = deletion is null ? [] : [new AgentTaskEnvelope { Id = deletion.ReplicaId.ToString(), Type = "delete-replica", DeleteReplica = deletion }],
+                NextPollAfterSeconds = (int)poll.NextPollAfter.TotalSeconds
+            });
+        }
         var repair = await repairs.ClaimForAgentAsync(currentAgent.Identity!, cancellationToken);
         // A restore is explicit user work on a target and never runs beside a backup of the same agent: it is claimed first, and when one was claimed the backup claim is
         // skipped (the store would refuse it anyway while the restore holds the agent).

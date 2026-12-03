@@ -22,9 +22,9 @@ public sealed class BackupDeletionDeadlineMigrationTests(PostgreSqlFixture fixtu
         var runningEnd = now.AddDays(30).AddDays(90);
         await using (var seed = fixture.CreatePlatformContext())
         {
-            seed.Tenants.AddRange(ended, recentlyEnded, running, none);
-            await seed.SaveChangesAsync();
             await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO tenants ("Id", "Name", "BackupDeletionPaused") VALUES ({ended.Id.Value}, {ended.Name}, false), ({recentlyEnded.Id.Value}, {recentlyEnded.Name}, false),
+                    ({running.Id.Value}, {running.Name}, false), ({none.Id.Value}, {none.Name}, false);
                 UPDATE tenants SET "BackupDeletionStartsAt" = {now.AddDays(-200)}, "BackupDeletionDeadline" = {now.AddDays(-110)} WHERE "Id" = {ended.Id.Value};
                 UPDATE tenants SET "BackupDeletionStartsAt" = {now.AddDays(-1)}, "BackupDeletionDeadline" = {now.AddDays(89)} WHERE "Id" = {recentlyEnded.Id.Value};
                 UPDATE tenants SET "BackupDeletionStartsAt" = {now.AddDays(30)}, "BackupDeletionDeadline" = {runningEnd} WHERE "Id" = {running.Id.Value};

@@ -1,4 +1,5 @@
 using BackupPlatform.Application.Tenancy;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Infrastructure.Persistence;
@@ -12,7 +13,7 @@ public sealed class TenantScopedEndpoint { }
 
 public sealed class TenantResolutionMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context, TenantResolutionService resolutionService)
+    public async Task InvokeAsync(HttpContext context, TenantResolutionService resolutionService, IPlatformAdministrationStore platform)
     {
         if (context.GetEndpoint()?.Metadata.GetMetadata<TenantScopedEndpoint>() is null)
         {
@@ -27,6 +28,11 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
         if (!Guid.TryParse(context.Request.RouteValues["tenantId"]?.ToString(), out var tenantId) || tenantId == Guid.Empty)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        if (await platform.IsTenantDeletingAsync(new TenantId(tenantId), context.RequestAborted))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
         var membership = await resolutionService.ResolveAsync(new TenantId(tenantId), context.RequestAborted);

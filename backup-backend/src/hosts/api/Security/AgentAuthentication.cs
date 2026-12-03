@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using BackupPlatform.Agents.Credentials;
 using BackupPlatform.Application.Agents;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Agents;
@@ -66,6 +67,8 @@ public sealed class AllowPendingAgentCredential { }
 /// <summary>Endpoint metadata: accepts a bearer credential without a client certificate even when certificates are required (certificate issuance and the enrollment identity check only).</summary>
 public sealed class AllowBearerBootstrap { }
 
+public sealed class AllowTenantCleanup { }
+
 /// <summary>Endpoint metadata: protected by agent or enrollment-token credentials, so browser antiforgery does not apply.</summary>
 public sealed class AgentApiEndpoint { }
 
@@ -113,9 +116,9 @@ public sealed class AgentAuthenticationHandler(
                     || pendingResult.Identity.TenantId != identity.TenantId
                     || pendingResult.Identity.CredentialGeneration != identity.CredentialGeneration + 1)
                     return AuthenticateResult.Fail("Agent authentication failed.");
-                return AuthenticateResult.Success(new AuthenticationTicket(AgentAuthentication.CreatePrincipal(pendingResult.Identity), Scheme.Name));
+                return await AuthorizedAsync(pendingResult.Identity);
             }
-            return AuthenticateResult.Success(new AuthenticationTicket(AgentAuthentication.CreatePrincipal(identity), Scheme.Name));
+            return await AuthorizedAsync(identity);
         }
         var headers = Request.Headers.Authorization;
         if (headers.Count == 0)
@@ -161,7 +164,18 @@ public sealed class AgentAuthenticationHandler(
             Logger.LogInformation("Agent authentication rejected: {Failure}.", result.Failure);
             return AuthenticateResult.Fail("Agent authentication failed.");
         }
-        return AuthenticateResult.Success(new AuthenticationTicket(AgentAuthentication.CreatePrincipal(result.Identity), Scheme.Name));
+        return await AuthorizedAsync(result.Identity);
+    }
+
+    private async Task<AuthenticateResult> AuthorizedAsync(AgentIdentity identity)
+    {
+        if (await services.GetRequiredService<IPlatformAdministrationStore>().IsTenantDeletingAsync(identity.TenantId, Context.RequestAborted))
+        {
+            if (Context.GetEndpoint()?.Metadata.GetMetadata<AllowTenantCleanup>() is null)
+                return AuthenticateResult.Fail("Tenant is being deleted.");
+            Context.Items[typeof(AllowTenantCleanup)] = true;
+        }
+        return AuthenticateResult.Success(new AuthenticationTicket(AgentAuthentication.CreatePrincipal(identity), Scheme.Name));
     }
 
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
