@@ -30,11 +30,13 @@ internal sealed class RetentionWorld(PostgreSqlFixture database)
         .UseNpgsql(new NpgsqlConnectionStringBuilder(Database.ConnectionString) { MaxPoolSize = MaxStoreConnections }.ConnectionString).Options);
 
     /// <summary>A new tenant, agent and job with <paramref name="policy"/>, and one backup of it accepted at <paramref name="acceptedAt"/>.</summary>
-    public async Task<SeededBackup> SeedAsync(BackupRetentionPolicy? policy = null, DateTimeOffset? acceptedAt = null)
+    public async Task<SeededBackup> SeedAsync(BackupRetentionPolicy? policy = null, DateTimeOffset? acceptedAt = null, bool withNewer = false)
     {
         var agent = await Harness.AddAgentAsync();
         var job = await RetentionKit.AddJobAsync(Harness, agent, policy);
-        return await RetentionKit.SeedAsync(Harness, agent, job, acceptedAt ?? Accepted);
+        var backup = await RetentionKit.SeedAsync(Harness, agent, job, acceptedAt ?? Accepted);
+        if (withNewer) await RetentionKit.SeedAsync(Harness, agent, job, (acceptedAt ?? Accepted).AddSeconds(1));
+        return backup;
     }
 
     public async Task<BackupReplica> ReplicaAsync(Guid replicaId)

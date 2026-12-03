@@ -66,7 +66,7 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
     [InlineData(AuditActions.BackupReplicaPhysicalDeleteFailed)]
     public async Task AuditCommitFailureRollsBackTheCorrespondingStateTransition(string action)
     {
-        var backup = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(1), grace: TimeSpan.FromSeconds(1)));
+        var backup = await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(1), grace: TimeSpan.FromSeconds(1)), withNewer: action == AuditActions.BackupArtifactRetentionApplied);
         var store = world.Store();
         ClaimedReplicaDeletion? claim = null;
         if (action is AuditActions.BackupArtifactDeleteCancelled or AuditActions.BackupReplicaPhysicalDeleteCompleted or AuditActions.BackupReplicaPhysicalDeleteFailed)
@@ -139,7 +139,7 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
     {
         await RetentionServiceWorld.RunAsync(async serviceWorld =>
         {
-            var seed = await serviceWorld.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(1), grace: TimeSpan.FromHours(1)));
+            var seed = await serviceWorld.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromHours(1), grace: TimeSpan.FromHours(1)), withNewer: true);
             var clock = new MutableClock(Now);
             await serviceWorld.Service("audit-worker", clock).RunCycleAsync(default);
             await serviceWorld.Service("audit-worker", clock).RunCycleAsync(default);

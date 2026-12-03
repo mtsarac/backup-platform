@@ -203,6 +203,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         {
             await using var context = Open(tenantId);
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            await RetentionArtifacts.LockRetentionAsync(context, tenantId, cancellationToken);
             if (!await RetentionArtifacts.LockArtifactAsync(context, tenantId, artifactId, skipLocked: false, cancellationToken)) return null;
             var artifact = await context.BackupArtifacts.Include(entity => entity.Replicas)
                 .SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == artifactId, cancellationToken);

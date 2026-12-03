@@ -57,12 +57,14 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
     // ---- seeding ----
 
     /// <summary>A new tenant and agent (able to restore) with one backup in central storage, which any agent can reach.</summary>
-    public async Task<RestoreSeed> SeedCentralAsync(BackupRetentionPolicy? policy = null, string? sourceMetadataJson = null)
+    public async Task<RestoreSeed> SeedCentralAsync(BackupRetentionPolicy? policy = null, string? sourceMetadataJson = null, bool withNewer = false)
     {
         var agent = await Harness.AddAgentAsync();
         await EnableRestoreAsync(agent);
         var job = await RetentionKit.AddJobAsync(Harness, agent, policy);
-        return new RestoreSeed(agent, await RetentionKit.SeedAsync(Harness, agent, job, Accepted, storageProvider: "central", storageTarget: "central", sourceMetadataJson: sourceMetadataJson));
+        var backup = await RetentionKit.SeedAsync(Harness, agent, job, Accepted, storageProvider: "central", storageTarget: "central", sourceMetadataJson: sourceMetadataJson);
+        if (withNewer) await RetentionKit.SeedAsync(Harness, agent, job, Accepted.AddSeconds(1), storageProvider: "central", storageTarget: "central");
+        return new RestoreSeed(agent, backup);
     }
 
     /// <summary>A new tenant and agent (able to restore) with one backup on the agent's own disk.</summary>

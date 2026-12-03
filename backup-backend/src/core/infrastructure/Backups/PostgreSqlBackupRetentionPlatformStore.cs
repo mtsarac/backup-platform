@@ -45,19 +45,21 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
     {
         now = now.ToUniversalTime();
         await using var scan = PlatformOperationsDbContext.Create(options);
-        // Unlocked and possibly stale on purpose: it only nominates candidates, the locked re-read below decides.
+        var ids = await RetentionCandidatesAsync(scan, now, Math.Clamp(limit, 1, MaxScanBatch), null, cancellationToken);
         var candidates = await scan.BackupArtifacts.AsNoTracking()
-            .Where(artifact => artifact.RetentionExpiresAt <= now && artifact.RetentionPinnedAt == null && artifact.RetentionAppliedAt == null)
-            .OrderBy(artifact => artifact.RetentionExpiresAt).ThenBy(artifact => artifact.Id).Take(Math.Clamp(limit, 1, MaxScanBatch))
-            .Select(artifact => new { artifact.TenantId, artifact.Id }).ToListAsync(cancellationToken);
+            .Where(artifact => ids.Contains(artifact.Id))
+            .Select(artifact => new { artifact.TenantId, artifact.Id }).ToDictionaryAsync(artifact => artifact.Id, cancellationToken);
+        var orderedCandidates = ids.Where(candidates.ContainsKey).Select(id => candidates[id]);
         var moved = 0;
-        foreach (var candidate in candidates)
+        foreach (var candidate in orderedCandidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 await using var context = PlatformOperationsDbContext.Create(options);
                 await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+                await RetentionArtifacts.LockRetentionAsync(context, candidate.TenantId, cancellationToken);
+                if ((await RetentionCandidatesAsync(context, now, 1, candidate.Id, cancellationToken)).Count == 0) continue;
                 // Somebody else (another node's scan, a manual delete, a cancel) owns the artifact right now: it is either handled by them or
                 // picked up by the next scan, never worth waiting for.
                 if (!await RetentionArtifacts.LockArtifactAsync(context, candidate.TenantId, candidate.Id, skipLocked: true, cancellationToken)) continue;
@@ -92,6 +94,27 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         }
         return new BackupRetentionApplication(candidates.Count, moved);
     }
+
+    private static Task<List<Guid>> RetentionCandidatesAsync(PlatformDbContext context, DateTimeOffset now, int limit, Guid? artifactId, CancellationToken cancellationToken) =>
+        context.Database.SqlQuery<Guid>($"""
+            WITH protected AS (
+                SELECT DISTINCT ON (run."TenantId", run."JobId") artifact."Id"
+                FROM backup_artifacts artifact
+                JOIN backup_run_attempts attempt ON attempt."Id" = artifact."AttemptId" AND attempt."TenantId" = artifact."TenantId"
+                JOIN backup_runs run ON run."Id" = attempt."RunId" AND run."TenantId" = attempt."TenantId"
+                WHERE attempt."Status" = {(int)BackupStatus.Succeeded} AND EXISTS (
+                    SELECT 1 FROM backup_replicas replica WHERE replica."TenantId" = artifact."TenantId"
+                        AND replica."ArtifactId" = artifact."Id" AND replica."Status" = 'Available'
+                        AND replica."VerificationState" = 'Verified')
+                ORDER BY run."TenantId", run."JobId", COALESCE(artifact."AcceptedAt", artifact."CreatedAt") DESC, artifact."Id" DESC
+            )
+            SELECT artifact."Id" AS "Value" FROM backup_artifacts artifact
+            WHERE artifact."RetentionExpiresAt" <= {now} AND artifact."RetentionPinnedAt" IS NULL AND artifact."RetentionAppliedAt" IS NULL
+              AND (CAST({artifactId} AS uuid) IS NULL OR artifact."Id" = CAST({artifactId} AS uuid))
+              AND NOT EXISTS (SELECT 1 FROM protected WHERE protected."Id" = artifact."Id")
+            ORDER BY artifact."RetentionExpiresAt", artifact."Id"
+            LIMIT {limit}
+            """).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ClaimedReplicaDeletion>> ClaimDueDeletionsAsync(string owner, DateTimeOffset now, TimeSpan lease, int limit, CancellationToken cancellationToken,
         bool dispatchExternalToAgents = false)

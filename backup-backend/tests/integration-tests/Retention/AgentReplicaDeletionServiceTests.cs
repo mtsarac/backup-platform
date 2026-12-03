@@ -150,6 +150,8 @@ public sealed class AgentReplicaDeletionServiceTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var seed = await SeedAsync(world, policy: RetentionKit.Policy(keepFor: TimeSpan.FromMinutes(59), grace: TimeSpan.FromMinutes(1)));
+            var newer = await RetentionKit.SeedAsync(world.Harness, seed.Agent, seed.Job, RetentionServiceWorld.Accepted.AddSeconds(1));
+            world.Place(newer.Key);
             var clock = new MutableClock(Due.AddMinutes(-1));
             var marked = await world.Service("expiry", clock, options: Options).RunCycleAsync(default);
             Assert.Equal(1, marked.ReplicasMarkedForDeletion);

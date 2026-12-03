@@ -72,12 +72,17 @@ internal sealed class RetentionServiceWorld : IDisposable
     // ---- seeding ----
 
     /// <summary>A backup of a new job (default policy unless given) accepted at <paramref name="acceptedAt"/>, its file on the Local storage.</summary>
-    public async Task<SeededWorld> SeedAsync(BackupRetentionPolicy? policy = null, DateTimeOffset? acceptedAt = null, bool writeFile = true)
+    public async Task<SeededWorld> SeedAsync(BackupRetentionPolicy? policy = null, DateTimeOffset? acceptedAt = null, bool writeFile = true, bool withNewer = false)
     {
         var agent = await Harness.AddAgentAsync();
         var job = await RetentionKit.AddJobAsync(Harness, agent, policy);
         var backup = await RetentionKit.SeedAsync(Harness, agent, job, acceptedAt ?? Accepted);
         if (writeFile) Place(backup.Key);
+        if (withNewer)
+        {
+            var newer = await RetentionKit.SeedAsync(Harness, agent, job, (acceptedAt ?? Accepted).AddSeconds(1));
+            Place(newer.Key);
+        }
         return new SeededWorld(agent, job, backup);
     }
 

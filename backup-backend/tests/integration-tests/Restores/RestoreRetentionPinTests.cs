@@ -62,7 +62,7 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
     [Fact]
     public async Task RetentionMayStillSoftDeleteAPinnedReplicaButNeverRemoveIt()
     {
-        var seed = await SeedAsync();
+        var seed = await _world.SeedCentralAsync(RetentionKit.Policy(grace: Grace), withNewer: true);
         var restore = await _world.CreateAsync(seed);
         var expiry = Accepted + TimeSpan.FromDays(30) + TimeSpan.FromSeconds(1);
 

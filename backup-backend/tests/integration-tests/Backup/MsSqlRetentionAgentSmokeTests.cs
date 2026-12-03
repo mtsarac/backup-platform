@@ -20,6 +20,8 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
     {
         await using var stage = await Stage.StartAsync(database, output, retentionEnabled: true, keepForSeconds: 4, graceSeconds: 4);
         var artifact = await stage.RunBackupAsync();
+        var firstRunId = (await stage.RunAsync()).GetProperty("id").GetGuid();
+        await stage.RunBackupAsync();
 
         Assert.Equal("Available", artifact.GetProperty("state").GetString());
         Assert.Equal(artifact.GetProperty("acceptedAt").GetDateTimeOffset() + TimeSpan.FromSeconds(4), artifact.GetProperty("retentionExpiresAt").GetDateTimeOffset());
@@ -48,7 +50,7 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
         Assert.Equal(replica.GetProperty("checksum").GetString(), deletedReplica.GetProperty("checksum").GetString());
         Assert.Equal(replica.GetProperty("key").GetString(), deletedReplica.GetProperty("key").GetString());
 
-        var run = await stage.RunAsync();
+        var run = await stage.RunAsync(firstRunId);
         Assert.Equal("Succeeded", run.GetProperty("status").GetString());
         var historic = Assert.Single(Assert.Single(run.GetProperty("attempts").EnumerateArray()).GetProperty("artifacts").EnumerateArray());
         Assert.Equal("Deleted", historic.GetProperty("state").GetString());
@@ -60,6 +62,8 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
     {
         await using var stage = await Stage.StartAsync(database, output, true, 4, 4, agentLocal: true);
         var artifact = await stage.RunBackupAsync();
+        var firstRunId = (await stage.RunAsync()).GetProperty("id").GetGuid();
+        await stage.RunBackupAsync();
         var replica = Assert.Single(artifact.GetProperty("replicas").EnumerateArray());
         Assert.Equal("Agent", replica.GetProperty("deletionExecutor").GetString());
         var file = stage.PathOf(replica);
@@ -75,7 +79,7 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
         Assert.Equal("Deleted", deletedReplica.GetProperty("status").GetString());
         Assert.False(deletedReplica.GetProperty("waitingForAgent").GetBoolean());
         Assert.True(deletedReplica.GetProperty("deletedAt").GetDateTimeOffset() >= deleteAfter);
-        var history = await stage.RunAsync();
+        var history = await stage.RunAsync(firstRunId);
         Assert.Equal("Succeeded", history.GetProperty("status").GetString());
         Assert.Equal(id, Assert.Single(Assert.Single(history.GetProperty("attempts").EnumerateArray()).GetProperty("artifacts").EnumerateArray()).GetProperty("id").GetGuid());
         output.WriteLine("Actual Agent.Host agent-local retention: Succeeded -> Available -> DeletePending -> DeleteReplica -> verified absent -> Deleted; no backend storage configured; run/artifact history preserved.");
@@ -86,6 +90,7 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
     {
         await using var stage = await Stage.StartAsync(database, output, true, 8, 4, agentLocal: true);
         var artifact = await stage.RunBackupAsync();
+        await stage.RunBackupAsync();
         var id = artifact.GetProperty("id").GetGuid();
         var replica = Assert.Single(artifact.GetProperty("replicas").EnumerateArray());
         var file = stage.PathOf(replica);
@@ -115,6 +120,7 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
     {
         await using var stage = await Stage.StartAsync(database, output, retentionEnabled: true, keepForSeconds: 4, graceSeconds: 8);
         var artifact = await stage.RunBackupAsync();
+        await stage.RunBackupAsync();
         var id = artifact.GetProperty("id").GetGuid();
         var file = stage.PathOf(Assert.Single(artifact.GetProperty("replicas").EnumerateArray()));
 
@@ -266,9 +272,11 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
             return Assert.Single(Assert.Single(detail.GetProperty("attempts").EnumerateArray()).GetProperty("artifacts").EnumerateArray());
         }
 
-        public async Task<JsonElement> RunAsync()
+        public Task<JsonElement> RunAsync() => RunAsync(_runId);
+
+        public async Task<JsonElement> RunAsync(Guid runId)
         {
-            using var response = await Tenant.Admin.GetAsync($"{Root}/backup-runs/{_runId}");
+            using var response = await Tenant.Admin.GetAsync($"{Root}/backup-runs/{runId}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return AgentWorld.ReadJson(response);
         }
