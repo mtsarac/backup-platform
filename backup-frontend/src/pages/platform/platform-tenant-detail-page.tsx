@@ -22,6 +22,7 @@ import { SubscriptionSection } from '@/features/platform/plans/subscription-sect
 import { linkClass } from '@/components/ui/form-styles'
 import { TextInput } from '@/components/ui/text-input'
 import { MembershipsSection } from '@/features/platform/tenant-members'
+import { TenantDeletionSection } from '@/features/platform/tenant-deletion'
 import type { PlatformTenantDetail } from '@/features/platform/types'
 import { useUrlParams } from '@/features/lists/url-params'
 import { PlatformTenantConnections } from '@/features/storage-connections/platform-tenant-connections'
@@ -133,6 +134,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
         <div className="grid gap-4 sm:grid-cols-3"><KpiCard label={tx("Kişiler")} value={tenant.memberCount} /><KpiCard label={tx("Yedekleme bilgisayarları")} value={tenant.agents.total} /><KpiCard label={tx("Etkin yedekleme işleri")} value={tenant.enabledBackupJobs} /></div>
         <Disclosure title={tx('Yeniden adlandır')}><RenameForm key={tenant.name} tenantId={tenant.tenantId} name={tenant.name} /></Disclosure>
         <RecentAudit tenantId={tenant.tenantId} />
+        <TenantDeletionSection tenantId={tenant.tenantId} tenantName={tenant.name} />
         <TechnicalDetails items={[{ label: tx('Tenant kimliği'), value: tenant.tenantId }]} />
       </>}
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}

@@ -113,7 +113,7 @@ public static class PlatformEndpoints
         {
             PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
             PlatformChangeOutcome.ConfirmationMismatch => Results.BadRequest(new { error = "confirmation_mismatch" }),
-            _ => Results.Accepted()
+            _ => Results.Json(new { requested = true }, statusCode: StatusCodes.Status202Accepted)
         };
     }
 
