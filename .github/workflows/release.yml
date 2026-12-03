@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       agent_version:
-        description: Optional plain version for Linux and Windows x64 agent artifacts
+        description: Optional plain 0.minor.patch version for Linux and Windows x64 agent artifacts
         required: false
         type: string
       published_version_floor:
-        description: Highest published agent version, including retired packages
+        description: Highest published 0.x agent version, including retired packages (0.0.0 if none)
         required: false
         type: string
 
@@ -62,13 +62,13 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = push ] && [ "$REF_TYPE" = tag ]; then
             version="${REF_NAME#v}"
-            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Tag '$REF_NAME' is not vMAJOR.MINOR.PATCH[-prerelease]."
+            if ! [[ "$version" =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Tag '$REF_NAME' is not a plain v0.MINOR.PATCH release."
               exit 1
             fi
             tag="$REF_NAME"
             publish=true
-            if [[ "$version" == *-* ]]; then prerelease=true; else prerelease=false; fi
+            prerelease=false
           elif [ -n "$AGENT_VERSION" ] || [ -n "$PUBLISHED_VERSION_FLOOR" ]; then
             if [ "$EVENT_NAME" != workflow_dispatch ] || [ "$REF_TYPE" != branch ] || [ "$REF_NAME" != main ]; then
               echo "::error::Manual agent packages must be built from main."

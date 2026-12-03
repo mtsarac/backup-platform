@@ -45,13 +45,13 @@ class WindowsUpdatePackage(unittest.TestCase):
     def test_windows_manifest_is_signed_for_windows_package_url(self):
         sign = load()['sign']
         key = ec.generate_private_key(ec.SECP256R1())
-        manifest = sign('1.0.1', b'package', key, rid='win-x64')
+        manifest = sign('0.0.1', b'package', key, rid='win-x64')
         payload = manifest['payload']
         self.assertEqual(payload['platform'], 'win-x64')
-        self.assertEqual(payload['downloadUrl'], 'https://example.invalid/api/agent/updates/packages/win-x64/1.0.1')
+        self.assertEqual(payload['downloadUrl'], 'https://example.invalid/api/agent/updates/packages/win-x64/0.0.1')
         from datetime import datetime
         timestamp = int(datetime.fromisoformat(payload['publishedAt']).timestamp())
-        canonical = f"win-x64:1.0.1:1.0.0:{payload['packageSha256']}:7:{payload['downloadUrl']}:{timestamp}".encode()
+        canonical = f"win-x64:0.0.1:0.0.0:{payload['packageSha256']}:7:{payload['downloadUrl']}:{timestamp}".encode()
         signature = base64.b64decode(manifest['signatureBase64'])
         self.assertEqual(len(signature), 64)
         key.public_key().verify(utils.encode_dss_signature(int.from_bytes(signature[:32], 'big'), int.from_bytes(signature[32:], 'big')), canonical, ec.ECDSA(hashes.SHA256()))
