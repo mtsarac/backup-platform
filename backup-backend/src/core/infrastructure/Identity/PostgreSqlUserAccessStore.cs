@@ -39,6 +39,12 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
                       where membership.UserId == userId && membership.TenantId == tenantId && tenant.DeletionRequestedAt == null
                       select new TenantAccess(tenant.Id, tenant.Name)).SingleOrDefaultAsync(cancellationToken);
     }
+    internal static Task<bool> HasOnlyDeletingTenantsAsync(PlatformDbContext context, UserId userId, CancellationToken cancellationToken) =>
+        context.Users.AnyAsync(user => user.Id == userId && user.Role != UserRole.PlatformAdmin &&
+            context.TenantMemberships.Any(membership => membership.UserId == user.Id) &&
+            !context.TenantMemberships.Any(membership => membership.UserId == user.Id &&
+                context.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.DeletionRequestedAt == null)), cancellationToken);
+
     public async Task<bool> IsPlatformAdminAsync(UserId userId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

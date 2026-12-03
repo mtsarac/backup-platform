@@ -1,6 +1,5 @@
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
-using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Infrastructure.Notifications;
@@ -368,12 +367,9 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         return await context.Users.AsNoTracking().Where(row => row.Id == userId)
-            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled ||
-                (row.Role != UserRole.PlatformAdmin &&
-                 context.TenantMemberships.Any(membership => membership.UserId == row.Id) &&
-                 !context.TenantMemberships.Any(membership => membership.UserId == row.Id &&
-                     context.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.DeletionRequestedAt == null))))
-            .SingleOrDefaultAsync(cancellationToken);
+            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled)
+            .SingleOrDefaultAsync(cancellationToken) ||
+            await PostgreSqlUserAccessStore.HasOnlyDeletingTenantsAsync(context, userId, cancellationToken);
     }
 
     public async Task<string?> GetUserDisplayNameAsync(UserId userId, CancellationToken cancellationToken)
