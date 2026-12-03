@@ -12,7 +12,7 @@ import { platformPaths } from './paths'
 function describe(error: unknown) {
   if (!(error instanceof ApiError)) return error
   if (error.code === 'replicas_pending') return { what: tx("Bazı yedek kopyaları henüz silinmedi. Silme tamamlandığında yeniden deneyin; yedekleme bilgisayarı çevrimdışıysa zorla bitirebilirsiniz.") }
-  if (error.code === 'secrets_unverifiable') return { what: tx("Eski veritabanı parolaları gizli bilgi sağlayıcısında denetlenemedi. Sağlayıcı erişimini düzeltip yeniden deneyin veya zorla bitirin; denetlenemeyen parolalar kayda geçer.") }
+  if (error.code === 'secrets_unverifiable') return { what: tx("Veritabanı parolaları gizli bilgi sağlayıcısında denetlenemedi. Sağlayıcı erişimini düzeltip yeniden deneyin.") }
   if (error.code === 'confirmation_mismatch') return { what: tx("Yazılan ad çalışma alanının adıyla eşleşmiyor.") }
   return error
 }
@@ -66,7 +66,7 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
       onConfirm={() => complete.mutate(tenantName, { onSuccess: () => navigate(platformPaths.tenants) })} />
     <ConfirmDialog open={dialog === 'force'} onClose={close} title={tx("Silme zorla bitirilsin mi?")} name={tenantName} destructive
       consequence={{
-        what: tx("Silinemeyen yedek kopyaları ve denetlenemeyen eski parolalar kayda geçirilir, sonra çalışma alanı silinir. Bu dosyalar depolamada kalabilir."),
+        what: tx("Silinemeyen yedek kopyaları kayda geçirilir, sonra çalışma alanı silinir. Bu dosyalar depolamada kalabilir."),
         who: tx("Çalışma alanının tüm kişileri ve yedekleme bilgisayarları."),
         reversible: tx("Hayır."),
       }}
