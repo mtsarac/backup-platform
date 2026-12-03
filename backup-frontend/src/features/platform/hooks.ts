@@ -59,10 +59,10 @@ function useDeletionMutation(run: (name: string) => Promise<unknown>) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: run,
-    onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: platformKeys.tenants }),
-      client.invalidateQueries({ queryKey: platformKeys.audit }),
-    ]),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: platformKeys.tenants })
+      void client.invalidateQueries({ queryKey: platformKeys.audit })
+    },
   })
 }
 
