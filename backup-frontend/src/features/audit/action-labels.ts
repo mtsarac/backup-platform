@@ -7,6 +7,7 @@ const actionLabels: Record<string, string> = {
   get 'tenant.deletion_requested'() { return tx("Tenant silme isteği oluşturuldu") },
   get 'tenant.deletion_replica_abandoned'() { return tx("Yedek dosyasının silinmesi doğrulanamadı") },
   get 'tenant.deletion_force_finished'() { return tx("Tenant silme zorla tamamlandı") },
+  get 'tenant.deleted'() { return tx("Tenant silindi") },
   get 'tenant.support_request'() { return tx("Destek işlemi") },
   get 'membership.added'() { return tx("Üyelik eklendi") },
   get 'membership.role_changed'() { return tx("Üyelik rolü değiştirildi") },
