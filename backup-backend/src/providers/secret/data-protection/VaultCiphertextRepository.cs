@@ -11,6 +11,7 @@ public sealed class VaultCiphertextRepository : ISecretCiphertextRepository
     private readonly HttpClient http;
     private readonly Uri endpoint;
     private readonly string prefix;
+    private readonly string metadataPrefix;
     private readonly Func<string?> token;
 
     public VaultCiphertextRepository(HttpClient http, Uri endpoint, string mount, string prefix, Func<string?> token)
@@ -20,10 +21,34 @@ public sealed class VaultCiphertextRepository : ISecretCiphertextRepository
         this.http = http;
         this.endpoint = endpoint;
         this.prefix = "v1/" + Segment(mount) + "/data/" + Segment(prefix) + "/";
+        this.metadataPrefix = "v1/" + Segment(mount) + "/metadata/" + Segment(prefix) + "/";
         this.token = token;
     }
 
     private static string Segment(string value) => Uri.EscapeDataString(new SecretReference(value).Name);
+
+    public async Task<IReadOnlyList<string>> ListAsync(string namePrefix, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(namePrefix);
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, metadataPrefix + "?list=true"));
+        var credential = token();
+        if (string.IsNullOrWhiteSpace(credential)) throw new SecretUnavailableException();
+        request.Headers.Add("X-Vault-Token", credential);
+        HttpResponseMessage result;
+        try { result = await http.SendAsync(request, cancellationToken).ConfigureAwait(false); }
+        catch (HttpRequestException) { throw new SecretUnavailableException(); }
+        using var response = result;
+        if (response.StatusCode == HttpStatusCode.NotFound) return [];
+        Ensure(response);
+        try
+        {
+            using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken).ConfigureAwait(false);
+            return json!.RootElement.GetProperty("data").GetProperty("keys").EnumerateArray()
+                .Select(value => value.GetString()).Where(value => value is not null && value.StartsWith(namePrefix, StringComparison.Ordinal))
+                .Select(value => value!).ToArray();
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException) { throw new SecretUnavailableException(); }
+    }
 
     public async Task<string?> GetAsync(string name, CancellationToken cancellationToken)
     {

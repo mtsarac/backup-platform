@@ -1,5 +1,9 @@
+#pragma warning disable EF1002
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Application.Platform;
+using BackupPlatform.Infrastructure.Platform;
+using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.ManagedService;
@@ -165,5 +169,125 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.Equal(BackupReplicaStatus.Available, (await ReplicaAsync(s)).Status);
         var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
         Assert.Empty(await retention.ClaimDueDeletionsAsync("test", deadline.AddDays(30), TimeSpan.FromMinutes(5), 10, default));
+    }
+
+    private sealed class MemorySecrets : ISecretStore, ISecretCiphertextRepository
+    {
+        public Dictionary<string, string> Values { get; } = [];
+        public bool FailListing { get; set; }
+        public ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken) => ValueTask.FromResult(new SecretValue(Values[reference.Name]));
+        public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken) { Values[reference.Name] = value.Reveal(); return Task.CompletedTask; }
+        public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(reference.Name));
+        public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.ContainsKey(reference.Name));
+        public Task<string?> GetAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.GetValueOrDefault(name));
+        public Task SetAsync(string name, string ciphertext, CancellationToken cancellationToken) { Values[name] = ciphertext; return Task.CompletedTask; }
+        public Task<bool> DeleteAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(name));
+        public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken) =>
+            FailListing ? throw new SecretUnavailableException() : Task.FromResult<IReadOnlyList<string>>(Values.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToArray());
+    }
+
+    private static async Task<string> RequestAndDeleteReplicasAsync(Setup s)
+    {
+        var now = DateTimeOffset.UtcNow;
+        string name;
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            var tenant = await context.Tenants.SingleAsync(t => t.Id == s.Agent.TenantId);
+            name = tenant.Name;
+            tenant.RequestDeletion(now);
+            await context.SaveChangesAsync();
+        }
+        Assert.Equal(1, (await s.Service.RunOnceAsync(now, default)).ArtifactsRequested);
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var due = (await ReplicaAsync(s)).DeleteAfter!.Value.AddMinutes(1);
+        var claim = Assert.Single(await retention.ClaimDueDeletionsAsync("test", due, TimeSpan.FromMinutes(5), 10, default));
+        Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, due, default));
+        return name;
+    }
+
+    [Fact]
+    public async Task CompletingTenantDeletionLeavesNoTenantRowsOrSecretsAndKeepsSharedAccountsAndAudit()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var secrets = new MemorySecrets();
+        var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
+        var agentSecret = $"dbc-{s.Agent.AgentId.Value:N}-aaaaaaaaaaaa";
+        var foreignSecret = $"dbc-{Guid.NewGuid():N}-bbbbbbbbbbbb";
+        secrets.Values[agentSecret] = "x";
+        secrets.Values[foreignSecret] = "y";
+        secrets.Values["connection-secret"] = "z";
+        await s.Db.ExecuteAsync($"UPDATE storage_connections SET \"SecretReference\" = 'connection-secret', \"SecretUpdatedAt\" = now() WHERE \"TenantId\" = '{s.Agent.TenantId.Value}'");
+        await using var seed = await AgentWorld.CreateAsync(s.Db);
+        var shared = (await seed.SeedUserAsync()).UserId;
+        var referenced = (await seed.SeedUserAsync()).UserId;
+        var other = await seed.AddTenantAsync();
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            context.TenantMemberships.AddRange(new TenantMembership(s.Agent.TenantId, shared), new TenantMembership(other.Id, shared), new TenantMembership(s.Agent.TenantId, referenced));
+            await context.SaveChangesAsync();
+        }
+        await s.Db.ExecuteAsync($"""
+            INSERT INTO tenant_subscriptions ("Id", "TenantId", "PlanId", "Status", "StartsAt", "EndsAt", "StorageLimitOverrideKind", "StorageLimitOverrideBytes", "AssignedByUserId", "CreatedAt", "UpdatedAt")
+            VALUES (gen_random_uuid(), '{other.Id.Value}', '{s.Plan.Value}', 1, now(), NULL, 0, NULL, '{referenced.Value}', now(), now())
+            """);
+        var name = await RequestAndDeleteReplicasAsync(s);
+
+        Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, false, s.Actor, DateTimeOffset.UtcNow, default));
+
+        await using var read = s.Db.CreatePlatformContext();
+        var tables = await read.Database.SqlQueryRaw<string>(
+            "SELECT DISTINCT table_name AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'TenantId'").ToListAsync();
+        Assert.Contains("backup_artifacts", tables);
+        Assert.Contains("agents", tables);
+        foreach (var table in tables.Where(table => table is not ("audit_events" or "tenants")))
+            Assert.Equal(0, await read.Database.SqlQueryRaw<long>($"SELECT count(*) AS \"Value\" FROM \"{table}\" WHERE \"TenantId\" = {{0}}", s.Agent.TenantId.Value).SingleAsync());
+        Assert.False(await read.Tenants.AnyAsync(t => t.Id == s.Agent.TenantId));
+        Assert.False(await read.Users.AnyAsync(u => u.Id == s.Member));
+        Assert.True(await read.Users.AnyAsync(u => u.Id == shared));
+        Assert.Equal(1, await read.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM tenant_memberships WHERE \"UserId\" = {0}", shared.Value).SingleAsync());
+        var tombstone = await read.Users.SingleAsync(u => u.Id == referenced);
+        Assert.Equal(("Deleted account", true), (tombstone.DisplayName, tombstone.IsManuallyDisabled));
+        Assert.Equal(0, await read.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM password_credentials WHERE \"UserId\" = {0}", referenced.Value).SingleAsync());
+        Assert.Contains(foreignSecret, secrets.Values.Keys);
+        Assert.DoesNotContain(agentSecret, secrets.Values.Keys);
+        Assert.DoesNotContain("connection-secret", secrets.Values.Keys);
+        var audit = Assert.Single(await read.AuditEvents.Where(e => e.TenantId == s.Agent.TenantId && e.Action == "tenant.deleted").ToListAsync());
+        Assert.Contains("\"legacySecretsChecked\": true", audit.DetailsJson);
+        Assert.True(await read.AuditEvents.AnyAsync(e => e.TenantId == s.Agent.TenantId && e.Action == "backup_deletion.requested"));
+    }
+
+    [Fact]
+    public async Task UnverifiableLegacySecretsBlockNormalCompletionButNotAnAuditedForcedOne()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var secrets = new MemorySecrets { FailListing = true };
+        var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
+        var name = await RequestAndDeleteReplicasAsync(s);
+
+        Assert.Equal(TenantPurgeOutcome.ConfirmationMismatch, await purge.CompleteAsync(s.Agent.TenantId, "wrong", false, s.Actor, DateTimeOffset.UtcNow, default));
+        Assert.Equal(TenantPurgeOutcome.SecretsUnverifiable, await purge.CompleteAsync(s.Agent.TenantId, name, false, s.Actor, DateTimeOffset.UtcNow, default));
+        await using (var still = s.Db.CreatePlatformContext()) Assert.True(await still.Tenants.AnyAsync(t => t.Id == s.Agent.TenantId));
+
+        Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, true, s.Actor, DateTimeOffset.UtcNow, default));
+        await using var read = s.Db.CreatePlatformContext();
+        var audit = Assert.Single(await read.AuditEvents.Where(e => e.TenantId == s.Agent.TenantId && e.Action == "tenant.deleted").ToListAsync());
+        Assert.Contains("\"legacySecretsChecked\": false", audit.DetailsJson);
+    }
+
+    [Fact]
+    public async Task CompletionWaitsForReplicasToBeDeleted()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var secrets = new MemorySecrets();
+        var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
+        string name;
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            var tenant = await context.Tenants.SingleAsync(t => t.Id == s.Agent.TenantId);
+            name = tenant.Name;
+            tenant.RequestDeletion(DateTimeOffset.UtcNow);
+            await context.SaveChangesAsync();
+        }
+        Assert.Equal(TenantPurgeOutcome.ReplicasPending, await purge.CompleteAsync(s.Agent.TenantId, name, false, s.Actor, DateTimeOffset.UtcNow, default));
     }
 }

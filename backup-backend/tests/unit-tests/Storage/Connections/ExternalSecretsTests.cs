@@ -9,6 +9,48 @@ namespace BackupPlatform.UnitTests.Storage.Connections;
 public sealed class ExternalSecretsTests
 {
     [Fact]
+    public async Task DeniedEnumerationFailsClosed()
+    {
+        var handler = new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)));
+        var vault = new VaultCiphertextRepository(new HttpClient(handler), new Uri("https://vault.example/"), "secret", "backup", () => "token");
+        var aws = new AwsSecretsCiphertextRepository(new HttpClient(handler), "eu-west-1", "backup/", () => new AwsSecretCredentials("access", "secret"));
+        await Assert.ThrowsAsync<SecretUnavailableException>(() => vault.ListAsync("dbc-agent-", default));
+        await Assert.ThrowsAsync<SecretUnavailableException>(() => aws.ListAsync("dbc-agent-", default));
+    }
+
+    [Fact]
+    public async Task VaultListsOnlyReferencesWithTheRequestedAgentPrefix()
+    {
+        var handler = new Handler(request =>
+        {
+            Assert.Equal("https://vault.example/v1/secret/metadata/backup/?list=true", request.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":{"keys":["dbc-agent-a-1","dbc-agent-b-1","storage-1"]}}""")
+            });
+        });
+        var repository = new VaultCiphertextRepository(new HttpClient(handler), new Uri("https://vault.example/"), "secret", "backup", () => "token");
+        Assert.Equal(["dbc-agent-a-1"], await repository.ListAsync("dbc-agent-a-", default));
+    }
+
+    [Fact]
+    public async Task AwsEnumeratesEveryPageAndRemovesTheConfiguredPrefix()
+    {
+        var calls = 0;
+        var handler = new Handler(request =>
+        {
+            Assert.Equal("secretsmanager.ListSecrets", request.Headers.GetValues("X-Amz-Target").Single());
+            var json = ++calls == 1
+                ? """{"SecretList":[{"Name":"backup/dbc-agent-a-1"},{"Name":"backup/dbc-agent-b-1"}],"NextToken":"next"}"""
+                : """{"SecretList":[{"Name":"backup/dbc-agent-a-2"}]}""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
+        });
+        var repository = new AwsSecretsCiphertextRepository(new HttpClient(handler), "eu-west-1", "backup/", () => new AwsSecretCredentials("access", "secret"));
+        Assert.Equal(["dbc-agent-a-1", "dbc-agent-a-2"], await repository.ListAsync("dbc-agent-a-", default));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
     public async Task VaultReceivesOnlyProtectedCiphertextAndReferenceBoundValuesRoundTrip()
     {
         string? stored = null;

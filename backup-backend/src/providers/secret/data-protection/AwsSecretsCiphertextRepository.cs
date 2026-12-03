@@ -34,6 +34,30 @@ public sealed class AwsSecretsCiphertextRepository : ISecretCiphertextRepository
 
     private string Name(string name) => prefix + new SecretReference(name).Name;
 
+    public async Task<IReadOnlyList<string>> ListAsync(string namePrefix, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(namePrefix);
+        var names = new List<string>();
+        string? nextToken = null;
+        do
+        {
+            using var response = await SendAsync("ListSecrets", new { Filters = new[] { new { Key = "name", Values = new[] { prefix + namePrefix } } }, NextToken = nextToken }, cancellationToken).ConfigureAwait(false);
+            Ensure(response);
+            try
+            {
+                using var json = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: cancellationToken).ConfigureAwait(false);
+                foreach (var secret in json!.RootElement.GetProperty("SecretList").EnumerateArray())
+                {
+                    var name = secret.GetProperty("Name").GetString();
+                    if (name is not null && name.StartsWith(prefix + namePrefix, StringComparison.Ordinal)) names.Add(name[prefix.Length..]);
+                }
+                nextToken = json.RootElement.TryGetProperty("NextToken", out var next) ? next.GetString() : null;
+            }
+            catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException) { throw new SecretUnavailableException(); }
+        } while (nextToken is not null);
+        return names;
+    }
+
     public async Task<string?> GetAsync(string name, CancellationToken cancellationToken)
     {
         using var response = await SendAsync("GetSecretValue", new { SecretId = Name(name) }, cancellationToken).ConfigureAwait(false);

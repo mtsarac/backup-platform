@@ -13,6 +13,8 @@ public sealed class DataProtectionSecretStoreTests
         public Dictionary<string, string> Rows { get; } = new(StringComparer.Ordinal);
 
         public Task<string?> GetAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Rows.TryGetValue(name, out var value) ? value : null);
+        public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(Rows.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToArray());
 
         public Task SetAsync(string name, string ciphertext, CancellationToken cancellationToken)
         {
