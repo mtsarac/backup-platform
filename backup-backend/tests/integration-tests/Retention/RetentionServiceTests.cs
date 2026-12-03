@@ -309,7 +309,7 @@ public sealed class RetentionServiceTests
     }
 
     [Fact]
-    public async Task AStorageTheBackendCannotReachFailsWithAStableCodeRetriesAtACappedCadenceAndNeverTouchesAnyFile()
+    public async Task AStorageTheBackendCannotReachRetriesAtACappedCadenceThenStopsForAnAdministratorAndNeverTouchesAnyFile()
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
@@ -324,7 +324,7 @@ public sealed class RetentionServiceTests
             await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
 
             var at = A + TimeSpan.FromHours(3);
-            var expectedDelays = new[] { 1, 2, 4, 4, 4, 4 };
+            var expectedDelays = new[] { 1, 2, 4, 4, 4 };
             for (var attempt = 1; attempt <= expectedDelays.Length; attempt++)
             {
                 Assert.Equal(1, (await CycleAsync(service, clock, at)).Failed);
@@ -337,6 +337,11 @@ public sealed class RetentionServiceTests
                 Assert.Equal(0, (await CycleAsync(service, clock, replica.DeleteNextAttemptAt!.Value - TimeSpan.FromSeconds(1))).DeletionsClaimed);
                 at = replica.DeleteNextAttemptAt!.Value;
             }
+
+            Assert.Equal(1, (await CycleAsync(service, clock, at)).Failed);
+            var stopped = await world.ReplicaAsync(backup.ReplicaId);
+            Assert.Equal((BackupReplicaStatus.DeleteFailed, 6, (DateTimeOffset?)null), (stopped.Status, stopped.DeleteAttempts, stopped.DeleteNextAttemptAt));
+            Assert.Equal(0, (await CycleAsync(service, clock, at + TimeSpan.FromDays(30))).DeletionsClaimed);
 
             Assert.True(world.Exists(backup.Key));
             Assert.Equal(0, world.Storage.TotalDeleteCalls);

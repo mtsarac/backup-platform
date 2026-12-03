@@ -71,4 +71,6 @@ public static class BackupDeleteFailureCodes
     /// <summary>The deletion is durably dispatched and awaiting the owning agent.</summary>
     public const string AgentUnavailable = "agent_unavailable";
     public const string AgentRevoked = "agent_revoked";
+
+    public static bool NeedsOperator(string code) => code is StorageNotConfigured or DeleteNotSupported or InvalidLocation or AccessDenied or NetworkDenied;
 }

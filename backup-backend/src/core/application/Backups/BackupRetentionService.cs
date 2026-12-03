@@ -92,7 +92,10 @@ public sealed class BackupRetentionService(
 
             var now = time.GetUtcNow();
             logger.LogWarning("Backup replica {ReplicaId} delete attempt {Attempt} failed: {FailureCode}.", claim.ReplicaId, claim.Attempt, failureCode);
-            if (await store.FailDeletionAsync(claim.ReplicaId, claim.LeaseToken, now, failureCode, now + options.DeleteRetryDelay(claim.Attempt), cancellationToken)) return Outcome.Failed;
+            DateTimeOffset? nextAttemptAt = BackupDeleteFailureCodes.NeedsOperator(failureCode) && claim.Attempt >= options.DeletePermanentFailureAttempts
+                ? null : now + options.DeleteRetryDelay(claim.Attempt);
+            if (nextAttemptAt is null) logger.LogWarning("Backup replica {ReplicaId} delete retries stopped after {Attempt} attempts: {FailureCode} needs an administrator.", claim.ReplicaId, claim.Attempt, failureCode);
+            if (await store.FailDeletionAsync(claim.ReplicaId, claim.LeaseToken, now, failureCode, nextAttemptAt, cancellationToken)) return Outcome.Failed;
             logger.LogWarning("Backup replica {ReplicaId} delete lease was taken over before the failure could be recorded.", claim.ReplicaId);
             return Outcome.LeaseLost;
         }

@@ -116,6 +116,40 @@ public sealed class BackupRetentionServiceTests
     }
 
     [Theory]
+    [InlineData(StorageFailureKind.NetworkDenied)]
+    [InlineData(StorageFailureKind.AccessDenied)]
+    [InlineData(StorageFailureKind.NotSupported)]
+    public async Task AFailureOnlyAnOperatorCanFixStopsRetryingOnceTheAttemptLimitIsReached(StorageFailureKind kind)
+    {
+        var rig = new Rig(new BackupRetentionOptions { DeletePermanentFailureAttempts = 3 });
+        var below = rig.Due(attempt: 2);
+        var limit = rig.Due(attempt: 3);
+        rig.Store.ClaimBatches.Clear();
+        rig.Store.ClaimBatches.Enqueue([below, limit]);
+        rig.Storage.DeleteFault = _ => new StorageException(kind, "provider message");
+
+        await rig.Service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(Now + rig.Options.DeleteRetryDelay(2), rig.Store.Failures.Single(f => f.ReplicaId == below.ReplicaId).NextAttemptAt);
+        Assert.Null(rig.Store.Failures.Single(f => f.ReplicaId == limit.ReplicaId).NextAttemptAt);
+    }
+
+    [Theory]
+    [InlineData(StorageFailureKind.NetworkUnavailable)]
+    [InlineData(StorageFailureKind.Io)]
+    [InlineData(StorageFailureKind.Unexpected)]
+    public async Task ATransientFailureKeepsItsBackoffPastTheAttemptLimit(StorageFailureKind kind)
+    {
+        var rig = new Rig(new BackupRetentionOptions { DeletePermanentFailureAttempts = 3 });
+        rig.Due(attempt: 50);
+        rig.Storage.DeleteFault = _ => new StorageException(kind, "provider message");
+
+        await rig.Service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Equal(Now + rig.Options.DeleteRetryDelay(50), Assert.Single(rig.Store.Failures).NextAttemptAt);
+    }
+
+    [Theory]
     [InlineData(StorageFailureKind.AccessDenied, "access_denied")]
     [InlineData(StorageFailureKind.AuthenticationFailed, "access_denied")]
     [InlineData(StorageFailureKind.NetworkDenied, "network_denied")]

@@ -22,6 +22,7 @@ public static class BackupArtifactEndpoints
         tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/retry-delete", RetryDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         if (endpoints.IsFeatureEnabled(Features.ReplicaRepair))
         {
             tenant.MapPost("/backup-artifacts/{artifactId:guid}/repairs", StartRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
@@ -86,6 +87,18 @@ public static class BackupArtifactEndpoints
         {
             BackupReplicaAbandonKind.Abandoned => Results.Ok(response.Artifact),
             BackupReplicaAbandonKind.NotEligible => Results.Conflict(new { error = "not_abandonable" }),
+            _ => Results.NotFound()
+        };
+    }
+
+    private static async Task<IResult> RetryDeleteAsync(Guid artifactId, Guid replicaId, ITenantContext tenant, ICurrentUser user, BackupArtifactService service, CancellationToken cancellationToken)
+    {
+        if (user.UserId is not { } actor) return Results.Unauthorized();
+        var response = await service.RetryDeleteAsync(tenant.TenantId!, artifactId, replicaId, actor.Value, cancellationToken);
+        return response.Kind switch
+        {
+            BackupReplicaRetryKind.Retried => Results.Ok(response.Artifact),
+            BackupReplicaRetryKind.NotEligible => Results.Conflict(new { error = "not_retryable" }),
             _ => Results.NotFound()
         };
     }

@@ -1,6 +1,9 @@
 // UI source copy only. Stable wire values and customer-entered names are never catalog lookups.
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kopya silme sorunları": { tr: "Kopya silme sorunları", en: "Replica deletion problems" },
+  "Silmeyi yeniden dene": { tr: "Silmeyi yeniden dene", en: "Retry deletion" },
+  "Kopya için yeni bir silme denemesi planlandı.": { tr: "Kopya için yeni bir silme denemesi planlandı.", en: "A new deletion attempt was scheduled for the replica." },
+  "Yedekleme kopyası silme yeniden denendi": { tr: "Yedekleme kopyası silme yeniden denendi", en: "Backup replica deletion retried" },
   "Yedekleme bilgisayarına ulaşılamadı.": { tr: "Yedekleme bilgisayarına ulaşılamadı.", en: "The backup computer could not be reached." },
   "Yedekleme kopyası silme denemeleri durduruldu": { tr: "Yedekleme kopyası silme denemeleri durduruldu", en: "Backup replica deletion attempts were stopped" },
   "Silme isteği bu aşamada artık iptal edilemez.": { tr: "Silme isteği bu aşamada artık iptal edilemez.", en: "The deletion request can no longer be cancelled at this stage." },

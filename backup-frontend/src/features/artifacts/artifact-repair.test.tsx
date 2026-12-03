@@ -26,6 +26,7 @@ vi.mock('@/features/artifacts/hooks', () => ({
     requestDelete: { isPending: false, error: null, mutate: vi.fn(), reset: vi.fn() },
     cancelDelete: { isPending: false, error: null, mutate: vi.fn(), reset: vi.fn() },
     abandonDelete: { isPending: false, error: null, mutate: vi.fn(), reset: vi.fn() },
+    retryDelete: { isPending: false, error: null, mutate: vi.fn(), reset: vi.fn() },
   }),
   useReplicaRepair: () => ({
     startRepair: {

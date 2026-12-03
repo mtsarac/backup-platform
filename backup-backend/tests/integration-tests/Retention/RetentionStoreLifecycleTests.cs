@@ -1,6 +1,7 @@
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Audit;
 using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
@@ -243,6 +244,40 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(BackupReplicaStatus.Deleting, retried.Status);
         Assert.Equal(2, retried.DeleteAttempts);
         Assert.Null(retried.DeleteNextAttemptAt);
+    }
+
+    [Fact]
+    public async Task AStoppedDeleteIsNeverClaimedUntilAnAdministratorRetriesItOnceAndAnAbandonedOneCannotBeRetried()
+    {
+        var backup = await SeedAsync();
+        var store = _world.Store();
+        var due = await _world.RequestDeleteAsync(store, backup, RetentionWorld.Accepted.AddDays(1));
+        var first = await RetentionWorld.ClaimAsync(store, backup, due);
+        Assert.NotNull(first);
+        var failedAt = due + TimeSpan.FromMinutes(1);
+        var admin = Guid.NewGuid();
+
+        Assert.True(await store.FailDeletionAsync(first.ReplicaId, first.LeaseToken, failedAt, BackupDeleteFailureCodes.NetworkDenied, null, default));
+
+        var stopped = await _world.ReplicaAsync(backup.ReplicaId);
+        Assert.Equal(BackupReplicaStatus.DeleteFailed, stopped.Status);
+        Assert.Null(stopped.DeleteNextAttemptAt);
+        Assert.Null(await RetentionWorld.ClaimAsync(store, backup, failedAt.AddYears(1)));
+
+        var retryAt = failedAt + TimeSpan.FromHours(3);
+        Assert.Equal(BackupReplicaRetryKind.Retried, (await store.RetryDeleteAsync(backup.TenantId, backup.ArtifactId, backup.ReplicaId, admin, retryAt, default)).Kind);
+        Assert.Equal(BackupReplicaRetryKind.NotEligible, (await store.RetryDeleteAsync(backup.TenantId, backup.ArtifactId, backup.ReplicaId, admin, retryAt, default)).Kind);
+        var second = await RetentionWorld.ClaimAsync(store, backup, retryAt);
+        Assert.NotNull(second);
+        Assert.Equal(2, second.Attempt);
+
+        Assert.True(await store.FailDeletionAsync(second.ReplicaId, second.LeaseToken, retryAt, BackupDeleteFailureCodes.NetworkDenied, null, default));
+        Assert.Equal(BackupReplicaAbandonKind.Abandoned, (await store.AbandonDeleteAsync(backup.TenantId, backup.ArtifactId, backup.ReplicaId, admin, retryAt, default)).Kind);
+        Assert.Equal(BackupReplicaRetryKind.NotEligible, (await store.RetryDeleteAsync(backup.TenantId, backup.ArtifactId, backup.ReplicaId, admin, retryAt, default)).Kind);
+        Assert.Equal(BackupReplicaRetryKind.NotFound, (await store.RetryDeleteAsync(backup.TenantId, backup.ArtifactId, Guid.NewGuid(), admin, retryAt, default)).Kind);
+        await using var context = _world.Database.CreatePlatformContext();
+        var retries = await context.AuditEvents.Where(e => e.Action == AuditActions.BackupReplicaDeleteRetryRequested && e.TargetId == backup.ReplicaId.ToString("D")).CountAsync();
+        Assert.Equal(1, retries);
     }
 
     [Fact]

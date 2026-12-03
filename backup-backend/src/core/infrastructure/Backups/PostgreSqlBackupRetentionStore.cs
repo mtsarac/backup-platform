@@ -89,6 +89,26 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             : new BackupReplicaAbandonResult(result.Outcome, result.Record);
     }
 
+    public async Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var result = await MutateArtifactAsync(tenantId, artifactId,
+            artifact => artifact.Replicas.SingleOrDefault(replica => replica.Id == replicaId) is { } replica
+                ? replica.RetryDelete(now) ? BackupReplicaRetryKind.Retried : BackupReplicaRetryKind.NotEligible
+                : BackupReplicaRetryKind.NotFound,
+            cancellationToken,
+            (context, artifact, outcome) =>
+            {
+                if (outcome != BackupReplicaRetryKind.Retried) return;
+                var replica = artifact.Replicas.Single(replica => replica.Id == replicaId);
+                context.RecordAudit(AuditEvent.Record(now, new UserId(requestedByUserId), AuditActorKind.UserAdmin,
+                    AuditActions.BackupReplicaDeleteRetryRequested, tenantId, "backup_replica", replicaId.ToString("D"),
+                    new Dictionary<string, object?> { ["artifactId"] = artifactId.ToString("D"), ["failureCode"] = replica.DeleteFailureCode, ["attempt"] = replica.DeleteAttempts }));
+            });
+        return result is null
+            ? new BackupReplicaRetryResult(BackupReplicaRetryKind.NotFound, null)
+            : new BackupReplicaRetryResult(result.Outcome, result.Record);
+    }
+
     public async Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
         await using var context = Open(tenantId);

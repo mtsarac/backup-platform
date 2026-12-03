@@ -197,6 +197,24 @@ describe('Backup dosyaları', () => {
     expect(screen.getByText(/Dosya depolamada kalabilir ve kota kullanmaya devam eder/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Bu kopyanın sorununu kabul et' })).toBeInTheDocument()
     expect(screen.queryByText(/Fiziksel silme işleminin başlaması bekleniyor/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Silmeyi yeniden dene' })).not.toBeInTheDocument()
+  })
+
+  it('retries a stopped platform deletion once on request and shows the next attempt', async () => {
+    let current = pending({ status: 'DeleteFailed', deleteFailureCode: 'network_denied', deleteNextAttemptAt: null, deletionExecutor: 'Backend', deleteAttempts: 6 })
+    request.mockImplementation(async (path, options) => {
+      if (options?.method === 'POST' && path.endsWith('/retry-delete')) {
+        current = pending({ status: 'DeleteFailed', deleteFailureCode: 'network_denied', deleteNextAttemptAt: '2099-10-06T10:05:00Z', deletionExecutor: 'Backend', deleteAttempts: 6 })
+      }
+      return answering(path, current)
+    })
+    mount()
+    expect(await screen.findByText(/Dosya depolamada kalabilir ve kota kullanmaya devam eder/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Silmeyi yeniden dene' }))
+    await screen.findByText(/Kopya için yeni bir silme denemesi planlandı/)
+    expect(request).toHaveBeenCalledWith('tenants/tenant-a/backup-artifacts/artifact-a/replicas/replica-internal/retry-delete', { method: 'POST' })
+    expect(screen.queryByRole('button', { name: 'Silmeyi yeniden dene' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Dosya depolamada kalabilir ve kota kullanmaya devam eder/)).not.toBeInTheDocument()
   })
 
   it('silinmiş kaydı fiziksel dosyasız geçmiş olarak tutar ve storage key veya iç kimlikleri göstermez', async () => {

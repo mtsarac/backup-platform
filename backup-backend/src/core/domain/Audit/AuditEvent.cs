@@ -79,6 +79,7 @@ public static class AuditActions
     public const string BackupArtifactDeleteRequested = "backup_artifact.delete_requested";
     public const string BackupArtifactDeleteCancelled = "backup_artifact.delete_cancelled";
     public const string BackupReplicaDeleteAbandoned = "backup_replica.delete_abandoned";
+    public const string BackupReplicaDeleteRetryRequested = "backup_replica.delete_retry_requested";
     public const string BackupReplicaPhysicalDeleteCompleted = "backup_replica.physical_delete_completed";
     public const string BackupArtifactRetentionApplied = "backup_artifact.retention_applied";
     public const string BackupReplicaPhysicalDeleteFailed = "backup_replica.physical_delete_failed";

@@ -250,15 +250,23 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    public bool FailDelete(Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset nextAttemptAt)
+    public bool FailDelete(Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset? nextAttemptAt)
     {
         if (ExecutionLocation != BackupStorageExecutionLocation.Backend || DeleteOperationId is not null || Status != BackupReplicaStatus.Deleting || DeleteLeaseToken != leaseToken) return false;
         BackupGuard.Reference(failureCode);
         if (nextAttemptAt < now) throw new ArgumentException("A retry cannot be scheduled in the past.");
         Status = BackupReplicaStatus.DeleteFailed;
         DeleteFailureCode = failureCode;
-        DeleteNextAttemptAt = BackupGuard.Timestamp(nextAttemptAt);
+        DeleteNextAttemptAt = nextAttemptAt is { } next ? BackupGuard.Timestamp(next) : null;
         ClearLease();
+        return true;
+    }
+
+    public bool RetryDelete(DateTimeOffset now)
+    {
+        if (ExecutionLocation != BackupStorageExecutionLocation.Backend || AgentExecuted || DeleteOperationId is not null || Status != BackupReplicaStatus.DeleteFailed
+            || DeleteNextAttemptAt is not null || DeleteAbandonedAt is not null) return false;
+        DeleteNextAttemptAt = BackupGuard.Timestamp(now);
         return true;
     }
 

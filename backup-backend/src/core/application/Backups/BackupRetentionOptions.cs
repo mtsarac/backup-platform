@@ -44,6 +44,8 @@ public sealed class BackupRetentionOptions
 
     public TimeSpan DeleteRetryMaxDelay { get; init; } = TimeSpan.FromHours(1);
 
+    public int DeletePermanentFailureAttempts { get; init; } = 6;
+
     // ---- storage sweeps (orphans and unpublished uploads) ----
 
     public bool StorageSweepEnabled { get; init; } = true;
@@ -107,6 +109,7 @@ public sealed class BackupRetentionOptions
         if (DeleteLeaseDuration < TimeSpan.FromSeconds(5)) problems.Add("DeleteLeaseDuration must be at least five seconds.");
         if (DeleteRetryInitialDelay < TimeSpan.FromSeconds(1)) problems.Add("DeleteRetryInitialDelay must be at least one second.");
         if (DeleteRetryMaxDelay < DeleteRetryInitialDelay) problems.Add("DeleteRetryMaxDelay must not be below DeleteRetryInitialDelay.");
+        if (DeletePermanentFailureAttempts < 1) problems.Add("DeletePermanentFailureAttempts must be at least one.");
         if (StorageSweepInterval < TimeSpan.FromSeconds(1)) problems.Add("StorageSweepInterval must be at least one second.");
         if (OrphanMinimumAge < TimeSpan.FromSeconds(1)) problems.Add("OrphanMinimumAge must be at least one second.");
         if (PartialUploadMinimumAge < TimeSpan.FromSeconds(1)) problems.Add("PartialUploadMinimumAge must be at least one second.");
