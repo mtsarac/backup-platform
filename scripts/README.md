@@ -13,7 +13,7 @@ Reusable local and test automation lives under `scripts/`. This is the canonical
 sudo bash install-agent.sh --server https://backup.example.com --token '<one-time-token>' --name "$(hostname)"
 # Local build (no enrollment): enroll afterwards as backup-agent, then start the service.
 dotnet publish backup-backend/src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r linux-x64 --self-contained true -p:AgentPlatform=Linux -o /tmp/backup-agent-publish
-sudo bash backup-backend/deploy/linux/install-agent.sh /tmp/backup-agent-publish 1.0.0
+sudo bash backup-backend/deploy/linux/install-agent.sh /tmp/backup-agent-publish 0.0.0
 sudo runuser -u backup-agent -- /opt/backup-platform-agent/current/BackupPlatform.Agent.Host enroll --server https://backup.example/ --store-directory /var/lib/backup-platform-agent/identity
 sudo systemctl start backup-platform-agent.service
 ```

@@ -93,4 +93,23 @@ public sealed class AgentUpdateManifestTests
         Assert.False(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, minSupported, out reason));
         Assert.Equal(AgentUpdateEligibility.BelowMinimumSupported, reason);
     }
+
+    [Theory]
+    [InlineData("1.0.0")]
+    [InlineData("1.0.10")]
+    [InlineData("1.0.11")]
+    public void A_zero_series_agent_never_moves_to_a_release_of_the_retired_one_zero_series(string target)
+    {
+        Assert.False(AgentUpdatePolicy.IsEligible(new Version(0, 3, 0), Version.Parse(target), new Version(0, 0, 0), out var reason));
+        Assert.Equal(AgentUpdateEligibility.RetiredVersionSeries, reason);
+    }
+
+    [Theory]
+    [InlineData("0.3.0", "0.3.1", true)]
+    [InlineData("0.0.0", "0.3.0", true)]
+    [InlineData("0.3.0", "1.1.0", true)]
+    [InlineData("0.3.1", "0.3.0", false)]
+    [InlineData("1.0.10", "0.3.0", false)]
+    public void Zero_series_releases_follow_plain_version_order(string current, string target, bool eligible) =>
+        Assert.Equal(eligible, AgentUpdatePolicy.IsEligible(Version.Parse(current), Version.Parse(target), new Version(0, 0, 0), out _));
 }

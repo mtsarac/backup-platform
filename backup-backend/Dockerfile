@@ -44,23 +44,23 @@ ARG AGENT_UPDATE_TRUSTED_KEYS=
 RUN mkdir -p /app/publish/agent-dist && \
     trust= && \
     if [ -n "$AGENT_UPDATE_TRUSTED_KEYS" ]; then printf '%s' "$AGENT_UPDATE_TRUSTED_KEYS" > /tmp/trusted-update-keys.json && trust=-p:AgentUpdateTrustFile=/tmp/trusted-update-keys.json; fi && \
-    mkdir -p /tmp/win-stage/backup-agent-win-x64-1.0.0/bin /tmp/win-stage/backup-agent-win-x64-1.0.0/config && \
-    dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r win-x64 --self-contained true -p:AgentPlatform=Windows -p:Version=1.0.0 $trust -o /tmp/win-stage/backup-agent-win-x64-1.0.0/bin && \
-    if [ -n "$trust" ]; then cp /tmp/trusted-update-keys.json /tmp/win-stage/backup-agent-win-x64-1.0.0/; fi && \
-    cp deploy/windows/install.ps1 deploy/windows/Uninstall-BackupAgentService.ps1 /tmp/win-stage/backup-agent-win-x64-1.0.0/ && \
-    cp deploy/release/agent.settings.example.json /tmp/win-stage/backup-agent-win-x64-1.0.0/config/ && \
-    sed "s/@VERSION@/1.0.0/g" deploy/release/README-agent-windows.txt > /tmp/win-stage/backup-agent-win-x64-1.0.0/README.txt && \
-    (cd /tmp/win-stage && zip -qr /app/publish/agent-dist/backup-agent-win-x64.zip backup-agent-win-x64-1.0.0) && \
+    mkdir -p /tmp/win-stage/backup-agent-win-x64-0.0.0/bin /tmp/win-stage/backup-agent-win-x64-0.0.0/config && \
+    dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r win-x64 --self-contained true -p:AgentPlatform=Windows -p:Version=0.0.0 $trust -o /tmp/win-stage/backup-agent-win-x64-0.0.0/bin && \
+    if [ -n "$trust" ]; then cp /tmp/trusted-update-keys.json /tmp/win-stage/backup-agent-win-x64-0.0.0/; fi && \
+    cp deploy/windows/install.ps1 deploy/windows/Uninstall-BackupAgentService.ps1 /tmp/win-stage/backup-agent-win-x64-0.0.0/ && \
+    cp deploy/release/agent.settings.example.json /tmp/win-stage/backup-agent-win-x64-0.0.0/config/ && \
+    sed "s/@VERSION@/0.0.0/g" deploy/release/README-agent-windows.txt > /tmp/win-stage/backup-agent-win-x64-0.0.0/README.txt && \
+    (cd /tmp/win-stage && zip -qr /app/publish/agent-dist/backup-agent-win-x64.zip backup-agent-win-x64-0.0.0) && \
     rm -rf /tmp/win-stage && \
     for arch in x64 arm64; do \
-      stage=/tmp/linux-stage/backup-agent-linux-$arch-1.0.0 && \
+      stage=/tmp/linux-stage/backup-agent-linux-$arch-0.0.0 && \
       mkdir -p $stage/bin $stage/config $stage/install && \
-      dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r linux-$arch --self-contained true -p:AgentPlatform=Linux -p:Version=1.0.0 $trust -o $stage/bin && \
+      dotnet publish src/hosts/agent/BackupPlatform.Agent.Host.csproj -c Release -r linux-$arch --self-contained true -p:AgentPlatform=Linux -p:Version=0.0.0 $trust -o $stage/bin && \
       cp deploy/release/agent.settings.example.json $stage/config/ && \
       cp deploy/linux/install-agent.sh deploy/linux/uninstall-agent.sh deploy/linux/backup-platform-agent.service deploy/linux/agent-environment.example $stage/install/ && \
       if [ -n "$trust" ]; then cp /tmp/trusted-update-keys.json $stage/install/; fi && \
-      sed "s/@VERSION@/1.0.0/g" deploy/release/README-agent-linux.txt > $stage/README.txt && \
-      tar -C /tmp/linux-stage -czf /app/publish/agent-dist/backup-agent-linux-$arch.tar.gz backup-agent-linux-$arch-1.0.0 || exit 1; \
+      sed "s/@VERSION@/0.0.0/g" deploy/release/README-agent-linux.txt > $stage/README.txt && \
+      tar -C /tmp/linux-stage -czf /app/publish/agent-dist/backup-agent-linux-$arch.tar.gz backup-agent-linux-$arch-0.0.0 || exit 1; \
     done && \
     rm -rf /tmp/linux-stage /tmp/trusted-update-keys.json
 

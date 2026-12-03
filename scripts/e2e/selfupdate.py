@@ -1,11 +1,12 @@
 """Agent self-update through a signed AgentUpdateManifest, on a throwaway update-capable Linux agent (the Fedora lab agent `fedora-e2e` uses the flat installer layout and is never touched).
-The throwaway agent is installed with the product's own versioned installer (deploy/linux/install-agent.sh: releases/<version>, `current` link, supervisor) at 1.0.0 from the package the
-api serves, pinned to the e2e release key (scripts/e2e/lab-selfupdate.py). The 1.0.1 release is built from this tree (`dotnet publish -p:Version=1.0.1`, cached under
+The throwaway agent is installed with the product's own versioned installer (deploy/linux/install-agent.sh: releases/<version>, `current` link, supervisor) at 0.0.0 from the package the
+api serves, pinned to the e2e release key (scripts/e2e/lab-selfupdate.py). The 0.0.1 release is built from this tree (`dotnet publish -p:Version=0.0.1`, cached under
 docs/test-environment/agent-builds) and signed by the e2e key. Checks, in order, one pass, no retries:
   1. the api refuses to publish a manifest whose payload was altered after signing, and one signed with an untrusted key id;
-  2. a signed 1.0.1 release is published; its stored manifest is then tampered with on the api's volume (the agent must not trust whoever serves it): the restarted agent rejects it,
-     downloads and stages nothing, and stays on 1.0.0 online;
-  3. the original manifest is restored: the agent updates itself, restarts from releases/1.0.1, reports version 1.0.1 online with the same AgentId, and acknowledges the new release.
+  2. a signed 0.0.1 release is published; its stored manifest is then tampered with on the api's volume (the agent must not trust whoever serves it): the restarted agent rejects it,
+     downloads and stages nothing, and stays on 0.0.0 online;
+  3. the original manifest is restored: the agent updates itself, restarts from releases/0.0.1, reports version 0.0.1 online with the same AgentId, and acknowledges the new release;
+  4. a validly signed release numbered in the retired 1.0 series is published as the newest: the agent stays on 0.0.1 and stages nothing.
 Run: python3 selfupdate.py; the Windows scenario (python3 selfupdate.py --windows) needs an isolated backend and a disposable Windows host, see scripts/README.md."""
 import base64, datetime, hashlib, importlib, io, json, os, pathlib, shutil, subprocess, sys, tarfile, tempfile, time, uuid, zipfile
 from cryptography.hazmat.primitives import hashes
@@ -14,7 +15,7 @@ import api, lib
 from lib import scenario
 
 lab = importlib.import_module("lab-selfupdate")
-KEY_ID, RID, OLD, NEW = "e2e", "linux-x64", "1.0.0", "1.0.1"
+KEY_ID, RID, OLD, NEW, RETIRED = "e2e", "linux-x64", "0.0.0", "0.0.1", "1.0.10"
 SERVER = api.BASE
 ROOT, STATE, ETC, UNIT = "/opt/backup-platform-agent", "/var/lib/backup-platform-agent", "/etc/backup-platform-agent", "backup-platform-agent"
 STORE = "/app/agent-updates"  # the api container's release store (AgentUpdates:PackagesDirectory default)
@@ -89,7 +90,7 @@ def wait_agent(t, name, version, timeout=240):
 
 
 def install(t, name, pem):
-    """The product's versioned installer at 1.0.0 (payload = the package the api serves), the e2e key pinned, enrolled as `name`, service started."""
+    """The product's versioned installer at 0.0.0 (payload = the package the api serves), the e2e key pinned, enrolled as `name`, service started."""
     tok = subprocess.run(["python3", str(api.ROOT / "scripts/e2e/enroll.py"), "a"], capture_output=True, text=True, check=True).stdout.strip()
     vm("sudo rm -rf /tmp/bpupd; mkdir -p /tmp/bpupd")
     subprocess.run(["scp", "-q", *map(str, [DEPLOY / "install-agent.sh", DEPLOY / "backup-platform-agent.service", DEPLOY / "agent-environment.example"]), "virtual-fedora:/tmp/bpupd/"], check=True)
@@ -133,7 +134,7 @@ def self_update(t):
     try:
         install(t, name, pem)
         before = wait_agent(t, name, OLD)
-        check(vm(f"readlink {ROOT}/current") == f"releases/{OLD}", "the new agent is not on the installed 1.0.0 release")
+        check(vm(f"readlink {ROOT}/current") == f"releases/{OLD}", f"the new agent is not on the installed {OLD} release")
 
         # 2. a signed release is published, then its stored manifest is tampered with on the api's volume: the agent must reject it on its own
         r = publish(admin, sign(NEW, pkg, key), pkg); check(r.status_code == 201, f"publish of the signed release: {r.status_code} {r.text[:200]}")
@@ -164,7 +165,14 @@ def self_update(t):
         # The WebRTC download helper ships in the release; an update that drops its execute bit silently ends agent-direct downloads on that agent.
         helper = f"{ROOT}/releases/{NEW}/backup-direct-download"
         check(vm(f"sudo test -x {helper} && echo yes") == "yes", "the updated release's backup-direct-download is not executable: " + vm(f"sudo ls -l {helper} {ROOT}/releases/{OLD}/backup-direct-download"))
-        return {"agent": name, "before": before["agentVersion"], "after": after["agentVersion"], "online": after["connectivity"], "rejected": "Agent update deferred (invalid_signature)", "releases": [OLD, NEW]}
+
+        r = publish(admin, sign(RETIRED, pkg, key), pkg); check(r.status_code == 201, f"publish of the {RETIRED} release: {r.status_code} {r.text[:200]}")
+        vm(f"sudo systemctl restart {UNIT}")
+        wait_agent(t, name, NEW, timeout=120)
+        time.sleep(20)
+        state = vm(f"readlink {ROOT}/current; ls -A {ROOT}/releases; test ! -e {ROOT}/.pending && echo no-pending")
+        check(state.splitlines() == [f"releases/{NEW}", OLD, NEW, "no-pending"], f"the agent acted on the {RETIRED} release: {state!r}")
+        return {"agent": name, "before": before["agentVersion"], "after": after["agentVersion"], "online": after["connectivity"], "rejected": "Agent update deferred (invalid_signature)", "releases": [OLD, NEW], "ignoredRetiredSeries": RETIRED}
     finally:
         uninstall(t, name)
         shutil.rmtree(tmp, ignore_errors=True)
