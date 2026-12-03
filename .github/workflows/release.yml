@@ -4,16 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the selected plain v0.minor.patch tag as a GitHub release
+        description: Publish selected v0.minor.patch tag; leave both agent package inputs empty
         required: true
         type: boolean
         default: false
       agent_version:
-        description: Optional plain 0.minor.patch version for Linux and Windows x64 agent artifacts
+        description: Agent-only build on main (publish false); plain 0.minor.patch
         required: false
         type: string
       published_version_floor:
-        description: Highest published 0.x agent version, including retired packages (0.0.0 if none)
+        description: Agent-only build floor; highest published 0.x including retired (0.0.0 if none)
         required: false
         type: string
 

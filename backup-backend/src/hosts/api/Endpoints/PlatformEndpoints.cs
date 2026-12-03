@@ -120,7 +120,8 @@ public static class PlatformEndpoints
     private static async Task<IResult> GetTenantDeletionAsync(Guid tenantId, IPlatformAdministrationStore store, CancellationToken cancellationToken)
     {
         var result = await store.GetTenantDeletionAsync(new TenantId(tenantId), cancellationToken);
-        return result is null ? Results.NotFound() : Results.Ok(result);
+        if (result is not null) return Results.Ok(result);
+        return await store.GetTenantAsync(new TenantId(tenantId), cancellationToken) is null ? Results.NotFound() : Results.Content("null", "application/json");
     }
 
     private static async Task<IResult> CompleteTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,

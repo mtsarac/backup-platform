@@ -28,8 +28,7 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
   const close = () => setDialog(null)
   const deleting = status.data
   if (status.isPending) return null
-  const started = status.error instanceof ApiError && status.error.status === 404
-  if (!deleting && !started) return null
+  if (status.isError) return null
 
   if (!deleting) return <>
     <Section tone="danger" title={tx("Çalışma alanını sil")} description={tx("Kalıcıdır: yedekler, kişiler, bilgisayarlar ve saklanan parolalar silinir.")}
