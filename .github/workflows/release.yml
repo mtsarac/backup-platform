@@ -1,9 +1,13 @@
 name: Release
 
 on:
-  # Publishing is paused during pre-v1 development. Manual runs build archives without publishing, even when dispatched on a tag.
   workflow_dispatch:
     inputs:
+      publish:
+        description: Publish the selected plain v0.minor.patch tag as a GitHub release
+        required: true
+        type: boolean
+        default: false
       agent_version:
         description: Optional plain 0.minor.patch version for Linux and Windows x64 agent artifacts
         required: false
@@ -49,6 +53,8 @@ jobs:
           persist-credentials: false
       - name: Test manual version validation
         run: bash .github/scripts/test-manual-agent-version.sh
+      - name: Test release version resolution
+        run: bash .github/scripts/test-release-version.sh
       - name: Test agent update trust
         run: python3 .github/scripts/test-agent-update-trust.py
       - id: resolve
@@ -59,44 +65,8 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           AGENT_VERSION: ${{ inputs.agent_version }}
           PUBLISHED_VERSION_FLOOR: ${{ inputs.published_version_floor }}
-        run: |
-          if [ "$EVENT_NAME" = push ] && [ "$REF_TYPE" = tag ]; then
-            version="${REF_NAME#v}"
-            if ! [[ "$version" =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "::error::Tag '$REF_NAME' is not a plain v0.MINOR.PATCH release."
-              exit 1
-            fi
-            tag="$REF_NAME"
-            publish=true
-            prerelease=false
-          elif [ -n "$AGENT_VERSION" ] || [ -n "$PUBLISHED_VERSION_FLOOR" ]; then
-            if [ "$EVENT_NAME" != workflow_dispatch ] || [ "$REF_TYPE" != branch ] || [ "$REF_NAME" != main ]; then
-              echo "::error::Manual agent packages must be built from main."
-              exit 1
-            fi
-            version="$(bash .github/scripts/validate-manual-agent-version.sh "$AGENT_VERSION" "$PUBLISHED_VERSION_FLOOR")"
-            tag=""
-            publish=false
-            prerelease=true
-            manual_agent=true
-            components='["agent-update-linux-x64","agent-update-win-x64"]'
-          else
-            version="0.0.0-dryrun.${RUN_NUMBER}"
-            tag=""
-            publish=false
-            prerelease=true
-          fi
-          manual_agent="${manual_agent:-false}"
-          components="${components:-[\"agent-win-x64\",\"agent-linux-x64\",\"agent-linux-arm64\",\"backend-linux-x64\",\"frontend\"]}"
-          {
-            echo "version=$version"
-            echo "tag=$tag"
-            echo "publish=$publish"
-            echo "prerelease=$prerelease"
-            echo "manual_agent=$manual_agent"
-            echo "components=$components"
-          } >> "$GITHUB_OUTPUT"
-          echo "Version: $version" >> "$GITHUB_STEP_SUMMARY"
+          PUBLISH: ${{ inputs.publish }}
+        run: bash .github/scripts/resolve-release-version.sh
 
   package:
     name: Package ${{ matrix.component }}
@@ -220,6 +190,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
@@ -240,21 +213,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          cat > notes.md <<EOF
-          ## Backup Platform ${VERSION}
-
-          | Archive | Contents |
-          |---|---|
-          | \`backup-agent-win-x64-${VERSION}.zip\` | Windows Agent (self-contained) with service install/uninstall scripts |
-          | \`backup-agent-win-x64-setup-${VERSION}.exe\` | Windows setup wizard: asks only for the one-time enrollment key and the computer name. Not code-signed, so SmartScreen warns. Serve it from the backend as \`backup-agent-win-x64-setup.exe\` in the packages directory; the backend adds its server address on download. |
-          | \`backup-agent-linux-x64-${VERSION}.tar.gz\`, \`backup-agent-linux-arm64-${VERSION}.tar.gz\` | Linux Agent (self-contained) with \`install/install-agent.sh\`, the one Linux installer (versioned releases, supervisor, systemd unit). Serve each as \`backup-agent-linux-<arch>.tar.gz\` in the packages directory; the one-line command from the Add computer dialog picks the CPU architecture itself. |
-          | \`backup-backend-linux-x64-${VERSION}.tar.gz\` | Backend API (self-contained) with the PostgreSQL migration script |
-          | \`backup-frontend-${VERSION}.tar.gz\` | Static web UI; serve it on the same origin as the backend |
-
-          Verify downloads: \`sha256sum --check SHA256SUMS.txt\`. The binaries are not code-signed.
-          Agent enrollment uses the \`BackupPlatform.Agent.Host enroll\` CLI and the web wizard (Windows service or Linux owner-only store).
-          EOF
-          args=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes-file notes.md --generate-notes)
+          args=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes-file CHANGELOG.md)
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
           gh release create "$TAG" "${args[@]}" release-files/*
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
