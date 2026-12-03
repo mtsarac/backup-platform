@@ -13,7 +13,7 @@ public sealed record PlatformTenantDetail(
     TenantId TenantId, string Name, int MemberCount, int EnabledBackupJobs, bool EnrollmentEnabled, DateTimeOffset? EnrollmentChangedAt);
 
 public sealed record TenantDeletionReplica(Guid ReplicaId, Guid ArtifactId, string Provider, string Target, string Key, string Status, Guid? AgentId, DateTimeOffset? DeleteAfter, DateTimeOffset? AbandonedAt);
-public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, IReadOnlyList<TenantDeletionReplica> PendingAgentReplicas);
+public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, IReadOnlyList<TenantDeletionReplica> PendingReplicas);
 
 public sealed record PlatformUserItem(
     UserId UserId, string DisplayName, string? Username, string? Email, UserRole Role, int MembershipCount,

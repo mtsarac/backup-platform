@@ -896,7 +896,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Silmeyi başlat": {"tr":"Silmeyi başlat","en":"Start deletion"},
   "Silmeyi tamamla": {"tr":"Silmeyi tamamla","en":"Complete deletion"},
   "Yazılan ad çalışma alanının adıyla eşleşmiyor.": {"tr":"Yazılan ad çalışma alanının adıyla eşleşmiyor.","en":"The typed name does not match the workspace name."},
-  "Yedekleme bilgisayarında bekleyen silme yok.": {"tr":"Yedekleme bilgisayarında bekleyen silme yok.","en":"No deletion is waiting on a backup computer."},
+  "Bekleyen silme yok.": {"tr":"Bekleyen silme yok.","en":"No deletion is pending."},
   "Zorla bitir": {"tr":"Zorla bitir","en":"Force-finish"},
   "Çalışma alanı silinsin mi?": {"tr":"Çalışma alanı silinsin mi?","en":"Delete the workspace?"},
   "Çalışma alanını sil": {"tr":"Çalışma alanını sil","en":"Delete workspace"},

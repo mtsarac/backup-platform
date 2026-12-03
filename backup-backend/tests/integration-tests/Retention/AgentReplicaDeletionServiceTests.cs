@@ -34,7 +34,7 @@ public sealed class AgentReplicaDeletionServiceTests
             Assert.Equal(PlatformChangeOutcome.DeletionNotReady, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due.AddSeconds(-1), default));
             await DispatchAsync(world, clock);
             var status = await platform.GetTenantDeletionAsync(seed.Backup.TenantId, default);
-            Assert.Equal(seed.Backup.ReplicaId, Assert.Single(status!.PendingAgentReplicas).ReplicaId);
+            Assert.Equal(seed.Backup.ReplicaId, Assert.Single(status!.PendingReplicas).ReplicaId);
             Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due, default));
             var replica = await world.ReplicaAsync(seed.Backup.ReplicaId);
             Assert.NotNull(replica.DeleteAbandonedAt);

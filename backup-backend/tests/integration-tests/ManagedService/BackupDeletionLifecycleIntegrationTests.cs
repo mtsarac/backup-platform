@@ -186,6 +186,39 @@ public sealed class BackupDeletionLifecycleIntegrationTests
             FailListing ? throw new SecretUnavailableException() : Task.FromResult<IReadOnlyList<string>>(Values.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToArray());
     }
 
+    [Fact]
+    public async Task ABackendReplicaWhoseDeleteStoppedRetryingIsShownAndCanBeForceFinished()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var secrets = new MemorySecrets();
+        var platform = new PostgreSqlPlatformAdministrationStore(s.World.Options());
+        var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
+        string name;
+        await using (var context = s.Db.CreatePlatformContext())
+        {
+            var tenant = await context.Tenants.SingleAsync(t => t.Id == s.Agent.TenantId);
+            name = tenant.Name;
+            tenant.RequestDeletion(DateTimeOffset.UtcNow);
+            await context.SaveChangesAsync();
+        }
+        Assert.Equal(1, (await s.Service.RunOnceAsync(DateTimeOffset.UtcNow, default)).ArtifactsRequested);
+        var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());
+        var due = (await ReplicaAsync(s)).DeleteAfter!.Value.AddMinutes(1);
+        var first = Assert.Single(await retention.ClaimDueDeletionsAsync("test", due, TimeSpan.FromMinutes(5), 10, default));
+        Assert.True(await retention.FailDeletionAsync(first.ReplicaId, first.LeaseToken, due, BackupDeleteFailureCodes.AccessDenied, due.AddHours(1), default));
+        Assert.Equal(PlatformChangeOutcome.DeletionNotReady, await platform.ForceFinishTenantDeletionAsync(s.Agent.TenantId, name, s.Actor, due, default));
+
+        var stoppedAt = due.AddHours(1);
+        var last = Assert.Single(await retention.ClaimDueDeletionsAsync("test", stoppedAt, TimeSpan.FromMinutes(5), 10, default));
+        Assert.True(await retention.FailDeletionAsync(last.ReplicaId, last.LeaseToken, stoppedAt, BackupDeleteFailureCodes.AccessDenied, null, default));
+
+        var status = await platform.GetTenantDeletionAsync(s.Agent.TenantId, default);
+        Assert.Equal(first.ReplicaId, Assert.Single(status!.PendingReplicas).ReplicaId);
+        Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(s.Agent.TenantId, name, s.Actor, stoppedAt, default));
+        Assert.NotNull((await ReplicaAsync(s)).DeleteAbandonedAt);
+        Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, true, s.Actor, stoppedAt, default));
+    }
+
     private static async Task<string> RequestAndDeleteReplicasAsync(Setup s)
     {
         var now = DateTimeOffset.UtcNow;
