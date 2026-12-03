@@ -43,7 +43,7 @@ export function ArtifactDetail({ id }: { id: string }) {
   const { user } = useAuth()
   const query = useArtifact(tenantId, id)
   const artifact = query.data
-  const { requestDelete, cancelDelete, abandonDelete } = useArtifactActions(tenantId, id)
+  const { requestDelete, cancelDelete, abandonDelete, retryDelete } = useArtifactActions(tenantId, id)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [abandonReplicaId, setAbandonReplicaId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -113,10 +113,10 @@ export function ArtifactDetail({ id }: { id: string }) {
       onError: (err) => setRepairError(describeError(err)),
     })
   }
-  const busy = requestDelete.isPending || cancelDelete.isPending || abandonDelete.isPending
+  const busy = requestDelete.isPending || cancelDelete.isPending || abandonDelete.isPending || retryDelete.isPending
   const pending = artifact ? deletionInProgress(artifact) : false
   const cancellable = artifact ? canCancelDeletion(artifact) : false
-  const mutationError = requestDelete.error || cancelDelete.error || abandonDelete.error
+  const mutationError = requestDelete.error || cancelDelete.error || abandonDelete.error || retryDelete.error
 
   function startDelete() {
     if (repairFinished) setActiveRepairId(null)
@@ -166,6 +166,7 @@ export function ArtifactDetail({ id }: { id: string }) {
               {artifact.replicas.filter(replica => replica.deleteFailureCode).map(replica => <div key={replica.id} className="space-y-2">
                 <p className="text-sm text-text"><strong>{storageProviderLabel(replica.storageProvider)}</strong>{': '}{describeFailure(replica.deleteFailureCode, 'delete').what}</p>
                 {replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt === null && <p className="text-sm text-text-muted">{tx('Silme denemeleri durduruldu. Dosya depolamada kalabilir ve kota kullanmaya devam eder.')}</p>}
+                {replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt === null && replica.deleteAbandonedAt == null && replica.deletionExecutor === 'Backend' && <Button variant="outline" disabled={busy} onClick={() => retryDelete.mutate(replica.id, { onSuccess: () => setNotice(tx('Kopya için yeni bir silme denemesi planlandı.')) })}>{tx('Silmeyi yeniden dene')}</Button>}
                 {(replica.waitingForAgent || replica.status === 'DeleteFailed' && replica.deleteAbandonedAt == null) && <Button variant="outline" disabled={busy} onClick={() => { abandonDelete.reset(); setAbandonReplicaId(replica.id) }}>{replica.deleteNextAttemptAt === null ? tx('Bu kopyanın sorununu kabul et') : tx('Bu kopya için silmeyi durdur')}</Button>}
               </div>)}
             </div>

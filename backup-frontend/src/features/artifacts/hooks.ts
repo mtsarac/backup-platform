@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { abandonReplicaDeletion, cancelArtifactDeletion, deleteArtifact, getArtifact, listArtifacts, startReplicaRepair, getReplicaRepair, cancelReplicaRepair, listReplicaRepairs } from './api'
+import { abandonReplicaDeletion, retryReplicaDeletion, cancelArtifactDeletion, deleteArtifact, getArtifact, listArtifacts, startReplicaRepair, getReplicaRepair, cancelReplicaRepair, listReplicaRepairs } from './api'
 import { storageQueryKeys, useRefreshQuotaWhenFinished } from '@/features/storage/hooks'
 import { deletionHasScheduledWork } from './format'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
@@ -43,7 +43,8 @@ export function useArtifactActions(tenantId: string, id: string) {
   const requestDelete = useMutation({ mutationFn: () => deleteArtifact(tenantId, id), onSuccess: updated })
   const cancelDelete = useMutation({ mutationFn: () => cancelArtifactDeletion(tenantId, id), onSuccess: updated })
   const abandonDelete = useMutation({ mutationFn: (replicaId: string) => abandonReplicaDeletion(tenantId, id, replicaId), onSuccess: updated })
-  return { requestDelete, cancelDelete, abandonDelete }
+  const retryDelete = useMutation({ mutationFn: (replicaId: string) => retryReplicaDeletion(tenantId, id, replicaId), onSuccess: updated })
+  return { requestDelete, cancelDelete, abandonDelete, retryDelete }
 }
 
 export function useReplicaRepair(tenantId: string, id: string) {

@@ -20,6 +20,10 @@ export function cancelArtifactDeletion(tenantId: string, id: string) {
   return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/cancel-delete`), { method: 'POST' })
 }
 
+export function retryReplicaDeletion(tenantId: string, id: string, replicaId: string) {
+  return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/replicas/${encodeURIComponent(replicaId)}/retry-delete`), { method: 'POST' })
+}
+
 export function abandonReplicaDeletion(tenantId: string, id: string, replicaId: string) {
   return apiRequest<BackupArtifact>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/replicas/${encodeURIComponent(replicaId)}/abandon-delete`), { method: 'POST' })
 }

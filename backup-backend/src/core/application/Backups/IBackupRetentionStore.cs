@@ -32,6 +32,9 @@ public sealed record BackupArtifactCancelResult(BackupArtifactCancelKind Kind, B
 public enum BackupReplicaAbandonKind { NotFound = 1, Abandoned, NotEligible }
 public sealed record BackupReplicaAbandonResult(BackupReplicaAbandonKind Kind, BackupArtifactRecord? Artifact);
 
+public enum BackupReplicaRetryKind { NotFound = 1, Retried, NotEligible }
+public sealed record BackupReplicaRetryResult(BackupReplicaRetryKind Kind, BackupArtifactRecord? Artifact);
+
 /// <summary>What the retention scan did in one batch.</summary>
 /// <param name="ArtifactsExamined">Expired, unpinned artifacts the batch looked at; a full batch means there may be more.</param>
 /// <param name="ReplicasMoved">Replicas that entered DeletePending.</param>
@@ -68,6 +71,7 @@ public interface IBackupRetentionStore
     /// <summary>DeletePending back to Available. Refused once a physical delete has begun. Race-safe against the delete workers and against the retention scan.</summary>
     Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null);
     Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
     /// <summary>Newest first (by acceptance), optionally of one job. Includes artifacts whose replicas are all Deleted: history is never dropped.</summary>
     Task<IReadOnlyList<BackupArtifactRecord>> ListArtifactsAsync(TenantId tenantId, Guid? jobId, int limit, CancellationToken cancellationToken);
@@ -97,8 +101,8 @@ public interface IBackupRetentionPlatformStore
         bool dispatchExternalToAgents = false);
     /// <summary>Records verified absence as Deleted. False when the lease token no longer matches or the replica is not Deleting.</summary>
     Task<bool> CompleteDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken);
-    /// <summary>Marks the delete failed and schedules its retry. False when the lease token no longer matches.</summary>
-    Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset nextAttemptAt, CancellationToken cancellationToken);
+    /// <summary>Marks the delete failed and schedules its retry, or stops retrying when <paramref name="nextAttemptAt"/> is null. False when the lease token no longer matches.</summary>
+    Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset? nextAttemptAt, CancellationToken cancellationToken);
     Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
     /// <summary>Of <paramref name="keys"/>, those some replica of ANY status references under <paramref name="storageProvider"/>, in any tenant.</summary>
     Task<IReadOnlySet<string>> FindReferencedKeysAsync(string storageProvider, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);

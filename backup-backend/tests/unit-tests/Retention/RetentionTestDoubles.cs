@@ -79,7 +79,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public Func<Guid, Exception?> CompleteFault { get; set; } = _ => null;
     public Func<Guid, bool> FailResult { get; set; } = _ => true;
     public List<(Guid ReplicaId, Guid Token, DateTimeOffset Now)> Completions { get; } = [];
-    public List<(Guid ReplicaId, Guid Token, DateTimeOffset Now, string Code, DateTimeOffset NextAttemptAt)> Failures { get; } = [];
+    public List<(Guid ReplicaId, Guid Token, DateTimeOffset Now, string Code, DateTimeOffset? NextAttemptAt)> Failures { get; } = [];
 
     // ---- sweeps ----
     public HashSet<(string Provider, string Key)> References { get; } = [];
@@ -112,6 +112,9 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public Task<BackupReplicaAbandonResult> AbandonDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
         Task.FromResult(OnAbandonDelete(tenantId, artifactId, replicaId, now));
 
+    public Task<BackupReplicaRetryResult> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
         ApplyCalls.Add((now, limit));
@@ -138,7 +141,7 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
         return Task.FromResult(CompleteResult(replicaId));
     }
 
-    public Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset nextAttemptAt, CancellationToken cancellationToken)
+    public Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset? nextAttemptAt, CancellationToken cancellationToken)
     {
         _journal.Add($"fail:{replicaId}:{failureCode}");
         Failures.Add((replicaId, leaseToken, now, failureCode, nextAttemptAt));

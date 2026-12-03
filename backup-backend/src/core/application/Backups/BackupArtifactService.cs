@@ -7,6 +7,7 @@ namespace BackupPlatform.Application.Backups;
 public sealed record ArtifactDeleteResponse(BackupArtifactDeleteKind Kind, BackupArtifactView? Artifact);
 public sealed record ArtifactCancelDeleteResponse(BackupArtifactCancelKind Kind, BackupArtifactView? Artifact);
 public sealed record ArtifactAbandonDeleteResponse(BackupReplicaAbandonKind Kind, BackupArtifactView? Artifact);
+public sealed record ArtifactRetryDeleteResponse(BackupReplicaRetryKind Kind, BackupArtifactView? Artifact);
 
 /// <summary>
 /// What an operator may do with backups and with the retention of a job. Every operation is scoped to one tenant (an artifact of another tenant is
@@ -51,6 +52,12 @@ public sealed class BackupArtifactService(IBackupRetentionStore store, IBackupSc
     {
         var result = await store.AbandonDeleteAsync(tenantId, artifactId, replicaId, requestedByUserId, time.GetUtcNow(), cancellationToken);
         return new ArtifactAbandonDeleteResponse(result.Kind, ToView(result.Artifact));
+    }
+
+    public async Task<ArtifactRetryDeleteResponse> RetryDeleteAsync(TenantId tenantId, Guid artifactId, Guid replicaId, Guid requestedByUserId, CancellationToken cancellationToken)
+    {
+        var result = await store.RetryDeleteAsync(tenantId, artifactId, replicaId, requestedByUserId, time.GetUtcNow(), cancellationToken);
+        return new ArtifactRetryDeleteResponse(result.Kind, ToView(result.Artifact));
     }
 
     /// <summary>

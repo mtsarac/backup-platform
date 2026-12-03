@@ -220,7 +220,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         return true;
     }
 
-    public async Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset nextAttemptAt, CancellationToken cancellationToken)
+    public async Task<bool> FailDeletionAsync(Guid replicaId, Guid leaseToken, DateTimeOffset now, string failureCode, DateTimeOffset? nextAttemptAt, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -236,7 +236,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             new Dictionary<string, object?>
             {
                 ["artifactId"] = replica.ArtifactId.ToString("D"),
-                ["result"] = "retry_scheduled",
+                ["result"] = nextAttemptAt is null ? "retries_stopped" : "retry_scheduled",
                 ["absenceVerified"] = false,
                 ["failureCode"] = safeCode,
                 ["attempt"] = replica.DeleteAttempts,

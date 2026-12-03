@@ -79,6 +79,7 @@ const actionLabels: Record<string, string> = {
   get 'backup_artifact.retention_applied'() { return tx("Yedekleme saklama süresi doldu") },
   get 'backup_replica.physical_delete_failed'() { return tx("Yedekleme kopyası silinemedi") },
   get 'backup_replica.delete_abandoned'() { return tx("Yedekleme kopyası silme denemeleri durduruldu") },
+  get 'backup_replica.delete_retry_requested'() { return tx("Yedekleme kopyası silme yeniden denendi") },
   get 'backup_replica.orphan_recorded'() { return tx("Sahipsiz yedekleme kopyası kaydedildi") },
   get 'backup_replica.quarantined'() { return tx("Yedekleme kopyası karantinaya alındı") },
   get 'backup_storage.orphan_delete_completed'() { return tx("Sahipsiz depolama nesnesi silindi") },
