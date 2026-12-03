@@ -70,6 +70,7 @@ builder.Services.AddAgentHost(builder.Configuration);
 builder.Services.AddSingleton(_ => new AgentLogJournal(AgentCredentialStoreFactory.ResolveDirectory(builder.Configuration["Agent:CredentialStoreDirectory"]),
     builder.Configuration.GetValue<int?>("Agent:Logging:MaxPendingSegments") ?? AgentLogJournal.DefaultMaxPendingSegments));
 builder.Services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<AgentLogJournal>());
+builder.Services.AddSingleton<ILoggerProvider>(_ => new AgentUpdateDeferralLog(Console.Error));
 builder.Services.AddHttpClient<AgentLogSender>(client => client.Timeout = TimeSpan.FromSeconds(30))
     .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
     .SetHandlerLifetime(TimeSpan.FromMinutes(2));
