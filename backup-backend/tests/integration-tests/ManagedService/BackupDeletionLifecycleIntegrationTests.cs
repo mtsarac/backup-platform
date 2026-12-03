@@ -251,27 +251,33 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.Contains(foreignSecret, secrets.Values.Keys);
         Assert.DoesNotContain(agentSecret, secrets.Values.Keys);
         Assert.DoesNotContain("connection-secret", secrets.Values.Keys);
-        var audit = Assert.Single(await read.AuditEvents.Where(e => e.TenantId == s.Agent.TenantId && e.Action == "tenant.deleted").ToListAsync());
-        Assert.Contains("\"legacySecretsChecked\": true", audit.DetailsJson);
+        Assert.Single(await read.AuditEvents.Where(e => e.TenantId == s.Agent.TenantId && e.Action == "tenant.deleted").ToListAsync());
         Assert.True(await read.AuditEvents.AnyAsync(e => e.TenantId == s.Agent.TenantId && e.Action == "backup_deletion.requested"));
     }
 
     [Fact]
-    public async Task UnverifiableLegacySecretsBlockNormalCompletionButNotAnAuditedForcedOne()
+    public async Task UnverifiableDatabaseCredentialsBlockEvenAForcedCompletion()
     {
         await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
         var secrets = new MemorySecrets { FailListing = true };
+        var agentSecret = $"dbc-{s.Agent.AgentId.Value:N}-aaaaaaaaaaaa";
+        secrets.Values[agentSecret] = "x";
         var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
         var name = await RequestAndDeleteReplicasAsync(s);
 
         Assert.Equal(TenantPurgeOutcome.ConfirmationMismatch, await purge.CompleteAsync(s.Agent.TenantId, "wrong", false, s.Actor, DateTimeOffset.UtcNow, default));
         Assert.Equal(TenantPurgeOutcome.SecretsUnverifiable, await purge.CompleteAsync(s.Agent.TenantId, name, false, s.Actor, DateTimeOffset.UtcNow, default));
-        await using (var still = s.Db.CreatePlatformContext()) Assert.True(await still.Tenants.AnyAsync(t => t.Id == s.Agent.TenantId));
+        Assert.Equal(TenantPurgeOutcome.SecretsUnverifiable, await purge.CompleteAsync(s.Agent.TenantId, name, true, s.Actor, DateTimeOffset.UtcNow, default));
+        await using (var still = s.Db.CreatePlatformContext())
+        {
+            Assert.True(await still.Tenants.AnyAsync(t => t.Id == s.Agent.TenantId));
+            Assert.True(await still.Agents.AnyAsync(a => a.TenantId == s.Agent.TenantId));
+        }
+        Assert.Contains(agentSecret, secrets.Values.Keys);
 
+        secrets.FailListing = false;
         Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, true, s.Actor, DateTimeOffset.UtcNow, default));
-        await using var read = s.Db.CreatePlatformContext();
-        var audit = Assert.Single(await read.AuditEvents.Where(e => e.TenantId == s.Agent.TenantId && e.Action == "tenant.deleted").ToListAsync());
-        Assert.Contains("\"legacySecretsChecked\": false", audit.DetailsJson);
+        Assert.DoesNotContain(agentSecret, secrets.Values.Keys);
     }
 
     [Fact]
