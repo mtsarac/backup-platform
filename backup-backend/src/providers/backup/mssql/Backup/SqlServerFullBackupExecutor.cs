@@ -277,7 +277,8 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
 
         if (failure is null)
         {
-            state.BackupFinishedAt = time.GetUtcNow();
+            var finishedAt = time.GetUtcNow();
+            state.BackupFinishedAt = finishedAt > state.BackupStartedAt ? finishedAt : state.BackupStartedAt;
             if (agent.FileLength(request.StagedFileName) is not { } size)
             {
                 state.Fail(BackupFailureKind.SqlBackupFailed, BackupExecutionStage.BackingUp, SqlServerBackupReasons.StagingMappingMismatch, MappingMismatchMessage);
