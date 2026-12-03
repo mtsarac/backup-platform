@@ -2,7 +2,7 @@ import { apiRequest } from '@/lib/api/client'
 import type {
   AuditFilters, CreateUserInput, ListQueryParams, PageParams, PagedResult, PlatformAgent, PlatformAgentDetail,
   PlatformAgentFilters, PlatformAuditEntry, PlatformMembership, PlatformSummary, PlatformTenant, PlatformTenantDetail,
-  PlatformUser, SearchParams, TenantEnrollmentResult, UpdateUserInput,
+  PlatformUser, SearchParams, TenantDeletionStatus, TenantEnrollmentResult, UpdateUserInput,
 } from './types'
 import type {
   AssignSubscriptionInput, AssignSubscriptionResult, CreatePlanInput, Plan, PlanFilters, PlanInput, StorageLimitOverride,
@@ -42,6 +42,22 @@ export function getTenant(tenantId: string, signal?: AbortSignal) {
 
 export function renameTenant(tenantId: string, name: string) {
   return apiRequest<PlatformTenant>(tenantUrl(tenantId), { method: 'PUT', json: { name } })
+}
+
+export function getTenantDeletion(tenantId: string, signal?: AbortSignal) {
+  return apiRequest<TenantDeletionStatus>(`${tenantUrl(tenantId)}/deletion`, { signal })
+}
+
+export function requestTenantDeletion(tenantId: string, confirmation: string) {
+  return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion`, { method: 'POST', json: { confirmation } })
+}
+
+export function completeTenantDeletion(tenantId: string, confirmation: string) {
+  return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/complete`, { method: 'POST', json: { confirmation } })
+}
+
+export function forceFinishTenantDeletion(tenantId: string, confirmation: string) {
+  return apiRequest<unknown>(`${tenantUrl(tenantId)}/deletion/force-finish`, { method: 'POST', json: { confirmation } })
 }
 
 export function setTenantEnrollment(tenantId: string, enabled: boolean) {

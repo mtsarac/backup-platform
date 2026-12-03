@@ -41,6 +41,23 @@ export interface PlatformTenant {
   enrollmentEnabled: boolean
 }
 
+export interface TenantDeletionReplica {
+  replicaId: string
+  artifactId: string
+  provider: string
+  target: string
+  key: string
+  status: string
+  agentId: string | null
+  deleteAfter: string | null
+  abandonedAt: string | null
+}
+
+export interface TenantDeletionStatus {
+  requestedAt: string
+  pendingAgentReplicas: TenantDeletionReplica[]
+}
+
 export interface PlatformTenantDetail {
   tenantId: string
   name: string
