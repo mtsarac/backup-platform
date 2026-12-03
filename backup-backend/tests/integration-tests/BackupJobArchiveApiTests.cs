@@ -310,9 +310,16 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, "backup bytes");
             });
+            scenario.Clock.Advance(TimeSpan.FromSeconds(1));
+            var newer = await AcceptBackupAsync(scenario, jobId, claim => ManagedKey(scenario, jobId, claim), key =>
+            {
+                var newerPath = Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(newerPath)!);
+                File.WriteAllText(newerPath, "newer backup bytes");
+            });
             await ArchiveOkAsync(scenario, jobId);
 
-            scenario.Clock.Advance(TimeSpan.FromSeconds(2)); // expiry
+            scenario.Clock.Advance(TimeSpan.FromSeconds(1));
             await RunRetentionAsync(scenario);
             Assert.Equal("DeletePending", (await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("state").GetString());
             Assert.True(File.Exists(path));
@@ -322,6 +329,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
 
             Assert.False(File.Exists(path));
             Assert.Equal("Deleted", (await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("state").GetString());
+            Assert.Equal("Available", (await ArtifactAsync(scenario, newer.ArtifactId)).GetProperty("state").GetString());
         }
         finally { Directory.Delete(root, recursive: true); }
     }
