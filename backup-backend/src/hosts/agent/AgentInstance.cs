@@ -6,6 +6,8 @@ internal static partial class AgentInstance
 {
     internal static string WindowsServiceName(string? instance) => "BackupAgent" + Suffix(instance);
 
+    internal static string WindowsServiceAccount(string? instance) => "NT SERVICE\\" + WindowsServiceName(instance);
+
     internal static string WindowsUpdateTaskName(string? instance) => "BackupAgentUpdate" + Suffix(instance);
 
     internal static string Suffix(string? instance)

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace BackupPlatform.Agent.Host;
 
-internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDirectory, IHostApplicationLifetime lifetime) : BackgroundService
+internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDirectory, string? instance, IHostApplicationLifetime lifetime) : BackgroundService
 {
     private static readonly byte[] Entropy = "backup-platform/agent/enrollment-request/v1"u8.ToArray();
 
@@ -21,9 +21,10 @@ internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDi
         try
         {
             using var account = WindowsIdentity.GetCurrent();
-            if (!string.Equals(account.Name, "NT SERVICE\\BackupAgent", StringComparison.OrdinalIgnoreCase))
+            var expectedAccount = AgentInstance.WindowsServiceAccount(instance);
+            if (!string.Equals(account.Name, expectedAccount, StringComparison.OrdinalIgnoreCase))
             {
-                throw new AgentEnrollmentException("Enrollment bootstrap must run as NT SERVICE\\BackupAgent through the Windows Service installer.");
+                throw new AgentEnrollmentException($"Enrollment bootstrap must run as {expectedAccount} through the Windows Service installer.");
             }
             VerifyStaging(requestPath, account.User!);
             var protectedData = await File.ReadAllBytesAsync(requestPath, stoppingToken).ConfigureAwait(false);

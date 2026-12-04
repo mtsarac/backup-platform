@@ -32,7 +32,7 @@ if (args.FirstOrDefault() == "--service-enroll")
     var bootstrap = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ContentRootPath = AppContext.BaseDirectory });
     bootstrap.Services.AddAgentPlatformHosting(bootstrap.Configuration["Agent:Instance"]);
     bootstrap.Services.AddSingleton<IHostedService>(provider =>
-        new WindowsEnrollmentWorker(args[1], args[2], provider.GetRequiredService<IHostApplicationLifetime>()));
+        new WindowsEnrollmentWorker(args[1], args[2], bootstrap.Configuration["Agent:Instance"], provider.GetRequiredService<IHostApplicationLifetime>()));
     using var serviceHost = bootstrap.Build();
     await serviceHost.RunAsync();
     return;

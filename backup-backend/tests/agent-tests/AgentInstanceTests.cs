@@ -15,6 +15,12 @@ public sealed class AgentInstanceTests
     }
 
     [Theory]
+    [InlineData(null, "NT SERVICE\\BackupAgent")]
+    [InlineData("i383", "NT SERVICE\\BackupAgent-i383")]
+    public void The_enrollment_bootstrap_expects_the_virtual_account_of_its_own_service(string? instance, string account) =>
+        Assert.Equal(account, AgentInstance.WindowsServiceAccount(instance));
+
+    [Theory]
     [InlineData("Tenant")]
     [InlineData("-b")]
     [InlineData("a b")]
