@@ -6,6 +6,7 @@ using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using BackupPlatform.Contracts.Downloads;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -38,6 +39,90 @@ public sealed class DirectDownloadSignalsTests
         context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { sdp })));
         var result = await new DirectDownloadSignals(TimeProvider.System).BrowserAsync(context, session);
         Assert.IsType<BadRequest>(result);
+    }
+
+    [Fact]
+    public async Task BrowserOfferDropsUnrelatedPublicCandidatesBeforeAgentReceivesIt()
+    {
+        var (result, offer) = await Submit("a=candidate:1 1 udp 1 8.8.8.8 1234 typ host\r\na=candidate:2 1 udp 1 10.0.0.1 1234 typ host\r\n", "203.0.113.1");
+        Assert.IsType<Ok<DownloadSignal>>(result);
+        Assert.DoesNotContain("8.8.8.8", offer);
+        Assert.Contains("10.0.0.1", offer);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.1", true)]
+    [InlineData("172.16.0.1", true)]
+    [InlineData("172.31.255.255", true)]
+    [InlineData("172.15.255.255", false)]
+    [InlineData("172.32.0.1", false)]
+    [InlineData("192.168.1.1", true)]
+    [InlineData("192.169.1.1", false)]
+    [InlineData("203.0.113.1", true)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("169.254.0.1", false)]
+    [InlineData("224.0.0.1", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("::1", false)]
+    [InlineData("2001:db8::1", false)]
+    public async Task OnlyPermittedCandidateAddressesAreForwarded(string address, bool allowed)
+    {
+        var (result, offer) = await Submit($"a=candidate:1 1 udp 1 {address} 1234 typ host\r\n", "203.0.113.1");
+        if (allowed)
+        {
+            Assert.IsType<Ok<DownloadSignal>>(result);
+            Assert.Contains($" {address} ", offer);
+        }
+        else
+        {
+            Assert.IsType<BadRequest>(result);
+            Assert.Null(offer);
+        }
+    }
+
+    [Fact]
+    public async Task BrowserPeerIPv6AndRewrittenMdnsAreAllowed()
+    {
+        var (result, offer) = await Submit(Mdns, "2001:db8::1");
+        Assert.IsType<Ok<DownloadSignal>>(result);
+        Assert.Contains(" 2001:db8::1 54321 typ host", offer);
+        Assert.DoesNotContain(".local", offer);
+    }
+
+    [Fact]
+    public async Task BrowserPeerIPv6NumericCandidateIsAllowed()
+    {
+        var (result, offer) = await Submit("a=candidate:1 1 udp 1 2001:db8::1 1234 typ host\r\n", "2001:db8::1");
+        Assert.IsType<Ok<DownloadSignal>>(result);
+        Assert.Contains(" 2001:db8::1 ", offer);
+    }
+
+    [Fact]
+    public async Task OverflowingMdnsPriorityDoesNotThrow()
+    {
+        var (result, offer) = await Submit(Mdns.Replace("2113937151", "999999999999999999999999"), "203.0.113.1");
+        Assert.IsType<BadRequest>(result);
+        Assert.Null(offer);
+    }
+
+    private static async Task<(IResult Result, string? Offer)> Submit(string candidates, string client)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = TenantId.New();
+        var checksum = new string('b', 64);
+        var artifact = new BackupArtifact(Guid.NewGuid(), tenant, Guid.NewGuid(), 1024, checksum, checksum, "sha256", now, "{}", "{}");
+        var replica = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, "central", "default", "backup.bak", 1024,
+            checksum, "sha256", "Verified", "ReadBack", now, now, BackupStorageExecutionLocation.Backend, null);
+        artifact.AddReplica(replica);
+        var session = new DownloadSession(Guid.NewGuid(), artifact, replica, Guid.NewGuid(), "backup.bak", now, TimeSpan.FromHours(1));
+        var signals = new DirectDownloadSignals(TimeProvider.System);
+        var http = new DefaultHttpContext();
+        http.Request.Method = "POST";
+        http.Request.ContentType = "application/json";
+        http.Connection.RemoteIpAddress = IPAddress.Parse(client);
+        http.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new DownloadSignal(Head + candidates + Tail))));
+        return (await signals.BrowserAsync(http, session), signals.Offer(session.Id));
     }
 
     [Fact]
