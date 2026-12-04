@@ -27,7 +27,8 @@ services:
       AgentDistribution__PackagesDirectory: /app/agent-dist
       AgentDistribution__PublicBaseUrl: https://${PUBLIC_HOST:?set PUBLIC_HOST in .env.prod}
       # nginx terminates TLS; the API honours X-Forwarded-* and the forwarded agent client certificate only from this address.
-      Authentication__TrustedProxies__0: 172.29.0.10
+      Authentication__TrustedProxies: ${TRUSTED_PROXIES:-172.29.0.10}
+      Authentication__ForwardLimit: ${FORWARD_LIMIT:-1}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
       GoogleDrive__ClientId: ${GOOGLE_CLIENT_ID:-}
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}

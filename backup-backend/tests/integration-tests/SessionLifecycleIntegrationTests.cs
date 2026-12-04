@@ -121,9 +121,31 @@ public sealed class SessionLifecycleIntegrationTests(PostgreSqlFixture fixture) 
         {
             using var response = await browser.SendAsync(HttpMethod.Post, "/api/auth/login",
                 new { loginIdentifier = $"unknown-{Guid.NewGuid():N}", password = "wrong-password" },
-                headers: [new("X-Forwarded-For", $"192.0.2.{i}")]);
+                headers: [new("X-Forwarded-For", $"192.0.2.{i}, 198.51.100.17")]);
             Assert.Equal(i <= 5 ? HttpStatusCode.Unauthorized : HttpStatusCode.TooManyRequests, response.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task UntrustedPeerCannotSpoofClientAddress()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var options = world.Factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>>();
+        var middleware = new Microsoft.AspNetCore.HttpOverrides.ForwardedHeadersMiddleware(
+            _ => Task.CompletedTask, world.Factory.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(), options);
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.10");
+        context.Request.Headers["X-Forwarded-For"] = "203.0.113.9";
+        await middleware.Invoke(context);
+        Assert.Equal(IPAddress.Parse("192.0.2.10"), context.Connection.RemoteIpAddress);
+    }
+
+    [Fact]
+    public async Task InvalidTrustedProxyCidrPreventsStartup()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AgentWorld.CreateAsync(fixture,
+            configuration: new Dictionary<string, string?> { ["Authentication:TrustedProxies"] = "10.10.10.0/99" }));
+        Assert.Contains("10.10.10.0/99", error.Message);
     }
 
     [Theory]
@@ -134,13 +156,13 @@ public sealed class SessionLifecycleIntegrationTests(PostgreSqlFixture fixture) 
         var configuration = new Dictionary<string, string?>
         {
             ["ForwardedHeaders_Enabled"] = "true",
-            ["Authentication:TrustedProxies:0"] = trusted ? "127.0.0.1" : "192.0.2.10"
+            ["Authentication:TrustedProxies"] = trusted ? "192.0.2.1" : "192.0.2.10"
         };
         await using var world = await AgentWorld.CreateAsync(fixture, configuration: configuration,
             configureServices: services => services.Configure<HttpsRedirectionOptions>(options => options.HttpsPort = 443));
         var response = await world.Factory.Server.SendAsync(context =>
         {
-            context.Connection.RemoteIpAddress = IPAddress.Loopback;
+            context.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.1");
             context.Request.Scheme = "http";
             context.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost");
             context.Request.Path = "/api/auth/antiforgery";
@@ -151,15 +173,15 @@ public sealed class SessionLifecycleIntegrationTests(PostgreSqlFixture fixture) 
     }
 
     [Theory]
-    [InlineData("10.10.10.82", "198.51.100.17")]
-    [InlineData("10.10.10.83", "10.10.10.82")]
+    [InlineData("10.10.10.80/29", "198.51.100.17")]
+    [InlineData("10.10.10.88/29", "10.10.10.82")]
     public async Task ForwardedAddressStopsAtFirstUntrustedProxy(string trustedUpstream, string expected)
     {
         await using var world = await AgentWorld.CreateAsync(fixture, kestrel: true,
             configuration: new Dictionary<string, string?>
             {
-                ["Authentication:TrustedProxies:0"] = "127.0.0.1",
-                ["Authentication:TrustedProxies:1"] = trustedUpstream
+                ["Authentication:TrustedProxies"] = trustedUpstream,
+                ["Authentication:ForwardLimit"] = "2"
             });
         var account = await world.SeedUserAsync();
         using var client = AgentWorld.CreateTrustingClient(world.ServerAddress!, handleCookies: true);
@@ -176,7 +198,7 @@ public sealed class SessionLifecycleIntegrationTests(PostgreSqlFixture fixture) 
     public async Task ConfiguredProxySuppliesClientAddress()
     {
         await using var world = await AgentWorld.CreateAsync(fixture, kestrel: true,
-            configuration: new Dictionary<string, string?> { ["Authentication:TrustedProxies:0"] = "127.0.0.1" });
+            configuration: new Dictionary<string, string?> { ["Authentication:TrustedProxies"] = "127.0.0.1" });
         var account = await world.SeedUserAsync();
         using var client = AgentWorld.CreateTrustingClient(world.ServerAddress!, handleCookies: true);
         var browser = new BrowserSession(client);

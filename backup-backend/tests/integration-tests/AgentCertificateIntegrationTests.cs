@@ -132,7 +132,7 @@ public sealed class AgentCertificateIntegrationTests(PostgreSqlFixture fixture) 
         await using var world = await AgentWorld.CreateAsync(fixture,
             configuration: new Dictionary<string, string?>
             {
-                ["Authentication:TrustedProxies:0"] = "10.9.8.7",
+                ["Authentication:TrustedProxies"] = "10.9.8.0/24",
                 ["Authentication:ClientCertificateHeader:Name"] = headerName,
                 ["Authentication:ClientCertificateHeader:Format"] = format
             },
