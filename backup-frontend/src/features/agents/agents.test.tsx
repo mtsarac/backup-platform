@@ -14,12 +14,18 @@ import { AddAgentDialog } from './add-agent-dialog'
 import type { AgentDetail, CreatedEnrollmentToken } from './types'
 import * as api from './api'
 import * as jobsApi from '@/features/backup-jobs/api'
+import { useBackupJobs } from '@/features/backup-jobs/hooks'
+import { buildRow } from '@/features/dashboard/protection'
 import * as discoveryApi from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, supportedAgent } from '@/features/discovery/test-fixtures'
 import { setViewport } from '@/test/viewport'
 
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Test' } }))
 vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: vi.fn() }))
+vi.mock('@/pages/dashboard/use-protection', () => ({ useJobRows: () => {
+  const jobs = useBackupJobs()
+  return { ...jobs, rows: (jobs.data ?? []).map(job => buildRow({ job, days: [], hasSucceeded: false, offline: false })) }
+} }))
 vi.mock('@/features/discovery/api', () => ({ getDiscoveryAgents: vi.fn(), getDiscoveryInstances: vi.fn(), getDiscoveryInstance: vi.fn() }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', () => ({ getAgentDistribution: vi.fn(), getAgents: vi.fn(), getAgent: vi.fn(), revokeAgent: vi.fn(), getEnrollmentPolicy: vi.fn(), setEnrollmentPolicy: vi.fn(), getEnrollmentTokens: vi.fn(), getEnrollmentTokenStatus: vi.fn(), createEnrollmentToken: vi.fn(), revokeEnrollmentToken: vi.fn() }))
@@ -205,6 +211,25 @@ describe('Backup computer page', () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     expect(await screen.findByText('Muhasebe')).toBeInTheDocument()
     expect(screen.queryByText('Başka bilgisayarın işi')).not.toBeInTheDocument()
+  })
+
+  it('uses the jobs list empty state when this computer has no jobs', async () => {
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    expect(await section.findByText('Bu bilgisayar için tanımlı yedekleme işi yok.')).toBeVisible()
+    expect(section.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('keeps the job details and link available in narrow cards', async () => {
+    setViewport(false)
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null, createdAt: '2026-01-01T00:00:00Z' }] as never)
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    expect(await section.findByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
+    expect(section.getByText('İlk yedek bekleniyor')).toBeVisible()
+    expect(section.getByText('Etkin')).toBeVisible()
+    expect(section.getByText('Zamanlanmadı')).toBeVisible()
+    expect(section.getByRole('list', { name: 'Bu bilgisayarın yedekleme işleri' })).toBeVisible()
   })
 
   it('sorts this computer’s jobs by newest creation and lets the reader sort by name', async () => {
