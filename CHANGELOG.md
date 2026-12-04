@@ -15,4 +15,5 @@ Agent packages use the same `0.minor.patch` version scheme. Agents on the earlie
 - Deletion failures expose a redacted exception type, and replica deletion avoids retrying failures that require operator action.
 - Platform administrators can delete a workspace with explicit confirmation. Deletion revokes its agents and tokens, removes stored secrets and data, and shows pending replica deletions; force-finish records replicas or legacy secrets that could not be verified.
 - Ordinary retention preserves the newest successful backup per job that has an available verified replica. Manual deletion and subscription expiry remain independent.
+- Agent-direct downloads work with default Edge and Chrome settings: for a browser offer that hides its address behind a `.local` name, the platform adds a candidate at the address the browser connected from.
 
