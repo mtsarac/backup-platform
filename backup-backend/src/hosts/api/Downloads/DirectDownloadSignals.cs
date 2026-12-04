@@ -12,7 +12,7 @@ public sealed partial class DirectDownloadSignals(TimeProvider time)
     [GeneratedRegex(@"^a=candidate:(\S+) (\d+) udp (\d+) \S+\.local (\d+) typ host([^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex MdnsHostCandidate();
 
-    [GeneratedRegex(@"^a=candidate:[^\r\n]*(?:\r?\n|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\r*a=candidate:[^\n]*(?:\n|$)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex CandidateLine();
 
     private sealed record Entry(string Offer, string? Answer, DateTimeOffset ExpiresAt);
@@ -52,6 +52,7 @@ public sealed partial class DirectDownloadSignals(TimeProvider time)
         var result = CandidateLine().Replace(sdp, match =>
         {
             var fields = match.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (match.Value.Trim('\r', '\n').Contains('\r')) return "";
             if (fields.Length < 8 || !IPAddress.TryParse(fields[4], out var address)) return "";
             if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
             var bytes = address.GetAddressBytes();

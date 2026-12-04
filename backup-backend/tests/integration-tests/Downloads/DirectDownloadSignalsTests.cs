@@ -50,6 +50,23 @@ public sealed class DirectDownloadSignalsTests
         Assert.Contains("10.0.0.1", offer);
     }
 
+
+    [Fact]
+    public async Task CandidateAfterExtraCarriageReturnIsStillFiltered()
+    {
+        var (result, offer) = await Submit("\ra=candidate:1 1 udp 1 8.8.8.8 1234 typ host\r\na=candidate:2 1 udp 1 10.0.0.1 1234 typ host\r\n", "203.0.113.1");
+        Assert.IsType<Ok<DownloadSignal>>(result);
+        Assert.DoesNotContain("8.8.8.8", offer);
+    }
+
+    [Fact]
+    public async Task CandidateWithEmbeddedCarriageReturnIsDropped()
+    {
+        var (result, offer) = await Submit("a=candidate:1 1 udp 1 8.8.8.8 1234 typ host \rxx\r\na=candidate:2 1 udp 1 10.0.0.1 1234 typ host\r\n", "203.0.113.1");
+        Assert.IsType<Ok<DownloadSignal>>(result);
+        Assert.DoesNotContain("8.8.8.8", offer);
+    }
+
     [Theory]
     [InlineData("10.0.0.1", true)]
     [InlineData("172.16.0.1", true)]
