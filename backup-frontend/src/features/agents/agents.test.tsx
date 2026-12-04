@@ -14,12 +14,19 @@ import { AddAgentDialog } from './add-agent-dialog'
 import type { AgentDetail, CreatedEnrollmentToken } from './types'
 import * as api from './api'
 import * as jobsApi from '@/features/backup-jobs/api'
+import { useBackupJobs } from '@/features/backup-jobs/hooks'
+import { buildRow } from '@/features/dashboard/protection'
 import * as discoveryApi from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, supportedAgent } from '@/features/discovery/test-fixtures'
 import { setViewport } from '@/test/viewport'
 
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Test' } }))
+const jobStatusState = vi.hoisted(() => ({ error: null as Error | null }))
 vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: vi.fn() }))
+vi.mock('@/pages/dashboard/use-protection', () => ({ useJobRows: (_tenantId: string, agentId?: string) => {
+  const jobs = useBackupJobs()
+  return { ...jobs, error: jobStatusState.error ?? jobs.error, core: [jobs], rows: (jobs.data ?? []).filter(job => !agentId || job.agentId === agentId).map(job => buildRow({ job: { ...job, configuration: job.configuration ?? { engine: 'mssql', database: 'test' } } as typeof job, days: [], hasSucceeded: false, offline: false })) }
+} }))
 vi.mock('@/features/discovery/api', () => ({ getDiscoveryAgents: vi.fn(), getDiscoveryInstances: vi.fn(), getDiscoveryInstance: vi.fn() }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', () => ({ getAgentDistribution: vi.fn(), getAgents: vi.fn(), getAgent: vi.fn(), revokeAgent: vi.fn(), getEnrollmentPolicy: vi.fn(), setEnrollmentPolicy: vi.fn(), getEnrollmentTokens: vi.fn(), getEnrollmentTokenStatus: vi.fn(), createEnrollmentToken: vi.fn(), revokeEnrollmentToken: vi.fn() }))
@@ -40,6 +47,7 @@ function mount(content: ReactNode, path = '/tenants/tenant-a/agents') {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  jobStatusState.error = null
   vi.mocked(api.getAgentDistribution).mockResolvedValue({ serverUrl: 'https://backend.example:7443', packages: { 'win-x64': true, 'linux-x64': true, 'win-x64-setup': true } })
   Object.assign(tenancy, { tenantId: 'tenant-a' })
   vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([])
@@ -207,6 +215,45 @@ describe('Backup computer page', () => {
     expect(screen.queryByText('Başka bilgisayarın işi')).not.toBeInTheDocument()
   })
 
+  it('keeps job links available when status data fails', async () => {
+    jobStatusState.error = new Error('status unavailable')
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null }] as never)
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    expect(await section.findByRole('link', { name: 'Muhasebe' })).toBeVisible()
+    expect(section.getByText('Sağlık bilgisi alınamadı.')).toBeVisible()
+    expect(section.getByRole('combobox', { name: 'Durum' })).toBeDisabled()
+  })
+
+  it('filters this computer’s jobs by backup status', async () => {
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null }] as never)
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    await section.findByRole('link', { name: 'Muhasebe' })
+    fireEvent.change(section.getByRole('combobox', { name: 'Durum' }), { target: { value: 'attention' } })
+    expect(section.queryByRole('link', { name: 'Muhasebe' })).not.toBeInTheDocument()
+    expect(section.getByText('Aramanızla eşleşen iş yok.')).toBeVisible()
+  })
+
+  it('uses the jobs list empty state when this computer has no jobs', async () => {
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    expect(await section.findByText('Bu bilgisayar için tanımlı yedekleme işi yok.')).toBeVisible()
+    expect(section.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('keeps the job details and link available in narrow cards', async () => {
+    setViewport(false)
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null, createdAt: '2026-01-01T00:00:00Z' }] as never)
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    expect(await section.findByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
+    expect(section.getByText('İlk yedek bekleniyor', { selector: 'span' })).toBeVisible()
+    expect(section.getByText('Etkin')).toBeVisible()
+    expect(section.getByText('Zamanlanmadı')).toBeVisible()
+    expect(section.getByRole('list', { name: 'Bu bilgisayarın yedekleme işleri' })).toBeVisible()
+  })
+
   it('sorts this computer’s jobs by newest creation and lets the reader sort by name', async () => {
     vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([
       { id: 'a', name: 'Alfa', agentId: 'agent-a', enabled: true, createdAt: '2026-01-01T00:00:00Z' },
@@ -219,7 +266,7 @@ describe('Backup computer page', () => {
     expect(names()).toEqual(['Zeta', 'Alfa'])
     fireEvent.click(within(section.getByRole('columnheader', { name: 'Yedekleme işi' })).getByRole('button'))
     expect(names()).toEqual(['Alfa', 'Zeta'])
-    expect(section.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(section.getByRole('searchbox')).toBeInTheDocument()
   })
 
   it('links each job to its details and lists the discovered databases only for a computer that can scan', async () => {

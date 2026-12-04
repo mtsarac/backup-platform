@@ -7,6 +7,7 @@ import { LocationProbe } from '@/features/platform/location-probe'
 import { setViewport } from '@/test/viewport'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { BackupJobsPage } from './backup-jobs-page'
+import { useJobRows } from '@/pages/dashboard/use-protection'
 import { getBackupJobs, getHealthTimeline } from '@/features/backup-jobs/api'
 import { healthyJobHealth, savedJob } from '@/features/backup-jobs/test-fixtures'
 import { getAgents } from '@/features/agents/api'
@@ -54,6 +55,17 @@ beforeEach(() => {
     return { items: never ? [] : [makeRun({ id: `run-${id}`, jobId: id, status: 'Succeeded', completedAt: succeeded[id] ?? null })], totalCount: never ? 0 : 1, page: 1, pageSize: 1 }
   })
   vi.mocked(getBackup).mockResolvedValue(makeRun({ id: 'run-r' }))
+})
+
+it('loads per-job status only for the requested computer', async () => {
+  vi.mocked(getBackupJobs).mockResolvedValue([makeJob('own', 'Own', 1, onComputer('agent-a', 'A')), makeJob('other', 'Other', 2, onComputer('agent-b', 'B'))])
+  function ScopedRows() {
+    const data = useJobRows('tenant-a', 'agent-a')
+    return <div>{data.isPending ? 'Loading' : data.error ? 'Error' : data.rows.map(row => row.job.name).join(', ')}</div>
+  }
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ScopedRows /></QueryClientProvider>)
+  expect(await screen.findByText('Own')).toBeVisible()
+  expect(vi.mocked(getBackups).mock.calls.map(([, filters]) => filters?.jobId)).toEqual(['own'])
 })
 
 function mount(url = '/tenants/tenant-a/backup-jobs') {
