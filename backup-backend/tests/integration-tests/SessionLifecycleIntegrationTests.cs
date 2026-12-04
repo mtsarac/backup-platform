@@ -129,7 +129,7 @@ public sealed class SessionLifecycleIntegrationTests(PostgreSqlFixture fixture) 
     [Theory]
     [InlineData(false, HttpStatusCode.TemporaryRedirect)]
     [InlineData(true, HttpStatusCode.OK)]
-    public async Task ForwardedHttpsRequiresTrustedProxyAndProcessesOnlyOneHop(bool trusted, HttpStatusCode expected)
+    public async Task ForwardedHttpsRequiresTrustedProxyAndProcessesOnlyOneProtoHop(bool trusted, HttpStatusCode expected)
     {
         var configuration = new Dictionary<string, string?>
         {
@@ -148,6 +148,28 @@ public sealed class SessionLifecycleIntegrationTests(PostgreSqlFixture fixture) 
             context.Request.Headers["X-Forwarded-Proto"] = "http, https";
         });
         Assert.Equal((int)expected, response.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("10.10.10.82", "198.51.100.17")]
+    [InlineData("10.10.10.83", "10.10.10.82")]
+    public async Task ForwardedAddressStopsAtFirstUntrustedProxy(string trustedUpstream, string expected)
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture, kestrel: true,
+            configuration: new Dictionary<string, string?>
+            {
+                ["Authentication:TrustedProxies:0"] = "127.0.0.1",
+                ["Authentication:TrustedProxies:1"] = trustedUpstream
+            });
+        var account = await world.SeedUserAsync();
+        using var client = AgentWorld.CreateTrustingClient(world.ServerAddress!, handleCookies: true);
+        var browser = new BrowserSession(client);
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.9, 198.51.100.17, 10.10.10.82");
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        using var login = await browser.SendAsync(HttpMethod.Post, "/api/auth/login", new { loginIdentifier = account.Identifier, password = account.Password });
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        using var response = await browser.GetAsync("/api/auth/sessions");
+        Assert.Equal(expected, Assert.Single(AgentWorld.ReadJson(response).EnumerateArray()).GetProperty("ipAddress").GetString());
     }
 
     [Fact]

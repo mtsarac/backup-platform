@@ -5,7 +5,16 @@ public static class SecurityApplicationBuilderExtensions
     public static WebApplication UsePlatformSecurity(this WebApplication app)
     {
         app.UseProxyClientCertificate();
-        app.UseForwardedHeaders(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>>().Value);
+        var forwarded = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>>().Value;
+        var proto = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+        {
+            ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+        };
+        proto.KnownIPNetworks.Clear();
+        proto.KnownProxies.Clear();
+        foreach (var proxy in forwarded.KnownProxies) proto.KnownProxies.Add(proxy);
+        app.UseForwardedHeaders(proto);
+        app.UseForwardedHeaders(forwarded);
         app.Use(async (context, next) =>
         {
             if (context.Request.Path.StartsWithSegments("/api"))
