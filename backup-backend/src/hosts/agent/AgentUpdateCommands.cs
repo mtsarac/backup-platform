@@ -24,6 +24,7 @@ public static class AgentUpdateCommands
             if (!Path.IsPathFullyQualified(directory)) throw new InvalidDataException("Update directories must be absolute.");
             AgentUpdateService.AssertNoLinks(directory);
         }
+        _ = AgentInstance.Suffix(settings.Instance);
         return settings;
     }
 
@@ -52,10 +53,11 @@ public static class AgentUpdateCommands
     public static async Task<bool> TryRunAsync(string[] args)
     {
         if (args.FirstOrDefault() is not ("--supervise-update" or "--apply-update")) return false;
+        AgentUpdateSettings? settings = null;
         try
         {
             if (args.Length != 2) throw new ArgumentException("Use the installed update supervisor/task.");
-            var settings = ReadSettings(args[1]);
+            settings = ReadSettings(args[1]);
             using var stop = new CancellationTokenSource();
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
             if (args[0] == "--supervise-update")
@@ -69,7 +71,7 @@ public static class AgentUpdateCommands
                 try { await ApplyWindowsAsync(settings, stop.Token).ConfigureAwait(false); }
                 catch
                 {
-                    await RunProcessAsync("sc.exe", ["start", "BackupAgent"], CancellationToken.None, false).ConfigureAwait(false);
+                    await RunProcessAsync("sc.exe", ["start", AgentInstance.WindowsServiceName(settings.Instance)], CancellationToken.None, false).ConfigureAwait(false);
                     throw;
                 }
             }
@@ -81,7 +83,7 @@ public static class AgentUpdateCommands
 #if AGENT_PLATFORM_WINDOWS
             if (OperatingSystem.IsWindows() && args[0] == "--apply-update")
             {
-                try { EventLog.WriteEntry("BackupAgent", $"Agent update deferred ({reason}).", EventLogEntryType.Warning); }
+                try { EventLog.WriteEntry(AgentInstance.WindowsServiceName(settings?.Instance), $"Agent update deferred ({reason}).", EventLogEntryType.Warning); }
                 catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { }
             }
 #endif
@@ -131,6 +133,7 @@ public static class AgentUpdateCommands
 
     private static async Task ApplyWindowsAsync(AgentUpdateSettings settings, CancellationToken token)
     {
+        var service = AgentInstance.WindowsServiceName(settings.Instance);
         var control = Path.Combine(settings.Root, "update-control");
         AgentUpdateService.AssertNoLinks(control);
         var statePath = Path.Combine(control, "active.json");
@@ -147,13 +150,13 @@ public static class AgentUpdateCommands
                 File.Delete(activationPath);
                 return;
             }
-            await RunProcessAsync("sc.exe", ["stop", "BackupAgent"], token, false).ConfigureAwait(false);
-            WaitWindowsStopped();
-            await ConfigureWindowsServiceAsync(pending.Previous.Executable, token).ConfigureAwait(false);
+            await RunProcessAsync("sc.exe", ["stop", service], token, false).ConfigureAwait(false);
+            WaitWindowsStopped(service);
+            await ConfigureWindowsServiceAsync(service, pending.Previous.Executable, token).ConfigureAwait(false);
             await WriteStateAsync(statePath, pending.Previous, token).ConfigureAwait(false);
             File.Delete(pendingPath);
             File.Delete(activationPath);
-            await RunProcessAsync("sc.exe", ["start", "BackupAgent"], token).ConfigureAwait(false);
+            await RunProcessAsync("sc.exe", ["start", service], token).ConfigureAwait(false);
             return;
         }
         var previous = JsonSerializer.Deserialize<ActiveRelease>(await File.ReadAllTextAsync(statePath, token).ConfigureAwait(false)) ?? throw new InvalidDataException("No active release journal.");
@@ -192,14 +195,14 @@ public static class AgentUpdateCommands
                 try { using var lease = new FileStream(Path.Combine(settings.Store, ".enrollment.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None); break; }
                 catch (IOException) when (DateTime.UtcNow < deadline) { await Task.Delay(250, token).ConfigureAwait(false); }
             }
-            WaitWindowsStopped();
+            WaitWindowsStopped(service);
             try
             {
                 await WriteStateAsync(pendingPath, new PendingRelease(previous, next), token).ConfigureAwait(false);
                 File.WriteAllText(activationPath, next.Version);
                 File.Delete(Path.Combine(settings.Staging, "healthy"));
-                await ConfigureWindowsServiceAsync(next.Executable, token).ConfigureAwait(false);
-                await RunProcessAsync("sc.exe", ["start", "BackupAgent"], token).ConfigureAwait(false);
+                await ConfigureWindowsServiceAsync(service, next.Executable, token).ConfigureAwait(false);
+                await RunProcessAsync("sc.exe", ["start", service], token).ConfigureAwait(false);
                 deadline = DateTime.UtcNow.AddMinutes(1);
                 while (await ReadHealthAsync(Path.Combine(settings.Staging, "healthy"), token).ConfigureAwait(false) != next.Version && DateTime.UtcNow < deadline)
                     await Task.Delay(250, token).ConfigureAwait(false);
@@ -211,13 +214,13 @@ public static class AgentUpdateCommands
             }
             catch
             {
-                await RunProcessAsync("sc.exe", ["stop", "BackupAgent"], CancellationToken.None, false).ConfigureAwait(false);
-                WaitWindowsStopped();
-                await ConfigureWindowsServiceAsync(previous.Executable, CancellationToken.None).ConfigureAwait(false);
+                await RunProcessAsync("sc.exe", ["stop", service], CancellationToken.None, false).ConfigureAwait(false);
+                WaitWindowsStopped(service);
+                await ConfigureWindowsServiceAsync(service, previous.Executable, CancellationToken.None).ConfigureAwait(false);
                 await WriteStateAsync(statePath, previous, CancellationToken.None).ConfigureAwait(false);
                 File.Delete(pendingPath);
                 File.Delete(activationPath);
-                await RunProcessAsync("sc.exe", ["start", "BackupAgent"], CancellationToken.None, false).ConfigureAwait(false);
+                await RunProcessAsync("sc.exe", ["start", service], CancellationToken.None, false).ConfigureAwait(false);
                 throw;
             }
         }
@@ -250,18 +253,18 @@ public static class AgentUpdateCommands
         File.Move(temporary, path, true);
     }
 
-    private static void WaitWindowsStopped()
+    private static void WaitWindowsStopped(string name)
     {
 #if AGENT_PLATFORM_WINDOWS
-        using var service = new System.ServiceProcess.ServiceController("BackupAgent");
+        using var service = new System.ServiceProcess.ServiceController(name);
         service.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromMinutes(2));
 #else
         throw new PlatformNotSupportedException();
 #endif
     }
 
-    private static Task ConfigureWindowsServiceAsync(string executable, CancellationToken token) =>
-        RunProcessAsync("sc.exe", ["config", "BackupAgent", "binPath=", "\"" + executable + "\""], token);
+    private static Task ConfigureWindowsServiceAsync(string service, string executable, CancellationToken token) =>
+        RunProcessAsync("sc.exe", ["config", service, "binPath=", "\"" + executable + "\""], token);
 
     private static Process StartProcess(string executable, IEnumerable<string> arguments)
     {

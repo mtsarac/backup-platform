@@ -11,19 +11,17 @@ namespace BackupPlatform.Agent.Host;
 /// </summary>
 internal static class AgentPlatformHosting
 {
-    /// <summary>The service name used by the Windows lifetime and as the Event Log source.</summary>
-    internal const string WindowsServiceName = "BackupAgent";
-
-    public static IServiceCollection AddAgentPlatformHosting(this IServiceCollection services)
+    public static IServiceCollection AddAgentPlatformHosting(this IServiceCollection services, string? instance)
     {
         ArgumentNullException.ThrowIfNull(services);
+        var serviceName = AgentInstance.WindowsServiceName(instance);
 #if AGENT_PLATFORM_WINDOWS
         // The Windows lifetime also routes logging to the Application event log under the service name. That source must already exist
         // (the installer registers it): a virtual service account is not allowed to create one.
-        services.AddWindowsService(options => options.ServiceName = WindowsServiceName);
+        services.AddWindowsService(options => options.ServiceName = serviceName);
         // The generic host names the log source after the application (BackupPlatform.Agent.Host), which the installer never registers, so
         // every log line was lost. Use the registered service-name source; the AddWindowsService default only applies to an empty name.
-        services.Configure<Microsoft.Extensions.Logging.EventLog.EventLogSettings>(settings => settings.SourceName = WindowsServiceName);
+        services.Configure<Microsoft.Extensions.Logging.EventLog.EventLogSettings>(settings => settings.SourceName = serviceName);
 #endif
         return services;
     }

@@ -7,20 +7,26 @@ nothing is left that install.ps1 counts as an existing installation. Alias: Purg
 Without it the directory stays: it holds the binaries that install.ps1 -BinaryDirectory .\bin reinstalls from.
 .PARAMETER StoreDirectory
 Identity store to purge. Defaults to the registered service's store, or %ProgramData%\BackupAgent.
+.PARAMETER Instance
+Removes the agent that install.ps1 -Instance NAME installed (service BackupAgent-NAME and its directories) instead of the default one.
 #>
 #Requires -RunAsAdministrator
 [CmdletBinding()]
 param(
     [Alias('PurgeIdentity')] [switch] $RemoveIdentity,
-    [string] $StoreDirectory
+    [string] $StoreDirectory,
+    [string] $Instance
 )
 
 $ErrorActionPreference = 'Stop'
-$ServiceName = 'BackupAgent'
+if ($Instance -and $Instance -cnotmatch '\A[a-z0-9][a-z0-9-]{0,15}\z') { throw 'Instance must be 1-16 lowercase letters, digits or hyphens and start with a letter or digit.' }
+$suffix = if ($Instance) { "-$Instance" } else { '' }
+$ServiceName = "BackupAgent$suffix"
+$UpdateTask = "BackupAgentUpdate$suffix"
 if (-not $StoreDirectory) {
     $environment = (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -ErrorAction SilentlyContinue).Environment
     $setting = @($environment | Where-Object { $_ -like 'Agent__CredentialStoreDirectory=*' }) | Select-Object -First 1
-    $StoreDirectory = if ($setting) { $setting.Substring('Agent__CredentialStoreDirectory='.Length) } else { Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgent' }
+    $StoreDirectory = if ($setting) { $setting.Substring('Agent__CredentialStoreDirectory='.Length) } else { Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $ServiceName }
 }
 
 function Assert-PurgeStore([string] $Path) {
@@ -49,7 +55,7 @@ function Assert-PurgeStore([string] $Path) {
 
 # The directory install.ps1 moves the package into; same checks as its replace flow: refuse reparse points, nothing is removed if one is found.
 function Assert-PurgeInstall {
-    $full = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'BackupAgent'))
+    $full = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('ProgramFiles')) $ServiceName))
     for ($current = $full; $current; $current = [IO.Path]::GetDirectoryName($current)) {
         if ((Test-Path -LiteralPath $current) -and ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Refusing installation removal through a reparse point.' }
     }
@@ -65,9 +71,9 @@ if ($RemoveIdentity) {
     $StoreDirectory = Assert-PurgeStore $StoreDirectory
     $InstallDirectory = Assert-PurgeInstall
 }
-if (Get-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue) {
-    Stop-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue
-    Unregister-ScheduledTask -TaskName 'BackupAgentUpdate' -Confirm:$false
+if (Get-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $UpdateTask -Confirm:$false
 }
 $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($service) {
@@ -101,8 +107,8 @@ if ($RemoveIdentity) {
         if ($here.Equals($InstallDirectory, [StringComparison]::OrdinalIgnoreCase) -or $here.StartsWith($InstallDirectory + '\', [StringComparison]::OrdinalIgnoreCase)) { Set-Location -LiteralPath ([IO.Path]::GetDirectoryName($InstallDirectory)) }
         Remove-Item -LiteralPath $InstallDirectory -Recurse -Force
     }
-    Write-Host 'BackupAgent removed. Identity explicitly purged; a new enrollment token is required.'
+    Write-Host "$ServiceName removed. Identity explicitly purged; a new enrollment token is required."
 }
 else {
-    Write-Host 'BackupAgent removed. Identity and saved backend address preserved for reinstall. Use -RemoveIdentity (alias -PurgeIdentity) only to explicitly erase enrollment.'
+    Write-Host "$ServiceName removed. Identity and saved backend address preserved for reinstall. Use -RemoveIdentity (alias -PurgeIdentity) only to explicitly erase enrollment."
 }

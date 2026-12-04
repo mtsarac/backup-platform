@@ -35,6 +35,10 @@ Install as a service (recommended)
   Uninstall: as root, `bash /usr/local/sbin/backup-platform-agent-uninstall` removes the service and keeps identity and releases.
   Add --remove-identity to erase the local identity, certificate, mTLS password, service override and /opt/backup-platform-agent.
   Purge does not contact the backend; revoke the agent in the web UI. Backups, staging and other configuration are preserved.
+  A second agent on the same host: add --instance NAME (1-16 lowercase letters, digits or hyphens) to the one-line installer, or pass
+  NAME as a third argument to `install/install-agent.sh "$PWD/bin" <version> NAME`. It gets its own unit backup-platform-agent-NAME,
+  account backup-agent-NAME and /opt, /var/lib and /etc directories ending in -NAME; the default agent is never touched. Use the
+  same name for reruns and for the uninstaller (`--instance NAME`).
 
 Limitations of this release
   - The binaries and installer scripts are not code-signed.

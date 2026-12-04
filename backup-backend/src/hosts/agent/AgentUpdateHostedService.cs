@@ -18,6 +18,7 @@ public sealed record AgentUpdateSettings
     public required string Store { get; init; }
     public required Dictionary<string, string> TrustedKeys { get; init; }
     public string? RuntimeConfiguration { get; init; }
+    public string? Instance { get; init; }
 }
 
 public static class AgentAutoUpdateRegistration
@@ -111,7 +112,7 @@ internal sealed class AgentUpdateHostedService(IAgentUpdateClient client, IAgent
                 await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(manifest), token).ConfigureAwait(false);
                 File.Move(temporary, Path.Combine(settings.Staging, "manifest.json"), true);
                 File.Delete(Path.Combine(settings.Staging, "healthy"));
-                await AgentUpdateCommands.RunProcessAsync("schtasks.exe", ["/Run", "/TN", "BackupAgentUpdate"], token).ConfigureAwait(false);
+                await AgentUpdateCommands.RunProcessAsync("schtasks.exe", ["/Run", "/TN", AgentInstance.WindowsUpdateTaskName(settings.Instance)], token).ConfigureAwait(false);
                 // The fixed SYSTEM task waits for our identity lease to close before touching SCM.
                 restart = true;
                 lifetime.StopApplication();

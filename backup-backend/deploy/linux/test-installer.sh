@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ ${BACKUP_AGENT_DISPOSABLE_HOST:-} = 1 && ${EUID} -eq 0 ]] || { printf 'Run only on a disposable systemd VM.\n' >&2; exit 1; }
-[[ ! -e /opt/backup-platform-agent && ! -e /var/lib/backup-platform-agent/identity ]] || { printf 'Refusing a host with an existing agent.\n' >&2; exit 1; }
+[[ ! -e /opt/backup-platform-agent && ! -e /var/lib/backup-platform-agent/identity && ! -e /opt/backup-platform-agent-second && ! -e /var/lib/backup-platform-agent-second/identity ]] || { printf 'Refusing a host with an existing agent.\n' >&2; exit 1; }
 [[ ! -e /etc/backup-platform-agent/mtls-pfx.pass && ! -e /etc/systemd/system/backup-platform-agent.service.d/mtls.conf ]] || { printf 'Refusing existing mTLS configuration.\n' >&2; exit 1; }
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 if [[ ${1:-} == --online && $# -eq 3 ]]; then
   server=$2 token=$3
   bash "$script_dir/install-agent.sh" --server "$server" --token "$token"
@@ -76,7 +76,7 @@ SH
   }
   SCENARIO=tampered refuses 'Package SHA-256 mismatch'
   SCENARIO=unlisted refuses 'publishes no checksum'
-  SCENARIO= refuses 'Package SHA-256 mismatch' --sha256 0000000000000000000000000000000000000000000000000000000000000000
+  SCENARIO='' refuses 'Package SHA-256 mismatch' --sha256 0000000000000000000000000000000000000000000000000000000000000000
   printf 'Checksum acceptance passed: tampered package, unlisted package and wrong pin are refused before any installation.\n'
   exit 0
 fi
@@ -89,6 +89,8 @@ bash "$script_dir/install-agent.sh" "$1" 0.0.1
 [[ $(stat -c '%U' /var/lib/backup-platform-agent/identity) = backup-agent ]]
 [[ $(stat -c '%a' /etc/backup-platform-agent/agent.env) = 640 ]]
 [[ ! -e /var/lib/backup-platform-agent/identity/agent-identity.json ]]
+cmp "$script_dir/backup-platform-agent.service" /etc/systemd/system/backup-platform-agent.service
+cmp "$script_dir/agent-environment.example" /etc/backup-platform-agent/agent.env
 runuser -u backup-agent -- touch /var/lib/backup-platform-agent/staging/preserve-across-upgrade
 bash "$script_dir/install-agent.sh" "$1" 0.0.2
 [[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.2 ]]
@@ -100,6 +102,19 @@ bash "$script_dir/uninstall-agent.sh"
 [[ ! -e /etc/systemd/system/backup-platform-agent.service && -d /opt/backup-platform-agent/releases/0.0.2 && -d /var/lib/backup-platform-agent/identity ]]
 bash "$script_dir/install-agent.sh" "$1" 0.0.3
 [[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.3 ]]
+if bash "$script_dir/install-agent.sh" "$1" 0.0.1 Second; then printf 'An invalid instance name was accepted.\n' >&2; exit 1; fi
+bash "$script_dir/install-agent.sh" "$1" 0.0.1 second
+[[ $(readlink /opt/backup-platform-agent-second/current) = releases/0.0.1 && $(readlink /opt/backup-platform-agent/current) = releases/0.0.3 ]]
+[[ $(systemctl show backup-platform-agent-second.service --property User --value) = backup-agent-second ]]
+grep -qx 'ExecStart=/opt/backup-platform-agent-second/supervisor/BackupPlatform.Agent.Host --supervise-update /etc/backup-platform-agent-second/update-settings.json' /etc/systemd/system/backup-platform-agent-second.service
+grep -qx 'ConditionPathExists=/var/lib/backup-platform-agent-second/identity/agent-identity.json' /etc/systemd/system/backup-platform-agent-second.service
+grep -qx 'Agent__CredentialStoreDirectory=/var/lib/backup-platform-agent-second/identity' /etc/backup-platform-agent-second/agent.env
+grep -q '"Store":"/var/lib/backup-platform-agent-second/identity"' /etc/backup-platform-agent-second/update-settings.json
+[[ $(stat -c '%U %a' /var/lib/backup-platform-agent-second/identity) = 'backup-agent-second 700' ]]
+if runuser -u backup-agent-second -- ls /var/lib/backup-platform-agent/identity >/dev/null 2>&1; then printf 'The second instance can read the first identity store.\n' >&2; exit 1; fi
+bash "$script_dir/uninstall-agent.sh" --instance second --remove-identity
+[[ ! -e /etc/systemd/system/backup-platform-agent-second.service && ! -e /opt/backup-platform-agent-second && ! -e /var/lib/backup-platform-agent-second/identity ]]
+[[ -f /etc/systemd/system/backup-platform-agent.service && $(systemctl is-enabled backup-platform-agent.service) = enabled && -d /opt/backup-platform-agent/releases/0.0.3 ]]
 install -d /etc/systemd/system/backup-platform-agent.service.d
 printf 'test\n' > /etc/systemd/system/backup-platform-agent.service.d/mtls.conf
 printf 'preserve\n' > /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf
@@ -109,4 +124,4 @@ bash "$script_dir/uninstall-agent.sh" --remove-identity
 [[ ! -e /etc/systemd/system/backup-platform-agent.service.d/mtls.conf && ! -e /etc/backup-platform-agent/mtls-pfx.pass ]]
 [[ -f /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf ]]
 rm /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf
-printf 'Installer acceptance passed: unprivileged service, secure store, atomic version switch, preserved state, no enrollment side effect, uninstall with and without identity purge.\n'
+printf 'Installer acceptance passed: unprivileged service, secure store, atomic version switch, preserved state, no enrollment side effect, uninstall with and without identity purge, isolated second instance.\n'

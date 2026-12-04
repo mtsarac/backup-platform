@@ -196,14 +196,11 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
     {
         var install = await _client.GetStringAsync("/api/agent-dist/install.ps1");
         var uninstall = DeployWindowsFile("Uninstall-BackupAgentService.ps1");
-        const string installDirectory = "Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'BackupAgent'";
-        const string storeDirectory = "Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgent'";
-
-        // Both scripts and the wizard must name the same places.
-        Assert.Contains(installDirectory, install, StringComparison.Ordinal);
-        Assert.Contains(storeDirectory, install, StringComparison.Ordinal);
-        Assert.Contains(installDirectory, uninstall, StringComparison.Ordinal);
-        Assert.Contains(storeDirectory, uninstall, StringComparison.Ordinal);
+        Assert.Contains("Install = \"$ProgramFiles\\BackupAgent$suffix\"", install, StringComparison.Ordinal);
+        Assert.Contains("Store = \"$ProgramData\\BackupAgent$suffix\"", install, StringComparison.Ordinal);
+        Assert.Contains("$ServiceName = \"BackupAgent$suffix\"", uninstall, StringComparison.Ordinal);
+        Assert.Contains("Join-Path ([Environment]::GetFolderPath('ProgramFiles')) $ServiceName", uninstall, StringComparison.Ordinal);
+        Assert.Contains("Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $ServiceName", uninstall, StringComparison.Ordinal);
         // Checked before the service is touched (like the store and like install.ps1's replace flow), removed only with -RemoveIdentity, after the service is gone.
         var preflight = uninstall.IndexOf("$InstallDirectory = Assert-PurgeInstall", StringComparison.Ordinal);
         var serviceDeletion = uninstall.IndexOf("& sc.exe delete", StringComparison.Ordinal);

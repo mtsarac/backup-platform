@@ -7,6 +7,8 @@ Run in elevated Windows PowerShell. Use -Interactive for guided installation, or
 For a published binary directory, use -BinaryDirectory with -BackendUri and
 -EnrollmentToken, or omit the token to verify an existing identity.
 An existing installation (BackupAgent service, %ProgramFiles%\BackupAgent, %ProgramData%\BackupAgent) is never removed implicitly.
+-Instance NAME installs a separate agent beside it: service BackupAgent-NAME, update task BackupAgentUpdate-NAME,
+%ProgramFiles%\BackupAgent-NAME, %ProgramData%\BackupAgent-NAME and %ProgramData%\BackupAgentData-NAME. Use the same -Instance for reruns and upgrades.
 A rerun on an enrolled host keeps its identity, verifies it against the requested server and starts the service; the token is not used.
 A newer package is validated first and then swapped in; the previous version, service configuration and identity are restored when
 the upgrade fails. A different server, or an installation registered with another identity store, fails without changing anything.
@@ -22,16 +24,17 @@ param(
     [string] $BinaryDirectory,
     [string] $BackendUri,
     [string] $EnrollmentToken,
-    [string] $StoreDirectory = (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgent'),
+    [string] $StoreDirectory,
     [hashtable] $TrustedUpdateKeys = @{},
     [switch] $EnableVss,
-    [string] $DataDirectory = (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgentData'),
+    [string] $DataDirectory,
     [switch] $Interactive,
     [switch] $NonInteractive,
     [switch] $ReplaceExisting,
     [switch] $NoPrompt,
     [ValidateSet('tr', 'en')] [string] $Language = 'en',
-    [string] $Sha256
+    [string] $Sha256,
+    [string] $Instance
 )
 $ErrorActionPreference = 'Stop'
 function Text([string] $English, [string] $Turkish) {
@@ -105,18 +108,23 @@ function Get-InstalledVersion([string] $InstallPath) {
     return [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
 }
 function Get-ServiceState {
-    $cim = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
+    $cim = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
     @{ Path = $cim.PathName; StartMode = $cim.StartMode; Running = ($cim.State -eq 'Running')
-       Environment = @((Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\BackupAgent' -Name Environment -ErrorAction SilentlyContinue).Environment | Where-Object { $_ }) }
+       Environment = @((Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -ErrorAction SilentlyContinue).Environment | Where-Object { $_ }) }
 }
 function Restore-ServiceState($State) {
-    if ($State.Environment.Count) { Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\BackupAgent' -Name Environment -Type MultiString -Value $State.Environment }
-    $service = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
+    if ($State.Environment.Count) { Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -Type MultiString -Value $State.Environment }
+    $service = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
     $null = Invoke-CimMethod -InputObject $service -MethodName Change -Arguments @{ PathName = $State.Path }
     $mode = switch ($State.StartMode) { 'Manual' { 'demand' } 'Disabled' { 'disabled' } default { 'delayed-auto' } }
-    & sc.exe config BackupAgent start= $mode | Out-Null
+    & sc.exe config $ServiceName start= $mode | Out-Null
 }
-function Start-PreviousService($State) { if ($State -and $State.Running) { Start-Service -Name BackupAgent } }
+function Start-PreviousService($State) { if ($State -and $State.Running) { Start-Service -Name $ServiceName } }
+function Get-AgentNames([string] $Instance, [string] $ProgramFiles, [string] $ProgramData) {
+    if ($Instance -and $Instance -cnotmatch '\A[a-z0-9][a-z0-9-]{0,15}\z') { Fail 'Instance must be 1-16 lowercase letters, digits or hyphens and start with a letter or digit.' 'Ornek adi 1-16 kucuk harf, rakam veya tire olmali ve harf ya da rakamla baslamalidir.' }
+    $suffix = if ($Instance) { "-$Instance" } else { '' }
+    @{ Service = "BackupAgent$suffix"; Task = "BackupAgentUpdate$suffix"; Install = "$ProgramFiles\BackupAgent$suffix"; Store = "$ProgramData\BackupAgent$suffix"; Data = "$ProgramData\BackupAgentData$suffix" }
+}
 # Same protections as Uninstall-BackupAgentService.ps1 -RemoveIdentity: only the agent credential store files may be present.
 function Assert-PurgeStore([string] $Path) {
     $full = (Assert-SafePath $Path).TrimEnd('\')
@@ -147,7 +155,7 @@ function Assert-PurgeUpdateStage([string] $Path) {
     return $full
 }
 function Get-ServiceSetting([string] $Name) {
-    $environment = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\BackupAgent' -Name Environment -ErrorAction SilentlyContinue).Environment
+    $environment = (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -ErrorAction SilentlyContinue).Environment
     $setting = @($environment | Where-Object { $_ -like "$Name=*" }) | Select-Object -First 1
     if ($setting) { return $setting.Substring($Name.Length + 1) }
 }
@@ -165,23 +173,23 @@ function Remove-ExistingAgent([string] $InstallPath, [string] $StorePath) {
             Fail 'The installation contains reparse points; nothing was removed.' 'Kurulum yeniden ayristirma noktasi iceriyor; hicbir sey silinmedi.'
         }
     }
-    if (Get-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue) {
-        Stop-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName 'BackupAgentUpdate' -Confirm:$false
+    if (Get-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $UpdateTask -Confirm:$false
     }
-    $service = Get-Service -Name BackupAgent -ErrorAction SilentlyContinue
+    $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     if ($service) {
-        $marker = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\BackupAgent' -Name BackupOperatorsAddedByInstaller -ErrorAction SilentlyContinue).BackupOperatorsAddedByInstaller
+        $marker = (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name BackupOperatorsAddedByInstaller -ErrorAction SilentlyContinue).BackupOperatorsAddedByInstaller
         if ($marker -eq 1) {
             $backupOperators = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-551').Translate([Security.Principal.NTAccount]).Value.Split('\')[1]
-            & net.exe localgroup $backupOperators 'NT SERVICE\BackupAgent' /delete | Out-Null
+            & net.exe localgroup $backupOperators "NT SERVICE\$ServiceName" /delete | Out-Null
         }
-        if ($service.Status -ne 'Stopped') { Stop-Service -Name BackupAgent -Force; $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+        if ($service.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force; $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
         $service.Dispose()
-        & sc.exe delete BackupAgent | Out-Null
+        & sc.exe delete $ServiceName | Out-Null
         if ($LASTEXITCODE -ne 0) { Fail 'Windows Service removal failed.' 'Windows hizmeti kaldirilamadi.' }
     }
-    if ([Diagnostics.EventLog]::SourceExists('BackupAgent')) { Remove-EventLog -Source 'BackupAgent' }
+    if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
     foreach ($store in $stores) { if (Test-Path -LiteralPath $store) { Remove-Item -LiteralPath $store -Recurse -Force } }
     foreach ($stage in $stages) { if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force } }
     if (Test-Path -LiteralPath $InstallPath) { Remove-Item -LiteralPath $InstallPath -Recurse -Force }
@@ -193,7 +201,6 @@ function Install-AgentService {
         param($BinaryDirectory, $BackendUri, $EnrollmentToken, $AgentName, $StoreDirectory, $TrustedUpdateKeys, $PackagedUpdateKeys, $EnableVss, $DataDirectory)
 $ErrorActionPreference = 'Stop'
 $script:PreviousService = $null
-$ServiceName = 'BackupAgent'
 $account = "NT SERVICE\$ServiceName"
 
 function Set-ServiceExecutable([string] $Path) {
@@ -297,6 +304,10 @@ for ($ancestor = [IO.Path]::GetDirectoryName($binary); $ancestor; $ancestor = [I
         }
     }
 }
+$savedSettingsPath = Join-Path $binary 'update-control\update-settings.json'
+if ((Test-Path -LiteralPath $savedSettingsPath -PathType Leaf) -and [string] (Get-Content -LiteralPath $savedSettingsPath -Raw | ConvertFrom-Json).Instance -cne $Instance) {
+    throw 'This binary directory belongs to another agent instance. Use a separate copy of the published agent for each instance.'
+}
 $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 $hasIdentity = Test-Path -LiteralPath (Join-Path $store 'agent-identity.bin')
 # An enrolled host never spends a token
@@ -396,6 +407,7 @@ if ($EnableVss) {
     }
     $TrustedUpdateKeys = Select-UpdateKeys $TrustedUpdateKeys $savedKeys $PackagedUpdateKeys
     $settings = @{ Root = $binary; Staging = $updateStage; Store = $store; RuntimeConfiguration = (Join-Path $binary 'appsettings.json'); TrustedKeys = $TrustedUpdateKeys }
+    if ($Instance) { $settings.Instance = $Instance }
     [IO.File]::WriteAllText($settingsPath, ($settings | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
     $releaseVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
     $parsedVersion = $null
@@ -407,10 +419,10 @@ if ($EnableVss) {
     $action = New-ScheduledTaskAction -Execute $executable -Argument "--apply-update `"$settingsPath`"" -WorkingDirectory $binary
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $taskSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-    $null = Register-ScheduledTask -TaskName 'BackupAgentUpdate' -Action $action -Principal $principal -Settings $taskSettings -Trigger (New-ScheduledTaskTrigger -AtStartup) -Force
+    $null = Register-ScheduledTask -TaskName $UpdateTask -Action $action -Principal $principal -Settings $taskSettings -Trigger (New-ScheduledTaskTrigger -AtStartup) -Force
     $scheduler = New-Object -ComObject 'Schedule.Service'
     $scheduler.Connect()
-    $task = $scheduler.GetFolder('\').GetTask('BackupAgentUpdate')
+    $task = $scheduler.GetFolder('\').GetTask($UpdateTask)
     $task.SetSecurityDescriptor("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;$($serviceSid.Value))", 0)
     Add-Type -AssemblyName System.Security
     $request = @{ server = $BackendUri; token = $EnrollmentToken; name = $AgentName } | ConvertTo-Json -Compress
@@ -426,6 +438,7 @@ if ($EnableVss) {
         "AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=$(Join-Path $store 'client-certificate.pass')")
     if ($postgreSqlTools) { $managed += "Agent__Backup__PostgreSql__ClientToolsDirectory=$postgreSqlTools" }
     if ($BackendUri) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
+    if ($Instance) { $managed += "Agent__Instance=$Instance" }
     if (Test-Path -LiteralPath $certificateFile) { $managed += "AGENT_MTLS_CERTIFICATE_PATH=$certificateFile" }
     # Settings the operator added (feature flags, file sources) survive a rerun or an upgrade
     $previousEnvironment = if ($script:PreviousService) { $script:PreviousService.Environment } else { @() }
@@ -457,7 +470,7 @@ if ($EnableVss) {
     & sc.exe failureflag $ServiceName 1 | Out-Null
     Start-Service $ServiceName
     $completed = $true
-    Write-Host 'BackupAgent identity verified and service started as NT SERVICE\BackupAgent. The backend will show Online after heartbeat and capability sync.'
+    Write-Host "$ServiceName identity verified and service started as $account. The backend will show Online after heartbeat and capability sync."
 }
 finally {
     # A failed install must not leave the extra group membership behind; one that was already there (not added here) is never touched.
@@ -486,6 +499,11 @@ finally {
 }
     } $BinaryDirectory $BackendUri $EnrollmentToken $AgentName $StoreDirectory $TrustedUpdateKeys $PackagedUpdateKeys $EnableVss $DataDirectory
 }
+$names = Get-AgentNames $Instance ([Environment]::GetFolderPath('ProgramFiles')) ([Environment]::GetFolderPath('CommonApplicationData'))
+$ServiceName = $names.Service
+$UpdateTask = $names.Task
+if (-not $StoreDirectory) { $StoreDirectory = $names.Store }
+if (-not $DataDirectory) { $DataDirectory = $names.Data }
 if ($BinaryDirectory) {
     $current = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal $current
@@ -495,8 +513,8 @@ if ($BinaryDirectory) {
     return
 }
 if ($Interactive -and $NonInteractive) { Fail 'Choose only one interaction mode.' 'Yalnizca bir etkilesim kipi secin.' }
-$installPath = Assert-SafePath (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'BackupAgent')
-$storePath = Assert-SafePath (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'BackupAgent')
+$installPath = Assert-SafePath $names.Install
+$storePath = Assert-SafePath $names.Store
 $hasIdentity = Test-Path -LiteralPath (Join-Path $storePath 'agent-identity.bin')
 # SSH/ConPTY has a real console even when Windows reports no interactive desktop session. A hidden console (setup wizard) also looks like one, hence -NoPrompt.
 $canPrompt = -not $NoPrompt -and -not [Console]::IsInputRedirected
@@ -539,7 +557,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     Fail 'Run PowerShell as Administrator.' 'PowerShell uygulamasini yonetici olarak calistirin.'
 }
 $Server = $uri.AbsoluteUri.TrimEnd('/')
-$existing = [bool]((Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $installPath) -or (Test-Path -LiteralPath $storePath))
+$existing = [bool]((Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $installPath) -or (Test-Path -LiteralPath $storePath))
 $installedServer = Get-ServiceSetting 'Agent__Backend__BaseUri'
 $registeredStore = Get-ServiceSetting 'Agent__CredentialStoreDirectory'
 # Refused before anything is downloaded or touched
@@ -553,7 +571,7 @@ if ($existing -and -not $ReplaceExisting) {
 }
 if ($guided) {
     Write-Host (Text '3. Installation summary (token hidden)' '3. Kurulum ozeti (kayit anahtari gizli)')
-    Write-Host "  $Server`n  $AgentName`n  $installPath`n  BackupAgent / NT SERVICE\BackupAgent"
+    Write-Host "  $Server`n  $AgentName`n  $installPath`n  $ServiceName / NT SERVICE\$ServiceName"
     Write-Host (Text 'Enrollment runs as the service account; the permanent identity is protected for that account.' 'Kayit hizmet hesabiyla yapilir; kalici kimlik bu hesap icin korunur.')
     $answer = Read-Host (Text 'Install? [y/N]' 'Kurulsun mu? [e/H]')
     $accepted = if ($Language -eq 'tr') { '^[eE]$' } else { '^[yY]$' }
@@ -638,14 +656,14 @@ try {
     $packageVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $package 'bin\BackupPlatform.Agent.Host.exe')).ProductVersion.Split('+')[0]
     $plan = Get-InstallPlan $installedVersion $packageVersion $installedServer $Server
     if ($plan -eq 'wrong-server') { Fail 'This agent is enrolled with a different server; nothing was changed.' 'Bu ajan farkli bir sunucuya kayitli; hicbir sey degistirilmedi.' }
-    $serviceBefore = if (Get-Service -Name BackupAgent -ErrorAction SilentlyContinue) { Get-ServiceState }
+    $serviceBefore = if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Get-ServiceState }
     $backup = $null
     try {
         if ($plan -ne 'rerun') {
             if ($serviceBefore) {
-                Stop-ScheduledTask -TaskName 'BackupAgentUpdate' -ErrorAction SilentlyContinue
-                $running = Get-Service -Name BackupAgent
-                if ($running.Status -ne 'Stopped') { Stop-Service -Name BackupAgent -Force; $running.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+                Stop-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue
+                $running = Get-Service -Name $ServiceName
+                if ($running.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force; $running.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
                 $running.Dispose()
             }
             if (Test-Path -LiteralPath $installPath) {
@@ -663,16 +681,16 @@ try {
             }
         }
         Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -DataDirectory $DataDirectory *> $null
-        $service = Get-Service -Name BackupAgent
+        $service = Get-Service -Name $ServiceName
         try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30)); $service.Refresh(); if ($service.Status -ne 'Running') { throw 'Service is not running.' } }
         finally { $service.Dispose() }
-        $configuration = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
-        if ($configuration.StartName -ne 'NT SERVICE\BackupAgent' -or $configuration.StartMode -ne 'Auto') { throw 'Unexpected service configuration.' }
+        $configuration = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
+        if ($configuration.StartName -ne "NT SERVICE\$ServiceName" -or $configuration.StartMode -ne 'Auto') { throw 'Unexpected service configuration.' }
     } catch {
         $failure = $_.Exception.Message
         if ($backup -and (Test-Path -LiteralPath $backup)) {
-            $broken = Get-Service -Name BackupAgent -ErrorAction SilentlyContinue
-            if ($broken -and $broken.Status -ne 'Stopped') { Stop-Service -Name BackupAgent -Force -ErrorAction SilentlyContinue; $broken.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+            $broken = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+            if ($broken -and $broken.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue; $broken.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
             if (Test-Path -LiteralPath $installPath) { Remove-Item -LiteralPath $installPath -Recurse -Force }
             [IO.Directory]::Move($backup, $installPath)
             $backup = $null
