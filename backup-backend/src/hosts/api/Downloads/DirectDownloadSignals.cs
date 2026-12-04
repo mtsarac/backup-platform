@@ -1,12 +1,17 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Text.RegularExpressions;
 using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Domain.Downloads;
 
 namespace BackupPlatform.Api.Downloads;
 
 /// <summary>Ephemeral SDP only: a restart fails closed, and sessions remain fenced by the durable download lease.</summary>
-public sealed class DirectDownloadSignals(TimeProvider time)
+public sealed partial class DirectDownloadSignals(TimeProvider time)
 {
+    [GeneratedRegex(@"^a=candidate:(\S+) (\d+) udp (\d+) \S+\.local (\d+) typ host([^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex MdnsHostCandidate();
+
     private sealed record Entry(string Offer, string? Answer, DateTimeOffset ExpiresAt);
     private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
 
@@ -19,10 +24,19 @@ public sealed class DirectDownloadSignals(TimeProvider time)
             var signal = await http.Request.ReadFromJsonAsync<DownloadSignal>(http.RequestAborted);
             if (signal?.Sdp is null || !ValidSdp(signal.Sdp)) return Results.BadRequest();
             foreach (var item in _entries) if (item.Value.ExpiresAt <= time.GetUtcNow()) _entries.TryRemove(item.Key, out _);
-            return _entries.TryAdd(session.Id, new Entry(signal!.Sdp!, null, session.ExpiresAt))
+            return _entries.TryAdd(session.Id, new Entry(WithObservedHostCandidates(signal.Sdp, http.Connection.RemoteIpAddress), null, session.ExpiresAt))
                 ? Results.Ok(new DownloadSignal(null)) : Results.Conflict(new { error = "download_already_started" });
         }
         return Results.Ok(new DownloadSignal(_entries.TryGetValue(session.Id, out var entry) ? entry.Answer : null));
+    }
+
+    public static string WithObservedHostCandidates(string sdp, IPAddress? client)
+    {
+        if (client is null) return sdp;
+        var address = client.IsIPv4MappedToIPv6 ? client.MapToIPv4() : client;
+        var result = MdnsHostCandidate().Replace(sdp, match => match.Value + "\r\n"
+            + $"a=candidate:o{match.Groups[1].Value} {match.Groups[2].Value} udp {Math.Max(1, long.Parse(match.Groups[3].Value) - 1)} {address} {match.Groups[4].Value} typ host{match.Groups[5].Value}");
+        return result.Length <= 60000 ? result : sdp;
     }
 
     public string? Offer(Guid sessionId) => _entries.TryGetValue(sessionId, out var entry) && entry.ExpiresAt > time.GetUtcNow() ? entry.Offer : null;
