@@ -16,12 +16,12 @@ const poll = { refetchInterval: 15_000, refetchIntervalInBackground: false } as 
 const latestSuccess = { status: 'Succeeded', page: 1, pageSize: 1 } as const
 
 /** One row per job with its status, shared by the home page and the jobs list; re-requested every 15 s. Each row's status rules are the job panel's. */
-export function useJobRows(tenantId: string) {
+export function useJobRows(tenantId: string, agentId?: string) {
   const jobs = useQuery({ queryKey: backupJobQueryKeys.all(tenantId), queryFn: ({ signal }) => getBackupJobs(tenantId, signal), ...poll })
   const agents = useQuery({ queryKey: agentQueryKeys.all(tenantId), queryFn: ({ signal }) => getAgents(tenantId, signal), ...poll })
   const health = useQuery({ queryKey: ['tenant', tenantId, 'observability'], queryFn: ({ signal }) => getHealthSummary(tenantId, signal), ...poll })
   const timeline = useQuery({ queryKey: [...backupJobQueryKeys.all(tenantId), 'health-timeline'], queryFn: ({ signal }) => getHealthTimeline(tenantId, signal), ...poll })
-  const jobList = jobs.data
+  const jobList = agentId ? jobs.data?.filter(job => job.agentId === agentId) : jobs.data
   const successes = useQueries({ queries: (jobList ?? []).map(job => {
     const filters = { ...latestSuccess, jobId: job.id }
     return { queryKey: backupQueryKeys.list(tenantId, filters), queryFn: ({ signal }: { signal: AbortSignal }) => getBackups(tenantId, filters, signal), ...poll }

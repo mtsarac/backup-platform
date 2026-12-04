@@ -22,9 +22,9 @@ import { setViewport } from '@/test/viewport'
 
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Test' } }))
 vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: vi.fn() }))
-vi.mock('@/pages/dashboard/use-protection', () => ({ useJobRows: () => {
+vi.mock('@/pages/dashboard/use-protection', () => ({ useJobRows: (_tenantId: string, agentId?: string) => {
   const jobs = useBackupJobs()
-  return { ...jobs, rows: (jobs.data ?? []).map(job => buildRow({ job, days: [], hasSucceeded: false, offline: false })) }
+  return { ...jobs, rows: (jobs.data ?? []).filter(job => !agentId || job.agentId === agentId).map(job => buildRow({ job: { ...job, configuration: job.configuration ?? { engine: 'mssql', database: 'test' } } as typeof job, days: [], hasSucceeded: false, offline: false })) }
 } }))
 vi.mock('@/features/discovery/api', () => ({ getDiscoveryAgents: vi.fn(), getDiscoveryInstances: vi.fn(), getDiscoveryInstance: vi.fn() }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
@@ -213,6 +213,16 @@ describe('Backup computer page', () => {
     expect(screen.queryByText('Başka bilgisayarın işi')).not.toBeInTheDocument()
   })
 
+  it('filters this computer’s jobs by backup status', async () => {
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null }] as never)
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    await section.findByRole('link', { name: 'Muhasebe' })
+    fireEvent.change(section.getByRole('combobox', { name: 'Durum' }), { target: { value: 'attention' } })
+    expect(section.queryByRole('link', { name: 'Muhasebe' })).not.toBeInTheDocument()
+    expect(section.getByText('Aramanızla eşleşen iş yok.')).toBeVisible()
+  })
+
   it('uses the jobs list empty state when this computer has no jobs', async () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
@@ -226,7 +236,7 @@ describe('Backup computer page', () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
     expect(await section.findByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
-    expect(section.getByText('İlk yedek bekleniyor')).toBeVisible()
+    expect(section.getByText('İlk yedek bekleniyor', { selector: 'span' })).toBeVisible()
     expect(section.getByText('Etkin')).toBeVisible()
     expect(section.getByText('Zamanlanmadı')).toBeVisible()
     expect(section.getByRole('list', { name: 'Bu bilgisayarın yedekleme işleri' })).toBeVisible()
@@ -244,7 +254,7 @@ describe('Backup computer page', () => {
     expect(names()).toEqual(['Zeta', 'Alfa'])
     fireEvent.click(within(section.getByRole('columnheader', { name: 'Yedekleme işi' })).getByRole('button'))
     expect(names()).toEqual(['Alfa', 'Zeta'])
-    expect(section.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(section.getByRole('searchbox')).toBeInTheDocument()
   })
 
   it('links each job to its details and lists the discovered databases only for a computer that can scan', async () => {

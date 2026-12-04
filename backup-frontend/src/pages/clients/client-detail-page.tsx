@@ -2,12 +2,13 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { DatabaseBackup } from 'lucide-react'
 import { DataList, type Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusPill } from '@/components/data/status-pill'
 import { Button } from '@/components/ui/button'
+import { FilterField } from '@/components/ui/filters'
+import { Select } from '@/components/ui/text-input'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
@@ -18,13 +19,14 @@ import { AgentTechnicalDetails } from '@/features/agents/agent-technical-details
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { backupJobQueryKeys } from '@/features/backup-jobs/hooks'
-import { jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
+import { jobStatusLabel, jobStatusLevel, type JobStatus } from '@/features/backup-jobs/job-status'
 import { useJobRows } from '@/pages/dashboard/use-protection'
-import type { BackupJob } from '@/features/backup-jobs/types'
+import type { ProtectionRow } from '@/features/dashboard/protection'
 import { notFound } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
-import { supportsDiscovery } from '@/features/discovery/status'
+import { supportsDiscovery, engineLabels } from '@/features/discovery/status'
 import { linkClass } from '@/components/ui/form-styles'
+import { ListPager } from '@/features/lists/list-pager'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
 import { ListEmpty } from '@/features/lists/list-empty'
 import { ListToolbar } from '@/features/lists/list-toolbar'
@@ -82,42 +84,65 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
   </div>
 }
 
+const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
+const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
+
 const jobsListConfig = {
   search: true,
+  filters: { status: statusFilterKeys, engine: 'text' },
   sort: { first: { name: 'asc', enabled: 'asc', lastRun: 'asc', next: 'asc', created: 'desc' }, default: { key: 'created', dir: 'desc' } },
 } as const
+const nextAt = ({ job }: ProtectionRow) => job.enabled && !job.agentRevoked && job.schedule?.enabled !== false ? job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt : null
 const jobComparators = {
-  name: (a: BackupJob, b: BackupJob) => compareText(a.name, b.name),
-  enabled: (a: BackupJob, b: BackupJob) => compareNumber(Number(b.enabled && !b.agentRevoked), Number(a.enabled && !a.agentRevoked)),
-  lastRun: (a: BackupJob, b: BackupJob) => compareText(a.lastRun?.status, b.lastRun?.status),
-  next: (a: BackupJob, b: BackupJob) => compareDate(a.agentRevoked ? null : a.nextOccurrenceAt, b.agentRevoked ? null : b.nextOccurrenceAt),
-  created: (a: BackupJob, b: BackupJob) => compareDate(a.createdAt, b.createdAt),
+  name: (a: ProtectionRow, b: ProtectionRow) => compareText(a.job.name, b.job.name),
+  enabled: (a: ProtectionRow, b: ProtectionRow) => compareNumber(Number(b.job.enabled && !b.job.agentRevoked), Number(a.job.enabled && !a.job.agentRevoked)),
+  lastRun: (a: ProtectionRow, b: ProtectionRow) => compareText(a.job.lastRun?.status, b.job.lastRun?.status),
+  next: (a: ProtectionRow, b: ProtectionRow) => compareDate(nextAt(a), nextAt(b)),
+  created: (a: ProtectionRow, b: ProtectionRow) => compareDate(a.job.createdAt, b.job.createdAt),
 }
 
 function AgentJobs({ agentId }: { agentId: string }) {
   useLanguage()
   const { tenantId } = useTenant()
-  const jobs = useJobRows(tenantId)
+  const jobs = useJobRows(tenantId, agentId)
   const state = useListState(jobsListConfig)
-  const rows = jobs.rows.filter(row => row.job.agentId === agentId)
-  const statusById = new Map(rows.map(row => [row.job.id, row]))
-  const list = useClientList(rows.map(row => row.job), state, { searchText: job => job.name, comparators: jobComparators, tieBreak: (a, b) => compareText(a.name, b.name) || compareText(a.id, b.id) })
-  const columns: Column<BackupJob>[] = [
-    { key: 'name', header: tx('Yedekleme işi'), sortable: true, card: 'title', wrap: true, render: (job) => <Link className={`font-medium ${linkClass}`} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link> },
-    { key: 'status', card: 'status', header: tx('Durum'), render: (job) => {
-      const row = statusById.get(job.id)!
-      return <StatusPill level={jobStatusLevel[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusPill>
-    } },
-    { key: 'enabled', header: tx('Etkinlik'), sortable: true, render: (job) => <StatusPill status={job.enabled && !job.agentRevoked ? 'Active' : 'Disabled'} /> },
-    { key: 'lastRun', header: tx('Son sonuç'), sortable: true, render: (job) => job.lastRun ? <div className="flex flex-wrap items-center gap-2"><StatusPill status={job.lastRun.status} /><span className="text-sm text-text-muted"><RelativeTime value={job.lastRun.createdAt} /></span></div> : tx('Henüz çalışmadı') },
-    { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: (job) => job.nextOccurrenceAt && !job.agentRevoked ? <RelativeTime value={job.nextOccurrenceAt} /> : tx('Zamanlanmadı') },
-    { key: 'created', header: tx('Oluşturulma'), sortable: true, render: job => <RelativeTime value={job.createdAt} /> },
+  const rows = jobs.rows
+  const engines = [...new Set(rows.map(row => row.job.configuration.engine))]
+  const engine = engines.find(item => item === state.filters.engine)
+  const list = useClientList(rows, state, {
+    searchText: row => `${row.job.name} ${row.job.configuration.database}`,
+    filters: {
+      status: row => (statusFilters[state.filters.status as keyof typeof statusFilters] as readonly JobStatus[]).includes(row.status),
+      engine: row => !engine || row.job.configuration.engine === engine,
+    },
+    comparators: jobComparators, tieBreak: (a, b) => compareText(a.job.name, b.job.name) || compareText(a.job.id, b.job.id), pageSize: state.pageSize,
+  })
+  const muted = (row: ProtectionRow, node: React.ReactNode) => row.job.agentRevoked ? <span className="text-text-muted">{node}</span> : node
+  const columns: Column<ProtectionRow>[] = [
+    { key: 'name', header: tx('Yedekleme işi'), sortable: true, card: 'title', wrap: true, render: ({ job }) => <Link className={`font-medium ${linkClass}`} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link> },
+    { key: 'status', card: 'status', header: tx('Durum'), render: row => <StatusPill level={jobStatusLevel[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusPill> },
+    { key: 'enabled', header: tx('Çalışma durumu'), sortable: true, render: row => muted(row, <StatusPill status={row.job.enabled && !row.job.agentRevoked ? 'Active' : 'Disabled'} />) },
+    { key: 'lastRun', header: tx('Son sonuç'), sortable: true, render: row => muted(row, row.job.lastRun ? <div className="flex flex-wrap items-center gap-2"><StatusPill status={row.job.lastRun.status} /><span className="text-sm text-text-muted"><RelativeTime value={row.job.lastRun.createdAt} /></span></div> : tx('Henüz çalışmadı')) },
+    { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, nextAt(row) ? <RelativeTime value={nextAt(row)} /> : tx('Zamanlanmadı')) },
+    { key: 'created', header: tx('Oluşturulma'), sortable: true, render: row => muted(row, <RelativeTime value={row.job.createdAt} />) },
   ]
   return <Section title={tx("Bu bilgisayarın yedekleme işleri")}>
     <QueryState isPending={jobs.isPending} error={jobs.error}>
-      {rows.length === 0 ? <ListEmpty icon={DatabaseBackup} message={tx("Bu bilgisayar için tanımlı yedekleme işi yok.")} /> : <div className="space-y-4">
-        {rows.length > 10 && <ListToolbar state={state} label={tx('İş filtreleri')} total={list.total} search={{ label: tx('Yedekleme işi ara'), placeholder: tx('Yedekleme işi adı') }} />}
-        <DataList rows={list.rows} columns={columns} keyExtractor={(job) => job.id} caption={tx("Bu bilgisayarın yedekleme işleri")} emptyMessage={tx('Aramanızla eşleşen iş yok.')} onClearFilters={state.filtering ? state.clear : undefined} sort={sortProps(state)} />
+      {rows.length === 0 ? <ListEmpty message={tx("Bu bilgisayar için tanımlı yedekleme işi yok.")} /> : <div className="space-y-4">
+        <ListToolbar state={state} label={tx('İş filtreleri')} total={list.total} search={{ label: tx('Yedekleme işi ara'), placeholder: tx('Yedekleme işi adı') }}>
+          <FilterField label={tx('Durum')}>
+            <Select aria-label={tx('Durum')} value={state.filters.status} onChange={event => state.setFilter('status', event.target.value)}>
+              <option value="">{tx('Tümü')}</option>{statusFilterKeys.map(key => <option key={key} value={key}>{key === 'inactive' ? tx('Pasif') : jobStatusLabel(statusFilters[key][0])}</option>)}
+            </Select>
+          </FilterField>
+          {engines.length > 1 && <FilterField label={tx('Veritabanı türü')}>
+            <Select aria-label={tx('Veritabanı türü')} value={engine ?? ''} onChange={event => state.setFilter('engine', event.target.value)}>
+              <option value="">{tx('Tümü')}</option>{engines.map(item => <option key={item} value={item}>{engineLabels[item] ?? item}</option>)}
+            </Select>
+          </FilterField>}
+        </ListToolbar>
+        <DataList rows={list.rows} columns={columns} keyExtractor={row => row.job.id} caption={tx("Bu bilgisayarın yedekleme işleri")} emptyMessage={tx('Aramanızla eşleşen iş yok.')} onClearFilters={state.filtering ? state.clear : undefined} sort={sortProps(state)} />
+        <ListPager state={state} total={list.total} label={tx('Yedekleme işi sayfaları')} />
       </div>}
     </QueryState>
   </Section>

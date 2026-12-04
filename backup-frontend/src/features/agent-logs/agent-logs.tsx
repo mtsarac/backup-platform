@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { DataList, type Column } from '@/components/data/data-list'
+import { StatusPill } from '@/components/data/status-pill'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { CheckField } from '@/components/ui/check-field'
@@ -50,12 +52,15 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
       <label>{tx('Seviye')}<select className={controlClass} value={level} onChange={event => setLevel(event.target.value)}><option value="">{tx('Tümü')}</option><option value="Information">{tx('Bilgi')}</option><option value="Warning">{tx('Uyarı')}</option></select></label>
       <label>{tx('Başlangıç')}<input className={controlClass} type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label>
       <label>{tx('Bitiş')}<input className={controlClass} type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label>
-      <label>{tx('Metin')}<input className={controlClass} value={text} maxLength={200} onChange={event => setText(event.target.value)} /></label>
+      <label>{tx('Metin')}<input type="text" className={controlClass} value={text} maxLength={200} onChange={event => setText(event.target.value)} /></label>
     </div>
     <div className="mt-4"><QueryState isPending={query.isPending} error={query.error}>
-      {query.data?.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>{tx('Zaman')}</th><th>{tx('Seviye')}</th><th>{tx('Bileşen')}</th><th>{tx('Mesaj')}</th></tr></thead><tbody>
-        {query.data.map(entry => <tr key={entry.id} className="border-t border-border"><td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(entry.timestamp)}</td><td className="pr-4">{entry.level === 'Warning' ? tx('Uyarı') : tx('Bilgi')}</td><td className="pr-4">{entry.code.split('.')[0]}</td><td>{entry.message}</td></tr>)}
-      </tbody></table></div> : <p className="text-sm text-text-muted">{tx('Bu filtrelerle günlük kaydı bulunamadı.')}</p>}
+      <DataList rows={query.data ?? []} columns={[
+        { key: 'timestamp', header: tx('Zaman'), render: entry => formatDateTime(entry.timestamp) },
+        { key: 'level', header: tx('Seviye'), card: 'status', render: entry => <StatusPill level={entry.level === 'Warning' ? 'attention' : 'info'}>{entry.level === 'Warning' ? tx('Uyarı') : tx('Bilgi')}</StatusPill> },
+        { key: 'code', header: tx('Bileşen'), render: entry => entry.code.split('.')[0] },
+        { key: 'message', header: tx('Mesaj'), card: 'title', wrap: true, render: entry => entry.message },
+      ] satisfies Column<LogEntry>[]} keyExtractor={entry => entry.id} caption={tx('Bilgisayar günlükleri')} emptyMessage={tx('Bu filtrelerle günlük kaydı bulunamadı.')} />
     </QueryState></div>
   </Section>
 }
