@@ -4,6 +4,8 @@ import { DataList, type Column } from '@/components/data/data-list'
 import { StatusPill } from '@/components/data/status-pill'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { TextInput } from '@/components/ui/text-input'
 import { CheckField } from '@/components/ui/check-field'
 import { controlClass } from '@/components/ui/form-styles'
 import { Section } from '@/components/ui/section'
@@ -52,7 +54,7 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
       <label>{tx('Seviye')}<select className={controlClass} value={level} onChange={event => setLevel(event.target.value)}><option value="">{tx('Tümü')}</option><option value="Information">{tx('Bilgi')}</option><option value="Warning">{tx('Uyarı')}</option></select></label>
       <label>{tx('Başlangıç')}<input className={controlClass} type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label>
       <label>{tx('Bitiş')}<input className={controlClass} type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label>
-      <label>{tx('Metin')}<input type="text" className={controlClass} value={text} maxLength={200} onChange={event => setText(event.target.value)} /></label>
+      <Field label={tx('Metin')}>{control => <TextInput {...control} value={text} maxLength={200} onChange={event => setText(event.target.value)} />}</Field>
     </div>
     <div className="mt-4"><QueryState isPending={query.isPending} error={query.error}>
       <DataList rows={query.data ?? []} columns={[

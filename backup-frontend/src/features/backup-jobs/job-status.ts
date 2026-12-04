@@ -4,6 +4,9 @@ import type { BackupJobHealth } from './health'
 import { canRetryRun } from '@/features/backups/presentation'
 
 export type JobStatus = 'revoked' | 'attention' | 'running' | 'first' | 'manual' | 'paused' | 'current'
+export const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
+export const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
+export const nextBackupAt = (job: BackupJob) => job.enabled && !job.agentRevoked && job.schedule?.enabled !== false ? job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt : null
 
 export interface JobStatusInput {
   job: Pick<BackupJob, 'enabled' | 'schedule' | 'agentRevoked' | 'lastRun'>

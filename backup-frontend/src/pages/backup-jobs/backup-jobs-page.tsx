@@ -10,7 +10,7 @@ import { CheckField } from '@/components/ui/check-field'
 import { FilterField } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { Select } from '@/components/ui/text-input'
-import { jobStatusLabel, jobStatusLevel, type JobStatus } from '@/features/backup-jobs/job-status'
+import { jobStatusLabel, jobStatusLevel, nextBackupAt, statusFilters, statusFilterKeys, type JobStatus } from '@/features/backup-jobs/job-status'
 import { engineLabels } from '@/features/discovery/status'
 import { compareDate, compareText } from '@/features/lists/compare'
 import { ListEmpty } from '@/features/lists/list-empty'
@@ -23,8 +23,6 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
 import { useJobRows } from '@/pages/dashboard/use-protection'
 
-const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
-const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
 /** Columns start in the direction that fits them: names and the next backup upwards, the newest dates on top. */
 const listConfig = {
   search: true,
@@ -32,8 +30,6 @@ const listConfig = {
   sort: { first: { name: 'asc', agent: 'asc', last: 'desc', next: 'asc', created: 'desc' }, default: { key: 'created', dir: 'desc' } },
 } as const
 
-/** Only an active schedule has a next backup. */
-const nextAt = ({ job }: ProtectionRow) => job.enabled && !job.agentRevoked && job.schedule?.enabled !== false ? job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt : null
 /** Jobs of revoked computers stay at the end in either direction. */
 const order = (by: (a: ProtectionRow, b: ProtectionRow) => number) => (a: ProtectionRow, b: ProtectionRow) =>
   a.job.agentRevoked !== b.job.agentRevoked ? (a.job.agentRevoked ? Infinity : -Infinity)
@@ -42,7 +38,7 @@ const comparators = {
   name: order((a, b) => compareText(a.job.name, b.job.name)),
   agent: order((a, b) => compareText(a.job.agentName, b.job.agentName)),
   last: order((a, b) => compareDate(a.lastSuccessAt, b.lastSuccessAt)),
-  next: order((a, b) => compareDate(nextAt(a), nextAt(b))),
+  next: order((a, b) => compareDate(nextBackupAt(a.job), nextBackupAt(b.job))),
   created: order((a, b) => compareDate(a.job.createdAt, b.job.createdAt)),
 }
 
@@ -80,7 +76,7 @@ export function BackupJobsPage() {
     { key: 'agent', header: tx('Bilgisayar'), sortable: true, render: row => muted(row, row.job.agentName ?? tx('Adsız bilgisayar')) },
     { key: 'database', header: tx('Veritabanı'), render: row => muted(row, row.job.configuration.database || '—') },
     { key: 'last', header: tx('Son yedek'), sortable: true, render: row => muted(row, <RelativeTime value={row.lastSuccessAt} />) },
-    { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, <RelativeTime value={nextAt(row)} />) },
+    { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, <RelativeTime value={nextBackupAt(row.job)} />) },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: row => muted(row, <RelativeTime value={row.job.createdAt} />) },
   ]
   const create = <Link className={buttonVariants()} to={`${base}/backup-jobs/new`}>{tx('Yedekleme işi oluştur')}</Link>
