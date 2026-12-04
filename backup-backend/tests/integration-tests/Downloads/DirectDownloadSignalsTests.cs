@@ -1,5 +1,11 @@
 using System.Net;
 using BackupPlatform.Api.Downloads;
+using System.Text;
+using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Downloads;
+using BackupPlatform.Domain.Identity;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -8,6 +14,31 @@ public sealed class DirectDownloadSignalsTests
     private const string Head = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
     private const string Mdns = "a=candidate:1 1 udp 2113937151 7f0c2b1e-3c1d-4f6a-9b7e-0a1b2c3d4e5f.local 54321 typ host generation 0 network-cost 999\r\n";
     private const string Tail = "a=fingerprint:sha-256 AA:BB\r\n";
+
+    [Theory]
+    [InlineData("2113937151", "999999999999999999999999999999999999")]
+    [InlineData("2113937151", "4294967296")]
+    [InlineData("2113937151", "0")]
+    [InlineData(" 1 udp ", " 257 udp ")]
+    [InlineData(" 54321 typ", " 65536 typ")]
+    public async Task OutOfRangeCandidateFieldIsBadRequest(string original, string invalid)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = TenantId.New();
+        var checksum = new string('b', 64);
+        var artifact = new BackupArtifact(Guid.NewGuid(), tenant, Guid.NewGuid(), 1024, checksum, checksum, "sha256", now, "{}", "{}");
+        var replica = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, "central", "default", "backup.bak", 1024, checksum, "sha256", "Verified", "ReadBack", now, now, BackupStorageExecutionLocation.Backend, null);
+        artifact.AddReplica(replica);
+        var session = new DownloadSession(Guid.NewGuid(), artifact, replica, Guid.NewGuid(), "backup.bak", now, TimeSpan.FromHours(1));
+        var sdp = Head + Mdns.Replace(original, invalid) + Tail;
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        context.Request.Method = "POST";
+        context.Request.ContentType = "application/json";
+        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { sdp })));
+        var result = await new DirectDownloadSignals(TimeProvider.System).BrowserAsync(context, session);
+        Assert.IsType<BadRequest>(result);
+    }
 
     [Fact]
     public void MdnsHostCandidateGainsOneCandidateAtTheObservedClientAddress()

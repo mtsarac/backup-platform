@@ -34,8 +34,9 @@ public sealed partial class DirectDownloadSignals(TimeProvider time)
     {
         if (client is null) return sdp;
         var address = client.IsIPv4MappedToIPv6 ? client.MapToIPv4() : client;
-        var result = MdnsHostCandidate().Replace(sdp, match => match.Value + "\r\n"
-            + $"a=candidate:o{match.Groups[1].Value} {match.Groups[2].Value} udp {Math.Max(1, long.Parse(match.Groups[3].Value) - 1)} {address} {match.Groups[4].Value} typ host{match.Groups[5].Value}");
+        var result = MdnsHostCandidate().Replace(sdp, match => uint.TryParse(match.Groups[3].Value, out var priority)
+            ? match.Value + "\r\n" + $"a=candidate:o{match.Groups[1].Value} {match.Groups[2].Value} udp {Math.Max(1, (long)priority - 1)} {address} {match.Groups[4].Value} typ host{match.Groups[5].Value}"
+            : match.Value);
         return result.Length <= 60000 ? result : sdp;
     }
 
@@ -53,5 +54,9 @@ public sealed partial class DirectDownloadSignals(TimeProvider time)
         && sdp.Contains("UDP/DTLS/SCTP", StringComparison.Ordinal)
         && sdp.Contains("a=fingerprint:sha-256 ", StringComparison.Ordinal)
         && !sdp.Contains(" typ relay", StringComparison.Ordinal)
-        && !sdp.Contains("m=audio ", StringComparison.Ordinal) && !sdp.Contains("m=video ", StringComparison.Ordinal);
+        && !sdp.Contains("m=audio ", StringComparison.Ordinal) && !sdp.Contains("m=video ", StringComparison.Ordinal)
+        && MdnsHostCandidate().Matches(sdp).All(match =>
+            uint.TryParse(match.Groups[2].Value, out var component) && component is >= 1 and <= 256
+            && uint.TryParse(match.Groups[3].Value, out var priority) && priority > 0
+            && ushort.TryParse(match.Groups[4].Value, out var port) && port > 0);
 }
