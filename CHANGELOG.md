@@ -4,6 +4,8 @@ Agent packages use the same `0.minor.patch` version scheme. Agents on the earlie
 
 ## Changes since the quota and central-storage work began
 
+- Reverse proxy deployments can configure trusted IP addresses and CIDRs and the maximum number of forwarded hops for client IP resolution.
+
 - Standard storage packages provide decimal 1, 2, 5, 20 and 50 GB limits. Platform administrators can assign, change or remove a package; finite limits apply across all backup destinations.
 - New jobs default to Managed Storage. Agents upload central backups over HTTPS; the platform verifies the stored size and SHA-256 before accepting the backup, and restores read through the platform. A shared mount remains an opt-in option for trusted internal networks.
 - Central uploads support resumable transfers and recovery of abandoned partial uploads and reservations. The platform reports central capacity and stops uploads before the configured free-space reserve is consumed.

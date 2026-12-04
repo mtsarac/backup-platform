@@ -31,7 +31,8 @@ services:
       AgentDistribution__PackagesDirectory: /app/agent-dist
       AgentDistribution__PublicBaseUrl: https://${PUBLIC_HOST:-192.168.122.1}:${FRONTEND_PORT:-5173}
       # nginx terminates TLS; the API only honours X-Forwarded-Proto from this address (antiforgery cookies are Secure-only).
-      Authentication__TrustedProxies__0: 172.29.0.10
+      Authentication__TrustedProxies: ${TRUSTED_PROXIES:-172.29.0.10}
+      Authentication__ForwardLimit: ${FORWARD_LIMIT:-1}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
       GoogleDrive__ClientId: ${GOOGLE_CLIENT_ID:-}
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
