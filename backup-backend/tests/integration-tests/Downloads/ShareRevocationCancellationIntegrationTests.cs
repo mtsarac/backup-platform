@@ -329,7 +329,8 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
     [Fact]
     public async Task RevokeVsDownloadStartRace_EndsInRefusedOrStartedAndCancelled_NeverUncancellable()
     {
-        await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
+        var gates = new ConcurrentQueue<StreamGate>();
+        await using var scenario = await CreateGatedScenarioAsync(fixture, gates);
         var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
         var platform = await scenario.World.SignInAsync(platformAccount);
         var registry = scenario.World.Factory.Services.GetRequiredService<ActiveDownloadRegistry>();
@@ -342,6 +343,9 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             var prepared = AgentWorld.ReadJson(prep);
             var sessionId = prepared.GetProperty("sessionId").GetGuid();
             var contentUrl = prepared.GetProperty("downloadUrl").GetString()!;
+            var streamGate = new StreamGate(firstChunkBytes: 256);
+            gates.Clear();
+            gates.Enqueue(streamGate);
 
             var raceGate = new RaceGate();
             var revokeTask = raceGate.Run(() => scenario.Admin.SendAsync(
@@ -364,6 +368,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             raceGate.Open();
             using var revokeResp = await revokeTask;
             Assert.Equal(HttpStatusCode.OK, revokeResp.StatusCode);
+            streamGate.ReleaseRemainder.TrySetResult();
             var statusCode = await startTask.WaitAsync(TimeSpan.FromSeconds(5));
 
             var persisted = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;

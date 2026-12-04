@@ -51,11 +51,15 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var setup = await world.CreateTenantAsync();
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var path = $"/api/platform/tenants/{setup.Tenant.Id.Value}/deletion";
+        var active = await CallAsync(admin, HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, active.Status);
+        Assert.Equal(JsonValueKind.Null, active.Json.ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{Guid.NewGuid()}/deletion")).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await CallAsync(admin, HttpMethod.Post, path, new { confirmation = setup.Tenant.Name })).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(setup.Admin, HttpMethod.Get, path)).Status);
         var status = await CallAsync(admin, HttpMethod.Get, path);
         Assert.Equal(HttpStatusCode.OK, status.Status);
-        Assert.Empty(status.Json.GetProperty("pendingAgentReplicas").EnumerateArray());
+        Assert.Empty(status.Json.GetProperty("pendingReplicas").EnumerateArray());
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, path + "/force-finish", new { confirmation = "wrong" })).Status);
     }
 

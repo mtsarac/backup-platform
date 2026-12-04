@@ -192,7 +192,10 @@ public sealed class AgentReplicaDeletionApiTests(PostgreSqlFixture database) : I
         using var accepted = await scenario.CompleteRawAsync(claim, completion);
         Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
         var detail = ArtifactOf(await scenario.RunAsync(runId));
-        return new AcceptedBackup(jobId, runId, claim.AttemptId, detail.GetProperty("id").GetGuid(), key, scenario.Clock.GetUtcNow());
+        var backup = new AcceptedBackup(jobId, runId, claim.AttemptId, detail.GetProperty("id").GetGuid(), key, scenario.Clock.GetUtcNow());
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
+        await AcceptBackupAsync(scenario, jobId, next => ManagedKey(scenario, jobId, next));
+        return backup;
     }
 
     private static async Task MakeDueAsync(BackupApiScenario scenario)

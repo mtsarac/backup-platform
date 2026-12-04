@@ -12,7 +12,7 @@ import { platformPaths } from './paths'
 function describe(error: unknown) {
   if (!(error instanceof ApiError)) return error
   if (error.code === 'replicas_pending') return { what: tx("Bazı yedek kopyaları henüz silinmedi. Silme tamamlandığında yeniden deneyin; yedekleme bilgisayarı çevrimdışıysa zorla bitirebilirsiniz.") }
-  if (error.code === 'secrets_unverifiable') return { what: tx("Eski veritabanı parolaları gizli bilgi sağlayıcısında denetlenemedi. Sağlayıcı erişimini düzeltip yeniden deneyin veya zorla bitirin; denetlenemeyen parolalar kayda geçer.") }
+  if (error.code === 'secrets_unverifiable') return { what: tx("Veritabanı parolaları gizli bilgi sağlayıcısında denetlenemedi. Sağlayıcı erişimini düzeltip yeniden deneyin.") }
   if (error.code === 'confirmation_mismatch') return { what: tx("Yazılan ad çalışma alanının adıyla eşleşmiyor.") }
   return error
 }
@@ -28,8 +28,7 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
   const close = () => setDialog(null)
   const deleting = status.data
   if (status.isPending) return null
-  const started = status.error instanceof ApiError && status.error.status === 404
-  if (!deleting && !started) return null
+  if (status.isError) return null
 
   if (!deleting) return <>
     <Section tone="danger" title={tx("Çalışma alanını sil")} description={tx("Kalıcıdır: yedekler, kişiler, bilgisayarlar ve saklanan parolalar silinir.")}
@@ -50,9 +49,9 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
         <Button variant="outline" onClick={() => { complete.reset(); setDialog('complete') }}>{tx("Silmeyi tamamla")}</Button>
         <Button variant="destructive" onClick={() => { force.reset(); setDialog('force') }}>{tx("Zorla bitir")}</Button>
       </>}>
-      {deleting.pendingAgentReplicas.length === 0
-        ? <p className="text-sm text-text-muted">{tx("Yedekleme bilgisayarında bekleyen silme yok.")}</p>
-        : <ul className="space-y-1 text-sm">{deleting.pendingAgentReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap gap-x-3">
+      {deleting.pendingReplicas.length === 0
+        ? <p className="text-sm text-text-muted">{tx("Bekleyen silme yok.")}</p>
+        : <ul className="space-y-1 text-sm">{deleting.pendingReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap gap-x-3">
           <span className="font-mono">{replica.key}</span><span className="text-text-muted">{replica.provider} · {replica.target}</span><span>{replica.abandonedAt ? tx("Doğrulanamadı") : tx("Bekliyor")}</span>
         </li>)}</ul>}
     </Section>
@@ -66,7 +65,7 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
       onConfirm={() => complete.mutate(tenantName, { onSuccess: () => navigate(platformPaths.tenants) })} />
     <ConfirmDialog open={dialog === 'force'} onClose={close} title={tx("Silme zorla bitirilsin mi?")} name={tenantName} destructive
       consequence={{
-        what: tx("Silinemeyen yedek kopyaları ve denetlenemeyen eski parolalar kayda geçirilir, sonra çalışma alanı silinir. Bu dosyalar depolamada kalabilir."),
+        what: tx("Silinemeyen yedek kopyaları kayda geçirilir, sonra çalışma alanı silinir. Bu dosyalar depolamada kalabilir."),
         who: tx("Çalışma alanının tüm kişileri ve yedekleme bilgisayarları."),
         reversible: tx("Hayır."),
       }}

@@ -33,7 +33,7 @@ public sealed class RetentionServiceTests
         const string secret = "secret-password-and-signed-url-token";
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var clock = new MutableClock(A);
             var logger = new CapturedLogger();
             var service = new BackupRetentionService(world.Store(), world.Resolver, new BackupRetentionOptions(),
@@ -60,7 +60,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var clock = new MutableClock(A);
             var service = world.Service("node-a", clock);
             await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
@@ -106,7 +106,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var clock = new MutableClock(A);
             var service = world.Service("node-a", clock);
 
@@ -172,7 +172,7 @@ public sealed class RetentionServiceTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var backups = new List<SeededBackup>();
-            for (var i = 0; i < 5; i++) backups.Add((await world.SeedAsync(Expiring)).Backup);
+            for (var i = 0; i < 5; i++) backups.Add((await world.SeedAsync(Expiring, withNewer: true)).Backup);
             var marking = new MutableClock(A);
             await CycleAsync(world.Service("marker", marking), marking, A + TimeSpan.FromHours(2));
 
@@ -212,7 +212,7 @@ public sealed class RetentionServiceTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var manual = (await world.SeedAsync(RetentionKit.Policy(keepFor: TimeSpan.FromDays(30), grace: TimeSpan.FromHours(1)))).Backup;
-            var expiring = (await world.SeedAsync(Expiring)).Backup;
+            var expiring = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var requestClock = new MutableClock(A + TimeSpan.FromMinutes(10));
             var user = Guid.NewGuid();
 
@@ -248,7 +248,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var clock = new MutableClock(A);
             var service = world.Service("node-a", clock);
             await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
@@ -277,7 +277,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var clock = new MutableClock(A);
             var service = world.Service("node-a", clock);
             await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
@@ -316,6 +316,8 @@ public sealed class RetentionServiceTests
             var agent = await world.Harness.AddAgentAsync();
             var job = await RetentionKit.AddJobAsync(world.Harness, agent, Expiring);
             var backup = await RetentionKit.SeedAsync(world.Harness, agent, job, A, storageProvider: "agent-disk", storageTarget: "D:");
+            var newer = await RetentionKit.SeedAsync(world.Harness, agent, job, A.AddSeconds(1));
+            world.Place(newer.Key);
             // The same key exists on the backend's own storage: a delete that guessed a path would remove it.
             world.Place(backup.Key);
             var options = new BackupRetentionOptions { DeleteRetryInitialDelay = TimeSpan.FromMinutes(1), DeleteRetryMaxDelay = TimeSpan.FromMinutes(4) };
@@ -353,7 +355,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var marking = new MutableClock(A);
             await CycleAsync(world.Service("marker", marking), marking, A + TimeSpan.FromHours(2));
             var flaky = new FlakyRetentionStore(world.Store());
@@ -393,7 +395,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var marking = new MutableClock(A);
             await CycleAsync(world.Service("marker", marking), marking, A + TimeSpan.FromHours(2));
             var due = A + TimeSpan.FromHours(3);
@@ -431,7 +433,7 @@ public sealed class RetentionServiceTests
     {
         await RetentionServiceWorld.RunAsync(async world =>
         {
-            var backup = (await world.SeedAsync(Expiring)).Backup;
+            var backup = (await world.SeedAsync(Expiring, withNewer: true)).Backup;
             var stranger = await world.Harness.AddTenantAsync();
             var artifacts = world.Artifacts(new MutableClock(A));
 

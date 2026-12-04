@@ -228,7 +228,7 @@ public sealed class RetentionStoreRaceTests(PostgreSqlFixture fixture) : IClassF
             var world = new RetentionWorld(harness.Database);
             var policy = RetentionKit.Policy(keepFor: Keep, grace: Grace);
             var backups = new List<SeededBackup>();
-            for (var index = 0; index < 6; index++) backups.Add(await world.SeedAsync(policy, RetentionWorld.Accepted.AddMinutes(index)));
+            for (var index = 0; index < 6; index++) backups.Add(await world.SeedAsync(policy, RetentionWorld.Accepted.AddMinutes(index), withNewer: true));
             var scanAt = Expiry.AddDays(1);
             var gate = new RaceGate();
             var racers = Enumerable.Range(0, 3).Select(_ =>

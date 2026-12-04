@@ -12,6 +12,7 @@ const searchUsers = async (page: Page, term: string) => {
 /** Click a button that lives in the row's collapsible "İşlemler" menu. */
 async function rowAction(page: Page, text: string, name: RegExp) {
   const r = row(page, text)
+  await expect(r).toBeVisible()
   await expect(async () => {
     if (!(await r.getByRole('button', { name }).isVisible())) await r.getByText('İşlemler').first().click()
     await expect(r.getByRole('button', { name })).toBeVisible({ timeout: 500 })

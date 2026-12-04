@@ -39,17 +39,11 @@ public sealed class PostgreSqlTenantPurgeService(DbContextOptions<PlatformDbCont
             references.UnionWith(await context.Database.SqlQueryRaw<string>(
                 $"SELECT \"SecretReference\" AS \"Value\" FROM {sql} WHERE \"TenantId\" = {{0}} AND \"SecretReference\" IS NOT NULL", tenantId.Value).ToListAsync(cancellationToken));
         }
-        var legacyChecked = true;
         foreach (var agentId in await context.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM agents WHERE \"TenantId\" = {tenantId.Value}").ToListAsync(cancellationToken))
         {
             try { references.UnionWith(await secretNames.ListAsync($"dbc-{agentId:N}-", cancellationToken)); }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                legacyChecked = false;
-                break;
-            }
+            catch (Exception exception) when (exception is not OperationCanceledException) { return TenantPurgeOutcome.SecretsUnverifiable; }
         }
-        if (!legacyChecked && !force) return TenantPurgeOutcome.SecretsUnverifiable;
 
         foreach (var reference in references) await secrets.DeleteAsync(new SecretReference(reference), cancellationToken);
 
@@ -93,7 +87,7 @@ public sealed class PostgreSqlTenantPurgeService(DbContextOptions<PlatformDbCont
 
         await context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM tenants WHERE \"Id\" = {tenantId.Value}", cancellationToken);
         context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "tenant.deleted", tenantId, "tenant", tenantId.Value.ToString("D"),
-            new Dictionary<string, object?> { ["name"] = tenant.Name, ["forced"] = force, ["legacySecretsChecked"] = legacyChecked, ["secretsRemoved"] = references.Count, ["accountsRemoved"] = users.Count }));
+            new Dictionary<string, object?> { ["name"] = tenant.Name, ["forced"] = force, ["secretsRemoved"] = references.Count, ["accountsRemoved"] = users.Count }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return TenantPurgeOutcome.Completed;

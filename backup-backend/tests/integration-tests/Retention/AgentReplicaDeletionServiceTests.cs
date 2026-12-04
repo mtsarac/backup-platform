@@ -34,7 +34,7 @@ public sealed class AgentReplicaDeletionServiceTests
             Assert.Equal(PlatformChangeOutcome.DeletionNotReady, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due.AddSeconds(-1), default));
             await DispatchAsync(world, clock);
             var status = await platform.GetTenantDeletionAsync(seed.Backup.TenantId, default);
-            Assert.Equal(seed.Backup.ReplicaId, Assert.Single(status!.PendingAgentReplicas).ReplicaId);
+            Assert.Equal(seed.Backup.ReplicaId, Assert.Single(status!.PendingReplicas).ReplicaId);
             Assert.Equal(PlatformChangeOutcome.Changed, await platform.ForceFinishTenantDeletionAsync(seed.Backup.TenantId, name, actor, Due, default));
             var replica = await world.ReplicaAsync(seed.Backup.ReplicaId);
             Assert.NotNull(replica.DeleteAbandonedAt);
@@ -150,6 +150,8 @@ public sealed class AgentReplicaDeletionServiceTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var seed = await SeedAsync(world, policy: RetentionKit.Policy(keepFor: TimeSpan.FromMinutes(59), grace: TimeSpan.FromMinutes(1)));
+            var newer = await RetentionKit.SeedAsync(world.Harness, seed.Agent, seed.Job, RetentionServiceWorld.Accepted.AddSeconds(1));
+            world.Place(newer.Key);
             var clock = new MutableClock(Due.AddMinutes(-1));
             var marked = await world.Service("expiry", clock, options: Options).RunCycleAsync(default);
             Assert.Equal(1, marked.ReplicasMarkedForDeletion);

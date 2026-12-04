@@ -19,7 +19,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
     private static DateTimeOffset Expiry => RetentionWorld.Accepted + Keep;
     private readonly RetentionWorld _world = new(fixture);
 
-    private Task<SeededBackup> SeedAsync(BackupRetentionPolicy? policy = null) => _world.SeedAsync(policy ?? RetentionKit.Policy(keepFor: Keep, grace: Grace));
+    private Task<SeededBackup> SeedAsync(BackupRetentionPolicy? policy = null, bool withNewer = false) => _world.SeedAsync(policy ?? RetentionKit.Policy(keepFor: Keep, grace: Grace), withNewer: withNewer);
 
     // ---- expiry -----------------------------------------------------------------------------------------------------------------
 
@@ -40,7 +40,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task ExpiryCountsFromTheBackendAcceptanceAndTheBoundaryIsInclusive()
     {
-        var backup = await SeedAsync();
+        var backup = await SeedAsync(withNewer: true);
         var store = _world.Store();
         var artifact = await _world.ArtifactAsync(backup.ArtifactId);
 
@@ -62,7 +62,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task AnExpiredBackupIsSoftDeletedWithItsOwnGraceStaysIntactAndUsableAndASecondScanChangesNothing()
     {
-        var backup = await SeedAsync();
+        var backup = await SeedAsync(withNewer: true);
         var store = _world.Store();
         var scanAt = Expiry + TimeSpan.FromHours(3);
 
@@ -96,9 +96,9 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
             var world = new RetentionWorld(harness.Database);
             var store = world.Store();
             var policy = RetentionKit.Policy(keepFor: Keep, grace: Grace);
-            var first = await world.SeedAsync(policy, RetentionWorld.Accepted);
-            var second = await world.SeedAsync(policy, RetentionWorld.Accepted.AddHours(1));
-            var third = await world.SeedAsync(policy, RetentionWorld.Accepted.AddHours(2));
+            var first = await world.SeedAsync(policy, RetentionWorld.Accepted, withNewer: true);
+            var second = await world.SeedAsync(policy, RetentionWorld.Accepted.AddHours(1), withNewer: true);
+            var third = await world.SeedAsync(policy, RetentionWorld.Accepted.AddHours(2), withNewer: true);
             var late = Expiry.AddDays(1);
 
             var batch = await store.ApplyExpiredRetentionAsync(late, 2, default);
@@ -327,7 +327,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task CancellingTheDeleteOfAnExpiredBackupRestoresItPinsItAndALaterScanLeavesItAlone()
     {
-        var backup = await SeedAsync();
+        var backup = await SeedAsync(withNewer: true);
         var store = _world.Store();
         await store.ApplyExpiredRetentionAsync(Expiry + TimeSpan.FromHours(1), 1000, default);
         var cancelledAt = Expiry + TimeSpan.FromHours(2);
@@ -351,7 +351,7 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
     [Fact]
     public async Task CancellingBeforeExpiryDoesNotPinSoRetentionStillAppliesOnceTheBackupExpires()
     {
-        var backup = await SeedAsync();
+        var backup = await SeedAsync(withNewer: true);
         var store = _world.Store();
         await _world.RequestDeleteAsync(store, backup, RetentionWorld.Accepted.AddDays(1));
 

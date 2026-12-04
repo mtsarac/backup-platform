@@ -19,7 +19,7 @@ beforeEach(() => vi.resetAllMocks())
 
 describe('tenant deletion', () => {
   it('requires typing the tenant name before the deletion request is sent', async () => {
-    vi.mocked(api.getTenantDeletion).mockRejectedValue(new ApiError(404))
+    vi.mocked(api.getTenantDeletion).mockResolvedValue(null)
     vi.mocked(api.requestTenantDeletion).mockResolvedValue(undefined)
     mount()
     await userEvent.click(await screen.findByRole('button', { name: 'Çalışma alanını sil' }))
@@ -31,8 +31,8 @@ describe('tenant deletion', () => {
     await waitFor(() => expect(api.requestTenantDeletion).toHaveBeenCalledWith('tenant-a', 'Acme A.Ş.'))
   })
 
-  it('shows the replicas still waiting for an agent and force-finishes only after the name is typed', async () => {
-    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', pendingAgentReplicas: [replica] })
+  it('shows the replicas still waiting for deletion and force-finishes only after the name is typed', async () => {
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', pendingReplicas: [replica] })
     vi.mocked(api.forceFinishTenantDeletion).mockResolvedValue(undefined)
     mount()
     expect(await screen.findByText('job/a1.bak')).toBeInTheDocument()
@@ -46,7 +46,7 @@ describe('tenant deletion', () => {
   })
 
   it('explains why a normal completion was refused', async () => {
-    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', pendingAgentReplicas: [] })
+    vi.mocked(api.getTenantDeletion).mockResolvedValue({ requestedAt: '2026-12-01T09:00:00Z', pendingReplicas: [] })
     vi.mocked(api.completeTenantDeletion).mockRejectedValue(new ApiError(409, { code: 'secrets_unverifiable' }))
     mount()
     await userEvent.click(await screen.findByRole('button', { name: 'Silmeyi tamamla' }))
