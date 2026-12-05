@@ -21,7 +21,7 @@ describe('Product page', () => {
 
   it('offers sign in and request demo in the top banner', () => {
     show()
-    const banner = screen.getByRole('banner')
+    const banner = screen.getByRole('navigation', { name: 'Ana gezinme' })
     expect(within(banner).getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/login')
     expect(within(banner).getByRole('link', { name: 'Demo talep et' })).toHaveAttribute('href', '#demo')
     expect(document.getElementById('demo')).toContainElement(screen.getByText('Ürünü denemek için demo talep edebilirsiniz.'))
@@ -30,7 +30,7 @@ describe('Product page', () => {
   it('switches to English', () => {
     show()
     fireEvent.click(screen.getByRole('button', { name: 'TR / EN: Dili değiştir' }))
-    const banner = screen.getByRole('banner')
+    const banner = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(within(banner).getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
     expect(within(banner).getByRole('link', { name: 'Request a demo' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Plans' })).toBeInTheDocument()
