@@ -141,7 +141,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("GET", "/api/platform/google-drive/oauth/callback"),
             ("POST", "/api/auth/passkeys/login/options"), ("POST", "/api/auth/passkeys/login"),
             ("GET", "/api/auth/email-recovery"), ("POST", "/api/auth/password-reset/request"),
-            ("POST", "/api/auth/password-reset/complete"), ("POST", "/api/auth/email-verification/confirm")
+            ("POST", "/api/auth/password-reset/complete"), ("POST", "/api/auth/email-verification/confirm"), ("POST", "/api/demo-requests/")
         };
         // These browser routes resolve the tenant inside their handlers, or operate on the current session.
         var authenticated = new HashSet<(string Method, string Pattern)>
@@ -181,7 +181,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             var authorization = route.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
             var expected = authenticated.Contains(key) ? null
                 : artifactContent.Contains(key) ? AuthorizationPolicies.ArtifactContentAccess
-                : route.Pattern.StartsWith("/api/platform/", StringComparison.Ordinal) ? AuthorizationPolicies.PlatformAdmin
+                : route.Pattern.StartsWith("/api/platform/", StringComparison.Ordinal) || route.Pattern.StartsWith("/api/demo-requests", StringComparison.Ordinal) ? AuthorizationPolicies.PlatformAdmin
                 : route.Pattern.StartsWith("/api/tenants/", StringComparison.Ordinal) ? AuthorizationPolicies.TenantAccess
                 : route.Pattern.StartsWith("/api/agent/", StringComparison.Ordinal) ? AuthorizationPolicies.Agent
                 : throw new InvalidOperationException($"Unclassified API endpoint: {key}");
