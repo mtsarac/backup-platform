@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
 import { render } from '@/test/render'
 import { searchFor } from '@/test/search'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -108,6 +109,14 @@ describe('Backup computers list', () => {
     expect(within(card).queryByText('Windows')).not.toBeInTheDocument()
   })
 
+  it('does not offer enrollment on a phone', async () => {
+    setViewport(false)
+    mount(<ClientsPage />)
+    await screen.findByRole('link', { name: 'SQL-01' })
+    expect(screen.queryByRole('link', { name: 'Yeni bilgisayar kaydı' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).not.toBeInTheDocument()
+  })
+
   it('filters by name and connection state', async () => {
     vi.mocked(api.getAgents).mockResolvedValue([agent, { ...agent, agentId: 'agent-b', hostName: 'Depo-PC', connectivity: 'offline' }])
     mount(<ClientsPage />)
@@ -126,6 +135,26 @@ describe('Backup computers list', () => {
     mount(<ClientsPage />)
     await screen.findByText(/Henüz yedekleme bilgisayarı eklenmedi/)
     expect(screen.getAllByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toHaveLength(1)
+  })
+
+  it('pages through computers and sorts them by name', async () => {
+    vi.mocked(api.getAgents).mockResolvedValue(Array.from({ length: 26 }, (_, index) => ({
+      ...agent, agentId: `agent-${index}`, hostName: `Computer ${String(index + 1).padStart(2, '0')}`,
+    })))
+    mount(<ClientsPage />)
+    await screen.findByRole('link', { name: 'Computer 01' })
+    expect(screen.queryByRole('link', { name: 'Computer 26' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(screen.getByRole('link', { name: 'Computer 26' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Bilgisayar/ }))
+    expect(screen.getByRole('link', { name: 'Computer 01' })).toBeInTheDocument()
+  })
+
+  it('has no detectable accessibility violations on the computers list', async () => {
+    const { container } = mount(<ClientsPage />)
+    await screen.findByRole('link', { name: 'SQL-01' })
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
+    expect(result.violations).toEqual([])
   })
 })
 

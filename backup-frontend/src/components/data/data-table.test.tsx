@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { setViewport } from '@/test/viewport'
+import { DataTable } from './data-table'
+import type { Column, SortState } from './data-list'
+
+interface Pc { id: string; name: string }
+const rows: Pc[] = [{ id: '1', name: 'Ofis-PC' }, { id: '2', name: 'Depo-PC' }]
+const columns: Column<Pc>[] = [{ key: 'name', header: 'Ad', sortable: true, render: pc => pc.name }]
+const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.' }
+
+describe('DataTable', () => {
+  it('renders a table with the caption on a large screen', () => {
+    setViewport(true)
+    render(<DataTable {...base} />)
+    const table = screen.getByRole('table', { name: 'Bilgisayarlar' })
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
+  })
+
+  it('renders cards on a small screen', () => {
+    setViewport(false)
+    render(<DataTable {...base} />)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Bilgisayarlar' })).toBeInTheDocument()
+  })
+
+  it('reports the sort and asks for the opposite direction on the active column', async () => {
+    setViewport(true)
+    const onChange = vi.fn()
+    const sort: SortState = { key: 'name', direction: 'asc', first: { name: 'asc' }, onChange }
+    render(<DataTable {...base} sort={sort} />)
+    expect(screen.getByRole('columnheader', { name: /Ad/ })).toHaveAttribute('aria-sort', 'ascending')
+    await userEvent.click(screen.getByRole('button', { name: /Ad/ }))
+    expect(onChange).toHaveBeenCalledWith('name', 'desc')
+  })
+
+  it('shows loading without rows', () => {
+    render(<DataTable {...base} isPending />)
+    expect(screen.getByRole('status', { name: 'Bilgisayarlar' })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('shows an error with a retry', async () => {
+    const onRetry = vi.fn()
+    render(<DataTable {...base} error={new Error('boom')} onRetry={onRetry} />)
+    await userEvent.click(screen.getByRole('button', { name: /tekrar|dene|yenile/i }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  it('shows the empty message and clears filters', async () => {
+    const onClearFilters = vi.fn()
+    render(<DataTable {...base} rows={[]} onClearFilters={onClearFilters} />)
+    expect(screen.getByText('Bilgisayar yok.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(onClearFilters).toHaveBeenCalled()
+  })
+
+  it('pages through the pagination props', async () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} pagination={{ page: 1, pageSize: 2, totalCount: 5, onPageChange }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(onPageChange).toHaveBeenCalledWith(2)
+  })
+})

@@ -35,4 +35,13 @@ describe('PageHeader', () => {
     await screen.findByText('iki')
     expect(screen.getByRole('link', { name: 'sekme' })).toHaveFocus()
   })
+
+  it('has one h1 with breadcrumbs, a meta row and actions', () => {
+    render(<MemoryRouter><PageHeader title="Bilgisayarlar" crumbs={[{ label: 'Panel', to: '/' }, { label: 'Bilgisayarlar' }]} meta={<span>Sağlıklı</span>} actions={<button>Ekle</button>} /></MemoryRouter>)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/')
+    expect(screen.getByText('Bilgisayarlar', { selector: '[aria-current="page"]' })).toBeInTheDocument()
+    expect(screen.getByText('Sağlıklı').parentElement).toHaveAttribute('data-slot', 'page-meta')
+    expect(screen.getByRole('button', { name: 'Ekle' })).toBeInTheDocument()
+  })
 })

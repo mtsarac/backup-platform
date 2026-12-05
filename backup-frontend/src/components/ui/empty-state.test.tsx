@@ -10,6 +10,13 @@ describe('EmptyState', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 
+  it('shows a title above the sentence and no icon', () => {
+    const { container } = render(<EmptyState title="Paylaşım yok" message="Henüz paylaşım oluşturulmadı." />)
+    expect(screen.getByText('Paylaşım yok')).toBeInTheDocument()
+    expect(screen.getByText('Henüz paylaşım oluşturulmadı.')).toBeInTheDocument()
+    expect(container.querySelector('svg')).toBeNull()
+  })
+
   it('shows no call to action when nothing can be done', () => {
     render(<EmptyState message="Henüz paylaşım yok." />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
