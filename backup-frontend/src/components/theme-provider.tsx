@@ -9,10 +9,19 @@ function resolve(theme: Theme): ResolvedTheme {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     const stored = localStorage.getItem('backup-theme')
-    return (stored as Theme) ?? 'light'
+    return (stored as Theme) ?? 'system'
   })
 
-  const resolvedTheme = resolve(theme)
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => resolve('system'))
+  const resolvedTheme = theme === 'system' ? systemTheme : theme
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const update = () => setSystemTheme(media.matches ? 'dark' : 'light')
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', resolvedTheme === 'dark')

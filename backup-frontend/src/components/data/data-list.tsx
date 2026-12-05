@@ -146,7 +146,7 @@ function Table<T>({ rows, columns, keyExtractor, className, caption, sort }: Lis
   return (
     <div data-slot="data-table" className={cn(cardClass, 'overflow-hidden', className)}>
       {more && <p aria-hidden="true" className="flex items-center justify-end gap-1 border-b border-border bg-surface-2 px-3 py-1.5 text-xs text-text-muted"><ChevronsRight className="size-3.5" />{tx('Diğer sütunlar için sağa kaydırın')}</p>}
-      <div ref={box} tabIndex={overflowing ? 0 : undefined} role={overflowing ? 'region' : undefined} aria-label={overflowing ? caption ?? tx('Tablo') : undefined} className="scroll-shadow-x overflow-x-auto focus-visible:outline-offset-[-3px]">
+      <div ref={box} tabIndex={overflowing ? 0 : undefined} role={overflowing ? 'region' : undefined} aria-label={overflowing ? caption ?? tx('Tablo') : undefined} className="overflow-x-auto focus-visible:outline-offset-[-3px]">
         <table className="w-full border-collapse text-body">
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>

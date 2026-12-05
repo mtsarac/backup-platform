@@ -17,9 +17,9 @@ export function Field({ id: suppliedId, label, hint, error, required, children }
   const id = suppliedId ?? generatedId
   const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined
   return <div className="space-y-1">
-    <label htmlFor={id} className={cn('block text-sm font-medium text-text-heading', required && 'required-mark')}>{tx(label)}</label>
+    <label htmlFor={id} className={cn('block text-sm font-medium text-foreground', required && 'required-mark')}>{tx(label)}</label>
     {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
-    {hint && <p id={`${id}-hint`} className="text-sm text-text-muted">{hint}</p>}
-    {error && <p id={`${id}-error`} role="alert" className="text-sm text-error">{tx(error)}</p>}
+    {hint && <p id={`${id}-hint`} className="text-sm text-muted-foreground">{hint}</p>}
+    {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{tx(error)}</p>}
   </div>
 }

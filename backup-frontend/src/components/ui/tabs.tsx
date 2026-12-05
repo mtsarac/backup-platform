@@ -4,10 +4,10 @@ import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { useScrollFade } from '@/hooks/use-scroll-fade'
 
-const tabClass = (active: boolean) => cn('relative inline-flex min-h-control shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1.5 sm:px-3 text-body font-medium transition-colors',
-  active ? 'border-primary text-text-heading' : 'border-transparent text-text-muted hover:border-input hover:text-text')
+const tabClass = (active: boolean) => cn('relative inline-flex min-h-8 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1.5 sm:px-3 text-sm font-medium transition-colors',
+  active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:border-input hover:text-foreground')
 
-/** Tabs that are real routes (NavLinks in a labelled nav, current tab gets aria-current): `label` names the nav; `items` are `{ to, label, end? }` — set `end` on an index tab. Render it above an `<Outlet />` in a layout route, as pages/storage/storage-layout.tsx does. */
+/** Tabs that are real routes (NavLinks in a labelled nav, current tab gets aria-current): `label` names the nav; `items` are `{ to, label, end? }`, set `end` on an index tab. Render it above an `<Outlet />` in a layout route, as pages/storage/storage-layout.tsx does. */
 export function RouteTabs({ label, items }: { label: string; items: readonly { to: string; label: ReactNode; end?: boolean }[] }) {
   useLanguage()
   const scroller = useScrollFade<HTMLUListElement>()

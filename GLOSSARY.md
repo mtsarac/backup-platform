@@ -61,7 +61,7 @@ The account role that operates the platform: tenants, users, plans, storage, sha
 _Avoid_: Super admin, Operator, Support user
 
 **UserAdmin** (shown as "Kullanıcı Yöneticisi"):
-The account role of a tenant's own administrator. Every member has full administrative rights in each tenant they belong to; an account with no membership is disabled.
+The account role of a tenant's own administrator. A UserAdmin belongs to exactly one tenant and has full administrative rights in it; a tenant may have several UserAdmins. An account with no membership is disabled.
 _Avoid_: Owner, Admin, Operator, Viewer, Tenant role
 
 **Tenant data**:
@@ -79,6 +79,10 @@ _Avoid_: Support session, Emergency access, Temporary access
 **Restore boundary**:
 Restore is a tenant management operation available to tenant members and platform administrators. It never accepts a share and never returns bytes or keys to the caller, but restoring to a controlled target exposes the plaintext there; every restore is audited. See `SECURITY.md`.
 _Avoid_: Restore share, Shared restore
+
+**DemoRequest** (shown as "Demo talebi"):
+A visitor's request for a demo sent from the public product page (name, company, e-mail, message). Listed for PlatformAdmins; a PlatformAdmin may opt in to an e-mail for each new one. It creates no account or tenant.
+_Avoid_: Lead, Signup, Trial
 
 ### User-Facing Names
 

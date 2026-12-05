@@ -8,10 +8,10 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { cn } from '@/lib/utils'
 
 const tones = {
-  info: { icon: Info, box: 'border-border bg-neutral-subtle', text: 'text-neutral' },
-  success: { icon: CheckCircle2, box: 'border-success-border bg-success-subtle', text: 'text-success' },
-  warning: { icon: AlertTriangle, box: 'border-warning-border bg-warning-subtle', text: 'text-warning' },
-  error: { icon: OctagonAlert, box: 'border-error-border bg-error-subtle', text: 'text-error' },
+  info: { icon: Info, box: 'border-border bg-muted', text: 'text-muted-foreground' },
+  success: { icon: CheckCircle2, box: 'border-success/30 bg-success/10', text: 'text-success' },
+  warning: { icon: AlertTriangle, box: 'border-warning/30 bg-warning/10', text: 'text-warning' },
+  error: { icon: OctagonAlert, box: 'border-destructive/30 bg-destructive/10', text: 'text-destructive' },
 } as const
 
 /** An inline message that is not a failure. Failures go through `ErrorNotice`, which cannot omit what the user needs to know. */
@@ -23,7 +23,7 @@ export function Notice({ tone = 'info', title, children, action, className }: {
     <Icon aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', text)} />
     <div className="min-w-0 flex-1 space-y-0.5">
       {title && <p className={cn('font-medium', text)}>{title}</p>}
-      {children && <div className="text-sm text-text">{children}</div>}
+      {children && <div className="text-sm text-foreground">{children}</div>}
     </div>
     {action && <div className="shrink-0 self-center">{action}</div>}
   </div>
@@ -57,12 +57,12 @@ export function ErrorNotice(props: ErrorNoticeProps) {
     <div className="min-w-0 flex-1 space-y-2">
       {props.title && <div className={cn('font-medium', text)}>{props.title}</div>}
       {/* The trust step below carries the caution itself; repeating the "trust it if it is yours" advice would say the same thing twice. */}
-      <p className="text-sm text-text">{[what, dataImpact, props.trust && certificateUntrusted ? undefined : action].filter(Boolean).join(' ')}</p>
+      <p className="text-sm text-foreground">{[what, dataImpact, props.trust && certificateUntrusted ? undefined : action].filter(Boolean).join(' ')}</p>
       {props.trust && certificateUntrusted && <>
-        <p className="text-sm text-text">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
+        <p className="text-sm text-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>
         <Disclosure title={tx("Bu sunucunun sertifikasına yine de güven")}>
           <div className="space-y-2">
-            <p className="text-text">{props.trust.note}</p>
+            <p className="text-foreground">{props.trust.note}</p>
             <Button type="button" variant="outline" disabled={props.trust.pending} onClick={props.trust.onConfirm}>{props.trust.pending ? tx('İşleniyor…') : tx("Güven ve yeniden dene")}</Button>
           </div>
         </Disclosure>

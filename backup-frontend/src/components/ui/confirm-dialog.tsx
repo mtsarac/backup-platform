@@ -35,8 +35,8 @@ const isDescribed = (error: unknown): error is ErrorDescription => typeof error 
 function Consequences({ consequence }: { consequence: Consequence }) {
   return <dl className="space-y-2 text-sm">
     {([[tx("Ne olacak?"), consequence.what], [tx("Kimleri etkiler?"), consequence.who], [tx("Geri alınabilir mi?"), consequence.reversible]] as const).map(([label, text]) => <div key={label}>
-      <dt className="font-medium text-text-heading">{label}</dt>
-      <dd className="text-text-muted">{text}</dd>
+      <dt className="font-medium text-foreground">{label}</dt>
+      <dd className="text-muted-foreground">{text}</dd>
     </div>)}
   </dl>
 }
@@ -55,7 +55,7 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
         <Dialog.Description render={<div />} className="text-sm"><Consequences consequence={consequence} /></Dialog.Description>
         {children}
         {name !== undefined && <div className="space-y-1">
-          <label htmlFor={inputId} className="block text-sm font-medium text-text-heading">{tx("Onaylamak için adı yazın: {0}", { "0": name })}</label>
+          <label htmlFor={inputId} className="block text-sm font-medium text-foreground">{tx("Onaylamak için adı yazın: {0}", { "0": name })}</label>
           <input id={inputId} value={typed} onChange={event => setTyped(event.target.value)} disabled={pending} autoComplete="off" spellCheck={false} className={`${controlClass} w-full font-mono`} />
         </div>}
         {error ? isDescribed(error) ? <ErrorNotice {...error} /> : <ErrorNotice error={error} scope={errorScope} /> : null}
@@ -73,7 +73,7 @@ export function ConfirmDialog({ open, onClose, pending, ...body }: ConfirmProps)
   useLanguage()
   return <Dialog.Root open={open} onOpenChange={next => { if (!next && !pending) onClose() }} disablePointerDismissal={pending}>
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
+      <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/50" />
       <Body pending={pending} {...body} />
     </Dialog.Portal>
   </Dialog.Root>
