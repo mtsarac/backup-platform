@@ -10,6 +10,7 @@ import { PlatformShell } from './components/layout/platform-shell'
 import { QueryState } from './components/data/query-state'
 import { useAuth } from './features/auth/use-auth'
 import { TenantProvider } from './features/tenancy/tenant-provider'
+import { ProductPage } from './pages/product/product-page'
 import { LoginPage } from './pages/login/login-page'
 import { TenantSelectPage } from './pages/tenancy/tenant-select-page'
 import { ForgotPasswordPage } from './pages/login/forgot-password-page'
@@ -32,8 +33,8 @@ export function AppRoutes() {
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route path="/verify-email" element={<VerifyEmailPage />} />
+    <Route path="/" element={isAuthenticated ? <TenantSelectPage /> : <ProductPage />} />
     <Route element={<ProtectedRoute isAuthenticated={isAuthenticated} />}>
-      <Route path="/" element={<TenantSelectPage />} />
       <Route path="/account" element={<AccountShell />}>
         <Route element={<AccountLayout />}>
           <Route index element={<AccountPage />} />

@@ -3512,4 +3512,10 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Merkezi depolama diski şu anda ölçülemiyor.": {"tr":"Merkezi depolama diski şu anda ölçülemiyor.","en":"The central storage volume cannot be measured right now."},
   "Merkezi depolama diski bu sunucuda yapılandırılmamış.": {"tr":"Merkezi depolama diski bu sunucuda yapılandırılmamış.","en":"Central storage is not configured on this server."},
   "Hedef depolamada bu yedek için yeterli boş alan yok; yükleme disk dolmadan önce reddedildi.": {"tr":"Hedef depolamada bu yedek için yeterli boş alan yok; yükleme disk dolmadan önce reddedildi.","en":"The target storage does not have enough free space for this backup; the upload was refused before the volume filled up."},
+  "Demo talep et": {"tr":"Demo talep et","en":"Request a demo"},
+  "Veritabanı yedeklerinizi tek yerden yönetin": {"tr":"Veritabanı yedeklerinizi tek yerden yönetin","en":"Manage your database backups in one place"},
+  "Bilgisayarlarınızdaki veritabanlarını ve dosyaları düzenli olarak yedekleyin, gerektiğinde geri yükleyin ve her yedeğin durumunu izleyin.": {"tr":"Bilgisayarlarınızdaki veritabanlarını ve dosyaları düzenli olarak yedekleyin, gerektiğinde geri yükleyin ve her yedeğin durumunu izleyin.","en":"Back up the databases and files on your computers on a schedule, restore them when needed and track the status of every backup."},
+  "İhtiyacınıza uygun depolama alanını seçin.": {"tr":"İhtiyacınıza uygun depolama alanını seçin.","en":"Choose the storage that fits your needs."},
+  "Demo talebi": {"tr":"Demo talebi","en":"Demo request"},
+  "Ürünü denemek için demo talep edebilirsiniz.": {"tr":"Ürünü denemek için demo talep edebilirsiniz.","en":"You can request a demo to try the product."},
 }

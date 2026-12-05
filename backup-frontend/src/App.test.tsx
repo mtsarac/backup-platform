@@ -1,0 +1,65 @@
+import { screen } from '@testing-library/react'
+import { render } from '@/test/render'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { AppRoutes } from '@/App'
+import { AuthProvider } from '@/features/auth/auth-provider'
+import { resetAntiforgery } from '@/lib/api/client'
+
+vi.mock('./pages/product/product-page', () => ({ ProductPage: () => <h1>Product page</h1> }))
+
+let sessionStatus = 200
+let authenticated = false
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+function renderAt(path: string) {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={cache}><MemoryRouter initialEntries={[path]}><AuthProvider><AppRoutes /></AuthProvider></MemoryRouter></QueryClientProvider>)
+  return cache
+}
+
+beforeEach(() => {
+  sessionStatus = 200
+  authenticated = false
+  resetAntiforgery()
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(new Request(input, init).url).pathname
+    if (path === '/api/auth/antiforgery') return json({ requestToken: 't', headerName: 'X-CSRF-TOKEN' })
+    if (path === '/api/auth/session') {
+      if (sessionStatus !== 200) return json({}, sessionStatus)
+      return authenticated ? json({ authenticated: true, user: { userId: 'u', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } }) : json({ authenticated: false })
+    }
+    if (path === '/api/me/tenants') return json([{ tenantId: 'a', name: 'Tenant A' }, { tenantId: 'b', name: 'Tenant B' }])
+    if (path.startsWith('/api/notifications/in-app')) return json([])
+    return json({ userId: 'u', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false })
+  }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('root route', () => {
+  it('shows the product page to a visitor at /', async () => {
+    const cache = renderAt('/')
+    expect(await screen.findByRole('heading', { name: 'Product page' })).toBeInTheDocument()
+    cache.clear()
+  })
+  it('shows the retry screen, not the product page, when the session check fails', async () => {
+    sessionStatus = 500
+    const cache = renderAt('/')
+    expect(await screen.findByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Product page' })).not.toBeInTheDocument()
+    cache.clear()
+  })
+  it('sends a signed-in user to their panel instead of the product page', async () => {
+    authenticated = true
+    const cache = renderAt('/')
+    expect(await screen.findByText('Tenant A')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Product page' })).not.toBeInTheDocument()
+    cache.clear()
+  })
+  it('still sends a visitor to login from a protected path', async () => {
+    const cache = renderAt('/account')
+    expect(await screen.findByRole('textbox', { name: /^Kullanıcı adı( \*)?$/ })).toBeInTheDocument()
+    cache.clear()
+  })
+})
