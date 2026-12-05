@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { buttonVariants } from '@/components/ui/button-variants'
+import { Card } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { LanguageSwitcher } from '@/components/layout/language-switcher'
 import { PageHeader } from '@/components/ui/page-header'
@@ -8,6 +9,21 @@ import { ROUTES } from '@/lib/routes'
 import { tx, useLanguage } from '@/lib/i18n'
 
 const PLANS_GB = [1, 2, 5, 20, 50] as const
+
+const FEATURES = [
+  [() => tx("Zamanlanmış yedekler"), () => tx("Müşteri bilgisayarlarındaki veritabanlarını ve dosyaları agent ile zamanlanmış olarak yedekleyin.")],
+  [() => tx("Depolama seçenekleri"), () => tx("Merkezi depolamayı veya kendi SFTP, S3, Google Drive ya da SMB hedefinizi kullanın.")],
+  [() => tx("Şifreli yedekler"), () => tx("Yedekler, kiracıya ait kurtarma anahtarıyla şifrelenir.")],
+  [() => tx("Seçtiğiniz hedefe geri yükleme"), () => tx("Bir yedeği istediğiniz hedefe geri yükleyin.")],
+  [() => tx("Denetlenen paylaşım"), () => tx("Bir uygulama hata verdiğinde veritabanı yedeğini geliştiricilerle süreli ve denetim kaydıyla paylaşın.")],
+  [() => tx("Durum ve hata bildirimleri"), () => tx("Yedek durumunu izleyin ve hatalardan hemen haberdar olun.")],
+] as const
+
+const STEPS = [
+  [() => tx("Agent'ı kurun"), () => tx("Agent'ı yedeklenecek bilgisayara kurun.")],
+  [() => tx("Neyin yedekleneceğini seçin"), () => tx("Veritabanlarını ve klasörleri, zamanlamayı ve hedefi belirleyin.")],
+  [() => tx("Yedekler çalışır, geri yüklenebilir"), () => tx("Yedekler zamanlandığı gibi çalışır; gerektiğinde geri yükleyebilirsiniz.")],
+] as const
 
 export function ProductPage() {
   useLanguage()
@@ -26,10 +42,33 @@ export function ProductPage() {
       <PageHeader
         title={tx("Veritabanı yedeklerinizi tek yerden yönetin")}
         description={tx("Bilgisayarlarınızdaki veritabanlarını ve dosyaları düzenli olarak yedekleyin, gerektiğinde geri yükleyin ve her yedeğin durumunu izleyin.")}
+        actions={<>
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to={ROUTES.LOGIN}>{tx("Giriş yap")}</Link>
+          <a className={buttonVariants({ className: 'min-h-11' })} href="#demo">{tx("Demo talep et")}</a>
+        </>}
       />
-      <Section title={tx("Planlar")} description={tx("İhtiyacınıza uygun depolama alanını seçin.")}>
-        <ul className="flex flex-wrap gap-6 py-3">
-          {PLANS_GB.map(gb => <li key={gb}>{gb} GB</li>)}
+      <Section title={tx("Özellikler")}>
+        <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(([title, text]) => <li key={title()} className="space-y-1">
+            <h3 className="text-sm font-semibold">{title()}</h3>
+            <p className="text-sm text-muted-foreground">{text()}</p>
+          </li>)}
+        </ul>
+      </Section>
+      <Section title={tx("Nasıl çalışır")}>
+        <ol className="grid gap-6 sm:grid-cols-3">
+          {STEPS.map(([title, text]) => <li key={title()} className="space-y-1">
+            <h3 className="text-sm font-semibold">{title()}</h3>
+            <p className="text-sm text-muted-foreground">{text()}</p>
+          </li>)}
+        </ol>
+      </Section>
+      <Section title={tx("Paketler")} description={tx("Kota, tüm hedefler toplamında sayılır.")}>
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {PLANS_GB.map(gb => <Card as="li" key={gb}>
+            <h3 className="text-lg font-semibold">{gb} GB</h3>
+            <p className="text-sm text-muted-foreground">{tx("Tüm hedeflerde toplam depolama kotası")}</p>
+          </Card>)}
         </ul>
       </Section>
       <div id="demo" className="scroll-mt-6">
@@ -38,5 +77,11 @@ export function ProductPage() {
         </Section>
       </div>
     </main>
+    <footer className="border-t border-border">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground">
+        <span className="font-semibold text-foreground">{tx("backup-platform")}</span>
+        <span>{tx("Tüm hakları saklıdır.")}</span>
+      </div>
+    </footer>
   </div>
 }
