@@ -148,6 +148,20 @@ describe('in-app notifications', () => {
     expect(await screen.findByRole('link', { name: 'ProductionDb' })).toHaveAttribute('href', '/platform/shares')
   })
 
+  it('labels a demo request notification and links a PlatformAdmin to the demo requests page', async () => {
+    const user = userEvent.setup()
+    records = [{ id: 'demo-n1', eventId: 'ev-d', type: 'demo_request_created', subjectName: 'Acme A.Ş.', occurredAt: '2026-01-01T12:00:00Z', readAt: null, tenantId: null, subjectKind: 'demo_request', subjectId: 'demo-1' }]
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(
+      <AuthContext.Provider value={{ user: { userId: 'pa-1', displayName: 'Peter', role: 'PlatformAdmin', isPlatformAdmin: true } } as AuthContextValue}>
+        <QueryClientProvider client={client}><InAppNotifications userId="pa-1" /></QueryClientProvider>
+      </AuthContext.Provider>
+    )
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    expect(await screen.findByText('Yeni demo talebi')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/demo-requests')
+  })
+
   it('lists every notification newest first whatever its type or read state, marks all as read, and shows the unread count', async () => {
     const user = userEvent.setup()
     const at = (hour: number) => `2026-01-01T${String(hour).padStart(2, '0')}:00:00Z`

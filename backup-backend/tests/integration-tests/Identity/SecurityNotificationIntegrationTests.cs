@@ -18,6 +18,7 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
         public List<(string To, string Type)> Notices { get; } = [];
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(Available);
         public void Enqueue(AccountMail mail) { }
+        public Task<bool?> SendDemoRequestNoticeAsync(string to, DemoRequestNotice notice, CancellationToken cancellationToken) => Task.FromResult<bool?>(false);
         public Task<bool?> SendSecurityNoticeAsync(string to, string eventType, DateTimeOffset occurredAt, CancellationToken cancellationToken)
         {
             Notices.Add((to, eventType));

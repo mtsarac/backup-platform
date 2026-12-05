@@ -20,6 +20,7 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
             try
             {
                 while (await ProcessAsync(stoppingToken) == BatchSize) { }
+                while (await ProcessDemoRequestsAsync(stoppingToken) == BatchSize) { }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) { logger.LogWarning("Security notification mail pass failed ({ExceptionType}); it will retry.", exception.GetType().Name); }
@@ -62,5 +63,40 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
         await context.UserNotifications.Where(row => handled.Contains(row.Id)).ExecuteUpdateAsync(set => set.SetProperty(row => row.EmailHandledAt, now), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return pending.Count;
+    }
+
+    private sealed record PendingDemo(Guid Id, string Name, string Company, string RequestEmail, string Message, DateTimeOffset OccurredAt, string? Email, DateTimeOffset? EmailVerifiedAt, bool OptedIn);
+
+    public async Task<int> ProcessDemoRequestsAsync(CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var pending = await context.Database.SqlQuery<PendingDemo>($"""
+            SELECT n."Id", r."Name", r."Company", r."Email" AS "RequestEmail", r."Message", e."OccurredAt", c."Email", c."EmailVerifiedAt", (o."UserId" IS NOT NULL) AS "OptedIn"
+            FROM user_notifications n
+            JOIN notification_events e ON e."Id" = n."EventId" AND e."Type" = 'demo_request_created'
+            JOIN demo_requests r ON r."Id" = e."SubjectId"
+            LEFT JOIN password_credentials c ON c."UserId" = n."UserId"
+            LEFT JOIN demo_request_email_optins o ON o."UserId" = n."UserId"
+            WHERE n."EmailHandledAt" IS NULL
+            ORDER BY e."OccurredAt"
+            LIMIT {BatchSize}
+            FOR UPDATE OF n SKIP LOCKED
+            """).ToListAsync(cancellationToken);
+        if (pending.Count == 0) return 0;
+        var available = await mailer.IsAvailableAsync(cancellationToken);
+        var now = time.GetUtcNow();
+        var handled = new List<Guid>();
+        foreach (var item in pending)
+        {
+            var wantsMail = item is { OptedIn: true, Email: not null, EmailVerifiedAt: not null };
+            bool? sent = !wantsMail ? false
+                : available ? await mailer.SendDemoRequestNoticeAsync(item.Email!, new DemoRequestNotice(item.Name, item.Company, item.RequestEmail, item.Message, item.OccurredAt), cancellationToken)
+                : null;
+            if (sent is not null || item.OccurredAt < now - RetryWindow) handled.Add(item.Id);
+        }
+        await context.UserNotifications.Where(row => handled.Contains(row.Id)).ExecuteUpdateAsync(set => set.SetProperty(row => row.EmailHandledAt, now), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return handled.Count;
     }
 }

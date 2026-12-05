@@ -43,6 +43,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Notifications/PostgreSqlNotificationStore.cs",
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Persistence/PlatformOperationsDbContext.cs",
+        "core/infrastructure/Platform/PostgreSqlDemoRequestStore.cs",
         "core/infrastructure/Platform/PostgreSqlPlatformAdministrationStore.cs",
         "core/infrastructure/Platform/PostgreSqlTenantPurgeService.cs",
         "core/infrastructure/Restores/PostgreSqlRestorePlatformStore.cs",

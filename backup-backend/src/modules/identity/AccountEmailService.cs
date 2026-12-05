@@ -4,6 +4,8 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Identity;
 
+public sealed record DemoRequestNotice(string Name, string Company, string Email, string Message, DateTimeOffset OccurredAt);
+
 public enum AccountMailKind { Verification, PasswordReset }
 
 /// <param name="Language">A language tag or Accept-Language value of the request that caused the mail; empty means the product default (Turkish).</param>
@@ -16,6 +18,7 @@ public interface IAccountMailer
     void Enqueue(AccountMail mail);
     /// <summary>True when sent, false when it cannot be sent, null when a later attempt may succeed. The text carries no secret.</summary>
     Task<bool?> SendSecurityNoticeAsync(string to, string eventType, DateTimeOffset occurredAt, CancellationToken cancellationToken);
+    Task<bool?> SendDemoRequestNoticeAsync(string to, DemoRequestNotice notice, CancellationToken cancellationToken);
 }
 
 public enum PasswordResetResult { Completed, InvalidToken, InvalidPassword }

@@ -13,4 +13,5 @@ export const platformPaths = {
   agent: (tenantId: string, agentId: string) => `/platform/tenants/${encodeURIComponent(tenantId)}/agents/${encodeURIComponent(agentId)}`,
   audit: (tenantId?: string) => tenantId ? `/platform/audit?tenantId=${encodeURIComponent(tenantId)}` : '/platform/audit',
   shares: '/platform/shares',
+  demoRequests: '/platform/demo-requests',
 } as const

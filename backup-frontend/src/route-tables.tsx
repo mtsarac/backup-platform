@@ -38,6 +38,7 @@ import { PlatformNotificationTransportsPage } from './pages/platform/platform-no
 import { PlatformAgentSettingsPage } from './pages/platform/platform-agent-settings-page'
 import { EncryptionPage } from './pages/encryption/encryption-page'
 import { SettingsLayout } from './pages/settings/settings-layout'
+import { PlatformDemoRequestsPage } from './pages/platform/platform-demo-requests-page'
 import { PlatformSharesPage } from './pages/platform/platform-shares-page'
 
 /** Routes under /tenants/:tenantId/*, relative to it. Kept as data so tests can check every menu link resolves to a real page. */
@@ -90,6 +91,7 @@ export const platformRoutes = <>
   <Route path="agents" element={<PlatformAgentsPage />} />
   <Route path="audit" element={<PlatformAuditPage />} />
   <Route path="shares" element={<PlatformSharesPage />} />
+  <Route path="demo-requests" element={<PlatformDemoRequestsPage />} />
   <Route path="notification-transports" element={<PlatformNotificationTransportsPage />} />
   <Route path="agent-settings" element={<PlatformAgentSettingsPage />} />
   <Route path="*" element={<NotFound />} />

@@ -65,6 +65,7 @@ public static class NotificationEventTypes
     public const string BackupShareRevoked = "backup_share_revoked";
     /// <summary>Not selectable: the in-app warning tenant administrators get before backups are deleted after a subscription ended.</summary>
     public const string BackupDeletionWarning = "backup_deletion_warning";
+    public const string DemoRequestCreated = "demo_request_created";
 
     // Mandatory account security category: never selectable, never suppressible. Delivered in-app, and by email to a verified address.
     public const string SecurityPasswordChanged = "security_password_changed";
