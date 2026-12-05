@@ -80,7 +80,7 @@ function protectionColumns(base: string, large: boolean): Column<ProtectionRow>[
       const day = lastSucceededDay(row.days)
       return <div className="space-y-1">
         <ProtectionStrip days={row.days} jobName={row.job.name} />
-        <p className="text-sm text-muted-foreground">{tx('Son başarılı')}: {day ? formatDay(day) : row.hasSucceeded ? tx('14 günden önce') : '—'}</p>
+        <p className="text-sm text-muted-foreground">{tx('Son başarılı')}: {day ? formatDay(day) : row.hasSucceeded ? tx('14 günden önce') : '-'}</p>
       </div>
     } },
     { key: 'status', header: tx('Durum'), card: 'status', render: row => <div className="space-y-0.5">
@@ -166,7 +166,7 @@ function NextCard({ p, base }: { p: Protection; base: string }) {
   const last = p.lastSuccess
   return <Section title={tx('Sıradaki ve son yedek')}><dl className="space-y-2 text-sm">
     <div><dt className="text-muted-foreground">{tx('Sıradaki')}</dt><dd>{upcoming ? <><Link className={linkClass} to={`${base}/backup-jobs/${upcoming.id}`}>{upcoming.name}</Link> · {formatDateTime(upcoming.schedule!.nextOccurrenceAt)}</> : tx('Etkin zamanlama yok.')}</dd></div>
-    <div><dt className="text-muted-foreground">{tx('Son başarılı yedek')}</dt><dd>{last ? <><Link className={linkClass} to={`${base}/backup-runs/${last.id}`}>{last.jobName}</Link> · <RelativeTime value={last.completedAt ?? last.createdAt} /></> : '—'}</dd></div>
+    <div><dt className="text-muted-foreground">{tx('Son başarılı yedek')}</dt><dd>{last ? <><Link className={linkClass} to={`${base}/backup-runs/${last.id}`}>{last.jobName}</Link> · <RelativeTime value={last.completedAt ?? last.createdAt} /></> : '-'}</dd></div>
   </dl></Section>
 }
 
