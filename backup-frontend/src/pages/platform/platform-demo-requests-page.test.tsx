@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 
 describe('platform demo requests page', () => {
-  it('lists every request with name, company, email and message, server order', async () => {
+  it('lists every request with name, company, email and message, newest first', async () => {
     vi.mocked(api.getDemoRequests).mockResolvedValue([request({ id: 'demo-2', name: 'Mehmet Kaya', company: 'Beta Ltd', email: 'mehmet@beta.test', message: 'Fiyat bilgisi.', createdAt: '2026-12-03T10:00:00Z' }), request()])
     renderPlatform(<PlatformDemoRequestsPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Demo talepleri' })).toBeVisible()
@@ -38,6 +38,55 @@ describe('platform demo requests page', () => {
     renderPlatform(<PlatformDemoRequestsPage />)
     expect(await screen.findByText('Birinci')).toBeVisible()
     expect(screen.getByText('İkinci')).toBeVisible()
+  })
+
+  it('sorts by a column header and restores the order on a second click', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue([request({ id: 'a', name: 'Zeynep', company: 'Acme', createdAt: '2026-12-03T10:00:00Z' }), request({ id: 'b', name: 'Can', company: 'Zeta', createdAt: '2026-12-02T10:00:00Z' }), request({ id: 'c', name: 'Ali', company: 'Beta', createdAt: '2026-12-01T10:00:00Z' })])
+    renderPlatform(<PlatformDemoRequestsPage />)
+    await screen.findByText('Zeynep')
+    const names = () => within(screen.getByRole('table', { name: 'Demo talepleri' })).getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)
+    expect(names()).toEqual(['Zeynep', 'Can', 'Ali'])
+    await userEvent.click(screen.getByRole('button', { name: 'Şirket' }))
+    await waitFor(() => expect(names()).toEqual(['Zeynep', 'Ali', 'Can']))
+    await userEvent.click(screen.getByRole('button', { name: 'Şirket' }))
+    await waitFor(() => expect(names()).toEqual(['Can', 'Ali', 'Zeynep']))
+  })
+
+  it('filters by search text across name, company, email and message and can clear it', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue([request({ id: 'a', name: 'Zeynep' }), request({ id: 'b', name: 'Can', company: 'Zeta', email: 'can@zeta.test', message: 'Fiyat bilgisi.' })])
+    renderPlatform(<PlatformDemoRequestsPage />)
+    await screen.findByText('Zeynep')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Ara' }), 'fiyat')
+    await waitFor(() => expect(screen.queryByText('Zeynep')).not.toBeInTheDocument())
+    expect(screen.getByText('Can')).toBeVisible()
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Ara' }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Ara' }), 'bulunmaz')
+    expect(await screen.findByText('Filtrelere uygun demo talebi bulunamadı.')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(await screen.findByText('Zeynep')).toBeVisible()
+  })
+
+  it('pages through long lists', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue(Array.from({ length: 30 }, (_, index) => request({ id: `id-${index}`, name: `Kişi ${String(index).padStart(2, '0')}`, createdAt: new Date(Date.UTC(2026, 11, 1, 0, 30 - index)).toISOString() })))
+    renderPlatform(<PlatformDemoRequestsPage />)
+    await screen.findByText('Kişi 00')
+    expect(screen.queryByText('Kişi 29')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(await screen.findByText('Kişi 29')).toBeVisible()
+    expect(screen.queryByText('Kişi 00')).not.toBeInTheDocument()
+  })
+
+  it('shows a loading state while the list loads', async () => {
+    vi.mocked(api.getDemoRequests).mockReturnValue(new Promise(() => {}))
+    renderPlatform(<PlatformDemoRequestsPage />)
+    expect(await screen.findByRole('status', { name: 'Demo talepleri' })).toBeVisible()
+  })
+
+  it('shows an error with a retry that reloads the list', async () => {
+    vi.mocked(api.getDemoRequests).mockRejectedValueOnce(new ApiError(500)).mockResolvedValue([request()])
+    renderPlatform(<PlatformDemoRequestsPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /tekrar|dene|yenile/i }))
+    expect(await screen.findByText('Ayşe Yılmaz')).toBeVisible()
   })
 
   it('says when no one has asked for a demo yet', async () => {
