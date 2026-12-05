@@ -7,9 +7,9 @@ import { PageHeader } from './page-header'
 describe('PageHeader', () => {
   it('puts the page title in the browser tab title', () => {
     const view = render(<MemoryRouter><PageHeader title="Yedek dosyaları" /></MemoryRouter>)
-    expect(document.title).toBe('Yedek dosyaları · Yedekleme Platformu')
+    expect(document.title).toBe('Yedek dosyaları · backup-platform')
     view.rerender(<MemoryRouter><PageHeader title="Yedekleme geçmişi" /></MemoryRouter>)
-    expect(document.title).toBe('Yedekleme geçmişi · Yedekleme Platformu')
+    expect(document.title).toBe('Yedekleme geçmişi · backup-platform')
   })
 
   it('moves focus to the new heading when navigation mounts it, but not on the first load or inside a layout', async () => {

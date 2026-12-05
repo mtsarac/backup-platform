@@ -14,7 +14,7 @@ function AccountSidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; o
     { label: tx("Çalışma alanlarına dön"), to: '/', icon: ArrowLeft, end: true },
     ...(user?.role === 'PlatformAdmin' ? [{ label: tx("Platform yönetimi"), to: '/platform', icon: ShieldCheck }] : []),
   ] }]
-  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} dialogLabel={tx("Ana menü")} label={tx("Ana gezinme")} brand={{ icon: ShieldCheck, title: tx("Yedekleme Platformu"), caption: tx("Hesap") }} groups={groups} footer={<AccountLink />} />
+  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} dialogLabel={tx("Ana menü")} label={tx("Ana gezinme")} brand={{ icon: ShieldCheck, title: "backup-platform", caption: tx("Hesap") }} groups={groups} footer={<AccountLink />} />
 }
 
 function AccountTopBar({ onMenuToggle }: { onMenuToggle: () => void }) {

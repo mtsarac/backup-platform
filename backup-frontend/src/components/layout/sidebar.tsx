@@ -23,5 +23,5 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; o
     {user?.role === 'PlatformAdmin' && <Link to="/platform" className="flex min-h-control items-center gap-3 rounded-lg px-3 text-body text-foreground transition-colors hover:bg-sidebar-accent"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />{tx("Platform yönetimi")}</Link>}
     <AccountLink />
   </div>
-  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} dialogLabel={tx("Ana menü")} label={tx("Ana gezinme")} brand={{ icon: DatabaseBackup, title: tx("Yedekleme Platformu"), caption: tx("Yönetim Konsolu") }} groups={groups} footer={footer} />
+  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} dialogLabel={tx("Ana menü")} label={tx("Ana gezinme")} brand={{ icon: DatabaseBackup, title: "backup-platform", caption: tx("Yönetim Konsolu") }} groups={groups} footer={footer} />
 }
