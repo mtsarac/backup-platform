@@ -3,6 +3,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Şirket": { tr: "Şirket", en: "Company" },
   "Demo talepleri": { tr: "Demo talepleri", en: "Demo requests" },
   "Yeni demo talebi": { tr: "Yeni demo talebi", en: "New demo request" },
+  "Bu ayarı değiştirmek için masaüstü kullanın.": { tr: "Bu ayarı değiştirmek için masaüstü kullanın.", en: "Use a desktop to change this setting." },
   "Filtrelere uygun demo talebi bulunamadı.": { tr: "Filtrelere uygun demo talebi bulunamadı.", en: "No demo requests match the filters." },
   "Demo talebi filtreleri": { tr: "Demo talebi filtreleri", en: "Demo request filters" },
   "Ad, şirket, e-posta veya mesaj": { tr: "Ad, şirket, e-posta veya mesaj", en: "Name, company, email or message" },
