@@ -12,5 +12,5 @@ export function DemoRequestsTable({ rows }: { rows: readonly DemoRequest[] }) {
     { key: 'message', header: tx('Mesaj'), wrap: true, render: (row) => row.message },
     { key: 'createdAt', header: tx('Talep zamanı'), render: (row) => formatDateTime(row.createdAt) },
   ]
-  return <DataList caption={tx('Demo talepleri')} rows={rows} columns={columns} keyExtractor={(row) => `${row.createdAt}|${row.email}`} emptyMessage={tx('Henüz demo talebi yok.')} />
+  return <DataList caption={tx('Demo talepleri')} rows={rows} columns={columns} keyExtractor={(row) => row.id} emptyMessage={tx('Henüz demo talebi yok.')} />
 }

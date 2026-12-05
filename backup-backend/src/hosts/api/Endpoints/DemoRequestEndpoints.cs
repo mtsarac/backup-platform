@@ -2,6 +2,7 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Notifications;
+using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.Api.Endpoints;
 
@@ -20,6 +21,8 @@ public sealed class DemoRequestNotificationPreference
 
 public static class DemoRequestEndpoints
 {
+    private const long MaximumBodyBytes = 16 * 1024;
+
     public static IEndpointRouteBuilder MapDemoRequestEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/demo-requests");
@@ -30,8 +33,20 @@ public static class DemoRequestEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> CreateAsync(DemoRequestBody? body, IDemoRequestStore store, TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> CreateAsync(
+        HttpRequest http, IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, IDemoRequestStore store, TimeProvider time, CancellationToken cancellationToken)
     {
+        var buffer = new MemoryStream();
+        var chunk = new byte[4096];
+        int read;
+        while ((read = await http.Body.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > MaximumBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            buffer.Write(chunk, 0, read);
+        }
+        DemoRequestBody? body;
+        try { body = System.Text.Json.JsonSerializer.Deserialize<DemoRequestBody>(buffer.ToArray(), json.Value.SerializerOptions); }
+        catch (System.Text.Json.JsonException) { return Results.BadRequest(new { error = "invalid_request", field = "body", code = "invalid_value" }); }
         try
         {
             var request = new DemoRequest(Guid.NewGuid(), body?.Name, body?.Company, body?.Email, body?.Message, time.GetUtcNow());

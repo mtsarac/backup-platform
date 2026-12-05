@@ -6,8 +6,8 @@ import axe from 'axe-core'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { ProductPage } from './product-page'
 
-vi.mock('@/lib/api/client', () => ({ apiRequest: vi.fn() }))
-import { apiRequest } from '@/lib/api/client'
+vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn() }))
+import { ApiError, apiRequest } from '@/lib/api/client'
 
 const show = () => render(<MemoryRouter><ProductPage /></MemoryRouter>)
 
@@ -63,7 +63,24 @@ describe('Product page', () => {
     fireEvent.change(screen.getByLabelText('Mesaj'), { target: { value: 'Demo please' } })
     fireEvent.click(screen.getByRole('button', { name: 'Demo talebini gönder' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Demo talebi gönderilemedi. Lütfen tekrar deneyin.')
+    expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeInTheDocument()
     expect(screen.getByLabelText('Mesaj')).toHaveValue('Demo please')
+  })
+
+  it('binds a backend field error to its control', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError(400, { error: 'invalid_request', field: 'email', code: 'invalid_value' }))
+    show()
+    fireEvent.change(screen.getByLabelText('Ad'), { target: { value: 'Ada' } })
+    fireEvent.change(screen.getByLabelText('Şirket'), { target: { value: 'Acme' } })
+    fireEvent.change(screen.getByLabelText('E-posta'), { target: { value: 'bad@x' } })
+    fireEvent.change(screen.getByLabelText('Mesaj'), { target: { value: 'Hi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Demo talebini gönder' }))
+    const input = screen.getByLabelText('E-posta')
+    expect(await screen.findByText('Girilen değer geçersiz.')).toHaveAttribute('role', 'alert')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input.getAttribute('aria-describedby')).toBe(screen.getByText('Girilen değer geçersiz.').id)
+    expect(input).toHaveFocus()
+    expect(screen.getByLabelText('Ad')).not.toHaveAttribute('aria-invalid')
   })
 
   it.each(['tr', 'en'] as const)('has no accessibility violations in %s', async (language) => {

@@ -36,6 +36,7 @@ function subjectHref(item: InAppNotification, role?: string, currentTenantId?: s
   const tenantId = item.tenantId || currentTenantId
   const platform = role === 'PlatformAdmin'
   if (item.subjectKind === 'backup_share' || shareEventTypes[item.type]) return platform ? '/platform/shares' : tenantId ? `/tenants/${encodeURIComponent(tenantId)}/backup-shares` : '/platform/shares'
+  if (item.type === 'demo_request_created') return platform ? '/platform/demo-requests' : null
   if (!item.subjectId || !tenantId) return null
   const t = encodeURIComponent(tenantId), id = encodeURIComponent(item.subjectId)
   if (item.subjectKind === 'agent') return platform ? `/platform/tenants/${t}/agents/${id}` : `/tenants/${t}/agents/${id}`

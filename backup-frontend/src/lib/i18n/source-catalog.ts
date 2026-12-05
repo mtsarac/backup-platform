@@ -2,6 +2,7 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Şirket": { tr: "Şirket", en: "Company" },
   "Demo talepleri": { tr: "Demo talepleri", en: "Demo requests" },
+  "Yeni demo talebi": { tr: "Yeni demo talebi", en: "New demo request" },
   "Ürün sayfasından gelen demo talepleri, en yenisi üstte.": { tr: "Ürün sayfasından gelen demo talepleri, en yenisi üstte.", en: "Demo requests from the product page, newest first." },
   "Talep zamanı": { tr: "Talep zamanı", en: "Requested at" },
   "Henüz demo talebi yok.": { tr: "Henüz demo talebi yok.", en: "No demo requests yet." },

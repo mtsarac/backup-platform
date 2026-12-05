@@ -89,13 +89,14 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
         var handled = new List<Guid>();
         foreach (var item in pending)
         {
-            bool? sent = available && item is { OptedIn: true, Email: not null, EmailVerifiedAt: not null }
-                ? await mailer.SendDemoRequestNoticeAsync(item.Email, new DemoRequestNotice(item.Name, item.Company, item.RequestEmail, item.Message, item.OccurredAt), cancellationToken)
-                : false;
+            var wantsMail = item is { OptedIn: true, Email: not null, EmailVerifiedAt: not null };
+            bool? sent = !wantsMail ? false
+                : available ? await mailer.SendDemoRequestNoticeAsync(item.Email!, new DemoRequestNotice(item.Name, item.Company, item.RequestEmail, item.Message, item.OccurredAt), cancellationToken)
+                : null;
             if (sent is not null || item.OccurredAt < now - RetryWindow) handled.Add(item.Id);
         }
         await context.UserNotifications.Where(row => handled.Contains(row.Id)).ExecuteUpdateAsync(set => set.SetProperty(row => row.EmailHandledAt, now), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return pending.Count;
+        return handled.Count;
     }
 }

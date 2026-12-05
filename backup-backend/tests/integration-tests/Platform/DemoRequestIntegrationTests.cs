@@ -4,6 +4,7 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Identity;
+using BackupPlatform.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,7 +16,8 @@ public sealed class DemoRequestIntegrationTests(PostgreSqlFixture fixture) : ICl
     private sealed class RecordingMailer : IAccountMailer
     {
         public List<(string To, DemoRequestNotice Notice)> Demo { get; } = [];
-        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public bool Available { get; set; } = true;
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(Available);
         public void Enqueue(AccountMail mail) { }
         public Task<bool?> SendSecurityNoticeAsync(string to, string eventType, DateTimeOffset occurredAt, CancellationToken cancellationToken) => Task.FromResult<bool?>(false);
         public Task<bool?> SendDemoRequestNoticeAsync(string to, DemoRequestNotice notice, CancellationToken cancellationToken)
@@ -206,7 +208,8 @@ public sealed class DemoRequestIntegrationTests(PostgreSqlFixture fixture) : ICl
     {
         var (world, mailer) = await CreateWorldAsync();
         await using var _1 = world;
-        var optedIn = await world.SeedUserAsync(platformAdmin: true, email: $"in-{Guid.NewGuid():N}@example.com", emailVerified: true);
+        var optedInEmail = $"in-{Guid.NewGuid():N}@example.com";
+        var optedIn = await world.SeedUserAsync(platformAdmin: true, email: optedInEmail, emailVerified: true);
         var notOptedIn = await world.SeedUserAsync(platformAdmin: true, email: $"out-{Guid.NewGuid():N}@example.com", emailVerified: true);
         var unverified = await world.SeedUserAsync(platformAdmin: true, email: $"unverified-{Guid.NewGuid():N}@example.com");
         var tenantUser = await world.SeedUserAsync(email: $"tenant-{Guid.NewGuid():N}@example.com", emailVerified: true);
@@ -238,14 +241,64 @@ public sealed class DemoRequestIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(1, await InAppAsync(notOptedIn.UserId));
         Assert.Equal(1, await InAppAsync(unverified.UserId));
         Assert.Equal(0, await InAppAsync(tenantUser.UserId));
-        var sent = mailer.Demo.Where(mail => mail.Notice.Company.EndsWith(tag)).ToList();
+        var sent = mailer.Demo.Where(mail => mail.Notice.Company.EndsWith(tag) && mail.To == optedInEmail).ToList();
         var mail = Assert.Single(sent);
-        Assert.StartsWith("in-", mail.To);
+        Assert.DoesNotContain(mailer.Demo, item => item.To.StartsWith("out-") || item.To.StartsWith("unverified-") || item.To.StartsWith("tenant-"));
         Assert.Equal($"ada-{tag}@example.com", mail.Notice.Email);
         Assert.Equal("Ada Lovelace", mail.Notice.Name);
         Assert.Equal("We would like a demo of the backup platform.", mail.Notice.Message);
 
         while (await worker.ProcessDemoRequestsAsync(default) > 0) { }
-        Assert.Single(mailer.Demo, item => item.Notice.Company.EndsWith(tag));
+        Assert.Single(mailer.Demo, item => item.Notice.Company.EndsWith(tag) && item.To == optedInEmail);
+    }
+
+    [Fact]
+    public async Task OversizedBody_IsRefusedBeforeItIsRead()
+    {
+        var (world, _) = await CreateWorldAsync();
+        await using var _1 = world;
+
+        using var response = await PostAsync(Visitor(world), new { name = "Ada", company = "Co", email = "ada@example.com", message = new string('a', 100_000) });
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnavailableRelay_KeepsOptedInNotificationsPendingAndSendsThemOnceItReturns()
+    {
+        var (world, mailer) = await CreateWorldAsync();
+        await using var _1 = world;
+        var optedInEmail = $"in-{Guid.NewGuid():N}@example.com";
+        var optedIn = await world.SeedUserAsync(platformAdmin: true, email: optedInEmail, emailVerified: true);
+        var session = await world.SignInAsync(optedIn);
+        using var preference = await session.SendAsync(HttpMethod.Put, "/api/demo-requests/notification-preference", new { enabled = true });
+        Assert.Equal(HttpStatusCode.OK, preference.StatusCode);
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        using var created = await PostAsync(Visitor(world), Valid(tag));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        var worker = scope.ServiceProvider.GetRequiredService<SecurityNotificationMailWorker>();
+
+        mailer.Available = false;
+        await worker.ProcessDemoRequestsAsync(default);
+        Assert.DoesNotContain(mailer.Demo, item => item.Notice.Company.EndsWith(tag) && item.To == optedInEmail);
+
+        mailer.Available = true;
+        while (await worker.ProcessDemoRequestsAsync(default) > 0) { }
+        Assert.Single(mailer.Demo, item => item.Notice.Company.EndsWith(tag) && item.To == optedInEmail);
+    }
+
+    [Fact]
+    public void Notice_IsRenderedInTheRecipientLanguageWithTheTurkishDefault()
+    {
+        var notice = new DemoRequestNotice("Ada", "Co", "ada@example.com", "Hello", new DateTimeOffset(2026, 12, 5, 10, 30, 0, TimeSpan.Zero));
+
+        var turkish = AccountMailer.RenderDemoRequestNotice(notice, NotificationLanguages.Default);
+        var english = AccountMailer.RenderDemoRequestNotice(notice, NotificationLanguage.English);
+
+        Assert.Equal("Yeni demo talebi", turkish.Subject);
+        Assert.Contains("Şirket: Co", turkish.Body);
+        Assert.Equal("New demo request", english.Subject);
+        Assert.Contains("Company: Co", english.Body);
     }
 }

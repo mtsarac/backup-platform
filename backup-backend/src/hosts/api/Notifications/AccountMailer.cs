@@ -62,12 +62,17 @@ public sealed class AccountMailer(IServiceScopeFactory scopes, NotificationOptio
 
     public async Task<bool?> SendDemoRequestNoticeAsync(string to, DemoRequestNotice notice, CancellationToken cancellationToken)
     {
-        var outcome = await SubmitAsync(to, "Demo talebi / Demo request", RenderDemoRequestNotice(notice), cancellationToken);
+        var (subject, body) = RenderDemoRequestNotice(notice, NotificationLanguages.Default);
+        var outcome = await SubmitAsync(to, subject, body, cancellationToken);
         return outcome.Status switch { SendStatus.Sent => true, SendStatus.Retry => null, _ => false };
     }
 
-    public static string RenderDemoRequestNotice(DemoRequestNotice notice) =>
-        $"Name: {notice.Name}\nCompany: {notice.Company}\nEmail: {notice.Email}\nTime (UTC): {notice.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm}\n\n{notice.Message}";
+    public static (string Subject, string Body) RenderDemoRequestNotice(DemoRequestNotice notice, NotificationLanguage language)
+    {
+        var tr = language == NotificationLanguage.Turkish;
+        return (tr ? "Yeni demo talebi" : "New demo request",
+            $"{(tr ? "Ad" : "Name")}: {notice.Name}\n{(tr ? "Şirket" : "Company")}: {notice.Company}\n{(tr ? "E-posta" : "Email")}: {notice.Email}\n{(tr ? "Zaman (UTC)" : "Time (UTC)")}: {notice.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm}\n\n{notice.Message}");
+    }
 
     public static (string Page, string Subject, string Text) RenderAccountMail(AccountMailKind kind, NotificationLanguage language)
     {

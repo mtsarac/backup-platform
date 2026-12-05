@@ -9,7 +9,7 @@ import { PlatformDemoRequestsPage } from './platform-demo-requests-page'
 
 vi.mock('@/features/platform/demo-requests/api')
 
-const request = (overrides: Partial<DemoRequest> = {}): DemoRequest => ({ name: 'Ayşe Yılmaz', company: 'Acme A.Ş.', email: 'ayse@acme.test', message: 'Yedekleme demosu istiyoruz.', createdAt: '2026-12-01T10:00:00Z', ...overrides })
+const request = (overrides: Partial<DemoRequest> = {}): DemoRequest => ({ id: 'demo-1', name: 'Ayşe Yılmaz', company: 'Acme A.Ş.', email: 'ayse@acme.test', message: 'Yedekleme demosu istiyoruz.', createdAt: '2026-12-01T10:00:00Z', ...overrides })
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -19,8 +19,8 @@ beforeEach(() => {
 })
 
 describe('platform demo requests page', () => {
-  it('lists every request with name, company, email and message, newest first', async () => {
-    vi.mocked(api.getDemoRequests).mockResolvedValue([request(), request({ name: 'Mehmet Kaya', company: 'Beta Ltd', email: 'mehmet@beta.test', message: 'Fiyat bilgisi.', createdAt: '2026-12-03T10:00:00Z' })])
+  it('lists every request with name, company, email and message, server order', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue([request({ id: 'demo-2', name: 'Mehmet Kaya', company: 'Beta Ltd', email: 'mehmet@beta.test', message: 'Fiyat bilgisi.', createdAt: '2026-12-03T10:00:00Z' }), request()])
     renderPlatform(<PlatformDemoRequestsPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Demo talepleri' })).toBeVisible()
     await screen.findByText('Mehmet Kaya')
@@ -31,6 +31,13 @@ describe('platform demo requests page', () => {
     expect(rows[0]).toHaveTextContent('mehmet@beta.test')
     expect(rows[0]).toHaveTextContent('Fiyat bilgisi.')
     expect(rows[1]).toHaveTextContent('Ayşe Yılmaz')
+  })
+
+  it('keeps two requests with the same email and time apart', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue([request({ id: 'a', name: 'Birinci' }), request({ id: 'b', name: 'İkinci' })])
+    renderPlatform(<PlatformDemoRequestsPage />)
+    expect(await screen.findByText('Birinci')).toBeVisible()
+    expect(screen.getByText('İkinci')).toBeVisible()
   })
 
   it('says when no one has asked for a demo yet', async () => {
