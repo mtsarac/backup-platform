@@ -1,4 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
 import { render } from '@/test/render'
 import { searchFor } from '@/test/search'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -85,10 +87,11 @@ it('searches by name; the search lives in the URL', async () => {
   expect(location()).toHaveTextContent('search=sat')
 })
 
-it('filters by connection state; the filter lives in the URL', async () => {
+it('filters by connection state with the shared select; the filter lives in the URL', async () => {
   mount()
   await ready()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Durum' }), { target: { value: 'offline' } })
+  await userEvent.click(screen.getByRole('combobox', { name: 'Durum' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Çevrimdışı' }))
   expect(names()).toEqual(['Satış-PC'])
   expect(location()).toHaveTextContent('connectivity=offline')
 })
@@ -130,4 +133,37 @@ it('on a narrow screen the computers are cards and a menu sorts them', async () 
   fireEvent.change(sort, { target: { value: 'name:asc' } })
   expect(titles()).toEqual(['Depo-PC', 'Muhasebe-PC', 'Satış-PC'])
   expect(location()).toHaveTextContent('sort=name&dir=asc')
+})
+
+it('clicking the visible filter label opens the select once and chooses a value', async () => {
+  mount()
+  await ready()
+  await userEvent.click(screen.getByText('Durum', { selector: 'label' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'Çevrimdışı' }))
+  expect(names()).toEqual(['Satış-PC'])
+  expect(screen.queryByRole('option')).not.toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Çevrimdışı')
+})
+
+it('on a narrow screen it only shows: no add button, with or without computers', async () => {
+  setViewport(false)
+  mount()
+  await screen.findByRole('list', { name: 'Yedekleme bilgisayarları' })
+  expect(screen.queryByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).not.toBeInTheDocument()
+})
+
+it('on a narrow screen an empty tenant sees no add button', async () => {
+  setViewport(false)
+  vi.mocked(getAgents).mockResolvedValue([])
+  mount()
+  expect(await screen.findByText('Henüz yedekleme bilgisayarı eklenmedi.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).not.toBeInTheDocument()
+})
+
+it.each([true, false])('has no axe violations (large screen: %s)', async (large) => {
+  setViewport(large)
+  const { container } = mount()
+  await screen.findByText('Muhasebe-PC')
+  const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+  expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
 })

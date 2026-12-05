@@ -1,4 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
 import { render } from '@/test/render'
 import { searchFor } from '@/test/search'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -216,8 +218,9 @@ it.each([
   mount()
   await ready()
   await waitFor(() => expect(within(screen.getByRole('row', { name: /Dikkatli iş/ })).getAllByRole('cell')[1]).toHaveTextContent('Dikkat gerekiyor'))
-  expect([...within(filter('Durum')).getAllByRole('option')].map(option => option.textContent)).toEqual(['Tümü', 'Güncel', 'Dikkat gerekiyor', 'İlk yedek bekleniyor', 'Çalışıyor', 'Elle çalışır', 'Pasif'])
-  fireEvent.change(filter('Durum'), { target: { value: [...within(filter('Durum')).getAllByRole('option')].find(option => option.textContent === label)!.getAttribute('value')! } })
+  await userEvent.click(filter('Durum'))
+  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['Tümü', 'Güncel', 'Dikkat gerekiyor', 'İlk yedek bekleniyor', 'Çalışıyor', 'Elle çalışır', 'Pasif'])
+  await userEvent.click(await screen.findByRole('option', { name: label }))
   expect(names().toSorted()).toEqual(expected.toSorted())
   for (const row of screen.getAllByRole('row').slice(1)) expect(within(row).getAllByRole('cell')[1]).toHaveTextContent(label === 'Pasif' ? 'Durduruldu' : label)
   expect(location()).toHaveTextContent(/status=/)
@@ -231,7 +234,8 @@ it('offers the computer filter only with more than one computer, and filters by 
   vi.mocked(getBackupJobs).mockResolvedValue([makeJob('job-a', 'A', 1), makeJob('job-b', 'B', 2, onComputer('agent-b', 'Depo-PC')), makeJob('job-c', 'C', 3)])
   mount()
   await ready()
-  fireEvent.change(filter('Bilgisayar'), { target: { value: 'agent-b' } })
+  await userEvent.click(filter('Bilgisayar'))
+  await userEvent.click(await screen.findByRole('option', { name: 'Depo-PC' }))
   expect(names()).toEqual(['B'])
   expect(location()).toHaveTextContent('agent=agent-b')
 })
@@ -240,8 +244,9 @@ it('offers the database type filter with the engines that are present', async ()
   vi.mocked(getBackupJobs).mockResolvedValue([makeJob('job-a', 'A', 1), makeJob('job-b', 'B', 2, onDatabase('crm', 'postgres'))])
   mount()
   await ready()
-  expect([...within(filter('Veritabanı türü')).getAllByRole('option')].map(option => option.textContent)).toEqual(['Tümü', 'SQL Server', 'PostgreSQL'])
-  fireEvent.change(filter('Veritabanı türü'), { target: { value: 'postgres' } })
+  await userEvent.click(filter('Veritabanı türü'))
+  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['Tümü', 'SQL Server', 'PostgreSQL'])
+  await userEvent.click(await screen.findByRole('option', { name: 'PostgreSQL' }))
   expect(names()).toEqual(['B'])
   expect(location()).toHaveTextContent('engine=postgres')
 })
@@ -299,7 +304,8 @@ it('going to page 1 after a search, a filter or another sort', async () => {
   expect(location()).not.toHaveTextContent('page=')
   expect(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).toHaveTextContent('Sayfa 1 / 3')
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).getByRole('button', { name: 'Sonraki' }))
-  fireEvent.change(filter('Durum'), { target: { value: 'current' } })
+  await userEvent.click(filter('Durum'))
+  await userEvent.click(await screen.findByRole('option', { name: 'Güncel' }))
   expect(location()).not.toHaveTextContent('page=')
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).getByRole('button', { name: 'Sonraki' }))
   fireEvent.click(within(header('Ad')).getByRole('button'))
@@ -318,7 +324,7 @@ it('hides the jobs of revoked computers, and a switch shows them at the end, mut
   expect(location()).toHaveTextContent('revoked=true')
   const cells = within(screen.getByRole('row', { name: /İptal iş/ })).getAllByRole('cell')
   expect(cells[1]).toHaveTextContent('Bilgisayar iptal edildi')
-  expect(cells[2].firstElementChild).toHaveClass('text-text-muted')
+  expect(cells[2].firstElementChild).toHaveClass('text-muted-foreground')
   fireEvent.click(within(header('Ad')).getByRole('button'))
   expect(names()).toEqual(['Eski iş', 'Yeni iş', 'İptal iş'])
   fireEvent.click(within(header('Ad')).getByRole('button'))
@@ -338,6 +344,22 @@ it('a tenant without jobs sees the one action to create the first', async () => 
   expect(screen.getAllByRole('link', { name: 'Yedekleme işi oluştur' })).toHaveLength(1)
   expect(screen.getByRole('link', { name: 'Yedekleme işi oluştur' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/new')
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+})
+
+it('does not offer creation on a narrow screen with no jobs', async () => {
+  setViewport(false)
+  vi.mocked(getBackupJobs).mockResolvedValue([])
+  mount()
+  expect(await screen.findByText('Henüz yedekleme işi oluşturulmadı.')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Yedekleme işi oluştur' })).not.toBeInTheDocument()
+})
+
+it.each([true, false])('has no axe violations on the jobs list (large screen: %s)', async large => {
+  setViewport(large)
+  const { container } = mount()
+  await screen.findByText('Muhasebe')
+  const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+  expect(result.violations.map(violation => violation.id)).toEqual([])
 })
 
 it('says so when every job belongs to a revoked computer, and the switch shows them', async () => {

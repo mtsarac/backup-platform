@@ -5,12 +5,14 @@ import { PageHeader } from '@/components/ui/page-header'
 import { RouteTabs } from '@/components/ui/tabs'
 import { useBackupJobs } from '@/features/backup-jobs/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 /** The create button sits in the heading; a tenant without jobs gets it from the empty list instead. */
 function CreateJobAction({ to }: { to: string }) {
   useLanguage()
+  const large = useLargeScreen()
   const jobs = useBackupJobs()
-  return jobs.data?.length ? <Link className={buttonVariants()} to={to}>{tx('Yedekleme işi oluştur')}</Link> : null
+  return large && jobs.data?.length ? <Link className={buttonVariants()} to={to}>{tx('Yedekleme işi oluştur')}</Link> : null
 }
 
 /** One heading and four route tabs for the Backup Job, Backup Run, Artifact and Restore lists; each tab owns its filters, columns and actions. Detail and wizard routes stay outside it. */
