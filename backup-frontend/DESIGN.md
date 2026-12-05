@@ -24,7 +24,7 @@ Goal: a consistent, plain, easy-on-the-eyes interface. Anything not allowed here
 - Tokens are the shadcn default neutral theme: `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar*`, `chart-*`, and `radius`. They live in `src/index.css` as CSS variables for `:root` and `.dark`, mapped through `@theme inline`.
 - Use only the Tailwind names those tokens produce (`bg-background`, `text-muted-foreground`, `border`, `bg-primary`, ...). Never a literal color, hex value, `rgb()`, or a default palette class such as `bg-red-500`.
 - No extra brand or accent color. The UI is neutral: black, white and grays. Keyboard focus uses `ring`.
-- Do not add custom tokens for surfaces, shadows, or elevation. If a token is missing, change this document first.
+- Do not add custom tokens for surfaces, shadows, or elevation. Existing aliases remain temporarily for pages awaiting migration to these tokens.
 
 ### Color is for status only
 
@@ -58,15 +58,14 @@ Color carries meaning, never decoration. The only colored states:
 
 ## Base components: `src/components/ui`
 
-`src/components/ui` is the only place base components live: Button, Input, Textarea, Select, Checkbox, Radio, Switch, Label, Badge, Card, Dialog, AlertDialog, DropdownMenu, Popover, Tooltip, Tabs, Table, Sidebar, Sonner/Toast, Skeleton, Separator, and the rest of the shadcn set.
+`src/components/ui` is the only place base components live. Use the shadcn Base UI defaults as the starting point and preserve existing accessibility and component APIs during migration.
 
-- They are the shadcn Base UI defaults, added with the shadcn CLI and left as generated. Local edits are limited to import paths and the status variants described above.
 - Features never define a table, card, button, input, select, dialog, or any other base control. Features compose these.
 - A new base component is added from shadcn first. Only when shadcn has none does it get written, once, in `src/components/ui`, with tokens only.
 
 ## Shared patterns
 
-Built from the base components, shared by every screen. A page uses these and nothing hand-rolled.
+These shared patterns are the target for subsequent tickets. Pages will migrate to them incrementally.
 
 ### PageHeader
 

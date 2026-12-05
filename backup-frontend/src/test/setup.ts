@@ -8,7 +8,7 @@ import { resetFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 configure({ asyncUtilTimeout: 5_000 })
 
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }))
   localStorage.removeItem('bp_language')
   syncLanguagePreference()
 })
