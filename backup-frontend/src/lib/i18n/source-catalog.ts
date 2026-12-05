@@ -3427,6 +3427,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "14 günden önce": {"tr":"14 günden önce","en":"More than 14 days ago"},
   "henüz yedek yok": {"tr":"henüz yedek yok","en":"no backup yet"},
   "Korunan veriler": {"tr":"Korunan veriler","en":"Protected data"},
+  "Son 14 gün": {"tr":"Son 14 gün","en":"Last 14 days"},
+  "Korunan veriler · {0}": {"tr":"Korunan veriler · {0}","en":"Protected data · {0}"},
   "Korunan verileriniz burada görünecek.": {"tr":"Korunan verileriniz burada görünecek.","en":"Your protected data will appear here."},
   "Yedekleme bilgisayarı ekleyin": {"tr":"Yedekleme bilgisayarı ekleyin","en":"Add a backup computer"},
   "Yedeklenecek veriyi seçin": {"tr":"Yedeklenecek veriyi seçin","en":"Choose what to back up"},

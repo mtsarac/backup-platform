@@ -5,11 +5,11 @@ import { tx } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const cells: Record<string, { icon?: typeof Check; className: string }> = {
-  Succeeded: { icon: Check, className: 'border-success text-success' },
-  Failed: { icon: X, className: 'border-error text-error' },
-  Running: { icon: LoaderCircle, className: 'border-primary text-primary' },
-  NoBackup: { icon: Minus, className: 'border-border text-muted-foreground' },
-  NoJob: { className: 'border-dashed border-border' },
+  Succeeded: { icon: Check, className: 'text-foreground' },
+  Failed: { icon: X, className: 'text-foreground' },
+  Running: { icon: LoaderCircle, className: 'text-foreground' },
+  NoBackup: { icon: Minus, className: 'text-muted-foreground' },
+  NoJob: { className: 'border-dashed' },
 }
 
 /** The 14 days of one job: one focus stop, arrow keys move between days, every day has its text equivalent. */
@@ -31,7 +31,7 @@ export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: 
         const Icon = cell.icon
         return <div key={day.date} role="listitem" ref={element => { items.current[index] = element }} tabIndex={index === active ? 0 : -1} aria-label={dayLabel(day)} title={dayLabel(day)}
           onFocus={() => setActive(index)} onClick={() => setActive(index)}
-          className={cn('flex size-5 items-center justify-center rounded-sm border bg-background pointer-coarse:size-6', cell.className)}>
+          className={cn('flex size-5 items-center justify-center rounded-sm border border-border pointer-coarse:size-6', cell.className)}>
           {Icon && <Icon aria-hidden="true" className="size-3" />}
         </div>
       })}

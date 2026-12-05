@@ -69,7 +69,7 @@ export function ClientsPage() {
     {!empty && <ListToolbar state={state} label={tx("Bilgisayar filtreleri")} total={list.total} search={{ label: tx("Bilgisayar ara"), placeholder: tx("Bilgisayar adı") }}>
       <Field label={tx("Durum")}>{(control) =>
         <Select value={connectivity || 'all'} onValueChange={(value) => state.setFilter('connectivity', value === 'all' ? '' : String(value))}>
-          <SelectTrigger id={control.id}><SelectValue>{(value: string) => labels[value]}</SelectValue></SelectTrigger>
+          <SelectTrigger {...control}><SelectValue>{(value: string) => labels[value]}</SelectValue></SelectTrigger>
           <SelectContent>{Object.entries(labels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
         </Select>}
       </Field>

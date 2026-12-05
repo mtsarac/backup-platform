@@ -25,7 +25,7 @@ import { useJobRows } from '@/pages/dashboard/use-protection'
 
 const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
 const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
-const statusVariant: Record<JobStatus, StatusBadgeVariant> = { revoked: 'neutral', attention: 'error', running: 'running', first: 'pending', manual: 'neutral', paused: 'neutral', current: 'success' }
+const statusVariant: Record<JobStatus, StatusBadgeVariant> = { revoked: 'neutral', attention: 'error', running: 'running', first: 'neutral', manual: 'neutral', paused: 'neutral', current: 'success' }
 /** Columns start in the direction that fits them: names and the next backup upwards, the newest dates on top. */
 const listConfig = {
   search: true,

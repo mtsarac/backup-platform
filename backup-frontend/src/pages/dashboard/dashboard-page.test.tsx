@@ -3,6 +3,7 @@ import { render } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
+import { setViewport } from '@/test/viewport'
 import axe from 'axe-core'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,7 +53,7 @@ function mount() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={cache}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>)
 }
-const row = async (name: string) => within(await screen.findByRole('region', { name: 'Ofis' })).getByRole('link', { name }).closest('li')!
+const row = async (name: string) => within(await screen.findByRole('region', { name: 'Ofis' })).getByRole('link', { name }).closest('tr')!
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -338,7 +339,7 @@ describe('cards', () => {
     vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: runs, upcomingJobs: [] })
     mount()
     const card = (await screen.findByRole('heading', { name: 'Son etkinlik' })).closest('section')!
-    expect(await within(card).findAllByRole('listitem')).toHaveLength(4)
+    expect(await within(card).findAllByRole('row')).toHaveLength(5)
     expect(within(card).queryByText('İş 5')).not.toBeInTheDocument()
     expect(within(card).getByText(/Kimlik doğrulaması başarısız\./)).toBeVisible()
   })
@@ -467,6 +468,19 @@ describe('shared patterns and mobile', () => {
       for (const control of screen.getAllByText(name).map(node => node.closest('a,button')!)) { expect(control).toHaveClass('max-lg:hidden'); expect(control.className).not.toMatch(/max-md:hidden|md:inline|md:flex/) }
     }
     expect(screen.getByRole('link', { name: 'Ayrıntıyı gör' })).not.toHaveClass('max-lg:hidden')
+  })
+
+  it('leaves mutating controls out of the card layout below lg and keeps status, failures and quota', async () => {
+    failing()
+    setViewport(false)
+    mount()
+    await screen.findByRole('region', { name: 'Ofis' })
+    expect(screen.getAllByText('Dikkat gerekiyor').length).toBeGreaterThan(0)
+    expect(screen.getByRole('progressbar', { name: 'Kota kullanımı' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Son etkinlik' })).toHaveTextContent('Muhasebe')
+    expect(within(screen.getByRole('region', { name: 'Ofis' })).queryByRole('link', { name: /Geri yükle/ })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Ofis' })).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Ofis' })).getByRole('link', { name: 'Muhasebe' })).toBeVisible()
   })
 
   it.each(['tr', 'en'] as const)('has no axe violations in %s', async language => {
