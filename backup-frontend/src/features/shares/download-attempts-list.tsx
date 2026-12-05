@@ -1,12 +1,13 @@
-import { Share2 } from 'lucide-react'
-import { DataList, type Column } from '@/components/data/data-list'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
 import { QueryState } from '@/components/data/query-state'
-import { StatusPill } from '@/components/data/status-pill'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/ui/field'
 import { FilterField } from '@/components/ui/filters'
 import { ErrorNotice } from '@/components/ui/notice'
-import { Select, TextInput } from '@/components/ui/text-input'
-import { ListEmpty } from '@/features/lists/list-empty'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { TextInput } from '@/components/ui/text-input'
 import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -32,7 +33,7 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
     { key: 'user', header: tx('Kullanıcı'), sortable: true, render: attempt => attempt.initiatingUserDisplayName || attempt.initiatingUserId },
     { key: 'startedAt', header: tx('Başlangıç'), sortable: true, render: attempt => formatDateTime(attempt.startedAtUtc) },
     { key: 'endedAt', header: tx('Bitiş'), sortable: true, render: attempt => (attempt.endedAtUtc ? formatDateTime(attempt.endedAtUtc) : '—') },
-    { key: 'result', header: tx('Sonuç'), sortable: true, card: 'status', render: attempt => <StatusPill domain="downloadAttempt" status={attempt.result} /> },
+    { key: 'result', header: tx('Sonuç'), sortable: true, card: 'status', render: attempt => <StatusBadge domain="downloadAttempt" status={attempt.result} /> },
     { key: 'bytes', header: tx('Aktarılan veri'), sortable: true, render: attempt => formatBytes(attempt.bytesTransferred) },
     {
       key: 'failureReason',
@@ -46,28 +47,26 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
     },
   ]
 
+  const resultNames: Record<string, string> = { all: tx('Tümü'), Completed: tx('Tamamlandı'), Failed: tx('Başarısız'), Cancelled: tx('İptal edildi'), Refused: tx('Reddedildi') }
   return <QueryState forbiddenMessage={platform ? platformOnlyMessage : undefined} isPending={query.isPending} error={query.error}>
     {query.data && <div className="space-y-4">
       <ListToolbar state={state} label={tx('İndirme girişimi filtreleri')} total={query.data.totalCount} search={{ label: tx('İndirme girişimi ara'), placeholder: tx('Yedek dosyası, kullanıcı veya sonuç') }}>
-        <FilterField label={tx('Sonuç')}>
-          <Select aria-label={tx('Sonuç')} value={state.filters.result} onChange={event => state.setFilter('result', event.target.value)}>
-            <option value="">{tx('Tümü')}</option>
-            <option value="Completed">{tx('Tamamlandı')}</option>
-            <option value="Failed">{tx('Başarısız')}</option>
-            <option value="Cancelled">{tx('İptal edildi')}</option>
-            <option value="Refused">{tx('Reddedildi')}</option>
-          </Select>
-        </FilterField>
+        <Field label={tx('Sonuç')}>{control =>
+          <Select value={state.filters.result || 'all'} onValueChange={value => state.setFilter('result', value === 'all' ? '' : value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => resultNames[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(resultNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
         {platform && <>
           <FilterField label={tx('Paylaşım')}><TextInput aria-label={tx('Paylaşım ID')} value={state.filters.shareId} onChange={event => state.setFilter('shareId', event.target.value)} /></FilterField>
           <FilterField label={tx('Yedek dosyası')}><TextInput aria-label={tx('Yedek dosyası ID')} value={state.filters.artifactId} onChange={event => state.setFilter('artifactId', event.target.value)} /></FilterField>
           <FilterField label={tx('Kullanıcı')}><TextInput aria-label={tx('Kullanıcı ID')} value={state.filters.userId} onChange={event => state.setFilter('userId', event.target.value)} /></FilterField>
         </>}
       </ListToolbar>
-      {query.data.totalCount === 0 && !state.filtering
-        ? <ListEmpty icon={Share2} message={tx('Henüz indirme girişimi kaydı yok.')} action={<Button onClick={() => void query.refetch()}>{tx('Yenile')}</Button>} />
-        : <DataList caption={tx('İndirme girişimleri')} rows={query.data.items} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)}
-          emptyMessage={tx('Aramanızla eşleşen indirme girişimi yok.')} onClearFilters={state.filtering ? state.clear : undefined} />}
+      <DataTable caption={tx('İndirme girişimleri')} rows={query.data.items} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)}
+        emptyMessage={query.data.totalCount === 0 && !state.filtering ? tx('Henüz indirme girişimi kaydı yok.') : tx('Aramanızla eşleşen indirme girişimi yok.')}
+        emptyAction={query.data.totalCount === 0 && !state.filtering ? <Button onClick={() => void query.refetch()}>{tx('Yenile')}</Button> : undefined}
+        onClearFilters={state.filtering ? state.clear : undefined} />
       <ListPager state={state} total={query.data.totalCount} disabled={query.isFetching} label={tx('İndirme girişimi sayfaları')} />
     </div>}
   </QueryState>

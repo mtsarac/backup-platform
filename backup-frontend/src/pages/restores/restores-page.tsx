@@ -1,17 +1,17 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
-import { Select } from '@/components/ui/text-input'
-import { History } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/ui/field'
 import { Link } from 'react-router-dom'
-import { DataList, type Column } from '@/components/data/data-list'
-import { QueryState } from '@/components/data/query-state'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Disclosure } from '@/components/ui/disclosure'
-import { Filters, FilterField } from '@/components/ui/filters'
+import { Filters } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice } from '@/components/ui/notice'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { useAgents } from '@/features/agents/hooks'
 import { BackupPicker } from '@/features/artifacts/backup-picker'
@@ -20,7 +20,6 @@ import { useRestores } from '@/features/restores/hooks'
 import { restoreModeLabel, restoreStatuses, targetStateLabel } from '@/features/restores/presentation'
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import type { RestoreView } from '@/features/restores/types'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
@@ -44,7 +43,7 @@ function SourceBackup({ restore, tenantId }: { restore: RestoreView; tenantId: s
   const { name, createdAt } = useSourceDatabaseName(restore)
   return <div className="space-y-1">
     <ArtifactRunLink className={linkClass} tenantId={tenantId} artifactId={restore.artifactId}>{sourceBackupLabel(name, createdAt)}</ArtifactRunLink>
-    {restore.sourceJobName && <p className="text-xs text-text-muted">{restore.sourceJobName}</p>}
+    {restore.sourceJobName && <p className="text-xs text-muted-foreground">{restore.sourceJobName}</p>}
   </div>
 }
 
@@ -62,14 +61,24 @@ export function RestoresPage() {
   const when = { key: 'createdAt', sortable: true, header: tx('Ne zaman'), wrap: true, render: (restore: RestoreView) => <RelativeTime value={restore.createdAt} /> } satisfies Column<RestoreView>
   const columns: Column<RestoreView>[] = [
     { key: 'target', sortable: true, card: 'title', header: tx('Hedef veritabanı'), wrap: true, render: (restore) => <div className="space-y-1"><RestoreLink restore={restore} to={`${base}/restores/${restore.id}`} />{restore.purpose === 'Verification' && <Badge tone="accent">{tx('Deneme')}</Badge>}<p className="text-sm font-normal">{restore.options.files ? tx('Dosya / klasör geri yükleme') : restoreModeLabel(restore.mode)}</p>{restore.options.files && <p className="break-all text-xs font-normal">{restore.options.files.relativeDirectory || '.'}</p>}</div> },
-    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), wrap: true, render: (restore) => <div className="space-y-1"><StatusPill status={restore.status} /><p className="text-xs text-text-muted">{targetStateLabel(restore.targetState, Boolean(restore.options.files))}</p></div> },
+    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), wrap: true, render: (restore) => <div className="space-y-1"><StatusBadge status={restore.status} /><p className="text-xs text-muted-foreground">{targetStateLabel(restore.targetState, Boolean(restore.options.files))}</p></div> },
     { key: 'source', sortable: true, header: tx('Kaynak yedek'), wrap: true, render: sourceBackup },
     { key: 'computer', sortable: true, header: tx('Yedekleme bilgisayarı'), wrap: true, render: computer },
     when,
   ]
+  const total = query.data?.totalCount
+  const emptyMessage = total === 0
+    ? filtering ? tx("Bu filtrelere uyan geri yükleme yok.") : tx("Henüz geri yükleme yapılmadı. Bir yedeğin ayrıntısından geri yükleyebilirsiniz.")
+    : pastLastPageMessage()
+  const emptyAction = total === 0 && !filtering ? <Link className={buttonVariants()} to={`${base}/backup-runs`}>{tx("Yedek dosyalarını aç")}</Link> : undefined
   return <div className="space-y-6">
     <ListToolbar state={state} label={tx("Geri yükleme filtreleri")} total={query.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('Hedef, bilgisayar, veritabanı veya iş') }}>
-      <FilterField label={tx("Durum")}><Select aria-label={tx("Durum")} value={status} onChange={(event) => state.setFilter('status', event.target.value)}><option value="">{tx("Tüm durumlar")}</option>{restoreStatuses.map((value) => <option key={value} value={value}>{statusLabel('general', value)}</option>)}</Select></FilterField>
+      <Field label={tx("Durum")}>{control =>
+        <Select value={status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
+          <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx("Tüm durumlar") : statusLabel('general', value)}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="all">{tx("Tüm durumlar")}</SelectItem>{restoreStatuses.map(value => <SelectItem key={value} value={value}>{statusLabel('general', value)}</SelectItem>)}</SelectContent>
+        </Select>}
+      </Field>
     </ListToolbar>
     <Disclosure title={tx('Diğer filtreler')} open={Boolean(artifactId || agentId)}>
       <Filters label={tx('Diğer filtreler')}>
@@ -80,12 +89,7 @@ export function RestoresPage() {
     </Filters>
     </Disclosure>
     {agents.error && <ErrorNotice title={tx("Yedekleme bilgisayarları yüklenemedi")} error={agents.error} onRetry={() => void agents.refetch()} />}
-    <QueryState isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}>
-      {query.data?.totalCount === 0
-        ? <ListEmpty icon={History} filtering={filtering} onClear={state.clear} filteredMessage={tx("Bu filtrelere uyan geri yükleme yok.")} message={tx("Henüz geri yükleme yapılmadı. Bir yedeğin ayrıntısından geri yükleyebilirsiniz.")}
-          action={<Link className={buttonVariants()} to={`${base}/backup-runs`}>{tx("Yedek dosyalarını aç")}</Link>} />
-        : <DataList rows={query.data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(restore) => restore.id} caption={tx("Geri yüklemeler")} emptyMessage={pastLastPageMessage()} />}
-      {query.data && <ListPager state={state} total={query.data.totalCount} disabled={query.isFetching} label={tx("Geri yükleme sayfaları")} />}
-    </QueryState>
+    <DataTable rows={query.data?.items ?? []} columns={columns} keyExtractor={(restore) => restore.id} caption={tx("Geri yüklemeler")} sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} emptyMessage={emptyMessage} emptyAction={emptyAction} onClearFilters={total === 0 && filtering ? state.clear : undefined} />
+    {query.data && <ListPager state={state} total={query.data.totalCount} disabled={query.isFetching} label={tx("Geri yükleme sayfaları")} />}
   </div>
 }

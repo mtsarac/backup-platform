@@ -2113,7 +2113,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   " · Sonraki: {0}": {"tr":" · Sonraki: {0}","en":" · Next: {0}"},
   " · Son hata: {0}": {"tr":" · Son hata: {0}","en":" · Last error: {0}"},
   "Etkin · {0}": {"tr":"Etkin · {0}","en":"Active · {0}"},
-  "Replika {0}": {"tr":"Kopya {0}","en":"Replica {0}"},
   "{0} bayt": {"tr":"{0} bayt","en":"{0} bytes"},
   "Yeni {0}": {"tr":"Yeni {0}","en":"New {0}"},
   "{0} temizlensin mi?": {"tr":"{0} temizlensin mi?","en":"Clear {0}?"},
@@ -3560,4 +3559,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Tüm hedeflerde toplam depolama kotası": {"tr":"Tüm hedeflerde toplam depolama kotası","en":"Total storage quota across all destinations"},
   "Tüm hakları saklıdır.": {"tr":"Tüm hakları saklıdır.","en":"All rights reserved."},
   "backup-platform": {"tr":"backup-platform","en":"backup-platform"},
+  "Geri yüklemeyi başlatmak için masaüstü ekranı gerekir. Telefonda yalnızca durumu görüntüleyebilirsiniz.": {"tr":"Geri yüklemeyi başlatmak için masaüstü ekranı gerekir. Telefonda yalnızca durumu görüntüleyebilirsiniz.","en":"Starting a restore needs a desktop screen. On a phone you can only view status."},
 }

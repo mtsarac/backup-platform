@@ -61,10 +61,9 @@ function cellClass<T>(column: Column<T>) {
 function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'>) {
   const defs = useMemo<ColumnDef<T>[]>(() => columns.map(column => ({
     id: column.key,
-    header: () => column.sortable && sort ? <SortHeader column={column} sort={sort} /> : column.header,
     cell: ({ row }) => column.render(row.original),
     meta: column,
-  })), [columns, sort])
+  })), [columns])
   const table = useReactTable({
     data: rows as T[],
     columns: defs,
@@ -81,7 +80,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableP
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map(header => (
               <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)}>
-                {flexRender(header.column.columnDef.header, header.getContext())}
+                {source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : source(header.column.id).header}
               </TableHead>
             ))}
           </TableRow>

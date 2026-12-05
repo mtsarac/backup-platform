@@ -4,12 +4,12 @@ import { Link, useParams } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { EmptyState } from '@/components/ui/empty-state'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { PageHeader } from '@/components/ui/page-header'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { Tabs } from '@/components/ui/tabs'
@@ -25,6 +25,7 @@ import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/rest
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration } from '@/lib/format'
 import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { stage: string | null; percent: number | null; at: string | null; label: string; status: RestoreStatus }) {
   useLanguage()
@@ -34,7 +35,7 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
   return <div className="space-y-2">
     <p className="text-sm">{restoreStageLabel(stage)} · {percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
     <ProgressBar label={label} value={percent} tone={tone} />
-    <p className="text-xs text-text-muted">{tx("Son bildirim:")}{' '}<RelativeTime value={at} /></p>
+    <p className="text-xs text-muted-foreground">{tx("Son bildirim:")}{' '}<RelativeTime value={at} /></p>
   </div>
 }
 
@@ -71,6 +72,7 @@ export function RestoreDetailPage() {
 }
 function RestoreDetail({ id }: { id: string }) {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
   const query = useRestore(id)
   const cancel = useCancelRestore(id)
@@ -81,14 +83,14 @@ function RestoreDetail({ id }: { id: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState<'summary' | 'details' | 'attempts' | 'checks'>('summary')
-  const mayCancel = Boolean(restore && canCancelRestore(restore.status, restore.cancellationRequestedAt))
+  const mayCancel = Boolean(large && restore && canCancelRestore(restore.status, restore.cancellationRequestedAt))
   const computer = agents.data?.find((agent) => agent.agentId === restore?.agentId)?.hostName ?? tx('Yedekleme bilgisayarı bulunamadı')
   const { name: databaseOfBackup, createdAt: backupCreatedAt } = useSourceDatabaseName(restore)
   const sourceName = restore && sourceBackupLabel(databaseOfBackup, backupCreatedAt)
   const title = restore ? restoreTitle(restore, databaseOfBackup) : ''
   const failure = describeFailure(restore?.failureCode, 'restore')
   function failureControl(code: string | null | undefined, cancelled = false) {
-    if (!restore || (!code && !cancelled)) return undefined
+    if (!large || !restore || (!code && !cancelled)) return undefined
     const kind = cancelled ? 'retry' : describeFailure(code, 'restore').actionKind
     if (!kind || kind === 'backupNow' || (kind !== 'checkComputer' && kind !== 'manageStorage' && !artifact.data?.runId)) return undefined
     const to = kind === 'checkComputer' ? `/tenants/${tenantId}/agents/${restore.agentId}` : kind === 'manageStorage' ? `/tenants/${tenantId}/storage` : `/tenants/${tenantId}/backup-runs/${artifact.data?.runId}/restore`
@@ -109,8 +111,8 @@ function RestoreDetail({ id }: { id: string }) {
     }
   }
   const source = restore && <Fact label={tx("Kaynak yedek")}>{artifact.data?.runId ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${artifact.data.runId}`}>{sourceName}</Link> : sourceName}
-    {sourceJob && <p className="mt-1 text-sm text-text-muted">{sourceJob}</p>}
-    {artifact.error && <p className="mt-1 text-sm text-text-muted">{tx("Yedek dosyasının ayrıntıları yüklenemedi; geri yükleme kaydı yine de kullanılabilir.")}</p>}
+    {sourceJob && <p className="mt-1 text-sm text-muted-foreground">{sourceJob}</p>}
+    {artifact.error && <p className="mt-1 text-sm text-muted-foreground">{tx("Yedek dosyasının ayrıntıları yüklenemedi; geri yükleme kaydı yine de kullanılabilir.")}</p>}
   </Fact>
   return <div className="space-y-6">
     {!restore && <PageHeader title={tx("Geri yükleme")} crumbs={[{ label: tx('Geri yüklemeler'), to: `/tenants/${tenantId}/restores` }]} />}
@@ -119,7 +121,7 @@ function RestoreDetail({ id }: { id: string }) {
         <PageHeader title={restore.purpose === 'Verification' ? title : `${restore.purpose === 'Precheck' ? tx('Geri yükleme ön kontrolü') : restore.purpose === 'Discovery' ? tx('Hedef veritabanı bulma') : tx('Geri yükleme')} · ${title}`}
           crumbs={[{ label: tx('Geri yüklemeler'), to: `/tenants/${tenantId}/restores` }, { label: title }]}
           description={fileRestore ? tx('Dosya / klasör geri yükleme') : undefined}
-          meta={<><StatusPill status={restore.status} /><span className="text-sm text-text-muted"><RelativeTime value={restore.createdAt} /></span></>}
+          meta={<><StatusBadge status={restore.status} /><span className="text-sm text-muted-foreground"><RelativeTime value={restore.createdAt} /></span></>}
           actions={mayCancel && <Button variant="destructive" disabled={cancel.isPending} onClick={() => { cancel.reset(); setConfirmOpen(true) }}>{tx("Geri yüklemeyi iptal et")}</Button>} />
         {notice && (isActiveRestore(restore.status) || restore.status === 'Cancelled') && !(restore.cancellationRequestedAt && isActiveRestore(restore.status)) && <Notice>{notice}</Notice>}
         {restore.cancellationRequestedAt && isActiveRestore(restore.status) && <Notice tone="warning">{tx("İptal istendi; işlem henüz sona ermedi. Yedekleme bilgisayarının sonucu ve veritabanının durumu bekleniyor.")}</Notice>}
@@ -137,7 +139,7 @@ function RestoreDetail({ id }: { id: string }) {
             {restore.purpose === 'Verification' && <VerificationDetail restore={restore} />}
             <RollbackCopyPanel restore={restore} />
             {restore.purpose !== 'Verification' && <Section title={fileRestore ? tx('Hedef dosyaların durumu') : tx("Hedef veritabanının durumu")} description={fileRestore ? undefined : targetStateDescription(restore.targetState, restore.mode)}>
-              <p className="font-medium text-text-heading">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</p>
+              <p className="font-medium text-foreground">{targetStateLabel(restore.targetState, Boolean(fileRestore))}</p>
               {restore.result && !fileRestore && <p className="mt-2 text-sm">{tx("Veritabanı durumu:")}{' '}{databaseStateLabel(restore.result.databaseState)}</p>}
             </Section>}
             <Section title={tx("İlerleme")}><RestoreProgress stage={restore.progress.stage} percent={restore.progress.percent} at={restore.progress.at} status={restore.status} label={tx("Geri yükleme ilerlemesi")} /></Section>
@@ -160,7 +162,7 @@ function RestoreDetail({ id }: { id: string }) {
           </Facts></Section>}
           {tab === 'attempts' && <Section title={tx("Denemeler")}>
             {restore.attempts.length === 0 ? <EmptyState message={tx("Henüz deneme yok; yedekleme bilgisayarı görevi alınca deneme bilgileri burada görünür.")} action={<Button onClick={() => void query.refetch()}>{tx("Yenile")}</Button>} /> : <ol className="divide-y divide-border">{restore.attempts.map((attempt) => <li key={attempt.id} className="py-5 first:pt-0 last:pb-0"><article aria-label={tx("{0}. deneme", { "0": attempt.number })} className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{tx("{0}. deneme", { "0": attempt.number })}</h3><StatusPill status={attempt.status} /></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{tx("{0}. deneme", { "0": attempt.number })}</h3><StatusBadge status={attempt.status} /></div>
               <Facts columns={3}>
                 <Fact label={tx('Oluşturulma')}><RelativeTime value={attempt.createdAt} /></Fact>
                 <Fact label={tx('Yedekleme bilgisayarı aldı')}><RelativeTime value={attempt.leasedAt} /></Fact>

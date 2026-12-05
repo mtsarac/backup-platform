@@ -6,8 +6,9 @@ import { FormDialog } from '@/components/ui/form-dialog'
 import { Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { TextInput } from '@/components/ui/text-input'
-import { DataList, type Column } from '@/components/data/data-list'
-import { StatusPill } from '@/components/data/status-pill'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { formatDateTime } from '@/lib/format'
 import { useAuth } from '@/features/auth/use-auth'
 import { accountRoleLabel } from '@/features/auth/role-label'
@@ -21,9 +22,11 @@ import type { BackupArtifact } from './types'
 export function ArtifactSharesSection({
   tenantId,
   artifact,
+  readOnly = false,
 }: {
   tenantId: string
   artifact: BackupArtifact
+  readOnly?: boolean
 }) {
   useLanguage()
   const { data: rawShares, isPending } = useShares(tenantId, artifact.id)
@@ -38,17 +41,20 @@ export function ArtifactSharesSection({
   const [revokeTarget, setRevokeTarget] = useState<BackupShareView | null>(null)
 
   const columns: Column<BackupShareView>[] = [
-    { key: 'creator', header: tx('Oluşturan'), card: 'title', render: (share) => <><span className="font-medium text-text">{share.createdByDisplayName || share.createdByUserId}</span><span className="block text-sm text-text-muted"><span>{accountRoleLabel(share.createdByRole)}</span> · <span>{formatDateTime(share.createdAtUtc)}</span></span></> },
+    { key: 'creator', header: tx('Oluşturan'), card: 'title', render: (share) => <><span className="font-medium text-foreground">{share.createdByDisplayName || share.createdByUserId}</span><span className="block text-sm text-muted-foreground"><span>{accountRoleLabel(share.createdByRole)}</span> · <span>{formatDateTime(share.createdAtUtc)}</span></span></> },
     { key: 'expiresAt', header: tx('Bitiş'), render: (share) => formatDateTime(share.expiresAtUtc) },
-    { key: 'status', header: tx('Durum'), card: 'status', render: (share) => <StatusPill domain="share" status={share.status} /> },
+    { key: 'status', header: tx('Durum'), card: 'status', render: (share) => <StatusBadge domain="share" status={share.status} /> },
     { key: 'reason', header: tx('Gerekçe'), wrap: true, render: (share) => share.reason || '-' },
-    { key: 'actions', header: tx('İşlemler'), card: 'actions', render: (share) => canManageShare(share, user?.role) ? (
-      <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap max-lg:justify-end">
-        {user?.role === 'PlatformAdmin' && share.status === 'Active' && <ShareDownload share={share} />}
-        {canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
-        <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>
+    { key: 'actions', header: tx('İşlemler'), card: 'actions', render: (share) => {
+      const manage = !readOnly && canManageShare(share, user?.role)
+      const download = canManageShare(share, user?.role) && user?.role === 'PlatformAdmin' && share.status === 'Active'
+      if (!manage && !download) return '-'
+      return <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap max-lg:justify-end">
+        {download && <ShareDownload share={share} />}
+        {manage && canExtendShare(share, user?.role) && <Button size="sm" variant="outline" onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</Button>}
+        {manage && <Button size="sm" variant="outline" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</Button>}
       </div>
-    ) : '-' },
+    } },
   ]
 
   const hasDownloadableReplica = artifact.replicas.some(
@@ -58,7 +64,7 @@ export function ArtifactSharesSection({
 
   const sectionRef = useRef<HTMLDivElement>(null)
   // Opened from the action group above: bring the section into view and start reading it from its heading.
-  useEffect(() => { sectionRef.current?.focus() }, [])
+  useEffect(() => { if (!readOnly) sectionRef.current?.focus() }, [readOnly])
 
   function handleSubmit() {
     createMutation.mutate(
@@ -77,7 +83,7 @@ export function ArtifactSharesSection({
     <div ref={sectionRef} tabIndex={-1} className="focus:outline-none">
     <Section
       title={tx('Paylaşımlar')}
-      actions={
+      actions={readOnly ? undefined :
         <Button
           size="sm"
           disabled={!canCreate}
@@ -92,26 +98,20 @@ export function ArtifactSharesSection({
     >
       <div className="space-y-4">
         {notice && <Notice tone="success">{notice}</Notice>}
-        {!hasDownloadableReplica && (
+        {!readOnly && !hasDownloadableReplica && (
           <Notice tone="info">
             {tx('İndirilebilir doğrulanmış bir kopya bulunmadığından paylaşım oluşturulamaz.')}
           </Notice>
         )}
 
-        {isPending ? (
-          <p className="text-sm text-text-muted">{tx('Yükleniyor…')}</p>
-        ) : !shares || shares.length === 0 ? (
-          <p className="text-sm text-text-muted">
-            {tx('Bu yedek dosyası için henüz paylaşım bulunmuyor.')}
-          </p>
-        ) : (
-          <DataList
-            rows={shares}
-            columns={columns}
-            keyExtractor={(share) => share.id}
-            emptyMessage={tx('Bu yedek dosyası için henüz paylaşım bulunmuyor.')}
-          />
-        )}
+        <DataTable
+          rows={shares}
+          columns={columns}
+          keyExtractor={(share) => share.id}
+          caption={tx('Paylaşımlar')}
+          isPending={isPending}
+          emptyMessage={tx('Bu yedek dosyası için henüz paylaşım bulunmuyor.')}
+        />
       </div>
 
       {dialogOpen && (

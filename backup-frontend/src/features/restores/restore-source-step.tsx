@@ -1,12 +1,11 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Select } from '@/components/ui/text-input'
-import { CheckCircle2, XCircle } from 'lucide-react'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Button } from '@/components/ui/button'
 import { Section } from '@/components/ui/section'
 import { Why } from '@/features/backup-jobs/job-form-fields'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import type { RestoreTargetAgent, RestoreTargetsResponse } from './types'
-import { failureMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
 interface RestoreSourceStepProps {
@@ -41,29 +40,14 @@ export function RestoreSourceStep({ instancePrefix, engineName, targets, activeA
             ))}
           </Select>
 
-          {activeAgent && (
-            <div className={`rounded-lg p-3 text-sm ${activeAgent.sourceEligible && activeAgent.canRestore ? 'bg-success-subtle text-success' : 'bg-error-subtle text-error'}`}>
-              {activeAgent.sourceEligible && activeAgent.canRestore ? (
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-                    <span>{tx("Bu bilgisayar bu yedek dosyasına ulaşabilir.")}</span>
-                  </div>
-                  <p className="ml-6 text-xs text-text-muted">{activeAgent.sourceAccess === 'AgentLocal'
-                    ? tx('Yedek yalnızca bu bilgisayarın kendi diskinde olduğu için geri yüklemeyi başka bir bilgisayar yapamaz.')
-                    : tx('Bilgisayar veya hedef değişirse geri yükleme kendiliğinden yeniden başlamaz.')}</p>
-                </div>
-              ) : (
-                <div className="flex items-start gap-2">
-                  <XCircle aria-hidden="true" className="size-4 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">{tx("Bu bilgisayar seçilemez veya yedek dosyasına ulaşamaz:")}</p>
-                    <p className="mt-1 text-sm">{failureMessage(activeAgent.rejectionCode, 'restore')}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {activeAgent && (activeAgent.sourceEligible && activeAgent.canRestore
+            ? <Notice tone="success">
+              <p>{tx("Bu bilgisayar bu yedek dosyasına ulaşabilir.")}</p>
+              <p className="text-xs text-muted-foreground">{activeAgent.sourceAccess === 'AgentLocal'
+                ? tx('Yedek yalnızca bu bilgisayarın kendi diskinde olduğu için geri yüklemeyi başka bir bilgisayar yapamaz.')
+                : tx('Bilgisayar veya hedef değişirse geri yükleme kendiliğinden yeniden başlamaz.')}</p>
+            </Notice>
+            : <ErrorNotice title={tx("Bu bilgisayar seçilemez veya yedek dosyasına ulaşamaz:")} failureCode={activeAgent.rejectionCode} scope="restore" />)}
           {activeAgent && <TechnicalDetails items={[
             { label: tx('Yedekleme bilgisayarı kimliği'), value: activeAgent.agentId },
             ...(activeAgent.sourceAccess ? [{ label: tx('Yedek erişim yolu'), value: activeAgent.sourceAccess }] : []),

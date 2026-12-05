@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Card } from '@/components/ui/card'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
@@ -13,7 +13,7 @@ import { storageProviderLabel } from '@/features/storage-connections/labels'
 export function ReplicationBadge({ replication }: { replication?: ReplicationHealth | null }) {
   useLanguage()
   if (!replication) return null
-  return <StatusPill domain="replication" status={replication.status} />
+  return <StatusBadge domain="replication" status={replication.status} />
 }
 
 /** "2 / 2 doğrulanmış replika gerekli · 3 hedef": verified copies against the policy's requirement, plus how many destinations the job has. */
@@ -64,7 +64,7 @@ function DestinationRow({
         )}
       </div>
       <div className="flex items-center gap-2">
-        <StatusPill domain="destination" status={destination.state} />
+        <StatusBadge domain="destination" status={destination.state} />
         {repairEligible && (
           <Button
             size="sm"

@@ -1,5 +1,5 @@
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import type { BackupRun } from './types'
 import { formatBytes } from '@/lib/format'
@@ -7,8 +7,8 @@ import { formatBytes } from '@/lib/format'
 export function SizeAnomalyBadge({ run }: { run: BackupRun }) {
   useLanguage()
   if (!isFeatureEnabled('sizeAnomaly')) return null
-  if (run.sizeAnomalyStatus === 'SizeAnomalyWarning') return <StatusPill level="attention">{tx('Boyut anomalisi')}</StatusPill>
-  if (run.sizeAnomalyStatus === 'BaselinePending') return <StatusPill level="pending">{tx('Boyut baz çizgisi bekleniyor')}</StatusPill>
+  if (run.sizeAnomalyStatus === 'SizeAnomalyWarning') return <StatusBadge variant="warning">{tx('Boyut anomalisi')}</StatusBadge>
+  if (run.sizeAnomalyStatus === 'BaselinePending') return <StatusBadge variant="pending">{tx('Boyut baz çizgisi bekleniyor')}</StatusBadge>
   return null
 }
 

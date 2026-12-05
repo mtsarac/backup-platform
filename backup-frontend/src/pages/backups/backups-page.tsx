@@ -1,16 +1,15 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Select } from '@/components/ui/text-input'
-import { Activity } from 'lucide-react'
+import { Field } from '@/components/ui/field'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { BackupDetailPage } from '@/pages/backups/backup-detail-page'
-import { DataList } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
-import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Disclosure } from '@/components/ui/disclosure'
-import { FilterField, Filters } from '@/components/ui/filters'
+import { Filters } from '@/components/ui/filters'
 import { ErrorNotice } from '@/components/ui/notice'
 import { useAgents } from '@/features/agents/hooks'
 import { useBackupJobs } from '@/features/backup-jobs/hooks'
@@ -19,7 +18,6 @@ import { dateFilterInstant, runStatuses } from '@/features/backups/presentation'
 import { SizeAnomalyBadge, SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupRun } from '@/features/backups/types'
 import { DateRangeFilter } from '@/features/lists/date-range-filter'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
@@ -53,7 +51,7 @@ export function BackupsPage() {
   const filtering = state.filtering
   const columns: Column<BackupRun>[] = [
     { key: 'jobName', sortable: true, card: 'title', header: tx('İş'), wrap: true, render: (run) => <Link aria-current={run.id === id ? 'page' : undefined} className={`font-medium ${linkClass}`} to={`/tenants/${tenantId}/backup-runs/${run.id}${search}`}>{run.jobName ?? jobs.data?.find((job) => job.id === run.jobId)?.name ?? tx('Yedekleme işi')}</Link> },
-    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (run) => <div className="flex flex-col items-start gap-1"><StatusPill status={run.status} /><SizeAnomalyBadge run={run} /><SizeAnomalyComparison run={run} /></div> },
+    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (run) => <div className="flex flex-col items-start gap-1"><StatusBadge status={run.status} /><SizeAnomalyBadge run={run} /><SizeAnomalyComparison run={run} /></div> },
     { key: 'size', sortable: true, header: tx('Yedek dosyası'), wrap: true, render: (run) => {
       if (run.status !== 'Succeeded') return '—'
       const artifact = [...run.attempts].reverse().flatMap((attempt) => attempt.artifacts)[0]
@@ -67,47 +65,52 @@ export function BackupsPage() {
     { key: 'duration', sortable: true, header: tx('Süre'), render: (run) => formatDuration(run.startedAt, run.completedAt) },
   ]
   const filterError = jobs.error ?? agents.error
+  const jobLabel = (value: string) => {
+    const job = jobs.data?.find((item) => item.id === value)
+    return !job ? tx("Tüm işler") : job.archivedAt ? tx('{0} (kaldırıldı)', { '0': job.name }) : job.name
+  }
+  const agentLabel = (value: string) => {
+    const agent = agents.data?.find((item) => item.agentId === value)
+    return !agent ? tx("Tüm yedekleme bilgisayarları") : agent.hostName ?? tx('Adsız yedekleme bilgisayarı')
+  }
 
   return (
-    <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
+    <div className="space-y-6">
+      <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
       <div className={`min-w-0 space-y-6 ${id ? 'hidden md:block' : ''}`}>
       <ListToolbar state={state} label={tx("Yedekleme filtreleri")} total={backups.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }}>
-        <FilterField label={tx("Durum")}>
-          <Select aria-label={tx("Durum")} value={status} onChange={(event) => state.setFilter('status', event.target.value)}>
-            <option value="">{tx("Tüm durumlar")}</option>
-            {runStatuses.map((value) => <option key={value} value={value}>{statusLabel('general', value)}</option>)}
-          </Select>
-        </FilterField>
-        <FilterField label={tx("İş")}>
-          <Select aria-label={tx("İş")} value={jobId} onChange={(event) => state.setFilter('jobId', event.target.value)} disabled={jobs.isPending || Boolean(jobs.error)}>
-            <option value="">{tx("Tüm işler")}</option>
-            {jobs.data?.map((job) => <option key={job.id} value={job.id}>{job.archivedAt ? tx('{0} (kaldırıldı)', { '0': job.name }) : job.name}</option>)}
-          </Select>
-        </FilterField>
+        <Field label={tx("Durum")}>{control =>
+          <Select value={status || 'all'} onValueChange={(value) => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx("Tüm durumlar") : statusLabel('general', value)}</SelectValue></SelectTrigger>
+            <SelectContent><SelectItem value="all">{tx("Tüm durumlar")}</SelectItem>{runStatuses.map((value) => <SelectItem key={value} value={value}>{statusLabel('general', value)}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
+        <Field label={tx("İş")}>{control =>
+          <Select value={jobId || 'all'} onValueChange={(value) => state.setFilter('jobId', value === 'all' ? '' : value ?? '')} disabled={jobs.isPending || Boolean(jobs.error)}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => jobLabel(value)}</SelectValue></SelectTrigger>
+            <SelectContent><SelectItem value="all">{tx("Tüm işler")}</SelectItem>{jobs.data?.map((job) => <SelectItem key={job.id} value={job.id}>{jobLabel(job.id)}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
       </ListToolbar>
       <Disclosure title={tx('Diğer filtreler')} open={Boolean(agentId || fromDay || toDay)}>
         <Filters label={tx("Diğer filtreler")} footer={<span className="text-sm text-text-muted">{tx("Tarihler yerel saat diliminizdeki oluşturulma günlerini kapsar.")}</span>}>
-        <FilterField label={tx("Yedekleme bilgisayarı")}>
-          <Select aria-label={tx("Yedekleme bilgisayarı")} value={agentId} onChange={(event) => state.setFilter('agentId', event.target.value)} disabled={agents.isPending || Boolean(agents.error)}>
-            <option value="">{tx("Tüm yedekleme bilgisayarları")}</option>
-            {agents.data?.map((agent) => <option key={agent.agentId} value={agent.agentId}>{agent.hostName ?? tx('Adsız yedekleme bilgisayarı')}</option>)}
-          </Select>
-        </FilterField>
+        <Field label={tx("Yedekleme bilgisayarı")}>{control =>
+          <Select value={agentId || 'all'} onValueChange={(value) => state.setFilter('agentId', value === 'all' ? '' : value ?? '')} disabled={agents.isPending || Boolean(agents.error)}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => agentLabel(value)}</SelectValue></SelectTrigger>
+            <SelectContent><SelectItem value="all">{tx("Tüm yedekleme bilgisayarları")}</SelectItem>{agents.data?.map((agent) => <SelectItem key={agent.agentId} value={agent.agentId}>{agentLabel(agent.agentId)}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
         <DateRangeFilter from={fromDay} to={toDay} fromLabel={tx("Oluşturulma başlangıcı")} toLabel={tx("Oluşturulma sonu")} onChange={(which, value) => state.setFilter(which, value)} />
       </Filters>
       </Disclosure>
       {filterError && <ErrorNotice title={tx("Filtre seçenekleri yüklenemedi")} error={filterError} />}
-      {!invalidDateRange && <QueryState isPending={backups.isPending} error={backups.error}>
-        {backups.data && (backups.data.totalCount === 0
-          ? <ListEmpty icon={Activity} filtering={filtering} onClear={state.clear} filteredMessage={tx("Bu filtrelere uygun yedekleme denemesi bulunamadı.")}
-            message={tx("Henüz yedekleme denemesi yok. Bir yedekleme işi çalıştığında burada görünür.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link>} />
-          : <>
-            <DataList rows={backups.data.items} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} keyExtractor={(run) => run.id} emptyMessage={pastLastPageMessage()} />
-            <ListPager label={tx("Yedekleme sayfaları")} state={state} total={backups.data.totalCount} disabled={backups.isFetching} />
-          </>)}
-      </QueryState>}
+      {!invalidDateRange && <>
+        <DataTable rows={backups.data?.items ?? []} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} keyExtractor={(run) => run.id} caption={tx('Yedeklemeler')} isPending={backups.isPending} error={backups.error} onRetry={() => void backups.refetch()} emptyMessage={backups.data?.totalCount ? pastLastPageMessage() : filtering ? tx("Bu filtrelere uygun yedekleme denemesi bulunamadı.") : tx("Henüz yedekleme denemesi yok. Bir yedekleme işi çalıştığında burada görünür.")} emptyAction={!filtering ? <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link> : undefined} onClearFilters={filtering && backups.data?.totalCount === 0 ? state.clear : undefined} />
+        {backups.data && backups.data.totalCount > 0 && <ListPager label={tx("Yedekleme sayfaları")} state={state} total={backups.data.totalCount} disabled={backups.isFetching} />}
+      </>}
       </div>
-      {id && <section aria-label={tx('Yedekleme denemesi')} className="min-w-0 rounded-lg border border-border bg-surface p-4"><BackupDetailPage /></section>}
+      {id && <section aria-label={tx('Yedekleme denemesi')} className="min-w-0"><BackupDetailPage /></section>}
+      </div>
     </div>
   )
 }

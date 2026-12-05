@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import axe from 'axe-core'
+import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
 import { setViewport } from '@/test/viewport'
 import type { ReactNode } from 'react'
@@ -257,6 +259,10 @@ function renderPlatformSharesPage(path = '/platform/shares') {
   return queryClient
 }
 
+const openActions = async (name = /^İşlemler/, index = 0) => {
+  await userEvent.click((await screen.findAllByRole('button', { name }))[index])
+}
+
 describe('BackupShare frontend', () => {
   it('renders artifact detail share section and existing shares', async () => {
     request.mockImplementation(async (path: string) => {
@@ -418,7 +424,7 @@ describe('BackupShare frontend', () => {
       expect(screen.getByText('Platform yöneticisi')).toBeInTheDocument()
       expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getByText('Aktif')).toBeInTheDocument()
       // Ensure tenant view is read-only (no extend or revoke buttons exist)
-      expect(screen.queryByRole('button', { name: /uzat|iptal/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /uzat|iptal|İşlemler/i })).not.toBeInTheDocument()
     })
   })
 
@@ -483,7 +489,8 @@ describe('BackupShare frontend', () => {
     expect(within(table).getByText('ProductionDb')).toBeInTheDocument()
     expect(within(table).queryByText('AnalyticsDb')).not.toBeInTheDocument()
     expect(request.mock.calls.filter(([path]) => String(path).includes('platform/backup-shares')).every(([path]) => !String(path).includes('status='))).toBe(true)
-    fireEvent.change(screen.getByRole('combobox', { name: 'Durum' }), { target: { value: 'Active' } })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Durum' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Aktif' }))
     expect(screen.getByTestId('location-search')).toHaveTextContent('tenantId=tenant-b')
     expect(screen.getByTestId('location-search')).toHaveTextContent('status=Active')
     expect(within(screen.getByRole('table', { name: 'Paylaşımlar' })).getByRole('link', { name: 'Acme Corp' })).toHaveAttribute('href', '/platform/tenants/tenant-b')
@@ -593,11 +600,8 @@ describe('BackupShare frontend', () => {
 
     renderSharesPage()
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Süreyi uzat' })).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Süreyi uzat' }))
+    await openActions()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Süreyi uzat' }))
 
     await waitFor(() => {
       expect(screen.getByText('Paylaşım süresini uzat')).toBeInTheDocument()
@@ -631,10 +635,12 @@ describe('BackupShare frontend', () => {
     renderSharesPage()
     await screen.findByText('Audit inspection')
     if (optionCount === 0) {
-      expect(screen.queryByRole('button', { name: 'Süreyi uzat' })).not.toBeInTheDocument()
+      await openActions()
+      expect(screen.queryByRole('menuitem', { name: 'Süreyi uzat' })).not.toBeInTheDocument()
       return
     }
-    fireEvent.click(await screen.findByRole('button', { name: 'Süreyi uzat' }))
+    await openActions()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Süreyi uzat' }))
     expect(within(await screen.findByRole('combobox', { name: 'Ek süre' })).getAllByRole('option')).toHaveLength(optionCount)
   })
 
@@ -655,11 +661,8 @@ describe('BackupShare frontend', () => {
 
     renderSharesPage()
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'İptal et' })).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'İptal et' }))
+    await openActions()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'İptal et' }))
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Paylaşım iptal edilsin mi?' })).toBeInTheDocument()
@@ -687,11 +690,10 @@ describe('BackupShare frontend', () => {
 
     renderSharesPage()
 
-    await waitFor(() => {
-      // Only 1 extend button and 1 revoke button for testShare
-      expect(screen.getAllByRole('button', { name: 'Süreyi uzat' })).toHaveLength(1)
-      expect(screen.getAllByRole('button', { name: 'İptal et' })).toHaveLength(1)
-    })
+    expect(await screen.findAllByRole('button', { name: /^İşlemler/ })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Süreyi uzat' })).not.toBeInTheDocument()
+    await openActions()
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(2)
   })
 
   it('PlatformAdmin can see extend/revoke actions on both PlatformAdmin-created and UserAdmin-created shares', async () => {
@@ -700,11 +702,9 @@ describe('BackupShare frontend', () => {
 
     renderSharesPage()
 
-    await waitFor(() => {
-      // 2 active shares (testShare and platformAdminShare) both have buttons
-      expect(screen.getAllByRole('button', { name: 'Süreyi uzat' })).toHaveLength(2)
-      expect(screen.getAllByRole('button', { name: 'İptal et' })).toHaveLength(2)
-    })
+    expect(await screen.findAllByRole('button', { name: /^İşlemler/ })).toHaveLength(2)
+    await openActions(/^İşlemler/, 1)
+    expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Süreyi uzat', 'İptal et'])
   })
 
   it('handles refusal on revoke gracefully by displaying error', async () => {
@@ -717,11 +717,8 @@ describe('BackupShare frontend', () => {
 
     renderSharesPage()
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'İptal et' })).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'İptal et' }))
+    await openActions()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'İptal et' }))
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Paylaşım iptal edilsin mi?' })).toBeInTheDocument()
@@ -926,7 +923,8 @@ describe('BackupShare frontend', () => {
     expect(screen.getByRole('searchbox', { name: 'Paylaşım ara' })).toHaveValue('')
     expect(screen.getByTestId('location-search')).toHaveTextContent('attempts-search=ay%C5%9Fe')
 
-    fireEvent.change(within(history).getByRole('combobox', { name: 'Sonuç' }), { target: { value: 'Refused' } })
+    await userEvent.click(within(history).getByRole('combobox', { name: 'Sonuç' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Reddedildi' }))
     await waitFor(() => expect(attemptCalls().at(-1)).toContain('search=ay%C5%9Fe&result=Refused'))
     expect(within(history).queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
 
@@ -956,7 +954,7 @@ describe('BackupShare frontend', () => {
       return []
     })
     renderPlatformSharesPage('/platform/shares?result=Failed')
-    expect(await screen.findByRole('combobox', { name: 'Sonuç' })).toHaveValue('Failed')
+    expect(await screen.findByRole('combobox', { name: 'Sonuç' })).toHaveTextContent('Başarısız')
     expect(await screen.findByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeVisible()
   })
 
@@ -1016,7 +1014,8 @@ describe('BackupShare frontend', () => {
 
     // Filter by result = Failed
     const resultSelect = screen.getByRole('combobox', { name: 'Sonuç' })
-    fireEvent.change(resultSelect, { target: { value: 'Failed' } })
+    await userEvent.click(resultSelect)
+    await userEvent.click(await screen.findByRole('option', { name: 'Başarısız' }))
 
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith(
@@ -1040,5 +1039,112 @@ describe('BackupShare frontend', () => {
       )
       expect(screen.getByText('Saklama süresi güncellendi.')).toBeInTheDocument()
     })
+  })
+})
+
+describe('Backup file shares on a phone', () => {
+  it('lists the shares read-only without create, extend or revoke', async () => {
+    setViewport(false)
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('backup-shares') || path.includes('/shares')) return [testShare]
+      if (path.includes('repairs')) return []
+      if (path.endsWith('backup-artifacts/artifact-1')) return testArtifact
+      return path.includes('download-attempts') ? { items: [], totalCount: 0, page: 1, pageSize: 25 } : []
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/tenants/tenant-a/artifacts/artifact-1']}><Routes>
+      <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactDetail id="artifact-1" />} />
+    </Routes></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
+    expect(screen.getByText('Admin Alice')).toBeInTheDocument()
+    for (const name of ['Paylaş', 'Paylaşım oluştur', 'Süreyi uzat', 'İptal et', /^İşlemler/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+})
+
+describe('Tenant shares page design language', () => {
+  const noAttempts = { items: [], totalCount: 0, page: 1, pageSize: 25 }
+  const serve = (shares: BackupShareView[]) => request.mockImplementation(async (path: string) => (path.includes('download-attempts') ? noAttempts : shares))
+
+  it('shows each share status through the shared status badge', async () => {
+    serve([testShare, expiredShare, revokedShare])
+    renderSharesPage()
+    const table = await screen.findByRole('table', { name: 'Paylaşımlarım' })
+    expect(within(table).getByText('Aktif').closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
+    expect(within(table).getByText('İptal edildi').closest('[data-variant]')).toHaveAttribute('data-variant', 'error')
+  })
+
+  it('shows a loading state and then the list', async () => {
+    serve([testShare])
+    renderSharesPage()
+    expect(screen.getByRole('status', { name: 'Paylaşımlarım' })).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Paylaşımlarım' })).toBeInTheDocument()
+  })
+
+  it('shows a failed load with a retry that loads the list', async () => {
+    let failing = true
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('download-attempts')) return noAttempts
+      if (failing) throw new ApiError(500, { error: 'boom' })
+      return [testShare]
+    })
+    renderSharesPage()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Veriler alınamadı')
+    failing = false
+    fireEvent.click(within(alert).getByRole('button', { name: 'Yeniden dene' }))
+    expect(await screen.findByRole('table', { name: 'Paylaşımlarım' })).toBeInTheDocument()
+  })
+
+  it('shows only the empty state, without filters, when the tenant has no shares', async () => {
+    serve([])
+    renderSharesPage()
+    expect(await screen.findByRole('link', { name: 'Yedek dosyalarını aç' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Paylaşım filtreleri' })).not.toBeInTheDocument()
+  })
+
+  it('pages a long share list', async () => {
+    serve(Array.from({ length: 30 }, (_, index) => ({ ...testShare, id: `share-${index}`, artifactName: `Db${String(index).padStart(2, '0')}`, createdAtUtc: `2026-11-${String(index + 1).padStart(2, '0')}T12:00:00Z` })))
+    renderSharesPage()
+    const table = await screen.findByRole('table', { name: 'Paylaşımlarım' })
+    expect(within(table).getAllByRole('row')).toHaveLength(26)
+    const nav = screen.getByRole('navigation', { name: 'Sayfalama' })
+    expect(nav).toHaveTextContent('30 kayıt · Sayfa 1 / 2')
+    fireEvent.click(within(nav).getByRole('button', { name: 'Sonraki' }))
+    expect(screen.getByTestId('location-search')).toHaveTextContent('page=2')
+    expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getAllByRole('row')).toHaveLength(6)
+  })
+
+  it('is view-only on a phone: shares and status stay, extend and revoke go', async () => {
+    setViewport(false)
+    serve([testShare])
+    renderSharesPage()
+    expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
+    expect(screen.getAllByText('Aktif').some(node => node.closest('[data-variant]'))).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Süreyi uzat' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'İptal et' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^İşlemler/ })).not.toBeInTheDocument()
+  })
+
+  it('names each row menu after its backup file and keeps destructive revoke behind confirmation', async () => {
+    serve([testShare, { ...expiredShare, status: 'Active', artifactName: 'ArchiveDb' }])
+    renderSharesPage()
+    await openActions(/İşlemler.*ArchiveDb/)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'İptal et' }))
+    expect(await screen.findByRole('heading', { name: 'Paylaşım iptal edilsin mi?' })).toBeInTheDocument()
+    expect(request.mock.calls.some(([, options]) => (options as { method?: string } | undefined)?.method === 'POST')).toBe(false)
+  })
+
+  it('has no detectable accessibility violations on desktop and on a phone', async () => {
+    serve([testShare, expiredShare])
+    renderSharesPage()
+    await screen.findByRole('table', { name: 'Paylaşımlarım' })
+    const desktop = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(desktop.violations).toEqual([])
+    cleanup()
+    setViewport(false)
+    renderSharesPage()
+    await screen.findByText('Audit inspection')
+    const phone = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(phone.violations).toEqual([])
   })
 })

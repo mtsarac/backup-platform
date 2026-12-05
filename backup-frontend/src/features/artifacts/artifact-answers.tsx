@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Section, Fact, Facts } from '@/components/ui/section'
 import type { StatusLevel } from '@/lib/status'
 import { formatDateTime } from '@/lib/format'
 import { deletionInProgress } from './format'
 import { artifactAvailability } from './availability'
+import { levelVariant } from './level-variant'
 import type { BackupArtifact } from './types'
 
 interface Answer { level: StatusLevel; label: string; text: ReactNode }
@@ -43,7 +44,7 @@ export function ArtifactAnswers({ artifact, now }: { artifact: BackupArtifact; n
   if (!deletionInProgress(artifact) && artifact.state !== 'DeletePending') answers.push([tx('Saklama ve silme'), deletion(artifact, now)])
   return <Section title={tx('Kısaca durum')}>
     <Facts columns={3}>
-      {answers.map(([question, { level, label, text }]) => <Fact key={question} label={question}><span className="block space-y-1.5"><StatusPill level={level}>{label}</StatusPill>{text && <span className="block text-sm text-text">{text}</span>}</span></Fact>)}
+      {answers.map(([question, { level, label, text }]) => <Fact key={question} label={question}><span className="block space-y-1.5"><StatusBadge variant={levelVariant[level]}>{label}</StatusBadge>{text && <span className="block text-sm text-foreground">{text}</span>}</span></Fact>)}
     </Facts>
   </Section>
 }

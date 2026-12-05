@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import axe from 'axe-core'
 import { render } from '@/test/render'
+import { setViewport } from '@/test/viewport'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes, useParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -281,5 +283,81 @@ describe('Backup dosyaları', () => {
     expect(canCancelDeletion(pending({ status: 'Deleting', deleteAttempts: 1 }))).toBe(false)
     expect(canCancelDeletion(pending({ deleteAttempts: 1 }))).toBe(false)
     expect(canCancelDeletion({ ...pending(), cancelDeleteAllowed: false })).toBe(false)
+  })
+})
+
+describe('Backup file page design language', () => {
+  const noContrast = { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } }
+  const verifier = {
+    artifactId: 'artifact-a', sourceDatabase: 'Accounting', backupType: 'Full', sizeBytes: 4096,
+    agents: [{ agentId: 'agent-1', hostName: 'Verifier', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: true, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null, rejectionMessage: null }],
+    targets: [{ jobId: 'job-internal', jobName: 'Günlük SQL', agentId: 'agent-1', database: 'Accounting', target: { host: 'sql1', port: 1433, integratedSecurity: false, databaseCredentialReference: 'ref', encrypt: true, trustServerCertificate: false } }],
+  }
+  const serve = (current: BackupArtifact) => request.mockImplementation(async (path) => {
+    if (path.endsWith('/restore-targets')) return verifier
+    if (path.includes('restores')) return { items: [], totalCount: 0, page: 1, pageSize: 10 }
+    return current
+  })
+
+  it('lists the copies in the shared table with status badges', async () => {
+    serve(artifact())
+    mount()
+    await screen.findByText('Kısaca durum')
+    openDetails()
+    const table = screen.getByRole('table', { name: 'Kopyalar' })
+    expect(within(table).getByText('Doğrulandı').closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
+    expect(within(table).getByText(/Evet · dosya korunuyor/)).toBeVisible()
+    expect(within(table).getByText('Backup storage')).toBeVisible()
+  })
+
+  it('offers every change on a desktop and keeps the answers', async () => {
+    serve(artifact())
+    mount()
+    expect(await screen.findByRole('button', { name: 'Sil' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Paylaş' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Geri yükleme testi başlat' })).toBeVisible()
+  })
+
+  it('is view-only on a phone: no delete, share or verification start, facts stay', async () => {
+    setViewport(false)
+    serve(artifact())
+    mount()
+    await screen.findByText('Kısaca durum')
+    expect(await screen.findByText('Henüz test edilmedi.')).toBeVisible()
+    for (const name of ['Sil', 'Paylaş', 'Geri yükleme testi başlat']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    expect(screen.getByText('Sağlam')).toBeVisible()
+    openDetails()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Backup storage')).toBeVisible()
+  })
+
+  it('keeps the deletion countdown but drops the cancel button on a phone', async () => {
+    setViewport(false)
+    serve(pending())
+    mount()
+    expect(await screen.findByText(/Fiziksel silmeye kalan süre/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Silmeyi iptal et' })).not.toBeInTheDocument()
+  })
+
+  it('shows failed deletions on a phone without retry or stop buttons', async () => {
+    setViewport(false)
+    serve(pending({ status: 'DeleteFailed', deleteFailureCode: 'network_denied', deleteNextAttemptAt: null, deletionExecutor: 'Backend', deleteAttempts: 6 }))
+    mount()
+    expect(await screen.findByText(/Dosya depolamada kalabilir ve kota kullanmaya devam eder/)).toBeVisible()
+    for (const name of ['Silmeyi yeniden dene', 'Bu kopyanın sorununu kabul et', 'Silmeyi iptal et']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+
+  it('has no detectable accessibility violations on desktop and on a phone', async () => {
+    serve(artifact())
+    mount()
+    await screen.findByText('Kısaca durum')
+    openDetails()
+    expect((await axe.run(document.body, noContrast)).violations).toEqual([])
+    cleanup()
+    setViewport(false)
+    mount()
+    await screen.findByText('Kısaca durum')
+    openDetails()
+    expect((await axe.run(document.body, noContrast)).violations).toEqual([])
   })
 })

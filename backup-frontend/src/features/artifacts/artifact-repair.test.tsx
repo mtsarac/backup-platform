@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { render } from '@/test/render'
+import { setViewport } from '@/test/viewport'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -177,6 +178,17 @@ describe('Manual replica repair frontend flow', () => {
     const replicas = within(screen.getByRole('region', { name: 'Kopyalar' }))
     expect(replicas.getByText('Evet · dosya korunuyor')).toBeVisible()
     expect(replicas.getByText('Doğrulama durumu').closest('div')).toHaveTextContent('Doğrulandı')
+  })
+
+  it('shows replication on a phone without repair or cancel buttons', () => {
+    setViewport(false)
+    state.artifact = sampleArtifact('Failed', true)
+    state.repairOp = { id: 'repair-1', artifactId: 'artifact-1', storageConnectionId: 'sftp-conn', storageProvider: 'sftp', sourceReplicaId: 'rep-1', targetReplicaId: null, status: 'InProgress', failureCode: null, failureReason: null, transferredBytes: 0, totalBytes: 1048576, createdAt: '2026-10-11T12:00:00Z', startedAt: null, completedAt: null, cancellationRequestedAt: null, requestedByUserId: null }
+    renderPage()
+    openDetails()
+    expect(within(screen.getByRole('region', { name: 'Çoğaltma' })).getByText('1 / 2 doğrulanmış kopya gerekli · 2 hedef')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Onar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Onarımı iptal et' })).not.toBeInTheDocument()
   })
 
   it('offers no repair while the replicaRepair feature is off', () => {

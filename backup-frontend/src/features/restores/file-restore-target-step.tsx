@@ -37,21 +37,21 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
             <legend className="sr-only">{tx("Geri yükleme konumu")}</legend>
             <div>
               <RadioField label={tx("Özgün konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-original-hint`} checked={original} disabled={!originalAgent} onChange={() => onLocationChange('original')} />
-              <p id={`${instancePrefix}-original-hint`} className="ml-6 text-sm text-text-muted">{tx("Dosyalar yedeklendikleri yere geri konur. Bunun için yedeği alan bilgisayar ve değişmemiş kaynak eşlemesi gerekir.")}</p>
+              <p id={`${instancePrefix}-original-hint`} className="ml-6 text-sm text-muted-foreground">{tx("Dosyalar yedeklendikleri yere geri konur. Bunun için yedeği alan bilgisayar ve değişmemiş kaynak eşlemesi gerekir.")}</p>
             </div>
             <div>
               <RadioField label={tx("Alternatif konum")} name={`${instancePrefix}-location`} aria-describedby={`${instancePrefix}-alternate-hint`} checked={!original} onChange={() => onLocationChange('alternate')} />
-              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-text-muted">{tx('Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.')}</p>
+              <p id={`${instancePrefix}-alternate-hint`} className="ml-6 text-sm text-muted-foreground">{tx('Dosyalar ayrı bir klasöre (restored) konur; yedeklendikleri yerdeki dosyalara dokunulmaz.')}</p>
             </div>
           </fieldset>
-          {!originalAgent && <p className="text-sm text-text-muted">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}
+          {!originalAgent && <p className="text-sm text-muted-foreground">{tx("Özgün konum için kaynak işin Agent eşlemesi ve uygun bir Agent gerekir. Alternatif konum kullanabilirsiniz.")}</p>}
         </div>
       </Section>
 
       <Section title={tx("Aynı adlı dosyalar ne olsun?")} description={<Why lead={false}>{tx("Hedefte aynı adlı bir dosya varsa onun korunup korunmayacağını sizin belirlemeniz gerekir.")}</Why>}>
         <div className="space-y-3">
           <CheckField label={tx("Mevcut dosyaların üzerine yazmaya izin ver")} aria-describedby={`${instancePrefix}-overwrite-hint`} checked={overwrite} onChange={(event) => onOverwriteChange(event.target.checked)} />
-          <p id={`${instancePrefix}-overwrite-hint`} className="ml-6 text-sm text-text-muted">{tx("İşaretlemezseniz hedefteki mevcut dosyaların üzerine yazılmaz. Dosya izinleri, zaman damgaları ve bütünlük korunur.")}</p>
+          <p id={`${instancePrefix}-overwrite-hint`} className="ml-6 text-sm text-muted-foreground">{tx("İşaretlemezseniz hedefteki mevcut dosyaların üzerine yazılmaz. Dosya izinleri, zaman damgaları ve bütünlük korunur.")}</p>
           {overwrite && <Notice tone="warning" title={tx("Veri kaybı riski")}>
             <p>{tx("Hedefteki çakışan dosyalar değiştirilecektir. Başlatmadan önce konumu ve kapsamı kontrol edin.")}</p>
             <p className="mt-1">{tx("Başlatmadan önce adı yazarak onaylamanız istenecek.")}</p>

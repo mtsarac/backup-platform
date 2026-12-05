@@ -52,30 +52,32 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
       <Section title={tx("Nasıl geri yüklensin?")} description={<Why lead={false}>{tx("Yedek ya yeni bir veritabanı olarak açılır ya da var olan bir veritabanının yerine geçer. İkincisi geri alınamaz, bu yüzden ayrıca onay istenir.")}</Why>}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <button
+            <Button
               type="button"
+              variant={mode === 'NewDatabase' ? 'secondary' : 'outline'}
               aria-pressed={mode === 'NewDatabase'}
               aria-describedby={newDescriptionId}
-              className={`rounded-lg border-2 p-4 text-left transition-colors ${mode === 'NewDatabase' ? 'border-primary bg-accent ring-1 ring-primary' : 'border-border bg-surface'}`}
+              className="h-auto flex-col items-start whitespace-normal p-4 text-left"
               onClick={onSelectNewDatabase}
             >
-              <p className="font-semibold text-text-heading">{tx("Yeni veritabanı")}</p>
-              <p id={newDescriptionId} className="mt-1 text-base text-text-muted">{tx("Mevcut veritabanlarına dokunulmaz. Yedek, vereceğiniz yeni bir adla ayrı bir veritabanı olarak açılır.")}</p>
-            </button>
+              <p className="font-semibold text-foreground">{tx("Yeni veritabanı")}</p>
+              <p id={newDescriptionId} className="mt-1 text-base text-muted-foreground">{tx("Mevcut veritabanlarına dokunulmaz. Yedek, vereceğiniz yeni bir adla ayrı bir veritabanı olarak açılır.")}</p>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant={mode === 'ReplaceExistingDatabase' ? 'destructive' : 'outline'}
               aria-pressed={mode === 'ReplaceExistingDatabase'}
               aria-describedby={replaceDescriptionId}
-              className={`rounded-lg border-2 p-4 text-left transition-colors ${mode === 'ReplaceExistingDatabase' ? 'border-error bg-error-subtle ring-1 ring-error' : 'border-border bg-surface'}`}
+              className="h-auto flex-col items-start whitespace-normal p-4 text-left"
               disabled={discoveryStarting}
               onClick={onSelectReplaceExisting}
             >
               <p className="font-semibold text-error">{tx("Yerine geç")} <span className="text-sm font-normal">({tx("riskli")})</span></p>
-              <p id={replaceDescriptionId} className="mt-1 text-base text-text-muted">
+              <p id={replaceDescriptionId} className="mt-1 text-base text-muted-foreground">
                 {isPg ? tx('Seçtiğiniz veritabanı yedektekiyle değiştirilir.') : tx('Seçtiğiniz veritabanının içeriği yedektekiyle değiştirilir.')}
               </p>
-            </button>
+            </Button>
           </div>
 
           {mode === 'NewDatabase' && (
@@ -87,7 +89,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
                 onChange={(e) => changeDatabaseName(e.target.value)}
                 placeholder={tx("Yeni veritabanı adı")}
               />
-              <p className="text-xs text-text-muted">{isPg ? tx('Bu ad hedef sunucuda henüz var olmamalıdır. En fazla 63 UTF-8 bayt.') : tx('Bu ad hedef sunucuda henüz var olmamalıdır.')}</p>
+              <p className="text-xs text-muted-foreground">{isPg ? tx('Bu ad hedef sunucuda henüz var olmamalıdır. En fazla 63 UTF-8 bayt.') : tx('Bu ad hedef sunucuda henüz var olmamalıdır.')}</p>
               {!databaseNameValid && isPg && <p role="alert" className="text-xs text-error">{tx("PostgreSQL veritabanı adı zorunludur ve en fazla 63 UTF-8 bayt olabilir.")}</p>}
             </div>
           )}

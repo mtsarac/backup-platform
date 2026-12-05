@@ -1,16 +1,18 @@
 import { useState, useContext, type ReactNode } from 'react'
-import { Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { DataList, type Column } from '@/components/data/data-list'
-import { StatusPill } from '@/components/data/status-pill'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { MoreHorizontal } from 'lucide-react'
+import { actionName } from '@/lib/accessible-name'
 import { Button } from '@/components/ui/button'
-import { FilterField } from '@/components/ui/filters'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { linkClass, rowLinkClass } from '@/components/ui/form-styles'
 import { Notice } from '@/components/ui/notice'
-import { Select } from '@/components/ui/text-input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/ui/field'
 import { compareDate, compareText } from '@/features/lists/compare'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -47,6 +49,9 @@ export interface SharesTableProps {
   emptyAction?: ReactNode
   caption?: string
   tenantFilter?: ReactNode
+  isPending?: boolean
+  error?: unknown
+  onRetry?: () => void
 }
 
 export function SharesTable({
@@ -56,6 +61,9 @@ export function SharesTable({
   emptyAction,
   caption,
   tenantFilter,
+  isPending,
+  error,
+  onRetry,
 }: SharesTableProps) {
   useLanguage()
   const large = useLargeScreen()
@@ -66,6 +74,7 @@ export function SharesTable({
     searchText: share => `${share.artifactName ?? ''} ${share.createdByDisplayName || share.createdByUserId} ${accountRoleLabel(share.createdByRole)} ${share.reason ?? ''} ${showTenant ? share.tenantName || share.tenantId : ''}`,
     filters: { status: (share, value) => share.status === value },
     comparators,
+    pageSize: state.pageSize,
   })
 
   const [extendTarget, setExtendTarget] = useState<BackupShareView | null>(null)
@@ -106,7 +115,6 @@ export function SharesTable({
         </>
       ),
     },
-    // The table folds the creation date under the creator to keep reason and actions in view; the card list sorts by it from the menu.
     ...(large ? [] : [{
       key: 'createdAt',
       header: tx('Oluşturulma'),
@@ -125,7 +133,7 @@ export function SharesTable({
       header: tx('Durum'),
       sortable: true,
       card: 'status' as const,
-      render: (share: BackupShareView) => <StatusPill domain="share" status={share.status} />,
+      render: (share: BackupShareView) => <StatusBadge domain="share" status={share.status} />,
     },
     {
       key: 'reason',
@@ -134,12 +142,12 @@ export function SharesTable({
       wrap: true,
       render: (share: BackupShareView) => share.reason || '—',
     },
-    {
+    ...(large || user?.role === 'PlatformAdmin' ? [{
       key: 'actions',
       card: 'actions' as const,
       header: tx('İşlemler'),
       render: (share: BackupShareView) => {
-        const canManage = canManageShare(share, user?.role)
+        const canManage = large && canManageShare(share, user?.role)
         const canExtend = canExtendShare(share, user?.role)
         const canDownload = user?.role === 'PlatformAdmin' && share.status === 'Active'
         if (!canManage && !canDownload) {
@@ -151,58 +159,50 @@ export function SharesTable({
               <ShareDownload share={share} />
             )}
             {canManage && (
-              <>
-                {canExtend && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setExtendTarget(share)}
-                  >
-                    {tx('Süreyi uzat')}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRevokeTarget(share)}
-                >
-                  {tx('İptal et')}
-                </Button>
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), share.artifactName || tx('Yedek dosyası'))} />}>
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {canExtend && <DropdownMenuItem onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</DropdownMenuItem>}
+                  <DropdownMenuItem variant="destructive" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         )
       },
-    },
+    }] : []),
   ]
 
-
+  const statusNames: Record<string, string> = { all: tx('Tümü'), Active: tx('Aktif'), Expired: tx('Süresi doldu'), Revoked: tx('İptal edildi') }
+  const showToolbar = !isPending && !error && (shares.length > 0 || state.filtering || Boolean(tenantFilter))
   return (
     <div className="space-y-4">
       {notice && <Notice tone="success">{notice}</Notice>}
-      <ListToolbar state={state} label={tx('Paylaşım filtreleri')} total={list.total} search={{ label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }}>
+      {showToolbar && <ListToolbar state={state} label={tx('Paylaşım filtreleri')} total={list.total} search={{ label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }}>
         {tenantFilter}
-        <FilterField label={tx('Durum')}>
-          <Select aria-label={tx('Durum')} value={state.filters.status} onChange={event => state.setFilter('status', event.target.value)}>
-            <option value="">{tx('Tümü')}</option>
-            <option value="Active">{tx('Aktif')}</option>
-            <option value="Expired">{tx('Süresi doldu')}</option>
-            <option value="Revoked">{tx('İptal edildi')}</option>
-          </Select>
-        </FilterField>
-      </ListToolbar>
-      {shares.length === 0 && !state.filtering
-        ? <ListEmpty icon={Share2} message={emptyMessage || tx('Henüz paylaşım yapılmamış.')} action={emptyAction} />
-        :
-      <DataList
-        emptyMessage={tx('Seçilen filtrelere uygun paylaşım bulunamadı.')}
-        onClearFilters={state.filtering ? state.clear : undefined}
+        <Field label={tx('Durum')}>{control =>
+          <Select value={state.filters.status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => statusNames[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(statusNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
+      </ListToolbar>}
+      <DataTable
         rows={list.rows}
         columns={columns}
         keyExtractor={(share) => share.id}
         caption={caption || tx('Paylaşımlar')}
         sort={sortProps(state)}
-      />}
+        isPending={isPending}
+        error={error}
+        onRetry={onRetry}
+        emptyMessage={shares.length === 0 ? emptyMessage || tx('Henüz paylaşım yapılmamış.') : tx('Seçilen filtrelere uygun paylaşım bulunamadı.')}
+        emptyAction={shares.length === 0 ? emptyAction : undefined}
+        onClearFilters={state.filtering ? state.clear : undefined}
+        pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }}
+      />
       <ShareActionDialogs
         tenantId={extendTarget?.tenantId || revokeTarget?.tenantId || tenantContext?.tenantId || ''}
         extendTarget={extendTarget}
