@@ -1,18 +1,24 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { RefreshCw, ShieldCheck } from 'lucide-react'
-import { DataList, type Column } from '@/components/data/data-list'
+import { MoreHorizontal, RefreshCw, ShieldCheck } from 'lucide-react'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { FilterField } from '@/components/ui/filters'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Field } from '@/components/ui/field'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { useLargeScreen } from '@/hooks/use-large-screen'
+import { isForbidden } from '@/lib/api/client'
+import { actionName } from '@/lib/accessible-name'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { CapacityPill } from '@/features/storage-connections/connection-parts'
-import { bareListClass, ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -24,11 +30,8 @@ import { platformPaths } from '@/features/platform/paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { useStorageUsage, useReconcileUsage, useRebuildUsage } from '@/features/platform/storage/hooks'
 import { formatBytes, formatDateTime } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
 import { TechnicalDetails } from '@/components/ui/technical-details'
-import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { Select } from '@/components/ui/text-input'
 
 const subscriptionStatuses: readonly EntitlementStatus[] = ['Active', 'Suspended', 'Expired', 'NoSubscription']
 const listConfig = {
@@ -110,6 +113,7 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
 
 export function PlatformStoragePage() {
   useLanguage()
+  const large = useLargeScreen()
   const state = useListState(listConfig)
   const { quotaState, subscriptionStatus } = state.filters
   const query = useStorageUsage({ ...toServerQuery(state), quotaState: quotaState || undefined, subscriptionStatus: subscriptionStatus || undefined })
@@ -147,6 +151,8 @@ export function PlatformStoragePage() {
     })
   }
 
+  const quotaNames: Record<string, string> = { all: tx("Tümü"), Normal: tx("Yeterli alan var"), Warning: tx("Alan azalıyor"), Critical: tx("Alan dolmak üzere"), OverQuota: tx("Kota doldu"), Unlimited: tx("Limitsiz") }
+  const subscriptionNames: Record<string, string> = { all: tx("Tümü"), Active: tx("Etkin"), Suspended: tx("Askıda"), Expired: tx("Süresi doldu"), NoSubscription: tx("Abonelik yok") }
   const columns: Column<StorageUsageRow>[] = [
     {
       key: 'tenant',
@@ -162,7 +168,7 @@ export function PlatformStoragePage() {
             <div className="text-xs text-text-muted">{tx("Henüz hesaplanmadı")}</div>
           )}
           {row.hasUsage && !row.usageCurrent && (
-            <div><StatusPill level="attention" className="mt-0.5">{tx("Kullanım hesabı güncel değil")}</StatusPill></div>
+            <div><StatusBadge variant="warning" className="mt-0.5">{tx("Kullanım hesabı güncel değil")}</StatusBadge></div>
           )}
         </div>
       ),
@@ -207,12 +213,12 @@ export function PlatformStoragePage() {
       sortable: true,
       render: (row) => (
         <div className="space-y-1">
-          {row.state ? <StatusPill domain="quota" status={row.state} /> : <StatusPill level="neutral">{tx("Henüz hesaplanmadı")}</StatusPill>}
+          {row.state ? <StatusBadge domain="quota" status={row.state} /> : <StatusBadge variant="neutral">{tx("Henüz hesaplanmadı")}</StatusBadge>}
           {!row.newBackupsAllowed && (
             <div>
-              <StatusPill level="urgent">
+              <StatusBadge variant="error">
                 {row.denialCode === 'quota_exceeded' ? tx('Kota doldu') : tx('Engellendi')}
-              </StatusPill>
+              </StatusBadge>
             </div>
           )}
         </div>
@@ -234,39 +240,30 @@ export function PlatformStoragePage() {
         { label: tx("Uygulama modu"), value: row.enforcementMode },
         { label: tx("Uyarı eşiği (%)"), value: String(row.warningThreshold) },
         { label: tx("Kritik eşik (%)"), value: String(row.criticalThreshold) },
-        { label: tx("Kullanılan (bayt)"), value: row.usedBytes === null ? '—' : String(row.usedBytes) },
-        { label: tx("Ayrılmış (bayt)"), value: row.reservedBytes === null ? '—' : String(row.reservedBytes) },
-        { label: tx("Limit (bayt)"), value: row.limitBytes === null ? '—' : String(row.limitBytes) },
-        { label: tx("Kalan (bayt)"), value: row.remainingBytes === null ? '—' : String(row.remainingBytes) },
-        { label: tx("Red kodu"), value: row.denialCode ?? '—' },
+        { label: tx("Kullanılan (bayt)"), value: row.usedBytes === null ? '-' : String(row.usedBytes) },
+        { label: tx("Ayrılmış (bayt)"), value: row.reservedBytes === null ? '-' : String(row.reservedBytes) },
+        { label: tx("Limit (bayt)"), value: row.limitBytes === null ? '-' : String(row.limitBytes) },
+        { label: tx("Kalan (bayt)"), value: row.remainingBytes === null ? '-' : String(row.remainingBytes) },
+        { label: tx("Red kodu"), value: row.denialCode ?? '-' },
         { label: tx("Son hesaplama"), value: formatDateTime(row.calculatedAt, tx('Henüz hesaplanmadı')) },
       ]} />,
     },
-    {
+    ...(large ? [{
       key: 'actions',
-      card: 'actions',
+      card: 'actions' as const,
       header: tx('İşlemler'),
-      render: (row) => (
-        <div className="flex flex-wrap gap-1.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              reconcile.reset()
-              setActiveReconcile(row)
-            }}
-          >{tx("Kullanımı doğrula")}</Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              rebuild.reset()
-              setActiveRebuild(row)
-            }}
-          >{tx("Baştan hesapla")}</Button>
-        </div>
+      render: (row: StorageUsageRow) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), row.tenantName)} />}>
+            <MoreHorizontal aria-hidden="true" className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onClick={() => { reconcile.reset(); setActiveReconcile(row) }}>{tx("Kullanımı doğrula")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => { rebuild.reset(); setActiveRebuild(row) }}>{tx("Baştan hesapla")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       ),
-    },
+    }] : []),
   ]
 
   return (
@@ -280,27 +277,29 @@ export function PlatformStoragePage() {
         <CentralCapacitySection soldBytes={data.soldBytes ?? 0} central={data.centralCapacity} />
       )}
       <ListToolbar state={state} label={tx("Depolama kullanım filtreleri")} total={data?.totalCount} search={{ label: tx("Tenant ara"), placeholder: tx("Tenant adı...") }}>
-        <FilterField label={tx("Kota durumu")}><Select className="text-sm" value={quotaState} onChange={(event) => state.setFilter('quotaState', event.target.value)}>
-          <option value="">{tx("Tümü")}</option><option value="Normal">{tx("Yeterli alan var")}</option><option value="Warning">{tx("Alan azalıyor")}</option><option value="Critical">{tx("Alan dolmak üzere")}</option><option value="OverQuota">{tx("Kota doldu")}</option><option value="Unlimited">{tx("Limitsiz")}</option>
-        </Select></FilterField>
-        <FilterField label={tx("Abonelik")}><Select className="text-sm" value={subscriptionStatus} onChange={(event) => state.setFilter('subscriptionStatus', event.target.value)}>
-          <option value="">{tx("Tümü")}</option><option value="Active">{tx("Etkin")}</option><option value="Suspended">{tx("Askıda")}</option><option value="Expired">{tx("Süresi doldu")}</option><option value="NoSubscription">{tx("Abonelik yok")}</option>
-        </Select></FilterField>
+        <Field label={tx("Kota durumu")}>{(control) =>
+          <Select value={quotaState || 'all'} onValueChange={(value) => state.setFilter('quotaState', value === 'all' ? '' : String(value))}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => quotaNames[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(quotaNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
+        <Field label={tx("Abonelik")}>{(control) =>
+          <Select value={subscriptionStatus || 'all'} onValueChange={(value) => state.setFilter('subscriptionStatus', value === 'all' ? '' : String(value))}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => subscriptionNames[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(subscriptionNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
       </ListToolbar>
 
-      <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-        {data && (
-          <div className="space-y-4">
-            <Section title={tx("Çalışma alanlarının kullanımı")} description={tx("Gösterilen kullanım, kullanılan ve ayrılmış alanın toplamıdır. Doğrulama ve baştan hesaplama yalnızca kullanım kayıtlarını günceller; yedek dosyalarını silmez.")} flush className="overflow-hidden">
-              {data.totalCount === 0
-                ? <ListEmpty message={tx("Kriterlere uygun tenant kullanımı bulunamadı.")} filtering={state.filtering} onClear={state.clear}
-                    action={<Link className={buttonVariants()} to={platformPaths.tenants}>{tx("Çalışma alanlarını görüntüle")}</Link>} />
-                : <DataList caption={tx("Depolama kullanımı")} className={bareListClass} rows={data.items} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId} emptyMessage={pastLastPageMessage()} />}
-            </Section>
-            <ListPager state={state} total={data.totalCount} disabled={query.isFetching} label={tx("Kullanım sayfaları")} />
-          </div>
-        )}
-      </QueryState>
+      {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
+        <p className="text-sm text-muted-foreground">{tx("Gösterilen kullanım, kullanılan ve ayrılmış alanın toplamıdır. Doğrulama ve baştan hesaplama yalnızca kullanım kayıtlarını günceller; yedek dosyalarını silmez.")}</p>
+        <DataTable caption={tx("Depolama kullanımı")} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId}
+          isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+          emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun tenant kullanımı bulunamadı.")}
+          emptyAction={<Link className={buttonVariants()} to={platformPaths.tenants}>{tx("Çalışma alanlarını görüntüle")}</Link>}
+          onClearFilters={state.filtering ? state.clear : undefined}
+          pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage }} />
+      </>}
 
       <ConfirmDialog
         open={Boolean(activeReconcile)}

@@ -8,6 +8,8 @@ import * as api from '@/features/storage-connections/api'
 import { catalog, fakeProvider, makeConnection, makeManaged, noPermissions } from '@/features/storage-connections/test-fixtures'
 import type { ConnectionView } from '@/features/storage-connections/types'
 import { ApiError } from '@/lib/api/client'
+import { actionName } from '@/lib/accessible-name'
+import { axeViolations } from '@/test/axe'
 import { setViewport } from '@/test/viewport'
 import { PlatformStorageConnectionsPage } from './platform-storage-connections-page'
 
@@ -23,7 +25,27 @@ function mount(path = '/platform/storage-connections') {
   return renderPlatform(<PlatformStorageConnectionsPage />, { path, route: '/platform/storage-connections' })
 }
 const rowOf = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement)
-const rowButtons = (name: string) => rowOf(name).queryAllByRole('button').map((button) => button.textContent).filter((label) => label !== 'Kopyala' && label !== 'Teknik ayrıntılar')
+const menuLabels = async (name: string) => {
+  const trigger = screen.queryByRole('button', { name: actionName('İşlemler', name) })
+  if (!trigger) return []
+  const user = userEvent.setup()
+  const items = (await openMenu(user, name)).map((item) => item.textContent)
+  await user.keyboard('{Escape}')
+  return items
+}
+async function choose(user: ReturnType<typeof userEvent.setup>, field: string, option: string | RegExp) {
+  await user.click(screen.getByRole('combobox', { name: field }))
+  await user.click(await screen.findByRole('option', { name: option }))
+}
+async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('button', { name: actionName('İşlemler', name) }))
+  return screen.findAllByRole('menuitem')
+}
+async function pick(user: ReturnType<typeof userEvent.setup>, row: string, item: string) {
+  await openMenu(user, row)
+  await user.click(await screen.findByRole('menuitem', { name: item }))
+}
+const findRow = () => screen.findByText('Merkezi depolama')
 const location = () => screen.getByTestId('location').textContent
 
 function serve(items: ConnectionView[], overrides: { totalCount?: number } = {}) {
@@ -42,7 +64,7 @@ describe('platform storage targets list', () => {
     mount()
     expect(await screen.findByText('Merkezi depolama')).toBeInTheDocument()
     expect(api.getPlatformConnections).toHaveBeenCalledWith(expect.objectContaining({ ownership: 'PlatformManaged', page: 1, pageSize: 25 }), expect.any(AbortSignal))
-    expect(screen.getByLabelText('Sahiplik')).toHaveValue('PlatformManaged')
+    expect(screen.getByRole('combobox', { name: 'Sahiplik' })).toHaveTextContent('Platform yönetimli')
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     const row = rowOf('Merkezi depolama')
     expect(row.getByText('Platform yönetimli')).toBeInTheDocument()
@@ -64,9 +86,16 @@ describe('platform storage targets list', () => {
     expect(card.getByRole('link', { name: 'Acme A.Ş.' })).toBeInTheDocument()
     expect(card.getByText('Etkin')).toBeInTheDocument()
     expect(card.getByText('Başarılı')).toBeInTheDocument()
-    expect(card.queryByRole('button', { name: /Test et/ })).not.toBeInTheDocument()
+    expect(card.queryByRole('button', { name: /Test et|İşlemler/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yönetilen hedef ekle' })).not.toBeInTheDocument()
     expect(card.queryByText('conn-central')).not.toBeInTheDocument()
     expect(card.getByRole('button', { name: 'Teknik ayrıntılar' })).toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = mount()
+    await screen.findByText('Merkezi depolama')
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('explains the platform lock in one always-visible sentence instead of a collapsed section', async () => {
@@ -81,16 +110,16 @@ describe('platform storage targets list', () => {
     const user = userEvent.setup()
     mount('/platform/storage-connections?page=3')
     await screen.findByText('Merkezi depolama')
-    await user.selectOptions(screen.getByLabelText('Sahiplik'), 'all')
+    await choose(user, 'Sahiplik', 'Tümü')
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?ownership=all'))
     await waitFor(() => expect(api.getPlatformConnections).toHaveBeenLastCalledWith(expect.objectContaining({ ownership: undefined, page: 1 }), expect.any(AbortSignal)))
-    await user.selectOptions(screen.getByLabelText("Depolama sağlayıcısı"), 'central')
-    await user.selectOptions(screen.getByLabelText('Durum'), 'false')
+    await choose(user, 'Depolama sağlayıcısı', 'Merkezi yönetilen depolama')
+    await choose(user, 'Durum', 'Devre dışı')
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?ownership=all&providerType=central&enabled=false'))
     await waitFor(() => expect(api.getPlatformConnections).toHaveBeenLastCalledWith(expect.objectContaining({ ownership: undefined, providerType: 'central', enabled: false }), expect.any(AbortSignal)))
     await user.type(screen.getByRole('searchbox', { name: 'Depolama hedefi ara' }), 'acme')
     await waitFor(() => expect(api.getPlatformConnections).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'acme', providerType: 'central', enabled: false }), expect.any(AbortSignal)))
-    await user.selectOptions(screen.getByLabelText('Sahiplik'), 'PlatformManaged')
+    await choose(user, 'Sahiplik', 'Platform yönetimli')
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?providerType=central&enabled=false&search=acme'))
   })
 
@@ -120,9 +149,9 @@ describe('platform storage targets list', () => {
     mount()
     await screen.findByText('Merkezi depolama')
     // central declares no secret fields, so no secret control even with canManageSecret
-    expect(rowButtons('Merkezi depolama')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
-    expect(rowButtons('Yerel disk')).toEqual(['Düzenle', 'Platform kilidi koy'])
-    expect(rowButtons('Salt okunur')).toEqual([])
+    expect(await menuLabels('Merkezi depolama')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
+    expect(await menuLabels('Yerel disk')).toEqual(['Düzenle', 'Platform kilidi koy'])
+    expect(await menuLabels('Salt okunur')).toEqual([])
   })
 
   it('shows secret controls only for a PlatformManaged connection whose provider takes secrets', async () => {
@@ -132,8 +161,8 @@ describe('platform storage targets list', () => {
     ])
     mount()
     await screen.findByText('S3 Managed')
-    expect(rowButtons('S3 Managed')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Kimlik bilgisini yenile', 'Kimlik bilgisini temizle', 'Sil'])
-    expect(rowButtons('S3 Tenant')).toEqual(['Düzenle', 'Platform kilidi koy'])
+    expect(await menuLabels('S3 Managed')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Kimlik bilgisini yenile', 'Kimlik bilgisini temizle', 'Sil'])
+    expect(await menuLabels('S3 Tenant')).toEqual(['Düzenle', 'Platform kilidi koy'])
     expect(rowOf('S3 Tenant').getByText('Kimlik bilgisi kayıtlı')).toBeInTheDocument()
   })
 
@@ -142,7 +171,7 @@ describe('platform storage targets list', () => {
     vi.mocked(api.updatePlatformConnection).mockResolvedValue({ ...tenantManaged, quotaScope: 'managed' })
     mount('/platform/storage-connections?ownership=all')
     await screen.findByText('Yerel disk')
-    await user.click(screen.getByRole('button', { name: 'Düzenle — Yerel disk' }))
+    await pick(user, 'Yerel disk', 'Düzenle')
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Ad')).toBeDisabled()
     const scope = within(dialog).getByLabelText(/Kota kapsamı/)
@@ -162,7 +191,8 @@ describe('platform storage targets list', () => {
     const user = userEvent.setup()
     vi.mocked(api.setPlatformConnectionEnabled).mockResolvedValue(makeManaged({ administrativelyDisabled: true }))
     mount()
-    await user.click(await screen.findByRole('button', { name: 'Platform kilidi koy — Merkezi depolama' }))
+    await findRow()
+    await pick(user, 'Merkezi depolama', 'Platform kilidi koy')
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
     expect(dialog).toHaveTextContent(/(?:yeni backup'lar \(manuel ve zamanlanmış\) başlatılamaz|yeni yedeklemeler \(elle başlatılan ve zamanlanmış\) başlatılamaz)/)
@@ -182,7 +212,7 @@ describe('platform storage targets list', () => {
     expect(rowOf('Yerel disk').getByText('Sahip tercihi: Devre dışı')).toBeInTheDocument()
     expect(rowOf('Yerel disk').getByText('Platform kilidi')).toBeInTheDocument()
     expect(rowOf('Yerel disk').getByText(/kilit kalkana kadar yeni yedeklemeler için kullanılamaz/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Platform kilidini kaldır — Yerel disk' }))
+    await pick(user, 'Yerel disk', 'Platform kilidini kaldır')
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent(/(?:Kilit kalksa da sahip tercihi|Kilit kaldırılsa da sahibin tercihi)/)
     await user.click(within(dialog).getByRole('button', { name: 'Platform kilidini kaldır' }))
@@ -193,7 +223,8 @@ describe('platform storage targets list', () => {
     const user = userEvent.setup()
     vi.mocked(api.testPlatformConnection).mockRejectedValue(new ApiError(409, { error: 'tenant_managed' }))
     mount()
-    await user.click(await screen.findByRole('button', { name: 'Test et — Merkezi depolama' }))
+    await findRow()
+    await pick(user, 'Merkezi depolama', 'Test et')
     await waitFor(() => expect(api.testPlatformConnection).toHaveBeenCalledWith('conn-central'))
     expect(await screen.findByText("Çalışma alanı tarafından yönetilen bağlantı için bu işlemi yalnızca çalışma alanı yöneticisi yapabilir.")).toBeInTheDocument()
   })
@@ -283,7 +314,7 @@ describe('platform storage targets list sorting', () => {
     const user = userEvent.setup()
     serve([])
     mount('/platform/storage-connections?search=zzz')
-    await screen.findByText('Aramayla eşleşen kayıt yok.')
+    await screen.findByText('Kriterlere uygun depolama hedefi bulunamadı.')
     await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(location()).toBe('/platform/storage-connections'))
     expect(lastQuery()).not.toHaveProperty('search')

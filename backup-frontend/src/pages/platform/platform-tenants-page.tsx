@@ -1,17 +1,17 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { Building2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { DataList, type Column } from '@/components/data/data-list'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { useCreateTenant, usePlatformTenants } from '@/features/platform/hooks'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -20,9 +20,9 @@ import { FormDialog } from '@/components/ui/form-dialog'
 import { linkClass } from '@/components/ui/form-styles'
 import { TextInput } from '@/components/ui/text-input'
 import type { PlatformTenant } from '@/features/platform/types'
-import { ApiError } from '@/lib/api/client'
-import { StatusPill } from '@/components/data/status-pill'
-import { QueryState } from '@/components/data/query-state'
+import { ApiError, isForbidden } from '@/lib/api/client'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 function CreateTenantDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (name: string) => void }) {
@@ -45,6 +45,7 @@ const tenantListConfig = {
 
 export function PlatformTenantsPage() {
   useLanguage()
+  const large = useLargeScreen()
   const state = useListState(tenantListConfig)
   const query = usePlatformTenants(toServerQuery(state))
   const [creating, setCreating] = useState(false)
@@ -54,22 +55,22 @@ export function PlatformTenantsPage() {
     { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
     { key: 'memberCount', sortable: true, header: tx('Kişiler'), render: (tenant) => tenant.memberCount },
     { key: 'agentCount', sortable: true, header: tx('Yedekleme bilgisayarları'), render: (tenant) => tenant.agentCount },
-    { key: 'enrollmentEnabled', sortable: true, card: 'status', header: tx('Bilgisayar kaydı'), render: (tenant) => <StatusPill level={tenant.enrollmentEnabled ? 'safe' : 'neutral'}>{tenant.enrollmentEnabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusPill> },
+    { key: 'enrollmentEnabled', sortable: true, card: 'status', header: tx('Bilgisayar kaydı'), render: (tenant) => <StatusBadge variant={tenant.enrollmentEnabled ? 'success' : 'neutral'}>{tenant.enrollmentEnabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge> },
     { key: 'actions', card: 'actions', header: tx('İşlemler'), render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-medium`} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx('Yönet')}</Link> },
   ]
-  const newTenant = <Button onClick={() => { setCreated(''); setCreating(true) }}><Plus aria-hidden="true" />{tx("Yeni tenant")}</Button>
+  const empty = data?.totalCount === 0 && !state.filtering
+  const newTenant = large ? <Button onClick={() => { setCreated(''); setCreating(true) }}><Plus aria-hidden="true" />{tx("Yeni tenant")}</Button> : null
+  const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun tenant bulunamadı.') : tx('Henüz tenant yok.')
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Çalışma alanları")} description={tx("Çalışma alanlarının kişilerini, bilgisayarlarını ve kayıt durumunu inceleyin.")} actions={newTenant} />
+    <PageHeader crumbs={[platformCrumb]} title={tx("Çalışma alanları")} description={tx("Çalışma alanlarının kişilerini, bilgisayarlarını ve kayıt durumunu inceleyin.")} actions={!empty && newTenant} />
     {created && <Notice tone="success">{tx("“{0}” çalışma alanı oluşturuldu.", { "0": created })}</Notice>}
     <ListToolbar state={state} label={tx('Tenant filtreleri')} total={data?.totalCount} search={{ label: tx('Tenant ara'), placeholder: tx('Tenant adı') }} />
-    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-      {data && <div className="space-y-4">
-        {data.totalCount === 0
-          ? <ListEmpty icon={Building2} message={tx('Henüz tenant yok.')} filtering={state.filtering} filteredMessage={tx('Aramaya uygun tenant bulunamadı.')} onClear={state.clear} />
-          : <DataList caption={tx('Çalışma alanları')} rows={data.items} columns={columns} sort={sortProps(state)} keyExtractor={(tenant) => tenant.tenantId} emptyMessage={pastLastPageMessage()} onClearFilters={state.filtering ? state.clear : undefined} />}
-        <ListPager state={state} total={data.totalCount} label={tx('Tenant sayfaları')} disabled={query.isFetching} />
-      </div>}
-    </QueryState>
+    {isForbidden(query.error)
+      ? <AccessDenied what={platformOnlyMessage()} />
+      : <DataTable caption={tx('Çalışma alanları')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(tenant) => tenant.tenantId}
+          isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+          emptyMessage={emptyMessage} emptyAction={empty ? newTenant : undefined} onClearFilters={state.filtering ? state.clear : undefined}
+          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage } : undefined} />}
     {creating && <CreateTenantDialog onClose={() => setCreating(false)} onCreated={setCreated} />}
   </div>
 }

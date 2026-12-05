@@ -4,11 +4,9 @@ import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Field } from '@/components/ui/field'
-import { FilterField } from '@/components/ui/filters'
 import { ErrorNotice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { TextInput } from '@/components/ui/text-input'
-import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -29,10 +27,10 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
   const columns: Column<DownloadAttemptView>[] = [
     ...(platform ? [{ key: 'tenant', header: tx('Tenant'), sortable: true, render: (attempt: DownloadAttemptView) => attempt.tenantName || attempt.tenantId }] : []),
     { key: 'artifact', header: tx('Yedek dosyası'), sortable: true, card: 'title', render: attempt => attempt.artifactName || attempt.artifactId },
-    { key: 'share', header: tx('Paylaşım'), render: attempt => attempt.shareId ? <span title={attempt.shareId}>#{attempt.shareId.slice(0, 8)}</span> : '—' },
+    { key: 'share', header: tx('Paylaşım'), render: attempt => attempt.shareId ? <span title={attempt.shareId}>#{attempt.shareId.slice(0, 8)}</span> : '-' },
     { key: 'user', header: tx('Kullanıcı'), sortable: true, render: attempt => attempt.initiatingUserDisplayName || attempt.initiatingUserId },
     { key: 'startedAt', header: tx('Başlangıç'), sortable: true, render: attempt => formatDateTime(attempt.startedAtUtc) },
-    { key: 'endedAt', header: tx('Bitiş'), sortable: true, render: attempt => (attempt.endedAtUtc ? formatDateTime(attempt.endedAtUtc) : '—') },
+    { key: 'endedAt', header: tx('Bitiş'), sortable: true, render: attempt => (attempt.endedAtUtc ? formatDateTime(attempt.endedAtUtc) : '-') },
     { key: 'result', header: tx('Sonuç'), sortable: true, card: 'status', render: attempt => <StatusBadge domain="downloadAttempt" status={attempt.result} /> },
     { key: 'bytes', header: tx('Aktarılan veri'), sortable: true, render: attempt => formatBytes(attempt.bytesTransferred) },
     {
@@ -40,7 +38,7 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
       header: tx('Hata / Red gerekçesi'),
       wrap: true,
       render: attempt => {
-        if (!attempt.failureReason) return '—'
+        if (!attempt.failureReason) return '-'
         const failure = describeFailure(attempt.failureReason)
         return <ErrorNotice {...failure} technical={failure.technical.length ? failure.technical : [{ label: tx('Sunucu mesajı'), value: attempt.failureReason }]} />
       },
@@ -58,16 +56,16 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
           </Select>}
         </Field>
         {platform && <>
-          <FilterField label={tx('Paylaşım')}><TextInput aria-label={tx('Paylaşım ID')} value={state.filters.shareId} onChange={event => state.setFilter('shareId', event.target.value)} /></FilterField>
-          <FilterField label={tx('Yedek dosyası')}><TextInput aria-label={tx('Yedek dosyası ID')} value={state.filters.artifactId} onChange={event => state.setFilter('artifactId', event.target.value)} /></FilterField>
-          <FilterField label={tx('Kullanıcı')}><TextInput aria-label={tx('Kullanıcı ID')} value={state.filters.userId} onChange={event => state.setFilter('userId', event.target.value)} /></FilterField>
+          <Field label={tx('Paylaşım')}>{control => <TextInput {...control} aria-label={tx('Paylaşım ID')} value={state.filters.shareId} onChange={event => state.setFilter('shareId', event.target.value)} />}</Field>
+          <Field label={tx('Yedek dosyası')}>{control => <TextInput {...control} aria-label={tx('Yedek dosyası ID')} value={state.filters.artifactId} onChange={event => state.setFilter('artifactId', event.target.value)} />}</Field>
+          <Field label={tx('Kullanıcı')}>{control => <TextInput {...control} aria-label={tx('Kullanıcı ID')} value={state.filters.userId} onChange={event => state.setFilter('userId', event.target.value)} />}</Field>
         </>}
       </ListToolbar>
       <DataTable caption={tx('İndirme girişimleri')} rows={query.data.items} columns={columns} keyExtractor={attempt => attempt.id} sort={sortProps(state)}
         emptyMessage={query.data.totalCount === 0 && !state.filtering ? tx('Henüz indirme girişimi kaydı yok.') : tx('Aramanızla eşleşen indirme girişimi yok.')}
         emptyAction={query.data.totalCount === 0 && !state.filtering ? <Button onClick={() => void query.refetch()}>{tx('Yenile')}</Button> : undefined}
-        onClearFilters={state.filtering ? state.clear : undefined} />
-      <ListPager state={state} total={query.data.totalCount} disabled={query.isFetching} label={tx('İndirme girişimi sayfaları')} />
+        onClearFilters={state.filtering ? state.clear : undefined}
+        pagination={{ page: state.page, pageSize: state.pageSize, totalCount: query.data.totalCount, onPageChange: state.setPage, label: tx('İndirme girişimi sayfaları') }} />
     </div>}
   </QueryState>
 }

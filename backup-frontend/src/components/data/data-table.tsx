@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -18,6 +18,7 @@ export interface DataTablePagination {
   pageSize: number
   totalCount: number
   onPageChange: (page: number) => void
+  label?: string
 }
 
 export interface DataTableProps<T> {
@@ -59,11 +60,13 @@ function cellClass<T>(column: Column<T>) {
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'>) {
-  const defs = useMemo<ColumnDef<T>[]>(() => columns.map(column => ({
-    id: column.key,
-    cell: ({ row }) => column.render(row.original),
-    meta: column,
-  })), [columns])
+  const latest = useRef(columns)
+  latest.current = columns
+  const keys = columns.map(column => column.key).join()
+  const defs = useMemo<ColumnDef<T>[]>(() => keys.split(',').map(key => ({
+    id: key,
+    cell: ({ row }) => latest.current.find(column => column.key === key)!.render(row.original),
+  })), [keys])
   const table = useReactTable({
     data: rows as T[],
     columns: defs,

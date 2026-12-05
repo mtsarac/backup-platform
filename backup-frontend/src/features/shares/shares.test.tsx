@@ -3,6 +3,7 @@ import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
 import { setViewport } from '@/test/viewport'
+import { axeViolations } from '@/test/axe'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -856,7 +857,6 @@ describe('BackupShare frontend', () => {
       return []
     })
     renderPlatformSharesPage()
-    fireEvent.click(screen.getByText('İndirme girişimleri', { selector: 'summary' }))
     await screen.findByText('Henüz indirme girişimi kaydı yok.')
     fireEvent.click(await screen.findByRole('button', { name: 'İndir' }))
     expect(await screen.findByText('Reddedildi')).toBeInTheDocument()
@@ -967,7 +967,6 @@ describe('BackupShare frontend', () => {
     })
     renderPlatformSharesPage('/platform/shares?attempts-search=sağlama')
     expect(await screen.findByRole('searchbox', { name: 'İndirme girişimi ara' })).toHaveValue('sağlama')
-    expect(screen.getByText('İndirme girişimleri', { selector: 'summary' }).closest('details')).toHaveAttribute('open')
   })
 
   it('renders download attempt history with filters and configurable 365-day retention in Paylaşılan yedekler for PlatformAdmin', async () => {
@@ -1001,12 +1000,8 @@ describe('BackupShare frontend', () => {
     })
 
     renderPlatformSharesPage()
-    expect(screen.getByText('İndirme girişimleri', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open')
-    fireEvent.click(screen.getByText('İndirme girişimleri', { selector: 'summary' }))
-    fireEvent.click(screen.getByText('Denetim ve paylaşım geçmişi saklama süresi', { selector: 'summary' }))
 
     await waitFor(() => {
-      expect(screen.getByText('İndirme girişimleri', { selector: 'summary' }).closest('details')).toHaveAttribute('open')
       expect(screen.getByText('Paylaşım iptal edilmiş.')).toBeInTheDocument()
       expect(screen.getByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeInTheDocument()
       expect(screen.getByDisplayValue('365')).toBeInTheDocument()
@@ -1039,6 +1034,36 @@ describe('BackupShare frontend', () => {
       )
       expect(screen.getByText('Saklama süresi güncellendi.')).toBeInTheDocument()
     })
+  })
+})
+
+describe('Platform shares page on a phone and accessibility', () => {
+  const serve = () => {
+    permissions.role = 'PlatformAdmin'
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('platform/backup-shares')) return [platformShare]
+      if (path.includes('platform/tenants')) return { items: [], totalCount: 0, pageSize: 100, page: 1 }
+      if (path.includes('audit-retention')) return { retentionDays: 365 }
+      return path.includes('download-attempts') ? attemptPage([completedAttempt]) : []
+    })
+  }
+
+  it('keeps shares and history visible but offers no mutation below lg', async () => {
+    setViewport(false)
+    serve()
+    renderPlatformSharesPage()
+    expect(await screen.findByText('Platform incident investigation')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'İndirme girişimleri' })).toBeInTheDocument()
+    for (const name of ['Paylaşım oluştur', 'Saklama süresini kaydet', 'Süreyi uzat', 'İptal et', /^İşlemler/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Saklama süresi (gün)')).not.toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    serve()
+    renderPlatformSharesPage()
+    await screen.findByText('Platform incident investigation')
+    await screen.findByRole('table', { name: 'İndirme girişimleri' })
+    expect(await axeViolations(document.body)).toEqual([])
   })
 })
 

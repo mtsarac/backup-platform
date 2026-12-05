@@ -4,7 +4,6 @@ import { Link, useParams } from 'react-router-dom'
 import { KpiCard } from '@/components/data/kpi-card'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { Disclosure } from '@/components/ui/disclosure'
 import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
@@ -30,7 +29,8 @@ import { ApiError } from '@/lib/api/client'
 import { errorMessage, platformOnlyMessage } from '@/lib/api/failure-messages'
 import { WrapKeysSection } from '@/features/artifact-encryption/wrap-keys-section'
 import { formatDateTime } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useTenantEncryption } from '@/features/artifact-encryption/hooks'
 import { TenantKeysSection } from '@/features/artifact-encryption/tenant-recovery-key-section'
@@ -72,14 +72,14 @@ function RenameForm({ tenantId, name }: { tenantId: string; name: string }) {
   </Section>
 }
 
-function EnrollmentSection({ tenant }: { tenant: PlatformTenantDetail }) {
+function EnrollmentSection({ tenant, editable }: { tenant: PlatformTenantDetail; editable: boolean }) {
   useLanguage()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const change = useSetTenantEnrollment(tenant.tenantId)
   const enabled = tenant.enrollment.enabled
   return <>
     <Section title={tx("Yedekleme bilgisayarı kaydı")} description={tx("Kaydı kapatmak mevcut yedekleme bilgisayarlarını etkilemez; yalnızca yeni kayıtları engeller.")}
-      actions={<Button role="switch" aria-checked={enabled} aria-label={tx("Yeni yedekleme bilgisayarı kayıtlarına izin ver")} variant="outline" onClick={() => { change.reset(); setConfirmOpen(true) }}>{enabled ? tx('Kaydı kapat') : tx('Kaydı aç')}</Button>} />
+      actions={editable && <Button role="switch" aria-checked={enabled} aria-label={tx("Yeni yedekleme bilgisayarı kayıtlarına izin ver")} variant="outline" onClick={() => { change.reset(); setConfirmOpen(true) }}>{enabled ? tx('Kaydı kapat') : tx('Kaydı aç')}</Button>} />
     <ConfirmDialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title={enabled ? tx('Bilgisayar kaydı kapatılsın mı?') : tx('Bilgisayar kaydı açılsın mı?')}
       consequence={{
         what: enabled ? tx("“{0}” çalışma alanında yeni yedekleme bilgisayarı kayıtları engellenir.", { "0": tenant.name }) : tx("“{0}” çalışma alanında yeni yedekleme bilgisayarı kayıtlarına izin verilir.", { "0": tenant.name }),
@@ -105,7 +105,7 @@ function Header({ tenant }: { tenant: PlatformTenantDetail }) {
   useLanguage()
   return <PageHeader crumbs={[platformCrumb, { label: tx('Tenants'), to: platformPaths.tenants }]} title={tenant.name}
     meta={<>
-      <StatusPill level={tenant.enrollment.enabled ? 'safe' : 'neutral'}>{tenant.enrollment.enabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusPill>
+      <StatusBadge variant={tenant.enrollment.enabled ? 'success' : 'neutral'}>{tenant.enrollment.enabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge>
     </>}
     actions={<div className="flex flex-wrap gap-2">
       <Link className={buttonVariants({ variant: 'outline' })} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx("Yönet")}</Link>
@@ -124,6 +124,7 @@ function RecoveryKeys({ tenant }: { tenant: PlatformTenantDetail }) {
 
 function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
   useLanguage()
+  const large = useLargeScreen()
   const { get, update } = useUrlParams()
   const requested = get('tab')
   const tab: TabValue = tabs.find((item) => item.value === (requested === legacyStorageTab ? 'storage' : requested))?.value ?? 'summary'
@@ -132,9 +133,9 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
     <div role="tabpanel" id={`tenant-panel-${tab}`} aria-labelledby={`tenant-tab-${tab}`} className="space-y-6">
       {tab === 'summary' && <>
         <div className="grid gap-4 sm:grid-cols-3"><KpiCard label={tx("Kişiler")} value={tenant.memberCount} /><KpiCard label={tx("Yedekleme bilgisayarları")} value={tenant.agents.total} /><KpiCard label={tx("Etkin yedekleme işleri")} value={tenant.enabledBackupJobs} /></div>
-        <Disclosure title={tx('Yeniden adlandır')}><RenameForm key={tenant.name} tenantId={tenant.tenantId} name={tenant.name} /></Disclosure>
+        {large && <RenameForm key={tenant.name} tenantId={tenant.tenantId} name={tenant.name} />}
         <RecentAudit tenantId={tenant.tenantId} />
-        <TenantDeletionSection tenantId={tenant.tenantId} tenantName={tenant.name} />
+        {large && <TenantDeletionSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
         <TechnicalDetails items={[{ label: tx('Tenant kimliği'), value: tenant.tenantId }]} />
       </>}
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
@@ -145,7 +146,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
       </>}
       {tab === 'computers' && <>
         <Section title={tx("Yedekleme bilgisayarlarının durumu")}><AgentBreakdown counts={tenant.agents} /></Section>
-        <EnrollmentSection tenant={tenant} />
+        <EnrollmentSection tenant={tenant} editable={large} />
         <TechnicalDetails items={[{ label: tx('Kayıt ayarı son değişiklik'), value: formatDateTime(tenant.enrollment.changedAt) }]} />
       </>}
       {tab === 'security' && <>

@@ -11,6 +11,9 @@ import { paged, renderPlatform } from '@/features/platform/test-utils'
 import type { PagedResult, PlatformAuditEntry, PlatformMembership, PlatformTenantDetail, PlatformUser } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformTenantDetailPage } from './platform-tenant-detail-page'
+import { setViewport } from '@/test/viewport'
+import { axeViolations } from '@/test/axe'
+import { actionName } from '@/lib/accessible-name'
 
 vi.mock('@/features/platform/api')
 vi.mock('@/features/storage-connections/api')
@@ -44,7 +47,34 @@ beforeEach(() => {
   vi.mocked(storageApi.getPlatformTenantQuota).mockRejectedValue(new ApiError(503))
 })
 
+async function pickUser(name: string) {
+  await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
+  await userEvent.click(await screen.findByRole('option', { name }))
+}
+
 describe('platform tenant detail', () => {
+  it('shows tenant information without any mutation on small screens', async () => {
+    setViewport(false)
+    mount()
+    expect(await screen.findByRole('heading', { name: 'Acme A.Ş.' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Ad')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Çalışma alanını sil' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Kişiler' }))
+    expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument()
+    expect(screen.getByText('Can Demir')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Üye ekle' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Yedekleme bilgisayarları' }))
+    expect(await screen.findByText('Yedekleme bilgisayarlarının durumu')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('has no accessibility violations on the people tab', async () => {
+    const { container } = mount('people')
+    await screen.findByText('Ayşe Yılmaz')
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   it('searches and sorts members with the member page key', async () => {
     renderPlatform(<PlatformTenantDetailPage />, { path: '/platform/tenants/tenant-a?tab=people&members-page=2', route: '/platform/tenants/:tenantId' })
     await screen.findByText('Ayşe Yılmaz')
@@ -207,7 +237,6 @@ describe('platform tenant detail', () => {
   it('renames the tenant', async () => {
     vi.mocked(api.renameTenant).mockResolvedValue({ tenantId: 'tenant-a', name: 'Acme Corp', memberCount: 2, agentCount: 4, enrollmentEnabled: true })
     mount()
-    await userEvent.click(await screen.findByText('Yeniden adlandır', { selector: 'summary' }))
     const input = await screen.findByLabelText('Ad')
     await userEvent.clear(input)
     await userEvent.type(input, 'Acme Corp')
@@ -237,8 +266,10 @@ describe('platform tenant detail', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Kullanıcı ara' }), 'den')
     await userEvent.click(screen.getByRole('button', { name: 'Ara' }))
     await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith({ search: 'den', page: 1, pageSize: 20 }, expect.any(AbortSignal)))
+    await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
     expect(screen.queryByRole('option', { name: /Root/ })).not.toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kullanıcı' }), 'user-3')
+    await userEvent.click(screen.getByRole('option', { name: 'Deniz Kaya (deniz)' }))
+    await pickUser('Deniz Kaya (deniz)')
     vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse, can, { userId: 'user-3', displayName: 'Deniz Kaya', loginIdentifier: 'deniz' }]))
     await userEvent.click(screen.getByRole('button', { name: 'Üye ekle' }))
     expect(api.addMembership).toHaveBeenCalledWith('tenant-a', 'user-3')
@@ -249,12 +280,13 @@ describe('platform tenant detail', () => {
     const { promise, resolve } = Promise.withResolvers<PagedResult<PlatformUser>>()
     vi.mocked(api.getUsers).mockResolvedValueOnce(paged(users)).mockReturnValueOnce(promise)
     mount('people')
-    await screen.findByRole('option', { name: 'Deniz Kaya (deniz)' })
+    await screen.findByText('Ayşe Yılmaz')
     await userEvent.type(screen.getByRole('searchbox', { name: 'Kullanıcı ara' }), 'other')
     await userEvent.click(screen.getByRole('button', { name: 'Ara' }))
     expect(screen.getByRole('combobox', { name: 'Kullanıcı' })).toBeDisabled()
     resolve(paged([]))
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Kullanıcı' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('combobox', { name: 'Kullanıcı' }))
     expect(screen.queryByRole('option', { name: 'Deniz Kaya (deniz)' })).not.toBeInTheDocument()
   })
 
@@ -269,7 +301,7 @@ describe('platform tenant detail', () => {
     vi.mocked(api.addMembership).mockRejectedValueOnce(new ApiError(409, { error: 'already_member' })).mockRejectedValueOnce(new ApiError(404, { error: 'user_not_found' }))
     mount('people')
     await screen.findByText('Ayşe Yılmaz')
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kullanıcı' }), 'user-3')
+    await pickUser('Deniz Kaya (deniz)')
     await userEvent.click(screen.getByRole('button', { name: 'Üye ekle' }))
     expect(await screen.findByText("Bu kullanıcı zaten çalışma alanı üyesi.")).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Üye ekle' }))
@@ -281,7 +313,8 @@ describe('platform tenant detail', () => {
     vi.mocked(api.removeMembership).mockResolvedValue(undefined)
     mount('people')
     await screen.findByText('Can Demir')
-    await userEvent.click(screen.getByRole('button', { name: 'Kaldır — Can Demir' }))
+    await userEvent.click(screen.getByRole('button', { name: actionName('İşlemler', 'Can Demir') }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Kaldır' }))
     const dialog = await screen.findByRole('dialog')
     expect(api.removeMembership).not.toHaveBeenCalled()
     vi.mocked(api.getMemberships).mockResolvedValue(paged([ayse]))
@@ -319,10 +352,14 @@ describe('platform tenant detail', () => {
     expect(connectionApi.getPlatformTenantConnections).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal))
     const managedHeading = (await screen.findAllByText('Merkezi depolama')).find(el => el.tagName === 'SPAN')!
     const managed = within(managedHeading.closest('tr') as HTMLElement)
-    expect(managed.getAllByRole('button').map((button) => button.textContent).filter((label) => label !== 'Kopyala' && label !== 'Teknik ayrıntılar')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
+    await userEvent.click(managed.getByRole('button', { name: /^İşlemler/ }))
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
+    await userEvent.keyboard('{Escape}')
     const localHeading = screen.getByText('Yerel disk')
     const local = within(localHeading.closest('tr') as HTMLElement)
-    expect(local.getAllByRole('button').map((button) => button.textContent).filter((label) => label !== 'Kopyala' && label !== 'Teknik ayrıntılar')).toEqual(['Düzenle', 'Platform kilidi koy'])
+    await userEvent.click(local.getByRole('button', { name: /^İşlemler/ }))
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy'])
+    await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('columnheader', { name: "Çalışma alanı" })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: "Yönetilen hedef ekle" }))

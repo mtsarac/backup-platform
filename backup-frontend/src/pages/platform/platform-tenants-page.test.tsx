@@ -7,6 +7,7 @@ import type { PlatformTenant } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformTenantsPage } from './platform-tenants-page'
 import { setViewport } from '@/test/viewport'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
 
@@ -37,7 +38,7 @@ describe('platform tenants list', () => {
     expect(api.getTenants).toHaveBeenCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
   })
 
-  it('shows workspace names, people, computers and enrollment as cards on small screens', async () => {
+  it('shows workspace names, people, computers and enrollment as view-only cards on small screens', async () => {
     setViewport(false)
     renderPlatform(<PlatformTenantsPage />)
     const link = await screen.findByRole('link', { name: 'Acme A.Ş.' })
@@ -49,6 +50,22 @@ describe('platform tenants list', () => {
     expect(card.getByText('2')).toBeInTheDocument()
     expect(card.getByText('Kayıt açık')).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(card.getByRole('link', { name: 'Yönet' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeni çalışma alanı' })).not.toBeInTheDocument()
+  })
+
+  it('offers no create action on small screens, not even with an empty list', async () => {
+    setViewport(false)
+    vi.mocked(api.getTenants).mockResolvedValue(paged<PlatformTenant>([]))
+    renderPlatform(<PlatformTenantsPage />)
+    expect(await screen.findByText("Henüz çalışma alanı yok.")).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeni çalışma alanı' })).not.toBeInTheDocument()
+  })
+
+  it('has no accessibility violations', async () => {
+    const { container } = renderPlatform(<PlatformTenantsPage />)
+    await screen.findByRole('link', { name: 'Acme A.Ş.' })
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('paginates through the URL and searches from page one', async () => {

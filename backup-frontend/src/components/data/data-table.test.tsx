@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setViewport } from '@/test/viewport'
@@ -10,7 +11,28 @@ const rows: Pc[] = [{ id: '1', name: 'Ofis-PC' }, { id: '2', name: 'Depo-PC' }]
 const columns: Column<Pc>[] = [{ key: 'name', header: 'Ad', sortable: true, render: pc => pc.name }]
 const base = { rows, columns, keyExtractor: (pc: Pc) => pc.id, caption: 'Bilgisayarlar', emptyMessage: 'Bilgisayar yok.' }
 
+function Counter() {
+  const [count, setCount] = useState(0)
+  return <button type="button" onClick={() => setCount(count + 1)}>{`Say ${count}`}</button>
+}
+
+function Host() {
+  const [tick, setTick] = useState(0)
+  return <>
+    <button type="button" onClick={() => setTick(tick + 1)}>Yenile</button>
+    <DataTable {...base} columns={[{ key: 'name', header: 'Ad', render: () => <Counter /> }]} />
+  </>
+}
+
 describe('DataTable', () => {
+  it('keeps the state inside a cell when the parent rerenders with inline columns', async () => {
+    setViewport(true)
+    render(<Host />)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Say 0' })[0])
+    await userEvent.click(screen.getByRole('button', { name: 'Yenile' }))
+    expect(screen.getByRole('button', { name: 'Say 1' })).toBeInTheDocument()
+  })
+
   it('renders a table with the caption on a large screen', () => {
     setViewport(true)
     render(<DataTable {...base} />)
