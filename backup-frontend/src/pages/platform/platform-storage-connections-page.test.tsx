@@ -56,7 +56,7 @@ describe('platform storage targets list', () => {
     expect(technicalDialog.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
   })
 
-  it('becomes cards on a phone with the action buttons and no sideways table', async () => {
+  it('becomes cards on a phone without action buttons and no sideways table', async () => {
     setViewport(false)
     mount()
     const card = within((await screen.findByText('Merkezi depolama')).closest('li') as HTMLElement)
@@ -64,7 +64,7 @@ describe('platform storage targets list', () => {
     expect(card.getByRole('link', { name: 'Acme A.Ş.' })).toBeInTheDocument()
     expect(card.getByText('Etkin')).toBeInTheDocument()
     expect(card.getByText('Başarılı')).toBeInTheDocument()
-    expect(card.getByRole('button', { name: 'Test et — Merkezi depolama' })).toBeInTheDocument()
+    expect(card.queryByRole('button', { name: /Test et/ })).not.toBeInTheDocument()
     expect(card.queryByText('conn-central')).not.toBeInTheDocument()
     expect(card.getByRole('button', { name: 'Teknik ayrıntılar' })).toBeInTheDocument()
   })

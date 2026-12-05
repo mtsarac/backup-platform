@@ -6,8 +6,9 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { ErrorNotice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { Stepper } from '@/components/ui/stepper'
@@ -82,7 +83,12 @@ function NameRow({ name, editing, invalid, onEdit, onChange }: { name: string; e
 
 export function ConnectionWizard() {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
+  if (!large) return <>
+    <PageHeader title={tx("Bağlantı ekle")} crumbs={[{ label: tx('Depolama'), to: `/tenants/${tenantId}/storage` }, { label: tx('Bağlantı ekle') }]} />
+    <Notice title={tx("Bağlantı eklemek için masaüstü ekranı gerekir")}>{tx("Telefonda yalnızca depolama bağlantılarının durumunu görüntüleyebilirsiniz.")}</Notice>
+  </>
   return <ConnectionWizardForm key={tenantId} />
 }
 

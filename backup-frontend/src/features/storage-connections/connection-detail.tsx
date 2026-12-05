@@ -5,6 +5,7 @@ import { DataList } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
@@ -24,7 +25,7 @@ import type { ConnectionView, ProviderDescriptor } from './types'
 import { formatBytes, formatDateTime, formatRelativeTime } from '@/lib/format'
 import { RelativeTime } from '@/components/data/relative-time'
 import { ProgressBar } from '@/components/data/progress-bar'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 
 const tabs = [
   { value: 'overview', get label() { return tx("Genel bakış") } },
@@ -37,13 +38,14 @@ type TabValue = (typeof tabs)[number]['value']
 /** The headline finding for the connection, worded for what the person should do next. A healthy connection needs none: the header badge says it. */
 function HealthNotice({ connection, oauth }: { connection: ConnectionView; oauth: ReturnType<typeof useGoogleOAuth> }) {
   useLanguage()
+  const large = useLargeScreen()
   const health = connectionHealth(connection)
   const test = connection.lastTest
   if (health.key === 'disabled') return <Notice tone="warning" title={tx("Bu hedef devre dışı")}>{tx("Yeni backup başlatılamaz. Mevcut backup'lar indirilebilir ve geri yüklenebilir kalır.")}</Notice>
   if (health.key === 'reauthorize') return <Notice tone="warning" title={tx("Google hesabının yeniden yetkilendirilmesi gerekiyor")}
-    action={connection.permissions.canManageSecret && <Button size="sm" disabled={oauth.connect.isPending} onClick={() => oauth.start(connection)}>{oauth.connect.isPending ? tx('Yönlendiriliyor…') : tx('Yeniden yetkilendir')}</Button>}>{tx("Bağlanana kadar bu hedefe erişen işlemler başarısız olabilir. Google penceresinde izni onaylayın.")}</Notice>
+    action={large && connection.permissions.canManageSecret && <Button size="sm" disabled={oauth.connect.isPending} onClick={() => oauth.start(connection)}>{oauth.connect.isPending ? tx('Yönlendiriliyor…') : tx('Yeniden yetkilendir')}</Button>}>{tx("Bağlanana kadar bu hedefe erişen işlemler başarısız olabilir. Google penceresinde izni onaylayın.")}</Notice>
   if (health.key === 'failed' && test) return <ErrorNotice title={tx("Son test başarısız")} what={testMessage(test)} dataImpact={tx("Yeni yedekler bu depolamaya yazılamayabilir; mevcut yedekleriniz silinmedi.")} action={tx("Ayarları düzeltip bağlantıyı yeniden test edin.")} technical={[...testTechnical(test), { label: tx("Test zamanı"), value: formatDateTime(test.testedAt, tx('Henüz bildirilmedi')) }]}
-    control={describeFailure(test.code, 'storageConnection').actionKind === 'fixCredentials' && (connection.permissions.canManageSecret || connection.permissions.canEdit) ? <Link className={buttonVariants({ variant: 'outline' })} to={connection.permissions.canManageSecret ? '?tab=credentials' : '?tab=configuration'}>{tx("Bilgileri düzelt")}</Link> : undefined} />
+    control={large && describeFailure(test.code, 'storageConnection').actionKind === 'fixCredentials' && (connection.permissions.canManageSecret || connection.permissions.canEdit) ? <Link className={buttonVariants({ variant: 'outline' })} to={connection.permissions.canManageSecret ? '?tab=credentials' : '?tab=configuration'}>{tx("Bilgileri düzelt")}</Link> : undefined} />
   if (health.key === 'untested') return <Notice tone="info" title={tx("Bağlantı henüz test edilmedi")}>{tx("Çalıştığından emin olmak için “Test et” düğmesini kullanın.")}</Notice>
   if (health.key === 'agent-side' && test) return <Notice tone="info" title={tx("Bu hedef Agent tarafında denetlenir")}>{testMessage(test)}</Notice>
   return null
@@ -52,6 +54,7 @@ function HealthNotice({ connection, oauth }: { connection: ConnectionView; oauth
 /** Is space running out? One sentence for the person, then the numbers that matter. */
 function CapacitySection({ connection }: { connection: ConnectionView }) {
   useLanguage()
+  const large = useLargeScreen()
   const { data: capacity, isPending } = useTenantConnectionCapacity(connection.id)
   const probe = useProbeTenantConnectionCapacity(connection.id)
   const awaitingAgent = capacity?.status === 'Pending'
@@ -70,7 +73,7 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
   return (
     <Section
       title={<span className="flex flex-wrap items-center gap-2"><span>{tx("Depolama alanı")}</span><CapacityPill status={capacity?.status} /></span>}
-      actions={
+      actions={large &&
         <Button
           variant="outline"
           size="sm"
@@ -227,8 +230,9 @@ export function ConnectionDetail() {
   const removed = ops.remove.isSuccess && ops.remove.variables?.id === connectionId
   useEffect(() => { if (removed) navigate(storage, { replace: true }) }, [removed, navigate, storage])
 
+  const large = useLargeScreen()
   const hasCredentials = Boolean(connection && (connection.providerType === 'google-drive' || connection.hasSecret || connection.secretFieldNames.length > 0 || (descriptor?.secretFields.length ?? 0) > 0))
-  const visibleTabs = tabs.filter((tab) => tab.value !== 'credentials' || hasCredentials)
+  const visibleTabs = tabs.filter((tab) => (tab.value !== 'credentials' || hasCredentials) && (tab.value !== 'manage' || large))
   const requested = params.get('tab')
   const active: TabValue = visibleTabs.find((tab) => tab.value === requested)?.value ?? 'overview'
   const crumbs = [{ label: tx('Depolama'), to: storage }, { label: connection ? connectionDisplayName(connection) : tx('Bağlantı') }]
@@ -238,7 +242,7 @@ export function ConnectionDetail() {
 
   return <>
     <PageHeader crumbs={crumbs} title={connectionDisplayName(connection)} description={<>{tx(connection.providerDisplayName)}{connection.lastTest && <> · {tx("Son test")}: <RelativeTime value={connection.lastTest.testedAt} /></>}</>}
-      meta={<><HealthBadge connection={connection} /><StatusPill domain="ownership" status={connection.ownership} />{showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}</>}
+      meta={<><HealthBadge connection={connection} /><StatusBadge domain="ownership" status={connection.ownership} />{showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}</>}
       actions={<ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['test']} />} />
     <Tabs idPrefix="connection" label={tx("Bağlantı bölümleri")} value={active} items={visibleTabs} onChange={(value) => setParams(value === 'overview' ? {} : { tab: value }, { replace: true })} />
     <div role="tabpanel" id={`connection-panel-${active}`} aria-labelledby={`connection-tab-${active}`} className="space-y-5">

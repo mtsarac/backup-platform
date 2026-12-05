@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api/client'
+import { setViewport } from '@/test/viewport'
 import { syncLanguagePreference } from '@/lib/i18n/runtime'
 import * as api from './api'
 import { catalog, fakeProvider, makeConnection, makeManaged, tenantAdminPermissions } from './test-fixtures'
@@ -37,7 +38,9 @@ function serve(items: ConnectionView[], providers = [...catalog, fakeProvider]) 
   vi.mocked(api.getTenantConnections).mockResolvedValue({ items })
   vi.mocked(api.getTenantProviders).mockResolvedValue({ items: providers })
 }
-const article = (name: string) => within(screen.getByRole('article', { name }))
+const row = (name: string) => within(screen.getByRole('link', { name }).closest('tr')!)
+const waitForRow = (name: string) => screen.findByRole('link', { name })
+const openRowMenu = async (name: string) => userEvent.click(await screen.findByRole('button', { name: new RegExp(`^İşlemler.*${name}$`) }))
 const tab = (label: string) => userEvent.click(screen.getByRole('tab', { name: label }))
 
 beforeEach(() => {
@@ -46,40 +49,35 @@ beforeEach(() => {
 })
 
 describe('Storage connections list and detail', () => {
-  it('lists each destination as a card with name, health, last test and provider; statistics stay collapsed', async () => {
+  it('lists each destination as a table row with name, health, last test and provider', async () => {
     serve([
       makeConnection({ lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }, permissions: { ...tenantAdminPermissions } }),
       makeManaged(),
     ])
     mount()
-    await screen.findByRole('article', { name: 'Yerel disk' })
-    const local = article('Yerel disk')
+    expect(await screen.findByRole('table', { name: 'Depolama bağlantıları' })).toBeInTheDocument()
+    const local = row('Yerel disk')
     expect(local.getByText('Yerel yedekleme bilgisayarı diski')).toBeInTheDocument()
     expect(local.getByText('Varsayılan')).toBeInTheDocument()
     // The backend marks a default per provider type; only the local disk (used when nothing is chosen) shows the badge.
-    expect(article('Merkezi depolama').queryByText('Varsayılan')).not.toBeInTheDocument()
+    expect(row('Merkezi depolama').queryByText('Varsayılan')).not.toBeInTheDocument()
     expect(screen.getAllByText('Varsayılan')).toHaveLength(1)
     expect(local.getByText('Sağlıklı')).toBeInTheDocument()
     expect(local.getByText('3 saat önce')).toBeInTheDocument()
     expect(local.getByText("Çalışma alanı yönetimli")).toBeInTheDocument()
-    expect(article('Merkezi depolama').getByText('Platform yönetimli')).toBeInTheDocument()
-    expect(article('Merkezi depolama').getByText('Test platform tarafından yapılır')).toBeInTheDocument()
-    expect(article('Merkezi depolama').queryByText('Test edilmedi')).not.toBeInTheDocument()
-    expect(article('Merkezi depolama').queryByText('Henüz test edilmedi')).not.toBeInTheDocument()
-    // The footprint is a statistic: collapsed until the card's technical details are opened.
-    expect(local.queryByText('6,2 GB')).not.toBeInTheDocument()
-    expect(article('Merkezi depolama').queryByText('123 MB')).not.toBeInTheDocument()
-    await userEvent.click(local.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const dialog = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
-    expect(dialog.getByText('6,2 GB')).toBeVisible()
-    expect(dialog.getByText(/2 Kopya/)).toBeVisible()
-    expect(dialog.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    expect(row('Merkezi depolama').getByText('Platform yönetimli')).toBeInTheDocument()
+    expect(row('Merkezi depolama').getByText('Test platform tarafından yapılır')).toBeInTheDocument()
+    expect(row('Merkezi depolama').queryByText('Test edilmedi')).not.toBeInTheDocument()
+    expect(row('Merkezi depolama').queryByText('Henüz test edilmedi')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
+    expect(screen.queryByText('6,2 GB')).not.toBeInTheDocument()
   })
 
   it('retains untested information when another health state takes precedence', async () => {
     serve([makeConnection({ enabled: false, effectiveEnabled: false, lastTest: null })])
     mount()
-    const local = within(await screen.findByRole('article', { name: 'Yerel disk' }))
+    await waitForRow('Yerel disk')
+    const local = row('Yerel disk')
     expect(local.getByText('Devre dışı')).toBeInTheDocument()
     expect(local.getByText('Henüz test edilmedi')).toBeInTheDocument()
   })
@@ -87,19 +85,19 @@ describe('Storage connections list and detail', () => {
   it('gives each destination one link to its page without repeating health totals', async () => {
     serve([makeConnection({ lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: new Date().toISOString() } }), s3({ lastTest: { status: 'Failed', code: 'access_denied', message: 'Access denied.', testedAt: new Date().toISOString() } }), makeManaged()])
     mount()
-    await screen.findByRole('article', { name: 'Yerel disk' })
+    await waitForRow('Yerel disk')
     expect(screen.queryByText(/bağlantı · .* sağlıklı/)).not.toBeInTheDocument()
     expect(screen.queryByText('Ayrıntılar')).not.toBeInTheDocument()
-    expect(article('Yerel disk').getAllByRole('link')).toHaveLength(1)
-    expect(article('Yerel disk').getByRole('link', { name: 'Yerel disk' })).toHaveAttribute('href', `${base}/connections/conn-local`)
+    expect(row('Yerel disk').getAllByRole('link')).toHaveLength(1)
+    expect(row('Yerel disk').getByRole('link', { name: 'Yerel disk' })).toHaveAttribute('href', `${base}/connections/conn-local`)
   })
 
-  it('puts free space and the platform lock into the card once', async () => {
+  it('puts free space and the platform lock into the row once', async () => {
     vi.mocked(api.getTenantConnectionCapacity).mockResolvedValue({ connectionId: 'conn-local', totalBytes: 500_000_000_000, usedBytes: 300_000_000_000, freeBytes: 200_000_000_000, status: 'Available', reportedAt: '2026-10-21T10:00:00Z' })
     serve([makeConnection({ administrativelyDisabled: true })])
     mount()
-    await screen.findByRole('article', { name: 'Yerel disk' })
-    const local = article('Yerel disk')
+    await waitForRow('Yerel disk')
+    const local = row('Yerel disk')
     expect(await local.findByText('200 GB')).toBeVisible()
     expect(local.queryByText('Platform kilidi')).not.toBeInTheDocument()
     expect(local.getAllByText(/kilit kalkana kadar yeni yedeklemeler için kullanılamaz/)).toHaveLength(1)
@@ -112,10 +110,9 @@ describe('Storage connections list and detail', () => {
     expect(screen.getByRole('link', { name: 'Depolama bağlantısı ekle' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/new')
   })
 
-  it('opens a destination from its card without exposing credentials or configuration; quota scope and capabilities are technical', async () => {
+  it('opens a destination from its row without exposing credentials or configuration; quota scope and capabilities are technical', async () => {
     mount()
-    await screen.findByRole('article', { name: 'Yerel disk' })
-    await userEvent.click(article('Yerel disk').getByRole('link', { name: 'Yerel disk' }))
+    await userEvent.click(await waitForRow('Yerel disk'))
     await screen.findByRole('heading', { level: 1, name: 'Yerel disk' })
     expect(screen.queryByRole('list', { name: 'Yerel disk yetenekleri' })).not.toBeInTheDocument()
     expect(screen.queryByText('tenant')).not.toBeInTheDocument()
@@ -219,7 +216,7 @@ describe('Storage connections list and detail', () => {
     expect(label.parentElement?.nextElementSibling?.firstElementChild).toHaveClass(tone)
   })
 
-  it('says in plain words whether space is running out, on the detail page and the list card', async () => {
+  it('says in plain words whether space is running out, on the detail page and the list row', async () => {
     vi.mocked(api.getTenantConnectionCapacity).mockResolvedValueOnce({
       connectionId: 'conn-local', totalBytes: 100_000_000_000, usedBytes: 85_000_000_000, freeBytes: 15_000_000_000,
       status: 'Warning', reportedAt: '2026-10-21T10:00:00Z',
@@ -244,7 +241,8 @@ describe('Storage connections list and detail', () => {
     })
     serve([makeConnection()])
     mount(base)
-    expect(await within(await screen.findByRole('article', { name: 'Yerel disk' })).findByText('Alan dolmak üzere')).toBeInTheDocument()
+    await waitForRow('Yerel disk')
+    expect(await row('Yerel disk').findByText('Alan dolmak üzere')).toBeInTheDocument()
   })
 
   it('shows secret presence, never its value, on the credential tab', async () => {
@@ -271,13 +269,13 @@ describe('Storage connections list and detail', () => {
       s3({ lastTest: { status: 'Failed', code: 'access_denied', message: 'Access denied.', testedAt: '2026-10-06T10:00:00Z' } }),
     ])
     mount()
-    await screen.findByRole('article', { name: 'Yerel disk' })
-    expect(article('Yerel disk').getByText('Test yedekleme bilgisayarında yapılır')).toBeInTheDocument()
-    expect(article('Yerel disk').queryByText('Test edilmedi')).not.toBeInTheDocument()
-    expect(article('Yerel disk').queryByText('Sağlıklı')).not.toBeInTheDocument()
-    expect(article('Merkezi depolama').getByText('Sağlıklı')).toBeInTheDocument()
-    expect(article('S3 Arşiv').getByText('Bağlantı sorunu')).toBeInTheDocument()
-    await userEvent.click(article('Yerel disk').getByRole('link', { name: 'Yerel disk' }))
+    await waitForRow('Yerel disk')
+    expect(row('Yerel disk').getByText('Test yedekleme bilgisayarında yapılır')).toBeInTheDocument()
+    expect(row('Yerel disk').queryByText('Test edilmedi')).not.toBeInTheDocument()
+    expect(row('Yerel disk').queryByText('Sağlıklı')).not.toBeInTheDocument()
+    expect(row('Merkezi depolama').getByText('Sağlıklı')).toBeInTheDocument()
+    expect(row('S3 Arşiv').getByText('Bağlantı sorunu')).toBeInTheDocument()
+    await userEvent.click(row('Yerel disk').getByRole('link', { name: 'Yerel disk' }))
     expect(await screen.findByText(/(?:Backend Agent diskine erişemez|yedekleme bilgisayarı diskine erişemez)/)).toBeInTheDocument()
     expect(screen.queryByText(/cannot reach/)).not.toBeInTheDocument()
   })
@@ -327,6 +325,57 @@ describe('Storage connections list and detail', () => {
     const dialog = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
     expect(within(dialog).getByText('Access denied.')).toBeVisible()
     expect(within(dialog).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+  })
+})
+
+describe('Connection list states', () => {
+  it('shows an actionable empty state on large screens', async () => {
+    serve([])
+    mount()
+    expect(await screen.findByText(/Henüz depolama bağlantısı yok/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Depolama bağlantısı ekle' })).toHaveAttribute('href', `${base}/connections/new`)
+  })
+
+  it('shows the failure with a retry that reloads the list', async () => {
+    vi.mocked(api.getTenantConnections).mockRejectedValueOnce(new Error('down')).mockResolvedValue({ items: [makeConnection()] })
+    mount()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }))
+    expect(await screen.findByRole('link', { name: 'Yerel disk' })).toBeInTheDocument()
+  })
+
+  it('is view only on small screens: names link to the page, no Test and no add action, no table', async () => {
+    setViewport(false)
+    serve([makeConnection({ permissions: { ...tenantAdminPermissions } })])
+    mount()
+    expect(await screen.findByRole('link', { name: 'Yerel disk' })).toHaveAttribute('href', `${base}/connections/conn-local`)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler|Test et/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it('hides the add action of an empty list on small screens', async () => {
+    setViewport(false)
+    serve([])
+    mount()
+    expect(await screen.findByText(/Henüz depolama bağlantısı yok/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Depolama bağlantısı ekle' })).not.toBeInTheDocument()
+  })
+
+  it('hides every mutating action on a small connection page and the manage tab', async () => {
+    setViewport(false)
+    serve([makeConnection({ permissions: { ...tenantAdminPermissions } })])
+    mount(detail('conn-local', 'configuration'))
+    await screen.findByRole('heading', { level: 1, name: 'Yerel disk' })
+    expect(screen.queryByRole('button', { name: /Düzenle|Test et|Sil|Kapasiteyi sorgula/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Yönetim' })).not.toBeInTheDocument()
+  })
+
+  it('shows a view-only notice instead of the wizard on small screens', async () => {
+    setViewport(false)
+    mount(`${base}/connections/new`)
+    expect(await screen.findByText('Bağlantı eklemek için masaüstü ekranı gerekir')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'İleri' })).not.toBeInTheDocument()
   })
 })
 
@@ -445,16 +494,32 @@ describe('Enablement, test, deletion and editing', () => {
     expect(api.testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-local')
   })
 
-  it('shows the agent-side wording on the card after "Test et" on the local disk', async () => {
+  it('shows the agent-side wording on the row after "Test et" from the row menu', async () => {
     const tested = makeConnection({ permissions: { ...tenantAdminPermissions }, lastTest: { status: 'NotTestable', code: 'agent_side_storage', message: '', testedAt: new Date().toISOString() } })
     vi.mocked(api.getTenantConnections).mockResolvedValueOnce({ items: [makeConnection({ permissions: { ...tenantAdminPermissions } })] }).mockResolvedValue({ items: [tested] })
     vi.mocked(api.testTenantConnection).mockResolvedValue({ connection: tested, test: { ...tested.lastTest!, durationMs: 12 } })
     mount()
-    const local = await screen.findByRole('article', { name: 'Yerel disk' })
-    expect(within(local).getByText('Test edilmedi')).toBeInTheDocument()
-    await userEvent.click(within(local).getByRole('button', { name: 'Test et — Yerel disk' }))
-    expect(await within(screen.getByRole('article', { name: 'Yerel disk' })).findByText('Test yedekleme bilgisayarında yapılır')).toBeInTheDocument()
-    expect(within(screen.getByRole('article', { name: 'Yerel disk' })).queryByText('Test edilmedi')).not.toBeInTheDocument()
+    await waitForRow('Yerel disk')
+    expect(row('Yerel disk').getByText('Test edilmedi')).toBeInTheDocument()
+    await openRowMenu('Yerel disk')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Test et' }))
+    expect(await screen.findByText('Test yedekleme bilgisayarında yapılır')).toBeInTheDocument()
+    expect(row('Yerel disk').queryByText('Test edilmedi')).not.toBeInTheDocument()
+    expect(api.testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-local')
+  })
+
+  it('names a failed row test and offers only the actions the API permits', async () => {
+    serve([makeConnection({ permissions: { ...tenantAdminPermissions } }), makeManaged()])
+    vi.mocked(api.testTenantConnection).mockRejectedValue(new ApiError(500, { error: 'storage_io_error' }))
+    mount()
+    await waitForRow('Merkezi depolama')
+    await openRowMenu('Merkezi depolama')
+    expect(await screen.findByRole('menuitem', { name: 'Aç' })).toHaveAttribute('href', `${base}/connections/conn-central`)
+    expect(screen.queryByRole('menuitem', { name: 'Test et' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await openRowMenu('Yerel disk')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Test et' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('“Yerel disk” test edilemedi')
   })
 
   it('names the delete button in the interface language, starting with its visible text (WCAG 2.5.3)', async () => {

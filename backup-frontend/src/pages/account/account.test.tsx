@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AccountShell } from '@/components/layout/account-shell'
 import { renderPlatform, tenantOwner } from '@/features/platform/test-utils'
+import { axeViolations } from '@/test/axe'
 import { AccountLayout } from './account-layout'
 import { AccountPage } from './account-page'
 
@@ -25,6 +26,12 @@ describe('Account settings', () => {
     expect(screen.getAllByText('Platform Operatörü').length).toBeGreaterThan(0)
     await userEvent.click(screen.getByRole('button', { name: 'Çıkış' }))
     expect(auth.logout).toHaveBeenCalled()
+  })
+
+  it('has no axe violations on the account page', async () => {
+    const { container } = renderPlatform(null, { path: '/account', routes: tree, user: tenantOwner })
+    await screen.findByRole('heading', { name: 'Hesap', level: 1 })
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('does not show a role on the tenant account page', async () => {

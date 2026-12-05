@@ -1,6 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { levelVariant } from '@/features/artifacts/level-variant'
 import { capabilityLabel, connectionHealth, secretStatusLabel, platformLockState, testMessage } from './labels'
 import type { ConnectionTest, ConnectionView } from './types'
 import { formatDateTime } from '@/lib/format'
@@ -8,24 +9,24 @@ import { formatDateTime } from '@/lib/format'
 export function HealthBadge({ connection }: { connection: Parameters<typeof connectionHealth>[0] }) {
   useLanguage()
   const health = connectionHealth(connection)
-  return <StatusPill level={health.level}>{health.label}</StatusPill>
+  return <StatusBadge variant={levelVariant[health.level]}>{health.label}</StatusBadge>
 }
 
 /** Space running out in everyday words; nothing for a healthy or unmeasured destination. */
 export function CapacityPill({ status }: { status: string | undefined }) {
   useLanguage()
-  if (status === 'Critical') return <StatusPill level="urgent">{tx("Alan dolmak üzere")}</StatusPill>
-  if (status === 'Warning') return <StatusPill level="attention">{tx("Alan azalıyor")}</StatusPill>
+  if (status === 'Critical') return <StatusBadge variant="error">{tx("Alan dolmak üzere")}</StatusBadge>
+  if (status === 'Warning') return <StatusBadge variant="warning">{tx("Alan azalıyor")}</StatusBadge>
   return null
 }
 
 export function ConnectionState({ connection }: { connection: Pick<ConnectionView, 'enabled' | 'effectiveEnabled' | 'administrativelyDisabled'> }) {
   useLanguage()
   return <div className="space-y-1">
-    <StatusPill status={connection.effectiveEnabled ? 'Active' : 'Disabled'} />
+    <StatusBadge status={connection.effectiveEnabled ? 'Active' : 'Disabled'} />
     <span className="block text-xs text-text-muted">{tx("Sahip tercihi:")}{' '}{connection.enabled ? tx('Etkin') : tx('Devre dışı')}</span>
     {connection.administrativelyDisabled && <>
-      <StatusPill level="attention">{tx("Platform kilidi")}</StatusPill>
+      <StatusBadge variant="warning">{tx("Platform kilidi")}</StatusBadge>
       <span className="block text-xs text-text-muted">{tx(platformLockState)}</span>
     </>}
   </div>
@@ -44,7 +45,7 @@ export function LastTest({ test }: { test: ConnectionTest | null }) {
   useLanguage()
   if (!test) return <span className="text-text-muted">{tx("Henüz test edilmedi")}</span>
   return <div className="space-y-0.5">
-    <div className="flex flex-wrap items-center gap-1.5"><StatusPill domain="connectionTest" status={String(test.status)} /><span className="text-xs text-text-muted"><RelativeTime value={test.testedAt} /></span></div>
+    <div className="flex flex-wrap items-center gap-1.5"><StatusBadge domain="connectionTest" status={String(test.status)} /><span className="text-xs text-text-muted"><RelativeTime value={test.testedAt} /></span></div>
     {(test.code || test.message) && <p className="whitespace-normal break-words text-xs text-text-muted">{testMessage(test)}</p>}
   </div>
 }
@@ -55,12 +56,12 @@ export function SecretStatus({ connection }: { connection: Pick<ConnectionView, 
     const reauth = connection.configuration?.reauthorizationRequired === 'true'
     const pending = reauth || !connection.hasSecret
     return <span className="inline-flex flex-wrap items-center gap-1.5">
-      <StatusPill level={pending ? 'attention' : 'safe'}>{reauth ? tx('Yeniden yetkilendirme gerekli') : pending ? tx('Yetkilendirme gerekiyor') : tx('Bağlı')}</StatusPill>
+      <StatusBadge variant={pending ? 'warning' : 'success'}>{reauth ? tx('Yeniden yetkilendirme gerekli') : pending ? tx('Yetkilendirme gerekiyor') : tx('Bağlı')}</StatusBadge>
       {connection.configuration?.accountEmail && <span className="text-xs text-text-muted">{String(connection.configuration.accountEmail)}</span>}
     </span>
   }
   return <span className="inline-flex flex-wrap items-center gap-1.5">
-    <StatusPill level={connection.hasSecret ? 'safe' : 'neutral'}>{secretStatusLabel(connection)}</StatusPill>
+    <StatusBadge variant={connection.hasSecret ? 'success' : 'neutral'}>{secretStatusLabel(connection)}</StatusBadge>
     {connection.hasSecret && connection.secretUpdatedAt && <span className="text-xs text-text-muted">{formatDateTime(connection.secretUpdatedAt, tx('Henüz bildirilmedi'))}</span>}
   </span>
 }
