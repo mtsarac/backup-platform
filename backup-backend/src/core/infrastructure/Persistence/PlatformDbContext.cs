@@ -142,6 +142,8 @@ public class PlatformDbContext : DbContext
     public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
     public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<DemoRequest> DemoRequests => Set<DemoRequest>();
+    public DbSet<DemoRequestEmailOptIn> DemoRequestEmailOptIns => Set<DemoRequestEmailOptIn>();
     public DbSet<NotificationTransportSettings> NotificationTransports => Set<NotificationTransportSettings>();
     public DbSet<DiscoveryAgentState> DiscoveryAgentStates => Set<DiscoveryAgentState>();
     public DbSet<DiscoveredInstance> DiscoveredInstances => Set<DiscoveredInstance>();

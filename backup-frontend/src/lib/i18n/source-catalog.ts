@@ -1,5 +1,16 @@
 // UI source copy only. Stable wire values and customer-entered names are never catalog lookups.
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Şirket": { tr: "Şirket", en: "Company" },
+  "Demo talepleri": { tr: "Demo talepleri", en: "Demo requests" },
+  "Ürün sayfasından gelen demo talepleri, en yenisi üstte.": { tr: "Ürün sayfasından gelen demo talepleri, en yenisi üstte.", en: "Demo requests from the product page, newest first." },
+  "Talep zamanı": { tr: "Talep zamanı", en: "Requested at" },
+  "Henüz demo talebi yok.": { tr: "Henüz demo talebi yok.", en: "No demo requests yet." },
+  "Demo talebi bildirimi": { tr: "Demo talebi bildirimi", en: "Demo request notification" },
+  "Bildirim varsayılan olarak kapalıdır; yalnızca siz açarsanız gönderilir.": { tr: "Bildirim varsayılan olarak kapalıdır; yalnızca siz açarsanız gönderilir.", en: "Notifications are off by default and are sent only if you turn them on." },
+  "Yeni demo taleplerinde bana bildirim gönder": { tr: "Yeni demo taleplerinde bana bildirim gönder", en: "Notify me about new demo requests" },
+  "Demo talebini gönder": { tr: "Demo talebini gönder", en: "Send demo request" },
+  "Demo talebiniz gönderildi.": { tr: "Demo talebiniz gönderildi.", en: "Your demo request has been sent." },
+  "Demo talebi gönderilemedi. Lütfen tekrar deneyin.": { tr: "Demo talebi gönderilemedi. Lütfen tekrar deneyin.", en: "The demo request could not be sent. Please try again." },
   "Kopya silme sorunları": { tr: "Kopya silme sorunları", en: "Replica deletion problems" },
   "Silmeyi yeniden dene": { tr: "Silmeyi yeniden dene", en: "Retry deletion" },
   "Kopya için yeni bir silme denemesi planlandı.": { tr: "Kopya için yeni bir silme denemesi planlandı.", en: "A new deletion attempt was scheduled for the replica." },

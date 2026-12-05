@@ -28,6 +28,7 @@ public sealed class AgentRateLimitOptions
     /// <summary>Push channel connection attempts (negotiate and upgrade count separately) per agent per window.</summary>
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
+    public int DemoRequestsPerClient { get; init; } = 5;
 
     public static class Policies
     {
@@ -37,6 +38,7 @@ public sealed class AgentRateLimitOptions
         public const string Discovery = "agent-discovery";
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
+        public const string DemoRequests = "demo-requests";
     }
 }
 
@@ -154,6 +156,12 @@ public static class AgentRateLimiting
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
                 return RateLimitPartition.GetSlidingWindowLimiter(AgentClientKey.From(context.Connection.RemoteIpAddress),
                     _ => Window(limits, limits.PasskeyLoginOptionsPerClient));
+            });
+            options.AddPolicy(AgentRateLimitOptions.Policies.DemoRequests, context =>
+            {
+                var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+                return RateLimitPartition.GetSlidingWindowLimiter(AgentClientKey.From(context.Connection.RemoteIpAddress),
+                    _ => Window(limits, limits.DemoRequestsPerClient));
             });
             options.OnRejected = async (context, cancellationToken) =>
             {

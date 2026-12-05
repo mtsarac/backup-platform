@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { ArrowLeft, Bell, Building2, CreditCard, HardDrive, LayoutDashboard, Monitor, MonitorCog, ScrollText, Share2, ShieldCheck, Sliders, Users } from 'lucide-react'
+import { ArrowLeft, Bell, Inbox, Building2, CreditCard, HardDrive, LayoutDashboard, Monitor, MonitorCog, ScrollText, Share2, ShieldCheck, Sliders, Users } from 'lucide-react'
 import { platformPaths } from '@/features/platform/paths'
 import { Badge } from '@/components/ui/badge'
 import { AccountLink } from './account-link'
@@ -13,6 +13,7 @@ export function PlatformSidebar({ mobileOpen, onMobileClose }: { mobileOpen?: bo
       { label: tx("Çalışma alanları"), to: platformPaths.tenants, icon: Building2 },
       { label: tx("Kullanıcılar"), to: platformPaths.users, icon: Users },
       { label: tx("Planlar"), to: platformPaths.plans, icon: CreditCard },
+      { label: tx("Demo talepleri"), to: platformPaths.demoRequests, icon: Inbox },
     ] },
     { heading: tx("Altyapı"), items: [
       { label: tx("Yedekleme bilgisayarları"), to: platformPaths.agents(), icon: Monitor },

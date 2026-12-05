@@ -60,6 +60,15 @@ public sealed class AccountMailer(IServiceScopeFactory scopes, NotificationOptio
         return outcome.Status switch { SendStatus.Sent => true, SendStatus.Retry => null, _ => false };
     }
 
+    public async Task<bool?> SendDemoRequestNoticeAsync(string to, DemoRequestNotice notice, CancellationToken cancellationToken)
+    {
+        var outcome = await SubmitAsync(to, "Demo talebi / Demo request", RenderDemoRequestNotice(notice), cancellationToken);
+        return outcome.Status switch { SendStatus.Sent => true, SendStatus.Retry => null, _ => false };
+    }
+
+    public static string RenderDemoRequestNotice(DemoRequestNotice notice) =>
+        $"Name: {notice.Name}\nCompany: {notice.Company}\nEmail: {notice.Email}\nTime (UTC): {notice.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm}\n\n{notice.Message}";
+
     public static (string Page, string Subject, string Text) RenderAccountMail(AccountMailKind kind, NotificationLanguage language)
     {
         var tr = language == NotificationLanguage.Turkish;

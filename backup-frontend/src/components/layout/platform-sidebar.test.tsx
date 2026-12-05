@@ -23,6 +23,7 @@ describe('Platform sidebar', () => {
       ['Çalışma alanları', '/platform/tenants'],
       ['Kullanıcılar', '/platform/users'],
       ['Planlar', '/platform/plans'],
+      ['Demo talepleri', '/platform/demo-requests'],
     ])
     expect(links('Altyapı')).toEqual([
       ['Yedekleme bilgisayarları', '/platform/agents'],
@@ -43,7 +44,7 @@ describe('Platform sidebar', () => {
     expect(labels().join(' ')).not.toMatch(/ajan|tenant|audit/i)
     act(() => changeLanguage('en'))
     expect(links('Overview').map(([label]) => label)).toEqual(['Platform overview'])
-    expect(links('Customers').map(([label]) => label)).toEqual(['Workspaces', 'Users', 'Plans'])
+    expect(links('Customers').map(([label]) => label)).toEqual(['Workspaces', 'Users', 'Plans', 'Demo requests'])
     expect(links('Infrastructure').map(([label]) => label)).toEqual(['Backup computers', 'Storage', 'Quota policies'])
     expect(links('Security and support').map(([label]) => label)).toEqual(['Audit log', 'Shared backups'])
     expect(links('Settings').map(([label]) => label)).toEqual(['Notification infrastructure', 'Backup computer settings'])
@@ -54,7 +55,7 @@ describe('Platform sidebar', () => {
     renderPlatform(<PlatformSidebar />)
     const routes = createRoutesFromChildren(platformRoutes)
     const targets = within(nav()).getAllByRole('link').map((link) => link.getAttribute('href')!).filter((href) => href.startsWith('/platform'))
-    expect(targets).toHaveLength(11)
+    expect(targets).toHaveLength(12)
     const removedRoute = `/${['break', 'glass'].join('-')}`
     expect(matchRoutes(routes, removedRoute)?.at(-1)?.route.path).toBe('*')
     expect(matchRoutes(routes, `${removedRoute}/request-a`)?.at(-1)?.route.path).toBe('*')

@@ -59,6 +59,7 @@ app.MapAgentAdministrationEndpoints();
 app.MapDiscoveryEndpoints();
 app.MapDatabaseCredentialEndpoints();
 app.MapPlatformEndpoints();
+app.MapDemoRequestEndpoints();
 app.MapManagedServicePlatformEndpoints();
 app.MapQuotaEndpoints();
 app.MapStorageConnectionEndpoints();

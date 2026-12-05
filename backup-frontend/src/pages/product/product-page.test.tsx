@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { MemoryRouter } from 'react-router-dom'
@@ -6,10 +6,14 @@ import axe from 'axe-core'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { ProductPage } from './product-page'
 
+vi.mock('@/lib/api/client', () => ({ apiRequest: vi.fn() }))
+import { apiRequest } from '@/lib/api/client'
+
 const show = () => render(<MemoryRouter><ProductPage /></MemoryRouter>)
 
 describe('Product page', () => {
   beforeEach(() => changeLanguage('tr'))
+  beforeEach(() => vi.resetAllMocks())
 
   it('introduces the product in Turkish with one h1 and the five plans', () => {
     show()
@@ -36,6 +40,30 @@ describe('Product page', () => {
     expect(screen.getByRole('region', { name: 'Plans' })).toBeInTheDocument()
     expect(screen.getByText('You can request a demo to try the product.')).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
+  })
+
+  it('submits the demo request and shows success', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(undefined)
+    show()
+    fireEvent.change(screen.getByLabelText('Ad'), { target: { value: 'Ada' } })
+    fireEvent.change(screen.getByLabelText('Şirket'), { target: { value: 'Acme' } })
+    fireEvent.change(screen.getByLabelText('E-posta'), { target: { value: 'ada@example.com' } })
+    fireEvent.change(screen.getByLabelText('Mesaj'), { target: { value: 'Demo please' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Demo talebini gönder' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Demo talebiniz gönderildi.')
+    expect(apiRequest).toHaveBeenCalledWith('demo-requests', { method: 'POST', json: { name: 'Ada', company: 'Acme', email: 'ada@example.com', message: 'Demo please' } })
+  })
+
+  it('shows an error and preserves the entered data when submission fails', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new Error('failed'))
+    show()
+    fireEvent.change(screen.getByLabelText('Ad'), { target: { value: 'Ada' } })
+    fireEvent.change(screen.getByLabelText('Şirket'), { target: { value: 'Acme' } })
+    fireEvent.change(screen.getByLabelText('E-posta'), { target: { value: 'ada@example.com' } })
+    fireEvent.change(screen.getByLabelText('Mesaj'), { target: { value: 'Demo please' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Demo talebini gönder' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Demo talebi gönderilemedi. Lütfen tekrar deneyin.')
+    expect(screen.getByLabelText('Mesaj')).toHaveValue('Demo please')
   })
 
   it.each(['tr', 'en'] as const)('has no accessibility violations in %s', async (language) => {
