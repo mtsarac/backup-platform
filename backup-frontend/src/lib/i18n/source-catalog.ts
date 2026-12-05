@@ -3515,7 +3515,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Demo talep et": {"tr":"Demo talep et","en":"Request a demo"},
   "Veritabanı yedeklerinizi tek yerden yönetin": {"tr":"Veritabanı yedeklerinizi tek yerden yönetin","en":"Manage your database backups in one place"},
   "Bilgisayarlarınızdaki veritabanlarını ve dosyaları düzenli olarak yedekleyin, gerektiğinde geri yükleyin ve her yedeğin durumunu izleyin.": {"tr":"Bilgisayarlarınızdaki veritabanlarını ve dosyaları düzenli olarak yedekleyin, gerektiğinde geri yükleyin ve her yedeğin durumunu izleyin.","en":"Back up the databases and files on your computers on a schedule, restore them when needed and track the status of every backup."},
-  "İhtiyacınıza uygun depolama alanını seçin.": {"tr":"İhtiyacınıza uygun depolama alanını seçin.","en":"Choose the storage that fits your needs."},
   "Demo talebi": {"tr":"Demo talebi","en":"Demo request"},
   "Ürünü denemek için demo talep edebilirsiniz.": {"tr":"Ürünü denemek için demo talep edebilirsiniz.","en":"You can request a demo to try the product."},
   "Özellikler": {"tr":"Özellikler","en":"Features"},
