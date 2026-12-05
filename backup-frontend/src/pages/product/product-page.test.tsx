@@ -34,6 +34,9 @@ describe('Product page', () => {
     const banner = screen.getByRole('navigation', { name: 'Ana gezinme' })
     expect(within(banner).getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/login')
     expect(within(banner).getByRole('link', { name: 'Demo talep et' })).toHaveAttribute('href', '#demo')
+    const hero = screen.getByRole('main').querySelector('header')!
+    expect(within(hero).getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/login')
+    expect(within(hero).getByRole('link', { name: 'Demo talep et' })).toHaveAttribute('href', '#demo')
     expect(document.getElementById('demo')).toContainElement(screen.getByText('Ürünü denemek için demo talep edebilirsiniz.'))
   })
 

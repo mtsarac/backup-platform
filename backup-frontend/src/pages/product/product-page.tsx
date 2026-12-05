@@ -42,6 +42,10 @@ export function ProductPage() {
       <PageHeader
         title={tx("Veritabanı yedeklerinizi tek yerden yönetin")}
         description={tx("Bilgisayarlarınızdaki veritabanlarını ve dosyaları düzenli olarak yedekleyin, gerektiğinde geri yükleyin ve her yedeğin durumunu izleyin.")}
+        actions={<>
+          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to={ROUTES.LOGIN}>{tx("Giriş yap")}</Link>
+          <a className={buttonVariants({ className: 'min-h-11' })} href="#demo">{tx("Demo talep et")}</a>
+        </>}
       />
       <Section title={tx("Özellikler")}>
         <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
