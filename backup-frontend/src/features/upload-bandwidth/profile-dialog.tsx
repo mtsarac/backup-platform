@@ -9,6 +9,7 @@ import { DAYS } from './schedule'
 import { formatBandwidth, parseBandwidth } from './units'
 import { Select } from '@/components/ui/text-input'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 
 export function ProfileDialog({ profile, minimum, maximum, onClose }: {
   profile?: BandwidthProfile | null; minimum: number; maximum: number; onClose: () => void
@@ -65,7 +66,7 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
           {control => <TextInput {...control}  value={name} onChange={e => setName(e.target.value)} placeholder={tx("Örn. Mesai Saatleri")} maxLength={200} required />}
         </Field>
 
-        <div className="rounded-lg border border-border p-3 space-y-3 bg-surface-2">
+        <Card tone="subtle" className="space-y-3">
           <h4 className="text-sm font-semibold text-text-heading">{tx("Pencere ekle")}</h4>
           <Field label={tx("Pencere davranışı")}>
             {control => <Select {...control} value={pause ? 'pause' : 'limit'} onChange={e => setPause(e.target.value === 'pause')}>
@@ -99,7 +100,7 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
           <Button variant="link" size="sm" type="button" onClick={addWindow} disabled={!isRateValid || !startTime || !endTime || startTime === endTime}>
             + {tx("Pencereyi listeye ekle")}
           </Button>
-        </div>
+        </Card>
 
         {windows.length > 0 && (
           <div className="space-y-2">

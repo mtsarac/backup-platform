@@ -1,11 +1,14 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Card } from '@/components/ui/card'
-import { useState } from 'react'
-import { DataList } from '@/components/data/data-list'
+import { useState, type ReactNode } from 'react'
+import { MoreHorizontal } from 'lucide-react'
+import { DataTable } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { RelativeTime } from '@/components/data/relative-time'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Disclosure } from '@/components/ui/disclosure'
 import { Section } from '@/components/ui/section'
 import { Tabs } from '@/components/ui/tabs'
@@ -15,8 +18,6 @@ import type { Agent } from '@/features/agents/types'
 import { useBackupJobs } from '@/features/backup-jobs/hooks'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { useUrlParams, oneOf } from '@/features/lists/url-params'
@@ -30,6 +31,7 @@ import type { BandwidthProfile, BandwidthTarget } from '@/features/upload-bandwi
 import { DAYS, describeSchedule } from '@/features/upload-bandwidth/schedule'
 import { formatBandwidth, formatExactRate } from '@/features/upload-bandwidth/units'
 import { actionName } from '@/lib/accessible-name'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 const tabs = ['tenant', 'agents', 'jobs', 'profiles'] as const
 type Tab = typeof tabs[number]
@@ -52,8 +54,18 @@ function Limit({ value }: { value: number | null | undefined }) {
 /** Exact values belong to the technical details; a target without a limit has none. */
 const exactLimit = (label: string, value: number | null | undefined) => value == null ? [] : [{ label, value: formatExactRate(value) }]
 
+function RowActions({ name, children }: { name: string; children: ReactNode }) {
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), name)} />}>
+      <MoreHorizontal aria-hidden="true" className="size-4" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent>{children}</DropdownMenuContent>
+  </DropdownMenu>
+}
+
 export function UploadBandwidthPage() {
   useLanguage()
+  const large = useLargeScreen()
   const { tenant, tenantId } = useTenant()
   const limits = useUploadBandwidth()
   const agents = useAgents(tenantId)
@@ -63,6 +75,7 @@ export function UploadBandwidthPage() {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [assigning, setAssigning] = useState<{ target: BandwidthTarget; name: string; currentProfileId?: string | null } | null>(null)
   const [editingProfile, setEditingProfile] = useState<BandwidthProfile | null | 'new'>(null)
+  const [deletingProfile, setDeletingProfile] = useState<BandwidthProfile | null>(null)
   const { get, update } = useUrlParams()
   const tab = oneOf(get('tab'), tabs) ?? 'tenant'
   const setTab = (next: Tab) => update({ tab: next === 'tenant' ? '' : next })
@@ -100,33 +113,43 @@ export function UploadBandwidthPage() {
     tieBreak: (a, b) => compareText(a.name, b.name) || compareText(a.id, b.id),
     pageSize: jobState.pageSize,
   })
-  const edit = (target: BandwidthTarget, name: string, current: number | null | undefined) => <Button variant="outline" size="sm" aria-label={actionName(tx("Düzenle"), name)} onClick={() => setEditing({ target, name, current: current ?? null })}>{tx("Düzenle")}</Button>
+  const editLimit = (target: BandwidthTarget, name: string, current: number | null | undefined) => setEditing({ target, name, current: current ?? null })
   const agentColumns: Column<Agent>[] = [
     { key: 'name', header: tx('Yedekleme bilgisayarı'), sortable: true, wrap: true, render: agent => agent.hostName || agent.agentId },
     { key: 'limit', header: tx('Hız sınırı'), sortable: true, wrap: true, render: agent => <Limit value={agentLimits.get(agent.agentId)} /> },
-    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: agent => agentProfiles.get(agent.agentId) ? profileMap.get(agentProfiles.get(agent.agentId)!) ?? tx('Atandı') : <span className="text-text-muted">—</span> },
+    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: agent => agentProfiles.get(agent.agentId) ? profileMap.get(agentProfiles.get(agent.agentId)!) ?? tx('Atandı') : <span className="text-text-muted">-</span> },
     { key: 'created', header: tx('Kayıt tarihi'), sortable: true, render: agent => <RelativeTime value={agent.enrolledAt} /> },
-    { key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (agent: Agent) => (
-      <div className="flex gap-2">
-        {edit({ scope: 'agent', id: agent.agentId }, agent.hostName || agent.agentId, agentLimits.get(agent.agentId))}
-        <Button variant="outline" size="sm" onClick={() => setAssigning({ target: { scope: 'agent', id: agent.agentId }, name: agent.hostName || agent.agentId, currentProfileId: agentProfiles.get(agent.agentId) })}>{tx("Profil ata")}</Button>
-      </div>
-    ) },
+    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (agent: Agent) => {
+      const name = agent.hostName || agent.agentId
+      return <RowActions name={name}>
+        <DropdownMenuItem onClick={() => editLimit({ scope: 'agent', id: agent.agentId }, name, agentLimits.get(agent.agentId))}>{tx("Düzenle")}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setAssigning({ target: { scope: 'agent', id: agent.agentId }, name, currentProfileId: agentProfiles.get(agent.agentId) })}>{tx("Profil ata")}</DropdownMenuItem>
+      </RowActions>
+    } }] : []),
   ]
   const jobColumns: Column<BackupJob>[] = [
     { key: 'name', header: tx('Yedekleme işi'), sortable: true, wrap: true, render: job => job.name },
-    { key: 'agent', header: tx('Yedekleme bilgisayarı'), sortable: true, wrap: true, render: job => job.agentName || '—' },
+    { key: 'agent', header: tx('Yedekleme bilgisayarı'), sortable: true, wrap: true, render: job => job.agentName || '-' },
     { key: 'limit', header: tx('Hız sınırı'), sortable: true, wrap: true, render: job => <Limit value={jobLimits.get(job.id)} /> },
-    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: job => jobProfiles.get(job.id) ? profileMap.get(jobProfiles.get(job.id)!) ?? tx('Atandı') : <span className="text-text-muted">—</span> },
+    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: job => jobProfiles.get(job.id) ? profileMap.get(jobProfiles.get(job.id)!) ?? tx('Atandı') : <span className="text-text-muted">-</span> },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: job => <RelativeTime value={job.createdAt} /> },
-    { key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (job: BackupJob) => (
-      <div className="flex gap-2">
-        {edit({ scope: 'job', id: job.id }, job.name, jobLimits.get(job.id))}
-        <Button variant="outline" size="sm" onClick={() => setAssigning({ target: { scope: 'job', id: job.id }, name: job.name, currentProfileId: jobProfiles.get(job.id) })}>{tx("Profil ata")}</Button>
-      </div>
-    ) },
+    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (job: BackupJob) => <RowActions name={job.name}>
+      <DropdownMenuItem onClick={() => editLimit({ scope: 'job', id: job.id }, job.name, jobLimits.get(job.id))}>{tx("Düzenle")}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => setAssigning({ target: { scope: 'job', id: job.id }, name: job.name, currentProfileId: jobProfiles.get(job.id) })}>{tx("Profil ata")}</DropdownMenuItem>
+    </RowActions> }] : []),
   ]
-  const newProfile = <Button size="sm" onClick={() => setEditingProfile('new')}>{tx("Yeni profil")}</Button>
+  const profileColumns: Column<BandwidthProfile>[] = [
+    { key: 'name', header: tx('Profil'), card: 'title', wrap: true, render: p => p.name },
+    { key: 'schedule', header: tx('Zaman penceresi'), wrap: true, render: p => p.windows.length === 0 ? tx("Zaman penceresi tanımlı değil.") : <>
+      <ul>{describeSchedule(p.windows).map(line => <li key={line}>{line}</li>)}</ul>
+      <p className="text-muted-foreground">{tx("Diğer saatlerde sınırsız.")}</p>
+    </> },
+    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (p: BandwidthProfile) => <RowActions name={p.name}>
+      <DropdownMenuItem onClick={() => setEditingProfile(p)}>{tx("Düzenle")}</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onClick={() => { deleteProfile.reset(); setDeletingProfile(p) }}>{tx("Sil")}</DropdownMenuItem>
+    </RowActions> }] : []),
+  ]
+  const newProfile = large ? <Button size="sm" onClick={() => setEditingProfile('new')}>{tx("Yeni profil")}</Button> : undefined
   return <div className="space-y-6">
     <p className="text-body text-text-muted">{tx("{0} · Yedeklerin ne kadar hızlı yükleneceğini sınırlayın.", { "0": tenant.name })}</p>
     <Tabs label={tx("Hız sınırı kapsamı")} idPrefix="bandwidth" value={tab} onChange={setTab} items={[{ value: 'tenant', label: tx('Çalışma alanı') }, { value: 'agents', label: tx('Yedekleme bilgisayarları') }, { value: 'jobs', label: tx('Yedekleme işleri') }, { value: 'profiles', label: tx('Profiller') }]} />
@@ -134,10 +157,10 @@ export function UploadBandwidthPage() {
       <QueryState isPending={limits.isPending} error={limits.error}>
         {tab === 'tenant' && <div className="space-y-4">
           <Section title={tx("Çalışma alanı sınırı")} description={tx("Çalışma alanındaki tüm yüklemelerin toplamı için üst sınır.")} actions={
-            <div className="flex gap-2">
-              {edit({ scope: 'tenant' }, tenant.name, data?.tenant.bytesPerSecond)}
+            large ? <>
+              <Button variant="outline" size="sm" aria-label={actionName(tx("Düzenle"), tenant.name)} onClick={() => editLimit({ scope: 'tenant' }, tenant.name, data?.tenant.bytesPerSecond)}>{tx("Düzenle")}</Button>
               <Button variant="outline" size="sm" onClick={() => setAssigning({ target: { scope: 'tenant' }, name: tenant.name, currentProfileId: data?.tenant.profileId })}>{tx("Profil ata")}</Button>
-            </div>
+            </> : undefined
           }>
             <div className="space-y-2">
               <p className="text-xl font-semibold text-text-heading" data-testid="tenant-limit"><Limit value={data?.tenant.bytesPerSecond} /></p>
@@ -147,57 +170,40 @@ export function UploadBandwidthPage() {
           <TechnicalDetails items={exactLimit(tx("Çalışma alanı sınırı"), data?.tenant.bytesPerSecond)} />
         </div>}
         {tab === 'agents' && <QueryState isPending={agents.isPending} error={agents.error}>
-          <div className="space-y-4">
-            <h2 className="text-base font-semibold text-text-heading">{tx("Yedekleme bilgisayarı sınırları")}</h2>
-            <ListToolbar state={agentState} label={tx('Bilgisayar filtreleri')} total={agentList.total} search={{ label: tx('Yedekleme bilgisayarı ara'), placeholder: tx('Bilgisayar adı') }} />
-            <DataList rows={agentList.rows} columns={agentColumns} keyExtractor={agent => agent.agentId} sort={sortProps(agentState)} emptyMessage={tx("Yedekleme bilgisayarı bulunamadı.")} onClearFilters={agentState.filtering ? agentState.clear : undefined} />
-            <ListPager state={agentState} total={agentList.total} label={tx('Bilgisayar sayfaları')} />
-            <TechnicalDetails items={(agents.data ?? []).flatMap(agent => exactLimit(agent.hostName || agent.agentId, agentLimits.get(agent.agentId)))} />
-          </div>
+          <Section title={tx("Yedekleme bilgisayarı sınırları")}>
+            <div className="space-y-4">
+              <ListToolbar state={agentState} label={tx('Bilgisayar filtreleri')} total={agentList.total} search={{ label: tx('Yedekleme bilgisayarı ara'), placeholder: tx('Bilgisayar adı') }} />
+              <DataTable rows={agentList.rows} columns={agentColumns} keyExtractor={agent => agent.agentId} caption={tx('Yedekleme bilgisayarı sınırları')} sort={sortProps(agentState)} emptyMessage={tx("Yedekleme bilgisayarı bulunamadı.")} onClearFilters={agentState.filtering ? agentState.clear : undefined}
+                pagination={{ page: agentList.page, pageSize: agentState.pageSize, totalCount: agentList.total, onPageChange: agentState.setPage }} />
+              <TechnicalDetails items={(agents.data ?? []).flatMap(agent => exactLimit(agent.hostName || agent.agentId, agentLimits.get(agent.agentId)))} />
+            </div>
+          </Section>
         </QueryState>}
         {tab === 'jobs' && <QueryState isPending={jobs.isPending} error={jobs.error}>
-          <div className="space-y-4">
-            <h2 className="text-base font-semibold text-text-heading">{tx("Yedekleme işi sınırları")}</h2>
-            <ListToolbar state={jobState} label={tx('İş filtreleri')} total={jobList.total} search={{ label: tx('Yedekleme işi ara'), placeholder: tx('İş veya bilgisayar adı') }} />
-            <DataList rows={jobList.rows} columns={jobColumns} keyExtractor={job => job.id} sort={sortProps(jobState)} emptyMessage={tx("Yedekleme işi bulunamadı.")} onClearFilters={jobState.filtering ? jobState.clear : undefined} />
-            <ListPager state={jobState} total={jobList.total} label={tx('Yedekleme işi sayfaları')} />
-            <TechnicalDetails items={(jobs.data ?? []).flatMap(job => exactLimit(job.name, jobLimits.get(job.id)))} />
-          </div>
+          <Section title={tx("Yedekleme işi sınırları")}>
+            <div className="space-y-4">
+              <ListToolbar state={jobState} label={tx('İş filtreleri')} total={jobList.total} search={{ label: tx('Yedekleme işi ara'), placeholder: tx('İş veya bilgisayar adı') }} />
+              <DataTable rows={jobList.rows} columns={jobColumns} keyExtractor={job => job.id} caption={tx('Yedekleme işi sınırları')} sort={sortProps(jobState)} emptyMessage={tx("Yedekleme işi bulunamadı.")} onClearFilters={jobState.filtering ? jobState.clear : undefined}
+                pagination={{ page: jobList.page, pageSize: jobState.pageSize, totalCount: jobList.total, onPageChange: jobState.setPage }} />
+              <TechnicalDetails items={(jobs.data ?? []).flatMap(job => exactLimit(job.name, jobLimits.get(job.id)))} />
+            </div>
+          </Section>
         </QueryState>}
         {tab === 'profiles' && <QueryState isPending={profiles.isPending} error={profiles.error}>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-text-heading">{tx("Bant genişliği profilleri")}</h2>
-              {profileList.length > 0 && newProfile}
+          <Section title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
+            <div className="space-y-4">
+              <DataTable rows={profileList} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
+                emptyMessage={tx("Henüz profil yok. Saate göre değişen bir hız sınırı için profil oluşturun.")} emptyAction={newProfile} />
+              <TechnicalDetails items={profileList.flatMap(p => [
+                { label: tx("{0} · Kimlik", { "0": p.name }), value: p.id },
+                { label: tx("{0} · Zaman dilimi", { "0": p.name }), value: p.timeZoneId },
+                ...p.windows.map(w => ({
+                  label: tx("{0} · {1} {2}–{3}", { "0": p.name, "1": DAYS.find(d => d.value === w.dayOfWeek)?.label() ?? w.dayOfWeek, "2": w.startTime.slice(0, 5), "3": w.endTime.slice(0, 5) }),
+                  value: formatExactRate(w.bytesPerSecond),
+                })),
+              ])} />
             </div>
-            {profileList.length === 0 ? <ListEmpty message={tx("Henüz profil yok. Saate göre değişen bir hız sınırı için profil oluşturun.")} action={newProfile} /> : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {profileList.map(p => (
-                  <Card key={p.id} className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="min-w-0 break-words font-semibold text-text-heading">{p.name}</h3>
-                      <div className="flex gap-1">
-                        <Button variant="outline" size="sm" onClick={() => setEditingProfile(p)}>{tx("Düzenle")}</Button>
-                        <Button variant="outline" size="sm" onClick={() => deleteProfile.mutate(p.id)}>{tx("Sil")}</Button>
-                      </div>
-                    </div>
-                    {p.windows.length === 0 ? <p className="text-sm text-text-muted">{tx("Zaman penceresi tanımlı değil.")}</p> : <>
-                      <ul className="space-y-1 text-sm text-text">{describeSchedule(p.windows).map(line => <li key={line}>{line}</li>)}</ul>
-                      <p className="text-sm text-text-muted">{tx("Diğer saatlerde sınırsız.")}</p>
-                    </>}
-                  </Card>
-                ))}
-              </div>
-            )}
-            <TechnicalDetails items={profileList.flatMap(p => [
-              { label: tx("{0} · Kimlik", { "0": p.name }), value: p.id },
-              { label: tx("{0} · Zaman dilimi", { "0": p.name }), value: p.timeZoneId },
-              ...p.windows.map(w => ({
-                label: tx("{0} · {1} {2}–{3}", { "0": p.name, "1": DAYS.find(d => d.value === w.dayOfWeek)?.label() ?? w.dayOfWeek, "2": w.startTime.slice(0, 5), "3": w.endTime.slice(0, 5) }),
-                value: formatExactRate(w.bytesPerSecond),
-              })),
-            ])} />
-          </div>
+          </Section>
         </QueryState>}
       </QueryState>
     </div>
@@ -214,6 +220,14 @@ export function UploadBandwidthPage() {
     </div>
     {editing && data && <LimitDialog {...editing} minimum={data.minimumBytesPerSecond} maximum={data.maximumBytesPerSecond} onClose={() => setEditing(null)} />}
     {assigning && <AssignProfileDialog {...assigning} onClose={() => setAssigning(null)} />}
+    <ConfirmDialog open={deletingProfile !== null} destructive onClose={() => setDeletingProfile(null)} title={tx("“{0}” profili silinsin mi?", { "0": deletingProfile?.name ?? '' })} confirmLabel={tx("Profili sil")}
+      consequence={{
+        what: tx("Profil silinir. Bu profili kullanan hedeflerde saate göre değişen sınır artık uygulanmaz; yalnızca sabit sınırlar geçerli olur."),
+        who: tx("Bu profili kullanan çalışma alanı, yedekleme bilgisayarı ve yedekleme işleri etkilenir."),
+        reversible: tx("Hayır. Profili yeniden oluşturmanız ve atamanız gerekir."),
+      }}
+      pending={deleteProfile.isPending} error={deleteProfile.error}
+      onConfirm={() => deletingProfile && deleteProfile.mutate(deletingProfile.id, { onSuccess: () => setDeletingProfile(null) })} />
     {editingProfile && data && <ProfileDialog profile={editingProfile === 'new' ? null : editingProfile} minimum={data.minimumBytesPerSecond} maximum={data.maximumBytesPerSecond} onClose={() => setEditingProfile(null)} />}
   </div>
 }

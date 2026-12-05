@@ -5,6 +5,8 @@ import * as api from '@/features/artifact-encryption/api'
 import { keyId, makeTenantEncryption } from '@/features/artifact-encryption/test-fixtures'
 
 import { renderPlatform } from '@/features/platform/test-utils'
+import { axeViolations } from '@/test/axe'
+import { setViewport } from '@/test/viewport'
 import { TenantContext } from '@/features/tenancy/tenant-context'
 import { EncryptionPage } from './encryption-page'
 
@@ -104,5 +106,23 @@ describe('tenant encryption page', () => {
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Acme' } })
     fireEvent.click(confirm)
     await waitFor(() => expect(api.removeTenantRecoveryKey).toHaveBeenCalledWith('tenant-a'))
+  })
+})
+
+describe('tenant encryption page on shared patterns', () => {
+  it('has no axe violations with the recovery key form open', async () => {
+    const { container } = mount()
+    fireEvent.click(await screen.findByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    await screen.findByLabelText('Genel anahtar (PEM)')
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('is view only on small screens: no add, change or remove action', async () => {
+    setViewport(false)
+    vi.mocked(api.getTenantEncryption).mockResolvedValue(makeTenantEncryption({ tenantRecovery: { keyId: 'e'.repeat(32), keyVersion: 1, createdAt: '2026-10-19T10:00:00Z' } }))
+    mount()
+    expect(await screen.findByText('Kurtarma anahtarınız eklenmiş.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Anahtarı kaldır|Kurtarma anahtarı ekle|Anahtarı değiştir|Anahtarı kaydet/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Genel anahtar (PEM)')).not.toBeInTheDocument()
   })
 })

@@ -1,6 +1,7 @@
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EditConnectionDialog, SecretDialog } from './connection-dialogs'
 import { useGoogleDriveDisconnect, type ConnectionOps } from './hooks'
@@ -20,11 +21,12 @@ function secretFieldsOf(connection: ConnectionView, descriptor?: ProviderDescrip
 }
 
 /**
- * Every button follows `connection.permissions` and nothing else: the API computed them for this caller on this route, so the same component
+ * Mobile is view-only, so nothing renders on a small screen. Every button follows `connection.permissions` and nothing else: the API computed them for this caller on this route, so the same component
  * serves a tenant user and a PlatformAdmin.
  */
 export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'] }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[] }) {
   useLanguage()
+  const large = useLargeScreen()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const { permissions } = connection
   const secretFields = secretFieldsOf(connection, descriptor)
@@ -44,6 +46,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
   const { start: startGoogleOAuth, connect: connectGoogle, outcome: googleOutcome } = useGoogleOAuth(ops)
   const disconnectGoogle = useGoogleDriveDisconnect()
 
+  if (!large) return null
   return <div className="space-y-2">
     <div className="flex flex-wrap gap-2">
       {show.includes('edit') && (permissions.canEdit || permissions.canSetQuotaScope) && <Button variant="outline" size="sm" aria-label={label(tx('düzenle'))} onClick={() => open('edit', ops.update.reset)}>{tx("Düzenle")}</Button>}
@@ -92,7 +95,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
       }}
       pending={ops.setEnabled.isPending} error={ops.setEnabled.error} errorScope="storageConnection"
       onConfirm={() => { if (!cannotEnable) ops.setEnabled.mutate({ connection, enabled: !toggledOn }, { onSuccess: close }) }} />
-    <ConfirmDialog name={connection.name} open={dialog === 'delete'} onClose={close} title={tx("“{0}” silinsin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Bağlantıyı sil")}
+    <ConfirmDialog destructive name={connection.name} open={dialog === 'delete'} onClose={close} title={tx("“{0}” silinsin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Bağlantıyı sil")}
       consequence={{
         what: tx("Bağlantı kalıcı olarak silinir. Bir yedek kopyası veya yedekleme işi hâlâ bu bağlantıyı kullanıyorsa silinemez; önce bunların başka bir depolamaya taşınması gerekir."),
         who: tx("Bu bağlantıyı kullanan yedekleme işleri ve kopyalar etkilenir."),

@@ -1,11 +1,11 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { HubConnectionBuilder } from '@microsoft/signalr'
 import { QueryClientContext, useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
-import { Popover } from '@base-ui/react/popover'
 import { AlertTriangle, Bell, Check, Info, Server, Share2, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ErrorNotice } from '@/components/ui/notice'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -136,12 +136,12 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     </li>
   }
 
-  return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger render={<Button variant="outline" size="sm" aria-label={tx('Bildirimler {0} okunmamış', { '0': unread > 99 ? `99+ (${unread})` : unread })} />}>
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={<Button variant="outline" size="sm" aria-label={tx('Bildirimler {0} okunmamış', { '0': unread > 99 ? `99+ (${unread})` : unread })} />}>
       <Bell aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{tx('Bildirimler')}</span>{' '}
       {unread > 0 && <Badge tone="accent" className="tabular-nums">{unread > 99 ? '99+' : unread}</Badge>}
-    </Popover.Trigger>
-    <Popover.Portal><Popover.Positioner align="end" sideOffset={8} collisionPadding={8} className="z-50"><Popover.Popup aria-label={tx('Bildirimler')} className="flex max-h-[min(80dvh,34rem)] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface-raised shadow-overlay outline-none">
+    </PopoverTrigger>
+    <PopoverContent align="end" sideOffset={8} collisionPadding={8} aria-label={tx('Bildirimler')} className="flex max-h-[min(80dvh,34rem)] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h2 className="font-medium text-text-heading">{tx('Bildirimler')}</h2>
         {unread > 0 && <Button variant="ghost" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(unreadItems.map((item) => item.id))}>{tx('Tümünü okundu işaretle')}</Button>}
@@ -154,6 +154,6 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
           : <ul className="divide-y divide-border">{items.map(row)}</ul>}
       </div>
       {settingsHref && <div className="border-t border-border px-4 py-2">{openLink(settingsHref, 'text-sm font-medium text-primary underline-offset-4 hover:underline', tx('Bildirim ayarları'), () => setOpen(false))}</div>}
-    </Popover.Popup></Popover.Positioner></Popover.Portal>
-  </Popover.Root>
+    </PopoverContent>
+  </Popover>
 }

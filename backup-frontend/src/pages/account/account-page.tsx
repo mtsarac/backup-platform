@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ErrorNotice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
+import { Fact, Facts } from '@/components/ui/section'
 import { useAuth } from '@/features/auth/use-auth'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -17,9 +17,7 @@ export function AccountPage() {
   async function signOut() { setBusy(true); setError(null); try { await logout() } catch (error) { setError(describeError(error)) } finally { setBusy(false) } }
   return <div className="space-y-6">
     <PageHeader title={tx('Hesap')} description={tx('Oturum açtığınız hesabın bilgileri.')} />
-    <Card padding="lg"><dl className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-      <dt className="text-sm text-text-muted">{tx('Görünen ad')}</dt><dd className="min-w-0 break-words font-medium text-text-heading">{user?.displayName}</dd>
-    </dl></Card>
+    <Facts columns={1}><Fact label={tx('Görünen ad')}>{user?.displayName}</Fact></Facts>
     <div><Button variant="outline" disabled={busy} onClick={() => { void signOut() }}><LogOut aria-hidden="true" className="size-4" />{tx('Çıkış')}</Button></div>
     {error && <ErrorNotice {...error} />}
   </div>

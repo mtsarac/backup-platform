@@ -1,5 +1,7 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import axe from 'axe-core'
 import { render } from '@/test/render'
+import { setViewport } from '@/test/viewport'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -123,16 +125,43 @@ describe('Depolama', () => {
   it('names the system defaults "Yerel disk" and "Merkezi depolama" and badges only the local default', async () => {
     vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
     mount()
-    expect(await screen.findByRole('article', { name: 'Yerel disk' })).toBeInTheDocument()
-    expect(screen.getByRole('article', { name: 'Merkezi depolama' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Yerel disk' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Merkezi depolama' })).toBeInTheDocument()
     expect(screen.queryByText('Local')).not.toBeInTheDocument()
     expect(screen.queryByText('Managed Storage')).not.toBeInTheDocument()
     expect(screen.getAllByText('Varsayılan')).toHaveLength(1)
   })
+  it('puts the add action in the page header only on large screens', async () => {
+    vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
+    mount()
+    const header = (await screen.findByRole('heading', { level: 1, name: 'Depolama' })).closest('header')!
+    expect(await within(header).findByRole('link', { name: 'Depolama bağlantısı ekle' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/new')
+    cleanup()
+    setViewport(false)
+    mount()
+    await screen.findByRole('link', { name: 'Yerel disk' })
+    expect(screen.queryByRole('link', { name: 'Depolama bağlantısı ekle' })).not.toBeInTheDocument()
+  })
+  it('lists failed deletions as cards without a table on small screens', async () => {
+    setViewport(false)
+    vi.mocked(artifactApi.listArtifacts).mockResolvedValue({ items: [{ id: 'a', runId: 'run-1', jobName: 'Muhasebe', replicas: [] } as unknown as BackupArtifact], totalCount: 1, page: 1, pageSize: 25 })
+    mount()
+    expect(await screen.findByRole('link', { name: 'Muhasebe' })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+  it('has no axe violations on the storage page with connections and failed deletions', async () => {
+    vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
+    vi.mocked(artifactApi.listArtifacts).mockResolvedValue({ items: [{ id: 'a', runId: 'run-1', jobName: 'Muhasebe', databaseName: 'Accounting', sizeBytes: 2048, createdAt: '2026-10-05T10:00:00Z', replicas: [] } as unknown as BackupArtifact], totalCount: 1, page: 1, pageSize: 25 })
+    mount()
+    await screen.findByRole('table', { name: 'Silinemeyen yedek dosyaları' })
+    await screen.findByRole('table', { name: 'Depolama bağlantıları' })
+    const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
+  })
   it('keeps the name of a default the owner renamed', async () => {
     vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeConnection({ name: 'Ofis diski' })] })
     mount()
-    expect(await screen.findByRole('article', { name: 'Ofis diski' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Ofis diski' })).toBeInTheDocument()
     expect(screen.getByText('Varsayılan')).toBeInTheDocument()
   })
 })

@@ -4,11 +4,12 @@ import { Plus } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
-import { DataList, type Column } from '@/components/data/data-list'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { QueryState } from '@/components/data/query-state'
 import { ErrorNotice } from '@/components/ui/notice'
 import { linkClass } from '@/components/ui/form-styles'
-import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -41,6 +42,7 @@ const failedColumns = (base: string): Column<BackupArtifact>[] => [
 
 export function StorageLayout() {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
   const base = `/tenants/${tenantId}`
   const connections = useTenantConnections()
@@ -49,7 +51,7 @@ export function StorageLayout() {
   const failed = useArtifacts(tenantId, { ...toServerQuery(failedState), state: 'DeleteFailed' })
   const failures = [connections, quota, failed].filter(query => query.isError)
   return <div className="space-y-6">
-    <PageHeader title={tx('Depolama')} actions={connections.data?.items.length ? <Link to={`${base}/storage/connections/new`} className={buttonVariants()}><Plus aria-hidden="true" className="size-4" />{tx('Depolama bağlantısı ekle')}</Link> : undefined} />
+    <PageHeader title={tx('Depolama')} actions={large && connections.data?.items.length ? <Link to={`${base}/storage/connections/new`} className={buttonVariants()}><Plus aria-hidden="true" className="size-4" />{tx('Depolama bağlantısı ekle')}</Link> : undefined} />
     {failures.length > 0 && <ErrorNotice title={tx('Depolama bilgileri alınamadı')} error={failures[0].error} onRetry={() => { failures.forEach(query => void query.refetch()) }} />}
     {failures.length === 0 && <>
       <QueryState isPending={quota.isPending} error={null}>
@@ -63,9 +65,9 @@ export function StorageLayout() {
     {failures.length === 0 && failed.data && (failed.data.totalCount > 0 || failedState.filtering) && <Section title={tx('Silinemeyen yedek dosyaları')}>
       <div className="space-y-4">
         <ListToolbar state={failedState} label={tx('Yedek dosyası filtreleri')} total={failed.data.totalCount} search={{ label: tx('Yedek dosyası ara'), placeholder: tx('İş, veritabanı veya dosya adı') }} />
-        <DataList caption={tx('Silinemeyen yedek dosyaları')} rows={failed.data.items} columns={failedColumns(base)} keyExtractor={artifact => artifact.id} sort={sortProps(failedState)}
-          emptyMessage={tx('Aramanızla eşleşen yedek dosyası yok.')} onClearFilters={failedState.filtering ? failedState.clear : undefined} />
-        <ListPager state={failedState} total={failed.data.totalCount} disabled={failed.isFetching} label={tx('Yedek dosyası sayfaları')} />
+        <DataTable caption={tx('Silinemeyen yedek dosyaları')} rows={failed.data.items} columns={failedColumns(base)} keyExtractor={artifact => artifact.id} sort={sortProps(failedState)}
+          emptyMessage={tx('Aramanızla eşleşen yedek dosyası yok.')} onClearFilters={failedState.filtering ? failedState.clear : undefined}
+          pagination={{ page: failedState.page, pageSize: failedState.pageSize, totalCount: failed.data.totalCount, onPageChange: failedState.setPage }} />
       </div>
     </Section>}
   </div>

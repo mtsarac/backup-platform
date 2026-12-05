@@ -1,11 +1,14 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
+import { axeViolations } from '@/test/axe'
+import { setViewport } from '@/test/viewport'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from '@/features/upload-bandwidth/api'
+import { deleteBandwidthProfile, getBandwidthProfiles, getUploadBandwidth, saveBandwidthProfile, setUploadBandwidth } from '@/features/upload-bandwidth/api'
 import { ApiError } from '@/lib/api/client'
+import { SettingsLayout } from '@/pages/settings/settings-layout'
 import { UploadBandwidthPage } from './upload-bandwidth-page'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { name: 'Acme A.Ş.' } }))
@@ -34,6 +37,10 @@ const technicalDetails = async () => {
   return within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
 }
 const rawRate = /\d B\/sn/
+const rowAction = async (name: string, item: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^İşlemler\\W+${name}$`) }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: item }))
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -93,7 +100,7 @@ describe('upload bandwidth page', () => {
   it('shows what will be saved in the limit dialog only as an exact value under technical details', async () => {
     mount()
     await openTab(/^Yedekleme bilgisayarları$/)
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle — SQL-01' }))
+    await rowAction('SQL-01', 'Düzenle')
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByText('1.250.000 B/sn')).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Teknik ayrıntılar' }))
@@ -107,7 +114,7 @@ describe('upload bandwidth page', () => {
   it('saves an agent limit in bytes per second after unit conversion', async () => {
     mount()
     await openTab(/^Yedekleme bilgisayarları$/)
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle — SQL-02' }))
+    await rowAction('SQL-02', 'Düzenle')
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByLabelText("Sınırsız (sınır yok)"))
     fireEvent.change(within(dialog).getByLabelText('Hız sınırı'), { target: { value: '20' } })
@@ -119,7 +126,7 @@ describe('upload bandwidth page', () => {
   it('opens an existing limit in its clean unit and removes it with Unlimited (null)', async () => {
     mount()
     await openTab(/^Yedekleme bilgisayarları$/)
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle — SQL-01' }))
+    await rowAction('SQL-01', 'Düzenle')
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Hız sınırı')).toHaveValue('10')
     expect(within(dialog).queryByLabelText('Birim')).not.toBeInTheDocument()
@@ -132,7 +139,7 @@ describe('upload bandwidth page', () => {
   it('blocks out-of-range values client-side', async () => {
     mount()
     await openTab(/^Yedekleme işleri$/)
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle — Günlük ERP' }))
+    await rowAction('Günlük ERP', 'Düzenle')
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Hız sınırı'), { target: { value: '0,1' } })
     expect(within(dialog).getByText(/arasında olmalıdır/)).toBeInTheDocument()
@@ -143,7 +150,7 @@ describe('upload bandwidth page', () => {
   it('keeps the dialog open and shows the server error', async () => {
     vi.mocked(setUploadBandwidth).mockRejectedValue(new ApiError(400, { error: 'invalid_request', field: 'bytesPerSecond', code: 'out_of_range' }))
     mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Düzenle — Acme A.Ş.' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Düzenle\W+Acme/ }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Kaydet' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('izin verilen aralığın dışında')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -259,7 +266,7 @@ describe('upload bandwidth page', () => {
     await waitFor(() => expect(saveBandwidthProfile).toHaveBeenCalledWith('tenant-a', { id: undefined, name: profile.name, timeZoneId: browserZone, windows: profile.windows }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(await screen.findByText('Pazartesi 09:00–18:00: Aktarımı duraklat')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
+    await rowAction('Mesai molası', 'Düzenle')
     dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/09:00 - 18:00 → Aktarımı duraklat/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
@@ -300,6 +307,62 @@ describe('upload bandwidth page', () => {
   it('guides to the one primary action when no profile exists', async () => {
     mount()
     await openTab(/^Profiller$/)
+    expect(await screen.findByText(/Henüz profil yok/)).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Yeni profil' })).toBeInTheDocument()
+  })
+
+  it('lists profiles in a table and deletes one only after confirmation', async () => {
+    const profile = { id: 'profile-1', name: 'Mesai', timeZoneId: 'Europe/Istanbul', windows: [{ dayOfWeek: 1, startTime: '09:00:00', endTime: '18:00:00', bytesPerSecond: 1_250_000 }] }
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([profile])
+    vi.mocked(deleteBandwidthProfile).mockResolvedValue(undefined)
+    mount()
+    await openTab(/^Profiller$/)
+    expect(await screen.findByRole('table', { name: 'Bant genişliği profilleri' })).toBeInTheDocument()
+    expect(row('Mesai')).toHaveTextContent('Pazartesi 09:00–18:00: 10 Mbit/sn')
+    await rowAction('Mesai', 'Sil')
+    const dialog = await screen.findByRole('dialog', { name: /Mesai/ })
+    expect(deleteBandwidthProfile).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Profili sil' }))
+    await waitFor(() => expect(deleteBandwidthProfile).toHaveBeenCalledWith('tenant-a', 'profile-1'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('shows an error with a retry when the profiles cannot be loaded', async () => {
+    vi.mocked(getBandwidthProfiles).mockRejectedValueOnce(new ApiError(503, { error: 'service_unavailable' })).mockResolvedValue([])
+    mount()
+    await openTab(/^Profiller$/)
+    fireEvent.click(await screen.findByRole('button', { name: /tekrar|dene|yenile/i }))
+    expect(await screen.findByText(/Henüz profil yok/)).toBeInTheDocument()
+  })
+
+  it('shows only the limits on small screens, with no way to edit, assign, create or delete', async () => {
+    setViewport(false)
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p', name: 'Mesai', timeZoneId: 'UTC', windows: [] }])
+    mount()
+    await screen.findByTestId('tenant-limit')
+    expect(screen.queryByRole('button', { name: /Düzenle|Profil ata/ })).not.toBeInTheDocument()
+    await openTab(/^Yedekleme bilgisayarları$/)
+    expect(await screen.findByRole('list', { name: 'Yedekleme bilgisayarı sınırları' })).toHaveTextContent('SQL-01')
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    await openTab(/^Yedekleme işleri$/)
+    expect(await screen.findByRole('list', { name: 'Yedekleme işi sınırları' })).toHaveTextContent('Günlük ERP')
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    await openTab(/^Profiller$/)
+    expect(await screen.findByRole('list', { name: 'Bant genişliği profilleri' })).toHaveTextContent('Mesai')
+    expect(screen.queryByRole('button', { name: /İşlemler|Yeni profil/ })).not.toBeInTheDocument()
+  })
+
+  it('has no axe violations in the settings layout on every bandwidth tab', async () => {
+    vi.mocked(getBandwidthProfiles).mockResolvedValue([{ id: 'p', name: 'Mesai', timeZoneId: 'UTC', windows: [{ dayOfWeek: 1, startTime: '09:00:00', endTime: '18:00:00', bytesPerSecond: 0 }] }])
+    const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/tenants/tenant-a/settings/bandwidth']}><Routes>
+      <Route path="/tenants/:tenantId/settings" element={<SettingsLayout />}><Route path="bandwidth" element={<UploadBandwidthPage />} /></Route>
+    </Routes></MemoryRouter></QueryClientProvider>)
+    await screen.findByTestId('tenant-limit')
+    expect(await axeViolations(container)).toEqual([])
+    for (const [tab, ready] of [[/^Yedekleme bilgisayarları$/, 'SQL-01'], [/^Yedekleme işleri$/, 'Günlük ERP'], [/^Profiller$/, 'Mesai']] as const) {
+      await openTab(tab)
+      await screen.findByRole('row', { name: new RegExp(`^${ready}`) })
+      expect(await axeViolations(container)).toEqual([])
+    }
   })
 })

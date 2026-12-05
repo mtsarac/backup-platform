@@ -1,26 +1,21 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import type { ChangeEvent } from 'react'
-import { SortMenu } from '@/components/data/data-list'
-import { Send } from 'lucide-react'
-import { ListEmpty } from '@/features/lists/list-empty'
-import { ListPager } from '@/features/lists/list-pager'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Section } from '@/components/ui/section'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { TechnicalDetails } from '@/components/ui/technical-details'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
-import { Button } from '@/components/ui/button'
-import { FilterField } from '@/components/ui/filters'
-import { Fact, Facts, Section } from '@/components/ui/section'
-import { Card } from '@/components/ui/card'
-import { QueryState } from '@/components/data/query-state'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useNotificationDeliveries } from './hooks'
 import { eventTypeLabels, kindLabels, phaseLabels, severityLabels } from './labels'
 import { channelKinds, deliveryStatuses, eventTypes, visibleChannelKinds, visibleEventTypes } from './types'
 import type { NotificationDelivery } from './types'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
 import { statusLabel } from '@/lib/status'
-import { Select } from '@/components/ui/text-input'
 
 const listConfig = {
   search: true,
@@ -29,60 +24,74 @@ const listConfig = {
   pageKey: 'deliveries-page',
   paramPrefix: 'deliveries-',
 } as const
-const sortOptions = () => [
-  { key: 'createdAt', label: tx('Zaman') }, { key: 'status', label: tx('Durum') }, { key: 'kind', label: tx('Kanal türü') },
-  { key: 'eventType', label: tx('Olay türü') }, { key: 'channel', label: tx('Kanal') }, { key: 'attempts', label: tx('Deneme') },
-]
 
-function DeliveryCard({ delivery }: { delivery: NotificationDelivery }) {
-  const event = eventTypeLabels[delivery.eventType] ?? delivery.eventType
-  return <li><Card as="article" aria-label={tx('{0} · {1}', { '0': event, '1': delivery.subjectName })} className="space-y-3">
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <h3 className="min-w-0 break-words font-medium text-text-heading">{event} · {delivery.subjectName}</h3>
-      <StatusPill domain="delivery" status={delivery.status} />
-    </div>
-    <Facts>
-      <Fact label={tx('Zaman')}><time dateTime={delivery.createdAt} title={formatDateTime(delivery.createdAt)}>{formatRelativeTime(delivery.createdAt)}</time></Fact>
-      <Fact label={tx('Kanal')} hint={<span className="break-all">{kindLabels[delivery.channelKind]} · {delivery.targetDisplay}</span>}>{delivery.channelName}</Fact>
-    </Facts>
-    <TechnicalDetails items={[
-      { label: tx('Gönderim kimliği'), value: delivery.id },
-      { label: tx('Olay kimliği'), value: delivery.eventId },
-      { label: tx('Olay türü'), value: delivery.eventType },
-      { label: tx('Aşama'), value: phaseLabels[delivery.phase] },
-      { label: tx('Önem düzeyi'), value: severityLabels[delivery.severity] },
-      { label: tx('Deneme'), value: String(delivery.attempts) },
-      ...(delivery.errorCode ? [{ label: tx('Hata kodu'), value: delivery.errorCode }] : []),
-      ...(delivery.nextAttemptAt ? [{ label: tx('Sonraki deneme'), value: formatDateTime(delivery.nextAttemptAt) }] : []),
-      ...(delivery.sentAt ? [{ label: tx('Gönderilme zamanı'), value: formatDateTime(delivery.sentAt) }] : []),
-    ]} />
-  </Card></li>
-}
+type FilterName = 'status' | 'kind' | 'eventType'
 
 export function DeliveriesSection() {
   useLanguage()
   const state = useListState(listConfig)
   const deliveries = useNotificationDeliveries(toServerQuery(state))
   const data = deliveries.data
-  const { status, kind, eventType } = state.filters
-  const filter = (name: 'status' | 'kind' | 'eventType') => (event: ChangeEvent<HTMLSelectElement>) => state.setFilter(name, event.target.value)
+  const columns: Column<NotificationDelivery>[] = [
+    {
+      key: 'createdAt', header: tx('Zaman'), sortable: true,
+      render: delivery => <time dateTime={delivery.createdAt} title={formatDateTime(delivery.createdAt)}>{formatRelativeTime(delivery.createdAt)}</time>,
+    },
+    {
+      key: 'eventType', header: tx('Olay türü'), sortable: true, card: 'title', wrap: true,
+      render: delivery => tx('{0} · {1}', { '0': eventTypeLabels[delivery.eventType] ?? delivery.eventType, '1': delivery.subjectName }),
+    },
+    {
+      key: 'channel', header: tx('Kanal'), sortable: true, wrap: true,
+      render: delivery => <><span className="block">{delivery.channelName}</span><span className="block break-all text-sm text-muted-foreground">{kindLabels[delivery.channelKind]} · {delivery.targetDisplay}</span></>,
+    },
+    { key: 'status', header: tx('Durum'), sortable: true, card: 'status', render: delivery => <StatusBadge domain="delivery" status={delivery.status} /> },
+    { key: 'attempts', header: tx('Deneme'), sortable: true, render: delivery => delivery.attempts },
+    { key: 'errorCode', header: tx('Hata kodu'), wrap: true, render: delivery => delivery.errorCode ?? '-' },
+    {
+      key: 'details', header: tx('Ayrıntılar'), card: 'hidden', wrap: true,
+      render: delivery => <TechnicalDetails items={[
+        { label: tx('Gönderim kimliği'), value: delivery.id },
+        { label: tx('Olay kimliği'), value: delivery.eventId },
+        { label: tx('Olay türü'), value: delivery.eventType },
+        { label: tx('Aşama'), value: phaseLabels[delivery.phase] },
+        { label: tx('Önem düzeyi'), value: severityLabels[delivery.severity] },
+        ...(delivery.nextAttemptAt ? [{ label: tx('Sonraki deneme'), value: formatDateTime(delivery.nextAttemptAt) }] : []),
+        ...(delivery.sentAt ? [{ label: tx('Gönderilme zamanı'), value: formatDateTime(delivery.sentAt) }] : []),
+      ]} />,
+    },
+  ]
+  const all = tx('Tümü')
+  const filters: { name: FilterName; label: string; names: Record<string, string> }[] = [
+    { name: 'status', label: tx('Durum'), names: { '': all, ...Object.fromEntries(deliveryStatuses.map(item => [item, statusLabel('delivery', item)])) } },
+    { name: 'kind', label: tx('Kanal türü'), names: { '': all, ...Object.fromEntries(visibleChannelKinds().map(item => [item, kindLabels[item]])) } },
+    { name: 'eventType', label: tx('Olay türü'), names: { '': all, ...Object.fromEntries([...visibleEventTypes(), 'test' as const].map(item => [item, eventTypeLabels[item]])) } },
+  ]
 
   return <Section title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>
     <div className="space-y-4">
       <ListToolbar state={state} label={tx("Gönderim filtreleri")} search={{ label: tx("Gönderim ara"), placeholder: tx("Kanal, hedef veya olay") }} total={data?.totalCount}>
-        <FilterField label={tx("Durum")}><Select aria-label={tx("Durum")} value={status} onChange={filter('status')}><option value="">{tx("Tümü")}</option>{deliveryStatuses.map((item) => <option key={item} value={item}>{statusLabel('delivery', item)}</option>)}</Select></FilterField>
-        <FilterField label={tx("Kanal türü")}><Select aria-label={tx("Kanal türü")} value={kind} onChange={filter('kind')}><option value="">{tx("Tümü")}</option>{visibleChannelKinds().map((item) => <option key={item} value={item}>{kindLabels[item]}</option>)}</Select></FilterField>
-        <FilterField label={tx("Olay türü")}><Select aria-label={tx("Olay türü")} value={eventType} onChange={filter('eventType')}><option value="">{tx("Tümü")}</option>{[...visibleEventTypes(), 'test' as const].map((item) => <option key={item} value={item}>{eventTypeLabels[item]}</option>)}</Select></FilterField>
+        {filters.map(({ name, label, names }) => <Field key={name} label={label}>{control =>
+          <Select value={state.filters[name]} onValueChange={value => state.setFilter(name, value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => names[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(names).map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>)}
       </ListToolbar>
-      <QueryState isPending={deliveries.isPending} error={deliveries.error}>
-        {data && (data.totalCount === 0
-          ? <ListEmpty icon={Send} message={tx("Gönderim kaydı bulunamadı.")} filtering={state.filtering} onClear={state.clear} action={<Button disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>{tx('Yenile')}</Button>} />
-          : <>
-            <SortMenu options={sortOptions()} sort={sortProps(state)} />
-            <ul className="space-y-3">{data.items.map(delivery => <DeliveryCard key={delivery.id} delivery={delivery} />)}</ul>
-          </>)}
-        {data && <ListPager state={state} total={data.totalCount} disabled={deliveries.isFetching} label={tx("Gönderim sayfaları")} />}
-      </QueryState>
+      <DataTable
+        rows={data?.items ?? []}
+        columns={columns}
+        keyExtractor={delivery => delivery.id}
+        caption={tx('Gönderim geçmişi')}
+        sort={sortProps(state)}
+        isPending={deliveries.isPending}
+        error={deliveries.error}
+        onRetry={() => void deliveries.refetch()}
+        emptyMessage={state.filtering ? tx("Aramayla eşleşen kayıt yok.") : tx("Gönderim kaydı bulunamadı.")}
+        emptyAction={state.filtering ? undefined : <Button disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>{tx('Yenile')}</Button>}
+        onClearFilters={state.filtering ? state.clear : undefined}
+        pagination={data && data.totalCount > 0 ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage } : undefined}
+      />
     </div>
   </Section>
 }

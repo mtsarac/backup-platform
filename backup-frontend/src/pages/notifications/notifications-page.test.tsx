@@ -1,6 +1,8 @@
 import { formatDateTime } from '@/lib/format'
 import { screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
+import { axeViolations } from '@/test/axe'
+import { setViewport } from '@/test/viewport'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import type { UserEvent } from '@testing-library/user-event'
@@ -41,10 +43,19 @@ function mount(path = '/') {
 }
 
 const openTab = async (user: UserEvent, name: string) => user.click(await screen.findByRole('tab', { name }))
+const row = async (name: string) => within(await screen.findByRole('row', { name: new RegExp(name) }))
 const openChannelDetails = async (user: UserEvent, name: string) => {
-  const card = within(await screen.findByRole('article', { name }))
-  await user.click(card.getByRole('button', { name: 'Teknik ayrıntılar' }))
-  return within(card.getByRole('region', { name: 'Teknik ayrıntılar' }))
+  const channelRow = await row(name)
+  await user.click(channelRow.getByRole('button', { name: 'Teknik ayrıntılar' }))
+  return within(channelRow.getByRole('region', { name: 'Teknik ayrıntılar' }))
+}
+const channelAction = async (user: UserEvent, channelName: string, item: string | RegExp) => {
+  await user.click(await screen.findByRole('button', { name: new RegExp(`^İşlemler\\W+${channelName}$`) }))
+  await user.click(await screen.findByRole('menuitem', { name: item }))
+}
+const pickFilter = async (user: UserEvent, filter: string, option: string) => {
+  await user.click(screen.getByRole('combobox', { name: filter }))
+  await user.click(await screen.findByRole('option', { name: option }))
 }
 
 beforeEach(() => {
@@ -69,7 +80,7 @@ describe('role gating', () => {
     expect(api.getDeliveries).not.toHaveBeenCalled()
     await openTab(user, 'Gönderim geçmişi')
     expect(await screen.findByRole('heading', { name: 'Gönderim geçmişi' })).toBeInTheDocument()
-    expect(screen.queryByRole('article', { name: 'Ops mailbox' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Kanallar' })).not.toBeInTheDocument()
   })
 })
 
@@ -89,7 +100,7 @@ describe('URL state', () => {
     mount('/?tab=deliveries&status=failed&kind=webhook&eventType=bogus&deliveries-page=2')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed', kind: 'webhook', eventType: undefined }, expect.anything())
-    expect(screen.getByLabelText('Durum')).toHaveValue('failed')
+    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Başarısız')
   })
 
   it('clears delivery filters with one action', async () => {
@@ -125,36 +136,78 @@ describe('policy', () => {
 })
 
 describe('channels', () => {
-  const card = (name: string) => within(screen.getByRole('article', { name }))
-
-  it('shows confirmation and delivery result, with technical codes collapsed', async () => {
+  it('lists channels in a table with status, last delivery and technical codes collapsed', async () => {
+    vi.mocked(api.getChannels).mockResolvedValue({ items: [channel({ lastDelivery: { status: 'failed', at: '2026-10-14T10:00:00Z', errorCode: 'smtp_unavailable' } }), channel({ id: 'c-hook', kind: 'webhook', name: 'Pager', recipientVerified: null, targetDisplay: 'https://hooks.example.com/…', authentication: 'bearer', hasSecret: true })] })
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await screen.findByRole('article', { name: 'Pager' })
-    expect(card('Ops mailbox').getByText('Adres onaylandı')).toBeInTheDocument()
+    const mailbox = await row('Ops mailbox')
+    const pager = await row('Pager')
+    expect(mailbox.getByText('Adres onaylandı')).toBeInTheDocument()
+    expect(mailbox.getByText('Etkin')).toBeInTheDocument()
+    expect(mailbox.getByText('Başarısız')).toBeInTheDocument()
+    expect(mailbox.getByText(/ops@example.com/)).toBeInTheDocument()
+    expect(pager.getByText(/https:\/\/hooks.example.com\/…/)).toBeInTheDocument()
+    expect(pager.getByText('Henüz gönderim yok')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(card('Ops mailbox').getByText(/ops@example.com/)).toBeInTheDocument()
-    expect(card('Pager').getByText(/https:\/\/hooks.example.com\/…/)).toBeInTheDocument()
-    expect(card('Pager').queryByText(/Gizli anahtar kayıtlı/)).not.toBeInTheDocument()
+    expect(pager.queryByText(/Gizli anahtar kayıtlı/)).not.toBeInTheDocument()
+    expect(mailbox.queryByText('smtp_unavailable')).not.toBeInTheDocument()
     const details = await openChannelDetails(user, 'Pager')
     expect(details.getByText(/Gizli anahtar kayıtlı/)).toBeInTheDocument()
-    expect(details.getByRole('button', { name: /(?:Secret|Gizli anahtarı) temizle — Pager/ })).toBeInTheDocument()
-    const mailbox = await openChannelDetails(user, 'Ops mailbox')
-    expect(mailbox.queryByRole('button', { name: /secret/i })).not.toBeInTheDocument()
+    expect((await openChannelDetails(user, 'Ops mailbox')).getByText('smtp_unavailable')).toBeInTheDocument()
   })
 
-  it('marks an email address that has not confirmed and offers to resend the confirmation instead of a test', async () => {
+  it('offers the secret action only for a webhook that holds a secret', async () => {
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Kanallar')
+    await user.click(await screen.findByRole('button', { name: /^İşlemler\W+Ops mailbox$/ }))
+    expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Düzenle', 'Test gönder', 'Devre dışı bırak', 'Sil'])
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: /^İşlemler\W+Pager$/ }))
+    expect(await screen.findByRole('menuitem', { name: /(?:Secret|Gizli anahtarı) temizle/ })).toBeInTheDocument()
+  })
+
+  it('shows an empty state with the add action when there is no channel', async () => {
+    vi.mocked(api.getChannels).mockResolvedValue({ items: [] })
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Kanallar')
+    expect(await screen.findByText('Henüz bildirim kanalı yok.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kanal ekle' })).toBeInTheDocument()
+  })
+
+  it('shows an error with a retry when the channels cannot be loaded', async () => {
+    vi.mocked(api.getChannels).mockRejectedValueOnce(new ApiError(503, { error: 'service_unavailable' })).mockResolvedValue({ items: [channel()] })
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Kanallar')
+    await user.click(await screen.findByRole('button', { name: /tekrar|dene|yenile/i }))
+    expect(await row('Ops mailbox')).toBeTruthy()
+  })
+
+  it('hides every mutating action on small screens', async () => {
+    setViewport(false)
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Kanallar')
+    expect(await screen.findByRole('list', { name: 'Kanallar' })).toBeInTheDocument()
+    expect(screen.getByText('Ops mailbox')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kanal ekle' })).not.toBeInTheDocument()
+  })
+
+  it('shows confirmation state and resends the confirmation instead of a test for an unconfirmed address', async () => {
     vi.mocked(api.getChannels).mockResolvedValue({ items: [channel({ recipientVerified: false })] })
     vi.mocked(api.testChannel).mockResolvedValue({ deliveryId: 'd9' })
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await screen.findByRole('article', { name: 'Ops mailbox' })
-    expect(card('Ops mailbox').getByText('Adres onayı bekleniyor')).toBeInTheDocument()
-    expect(card('Ops mailbox').queryByRole('button', { name: 'Test gönder — Ops mailbox' })).not.toBeInTheDocument()
-    await user.click(card('Ops mailbox').getByRole('button', { name: 'Onay isteğini yeniden gönder — Ops mailbox' }))
-    expect(await card('Ops mailbox').findByRole('status')).toHaveTextContent('Onay isteği')
+    expect((await row('Ops mailbox')).getByText('Adres onayı bekleniyor')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^İşlemler\W+Ops mailbox$/ }))
+    expect(screen.queryByRole('menuitem', { name: 'Test gönder' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('menuitem', { name: 'Onay isteğini yeniden gönder' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Onay isteği')
     expect(api.testChannel).toHaveBeenCalledWith('tenant-a', 'c-mail')
   })
 
@@ -163,8 +216,8 @@ describe('channels', () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await user.click(await screen.findByRole('button', { name: 'Test gönder — Ops mailbox' }))
-    expect(await card('Ops mailbox').findByRole('alert')).toHaveTextContent('saatlik test sınırına')
+    await channelAction(user, 'Ops mailbox', 'Test gönder')
+    expect(await screen.findByRole('alert')).toHaveTextContent('saatlik test sınırına')
   })
 
   it('shows a friendly error when the transport is not configured and a success note otherwise', async () => {
@@ -172,10 +225,10 @@ describe('channels', () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await user.click(await screen.findByRole('button', { name: 'Test gönder — Ops mailbox' }))
-    expect(await card('Ops mailbox').findByRole('alert')).toHaveTextContent('platform aktarımı yapılandırılmamış')
-    await user.click(card('Ops mailbox').getByRole('button', { name: 'Test gönder — Ops mailbox' }))
-    expect(await card('Ops mailbox').findByRole('status')).toHaveTextContent('kuyruğa alındı')
+    await channelAction(user, 'Ops mailbox', 'Test gönder')
+    expect(await screen.findByRole('alert')).toHaveTextContent('platform aktarımı yapılandırılmamış')
+    await channelAction(user, 'Ops mailbox', 'Test gönder')
+    expect(await screen.findByRole('status')).toHaveTextContent('kuyruğa alındı')
     expect(api.testChannel).toHaveBeenLastCalledWith('tenant-a', 'c-mail')
   })
 
@@ -209,7 +262,7 @@ describe('channels', () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await user.click(await screen.findByRole('button', { name: 'Düzenle — Pager' }))
+    await channelAction(user, 'Pager', 'Düzenle')
     const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.queryByLabelText('Kimlik doğrulama')).not.toBeInTheDocument()
     const input = dialog.getByLabelText('Gizli anahtar') as HTMLInputElement
@@ -218,14 +271,6 @@ describe('channels', () => {
     await user.click(dialog.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(api.setChannelSecret).toHaveBeenCalledWith('tenant-a', 'c-hook', SECRET))
     expect(document.body.innerHTML).not.toContain(SECRET)
-  })
-
-  it('offers no separate new-secret action', async () => {
-    const user = userEvent.setup()
-    mount()
-    await openTab(user, 'Kanallar')
-    await openChannelDetails(user, 'Pager')
-    expect(screen.queryByRole('button', { name: /secret ayarla|gizli anahtar ayarla/i })).not.toBeInTheDocument()
   })
 
   it('does not retain a new channel secret after a failed creation', async () => {
@@ -253,16 +298,12 @@ describe('channels', () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await openChannelDetails(user, 'Pager')
-    await user.click(await screen.findByRole('button', { name: /(?:Secret|Gizli anahtarı) temizle — Pager/ }))
+    await channelAction(user, 'Pager', /(?:Secret|Gizli anahtarı) temizle/)
     const clearDialog = await screen.findByRole('dialog', { name: /gizli anahtar/i })
     await user.click(within(clearDialog).getByRole('button', { name: "Gizli anahtarı temizle" }))
     await waitFor(() => expect(api.clearChannelSecret).toHaveBeenCalledWith('tenant-a', 'c-hook'))
-    await waitFor(() => expect(clearDialog).not.toBeInTheDocument())
-    await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await openChannelDetails(user, 'Ops mailbox')
-    await user.click(screen.getByRole('button', { name: 'Sil — Ops mailbox' }))
+    await channelAction(user, 'Ops mailbox', 'Sil')
     const deletion = within(await screen.findByRole('dialog'))
     const confirm = deletion.getByRole('button', { name: 'Kanalı sil' })
     expect(confirm).toBeDisabled()
@@ -281,8 +322,7 @@ describe('channels', () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Kanallar')
-    await openChannelDetails(user, 'Ops mailbox')
-    await user.click(await screen.findByRole('button', { name: 'Devre dışı bırak — Ops mailbox' }))
+    await channelAction(user, 'Ops mailbox', 'Devre dışı bırak')
     await waitFor(() => expect(api.setChannelEnabled).toHaveBeenCalledWith('tenant-a', 'c-mail', false))
   })
 })
@@ -293,29 +333,58 @@ describe('delivery history', () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Gönderim geçmişi')
-    await user.selectOptions(screen.getByLabelText('Durum'), 'failed')
-    await user.selectOptions(screen.getByLabelText('Kanal türü'), 'webhook')
-    await user.selectOptions(screen.getByLabelText('Olay türü'), 'test')
+    await pickFilter(user, 'Durum', 'Başarısız')
+    await pickFilter(user, 'Kanal türü', 'Web Kancası')
+    await pickFilter(user, 'Olay türü', 'Test bildirimi')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', expect.objectContaining({ status: 'failed', kind: 'webhook', eventType: 'test' }), expect.anything()))
     const empty = screen.getByText('Aramayla eşleşen kayıt yok.').parentElement!
     await user.click(within(empty).getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything()))
   })
 
-  it('shows delivery cards with copyable error and attempt data collapsed', async () => {
+  it('lists deliveries in a table with status badge, attempts and error code, with technical ids collapsed', async () => {
     const user = userEvent.setup()
     mount()
     await openTab(user, 'Gönderim geçmişi')
-    const card = within(await screen.findByRole('article', { name: /build-01/ }))
-    expect(card.getByText('Başarısız')).toBeInTheDocument()
-    expect(card.getByText('Ops mailbox')).toBeInTheDocument()
-    expect(card.queryByText('smtp_unavailable')).not.toBeInTheDocument()
-    await user.click(card.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = card
-    expect(details.getByText('smtp_unavailable')).toBeVisible()
-    expect(details.getByText('4')).toBeVisible()
-    expect(details.getByText(formatDateTime('2026-10-14T12:00:00Z'))).toBeVisible()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    const delivery = await row('build-01')
+    expect(delivery.getByText('Başarısız')).toBeInTheDocument()
+    expect(delivery.getByText('Ops mailbox')).toBeInTheDocument()
+    expect(delivery.getByText('4')).toBeInTheDocument()
+    expect(delivery.getByText('smtp_unavailable')).toBeInTheDocument()
+    expect(delivery.queryByText('e1')).not.toBeInTheDocument()
+    await user.click(delivery.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(delivery.getByText(formatDateTime('2026-10-14T12:00:00Z'))).toBeVisible()
+    expect(delivery.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+  })
+
+  it('shows an empty state with a refresh action when there are no deliveries', async () => {
+    vi.mocked(api.getDeliveries).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 25 })
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Gönderim geçmişi')
+    expect(await screen.findByText('Gönderim kaydı bulunamadı.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Yenile' }))
+    await waitFor(() => expect(api.getDeliveries).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows an error with a retry when the deliveries cannot be loaded', async () => {
+    vi.mocked(api.getDeliveries).mockRejectedValueOnce(new ApiError(503, { error: 'service_unavailable' })).mockResolvedValue({ items: [delivery()], totalCount: 1, page: 1, pageSize: 25 })
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Gönderim geçmişi')
+    await user.click(await screen.findByRole('button', { name: /tekrar|dene|yenile/i }))
+    expect(await row('build-01')).toBeTruthy()
+  })
+
+  it('shows deliveries as cards on small screens, view only', async () => {
+    setViewport(false)
+    const user = userEvent.setup()
+    mount()
+    await openTab(user, 'Gönderim geçmişi')
+    expect(await screen.findByRole('list', { name: 'Gönderim geçmişi' })).toBeInTheDocument()
+    expect(screen.getByText(/build-01/)).toBeInTheDocument()
+    expect(screen.getByText('Başarısız')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
   })
 
   it('sends status, kind and eventType filters and resets to page 1', async () => {
@@ -324,9 +393,9 @@ describe('delivery history', () => {
     await openTab(user, 'Gönderim geçmişi')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything())
-    await user.selectOptions(screen.getByLabelText('Durum'), 'failed')
-    await user.selectOptions(screen.getByLabelText('Kanal türü'), 'webhook')
-    await user.selectOptions(screen.getByLabelText('Olay türü'), 'test')
+    await pickFilter(user, 'Durum', 'Başarısız')
+    await pickFilter(user, 'Kanal türü', 'Web Kancası')
+    await pickFilter(user, 'Olay türü', 'Test bildirimi')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', kind: 'webhook', eventType: 'test' }, expect.anything()))
   })
 
@@ -336,7 +405,7 @@ describe('delivery history', () => {
     await screen.findByText(/build-01/)
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', search: 'smtp' }, expect.anything()))
-    await user.selectOptions(screen.getByLabelText('Sırala'), 'attempts:desc')
+    await user.click(screen.getByRole('button', { name: /Deneme/ }))
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: 'failed', search: 'smtp', sort: 'attempts', dir: 'desc' }, expect.anything()))
   })
 
@@ -348,5 +417,20 @@ describe('delivery history', () => {
     await screen.findByText(/build-01/)
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', expect.objectContaining({ page: 2 }), expect.anything()))
+  })
+})
+
+describe('accessibility', () => {
+  it('has no axe violations on the channels and deliveries tabs', async () => {
+    const user = userEvent.setup()
+    const { container } = mount()
+    await screen.findByLabelText('Bildirimler etkin')
+    expect(await axeViolations(container)).toEqual([])
+    await openTab(user, 'Kanallar')
+    await row('Ops mailbox')
+    expect(await axeViolations(container)).toEqual([])
+    await openTab(user, 'Gönderim geçmişi')
+    await row('build-01')
+    expect(await axeViolations(container)).toEqual([])
   })
 })

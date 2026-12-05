@@ -8,6 +8,7 @@ import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { TextInput, TextArea } from '@/components/ui/text-input'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useTenantRecoveryKeyActions } from './hooks'
 import type { TenantEncryption } from './types'
 import { formatDateTime } from '@/lib/format'
@@ -22,6 +23,7 @@ function publicKeyError(value: string) {
 /** Overview of the keys that open this tenant's encrypted Backups, plus registration of the optional tenant recovery public key. `platformView`: the platform page already lists the wrap keys in its own table, so their ids are not repeated here. */
 export function TenantKeysSection({ tenantId, tenantName, encryption, platformView = false }: { tenantId: string; tenantName: string; encryption: TenantEncryption; platformView?: boolean }) {
   useLanguage()
+  const large = useLargeScreen()
   const { set, remove } = useTenantRecoveryKeyActions(tenantId)
   const [pem, setPem] = useState('')
   const [saved, setSaved] = useState(false)
@@ -52,7 +54,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
           {!platformRecovery.configured && <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla ve varsa çalışma alanının kurtarma anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>}
         </> : tenantRecovery
           ? <Notice tone="success">{tx('Kurtarma anahtarınız eklenmiş.')}</Notice>
-          : <Notice tone="warning" action={<Button type="button" size="sm" onClick={() => setAdding(true)}>{tx('Kurtarma anahtarı ekle')}</Button>}>{tx('Kendi kurtarma anahtarınız yok.')}</Notice>}
+          : <Notice tone="warning" action={large ? <Button type="button" size="sm" onClick={() => setAdding(true)}>{tx('Kurtarma anahtarı ekle')}</Button> : undefined}>{tx('Kendi kurtarma anahtarınız yok.')}</Notice>}
         <TechnicalDetails items={[
           ...(wrapKey && !platformView ? [
             { label: tx('Yedekleme anahtarı kimliği'), value: wrapKey.keyId },
@@ -72,7 +74,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
       </div>
     </Section>
 
-    <Section title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")} description={platformView ? tx("İsteğe bağlıdır. Genel anahtar yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez. Özel anahtar güvenle saklanmalıdır: platform bu anahtarı görmez ve kaybolursa geri getiremez.") : tx("İsteğe bağlıdır. Genel anahtarınız yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez. Özel anahtarı güvenle saklayın: platform bu anahtarı görmez ve kaybederseniz sizin için geri getiremez.")}
+    {large && <Section title={platformView ? tx("Çalışma alanı kurtarma anahtarı") : tx("Kendi kurtarma anahtarınız")} description={platformView ? tx("İsteğe bağlıdır. Genel anahtar yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez. Özel anahtar güvenle saklanmalıdır: platform bu anahtarı görmez ve kaybolursa geri getiremez.") : tx("İsteğe bağlıdır. Genel anahtarınız yalnızca bundan sonra oluşturulan şifreli yedeklere eklenir; eski dosyalar değişmez. Özel anahtarı güvenle saklayın: platform bu anahtarı görmez ve kaybederseniz sizin için geri getiremez.")}
       actions={tenantRecovery && <Button variant="outline" onClick={() => { remove.reset(); setRemoving(true) }}>{tx("Anahtarı kaldır")}</Button>}>
       <details open={adding} className="group text-sm">
         <summary onClick={event => { event.preventDefault(); setAdding(open => !open) }} className={cn(disclosureTriggerClass, 'list-none group-open:text-text-heading [&::-webkit-details-marker]:hidden')}><DisclosureChevron className="group-open:rotate-90" />{platformView ? tx('Kurtarma anahtarını ekleyin veya değiştirin') : tx('Kendi anahtarınızı ekleyin veya değiştirin')}</summary>
@@ -104,7 +106,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
         <Button type="submit" disabled={set.isPending || !pem.trim()}>{set.isPending ? tx('Kaydediliyor…') : tenantRecovery ? tx('Anahtarı değiştir') : tx('Anahtarı kaydet')}</Button>
       </form>
       </details>
-    </Section>
+    </Section>}
 
     <ConfirmDialog open={removing} onClose={() => setRemoving(false)} name={tenantName} title={platformView ? tx("Kurtarma anahtarı kaldırılsın mı?") : tx("Kurtarma anahtarınız kaldırılsın mı?")}
       consequence={{
