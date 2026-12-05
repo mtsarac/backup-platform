@@ -1,13 +1,14 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
-import { Select } from '@/components/ui/text-input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/ui/field'
 import { Link } from 'react-router-dom'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Disclosure } from '@/components/ui/disclosure'
-import { Filters, FilterField } from '@/components/ui/filters'
+import { Filters } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -72,7 +73,12 @@ export function RestoresPage() {
   const emptyAction = total === 0 && !filtering ? <Link className={buttonVariants()} to={`${base}/backup-runs`}>{tx("Yedek dosyalarını aç")}</Link> : undefined
   return <div className="space-y-6">
     <ListToolbar state={state} label={tx("Geri yükleme filtreleri")} total={query.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('Hedef, bilgisayar, veritabanı veya iş') }}>
-      <FilterField label={tx("Durum")}><Select aria-label={tx("Durum")} value={status} onChange={(event) => state.setFilter('status', event.target.value)}><option value="">{tx("Tüm durumlar")}</option>{restoreStatuses.map((value) => <option key={value} value={value}>{statusLabel('general', value)}</option>)}</Select></FilterField>
+      <Field label={tx("Durum")}>{control =>
+        <Select value={status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
+          <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx("Tüm durumlar") : statusLabel('general', value)}</SelectValue></SelectTrigger>
+          <SelectContent><SelectItem value="all">{tx("Tüm durumlar")}</SelectItem>{restoreStatuses.map(value => <SelectItem key={value} value={value}>{statusLabel('general', value)}</SelectItem>)}</SelectContent>
+        </Select>}
+      </Field>
     </ListToolbar>
     <Disclosure title={tx('Diğer filtreler')} open={Boolean(artifactId || agentId)}>
       <Filters label={tx('Diğer filtreler')}>

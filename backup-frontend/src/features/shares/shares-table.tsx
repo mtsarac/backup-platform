@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
+import { MoreHorizontal } from 'lucide-react'
+import { actionName } from '@/lib/accessible-name'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { FilterField } from '@/components/ui/filters'
 import { linkClass, rowLinkClass } from '@/components/ui/form-styles'
 import { Notice } from '@/components/ui/notice'
-import { Select } from '@/components/ui/text-input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/ui/field'
 import { compareDate, compareText } from '@/features/lists/compare'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
@@ -156,24 +159,15 @@ export function SharesTable({
               <ShareDownload share={share} />
             )}
             {canManage && (
-              <>
-                {canExtend && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setExtendTarget(share)}
-                  >
-                    {tx('Süreyi uzat')}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setRevokeTarget(share)}
-                >
-                  {tx('İptal et')}
-                </Button>
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), share.artifactName || tx('Yedek dosyası'))} />}>
+                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {canExtend && <DropdownMenuItem onClick={() => setExtendTarget(share)}>{tx('Süreyi uzat')}</DropdownMenuItem>}
+                  <DropdownMenuItem variant="destructive" onClick={() => setRevokeTarget(share)}>{tx('İptal et')}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         )
@@ -181,20 +175,19 @@ export function SharesTable({
     }] : []),
   ]
 
+  const statusNames: Record<string, string> = { all: tx('Tümü'), Active: tx('Aktif'), Expired: tx('Süresi doldu'), Revoked: tx('İptal edildi') }
   const showToolbar = !isPending && !error && (shares.length > 0 || state.filtering || Boolean(tenantFilter))
   return (
     <div className="space-y-4">
       {notice && <Notice tone="success">{notice}</Notice>}
       {showToolbar && <ListToolbar state={state} label={tx('Paylaşım filtreleri')} total={list.total} search={{ label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }}>
         {tenantFilter}
-        <FilterField label={tx('Durum')}>
-          <Select aria-label={tx('Durum')} value={state.filters.status} onChange={event => state.setFilter('status', event.target.value)}>
-            <option value="">{tx('Tümü')}</option>
-            <option value="Active">{tx('Aktif')}</option>
-            <option value="Expired">{tx('Süresi doldu')}</option>
-            <option value="Revoked">{tx('İptal edildi')}</option>
-          </Select>
-        </FilterField>
+        <Field label={tx('Durum')}>{control =>
+          <Select value={state.filters.status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => statusNames[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(statusNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
       </ListToolbar>}
       <DataTable
         rows={list.rows}

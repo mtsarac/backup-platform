@@ -2,10 +2,12 @@ import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Field } from '@/components/ui/field'
 import { FilterField } from '@/components/ui/filters'
 import { ErrorNotice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { Select, TextInput } from '@/components/ui/text-input'
+import { TextInput } from '@/components/ui/text-input'
 import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -45,18 +47,16 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
     },
   ]
 
+  const resultNames: Record<string, string> = { all: tx('Tümü'), Completed: tx('Tamamlandı'), Failed: tx('Başarısız'), Cancelled: tx('İptal edildi'), Refused: tx('Reddedildi') }
   return <QueryState forbiddenMessage={platform ? platformOnlyMessage : undefined} isPending={query.isPending} error={query.error}>
     {query.data && <div className="space-y-4">
       <ListToolbar state={state} label={tx('İndirme girişimi filtreleri')} total={query.data.totalCount} search={{ label: tx('İndirme girişimi ara'), placeholder: tx('Yedek dosyası, kullanıcı veya sonuç') }}>
-        <FilterField label={tx('Sonuç')}>
-          <Select aria-label={tx('Sonuç')} value={state.filters.result} onChange={event => state.setFilter('result', event.target.value)}>
-            <option value="">{tx('Tümü')}</option>
-            <option value="Completed">{tx('Tamamlandı')}</option>
-            <option value="Failed">{tx('Başarısız')}</option>
-            <option value="Cancelled">{tx('İptal edildi')}</option>
-            <option value="Refused">{tx('Reddedildi')}</option>
-          </Select>
-        </FilterField>
+        <Field label={tx('Sonuç')}>{control =>
+          <Select value={state.filters.result || 'all'} onValueChange={value => state.setFilter('result', value === 'all' ? '' : value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => resultNames[value]}</SelectValue></SelectTrigger>
+            <SelectContent>{Object.entries(resultNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
         {platform && <>
           <FilterField label={tx('Paylaşım')}><TextInput aria-label={tx('Paylaşım ID')} value={state.filters.shareId} onChange={event => state.setFilter('shareId', event.target.value)} /></FilterField>
           <FilterField label={tx('Yedek dosyası')}><TextInput aria-label={tx('Yedek dosyası ID')} value={state.filters.artifactId} onChange={event => state.setFilter('artifactId', event.target.value)} /></FilterField>

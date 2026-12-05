@@ -20,6 +20,7 @@ import { makeRun } from '@/features/backups/test-data'
 import type { RestorePage, RestoreResult, RestoreTargetsResponse, RestoreView } from './types'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { PrecheckResults } from './precheck-results'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { describeFailure } from '@/lib/api/failure-messages'
 
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
@@ -1522,6 +1523,25 @@ describe('Restores pages on the shared design language', () => {
     expect(await screen.findByRole('link', { name: /SalesDB|Yedekleme denemesi/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-1')
     expect(screen.queryByRole('button', { name: /Devam et/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('tells a phone user in Turkish that starting a restore needs a desktop screen', async () => {
+    setViewport(false)
+    renderWithClient(wizardRoute, wizardPath)
+    expect(await screen.findByRole('status')).toHaveTextContent('Geri yüklemeyi başlatmak için masaüstü ekranı gerekir. Telefonda yalnızca durumu görüntüleyebilirsiniz.')
+  })
+
+  it('tells a phone user in English that starting a restore needs a desktop screen', async () => {
+    changeLanguage('en')
+    setViewport(false)
+    renderWithClient(wizardRoute, wizardPath)
+    expect(await screen.findByRole('status')).toHaveTextContent('Starting a restore needs a desktop screen. On a phone you can only view status.')
+  })
+
+  it('shows no desktop-required message on a desktop', async () => {
+    renderWithClient(wizardRoute, wizardPath)
+    await next()
+    expect(screen.queryByText(/masaüstü ekranı gerekir/)).not.toBeInTheDocument()
   })
 
   it('has no detectable accessibility violations on the list', async () => {

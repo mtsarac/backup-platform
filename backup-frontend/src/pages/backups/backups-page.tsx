@@ -1,5 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Select } from '@/components/ui/text-input'
+import { Field } from '@/components/ui/field'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { BackupDetailPage } from '@/pages/backups/backup-detail-page'
 import { DataTable } from '@/components/data/data-table'
@@ -8,7 +9,7 @@ import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Disclosure } from '@/components/ui/disclosure'
-import { FilterField, Filters } from '@/components/ui/filters'
+import { Filters } from '@/components/ui/filters'
 import { ErrorNotice } from '@/components/ui/notice'
 import { useAgents } from '@/features/agents/hooks'
 import { useBackupJobs } from '@/features/backup-jobs/hooks'
@@ -64,33 +65,41 @@ export function BackupsPage() {
     { key: 'duration', sortable: true, header: tx('Süre'), render: (run) => formatDuration(run.startedAt, run.completedAt) },
   ]
   const filterError = jobs.error ?? agents.error
+  const jobLabel = (value: string) => {
+    const job = jobs.data?.find((item) => item.id === value)
+    return !job ? tx("Tüm işler") : job.archivedAt ? tx('{0} (kaldırıldı)', { '0': job.name }) : job.name
+  }
+  const agentLabel = (value: string) => {
+    const agent = agents.data?.find((item) => item.agentId === value)
+    return !agent ? tx("Tüm yedekleme bilgisayarları") : agent.hostName ?? tx('Adsız yedekleme bilgisayarı')
+  }
 
   return (
     <div className="space-y-6">
       <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
       <div className={`min-w-0 space-y-6 ${id ? 'hidden md:block' : ''}`}>
       <ListToolbar state={state} label={tx("Yedekleme filtreleri")} total={backups.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }}>
-        <FilterField label={tx("Durum")}>
-          <Select aria-label={tx("Durum")} value={status} onChange={(event) => state.setFilter('status', event.target.value)}>
-            <option value="">{tx("Tüm durumlar")}</option>
-            {runStatuses.map((value) => <option key={value} value={value}>{statusLabel('general', value)}</option>)}
-          </Select>
-        </FilterField>
-        <FilterField label={tx("İş")}>
-          <Select aria-label={tx("İş")} value={jobId} onChange={(event) => state.setFilter('jobId', event.target.value)} disabled={jobs.isPending || Boolean(jobs.error)}>
-            <option value="">{tx("Tüm işler")}</option>
-            {jobs.data?.map((job) => <option key={job.id} value={job.id}>{job.archivedAt ? tx('{0} (kaldırıldı)', { '0': job.name }) : job.name}</option>)}
-          </Select>
-        </FilterField>
+        <Field label={tx("Durum")}>{control =>
+          <Select value={status || 'all'} onValueChange={(value) => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx("Tüm durumlar") : statusLabel('general', value)}</SelectValue></SelectTrigger>
+            <SelectContent><SelectItem value="all">{tx("Tüm durumlar")}</SelectItem>{runStatuses.map((value) => <SelectItem key={value} value={value}>{statusLabel('general', value)}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
+        <Field label={tx("İş")}>{control =>
+          <Select value={jobId || 'all'} onValueChange={(value) => state.setFilter('jobId', value === 'all' ? '' : value ?? '')} disabled={jobs.isPending || Boolean(jobs.error)}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => jobLabel(value)}</SelectValue></SelectTrigger>
+            <SelectContent><SelectItem value="all">{tx("Tüm işler")}</SelectItem>{jobs.data?.map((job) => <SelectItem key={job.id} value={job.id}>{jobLabel(job.id)}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
       </ListToolbar>
       <Disclosure title={tx('Diğer filtreler')} open={Boolean(agentId || fromDay || toDay)}>
         <Filters label={tx("Diğer filtreler")} footer={<span className="text-sm text-text-muted">{tx("Tarihler yerel saat diliminizdeki oluşturulma günlerini kapsar.")}</span>}>
-        <FilterField label={tx("Yedekleme bilgisayarı")}>
-          <Select aria-label={tx("Yedekleme bilgisayarı")} value={agentId} onChange={(event) => state.setFilter('agentId', event.target.value)} disabled={agents.isPending || Boolean(agents.error)}>
-            <option value="">{tx("Tüm yedekleme bilgisayarları")}</option>
-            {agents.data?.map((agent) => <option key={agent.agentId} value={agent.agentId}>{agent.hostName ?? tx('Adsız yedekleme bilgisayarı')}</option>)}
-          </Select>
-        </FilterField>
+        <Field label={tx("Yedekleme bilgisayarı")}>{control =>
+          <Select value={agentId || 'all'} onValueChange={(value) => state.setFilter('agentId', value === 'all' ? '' : value ?? '')} disabled={agents.isPending || Boolean(agents.error)}>
+            <SelectTrigger {...control}><SelectValue>{(value: string) => agentLabel(value)}</SelectValue></SelectTrigger>
+            <SelectContent><SelectItem value="all">{tx("Tüm yedekleme bilgisayarları")}</SelectItem>{agents.data?.map((agent) => <SelectItem key={agent.agentId} value={agent.agentId}>{agentLabel(agent.agentId)}</SelectItem>)}</SelectContent>
+          </Select>}
+        </Field>
         <DateRangeFilter from={fromDay} to={toDay} fromLabel={tx("Oluşturulma başlangıcı")} toLabel={tx("Oluşturulma sonu")} onChange={(which, value) => state.setFilter(which, value)} />
       </Filters>
       </Disclosure>
