@@ -8,8 +8,6 @@ import { AuthContext } from '@/features/auth/auth-context'
 import { TenantProvider } from './tenant-provider'
 import { useTenant } from './use-tenant'
 import { apiRequest } from '@/lib/api/client'
-import { TopBar } from '@/components/layout/top-bar'
-import { ThemeProvider } from '@/components/theme-provider'
 import type * as ApiClient from '@/lib/api/client'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...await importOriginal<typeof ApiClient>(), apiRequest: vi.fn() }))
@@ -52,29 +50,6 @@ describe('tenant switching and permissions', () => {
     expect(screen.queryByText('Private A')).not.toBeInTheDocument()
     expect(screen.queryByText("Şimdi çalıştır")).not.toBeInTheDocument()
     await waitFor(() => expect(cache.getQueryData(['tenant', 'tenant-a', 'backup-runs'])).toBeUndefined())
-    cache.clear()
-  })
-})
-
-describe('top-bar tenant selector and role navigation', () => {
-  it('allows user administrator to switch tenants from the top-bar selector', async () => {
-    const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={cache}>
-        <AuthContext.Provider value={{ user: { userId: 'user', displayName: 'User', role: 'UserAdmin', isPlatformAdmin: false }, tenants, isAuthenticated: true, isLoading: false, error: null, sessionExpired: false, login: vi.fn(), completeSecondFactor: vi.fn(), logout: vi.fn(), clearAuth: vi.fn(), refresh: vi.fn() }}>
-          <MemoryRouter initialEntries={['/tenants/tenant-a']}>
-            <Routes>
-              <Route path="/tenants/:tenantId" element={<ThemeProvider><TenantProvider><TopBar onMenuToggle={() => undefined} /><TenantProbe /></TenantProvider></ThemeProvider>} />
-            </Routes>
-          </MemoryRouter>
-        </AuthContext.Provider>
-      </QueryClientProvider>
-    )
-    const select = screen.getByLabelText('Çalışma alanı')
-    expect(select).toHaveValue('tenant-a')
-    await userEvent.selectOptions(select, 'tenant-b')
-    expect(await screen.findByText('Public B')).toBeInTheDocument()
-    expect(screen.queryByText('Private A')).not.toBeInTheDocument()
     cache.clear()
   })
 })

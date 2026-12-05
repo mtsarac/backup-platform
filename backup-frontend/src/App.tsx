@@ -12,7 +12,7 @@ import { useAuth } from './features/auth/use-auth'
 import { TenantProvider } from './features/tenancy/tenant-provider'
 import { ProductPage } from './pages/product/product-page'
 import { LoginPage } from './pages/login/login-page'
-import { TenantSelectPage } from './pages/tenancy/tenant-select-page'
+import { TenantLandingPage } from './pages/tenancy/tenant-landing-page'
 import { ForgotPasswordPage } from './pages/login/forgot-password-page'
 import { ResetPasswordPage } from './pages/login/reset-password-page'
 import { VerifyEmailPage } from './pages/login/verify-email-page'
@@ -33,7 +33,7 @@ export function AppRoutes() {
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route path="/verify-email" element={<VerifyEmailPage />} />
-    <Route path="/" element={isAuthenticated ? <TenantSelectPage /> : <ProductPage />} />
+    <Route path="/" element={isAuthenticated ? <TenantLandingPage /> : <ProductPage />} />
     <Route element={<ProtectedRoute isAuthenticated={isAuthenticated} />}>
       <Route path="/account" element={<AccountShell />}>
         <Route element={<AccountLayout />}>

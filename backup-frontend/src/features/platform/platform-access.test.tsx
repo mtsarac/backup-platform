@@ -5,7 +5,7 @@ import { PlatformAdminRoute } from '@/components/auth/platform-admin-route'
 import { PlatformShell } from '@/components/layout/platform-shell'
 import { Sidebar } from '@/components/layout/sidebar'
 import { ThemeProvider } from '@/components/theme-provider'
-import { TenantSelectPage } from '@/pages/tenancy/tenant-select-page'
+import { TenantLandingPage } from '@/pages/tenancy/tenant-landing-page'
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page'
 import * as api from './api'
 import * as storageApi from './storage/api'
@@ -38,14 +38,25 @@ describe('Platform Administration entry points', () => {
     expect(screen.getAllByText(/Yedeklemeler/).length).toBeGreaterThan(0)
   })
 
-  it('redirects PlatformAdmin users to platform management instead of the tenant picker', async () => {
-    const tenants = [{ tenantId: 't1', name: 'Bir' }, { tenantId: 't2', name: 'İki' }]
-    const routes = <><Route path="/" element={<TenantSelectPage />} /><Route path="/platform" element={<p>Platform home</p>} /></>
-    const { unmount } = renderPlatform(null, { path: '/', routes, user: platformAdmin, tenants })
+  it('sends a PlatformAdmin to platform management even when memberships exist', async () => {
+    const tenants = [{ tenantId: 't1', name: 'Bir' }]
+    const routes = <><Route path="/" element={<TenantLandingPage />} /><Route path="/platform" element={<p>Platform home</p>} /><Route path="/tenants/:id" element={<p>Tenant home</p>} /></>
+    renderPlatform(null, { path: '/', routes, user: platformAdmin, tenants })
     expect(await screen.findByText('Platform home')).toBeInTheDocument()
-    unmount()
-    renderPlatform(<TenantSelectPage />, { user: tenantOwner, tenants })
-    expect(screen.queryByRole('link', { name: /Platform Administration|Platform yönetimi/ })).not.toBeInTheDocument()
+  })
+
+  it('sends a UserAdmin straight to their tenant without a picker', async () => {
+    const routes = <><Route path="/" element={<TenantLandingPage />} /><Route path="/platform" element={<p>Platform home</p>} /><Route path="/tenants/:id" element={<p>Tenant home</p>} /></>
+    renderPlatform(null, { path: '/', routes, user: tenantOwner, tenants: [{ tenantId: 't1', name: 'Bir' }] })
+    expect(await screen.findByText('Tenant home')).toBeInTheDocument()
+    expect(screen.queryByText('Platform home')).not.toBeInTheDocument()
+  })
+
+  it('shows a no-workspace state with sign out for a UserAdmin without a tenant', () => {
+    renderPlatform(<TenantLandingPage />, { path: '/', route: '/', user: tenantOwner, tenants: [] })
+    expect(screen.getByText('Henüz bir çalışma alanı üyeliğiniz yok')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Çıkış' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Bir' })).not.toBeInTheDocument()
   })
 })
 
@@ -73,7 +84,7 @@ describe('PlatformAdminRoute guard', () => {
     expect(screen.getAllByText("Platform yönetimi").length).toBeGreaterThan(0)
     expect(within(nav.closest('aside')!).getByText("Platform yöneticisi")).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Platform Operatörü/ })).toHaveAttribute('href', '/account')
-    expect(screen.getByRole('button', { name: "Temayı değiştir" })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: "Tema" })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Çıkış' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText("Çalışma alanı")).not.toBeInTheDocument()
     expect(api.getSummary).toHaveBeenCalled()
