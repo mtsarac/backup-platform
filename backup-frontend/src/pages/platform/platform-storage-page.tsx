@@ -298,7 +298,7 @@ export function PlatformStoragePage() {
           emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun tenant kullanımı bulunamadı.")}
           emptyAction={<Link className={buttonVariants()} to={platformPaths.tenants}>{tx("Çalışma alanlarını görüntüle")}</Link>}
           onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage }} />
+          pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }} />
       </>}
 
       <ConfirmDialog

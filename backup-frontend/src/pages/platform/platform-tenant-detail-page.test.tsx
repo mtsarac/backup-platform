@@ -379,3 +379,23 @@ describe('platform tenant detail', () => {
     expect(await screen.findByText('Bu alan için yetkiniz yok')).toBeInTheDocument()
   })
 })
+
+describe('PlatformTenantDetailPage below the desktop breakpoint', () => {
+  it.each([
+    ['subscription', 'Plan ata'],
+    ['storage', 'Kullanımı doğrula'],
+    ['storage', 'Baştan hesapla'],
+    ['storage', 'Yönetilen hedef ekle'],
+    ['security', 'Anahtarı döndür'],
+  ])('hides %s mutation %s on mobile and shows it on desktop', async (tab, name) => {
+    setViewport(false)
+    const mobile = mount(tab)
+    await screen.findByRole('tabpanel')
+    await waitFor(() => expect(screen.queryByText(/yükleniyor/i)).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    mobile.unmount()
+    setViewport(true)
+    mount(tab)
+    expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+  })
+})

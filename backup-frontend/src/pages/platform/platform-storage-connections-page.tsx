@@ -83,7 +83,7 @@ export function PlatformStorageConnectionsPage() {
       : <PlatformConnectionTable rows={data?.items ?? []} providers={providers.data?.items ?? []} ops={ops} showTenant sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun depolama hedefi bulunamadı.")}
         onClearFilters={state.filtering ? state.clear : undefined}
-        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage }} />}
+        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }} />}
 
     {adding && <CreateManagedTargetDialog onClose={() => setAdding(false)} />}
   </div>

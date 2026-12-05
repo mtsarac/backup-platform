@@ -139,10 +139,10 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
         <TechnicalDetails items={[{ label: tx('Tenant kimliği'), value: tenant.tenantId }]} />
       </>}
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
-      {tab === 'subscription' && <SubscriptionSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
+      {tab === 'subscription' && <SubscriptionSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />}
       {tab === 'storage' && <>
-        <TenantStorageSection tenantId={tenant.tenantId} tenantName={tenant.name} />
-        <PlatformTenantConnections tenantId={tenant.tenantId} tenantName={tenant.name} />
+        <TenantStorageSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
+        <PlatformTenantConnections tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
       </>}
       {tab === 'computers' && <>
         <Section title={tx("Yedekleme bilgisayarlarının durumu")}><AgentBreakdown counts={tenant.agents} /></Section>
@@ -150,7 +150,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
         <TechnicalDetails items={[{ label: tx('Kayıt ayarı son değişiklik'), value: formatDateTime(tenant.enrollment.changedAt) }]} />
       </>}
       {tab === 'security' && <>
-        <WrapKeysSection tenantId={tenant.tenantId} tenantName={tenant.name} />
+        <WrapKeysSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
         <RecoveryKeys tenant={tenant} />
       </>}
     </div>

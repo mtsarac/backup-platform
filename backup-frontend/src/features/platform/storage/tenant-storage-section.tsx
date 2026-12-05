@@ -12,7 +12,7 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
-export function TenantStorageSection({ tenantId, tenantName }: { tenantId: string; tenantName: string }) {
+export function TenantStorageSection({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
   const query = usePlatformTenantQuota(tenantId)
   const reconcile = useReconcileUsage(tenantId)
@@ -58,7 +58,7 @@ export function TenantStorageSection({ tenantId, tenantName }: { tenantId: strin
             title={tx("Kullanım verisini yenile")}
           >
             <RefreshCw className={`size-3.5 ${query.isFetching ? 'animate-spin' : ''}`} />{tx("Yenile")}</Button>
-          <Button
+          {editable && <><Button
             variant="outline"
             size="sm"
             onClick={() => {
@@ -74,7 +74,7 @@ export function TenantStorageSection({ tenantId, tenantName }: { tenantId: strin
               setConfirmOp('rebuild')
             }}
           >
-            <RotateCcw className="size-3.5" />{tx("Baştan hesapla")}</Button>
+            <RotateCcw className="size-3.5" />{tx("Baştan hesapla")}</Button></>}
       </>}>
       <div className="space-y-4">
       {lastResult && <Notice tone="success">{lastResult}</Notice>}

@@ -70,7 +70,7 @@ export function PlatformTenantsPage() {
       : <DataTable caption={tx('Çalışma alanları')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(tenant) => tenant.tenantId}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={emptyMessage} emptyAction={empty ? newTenant : undefined} onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage } : undefined} />}
+          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching } : undefined} />}
     {creating && <CreateTenantDialog onClose={() => setCreating(false)} onCreated={setCreated} />}
   </div>
 }

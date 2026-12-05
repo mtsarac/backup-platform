@@ -84,4 +84,23 @@ describe('DataTable', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(onPageChange).toHaveBeenCalledWith(2)
   })
+
+  it('falls back to the last page when the page is past the end', () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} pagination={{ page: 9, pageSize: 2, totalCount: 5, onPageChange }} />)
+    expect(onPageChange).toHaveBeenCalledWith(3, { replace: true })
+  })
+
+  it('does not clamp while the page is fetching', () => {
+    const onPageChange = vi.fn()
+    render(<DataTable {...base} pagination={{ page: 9, pageSize: 2, totalCount: 5, onPageChange, disabled: true }} />)
+    expect(onPageChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
+  })
+
+  it('renders no pager when there are no records', () => {
+    render(<DataTable {...base} rows={[]} pagination={{ page: 1, pageSize: 2, totalCount: 0, onPageChange: vi.fn() }} />)
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
 })

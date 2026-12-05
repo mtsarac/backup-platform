@@ -5,7 +5,7 @@ interface PaginationProps {
   page: number
   pageSize: number
   totalCount: number
-  onPageChange: (page: number) => void
+  onPageChange: (page: number, options?: { replace?: boolean }) => void
   disabled?: boolean
   label?: string
 }
@@ -17,6 +17,7 @@ function pageCount(totalCount: number, pageSize: number) {
 export function Pagination({ page, pageSize, totalCount, onPageChange, disabled = false, label = tx('Sayfalama') }: PaginationProps) {
   useLanguage()
   const lastPage = pageCount(totalCount, pageSize)
+  if (totalCount === 0) return null
   if (lastPage === 1) return <nav aria-label={label} className="text-sm text-text-muted">{tx("{0} kayıt", { '0': totalCount })}</nav>
   return <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3 text-sm">
     <span className="text-text-muted">{tx("{0} kayıt · Sayfa {1} / {2}", { '0': totalCount, '1': page, '2': lastPage })}</span>

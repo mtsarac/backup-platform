@@ -95,7 +95,7 @@ export function MembershipsSection({ tenantId, tenantName }: { tenantId: string;
             emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun üye bulunamadı.') : tx("Bu tenant'ın henüz üyesi yok.")}
             emptyAction={large && data?.totalCount === 0 && !state.filtering ? <Button onClick={() => formRef.current?.querySelector('input')?.focus()}>{tx("İlk üyeyi ekle")}</Button> : undefined}
             onClearFilters={state.filtering ? state.clear : undefined}
-            pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage } : undefined} />}
+            pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching } : undefined} />}
     </Section>
     <ConfirmDialog open={Boolean(selected)} onClose={() => setSelected(null)} title={tx("Üyelik kaldırılsın mı?")} confirmLabel={tx("Üyeliği kaldır")}
       consequence={{

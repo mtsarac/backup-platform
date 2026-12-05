@@ -159,7 +159,7 @@ export function PlatformUsersPage() {
       : <DataTable caption={tx('Kullanıcılar')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(user) => user.userId}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={emptyMessage} emptyAction={empty ? newUser : undefined} onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage } : undefined} />}
+          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching } : undefined} />}
     {(creating || editing) && <UserDialog user={editing ?? undefined} onClose={() => { setCreating(false); setEditing(null) }} onSaved={(name) => setSaved({ name, created: creating })} />}
     {disablingUser && <ConfirmDialog open onClose={() => setDisablingUser(null)} destructive title={tx('Kullanıcıyı devre dışı bırak')} confirmLabel={tx('Devre dışı bırak')} pending={disableMutation.isPending} error={disableMutation.error}
       consequence={{

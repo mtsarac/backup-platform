@@ -87,7 +87,7 @@ export function PlatformPlansPage() {
         emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Filtreye uygun plan bulunamadı.') : tx('Henüz plan yok.')}
         emptyAction={large && empty ? <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button> : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}
-        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage }} />}
+        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }} />}
     {creating && <CreatePlanDialog onClose={() => setCreating(false)} />}
     {editing && <EditPlanDialog plan={editing} onClose={() => setEditing(null)} />}
     <ConfirmDialog open={Boolean(toggling)} onClose={() => setToggling(null)} pending={setEnabled.isPending}

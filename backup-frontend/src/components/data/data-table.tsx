@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -17,7 +17,8 @@ export interface DataTablePagination {
   page: number
   pageSize: number
   totalCount: number
-  onPageChange: (page: number) => void
+  onPageChange: (page: number, options?: { replace?: boolean }) => void
+  disabled?: boolean
   label?: string
 }
 
@@ -114,6 +115,10 @@ function Loading({ caption }: { caption: string }) {
 export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, error, onRetry, emptyMessage, emptyAction, onClearFilters, pagination, className }: DataTableProps<T>) {
   useLanguage()
   const large = useLargeScreen()
+  const pastEnd = pagination && !pagination.disabled && pagination.totalCount > 0 ? Math.max(1, Math.ceil(pagination.totalCount / Math.max(1, pagination.pageSize))) : 0
+  const clampTo = pagination && pastEnd > 0 && pagination.page > pastEnd ? pastEnd : null
+  const onPageChange = pagination?.onPageChange
+  useEffect(() => { if (clampTo !== null) onPageChange?.(clampTo, { replace: true }) }, [clampTo, onPageChange])
   if (isPending) return <Loading caption={caption} />
   if (error) return <ErrorNotice title={tx('Veriler alınamadı')} error={error} onRetry={onRetry} />
   const body = rows.length === 0
@@ -124,7 +129,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   return (
     <div className="space-y-4">
       {body}
-      {pagination && <Pagination {...pagination} />}
+      {pagination && <Pagination {...pagination} page={clampTo ?? pagination.page} />}
     </div>
   )
 }

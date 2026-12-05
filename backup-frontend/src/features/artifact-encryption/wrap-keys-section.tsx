@@ -22,7 +22,7 @@ const listConfig = { sort: { first: { created: 'desc' }, default: { key: 'create
 const comparators = { created: (a: WrapKey, b: WrapKey) => compareDate(a.createdAt, b.createdAt) }
 
 /** TWK lifecycle of one tenant: versions, state and how many artifacts each version still protects. No key material is ever shown. */
-export function WrapKeysSection({ tenantId, tenantName }: { tenantId: string; tenantName: string }) {
+export function WrapKeysSection({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
   const keys = useWrapKeys(tenantId)
   const { rotate, retire } = useWrapKeyActions(tenantId)
@@ -35,7 +35,7 @@ export function WrapKeysSection({ tenantId, tenantName }: { tenantId: string; te
     { key: 'state', card: 'status', header: tx('Durum'), render: key => <StatusPill domain="wrapKey" status={key.state} /> },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: key => <RelativeTime value={key.createdAt} /> },
     { key: 'artifacts', header: tx('Korunan yedek sayısı'), render: key => <span className="tabular-nums">{key.artifactCount}</span> },
-    { key: 'actions', card: 'actions', header: tx('İşlemler'), render: key => key.state === 'Retired' ? <span className="text-text-muted">—</span>
+    { key: 'actions', card: 'actions', header: tx('İşlemler'), render: key => !editable || key.state === 'Retired' ? <span className="text-text-muted">-</span>
       : <Button size="sm" variant="outline" disabled={key.state === 'Active'} title={key.state === 'Active' ? tx('Etkin anahtar önce döndürülmelidir.') : undefined} onClick={() => { retire.reset(); setRetiring(key) }}>{tx("Emekli et")}</Button> },
     { key: 'technical', card: 'actions', header: tx('Teknik ayrıntılar'), wrap: true, render: key => <TechnicalDetails items={[
       { label: tx('Anahtar kimliği'), value: key.keyId },
@@ -45,7 +45,7 @@ export function WrapKeysSection({ tenantId, tenantName }: { tenantId: string; te
     ]} /> },
   ]
   return <Section title={tx("Şifreleme anahtarları")} description={tx("Anahtarı döndürmek yeni yedeklerde yeni bir anahtar kullanılmasını sağlar. Eski yedekler önceki anahtarla açılmaya devam eder.")} flush className="overflow-hidden"
-    actions={<>
+    actions={editable && <>
       <Button onClick={() => { rotate.reset(); setRotating(true) }}>{tx("Anahtarı döndür")}</Button>
     </>}>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={keys.isPending} error={keys.error}>

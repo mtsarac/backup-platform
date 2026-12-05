@@ -65,7 +65,7 @@ export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope })
         emptyMessage={query.data.totalCount === 0 && !state.filtering ? tx('Henüz indirme girişimi kaydı yok.') : tx('Aramanızla eşleşen indirme girişimi yok.')}
         emptyAction={query.data.totalCount === 0 && !state.filtering ? <Button onClick={() => void query.refetch()}>{tx('Yenile')}</Button> : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}
-        pagination={{ page: state.page, pageSize: state.pageSize, totalCount: query.data.totalCount, onPageChange: state.setPage, label: tx('İndirme girişimi sayfaları') }} />
+        pagination={{ page: state.page, pageSize: state.pageSize, totalCount: query.data.totalCount, onPageChange: state.setPage, disabled: query.isFetching, label: tx('İndirme girişimi sayfaları') }} />
     </div>}
   </QueryState>
 }
