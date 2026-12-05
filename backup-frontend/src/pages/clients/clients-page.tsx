@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Select } from '@/components/ui/text-input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CheckField } from '@/components/ui/check-field'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,7 +8,7 @@ import { DataTable } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
-import { FilterField } from '@/components/ui/filters'
+import { Field } from '@/components/ui/field'
 import { PageHeader } from '@/components/ui/page-header'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAgents } from '@/features/agents/hooks'
@@ -60,13 +60,19 @@ export function ClientsPage() {
     { key: 'enrolled', header: tx('Eklenme'), sortable: true, render: (agent) => <RelativeTime value={agent.enrolledAt} /> },
   ]
   const empty = query.data?.length === 0
+  const labels: Record<string, string> = { all: tx("Tümü"), online: tx("Çevrimiçi"), offline: tx("Çevrimdışı"), unknown: tx("Bilinmiyor") }
   const addButton = large ? <Button onClick={() => setAddingTenant(tenantId)}>{tx("Yedekleme bilgisayarı ekle")}</Button> : null
   return <div className="space-y-6">
     <PageHeader title={tx("Bilgisayarlar")} description={tx("Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.")} actions={!empty && addButton} />
     <AgentsTabs />
     <CheckField className="w-fit" label={tx("İptal edilenleri göster")} checked={Boolean(revoked)} onChange={(event) => state.setFilter('revoked', event.target.checked ? 'true' : '')} />
     {!empty && <ListToolbar state={state} label={tx("Bilgisayar filtreleri")} total={list.total} search={{ label: tx("Bilgisayar ara"), placeholder: tx("Bilgisayar adı") }}>
-      <FilterField label={tx("Durum")}><Select aria-label={tx("Durum")} value={connectivity} onChange={(event) => state.setFilter('connectivity', event.target.value)}><option value="">{tx("Tümü")}</option><option value="online">{tx("Çevrimiçi")}</option><option value="offline">{tx("Çevrimdışı")}</option><option value="unknown">{tx("Bilinmiyor")}</option></Select></FilterField>
+      <Field label={tx("Durum")}>{(control) =>
+        <Select value={connectivity || 'all'} onValueChange={(value) => state.setFilter('connectivity', value === 'all' ? '' : String(value))}>
+          <SelectTrigger id={control.id}><SelectValue>{(value: string) => labels[value]}</SelectValue></SelectTrigger>
+          <SelectContent>{Object.entries(labels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+        </Select>}
+      </Field>
     </ListToolbar>}
     <DataTable rows={list.rows} columns={columns} keyExtractor={(agent) => agent.agentId} caption={tx("Yedekleme bilgisayarları")} sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} emptyMessage={empty ? tx("Henüz yedekleme bilgisayarı eklenmedi.") : tx('Filtrelere uygun bilgisayar bulunamadı.')} emptyAction={empty ? addButton : undefined} onClearFilters={state.filtering ? state.clear : undefined} pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }} />
     {addingTenant === tenantId && <AddAgentDialog key={tenantId} tenantId={tenantId} onClose={() => setAddingTenant(null)} />}

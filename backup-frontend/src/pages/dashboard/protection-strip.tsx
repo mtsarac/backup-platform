@@ -8,7 +8,7 @@ const cells: Record<string, { icon?: typeof Check; className: string }> = {
   Succeeded: { icon: Check, className: 'border-success text-success' },
   Failed: { icon: X, className: 'border-error text-error' },
   Running: { icon: LoaderCircle, className: 'border-primary text-primary' },
-  NoBackup: { icon: Minus, className: 'border-border text-text-muted' },
+  NoBackup: { icon: Minus, className: 'border-border text-muted-foreground' },
   NoJob: { className: 'border-dashed border-border' },
 }
 
@@ -31,12 +31,12 @@ export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: 
         const Icon = cell.icon
         return <div key={day.date} role="listitem" ref={element => { items.current[index] = element }} tabIndex={index === active ? 0 : -1} aria-label={dayLabel(day)} title={dayLabel(day)}
           onFocus={() => setActive(index)} onClick={() => setActive(index)}
-          className={cn('flex size-5 items-center justify-center rounded-sm border bg-surface pointer-coarse:size-6', cell.className)}>
+          className={cn('flex size-5 items-center justify-center rounded-sm border bg-background pointer-coarse:size-6', cell.className)}>
           {Icon && <Icon aria-hidden="true" className="size-3" />}
         </div>
       })}
     </div>
     {/* Touch has no hover title: the chosen day is always spelled out. The cells already carry this text as their name. */}
-    <p aria-hidden="true" className="text-xs text-text-muted">{dayLabel(days[active])}</p>
+    <p aria-hidden="true" className="text-xs text-muted-foreground">{dayLabel(days[active])}</p>
   </div>
 }

@@ -3,6 +3,8 @@ import { render } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
+import axe from 'axe-core'
+import { changeLanguage } from '@/lib/i18n/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAgents } from '@/features/agents/api'
 import { getBackupJobs, getHealthTimeline, startJobRun } from '@/features/backup-jobs/api'
@@ -437,5 +439,43 @@ describe('jobs of a revoked computer', () => {
     expect(await screen.findByText('Korunan verileriniz burada görünecek.')).toBeVisible()
     expect(screen.queryByText('Hepsi güncel')).not.toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Bilgisayarı iptal edilmiş işler' })).getByRole('link', { name: 'Eski iş' })).toBeVisible()
+  })
+})
+
+describe('shared patterns and mobile', () => {
+  const failing = () => {
+    jobs = [makeJob('job-a', 'Muhasebe')]
+    healths = [health('job-a', 'backup_stale')]
+    vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [makeRun({ id: 'run-f', jobName: 'Muhasebe', status: 'Failed', reasonCode: 'agent_offline' })], upcomingJobs: [] })
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(quota({ unlimited: false, limitBytes: 10_000_000_000, usedBytes: 9_000_000_000, state: 'Warning' }))
+  }
+
+  it('keeps recent status, failures and quota on the first screen', async () => {
+    failing()
+    mount()
+    const header = (await screen.findByRole('heading', { level: 1, name: 'Ana sayfa' })).closest('header')!
+    await waitFor(() => expect(within(header).getByText('Dikkat gerekiyor')).toBeVisible())
+    expect(screen.getByRole('region', { name: 'Son etkinlik' })).toHaveTextContent('Muhasebe')
+    expect(screen.getByRole('progressbar', { name: 'Kota kullanımı' })).toHaveAttribute('aria-valuenow', '90')
+  })
+
+  it('hides every mutating control below lg, so tablets between md and lg stay view-only, and keeps the view-only links', async () => {
+    failing()
+    mount()
+    await screen.findByRole('region', { name: 'Ofis' })
+    for (const name of ['Yedekleme işi oluştur', 'Şimdi yedekle', 'Geri yükle']) {
+      for (const control of screen.getAllByText(name).map(node => node.closest('a,button')!)) { expect(control).toHaveClass('max-lg:hidden'); expect(control.className).not.toMatch(/max-md:hidden|md:inline|md:flex/) }
+    }
+    expect(screen.getByRole('link', { name: 'Ayrıntıyı gör' })).not.toHaveClass('max-lg:hidden')
+  })
+
+  it.each(['tr', 'en'] as const)('has no axe violations in %s', async language => {
+    failing()
+    changeLanguage(language)
+    const view = mount()
+    await screen.findByRole('region', { name: 'Ofis' })
+    const result = await axe.run(view.container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    changeLanguage('tr')
+    expect(result.violations.map(v => v.id)).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import userEvent from '@testing-library/user-event'
+import { setViewport } from '@/test/viewport'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,6 +61,13 @@ describe('Backup Center layout', () => {
     mount('/tenants/tenant-a/backup-jobs')
     expect(await screen.findByRole('link', { name: 'Yedekleme işi oluştur' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/new')
     expect(screen.getByRole('banner').contains(screen.getByRole('link', { name: 'Yedekleme işi oluştur' }))).toBe(true)
+  })
+
+  it('hides the create-job button on a narrow screen even when jobs exist', async () => {
+    setViewport(false)
+    mount('/tenants/tenant-a/backup-jobs')
+    await waitFor(() => expect(getBackupJobs).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: 'Yedekleme işi oluştur' })).not.toBeInTheDocument()
   })
 
   it('leaves the create-job button to the empty list when there are no jobs, and off the other tabs', async () => {
