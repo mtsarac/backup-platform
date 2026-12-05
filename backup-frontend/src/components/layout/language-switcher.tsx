@@ -12,7 +12,7 @@ export function LanguageSwitcher() {
     <Button
       variant="ghost"
       size="sm"
-      className="flex min-h-control items-center gap-1.5 px-2.5 font-medium text-xs text-text-muted hover:text-text"
+      className="flex min-h-control items-center gap-1.5 px-2.5 font-medium text-xs text-muted-foreground hover:text-foreground"
       onClick={() => setLanguage(language === 'tr' ? 'en' : 'tr')}
       aria-label={`TR / EN: ${tx("Dili değiştir")}`}
       title={tx("Dili değiştir")}

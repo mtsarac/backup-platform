@@ -7,8 +7,8 @@ export interface ShellSidebarProps { mobileOpen: boolean; onMobileClose: () => v
 export function ShellFrame({ Sidebar, TopBar, children }: { Sidebar: ComponentType<ShellSidebarProps>; TopBar: ComponentType<{ onMenuToggle: () => void }>; children: ReactNode }) {
   useLanguage()
   const [mobileOpen, setMobileOpen] = useState(false)
-  return <div className="flex min-h-svh bg-canvas">
-    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:shadow-overlay">{tx("Ana içeriğe geç")}</a>
+  return <div className="flex min-h-svh bg-background">
+    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-popover focus:px-4 focus:py-2 focus:shadow-md">{tx("Ana içeriğe geç")}</a>
     <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
     <div className="flex min-w-0 flex-1 flex-col lg:ml-68">
       <TopBar onMenuToggle={() => setMobileOpen((open) => !open)} />

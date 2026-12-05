@@ -9,8 +9,8 @@ export function AccountLink() {
   const { user } = useAuth()
   const active = useLocation().pathname.startsWith('/account')
   return <Link to="/account" aria-current={active ? 'page' : undefined}
-    className={`flex min-h-control items-center gap-3 rounded-lg px-3 py-1.5 text-body transition-colors ${active ? 'bg-accent text-primary' : 'text-text hover:bg-border'}`}>
-    <Settings aria-hidden="true" className={`size-4 shrink-0 ${active ? 'text-primary' : 'text-text-muted'}`} />
-    <span className="min-w-0 leading-tight"><span className="block truncate font-medium" title={user?.displayName}>{user?.displayName}</span><span className="block text-xs text-text-muted">{tx('Ayarlar')}</span></span>
+    className={`flex min-h-control items-center gap-3 rounded-lg px-3 py-1.5 text-body transition-colors ${active ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'text-foreground hover:bg-sidebar-accent'}`}>
+    <Settings aria-hidden="true" className={`size-4 shrink-0 ${active ? 'text-sidebar-accent-foreground' : 'text-muted-foreground'}`} />
+    <span className="min-w-0 leading-tight"><span className="block truncate font-medium" title={user?.displayName}>{user?.displayName}</span><span className="block text-xs text-muted-foreground">{tx('Ayarlar')}</span></span>
   </Link>
 }

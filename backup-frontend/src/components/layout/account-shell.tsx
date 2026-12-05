@@ -19,7 +19,7 @@ function AccountSidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; o
 
 function AccountTopBar({ onMenuToggle }: { onMenuToggle: () => void }) {
   useLanguage()
-  return <ShellBar onMenuToggle={onMenuToggle} context={<span className="text-sm font-medium text-text-heading">{tx("Ayarlar")}</span>} />
+  return <ShellBar onMenuToggle={onMenuToggle} context={<span className="text-sm font-medium text-foreground">{tx("Ayarlar")}</span>} />
 }
 
 /** Layout route for /account/*: the account belongs to the user, not to a workspace, so it has its own small shell (no tenant context) with the same pinned settings entry. */
