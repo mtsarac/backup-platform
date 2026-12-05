@@ -35,13 +35,13 @@ const sizes = { md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' } as const
 /** The one modal shell: centered, never taller than the screen, focus wrapped inside. Compose it with `DialogBody` (scrolls) and `DialogFooter` (always visible). */
 export function DialogPopup({ size = 'md', className, onKeyDown, children, ...props }: { size?: keyof typeof sizes; className?: string } & Omit<ComponentProps<typeof Dialog.Popup>, 'className'>) {
   return <Dialog.Popup {...props} onKeyDown={event => { onKeyDown?.(event); keepTabInside(event) }}
-    className={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-surface-raised shadow-overlay', sizes[size], className)}>{children}</Dialog.Popup>
+    className={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg', sizes[size], className)}>{children}</Dialog.Popup>
 }
 
 export function DialogHeader({ title, description }: { title: ReactNode; description?: ReactNode }) {
   return <div className="shrink-0 space-y-1 px-6 pb-2 pt-6">
-    <Dialog.Title className="text-lg font-semibold text-text-heading">{title}</Dialog.Title>
-    {description && <Dialog.Description className="text-sm text-text-muted">{description}</Dialog.Description>}
+    <Dialog.Title className="text-lg font-semibold text-foreground">{title}</Dialog.Title>
+    {description && <Dialog.Description className="text-sm text-muted-foreground">{description}</Dialog.Description>}
   </div>
 }
 

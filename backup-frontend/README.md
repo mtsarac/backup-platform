@@ -7,7 +7,7 @@
 ![Bun](https://img.shields.io/badge/Bun-1.4+-fbf0df?logo=bun)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-v5-FF4154?logo=reactquery)
 
-The web UI for Backup Platform: modern, accessible, multi-tenant SPA with strict design token enforcement, Passkeys/WebAuthn, real-time in-app notifications, and dual-language (TR/EN) support. Communicates via same-origin `/api` and `/hubs` requests.
+The web UI for Backup Platform: accessible SPA following a single shadcn design language (see DESIGN.md), Passkeys/WebAuthn, real-time in-app notifications, and dual-language (TR/EN) support. Communicates via same-origin `/api` and `/hubs` requests.
 
 > 🔗 **Subsystem Hub**: [Root README](../README.md) · [Backend Guide](../backup-backend/README.md) · [Scripts & Tooling](../scripts/README.md) · [Domain Glossary](../GLOSSARY.md) · [Architecture Decisions](../docs/adr/)
 ## Layout
@@ -25,15 +25,7 @@ src/
 
 ## Design system
 
-One visual language, defined in `src/index.css` tokens and the shared components in `src/components/ui` and `src/components/data`. New and redesigned screens use only these; do not hand-write `rounded-xl border ...` surfaces or raw inputs.
-
-- **Tokens.** Semantic colors (`bg-surface`, `text-text-muted`, `border-border`, `bg-primary`), status pairs (`success|warning|error|info` with `-subtle` fills), `shadow-card` (flat on purpose; only overlays use `shadow-overlay`), the type scale (`text-sm` hints, `text-body` content, `text-base` titles, `text-2xl` page title), and a minimum target for every control: 36 px with a mouse (24 px for links inside table rows), 44 px on touch (`pointer-coarse:`). Light, dark and high-contrast are all token-driven; never use a literal color.
-- **Page structure.** `PageHeader` (one `h1`, crumbs, primary actions) then `Section` (a heading and its content, no box; `flush` frames a table or list, `tone="danger"` frames the whole section) or `Card` (plain surface; `as="section|article|li|form"`, `tone="default|subtle|danger"`, `padding="none|md|lg"`). `Facts`/`Fact` for read-only label/value pairs, `BrandMark` for the product mark.
-- **Forms.** `Field` binds label, hint and error to one control; put `TextInput`, a `selectClass` select or `SecretField` inside it and spread the `control` props. `CheckField`, `SearchablePicker`, `Stepper`, `FormDialog` and `ConfirmDialog` cover the rest.
-- **Data.** `DataList` (table on desktop, cards on small screens), `QueryState` for loading/empty/error, `StatusPill` for every status (colour + icon + text; plain in lists, a tinted pill only in a `PageHeader` meta row), `Badge` for plain tags, `KpiCard`, `ProgressBar`, `Pagination`.
-- **Messages.** `Notice` for non-failures, `ErrorNotice` for failures (a title and one plain sentence that says what happened and what to do; a data consequence is added only when a caller passes one for an operation where data is really at risk), `EmptyState` for empty lists, `TechnicalDetails` for ids and raw values: one collapsed line that opens inline into one small monospace `Anahtar: değer` block with a single copy button, never a dialog.
-- **Restraint.** One primary button per page; actions repeated per row are `outline`. No decorative icons on figures or empty states, no icon bubbles, no question as a section heading (a wizard step or a confirmation may ask one). Collapsed content is a quiet text toggle (`Disclosure`, `TechnicalDetails`), never nested.
-- **Rules.** Every user-visible string goes through `tx()`. State is never colour alone. Every screen, frozen and platform ones included, uses these components; the old per-screen input and surface styles are gone. The login page is the reference screen.
+The UI follows one design language, specified in [DESIGN.md](DESIGN.md): the shadcn Base UI default with the neutral theme, color for status only. Base components live in `src/components/ui`; features compose them and never define tables, cards, or base controls.
 
 ## Run it
 

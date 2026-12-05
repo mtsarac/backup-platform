@@ -18,5 +18,5 @@ export function Filters({ label, children, onClear, footer }: { label: string; c
 /** A visible label above a filter control. Give the control the same `aria-label` when tests or assistive tech address it by name. */
 export function FilterField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   useLanguage()
-  return <label className={`block min-w-0 space-y-1 text-sm font-medium text-text-heading ${className ?? ''}`}>{tx(label)}{children}</label>
+  return <label className={`block min-w-0 space-y-1 text-sm font-medium text-foreground ${className ?? ''}`}>{tx(label)}{children}</label>
 }

@@ -86,6 +86,6 @@ describe('ConfirmDialog keyboard containment', () => {
   })
   it('keeps the confirm button red when the action is destructive', () => {
     render(<ConfirmDialog destructive open onClose={() => {}} title="Silinsin mi?" consequence={consequence} pending={false} onConfirm={() => {}} confirmLabel="Sil" />)
-    expect(screen.getByRole('button', { name: 'Sil' })).toHaveClass('text-error')
+    expect(screen.getByRole('button', { name: 'Sil' })).toHaveClass('text-destructive')
   })
 })

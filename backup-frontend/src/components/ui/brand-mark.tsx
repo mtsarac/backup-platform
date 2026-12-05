@@ -9,6 +9,6 @@ export function BrandMark({ size = 'md', className }: { size?: 'sm' | 'md'; clas
     <span className={cn('flex items-center justify-center rounded-lg bg-primary text-primary-foreground', size === 'md' ? 'size-10' : 'size-9')}>
       <DatabaseBackup aria-hidden="true" className={size === 'md' ? 'size-6' : 'size-5'} />
     </span>
-    <span className={cn('font-semibold', size === 'md' && 'text-lg', 'text-text-heading')}>{tx("Backup Platform")}</span>
+    <span className={cn('font-semibold', size === 'md' && 'text-lg', 'text-foreground')}>{tx("Backup Platform")}</span>
   </div>
 }

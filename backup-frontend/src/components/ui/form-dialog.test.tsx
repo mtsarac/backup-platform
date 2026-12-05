@@ -59,6 +59,6 @@ describe('FormDialog keyboard containment', () => {
   })
   it('renders a destructive submit for removals confirmed with a password', () => {
     open({ destructive: true })
-    expect(screen.getByRole('button', { name: 'Oluştur' })).toHaveClass('text-error')
+    expect(screen.getByRole('button', { name: 'Oluştur' })).toHaveClass('text-destructive')
   })
 })

@@ -10,8 +10,8 @@ import { Button } from '@/components/ui/button'
 export function EmptyState({ icon: Icon, message, action, onClearFilters }: { icon?: LucideIcon; message: ReactNode; action?: ReactNode; onClearFilters?: () => void }) {
   useLanguage()
   return <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
-    {Icon && <Icon aria-hidden="true" className="size-5 text-text-muted" />}
-    <p className="max-w-md font-medium text-text-heading">{message}</p>
+    {Icon && <Icon aria-hidden="true" className="size-5 text-muted-foreground" />}
+    <p className="max-w-md font-medium text-foreground">{message}</p>
     {onClearFilters ? <Button type="button" variant="outline" onClick={onClearFilters}>{tx("Filtreleri temizle")}</Button> : action}
   </div>
 }

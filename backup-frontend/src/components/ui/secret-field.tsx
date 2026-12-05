@@ -26,7 +26,7 @@ export function SecretField({ label, value, onChange, saved = false, hint, error
             <Button type="button" variant="outline" size="sm" disabled={disabled || !value} onClick={() => onChange('')}>{tx("Girişi temizle")}</Button>
           </div>
           : <TextInput {...control} type="password" autoComplete="new-password" required={required} disabled={disabled} value={value} onChange={event => onChange(event.target.value)} />}
-        {saved && !value && <p className="flex items-center gap-1 text-sm text-success"><Check aria-hidden="true" className="size-4" /><span className="font-medium">{tx("Kayıtlı")}</span><span className="text-text-muted">{tx("· Değer bir daha gösterilmez; değiştirmek için yenisini yazın.")}</span></p>}
+        {saved && !value && <p className="flex items-center gap-1 text-sm text-success"><Check aria-hidden="true" className="size-4" /><span className="font-medium">{tx("Kayıtlı")}</span><span className="text-muted-foreground">{tx("· Değer bir daha gösterilmez; değiştirmek için yenisini yazın.")}</span></p>}
       </>
     }}
   </Field>

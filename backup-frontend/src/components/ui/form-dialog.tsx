@@ -15,7 +15,7 @@ export function FormDialog({ title, description, submitLabel, pendingLabel, pend
   function submit(event: FormEvent) { event.preventDefault(); if (!pending && !disabled) onSubmit() }
   return <Dialog.Root open onOpenChange={(next) => { if (!next && !pending) onClose() }} disablePointerDismissal={pending}>
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
+      <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/50" />
       <DialogPopup size="lg">
         <DialogHeader title={title} description={description} />
         <form onSubmit={submit} className="contents">
