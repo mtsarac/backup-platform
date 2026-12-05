@@ -1,11 +1,10 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Why } from '@/features/backup-jobs/job-form-fields'
 import { Select } from '@/components/ui/text-input'
-import { CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { ErrorNotice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -40,7 +39,7 @@ export function FileRestoreSourceStep({ instancePrefix, targets, agent, agentId,
               <option key={item.agentId} value={item.agentId} disabled={!item.canRestore || !item.canPrecheck || !item.sourceEligible || (original && item.agentId !== originalAgent?.agentId)}>{item.hostName ?? item.agentId}</option>
             ))}
           </Select>
-          {eligible && <p className="flex items-center gap-2 text-sm text-success"><CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />{tx("Bu bilgisayar bu yedek dosyasına ulaşabilir.")}</p>}
+          {eligible && <Notice tone="success">{tx("Bu bilgisayar bu yedek dosyasına ulaşabilir.")}</Notice>}
           {agent && !eligible && <ErrorNotice failureCode={agent.rejectionCode} scope="restore" control={describeFailure(agent.rejectionCode, 'restore').actionKind === 'checkComputer' ? <Link className={buttonVariants({ variant: 'outline' })} to={`/tenants/${tenantId}/agents/${agent.agentId}`}>{actionLabel('checkComputer')}</Link> : undefined} />}
           {agent && <TechnicalDetails items={[
             { label: tx('Yedekleme bilgisayarı kimliği'), value: agent.agentId },

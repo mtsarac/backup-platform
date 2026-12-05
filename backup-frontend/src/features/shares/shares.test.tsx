@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import axe from 'axe-core'
 import { render } from '@/test/render'
 import { setViewport } from '@/test/viewport'
 import type { ReactNode } from 'react'
@@ -1040,5 +1041,102 @@ describe('BackupShare frontend', () => {
       )
       expect(screen.getByText('Saklama süresi güncellendi.')).toBeInTheDocument()
     })
+  })
+})
+
+describe('Backup file shares on a phone', () => {
+  it('lists the shares read-only without create, extend or revoke', async () => {
+    setViewport(false)
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('backup-shares') || path.includes('/shares')) return [testShare]
+      if (path.includes('repairs')) return []
+      if (path.endsWith('backup-artifacts/artifact-1')) return testArtifact
+      return path.includes('download-attempts') ? { items: [], totalCount: 0, page: 1, pageSize: 25 } : []
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/tenants/tenant-a/artifacts/artifact-1']}><Routes>
+      <Route path="/tenants/:tenantId/artifacts/:id" element={<ArtifactDetail id="artifact-1" />} />
+    </Routes></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
+    expect(screen.getByText('Admin Alice')).toBeInTheDocument()
+    for (const name of ['Paylaş', 'Paylaşım oluştur', 'Süreyi uzat', 'İptal et']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  })
+})
+
+describe('Tenant shares page design language', () => {
+  const noAttempts = { items: [], totalCount: 0, page: 1, pageSize: 25 }
+  const serve = (shares: BackupShareView[]) => request.mockImplementation(async (path: string) => (path.includes('download-attempts') ? noAttempts : shares))
+
+  it('shows each share status through the shared status badge', async () => {
+    serve([testShare, expiredShare, revokedShare])
+    renderSharesPage()
+    const table = await screen.findByRole('table', { name: 'Paylaşımlarım' })
+    expect(within(table).getByText('Aktif').closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
+    expect(within(table).getByText('İptal edildi').closest('[data-variant]')).toHaveAttribute('data-variant', 'error')
+  })
+
+  it('shows a loading state and then the list', async () => {
+    serve([testShare])
+    renderSharesPage()
+    expect(screen.getByRole('status', { name: 'Paylaşımlarım' })).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Paylaşımlarım' })).toBeInTheDocument()
+  })
+
+  it('shows a failed load with a retry that loads the list', async () => {
+    let failing = true
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('download-attempts')) return noAttempts
+      if (failing) throw new ApiError(500, { error: 'boom' })
+      return [testShare]
+    })
+    renderSharesPage()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Veriler alınamadı')
+    failing = false
+    fireEvent.click(within(alert).getByRole('button', { name: 'Yeniden dene' }))
+    expect(await screen.findByRole('table', { name: 'Paylaşımlarım' })).toBeInTheDocument()
+  })
+
+  it('shows only the empty state, without filters, when the tenant has no shares', async () => {
+    serve([])
+    renderSharesPage()
+    expect(await screen.findByRole('link', { name: 'Yedek dosyalarını aç' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Paylaşım filtreleri' })).not.toBeInTheDocument()
+  })
+
+  it('pages a long share list', async () => {
+    serve(Array.from({ length: 30 }, (_, index) => ({ ...testShare, id: `share-${index}`, artifactName: `Db${String(index).padStart(2, '0')}`, createdAtUtc: `2026-11-${String(index + 1).padStart(2, '0')}T12:00:00Z` })))
+    renderSharesPage()
+    const table = await screen.findByRole('table', { name: 'Paylaşımlarım' })
+    expect(within(table).getAllByRole('row')).toHaveLength(26)
+    const nav = screen.getByRole('navigation', { name: 'Sayfalama' })
+    expect(nav).toHaveTextContent('30 kayıt · Sayfa 1 / 2')
+    fireEvent.click(within(nav).getByRole('button', { name: 'Sonraki' }))
+    expect(screen.getByTestId('location-search')).toHaveTextContent('page=2')
+    expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getAllByRole('row')).toHaveLength(6)
+  })
+
+  it('is view-only on a phone: shares and status stay, extend and revoke go', async () => {
+    setViewport(false)
+    serve([testShare])
+    renderSharesPage()
+    expect(await screen.findByText('Audit inspection')).toBeInTheDocument()
+    expect(screen.getAllByText('Aktif').some(node => node.closest('[data-variant]'))).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Süreyi uzat' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'İptal et' })).not.toBeInTheDocument()
+  })
+
+  it('has no detectable accessibility violations on desktop and on a phone', async () => {
+    serve([testShare, expiredShare])
+    renderSharesPage()
+    await screen.findByRole('table', { name: 'Paylaşımlarım' })
+    const desktop = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(desktop.violations).toEqual([])
+    cleanup()
+    setViewport(false)
+    renderSharesPage()
+    await screen.findByText('Audit inspection')
+    const phone = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(phone.violations).toEqual([])
   })
 })

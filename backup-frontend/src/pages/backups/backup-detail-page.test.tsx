@@ -15,6 +15,7 @@ import { BackupDetailPage } from './backup-detail-page'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { changeLanguage } from '@/lib/i18n/runtime'
+import { setViewport } from '@/test/viewport'
 
 const state = vi.hoisted(() => ({
   query: { data: undefined as BackupRun | undefined, isPending: false, error: null as unknown },
@@ -54,6 +55,15 @@ beforeEach(() => {
 })
 
 describe('run detail controls and attention', () => {
+  it.each(['Running', 'Failed', 'Paused'] as const)('keeps %s details view-only on a phone', (status) => {
+    setViewport(false)
+    state.query.data = makeRun({ status })
+    renderDetail()
+    for (const name of ['Yeniden dene', 'Duraklat', 'Devam et', 'İptal et']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+  })
+
   it.each([
     ['tr', 'Hazırlama alanında 50 bayt boş; en az 200 bayt gerekiyor. Yedekleme başlatılmadı.'],
     ['en', 'Staging has 50 bytes available; at least 200 bytes are needed. The backup was not started.'],

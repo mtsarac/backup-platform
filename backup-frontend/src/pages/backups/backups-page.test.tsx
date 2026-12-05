@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
+import axe from 'axe-core'
 import { render } from '@/test/render'
 import { searchFor } from '@/test/search'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
@@ -29,6 +30,13 @@ beforeEach(() => {
 })
 
 describe('run history filters and pagination', () => {
+  it('names the backup history table and has no accessibility violations', async () => {
+    const { container } = render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+    expect(screen.getByRole('table', { name: 'Yedeklemeler' })).toBeInTheDocument()
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations).toEqual([])
+  })
+
   it('shows anomaly and signed comparison beside success while normal runs have no warning badge', () => {
     state.page = { items: [makeRun({ status: 'Succeeded', isSizeAnomaly: true, sizeAnomalyStatus: 'SizeAnomalyWarning', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 2 }),
       makeRun({ id: 'normal-run', status: 'Succeeded', sizeAnomalyStatus: 'Normal', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 0.05 })], totalCount: 2, page: 1, pageSize: 25 }

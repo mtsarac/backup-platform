@@ -10,6 +10,7 @@ import * as RestoreApi from './api'
 import * as AgentApi from '@/features/agents/api'
 import * as ArtifactApi from '@/features/artifacts/api'
 import { statusLabel } from '@/lib/status'
+import { setViewport } from '@/test/viewport'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import type { RestoreCleanup, RestoreTargetsResponse, RestoreView } from './types'
 
@@ -87,6 +88,14 @@ describe('artifact restore verification', () => {
     expect(request).not.toHaveProperty('mode')
     expect(key).toMatch(/[0-9a-f-]{36}/)
     expect(await screen.findByText('detail page')).toBeInTheDocument()
+  })
+
+  it('does not offer to start a test on a phone but keeps the history', async () => {
+    setViewport(false)
+    vi.mocked(RestoreApi.getRestores).mockResolvedValue(page([base]))
+    renderSection()
+    expect(await screen.findByRole('link', { name: 'Aç' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Geri yükleme testi başlat' })).not.toBeInTheDocument()
   })
 
   it('asks only for the computer when more than one can run the test', async () => {

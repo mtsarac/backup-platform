@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
@@ -31,6 +31,7 @@ import { formatBytes, formatDateTime, formatDuration, formatSeconds } from '@/li
 import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import { artifactState } from '@/features/artifacts/format'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }) {
   if (attempt?.stagingNeededBytes == null || attempt.stagingAvailableBytes == null) return null
   return <Notice tone="warning">{tx("Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", {
@@ -95,6 +96,7 @@ export function BackupDetailPage() {
 
 function BackupDetail({ id }: { id: string }) {
   useLanguage()
+  const large = useLargeScreen()
   const { tenantId } = useTenant()
   const navigate = useNavigate()
   const { search } = useLocation()
@@ -135,13 +137,13 @@ function BackupDetail({ id }: { id: string }) {
   const retryable = (run: BackupRun) => canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
   const failureNotice = (run: BackupRun) => ({
     title: tx("Yedekleme denemesi başarısız oldu"), ...failure,
-    onAction: failure.actionKind && failure.actionKind !== 'retry' && (failure.actionKind !== 'backupNow' || retryable(run)) ? () => {
+    onAction: failure.actionKind && failure.actionKind !== 'retry' && (failure.actionKind !== 'backupNow' || (large && retryable(run))) ? () => {
       if (failure.actionKind === 'checkComputer') navigate(`/tenants/${tenantId}/agents/${run.agentId}`)
       else if (failure.actionKind === 'fixCredentials') navigate(`/tenants/${tenantId}/backup-jobs/${run.jobId}`)
       else if (failure.actionKind === 'manageStorage') navigate(`/tenants/${tenantId}/storage`)
       else if (failure.actionKind === 'backupNow' && retryable(run)) void perform('retry')
     } : undefined,
-    onRetry: retryable(run) ? () => void perform('retry') : undefined,
+    onRetry: large && retryable(run) ? () => void perform('retry') : undefined,
   })
 
   return (
@@ -150,9 +152,9 @@ function BackupDetail({ id }: { id: string }) {
         <div className="min-w-0 space-y-1">
           <Link className={`inline-flex items-center gap-1 text-sm md:hidden ${linkClass}`} to={`/tenants/${tenantId}/backup-runs${search}`}><ArrowLeft aria-hidden="true" className="size-4" />{tx('Geçmişe dön')}</Link>
           <h2 className="break-words text-lg font-semibold text-text-heading">{run?.jobName ?? tx('Yedekleme denemesi')}</h2>
-          {run && <div className="flex flex-wrap items-center gap-2"><StatusPill status={run.status} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
+          {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
         </div>
-        {run && <div className="flex flex-wrap items-center gap-2">
+        {run && large && <div className="flex flex-wrap items-center gap-2">
           {run.status === 'Succeeded' && artifact && artifactState(artifact) !== 'DeleteFailed' && !restoreIneligibility(artifact) && <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-runs/${run.id}/restore`}>{tx('Geri yükle')}</Link>}
           {retryable(run) && <Button disabled={busy} onClick={() => void perform('retry')}>{actions.retry.isPending ? tx('Sıraya alınıyor…') : tx('Yeniden dene')}</Button>}
           {(run.status === 'Running' || run.status === 'Leased') && <Button disabled={busy || run.pauseRequested} onClick={() => void perform('pause')}>{actions.pause.isPending || run.pauseRequested ? tx('İletiliyor…') : tx('Duraklat')}</Button>}
@@ -180,7 +182,7 @@ function BackupDetail({ id }: { id: string }) {
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'SizeAnomalyWarning' && <Notice tone="warning">{tx("Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.")}</Notice>}
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-text-muted">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
               <SizeAnomalyComparison run={run} />
-              {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted
+              {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted && large
                 ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
                 : <ErrorNotice {...failureNotice(run)} />)}
               <StagingSpaceFailure attempt={latest} />
@@ -201,7 +203,7 @@ function BackupDetail({ id }: { id: string }) {
             </>}
             {tab === 'attempts' && (run.attempts.length === 0
               ? <Card padding="none"><EmptyState icon={History} message={tx("Henüz deneme oluşturulmadı.")} action={<Button variant="outline" onClick={() => setTab('summary')}>{tx('Özet')}</Button>} /></Card>
-              : run.attempts.map((attempt) => <Section key={attempt.id} title={tx("{0}. deneme · {1}", { "0": attempt.number, "1": triggerLabel(attempt.trigger) })} actions={<><StatusPill status={attempt.status} /><ReplicationBadge replication={attempt.replication} /></>}>
+              : run.attempts.map((attempt) => <Section key={attempt.id} title={tx("{0}. deneme · {1}", { "0": attempt.number, "1": triggerLabel(attempt.trigger) })} actions={<><StatusBadge status={attempt.status} /><ReplicationBadge replication={attempt.replication} /></>}>
                 <div className="space-y-4">
                   <Facts columns={3}>
                     <Fact label={tx("Başlangıç")}><RelativeTime value={attempt.startedAt} /></Fact>

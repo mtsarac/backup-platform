@@ -1,13 +1,11 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Select } from '@/components/ui/text-input'
-import { Activity } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { BackupDetailPage } from '@/pages/backups/backup-detail-page'
-import { DataList } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
-import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Disclosure } from '@/components/ui/disclosure'
 import { FilterField, Filters } from '@/components/ui/filters'
@@ -19,7 +17,6 @@ import { dateFilterInstant, runStatuses } from '@/features/backups/presentation'
 import { SizeAnomalyBadge, SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupRun } from '@/features/backups/types'
 import { DateRangeFilter } from '@/features/lists/date-range-filter'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
@@ -53,7 +50,7 @@ export function BackupsPage() {
   const filtering = state.filtering
   const columns: Column<BackupRun>[] = [
     { key: 'jobName', sortable: true, card: 'title', header: tx('İş'), wrap: true, render: (run) => <Link aria-current={run.id === id ? 'page' : undefined} className={`font-medium ${linkClass}`} to={`/tenants/${tenantId}/backup-runs/${run.id}${search}`}>{run.jobName ?? jobs.data?.find((job) => job.id === run.jobId)?.name ?? tx('Yedekleme işi')}</Link> },
-    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (run) => <div className="flex flex-col items-start gap-1"><StatusPill status={run.status} /><SizeAnomalyBadge run={run} /><SizeAnomalyComparison run={run} /></div> },
+    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (run) => <div className="flex flex-col items-start gap-1"><StatusBadge status={run.status} /><SizeAnomalyBadge run={run} /><SizeAnomalyComparison run={run} /></div> },
     { key: 'size', sortable: true, header: tx('Yedek dosyası'), wrap: true, render: (run) => {
       if (run.status !== 'Succeeded') return '—'
       const artifact = [...run.attempts].reverse().flatMap((attempt) => attempt.artifacts)[0]
@@ -69,7 +66,8 @@ export function BackupsPage() {
   const filterError = jobs.error ?? agents.error
 
   return (
-    <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
+    <div className="space-y-6">
+      <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
       <div className={`min-w-0 space-y-6 ${id ? 'hidden md:block' : ''}`}>
       <ListToolbar state={state} label={tx("Yedekleme filtreleri")} total={backups.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }}>
         <FilterField label={tx("Durum")}>
@@ -97,17 +95,13 @@ export function BackupsPage() {
       </Filters>
       </Disclosure>
       {filterError && <ErrorNotice title={tx("Filtre seçenekleri yüklenemedi")} error={filterError} />}
-      {!invalidDateRange && <QueryState isPending={backups.isPending} error={backups.error}>
-        {backups.data && (backups.data.totalCount === 0
-          ? <ListEmpty icon={Activity} filtering={filtering} onClear={state.clear} filteredMessage={tx("Bu filtrelere uygun yedekleme denemesi bulunamadı.")}
-            message={tx("Henüz yedekleme denemesi yok. Bir yedekleme işi çalıştığında burada görünür.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link>} />
-          : <>
-            <DataList rows={backups.data.items} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} keyExtractor={(run) => run.id} emptyMessage={pastLastPageMessage()} />
-            <ListPager label={tx("Yedekleme sayfaları")} state={state} total={backups.data.totalCount} disabled={backups.isFetching} />
-          </>)}
-      </QueryState>}
+      {!invalidDateRange && <>
+        <DataTable rows={backups.data?.items ?? []} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} keyExtractor={(run) => run.id} caption={tx('Yedeklemeler')} isPending={backups.isPending} error={backups.error} onRetry={() => void backups.refetch()} emptyMessage={backups.data?.totalCount ? pastLastPageMessage() : filtering ? tx("Bu filtrelere uygun yedekleme denemesi bulunamadı.") : tx("Henüz yedekleme denemesi yok. Bir yedekleme işi çalıştığında burada görünür.")} emptyAction={!filtering ? <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link> : undefined} onClearFilters={filtering && backups.data?.totalCount === 0 ? state.clear : undefined} />
+        {backups.data && backups.data.totalCount > 0 && <ListPager label={tx("Yedekleme sayfaları")} state={state} total={backups.data.totalCount} disabled={backups.isFetching} />}
+      </>}
       </div>
-      {id && <section aria-label={tx('Yedekleme denemesi')} className="min-w-0 rounded-lg border border-border bg-surface p-4"><BackupDetailPage /></section>}
+      {id && <section aria-label={tx('Yedekleme denemesi')} className="min-w-0"><BackupDetailPage /></section>}
+      </div>
     </div>
   )
 }

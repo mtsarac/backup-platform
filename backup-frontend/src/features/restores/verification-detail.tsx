@@ -11,7 +11,7 @@ import { useRemoveRollbackCopy, useRetryRestoreCleanup, useStartRestoreVerificat
 import { isActiveRestore, verificationCheckLabel, verificationCleanupText } from './presentation'
 import type { RestoreView } from './types'
 import { formatDateTime } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { describeFailure } from '@/lib/api/failure-messages'
 import { useIdempotencyKey } from '@/lib/idempotency-key'
 import { restorePath } from '@/lib/routes'
@@ -26,7 +26,7 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
     <Section title={tx("Restore testi sonucu")} description={tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.")}>
       <div className="space-y-4">
         {(restore.verificationOutcome || verification) && <Facts columns={3}>
-          {restore.verificationOutcome && <Fact label={tx("Sonuç")}><StatusPill domain="verification" status={restore.verificationOutcome} /></Fact>}
+          {restore.verificationOutcome && <Fact label={tx("Sonuç")}><StatusBadge domain="verification" status={restore.verificationOutcome} /></Fact>}
           {verification && <Fact label={tx("Tablolar")}>{verification.readableTableCount ?? '—'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '—'}{' '}{tx("kullanıcı tablosu")}</Fact>}
         </Facts>}
         {restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}
@@ -40,7 +40,7 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
         <p className="text-sm">{verificationCleanupText(cleanup)}{cleanup.databaseName && <> · <code className="font-mono">{cleanup.databaseName}</code></>}</p>
         {cleanup.reason && cleanup.state !== 'Completed' && <TechnicalDetails items={[{ label: tx('Sunucu mesajı'), value: cleanup.reason }]} />}
         {cleanup.needsAttention && <Notice tone="warning">{tx("Otomatik denemeler tükendi. Geçici Database'in elle kaldırılması gerekebilir.")}</Notice>}
-        {cleanup.state === 'Pending' && !isActiveRestore(restore.status) && cleanup.nextAttemptAt && <p className="text-xs text-text-muted">{tx("Sonraki deneme:")}{' '}{formatDateTime(cleanup.nextAttemptAt)}</p>}
+        {cleanup.state === 'Pending' && !isActiveRestore(restore.status) && cleanup.nextAttemptAt && <p className="text-xs text-muted-foreground">{tx("Sonraki deneme:")}{' '}{formatDateTime(cleanup.nextAttemptAt)}</p>}
         {cleanup.state === 'Pending' && cleanup.canRequest && <>
           <Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate('')}>{retry.isPending ? tx('İşleniyor…') : tx('Temizliği yeniden dene')}</Button>
           {retry.error && <ErrorNotice error={retry.error} scope="restore" />}
@@ -89,7 +89,7 @@ export function RollbackCopyPanel({ restore }: { restore: RestoreView }) {
   }
   return <Section title={tx("Rollback kopyası")} actions={cleanup.canRequest && <Button variant="destructive" onClick={() => { remove.reset(); setOpen(true) }}>{tx("Rollback kopyasını kaldır")}</Button>}>
     <p className="text-sm">{tx("Rollback kopyası saklanıyor:")}{' '}<code className="font-mono">{name}</code>{tx(". Otomatik olarak asla kaldırılmaz.")}</p>
-    {cleanup.retainedUntil && <p className="mt-1 text-sm text-text-muted">{tx("Koruma süresi sonu:")}{' '}{formatDateTime(cleanup.retainedUntil)}</p>}
+    {cleanup.retainedUntil && <p className="mt-1 text-sm text-muted-foreground">{tx("Koruma süresi sonu:")}{' '}{formatDateTime(cleanup.retainedUntil)}</p>}
     <ConfirmDialog destructive open={open} onClose={() => setOpen(false)} title={tx("Rollback kopyası kaldırılsın mı?")} confirmLabel={tx("Kalıcı olarak kaldır")} name={name}
       pending={remove.isPending} error={remove.error} errorScope="restore" onConfirm={() => void confirm()}
       consequence={{

@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
+import { setViewport } from '@/test/viewport'
 import { render } from '@/test/render'
 import { ApiError } from '@/lib/api/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -8,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import { RestoresPage } from '@/pages/restores/restores-page'
 import { RestoreDetailPage } from '@/pages/restores/restore-detail-page'
+import { BackupCenterLayout } from '@/pages/backup-center/backup-center-layout'
 import { RestoreWizardPage } from '@/pages/restores/restore-wizard-page'
 import * as RestoreApi from './api'
 import * as AgentApi from '@/features/agents/api'
@@ -1463,4 +1466,86 @@ it('offers one recheck for a failed precheck and no second retry inside the aler
   expect(recheck).toHaveBeenCalledOnce()
   expect(screen.getAllByRole('button', { name: /Yeniden (dene|kontrol et)/ })).toHaveLength(1)
   expect(within(screen.getByRole('alert')).queryByRole('button')).not.toBeInTheDocument()
+})
+
+describe('Restores pages on the shared design language', () => {
+  const detailRoute = <Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>
+  const detailUrl = '/tenants/tenant-a/restores/restore-1'
+  const wizardRoute = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /></Routes>
+  const wizardPath = '/tenants/tenant-a/backup-runs/run-1/restore'
+  const violations = async (container: HTMLElement) => (await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations
+
+  it('sits under the shared Backup Center heading with one h1 and shows a table with status badges on a desktop', async () => {
+    renderWithClient(<Routes><Route path="/tenants/:tenantId" element={<BackupCenterLayout />}><Route path="restores" element={<RestoresPage />} /></Route></Routes>, '/tenants/tenant-a/restores')
+    expect(await screen.findByRole('table', { name: 'Geri yüklemeler' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Yedeklemeler' })).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: 'Geri yüklemeler' })
+    expect(within(table).getByText('Çalışıyor').closest('[data-variant]')).toHaveAttribute('data-variant', 'running')
+  })
+
+  it('keeps the history readable on a phone without a table', async () => {
+    setViewport(false)
+    renderWithClient(<RestoresPage />)
+    expect(await screen.findByRole('link', { name: 'RestoredSalesDB' })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('shows a failed restore as an error badge', async () => {
+    listRestores({ ...sampleRestorePage, items: [{ ...sampleRestore, status: 'Failed' }] })
+    renderWithClient(<RestoresPage />)
+    const table = await screen.findByRole('table', { name: 'Geri yüklemeler' })
+    expect(within(table).getByText('Başarısız').closest('[data-variant]')).toHaveAttribute('data-variant', 'error')
+  })
+
+  it('offers no cancellation on a phone but still shows the status', async () => {
+    setViewport(false)
+    renderWithClient(detailRoute, detailUrl)
+    expect(await screen.findByRole('heading', { level: 1, name: /Geri yükleme · RestoredSalesDB/ })).toBeInTheDocument()
+    expect(screen.getAllByText('Çalışıyor').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /Geri yüklemeyi iptal et/ })).not.toBeInTheDocument()
+  })
+
+  it('offers no retry link on a phone for a failed restore', async () => {
+    setViewport(false)
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...sampleRestore, status: 'Failed', targetState: 'PartiallyRestored', failureCode: 'SqlRestoreFailed', completedAt: '2026-10-08T12:20:00Z' })
+    renderWithClient(detailRoute, detailUrl)
+    await screen.findByRole('region', { name: 'Geri yükleme sonucu uyarısı' })
+    await waitFor(() => expect(ArtifactApi.getArtifact).toHaveBeenCalled())
+    expect(screen.queryByRole('link', { name: 'Yeniden dene' })).not.toBeInTheDocument()
+  })
+
+  it('does not start a restore on a phone and keeps the way back to the backup', async () => {
+    setViewport(false)
+    renderWithClient(wizardRoute, wizardPath)
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /SalesDB|Yedekleme denemesi/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-1')
+    expect(screen.queryByRole('button', { name: /Devam et/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+
+  it('has no detectable accessibility violations on the list', async () => {
+    const { container } = renderWithClient(<RestoresPage />)
+    await screen.findByRole('table', { name: 'Geri yüklemeler' })
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('has no detectable accessibility violations on the empty list', async () => {
+    listRestores({ items: [], totalCount: 0, page: 1, pageSize: 25 })
+    const { container } = renderWithClient(<RestoresPage />)
+    await screen.findByText(/Henüz geri yükleme yapılmadı/)
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('has no detectable accessibility violations on the detail page', async () => {
+    const { container } = renderWithClient(detailRoute, detailUrl)
+    await screen.findByRole('heading', { level: 1, name: /Geri yükleme · RestoredSalesDB/ })
+    expect(await violations(container)).toEqual([])
+  })
+
+  it('has no detectable accessibility violations on the restore wizard', async () => {
+    const { container } = renderWithClient(wizardRoute, wizardPath)
+    await next()
+    expect(await violations(container)).toEqual([])
+  })
 })

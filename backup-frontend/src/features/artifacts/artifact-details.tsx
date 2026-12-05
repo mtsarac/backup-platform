@@ -1,7 +1,8 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
-import { Card } from '@/components/ui/card'
-import { StatusPill } from '@/components/data/status-pill'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { describeFailure } from '@/lib/api/failure-messages'
@@ -11,7 +12,6 @@ import type { BackupArtifact, BackupReplica } from './types'
 import { ReplicationSummary } from '@/features/backups/replication'
 import { ArtifactEncryptionSection } from '@/features/artifact-encryption/artifact-encryption-section'
 import { formatBytes, formatDateTime } from '@/lib/format'
-import { Disclosure } from '@/components/ui/disclosure'
 
 /** Metadata presentation also accepts the deliberately redacted platform support projection. */
 export interface ArtifactPresentation extends Omit<BackupArtifact, 'attemptId' | 'replicas'> {
@@ -29,7 +29,7 @@ export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }
   useLanguage()
   return <Section title={tx("Backup bilgileri")} description={tx("Bu dosyanın kaynağı, boyutu ve durumu.")}>
     <Facts columns={3}>
-      <Fact label={tx("Durum")}><StatusPill status={artifactState(artifact)} /></Fact>
+      <Fact label={tx("Durum")}><StatusBadge status={artifactState(artifact)} /></Fact>
       {artifact.replication && <Fact label={tx("Replikasyon")}><ReplicationSummary replication={artifact.replication} /></Fact>}
       <Fact label={tx("Backup tipi")}>{artifact.backupType ? statusLabel('backupType', artifact.backupType) : '\u2014'}</Fact>
       <Fact label={tx("Database")}>{artifact.databaseName || '—'}</Fact>
@@ -100,46 +100,49 @@ export function ArtifactMetadata({ artifact }: { artifact: ArtifactPresentation 
       <Fact label={tx("Doğrulama tamamlandı")}>{formatDateTime(meta.verification?.finishedAt)}</Fact>
       {!isPg && !isFiles && <Fact label={tx("COPY_ONLY")}>{meta.appliedOptions?.copyOnly == null ? tx('Bildirilmedi') : meta.appliedOptions.copyOnly ? tx('Uygulandı') : tx('Uygulanmadı')}</Fact>}
       {([[isFiles ? tx('Bütünlük') : isPg ? 'data_checksums' : 'CHECKSUM', meta.appliedOptions?.checksum], [tx('Compression'), meta.appliedOptions?.compression]] as const).map(([label, applied]) => <Fact key={label} label={label}>{applied == null ? tx('Bildirilmedi') : applied ? tx('Uygulandı') : tx('Uygulanmadı')}</Fact>)}
-    </Facts> : <p className="text-sm text-text-muted">{tx("Bu history kaydında Database backup metadata bulunmuyor.")}</p>}
+    </Facts> : <p className="text-sm text-muted-foreground">{tx("Bu history kaydında Database backup metadata bulunmuyor.")}</p>}
   </Section>
+}
+
+type Replica = ArtifactPresentation['replicas'][number]
+
+function ReplicaDetails({ replica }: { replica: Replica }) {
+  return <Facts columns={1}>
+    <Fact label={tx("Checksum")}><code className="break-all font-mono text-sm">{replica.checksum}</code></Fact>
+    <Fact label={tx("Checksum algoritması")}>{replica.checksumAlgorithm}</Fact>
+    <Fact label={tx("Silme yürütücüsü")}>{executionLocationLabel((replica.executionLocation ?? replica.deletionExecutor) === 'Agent' ? 'Agent' : 'Backend')}</Fact>
+    <Fact label={tx("Silme istendi")}>{formatDateTime(replica.deleteRequestedAt)}</Fact>
+    <Fact label={tx("Fiziksel silme en erken")}>{formatDateTime(replica.deleteAfter)}</Fact>
+    {replica.deleteNextAttemptAt !== undefined && <Fact label={tx("Sonraki silme denemesi")}>{formatDateTime(replica.deleteNextAttemptAt)}</Fact>}
+    {replica.deleteAttempts !== undefined && <Fact label={tx("Silme denemesi")}>{replica.deleteAttempts}</Fact>}
+    {replica.deleteReason !== undefined && <Fact label={tx("Silme nedeni")}>{deletionReason(replica.deleteReason)}</Fact>}
+  </Facts>
 }
 
 export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
+  const columns: Column<Replica>[] = [
+    { key: 'replica', header: tx("Replika"), card: 'title', wrap: true, render: replica => <>
+      <span className="block font-medium">{tx("Replika")}{' '}{artifact.replicas.indexOf(replica) + 1} · {storageProviderLabel(replica.storageProvider)}</span>
+      {replica.storageTarget !== undefined && <span className="block text-sm text-muted-foreground">{replica.storageTarget}</span>}
+    </> },
+    { key: 'status', header: tx("Durum"), card: 'status', wrap: true, render: replica => <div className="space-y-2">
+      <StatusBadge status={replica.status} />
+      {replica.waitingForAgent && <Notice tone="warning">{tx("Fiziksel silme için Agent bekleniyor. Agent yeniden bağlandığında silme işlemi devam edecek.")}</Notice>}
+      {replica.status === 'Deleted' && <p className="text-sm text-muted-foreground">{tx("Fiziksel dosya kaldırıldı. Silinme:")}{' '}{formatDateTime(replica.deletedAt)}</p>}
+      {replica.deleteFailureCode && !replica.waitingForAgent && <ErrorNotice title={tx("Silme tamamlanamadı")} {...describeFailure(replica.deleteFailureCode, 'delete')} dataImpact={tx("Bu kopya depolamada kalmış olabilir; diğer kopyalar etkilenmedi.")} action={replica.deleteNextAttemptAt ? tx("Depolama bağlantısını kontrol edin.") : undefined} />}
+    </div> },
+    { key: 'created', header: tx("Oluşturulma"), render: replica => formatDateTime(replica.createdAt) },
+    { key: 'size', header: tx("Boyut"), render: replica => formatBytes(replica.sizeBytes) },
+    { key: 'usable', header: tx("Kullanılabilir"), render: replica => replica.status === 'Deleted' ? tx('Hayır · geçmiş kaydı') : replica.usable ? tx('Evet · dosya korunuyor') : tx('Hayır') },
+    { key: 'verification', header: tx("Doğrulama durumu"), render: replica => <StatusBadge status={replica.verificationState} /> },
+    { key: 'method', header: tx("Doğrulama yöntemi"), render: replica => statusLabel('verificationMethod', replica.verificationMethod) },
+    { key: 'verifiedAt', header: tx("Doğrulama zamanı"), render: replica => formatDateTime(replica.verifiedAt) },
+    { key: 'details', header: tx("Checksum ve silme ayrıntıları"), wrap: true, render: replica => <ReplicaDetails replica={replica} /> },
+  ]
   return <section aria-label={tx("Replikalar")} className="space-y-3">
-    <h2 className="text-base font-semibold text-text-heading">{tx("Replikalar")}{' '}<span className="font-normal text-text-muted">({artifact.replicas.length})</span></h2>
-    {artifact.replicas.length === 0 && <p className="text-sm text-text-muted">{tx("Replika kaydı bulunamadı.")}</p>}
-    {artifact.replicas.map((replica, index) => {
-      const deleting = Boolean(replica.waitingForAgent || replica.deleteFailureCode || replica.deleteRequestedAt)
-      return <Card as="article" key={replica.id} padding="lg" className="space-y-4" aria-label={tx("Replika {0}", { "0": index + 1 })}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-medium text-text-heading">{tx("Replika")}{' '}{index + 1} · {storageProviderLabel(replica.storageProvider)}</h3>
-          <StatusPill status={replica.status} />
-        </div>
-        {replica.waitingForAgent && <Notice tone="warning">{tx("Fiziksel silme için Agent bekleniyor. Agent yeniden bağlandığında silme işlemi devam edecek.")}</Notice>}
-        {replica.status === 'Deleted' && <p className="text-sm text-text-muted">{tx("Fiziksel dosya kaldırıldı. Silinme:")}{' '}{formatDateTime(replica.deletedAt)}</p>}
-        {replica.deleteFailureCode && !replica.waitingForAgent && <ErrorNotice title={tx("Silme tamamlanamadı")} {...describeFailure(replica.deleteFailureCode, 'delete')} dataImpact={tx("Bu kopya depolamada kalmış olabilir; diğer kopyalar etkilenmedi.")} action={replica.deleteNextAttemptAt ? tx("Depolama bağlantısını kontrol edin.") : undefined} />}
-        <Facts columns={3}>
-          {replica.storageTarget !== undefined && <Fact label={tx("Depolama hedefi")}>{replica.storageTarget}</Fact>}
-          <Fact label={tx("Oluşturulma")}>{formatDateTime(replica.createdAt)}</Fact>
-          <Fact label={tx("Boyut")}>{formatBytes(replica.sizeBytes)}</Fact>
-          <Fact label={tx("Kullanılabilir")}>{replica.status === 'Deleted' ? tx('Hayır · geçmiş kaydı') : replica.usable ? tx('Evet · dosya korunuyor') : tx('Hayır')}</Fact>
-          <Fact label={tx("Doğrulama durumu")}><StatusPill status={replica.verificationState} /></Fact>
-          <Fact label={tx("Doğrulama yöntemi")}>{statusLabel('verificationMethod', replica.verificationMethod)}</Fact>
-          <Fact label={tx("Doğrulama zamanı")}>{formatDateTime(replica.verifiedAt)}</Fact>
-        </Facts>
-        <Disclosure title={tx("Checksum ve silme ayrıntıları")} open={deleting}><Facts columns={3}>
-            <Fact label={tx("Checksum")}><code className="break-all font-mono text-sm">{replica.checksum}</code></Fact>
-            <Fact label={tx("Checksum algoritması")}>{replica.checksumAlgorithm}</Fact>
-            <Fact label={tx("Silme yürütücüsü")}>{executionLocationLabel((replica.executionLocation ?? replica.deletionExecutor) === 'Agent' ? 'Agent' : 'Backend')}</Fact>
-            <Fact label={tx("Silme istendi")}>{formatDateTime(replica.deleteRequestedAt)}</Fact>
-            <Fact label={tx("Fiziksel silme en erken")}>{formatDateTime(replica.deleteAfter)}</Fact>
-            {replica.deleteNextAttemptAt !== undefined && <Fact label={tx("Sonraki silme denemesi")}>{formatDateTime(replica.deleteNextAttemptAt)}</Fact>}
-            {replica.deleteAttempts !== undefined && <Fact label={tx("Silme denemesi")}>{replica.deleteAttempts}</Fact>}
-            {replica.deleteReason !== undefined && <Fact label={tx("Silme nedeni")}>{deletionReason(replica.deleteReason)}</Fact>}
-          </Facts></Disclosure>
-      </Card>
-    })}
+    <h2 className="text-base font-semibold text-foreground">{tx("Replikalar")}{' '}<span className="font-normal text-muted-foreground">({artifact.replicas.length})</span></h2>
+    <DataTable rows={artifact.replicas} columns={columns} keyExtractor={replica => replica.id} caption={tx("Replikalar")} emptyMessage={tx("Replika kaydı bulunamadı.")} />
   </section>
 }
 

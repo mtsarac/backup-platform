@@ -6,8 +6,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
-import { DataList } from '@/components/data/data-list'
-import { StatusPill } from '@/components/data/status-pill'
+import { DataTable } from '@/components/data/data-table'
+import { bareListClass } from '@/features/lists/list-empty'
+import { useLargeScreen } from '@/hooks/use-large-screen'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import { useRestores, useRestoreTargets, useStartRestoreVerification } from './hooks'
@@ -17,7 +19,7 @@ import { useIdempotencyKey } from '@/lib/idempotency-key'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
-export function ArtifactVerificationSection({ tenantId, artifact }: { tenantId: string; artifact: BackupArtifact }) {
+export function ArtifactVerificationSection({ tenantId, artifact, readOnly = false }: { tenantId: string; artifact: BackupArtifact; readOnly?: boolean }) {
   useLanguage()
   const history = useRestores({ purpose: 'Verification', artifactId: artifact.id, pageSize: 10 })
   if (restoreIneligibility(artifact)) return null
@@ -26,10 +28,10 @@ export function ArtifactVerificationSection({ tenantId, artifact }: { tenantId: 
 >
     <div className="space-y-4">
       {history.error ? <ErrorNotice title={tx("Restore testleri yüklenemedi")} error={history.error} scope="restore" onRetry={() => void history.refetch()} />
-        : rows.length === 0 && !history.isPending && <p className="text-sm text-text-muted">{tx("Henüz test edilmedi.")}</p>}
-      <RestoreTestStarter tenantId={tenantId} artifact={artifact} />
-      {rows.length > 0 && <DataList caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id} columns={[
-        { key: 'outcome', header: tx('Sonuç'), card: 'status', render: row => <>{row.verificationOutcome ? <StatusPill domain="verification" status={row.verificationOutcome} /> : <StatusPill status={row.status} />}{row.cleanup && row.cleanup.state !== 'Completed' && <p className="mt-1 text-xs text-text-muted">{verificationCleanupText(row.cleanup)}</p>}</> },
+        : rows.length === 0 && !history.isPending && <p className="text-sm text-muted-foreground">{tx("Henüz test edilmedi.")}</p>}
+      {!readOnly && <RestoreTestStarter tenantId={tenantId} artifact={artifact} />}
+      {rows.length > 0 && <DataTable className={bareListClass} caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id} columns={[
+        { key: 'outcome', header: tx('Sonuç'), card: 'status', render: row => <>{row.verificationOutcome ? <StatusBadge domain="verification" status={row.verificationOutcome} /> : <StatusBadge status={row.status} />}{row.cleanup && row.cleanup.state !== 'Completed' && <p className="mt-1 text-xs text-muted-foreground">{verificationCleanupText(row.cleanup)}</p>}</> },
         { key: 'started', header: tx('Başlangıç'), render: row => formatDateTime(row.startedAt ?? row.createdAt) },
         { key: 'duration', header: tx('Süre'), render: row => row.completedAt ? formatDuration(row.startedAt, row.completedAt) : '—' },
         { key: 'agent', header: tx('Agent'), card: 'hidden', render: row => <span className="break-all font-mono text-xs">{row.agentId}</span> },
@@ -42,13 +44,15 @@ export function ArtifactVerificationSection({ tenantId, artifact }: { tenantId: 
 /** One button: the test runs on the backup's own server and computer; a computer is asked only when more than one can run it. */
 export function RestoreTestStarter({ tenantId, artifact, label, onStarted }: { tenantId: string; artifact: BackupArtifact; label?: string; onStarted?: (restoreId: string) => void }) {
   useLanguage()
+  const large = useLargeScreen()
   const navigate = useNavigate()
   const targets = useRestoreTargets(artifact.id)
   const start = useStartRestoreVerification()
   const idempotencyKey = useIdempotencyKey()
   const [agentId, setAgentId] = useState('')
   const [error, setError] = useState<unknown>(null)
-  if (targets.isPending) return <p className="text-sm text-text-muted">{tx("Hedefler yükleniyor…")}</p>
+  if (!large) return null
+  if (targets.isPending) return <p className="text-sm text-muted-foreground">{tx("Hedefler yükleniyor…")}</p>
   if (targets.error || !targets.data) return <ErrorNotice title={tx("Hedefler yüklenemedi")} error={targets.error} scope="restore" onRetry={() => void targets.refetch()} />
   const agents = targets.data.agents.filter((agent) => agent.canVerify && agent.sourceEligible)
   const target = targets.data.targets.find((item) => item.jobId === artifact.jobId)?.target

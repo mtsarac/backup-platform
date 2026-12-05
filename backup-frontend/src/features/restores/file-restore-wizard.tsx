@@ -116,7 +116,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const checking = confirming && !passed && precheckError == null
   const checkPanel = checking && (failed && result
     ? <Section title={tx("Ön kontrol")}><PrecheckResults data={result} failed passed={false} fileArchive onRecheck={() => void check(true)} recheckDisabled={startPrecheck.isPending || startRestore.isPending} /></Section>
-    : <p role="status" className="flex items-center gap-2 text-sm text-text-muted"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Ön kontrol çalışıyor…")}</p>)
+    : <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Ön kontrol çalışıyor…")}</p>)
   const labels = skipSource ? [tx('Ne'), tx('Nereye'), tx('Onay')] : [tx('Kaynak'), tx('Ne'), tx('Nereye'), tx('Onay')]
   const currentStep = (shownStep === 'source' ? 0 : shownStep === 'what' ? 1 : shownStep === 'where' ? 2 : 3) - (skipSource ? 1 : 0)
 

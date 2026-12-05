@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, MinusCircle, RotateCcw, XCircle } from 'lu
 import { Link } from 'react-router-dom'
 import { DataList } from '@/components/data/data-list'
 import type { Column } from '@/components/data/data-list'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
@@ -20,16 +20,16 @@ const checkStatus = {
   Passed: { get label() { return tx("Geçti") }, icon: CheckCircle2, className: 'text-success' },
   Warning: { get label() { return tx("Uyarı") }, icon: AlertTriangle, className: 'text-warning' },
   Failed: { get label() { return tx("Başarısız") }, icon: XCircle, className: 'text-error' },
-  Skipped: { get label() { return tx("Atlandı") }, icon: MinusCircle, className: 'text-text-muted' },
+  Skipped: { get label() { return tx("Atlandı") }, icon: MinusCircle, className: 'text-muted-foreground' },
 } as const
 
 const columns: Column<PrecheckItem>[] = [
-  { key: 'check', get header() { return tx("Kontrol") }, wrap: true, render: (item) => <span className="text-text-heading">{precheckLabel(item.checkId)}</span> },
+  { key: 'check', get header() { return tx("Kontrol") }, wrap: true, render: (item) => <span className="text-foreground">{precheckLabel(item.checkId)}</span> },
   { key: 'status', card: 'status', get header() { return tx("Sonuç") }, render: (item) => {
     const { label, icon: Icon, className } = checkStatus[item.status]
     return <span className={`inline-flex items-center gap-1.5 font-medium ${className}`}><Icon aria-hidden="true" className="size-4" />{tx(label)}</span>
   } },
-  { key: 'message', get header() { return tx("Açıklama") }, wrap: true, render: (item) => <span className="text-text-muted">{item.status === 'Failed' ? failureMessage(item.reasonCode, 'restore') : item.status === 'Warning' ? precheckWarningText(item) : ''}</span> },
+  { key: 'message', get header() { return tx("Açıklama") }, wrap: true, render: (item) => <span className="text-muted-foreground">{item.status === 'Failed' ? failureMessage(item.reasonCode, 'restore') : item.status === 'Warning' ? precheckWarningText(item) : ''}</span> },
 ]
 
 /** The reason a failed check reports says more than the run's overall code (which may be a generic "database unavailable"); an untrusted certificate stays first because it alone offers the trust step. */
@@ -54,7 +54,7 @@ export function PrecheckResults({ data, failed, passed, onRecheck, recheckDisabl
   const source = data.result?.sourceBackup
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2"><span className="font-medium text-text-heading">{tx("Durum:")}</span><StatusPill status={data.status} /></div>
+      <div className="flex items-center gap-2"><span className="font-medium text-foreground">{tx("Durum:")}</span><StatusBadge status={data.status} /></div>
       <Button variant="outline" size="sm" onClick={onRecheck} disabled={recheckDisabled}><RotateCcw aria-hidden="true" className="size-4" />{tx("Yeniden kontrol et")}</Button>
     </div>
     {failed && <ErrorNotice title={tx("Ön kontrol başarısız oldu! Restore başlatılamaz.")} {...(failure ?? { what: tx('Aşağıdaki kontrollerden en az biri başarısız oldu. Hataları giderdikten sonra tekrar deneyin.'), dataImpact: fileArchive ? tx('Geri yükleme başlamadı; hedefteki dosyalar değişmedi.') : tx('Geri yükleme başlamadı; hedef veritabanı değişmedi.'), action: tx('Başarısız kontrolleri giderip ön kontrolü yeniden çalıştırın.'), technical: [] })} control={destination && failure?.actionKind ? <Link className={buttonVariants({ variant: 'outline' })} to={destination}>{actionLabel(failure.actionKind)}</Link> : undefined} technical={[]} trust={trust} />}
