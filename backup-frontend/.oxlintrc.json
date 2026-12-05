@@ -1,8 +1,19 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "oxc"],
+  "jsPlugins": ["./lint/design-language.js"],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/features/**/*.tsx", "src/pages/**/*.tsx", "src/components/data/**/*.tsx", "src/components/layout/**/*.tsx"],
+      "excludeFiles": ["**/*.test.tsx"],
+      "rules": {
+        "design-language/no-raw-table": "warn",
+        "design-language/no-base-control": "warn"
+      }
+    }
+  ]
 }
