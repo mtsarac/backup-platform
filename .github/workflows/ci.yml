@@ -2,7 +2,7 @@ name: Fast CI
 
 on:
   pull_request:
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md']
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**']
@@ -105,6 +105,24 @@ jobs:
       - name: Integration tests
         working-directory: backup-backend
         run: dotnet test tests/integration-tests -c Release --no-restore -- xUnit.MaxParallelThreads=4
+
+  image-guard:
+    name: No committed images
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard self-test
+        run: scripts/ci/check-no-images.test.sh
+      - name: Reject added images outside allowed folders
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git -c core.quotePath=false diff --diff-filter=AR --name-only "$BASE_SHA...$HEAD_SHA" | scripts/ci/check-no-images.sh
 
   e2e-static:
     name: E2E typecheck and lint
