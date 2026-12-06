@@ -6,6 +6,9 @@ import { paged, renderPlatform } from '@/features/platform/test-utils'
 import type { PlatformUser } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformUsersPage } from './platform-users-page'
+import { setViewport } from '@/test/viewport'
+import { axeViolations } from '@/test/axe'
+import { actionName } from '@/lib/accessible-name'
 
 vi.mock('@/features/platform/api')
 
@@ -18,6 +21,17 @@ beforeEach(() => {
   vi.mocked(api.getUsers).mockResolvedValue(paged([admin, member]))
   vi.mocked(api.getTenants).mockResolvedValue(paged(tenants))
 })
+
+async function openActions(name: string) {
+  await userEvent.click(await screen.findByRole('button', { name: actionName('İşlemler', name) }))
+}
+
+const roleLabels: Record<string, string> = { PlatformAdmin: 'Platform yöneticisi' }
+
+async function chooseRole(role: string) {
+  await userEvent.click(screen.getByRole('combobox', { name: 'Rol' }))
+  await userEvent.click(await screen.findByRole('option', { name: roleLabels[role] }))
+}
 
 async function createForm() {
   await userEvent.click(screen.getByRole('button', { name: 'Yeni kullanıcı' }))
@@ -37,11 +51,13 @@ describe('platform users', () => {
     await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith({ search: 'ayse', page: 1, pageSize: 25, sort: 'email', dir: 'asc' }, expect.any(AbortSignal)))
   })
 
-  it('shows every row action without opening anything and keeps the warnings', async () => {
+  it('keeps every row action in one menu and keeps the warnings', async () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('Ayşe Yılmaz')
-    expect(screen.getByLabelText('Geçici şifre ata — Ayşe Yılmaz')).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Geçici şifre ata — Ayşe Yılmaz' }))
+    await openActions('Ayşe Yılmaz')
+    expect(await screen.findByRole('menuitem', { name: 'Düzenle' })).toBeVisible()
+    expect(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' })).toBeVisible()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Geçici şifre ata' }))
     expect(screen.getByText(/tüm açık oturumları sonlandırılır/)).toBeInTheDocument()
   })
 
@@ -88,7 +104,7 @@ describe('platform users', () => {
     await screen.findByText('Root Admin')
     await createForm()
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Acme' }))
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'PlatformAdmin')
+    await chooseRole('PlatformAdmin')
     expect(screen.queryByRole('checkbox', { name: 'Acme' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Kullanıcı oluştur' }))
     expect(api.createUser).toHaveBeenCalledWith(expect.objectContaining({ role: 'PlatformAdmin', tenantIds: [] }))
@@ -97,7 +113,8 @@ describe('platform users', () => {
   it('edits an existing account and refreshes the list', async () => {
     vi.mocked(api.updateUser).mockResolvedValue({ ...member, displayName: 'Ayşe Yeni' })
     renderPlatform(<PlatformUsersPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Düzenle — Ayşe Yılmaz' }))
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
     const dialog = screen.getByRole('dialog')
     await userEvent.clear(within(dialog).getByLabelText('Görünen ad'))
     await userEvent.type(within(dialog).getByLabelText('Görünen ad'), 'Ayşe Yeni')
@@ -136,7 +153,8 @@ describe('platform users', () => {
   it('allows editing accounts without a password credential', async () => {
     vi.mocked(api.getUsers).mockResolvedValue(paged([{ ...member, username: null, email: null }]))
     renderPlatform(<PlatformUsersPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Düzenle — Ayşe Yılmaz' }))
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
     expect(screen.getByLabelText('Kullanıcı adı')).toHaveValue('')
     expect(screen.getByLabelText('E-posta')).toHaveValue('')
   })
@@ -144,11 +162,76 @@ describe('platform users', () => {
   it('shows update errors and keeps the dialog open', async () => {
     vi.mocked(api.updateUser).mockRejectedValue(new ApiError(400, { error: 'platform_admin_membership_not_allowed' }))
     renderPlatform(<PlatformUsersPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Düzenle — Ayşe Yılmaz' }))
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rol' }), 'PlatformAdmin')
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
+    await chooseRole('PlatformAdmin')
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(await screen.findByText('Platform yöneticisinin çalışma alanı üyeliği olamaz.')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('disables a user only after confirmation and sends the reason', async () => {
+    vi.mocked(api.disableUser).mockResolvedValue(member)
+    renderPlatform(<PlatformUsersPage />)
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(api.disableUser).not.toHaveBeenCalled()
+    await userEvent.type(dialog.getByLabelText('Devre dışı bırakma nedeni'), 'ayrıldı')
+    await userEvent.click(dialog.getByRole('button', { name: 'Devre dışı bırak' }))
+    await waitFor(() => expect(api.disableUser).toHaveBeenCalledWith('u2', 'ayrıldı'))
+  })
+
+  it('keeps the confirmation dialog open and renders an alert when disabling the last platform admin fails', async () => {
+    vi.mocked(api.disableUser).mockRejectedValue(new ApiError(409, { error: 'last_platform_admin' }))
+    renderPlatform(<PlatformUsersPage />)
+    await openActions('Root Admin')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Devre dışı bırak' }))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Son Platform Yöneticisi')
+    expect(screen.getByRole('dialog')).toBe(dialog)
+  })
+
+  it('enables a manually disabled user and renders an error alert when enabling fails', async () => {
+    vi.mocked(api.getUsers).mockResolvedValue(paged([{ ...member, isDisabled: true, isManuallyDisabled: true }]))
+    vi.mocked(api.enableUser).mockResolvedValueOnce(member)
+    const first = renderPlatform(<PlatformUsersPage />)
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Etkinleştir' }))
+    await waitFor(() => expect(api.enableUser).toHaveBeenCalledWith('u2'))
+    expect(await screen.findByRole('status')).toHaveTextContent('“Ayşe Yılmaz” kullanıcısı etkinleştirildi.')
+    first.unmount()
+
+    vi.mocked(api.enableUser).mockRejectedValueOnce(new ApiError(500))
+    renderPlatform(<PlatformUsersPage />)
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Etkinleştir' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sunucu isteği tamamlayamadı')
+  })
+
+  it('shows rows without any mutation on small screens', async () => {
+    setViewport(false)
+    renderPlatform(<PlatformUsersPage />)
+    expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument()
+    expect(screen.getByText('Root Admin')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeni kullanıcı' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+  })
+
+  it('offers no create action on small screens with an empty list', async () => {
+    setViewport(false)
+    vi.mocked(api.getUsers).mockResolvedValue(paged([]))
+    renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Henüz kullanıcı yok.')
+    expect(screen.queryByRole('button', { name: 'Yeni kullanıcı' })).not.toBeInTheDocument()
+  })
+
+  it('has no accessibility violations', async () => {
+    const { container } = renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Ayşe Yılmaz')
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('renders the authorization state for 403', async () => {

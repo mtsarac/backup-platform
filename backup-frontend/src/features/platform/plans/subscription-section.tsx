@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -36,7 +36,7 @@ function Current({ subscription }: { subscription: Subscription }) {
   return <div className="space-y-4">
     <Facts columns={3}>
       <Fact label={tx("Plan")}><span className="font-medium">{subscription.planName}</span></Fact>
-      <Fact label={tx("Durum")}><StatusPill domain="subscription" status={subscription.status} /></Fact>
+      <Fact label={tx("Durum")}><StatusBadge domain="subscription" status={subscription.status} /></Fact>
       <Fact label={tx("Limit kaynağı")}>{sourceLabel(effective.source)}</Fact>
     </Facts>
     {subscription.status === 'Expired' && <Notice tone="warning">{tx("Abonelik süresi doldu. Yeni bir plan atayabilirsiniz.")}</Notice>}
@@ -52,7 +52,7 @@ function Current({ subscription }: { subscription: Subscription }) {
   </div>
 }
 
-export function SubscriptionSection({ tenantId, tenantName }: { tenantId: string; tenantName: string }) {
+export function SubscriptionSection({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
   const query = useTenantSubscription(tenantId)
   const suspend = useSuspendSubscription(tenantId)
@@ -71,14 +71,14 @@ export function SubscriptionSection({ tenantId, tenantName }: { tenantId: string
   const button = (action: SubscriptionAction, variant: 'default' | 'outline') => <Button key={action} variant={variant} onClick={() => open(action)}>{actionLabels[action]()}</Button>
   return <div className="space-y-6">
     <Section title={tx("Plan ve kota")} description={tx("Çalışma alanının planı, aboneliği ve geçerli depolama limiti.")}
-      actions={subscription && button(primary, 'default')}>
+      actions={editable && subscription && button(primary, 'default')}>
       <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
         {query.data && (subscription
           ? <div className="space-y-4">
             <Current subscription={subscription} />
-            {others.length > 0 && <Disclosure title={tx("Diğer işlemler")}><div className="flex flex-wrap gap-2">{others.map((action) => button(action, 'outline'))}</div></Disclosure>}
+            {editable && others.length > 0 && <Disclosure title={tx("Diğer işlemler")}><div className="flex flex-wrap gap-2">{others.map((action) => button(action, 'outline'))}</div></Disclosure>}
           </div>
-          : <EmptyState message={tx("Bu çalışma alanı için henüz bir plan atanmadı.")} action={button('assign', 'default')} />)}
+          : <EmptyState message={tx("Bu çalışma alanı için henüz bir plan atanmadı.")} action={editable ? button('assign', 'default') : undefined} />)}
       </QueryState>
     </Section>
     {subscription && <SubscriptionHistory tenantId={tenantId} />}

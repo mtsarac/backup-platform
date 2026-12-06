@@ -1,6 +1,8 @@
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
+import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EditConnectionDialog, SecretDialog } from './connection-dialogs'
@@ -13,6 +15,7 @@ import { errorMessage } from '@/lib/api/failure-messages'
 import { actionName } from '@/lib/accessible-name'
 
 export type ActionGroup = 'edit' | 'test' | 'credentials' | 'toggle' | 'delete'
+interface ActionItem { key: string; text: string; aria: string; disabled?: boolean; title?: string; destructive?: boolean; run: () => void }
 type Dialog = 'edit' | 'secret' | 'clearSecret' | 'toggle' | 'delete' | 'disconnectGoogle'
 
 /** The descriptor's secret fields, or the names the connection reports when the provider catalog is not loaded. */
@@ -24,7 +27,7 @@ function secretFieldsOf(connection: ConnectionView, descriptor?: ProviderDescrip
  * Mobile is view-only, so nothing renders on a small screen. Every button follows `connection.permissions` and nothing else: the API computed them for this caller on this route, so the same component
  * serves a tenant user and a PlatformAdmin.
  */
-export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'] }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[] }) {
+export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'], menu = false }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[]; menu?: boolean }) {
   useLanguage()
   const large = useLargeScreen()
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -46,27 +49,35 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
   const { start: startGoogleOAuth, connect: connectGoogle, outcome: googleOutcome } = useGoogleOAuth(ops)
   const disconnectGoogle = useGoogleDriveDisconnect()
 
+  const items: ActionItem[] = []
+  if (show.includes('edit') && (permissions.canEdit || permissions.canSetQuotaScope)) items.push({ key: 'edit', text: tx('Düzenle'), aria: tx('düzenle'), run: () => open('edit', ops.update.reset) })
+  if (show.includes('toggle') && permissions.canToggle) items.push({ key: 'toggle', text: toggleLabel, aria: toggleLabel.toLocaleLowerCase(currentLocale()), disabled: cannotEnable, title: cannotEnable ? tx('Platform kilidi kaldırılmadan etkinleştirilemez') : undefined, run: () => open('toggle', ops.setEnabled.reset) })
+  if (show.includes('test') && permissions.canTest) items.push({ key: 'test', text: testing ? tx('Test ediliyor…') : tx('Test et'), aria: tx('test et'), disabled: testing, run: () => ops.test.mutate(connection) })
+  if (show.includes('credentials') && permissions.canManageSecret) {
+    if (connection.providerType === 'google-drive') {
+      items.push({ key: 'google', text: connectGoogle.isPending ? tx('Yönlendiriliyor…') : connection.hasSecret ? tx('Yeniden bağla') : tx('Google hesabını bağla'), aria: connection.hasSecret ? tx('yeniden bağla') : tx('google hesabını bağla'), disabled: connectGoogle.isPending, run: () => startGoogleOAuth(connection) })
+      if (connection.hasSecret) items.push({ key: 'disconnect', text: tx('Bağlantıyı kes'), aria: tx('bağlantıyı kes'), run: () => open('disconnectGoogle', disconnectGoogle.reset) })
+    } else {
+      if (secretFields.length > 0) items.push({ key: 'secret', text: connection.hasSecret ? tx('Kimlik bilgisini yenile') : tx('Kimlik bilgisi ayarla'), aria: connection.hasSecret ? tx('kimlik bilgisini yenile') : tx('kimlik bilgisi ayarla'), run: () => open('secret', ops.setSecret.reset) })
+      if (connection.hasSecret) items.push({ key: 'clear', text: tx('Kimlik bilgisini temizle'), aria: tx('kimlik bilgisini temizle'), run: () => open('clearSecret', ops.clearSecret.reset) })
+    }
+  }
+  if (show.includes('delete') && permissions.canDelete) items.push({ key: 'delete', text: tx('Sil'), aria: tx('sil'), destructive: true, run: () => open('delete', ops.remove.reset) })
+
   if (!large) return null
   return <div className="space-y-2">
-    <div className="flex flex-wrap gap-2">
-      {show.includes('edit') && (permissions.canEdit || permissions.canSetQuotaScope) && <Button variant="outline" size="sm" aria-label={label(tx('düzenle'))} onClick={() => open('edit', ops.update.reset)}>{tx("Düzenle")}</Button>}
-      {show.includes('toggle') && permissions.canToggle && <Button variant="outline" size="sm" aria-label={label(toggleLabel.toLocaleLowerCase(currentLocale()))} disabled={cannotEnable} title={cannotEnable ? tx('Platform kilidi kaldırılmadan etkinleştirilemez') : undefined} onClick={() => open('toggle', ops.setEnabled.reset)}>{toggleLabel}</Button>}
-      {show.includes('test') && permissions.canTest && <Button variant="outline" size="sm" aria-label={label(tx('test et'))} disabled={testing} onClick={() => ops.test.mutate(connection)}>{testing ? tx('Test ediliyor…') : tx('Test et')}</Button>}
-      {!show.includes('credentials') ? null : connection.providerType === 'google-drive' ? (
-        permissions.canManageSecret && <>
-          <Button variant="outline" size="sm" aria-label={label(connection.hasSecret ? tx('yeniden bağla') : tx('google hesabını bağla'))} disabled={connectGoogle.isPending} onClick={() => startGoogleOAuth(connection)}>
-            {connectGoogle.isPending ? tx('Yönlendiriliyor…') : connection.hasSecret ? tx('Yeniden bağla') : tx('Google hesabını bağla')}
-          </Button>
-          {connection.hasSecret && <Button variant="outline" size="sm" aria-label={label(tx('bağlantıyı kes'))} onClick={() => open('disconnectGoogle', disconnectGoogle.reset)}>{tx("Bağlantıyı kes")}</Button>}
-        </>
-      ) : (
-        <>
-          {permissions.canManageSecret && secretFields.length > 0 && <Button variant="outline" size="sm" aria-label={label(connection.hasSecret ? tx('kimlik bilgisini yenile') : tx('kimlik bilgisi ayarla'))} onClick={() => open('secret', ops.setSecret.reset)}>{connection.hasSecret ? tx('Kimlik bilgisini yenile') : tx('Kimlik bilgisi ayarla')}</Button>}
-          {permissions.canManageSecret && connection.hasSecret && <Button variant="outline" size="sm" aria-label={label(tx('kimlik bilgisini temizle'))} onClick={() => open('clearSecret', ops.clearSecret.reset)}>{tx("Kimlik bilgisini temizle")}</Button>}
-        </>
-      )}
-      {show.includes('delete') && permissions.canDelete && <Button variant="destructive" size="sm" aria-label={label(tx('sil'))} onClick={() => open('delete', ops.remove.reset)}>{tx("Sil")}</Button>}
-    </div>
+    {menu
+      ? items.length > 0 && <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={label(tx('İşlemler'))} />}>
+          <MoreHorizontal aria-hidden="true" className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          {items.map((item) => <DropdownMenuItem key={item.key} variant={item.destructive ? 'destructive' : undefined} disabled={item.disabled} title={item.title} onClick={item.run}>{item.text}</DropdownMenuItem>)}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      : <div className="flex flex-wrap gap-2">
+        {items.map((item) => <Button key={item.key} variant={item.destructive ? 'destructive' : 'outline'} size="sm" aria-label={label(item.aria)} disabled={item.disabled} title={item.title} onClick={item.run}>{item.text}</Button>)}
+      </div>}
     {show.includes('test') && testError && <p role="alert" className="text-sm text-error">{testError}</p>}
     {show.includes('credentials') && Boolean(connectGoogle.error) && <p role="alert" className="text-sm text-error">{errorMessage(connectGoogle.error, 'storageConnection')}</p>}
     {show.includes('credentials') && <GoogleOAuthNotice outcome={googleOutcome} />}

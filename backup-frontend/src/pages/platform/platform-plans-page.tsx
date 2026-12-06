@@ -1,13 +1,18 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { DataList, type Column } from '@/components/data/data-list'
+import { MoreHorizontal } from 'lucide-react'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
-import { FilterField } from '@/components/ui/filters'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Field } from '@/components/ui/field'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -18,10 +23,8 @@ import { formatGb } from '@/features/platform/plans/storage'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import type { Plan } from '@/features/platform/plans/types'
 import { formatDateTime } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
-import { QueryState } from '@/components/data/query-state'
+import { isForbidden } from '@/lib/api/client'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { Select } from '@/components/ui/text-input'
 import { actionName } from '@/lib/accessible-name'
 
 const planListConfig = {
@@ -32,6 +35,7 @@ const planListConfig = {
 
 export function PlatformPlansPage() {
   useLanguage()
+  const large = useLargeScreen()
   const state = useListState(planListConfig)
   const query = usePlans(toServerQuery(state))
   const setEnabled = useSetPlanEnabled()
@@ -41,40 +45,49 @@ export function PlatformPlansPage() {
   const data = query.data
   const columns: Column<Plan>[] = [
     { key: 'name', sortable: true, header: tx('Plan'), wrap: true, render: (plan) => <span className="font-medium">{plan.name}</span> },
-    { key: 'enabled', sortable: true, card: 'status', header: tx('Durum'), render: (plan) => <StatusPill level={plan.enabled ? 'safe' : 'neutral'}>{plan.enabled ? tx('Etkin') : tx('Devre dışı')}</StatusPill> },
+    { key: 'enabled', sortable: true, card: 'status', header: tx('Durum'), render: (plan) => <StatusBadge domain="general" status={plan.enabled ? 'Active' : 'Disabled'} /> },
     { key: 'storageLimitBytes', sortable: true, header: tx('Depolama limiti'), render: (plan) => formatGb(plan.storageLimitBytes) },
     { key: 'tenantCount', sortable: true, header: tx('Çalışma alanı sayısı'), render: (plan) => plan.tenantCount },
     { key: 'createdAt', sortable: true, header: tx('Oluşturulma'), render: (plan) => formatDateTime(plan.createdAt) },
     { key: 'technical', header: tx('Teknik ayrıntılar'), selfLabeled: true, wrap: true, render: (plan) => <TechnicalDetails items={[
       { label: tx("Plan kimliği"), value: plan.planId },
-      { label: tx("Limit (bayt)"), value: plan.storageLimitBytes === null ? '—' : String(plan.storageLimitBytes) },
-      { label: tx("Politika referansı"), value: plan.quotaPolicyReference ?? '—' },
+      { label: tx("Limit (bayt)"), value: plan.storageLimitBytes === null ? '-' : String(plan.storageLimitBytes) },
+      { label: tx("Politika referansı"), value: plan.quotaPolicyReference ?? '-' },
       { label: tx("Politika sürümü"), value: String(plan.policyConfigurationVersion) },
-      { label: tx("Sistem anahtarı"), value: plan.systemKey ?? '—' },
+      { label: tx("Sistem anahtarı"), value: plan.systemKey ?? '-' },
       { label: tx("Oluşturulma zamanı"), value: formatDateTime(plan.createdAt) },
       { label: tx("Güncellendi"), value: formatDateTime(plan.updatedAt) },
     ]} /> },
-    { key: 'actions', card: 'actions', header: tx('İşlemler'), wrap: true, render: (plan) => plan.isSystem
-      ? <span className="text-sm text-text-muted">{tx("Sistem planı; salt okunur.")}</span>
-      : <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" aria-label={actionName(tx("Düzenle"), plan.name)} onClick={() => setEditing(plan)}>{tx("Düzenle")}</Button>
-        <Button variant="outline" size="sm" aria-label={actionName(plan.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir'), plan.name)} onClick={() => { setEnabled.reset(); setToggling(plan) }}>{plan.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</Button>
-      </div> },
+    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), wrap: true, render: (plan: Plan) => plan.isSystem
+      ? <span className="text-sm text-muted-foreground">{tx("Sistem planı; salt okunur.")}</span>
+      : <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), plan.name)} />}>
+          <MoreHorizontal aria-hidden="true" className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onClick={() => setEditing(plan)}>{tx("Düzenle")}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { setEnabled.reset(); setToggling(plan) }}>{plan.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu> }] : []),
   ]
+  const empty = data?.totalCount === 0 && !state.filtering
+  const statusNames: Record<string, string> = { all: tx('Tümü'), true: tx('Etkin'), false: tx('Devre dışı') }
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Plans")} description={tx("Depolama planlarını yönetin. 1 GB = 1.000.000.000 bayt (ondalık).")} actions={<Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button>} />
+    <PageHeader crumbs={[platformCrumb]} title={tx("Plans")} description={tx("Depolama planlarını yönetin. 1 GB = 1.000.000.000 bayt (ondalık).")} actions={large && !empty && <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button>} />
     <ListToolbar state={state} label={tx('Plan filtreleri')} total={data?.totalCount} search={{ label: tx('Plan ara'), placeholder: tx('Plan adı') }}>
-      <FilterField label={tx("Durum")}><Select className="text-sm" value={state.filters.enabled} onChange={(event) => state.setFilter('enabled', event.target.value)}>
-        <option value="">{tx("Tümü")}</option><option value="true">{tx("Etkin")}</option><option value="false">{tx("Devre dışı")}</option>
-      </Select></FilterField>
+      <Field label={tx("Durum")}>{(control) =>
+        <Select value={state.filters.enabled || 'all'} onValueChange={(value) => state.setFilter('enabled', value === 'all' ? '' : String(value))}>
+          <SelectTrigger {...control}><SelectValue>{(value: string) => statusNames[value]}</SelectValue></SelectTrigger>
+          <SelectContent>{Object.entries(statusNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
+        </Select>}
+      </Field>
     </ListToolbar>
-    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-      {data && <div className="space-y-4">
-        {data.totalCount === 0 ? <ListEmpty message={tx('Henüz plan yok.')} filtering={state.filtering} filteredMessage={tx('Filtreye uygun plan bulunamadı.')} onClear={state.clear} />
-          : <DataList rows={data.items} columns={columns} sort={sortProps(state)} keyExtractor={(plan) => plan.planId} emptyMessage={pastLastPageMessage()} onClearFilters={state.filtering ? state.clear : undefined} />}
-        <ListPager state={state} total={data.totalCount} label={tx('Plan sayfaları')} disabled={query.isFetching} />
-      </div>}
-    </QueryState>
+    {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} />
+      : <DataTable rows={data?.items ?? []} columns={columns} keyExtractor={(plan) => plan.planId} caption={tx("Planlar")} sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+        emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Filtreye uygun plan bulunamadı.') : tx('Henüz plan yok.')}
+        emptyAction={large && empty ? <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button> : undefined}
+        onClearFilters={state.filtering ? state.clear : undefined}
+        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }} />}
     {creating && <CreatePlanDialog onClose={() => setCreating(false)} />}
     {editing && <EditPlanDialog plan={editing} onClose={() => setEditing(null)} />}
     <ConfirmDialog open={Boolean(toggling)} onClose={() => setToggling(null)} pending={setEnabled.isPending}
