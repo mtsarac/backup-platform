@@ -8,11 +8,14 @@ public static class SecurityApplicationBuilderExtensions
         var forwarded = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>>().Value;
         var proto = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
         {
-            ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+            ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost
         };
         proto.KnownIPNetworks.Clear();
         proto.KnownProxies.Clear();
         foreach (var proxy in forwarded.KnownProxies) proto.KnownProxies.Add(proxy);
+        foreach (var network in forwarded.KnownIPNetworks) proto.KnownIPNetworks.Add(network);
+        app.Logger.LogInformation("Trusted forwarding proxies: {Proxies}; networks: {Networks}; forward limit: {ForwardLimit}",
+            string.Join(", ", forwarded.KnownProxies), string.Join(", ", forwarded.KnownIPNetworks), forwarded.ForwardLimit);
         app.UseForwardedHeaders(proto);
         app.UseForwardedHeaders(forwarded);
         app.Use(async (context, next) =>

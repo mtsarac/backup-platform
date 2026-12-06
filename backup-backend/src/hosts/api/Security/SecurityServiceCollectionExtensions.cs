@@ -63,16 +63,17 @@ public static class SecurityServiceCollectionExtensions
         services.AddOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>().PostConfigure<IConfiguration>((options, configuration) =>
         {
             options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor;
-            options.ForwardLimit = null;
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
-            // An empty known-proxy list trusts every source; the broadcast address cannot be a TCP peer.
-            options.KnownProxies.Add(System.Net.IPAddress.None);
-            foreach (var value in configuration.GetSection("Authentication:TrustedProxies").Get<string[]>() ?? [])
+            options.ForwardLimit = configuration.GetValue<int?>("Authentication:ForwardLimit") ?? 1;
+            if (options.ForwardLimit < 1)
+                throw new InvalidOperationException("Authentication:ForwardLimit must be a positive integer.");
+            foreach (var value in (configuration["Authentication:TrustedProxies"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (!System.Net.IPAddress.TryParse(value, out var address))
-                    throw new InvalidOperationException("Authentication:TrustedProxies must contain IP addresses.");
-                options.KnownProxies.Add(address);
+                if (System.Net.IPAddress.TryParse(value, out var address))
+                    options.KnownProxies.Add(address);
+                else if (System.Net.IPNetwork.TryParse(value, out var network))
+                    options.KnownIPNetworks.Add(network);
+                else
+                    throw new InvalidOperationException($"Invalid IP address or CIDR in Authentication:TrustedProxies: {value}");
             }
         });
         services.AddOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>()

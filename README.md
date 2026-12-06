@@ -59,7 +59,7 @@ The bootstrap account is created once. The example passwords are public and must
 ### Production
 
 * `docker-compose.prod.yml` serves the UI and API through nginx on port 443. Set `IMAGE_TAG`, `POSTGRES_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD` in a private environment file. The production compose file does not itself configure an agent mTLS issuer: provision and configure it explicitly before relying on agent mTLS.
-* `docker-compose.traefik.yml` uses an existing `traefik-net` network. Set `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `TRAEFIK_IP`, `AGENT_MTLS_ISSUER_PASSWORD` and `DATA_PROTECTION_CERT_PASSWORD`. Place `issuer.pfx` and `data-protection.pfx` under `DATA_DIR`; persist the database, data-protection keys and agent update packages. Traefik must define the `backup-mtls` TLS option with `RequestClientCert`.
+* `docker-compose.traefik.yml` uses an existing `traefik-net` network. Set `IMAGE_TAG`, `DATA_DIR`, `PUBLIC_HOST`, `POSTGRES_PASSWORD`, `TRUSTED_PROXIES`, `AGENT_MTLS_ISSUER_PASSWORD` and `DATA_PROTECTION_CERT_PASSWORD`. Place `issuer.pfx` and `data-protection.pfx` under `DATA_DIR`; persist the database, data-protection keys and agent update packages. Traefik must define the `backup-mtls` TLS option with `RequestClientCert`.
 * Configure Google Drive OAuth with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` when used. Passkey relying-party ID and origin are set from `PUBLIC_HOST` by the production compose files.
 
 For nginx, start the first administrator and stack after preparing `.env.prod`:

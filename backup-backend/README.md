@@ -151,13 +151,37 @@ Browser sessions are stored server-side. Normal sessions expire after 12 hours i
 
 A successful password verification clears the login failure counters of that account and of the source IP; other accounts' counters are kept. Trade-off: a caller who holds one valid credential can reset the failure count its IP shares with other users; per-account limits remain. Second-factor (`totp`, `recovery`) attempts are counted per account only, never per IP, so a shared IP cannot lock out unrelated accounts.
 
-The API accepts `X-Forwarded-For` and `X-Forwarded-Proto` only through proxies listed in `Authentication:TrustedProxies`; by default no proxy is trusted. Set individual IP addresses, for example `Authentication__TrustedProxies__0=192.0.2.10` and `Authentication__TrustedProxies__1=2001:db8::10`. Use addresses as seen in the forwarding chain, not hostnames or CIDRs. Invalid entries prevent startup. Do not list addresses from which untrusted clients can directly connect. Restrict API access to the proxy and other explicitly authorized peers.
+### Reverse proxy deployment
 
-Forwarded addresses are processed from right to left until the first untrusted address. Each proxy must append the address of its peer and preserve only verified forwarding headers; never pass an unverified client-supplied `X-Forwarded-Proto`, which controls HTTPS detection. The bundled nginx configuration appends `X-Forwarded-For` and sets `X-Forwarded-Proto: https`; use it only when the public connection is actually HTTPS and account for any upstream proxy.
+The API reads `Authentication:TrustedProxies` as a comma-separated list of IPv4 or IPv6 addresses and CIDRs, and `Authentication:ForwardLimit` as the maximum number of forwarded address hops (default 1). In environment variables use `Authentication__TrustedProxies` and `Authentication__ForwardLimit`. Loopback is trusted by default; no other addresses are. Invalid addresses, CIDRs or nonpositive limits prevent startup. The startup log lists the effective trusted addresses and networks. The old indexed `Authentication__TrustedProxies__0` settings must be replaced with the comma-separated value.
 
-For TLS termination, configure the proxy's IP above and forward `X-Forwarded-Proto: https`; otherwise the API sees the backend connection's scheme, which can cause HTTPS redirects or agent authentication failures. Only the rightmost forwarded scheme is used. Session cookies remain `Secure` and require HTTPS at the browser. Without a trusted proxy, the direct peer is used for IP throttling, so clients behind a proxy share a limit. The API disables ASP.NET Core's automatic `ASPNETCORE_FORWARDEDHEADERS_ENABLED` handling; configure only `Authentication:TrustedProxies`.
+The API processes `X-Forwarded-For` right to left, stopping at the first untrusted hop or the configured limit. It accepts only the rightmost `X-Forwarded-Proto` and `X-Forwarded-Host` from the directly connected trusted proxy. RFC 7239 `Forwarded` is not supported. All proxies must discard or verify client-supplied forwarding headers and append the actual peer address. Restrict API access to authorized peers and trust only addresses controlled by your proxies. Broad CIDRs allow every host in that range to impersonate clients and forward certificates. Configure the proxy to restrict forwarded hosts to your public host.
 
-For a Cloudflare Tunnel → `cloudflared` → Traefik → API chain, list Traefik's actual TCP source IP as seen by the API and the `cloudflared` address appended by Traefik. Give both proxies stable addresses and update the allow-list when they change. Configure Traefik's entrypoint `forwardedHeaders.trustedIPs` with the actual `cloudflared` peer address, never `forwardedHeaders.insecure`; prevent other clients from connecting from that address. Cloudflare's edge must be the only route to the tunnel and must replace untrusted client forwarding headers. Verify the final headers at the API and forward the verified public `https` scheme.
+The following are API environment examples. Replace example addresses with the actual TCP peer and forwarding chain addresses seen by the API:
+
+```sh
+# Traefik, with one upstream proxy
+Authentication__TrustedProxies=192.0.2.10,192.0.2.16/28
+Authentication__ForwardLimit=2
+
+# nginx
+Authentication__TrustedProxies=192.0.2.20
+Authentication__ForwardLimit=1
+
+# Caddy
+Authentication__TrustedProxies=192.0.2.30
+Authentication__ForwardLimit=1
+
+# Direct exposure: no external proxy is trusted
+Authentication__TrustedProxies=
+Authentication__ForwardLimit=1
+```
+
+For the bundled compose files use `TRUSTED_PROXIES` and `FORWARD_LIMIT` in the compose environment file instead. The nginx compose defaults to its fixed container address. For the nexus-pi Traefik deployment set `TRUSTED_PROXIES=10.10.10.26,10.10.10.80/29` and `FORWARD_LIMIT=2`. Confirm the forwarding chain and its proxy source addresses before applying the configuration.
+
+For TLS termination, forward a verified `X-Forwarded-Proto: https`; otherwise HTTPS redirects and secure authentication can fail. Session cookies require HTTPS. The bundled nginx overwrites `X-Forwarded-For` with its peer; if there is an upstream proxy, configure nginx to verify that proxy and recover the original client address first. Traefik and Caddy likewise need their own trusted upstream proxy configuration. For Cloudflare Tunnel, configure Traefik's `forwardedHeaders.trustedIPs` with the actual `cloudflared` peer, never `forwardedHeaders.insecure`, and prevent other clients from connecting as that peer.
+
+For agent mTLS, the directly connected trusted proxy must remove any client-supplied certificate header and replace it with the certificate from the TLS handshake. The default header is `X-Client-Cert` with URL-encoded PEM; Traefik uses `X-Forwarded-Tls-Client-Cert` and the `Traefik` format. The API validates the forwarded certificate against its agent issuer. Do not trust an intermediary that cannot guarantee the certificate came from its own TLS handshake.
 
 Passkey ceremonies require `Authentication__Passkeys__RelyingPartyId` (the public domain, without scheme or port) and an explicit origin allowlist, for example `Authentication__Passkeys__Origins__0=https://backup.example.com`. Include each trusted browser origin with its exact scheme and port. Passkey operations answer `503 passkeys_not_configured` (the UI explains it and offers password sign-in) if either setting is absent; request headers never add trusted origins. A browser rejects a relying party ID that is an IP address, so a deployment reached only by IP cannot use passkeys.
 
