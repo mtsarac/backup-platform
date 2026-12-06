@@ -71,7 +71,7 @@ describe('presentation helpers', () => {
   it('summarises configuration with descriptor labels, falling back to the field name', () => {
     const connection = makeConnection({ configuration: { bucket: 'a', useTls: 'false', port: '', extra: 'x' } })
     expect(configurationSummary(connection, fakeProvider)).toEqual([
-      { name: 'bucket', label: "Kova", value: 'a' }, { name: 'useTls', label: 'TLS kullan', value: 'Hayır' }, { name: 'port', label: "Bağlantı noktası", value: '—' }, { name: 'extra', label: 'extra', value: 'x' },
+      { name: 'bucket', label: "Kova", value: 'a' }, { name: 'useTls', label: 'TLS kullan', value: 'Hayır' }, { name: 'port', label: "Bağlantı noktası", value: '-' }, { name: 'extra', label: 'extra', value: 'x' },
     ])
     expect(configurationSummary(makeConnection())).toEqual([])
   })

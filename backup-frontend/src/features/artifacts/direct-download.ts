@@ -9,11 +9,9 @@ type PickerWindow = Window & { showSaveFilePicker?: (options: { suggestedName: s
 export function chooseDownloadFile(filename: string): Promise<DownloadFile> {
   const picker = (window as PickerWindow).showSaveFilePicker
   if (!picker || !window.isSecureContext || !window.RTCPeerConnection) return Promise.reject(new Error('DirectPathUnavailable'))
-  // Must run in the save button's user activation, before any await or network call.
   return picker.call(window, { suggestedName: filename })
 }
 
-/** One awaited disk write per peer chunk. Closing the writable publishes only a fully verified file. */
 export async function receiveDirectDownload(session: PreparedDownload, file: DownloadFile, signal: AbortSignal): Promise<void> {
   if (!/^\/api\/[a-zA-Z0-9/-]+\/content$/.test(session.downloadUrl)) throw new Error('DirectPathUnavailable')
   const path = session.downloadUrl.slice('/api/'.length)
@@ -57,11 +55,9 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
         }
       }).catch(reject)
     }
-    // The agent closes the peer right after the saved acknowledgement; the browser reports that as an error event before close.
     channel.onerror = () => { if (!published) abort() }
     channel.onclose = () => { if (published) resolve(); else abort() }
     peer.onconnectionstatechange = () => { if (['failed', 'closed', 'disconnected'].includes(peer.connectionState) && !published) abort() }
-  // Attach immediately: a failed peer must not produce an unhandled rejection during signaling.
   void saved.catch(() => {})
   try {
     if (signal.aborted) throw new Error('DirectPathUnavailable')
@@ -69,7 +65,6 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
     const gathering = Promise.withResolvers<void>()
     peer.onicegatheringstatechange = () => { if (peer.iceGatheringState === 'complete') gathering.resolve() }
     if (peer.iceGatheringState === 'complete') gathering.resolve()
-    // A dead STUN path (for example IPv6) can keep gathering "incomplete" for 40 s although usable candidates arrived at once: after 15 s send what was gathered, and fail closed only when there is nothing to offer.
     const gatherTimeout = window.setTimeout(() => /^a=candidate:/m.test(peer.localDescription?.sdp ?? '') ? gathering.resolve() : gathering.reject(new Error('DirectPathUnavailable')), 15_000)
     try { await gathering.promise } finally { window.clearTimeout(gatherTimeout) }
     await apiRequest(path, { method: 'POST', json: { sdp: peer.localDescription!.sdp }, signal })

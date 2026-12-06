@@ -20,7 +20,6 @@ vi.mock('@/features/agents/api')
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 
 const runs = (count: number, offset = 0) => Array.from({ length: count }, (_, index) => makeRun({ id: `run-${offset + index}`, status: 'Succeeded', jobName: `İş ${offset + index}` }))
-/** 31 runs at 25 a page, like the QA tenant; `total` can be lowered to get a single page. */
 let total = 31
 function answer(filters: BackupRunFilters) {
   const page = filters.page ?? 1

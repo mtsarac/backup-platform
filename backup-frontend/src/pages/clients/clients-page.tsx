@@ -30,7 +30,6 @@ const listConfig = {
 } as const
 
 const agentName = (agent: Agent) => agent.hostName ?? tx('Adsız bilgisayar')
-/** Online first, revoked computers last. */
 const statusRank = (agent: Agent) => agent.status === 'Revoked' ? connectivities.length : connectivities.indexOf(agent.connectivity)
 const comparators = {
   name: (a: Agent, b: Agent) => compareText(agentName(a), agentName(b)),

@@ -6,7 +6,7 @@ import type { DownloadSession } from './use-download-flow'
 import { chooseDownloadFile, receiveDirectDownload } from './direct-download'
 import { type ErrorDescription } from '@/lib/api/failure-messages'
 
-export function DirectDownloadButton({ session, onFinished }: { session: DownloadSession; /** The transfer is over (saved or failed): the caller can drop the link. */ onFinished?: () => void }) {
+export function DirectDownloadButton({ session, onFinished }: { session: DownloadSession; onFinished?: () => void }) {
   useLanguage()
   const lifetime = useRef<AbortController | null>(null)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')

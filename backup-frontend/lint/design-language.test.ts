@@ -12,7 +12,7 @@ const work = mkdtempSync(path.join(tmpdir(), 'design-language-'))
 writeFileSync(path.join(work, '.oxlintrc.json'), JSON.stringify({
   plugins: ['react'],
   jsPlugins: [plugin],
-  rules: { 'design-language/no-raw-table': 'warn', 'design-language/no-base-control': 'warn' },
+  rules: { 'design-language/no-raw-table': 'warn', 'design-language/no-base-control': 'warn', 'design-language/no-em-dash': 'warn', 'design-language/no-comments': 'warn' },
 }))
 
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -41,7 +41,7 @@ describe('design-language lint rules', () => {
     expect(found[0].severity).toBe('warning')
   })
 
-  it.each(['button', 'input', 'select', 'textarea', 'dialog'])('warns on raw <%s>', (tag) => {
+  it.each(['button', 'input', 'select', 'textarea', 'dialog', 'h1'])('warns on raw <%s>', (tag) => {
     expect(codes(`raw-${tag}.tsx`, `export const A = () => <${tag} />\n`)).toEqual([expect.stringContaining('no-base-control')])
   })
 
@@ -68,5 +68,40 @@ export const A = () => <div className="flex gap-2 rounded-md"><Card><Button>Go</
 
   it('accepts components that merely contain a base name', () => {
     expect(codes('names.tsx', `export function ComputersCardList() { return <ul /> }\n`)).toEqual([])
+  })
+
+  it.each([
+    ['string literal', `export const A = 'a \u2014 b'\n`],
+    ['jsx text', `export const A = () => <span>a \u2014 b</span>\n`],
+    ['template literal', 'export const A = `a \u2014 b`\n'],
+    ['unicode escape', `export const A = '\\u2014'\n`],
+    ['jsx attribute', `export const A = () => <span title="a \u2014 b" />\n`],
+  ])('rejects an em dash in a %s', (name, source) => {
+    expect(codes(`dash-${name.replace(' ', '-')}.tsx`, source)).toEqual([expect.stringContaining('no-em-dash')])
+  })
+
+  it('accepts hyphens and en dashes', () => {
+    expect(codes('dash-ok.tsx', `export const A = () => <span>a - b \u2013 c</span>\n`)).toEqual([])
+  })
+
+  it.each([
+    ['line', `// note\nexport const A = 1\n`],
+    ['block', `/* note */\nexport const A = 1\n`],
+    ['doc', `/** note */\nexport const A = 1\n`],
+    ['trailing', `export const A = 1 // note\n`],
+    ['jsx', `export const A = () => <div>{/* note */}</div>\n`],
+  ])('rejects a %s comment', (name, source) => {
+    expect(codes(`comment-${name}.tsx`, source)).toEqual([expect.stringContaining('no-comments')])
+  })
+
+  it('accepts tooling directives and comment-like text', () => {
+    const source = `/// <reference lib="es2024.promise" />
+// @ts-expect-error tooling
+const a: number = 'x'
+// oxlint-disable-next-line no-unused-vars
+const b = 1
+export const A = () => <a href="http://example.com">{'// not a comment'}{a}{b}</a>
+`
+    expect(codes('comment-ok.tsx', source)).toEqual([])
   })
 })

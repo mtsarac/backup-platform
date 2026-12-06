@@ -1,6 +1,5 @@
 import { tx } from '@/lib/i18n'
 
-/** Action labels for the platform audit log, including historical events. */
 const actionLabels: Record<string, string> = {
   get 'tenant.created'() { return tx("Tenant oluşturuldu") },
   get 'tenant.renamed'() { return tx("Tenant yeniden adlandırıldı") },
@@ -170,7 +169,6 @@ const actionLabels: Record<string, string> = {
   get 'restore.verification.completed'() { return tx("Geri yükleme doğrulaması tamamlandı") },
 }
 
-/** Plain label for an audit action code, or null when the code is unknown so the caller can say so. */
 export function auditActionLabel(action: string): string | null {
   return Object.hasOwn(actionLabels, action) ? actionLabels[action] : null
 }

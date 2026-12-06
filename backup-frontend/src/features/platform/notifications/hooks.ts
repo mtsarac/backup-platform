@@ -5,7 +5,6 @@ import {
 import type { ListQueryParams } from '@/features/platform/types'
 import type { EmailTransportInput, SmsTransportInput } from './types'
 
-/** Under the `['platform']` root so logout clears it. Secret VALUES are request bodies only. */
 export const transportKeys = { all: ['platform', 'notification-transports'] as const }
 export const failedDeliveryKeys = { all: ['platform', 'failed-notification-deliveries'] as const }
 

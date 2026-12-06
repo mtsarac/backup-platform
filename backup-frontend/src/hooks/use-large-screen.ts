@@ -8,7 +8,6 @@ function subscribe(onChange: () => void) {
   return () => query.removeEventListener('change', onChange)
 }
 
-/** Whether the viewport is at least the Tailwind `lg` width. A browser that cannot report it gets the large layout. */
 export function useLargeScreen() {
   return useSyncExternalStore(
     typeof window.matchMedia === 'function' ? subscribe : () => () => undefined,

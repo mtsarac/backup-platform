@@ -18,7 +18,6 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 import { actionName } from '@/lib/accessible-name'
 
-/** The one plain answer to "is the list of databases current?": a status pill and a sentence. */
 function ScanSummary({ supported, status }: { supported: boolean; status: DiscoveryAgentStatus | undefined }) {
   useLanguage()
   if (!supported) return <div className="space-y-1">

@@ -3,7 +3,6 @@ import { FormGrid, Question } from '@/features/backup-jobs/job-form-fields'
 import { MultiDestinationPicker } from '@/features/storage-connections/multi-destination-picker'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 
-/** Question: where the backup is written; key prefix, staging area and execution location are pinned, not asked. */
 export function StorageStep({ form }: { form: JobFormState }) {
   useLanguage()
   const { errors, setConfiguration, picker } = form

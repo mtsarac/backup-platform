@@ -11,7 +11,6 @@ export const healthyJobHealth: BackupJobHealth = {
   },
 }
 
-/** A saved job whose hidden values (retry, tolerance, prefix, flags, time zone) all differ from what a new job gets. */
 export const savedJob = {
   id: 'job-a', name: 'Muhasebe', agentId: 'agent-a', agentName: 'Ofis', enabled: true, backupType: 'Full', createdAt: '2026-10-01T00:00:00Z', lastRun: null,
   configuration: {

@@ -15,7 +15,6 @@ import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 interface Attention { key: string; text: string; to: string }
 
-/** Only what needs a decision: counts of zero produce no row. */
 function attentionItems(data: PlatformSummary): Attention[] {
   const items: Attention[] = []
   if (data.failedRunsLast24Hours > 0) items.push({ key: 'runs', text: tx("Son 24 saatte {0} yedekleme denemesi başarısız oldu.", { "0": data.failedRunsLast24Hours }), to: platformPaths.audit() })

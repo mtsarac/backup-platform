@@ -31,7 +31,6 @@ export function resolveDestinationConnection(destination: BackupDestination, con
     : connection.providerType === destination.storageProvider && connection.isDefault)
 }
 
-/** What a job destination is called to the user; no chosen connection reads as the local disk. */
 export function destinationName(destination: BackupDestination, connections: readonly ConnectionView[]) {
   const connection = resolveDestinationConnection(destination, connections)
   if (connection) return connectionDisplayName(connection)
@@ -39,7 +38,6 @@ export function destinationName(destination: BackupDestination, connections: rea
   return destination.storageProvider === 'local' ? tx('Yerel disk') : storageProviderLabel(destination.storageProvider)
 }
 
-/** Shared catalog labels; selection rules differ for backup execution and quota accounting. */
 export function connectionOptions(connections: readonly ConnectionView[], providers: readonly ProviderDescriptor[], includeTenant = false) {
   return connections.map((connection) => {
     const unavailable = connectionUnavailableReason(connection, providers.find((provider) => provider.providerType === connection.providerType))

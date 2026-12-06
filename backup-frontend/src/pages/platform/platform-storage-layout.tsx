@@ -5,7 +5,6 @@ import { RouteTabs } from '@/components/ui/tabs'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { platformPaths } from '@/features/platform/paths'
 
-/** Platform storage hub: how much room each workspace uses (usage) and where backups are written (destinations). */
 export function PlatformStorageLayout() {
   useLanguage()
   return <div className="space-y-6">
@@ -18,7 +17,6 @@ export function PlatformStorageLayout() {
   </div>
 }
 
-/** The destinations list used to live at /platform/storage-connections; bookmarks and filters carry over. */
 export function PlatformStorageConnectionsRedirect() {
   const { search } = useLocation()
   return <Navigate replace to={`${platformPaths.storageConnections}${search}`} />

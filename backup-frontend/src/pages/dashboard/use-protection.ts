@@ -15,7 +15,6 @@ import { storageQueryKeys } from '@/features/storage/hooks'
 const poll = { refetchInterval: 15_000, refetchIntervalInBackground: false } as const
 const latestSuccess = { status: 'Succeeded', page: 1, pageSize: 1 } as const
 
-/** One row per job with its status, shared by the home page and the jobs list; re-requested every 15 s. Each row's status rules are the job panel's. */
 export function useJobRows(tenantId: string) {
   const jobs = useQuery({ queryKey: backupJobQueryKeys.all(tenantId), queryFn: ({ signal }) => getBackupJobs(tenantId, signal), ...poll })
   const agents = useQuery({ queryKey: agentQueryKeys.all(tenantId), queryFn: ({ signal }) => getAgents(tenantId, signal), ...poll })
@@ -51,19 +50,16 @@ export function useJobRows(tenantId: string) {
   }
 }
 
-/** Everything the home page shows. */
 export function useProtection(tenantId: string) {
   const base = useJobRows(tenantId)
   const dashboard = useQuery({ queryKey: ['tenant', tenantId, 'dashboard'], queryFn: ({ signal }) => getDashboard(tenantId, signal), ...poll })
   const lastSuccess = useQuery({ queryKey: backupQueryKeys.list(tenantId, latestSuccess), queryFn: ({ signal }) => getBackups(tenantId, latestSuccess, signal), ...poll })
   const quota = useQuery({ queryKey: storageQueryKeys.quota(tenantId), queryFn: ({ signal }) => getTenantStorageQuota(tenantId, signal), ...poll })
-  // Revoked computers' jobs never count towards the first-steps checklist.
   const noLiveJobs = base.jobList?.every(job => job.agentRevoked) ?? false
   const restoreTrial = useQuery({ queryKey: ['tenant', tenantId, 'restores', 'verified'], queryFn: ({ signal }) => getRestores(tenantId, { purpose: 'Verification', status: 'Succeeded', pageSize: 1 }, signal), enabled: noLiveJobs, ...poll })
   const own = [dashboard, lastSuccess]
   const error = base.error ?? own.find(query => query.error)?.error ?? null
   const isPending = base.isPending || own.some(query => query.isPending)
-  // A revoked computer's jobs can never run: they are not protected data, so counts, the badge, the band and the next backup leave them out.
   const rows = base.rows.filter(row => !row.job.agentRevoked)
   const revokedRows = base.rows.filter(row => row.job.agentRevoked)
   return {

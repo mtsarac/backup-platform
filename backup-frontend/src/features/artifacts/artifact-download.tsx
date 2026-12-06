@@ -14,15 +14,12 @@ import { storageProviderLabel } from '@/features/storage-connections/labels'
 
 export function ArtifactDownload({ tenantId, artifactId, eligible }: { tenantId: string; artifactId: string; eligible: boolean }) {
   useLanguage()
-  // Remount the controller on scope/permission changes: pending requests cannot initiate a download in a new scope.
   return <DownloadController key={`${tenantId}:${artifactId}:${eligible}`} tenantId={tenantId} artifactId={artifactId} eligible={eligible} />
 }
 function DownloadController({ tenantId, artifactId, eligible }: { tenantId: string; artifactId: string; eligible: boolean }) {
   useLanguage()
   const [decrypt, setDecrypt] = useState(false)
   const [copyNotice, setCopyNotice] = useState('')
-  // The decrypt flag is only sent when chosen: the default request stays exactly the stored-file download.
-  // Remounting on scope/permission changes (the key above) plus `enabled` keeps a pending request from starting a download in a new scope.
   const { availability, flow, replicaId, setReplicaId, selected } = useArtifactDownload({
     enabled: eligible,
     availabilityKey: ['tenant', tenantId, 'backup-artifacts', 'download-availability', artifactId],

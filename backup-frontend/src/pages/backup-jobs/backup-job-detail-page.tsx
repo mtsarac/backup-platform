@@ -25,7 +25,6 @@ import { ApiError } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
-/** One job: status, what to do about it, the actions and its settings. */
 function JobDetail({ job }: { job: BackupJob }) {
   const large = useLargeScreen()
   const { tenantId } = useTenant()
@@ -45,7 +44,6 @@ function JobDetail({ job }: { job: BackupJob }) {
   const run = useRunBackupJob()
   const toggle = useToggleBackupJob()
   const archive = useMutation({ mutationFn: () => archiveBackupJob(tenantId, job.id), onSuccess: async () => {
-    // Mark stale without refetching: this page's own health query would hit the archived job and 404; the list page refetches on mount.
     await Promise.all(['backup-jobs', 'dashboard', 'backup-runs'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key], refetchType: 'none' })))
     navigate(`${base}/backup-jobs`)
   } })
@@ -64,7 +62,6 @@ function JobDetail({ job }: { job: BackupJob }) {
     : reasons.includes('capacity_critical') ? tx('Depolama alanı doluyor')
     : reasons.includes('no_verified_replica') || reasons.includes('replicas_missing') ? tx('Kullanılabilir doğrulanmış kopya yok.')
     : reasons.includes('restore_failed') ? tx('Son izole geri yükleme testi başarısız oldu.') : null
-  // A run that just ended changes the status, the last success and the health: read them again once.
   const wasActive = useRef(active)
   useEffect(() => {
     if (wasActive.current && !active) void Promise.all(['backup-jobs', 'backup-runs', 'dashboard'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key] })))
@@ -97,7 +94,6 @@ function JobDetail({ job }: { job: BackupJob }) {
 }
 
 
-/** `…/backup-jobs/:id`: one backup job on its own page. */
 export function BackupJobDetailPage() {
   useLanguage()
   const { id } = useParams()

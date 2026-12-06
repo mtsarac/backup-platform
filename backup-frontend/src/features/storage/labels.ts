@@ -18,7 +18,6 @@ export function ownershipLabel(ownership: string): string {
   return Object.hasOwn(ownershipLabels, ownership) ? ownershipLabels[ownership] : ownership
 }
 
-/** One human sentence per selector; kinds the UI does not know are shown verbatim rather than guessed at. */
 export function scopeLabel(selector: ScopeSelector): string {
   const values = selector.values ?? []
   switch (selector.kind) {

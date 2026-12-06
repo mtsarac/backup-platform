@@ -15,10 +15,8 @@ import { useEnrollmentMonitor } from '@/features/agents/use-enrollment-monitor'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 
-/** After this long without a connection the screen says so in a sentence; it keeps waiting. */
 const SLOW_AFTER_MS = 120_000
 
-/** First screen of the first-backup flow: name and system, one install command and the live status. Calls `onOnline` once the new computer is online. The key never leaves transient state. */
 export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnline: () => void | Promise<void> }) {
   const { language } = useLanguage()
   const client = useQueryClient()

@@ -7,14 +7,9 @@ import type { ConnectionView } from './types'
 
 export type GoogleOAuthOutcome = { status: 'idle' | 'waiting' | 'incomplete' } | { status: 'connected'; account: ConnectionView }
 
-/**
- * Connected means a refresh token is stored and no re-authorization is pending. A successful consent always replaces the secret (a new `secretUpdatedAt`),
- * so comparing it with the value at the start also recognises re-authorizing a connection that already looked connected.
- */
 const reconnected = (now: ConnectionView | undefined, before: ConnectionView) =>
   Boolean(now?.hasSecret && now.configuration?.reauthorizationRequired !== 'true' && now.secretUpdatedAt !== before.secretUpdatedAt)
 
-/** The Google consent flow (`start(connection)`): opens the popup, follows the server until it is connected, then runs the connection test. */
 export function useGoogleOAuth(ops: ConnectionOps) {
   const connect = useGoogleDriveConnect()
   const client = useQueryClient()

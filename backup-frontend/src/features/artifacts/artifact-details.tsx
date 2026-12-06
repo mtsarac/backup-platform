@@ -13,7 +13,6 @@ import { ReplicationSummary } from '@/features/backups/replication'
 import { ArtifactEncryptionSection } from '@/features/artifact-encryption/artifact-encryption-section'
 import { formatBytes, formatDateTime } from '@/lib/format'
 
-/** Metadata presentation also accepts the deliberately redacted platform support projection. */
 export interface ArtifactPresentation extends Omit<BackupArtifact, 'attemptId' | 'replicas'> {
   replicas: (Pick<BackupReplica, 'id' | 'storageProvider' | 'sizeBytes' | 'checksum' | 'checksumAlgorithm' | 'verificationState' | 'verificationMethod' | 'createdAt' | 'verifiedAt' | 'status' | 'usable' | 'deleteRequestedAt' | 'deleteAfter' | 'deletedAt'> & Partial<BackupReplica> & { executionLocation?: string })[]
 }
@@ -24,17 +23,16 @@ export function ArtifactDeletedNotice({ artifact }: { artifact: ArtifactPresenta
   return <Notice tone="info">{tx("Fiziksel dosyalar silindi. Bu yedek geri yüklenemez; kayıt yalnızca yedekleme geçmişidir.")}</Notice>
 }
 
-/** What this Backup is: the facts a reader needs first. */
 export function ArtifactSummary({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
   return <Section title={tx("Backup bilgileri")} description={tx("Bu dosyanın kaynağı, boyutu ve durumu.")}>
     <Facts columns={3}>
       <Fact label={tx("Durum")}><StatusBadge status={artifactState(artifact)} /></Fact>
       {artifact.replication && <Fact label={tx("Replikasyon")}><ReplicationSummary replication={artifact.replication} /></Fact>}
-      <Fact label={tx("Backup tipi")}>{artifact.backupType ? statusLabel('backupType', artifact.backupType) : '\u2014'}</Fact>
-      <Fact label={tx("Database")}>{artifact.databaseName || '—'}</Fact>
-      <Fact label={tx("Backup Job")}>{artifact.jobName || '—'}</Fact>
-      <Fact label={tx("Agent")}>{artifact.agentName || '—'}</Fact>
+      <Fact label={tx("Backup tipi")}>{artifact.backupType ? statusLabel('backupType', artifact.backupType) : '-'}</Fact>
+      <Fact label={tx("Database")}>{artifact.databaseName || '-'}</Fact>
+      <Fact label={tx("Backup Job")}>{artifact.jobName || '-'}</Fact>
+      <Fact label={tx("Agent")}>{artifact.agentName || '-'}</Fact>
       <Fact label={tx("Boyut")}>{formatBytes(artifact.sizeBytes)}</Fact>
       <Fact label={tx("Oluşturulma")}>{formatDateTime(artifact.createdAt)}</Fact>
       <Fact label={tx("Kabul edilme")}>{formatDateTime(artifact.acceptedAt)}</Fact>
@@ -72,30 +70,30 @@ export function ArtifactMetadata({ artifact }: { artifact: ArtifactPresentation 
   const isFiles = meta?.engine === 'file-system'
   return <Section title={isFiles ? tx('Dosya arşivi bilgileri') : isPg ? tx('PostgreSQL backup metadata') : tx('Database backup metadata')} description={isFiles ? tx('Dosya içeriği, izinler ve zaman damgaları SHA-256 manifestiyle korunur.') : isPg ? tx('pg_dump custom-format mantıksal Full Backup bilgileri.') : tx('Database motorunun bu backup için bildirdiği teknik bilgiler.')}>
     {meta ? <Facts columns={3}>
-      <Fact label={tx("Engine")}>{meta.engine ? statusLabel('engine', meta.engine) : '\u2014'}</Fact>
+      <Fact label={tx("Engine")}>{meta.engine ? statusLabel('engine', meta.engine) : '-'}</Fact>
       <Fact label={tx("Backup başladı")}>{formatDateTime(meta.backupStartedAt)}</Fact>
       <Fact label={tx("Backup tamamlandı")}>{formatDateTime(meta.backupFinishedAt)}</Fact>
-      <Fact label={tx("Sunucu")}>{meta.instance?.serverName ?? '—'}</Fact>
-      {!isPg && !isFiles && <Fact label={tx("SQL Server Instance")}>{meta.instance?.instanceName ?? '—'}</Fact>}
-      <Fact label={tx("Sunucu sürümü")}>{meta.instance?.version ?? '—'}</Fact>
+      <Fact label={tx("Sunucu")}>{meta.instance?.serverName ?? '-'}</Fact>
+      {!isPg && !isFiles && <Fact label={tx("SQL Server Instance")}>{meta.instance?.instanceName ?? '-'}</Fact>}
+      <Fact label={tx("Sunucu sürümü")}>{meta.instance?.version ?? '-'}</Fact>
       {!isPg && !isFiles && <>
-        <Fact label={tx("SQL Server edition")}>{meta.instance?.edition ?? '—'}</Fact>
-        <Fact label={tx("SQL Server platform")}>{meta.instance?.hostPlatform ?? '—'}</Fact>
-        <Fact label={tx("Recovery model")}>{meta.sqlDetails?.recoveryModel ?? '—'}</Fact>
-        <Fact label={tx("Compatibility level")}>{meta.sqlDetails?.compatibilityLevel ?? '—'}</Fact>
-        <Fact label={tx("User access")}>{meta.sqlDetails?.userAccess ?? '—'}</Fact>
+        <Fact label={tx("SQL Server edition")}>{meta.instance?.edition ?? '-'}</Fact>
+        <Fact label={tx("SQL Server platform")}>{meta.instance?.hostPlatform ?? '-'}</Fact>
+        <Fact label={tx("Recovery model")}>{meta.sqlDetails?.recoveryModel ?? '-'}</Fact>
+        <Fact label={tx("Compatibility level")}>{meta.sqlDetails?.compatibilityLevel ?? '-'}</Fact>
+        <Fact label={tx("User access")}>{meta.sqlDetails?.userAccess ?? '-'}</Fact>
         <Fact label={tx("Transparent data encryption")}>{meta.sqlDetails?.transparentDataEncryption ?? tx('Bildirilmedi')}</Fact>
       </>}
       {isPg && <>
         <Fact label={tx("Arşiv biçimi")}>{meta.postgreSqlDetails?.archiveFormat ?? 'custom'}{' '}{tx("· logical Full")}</Fact>
-        <Fact label={tx("pg_dump sürümü")}>{meta.postgreSqlDetails?.clientVersion ?? '—'}</Fact>
-        <Fact label={tx("Encoding")}>{meta.postgreSqlDetails?.encoding ?? '—'}</Fact>
-        <Fact label={tx("Collation")}>{meta.postgreSqlDetails?.collation ?? '—'}</Fact>
-        <Fact label={tx("Sunucu data_checksums")}>{meta.postgreSqlDetails?.dataChecksums ?? '—'}</Fact>
-        <Fact label={tx("Kaynak Database boyutu (byte)")}>{meta.postgreSqlDetails?.databaseSizeBytes ?? '—'}</Fact>
-        <Fact label={tx("Extensions")}>{meta.postgreSqlDetails?.extensions || '—'}</Fact>
+        <Fact label={tx("pg_dump sürümü")}>{meta.postgreSqlDetails?.clientVersion ?? '-'}</Fact>
+        <Fact label={tx("Encoding")}>{meta.postgreSqlDetails?.encoding ?? '-'}</Fact>
+        <Fact label={tx("Collation")}>{meta.postgreSqlDetails?.collation ?? '-'}</Fact>
+        <Fact label={tx("Sunucu data_checksums")}>{meta.postgreSqlDetails?.dataChecksums ?? '-'}</Fact>
+        <Fact label={tx("Kaynak Database boyutu (byte)")}>{meta.postgreSqlDetails?.databaseSizeBytes ?? '-'}</Fact>
+        <Fact label={tx("Extensions")}>{meta.postgreSqlDetails?.extensions || '-'}</Fact>
       </>}
-      <Fact label={tx("Backup doğrulaması")}>{meta.verification?.state ? statusLabel('general', meta.verification.state) : '\u2014'} · {meta.verification?.method ? statusLabel('verificationMethod', meta.verification.method) : '\u2014'}</Fact>
+      <Fact label={tx("Backup doğrulaması")}>{meta.verification?.state ? statusLabel('general', meta.verification.state) : '-'} · {meta.verification?.method ? statusLabel('verificationMethod', meta.verification.method) : '-'}</Fact>
       <Fact label={tx("Doğrulama başladı")}>{formatDateTime(meta.verification?.startedAt)}</Fact>
       <Fact label={tx("Doğrulama tamamlandı")}>{formatDateTime(meta.verification?.finishedAt)}</Fact>
       {!isPg && !isFiles && <Fact label={tx("COPY_ONLY")}>{meta.appliedOptions?.copyOnly == null ? tx('Bildirilmedi') : meta.appliedOptions.copyOnly ? tx('Uygulandı') : tx('Uygulanmadı')}</Fact>}
@@ -146,7 +144,6 @@ export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation 
   </section>
 }
 
-/** Everything about one Backup, stacked for the platform support view. */
 export function ArtifactDetails({ artifact }: { artifact: ArtifactPresentation }) {
   useLanguage()
   return <div className="space-y-6">

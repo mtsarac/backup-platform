@@ -3,13 +3,9 @@ import { progressFill } from './progress-tone'
 
 
 interface ProgressBarProps {
-  /** Names the bar for assistive tech; there is no visible text inside it. */
   label: string
-  /** Percent 0–100. Missing means "not reported": the bar stays empty and announces no value. */
   value?: number | null
-  /** A lighter share drawn after `value` (quota reservations). */
   reserved?: number
-  /** What assistive tech announces when it differs from the drawn `value`. */
   now?: number
   valueText?: string
   tone?: keyof typeof progressFill
@@ -18,7 +14,6 @@ interface ProgressBarProps {
 
 const clamp = (percent: number) => Math.min(100, Math.max(0, percent))
 
-/** The one progress bar: restore and backup attempts, storage capacity and quota use. */
 export function ProgressBar({ label, value, reserved, now, valueText, tone = 'primary', className }: ProgressBarProps) {
   const announced = now ?? value ?? undefined
   return (

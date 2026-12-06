@@ -16,7 +16,6 @@ interface FileRestoreWhatStepProps {
   onContinue: () => void
 }
 
-/** Which of the backed-up files come back: everything, or the listed paths. */
 export function FileRestoreWhatStep({ instancePrefix, scope, paths, pathsValid, onScopeChange, onPathsChange, onBack, onContinue }: FileRestoreWhatStepProps) {
   useLanguage()
   return (

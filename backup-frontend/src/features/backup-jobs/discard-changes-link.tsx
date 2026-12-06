@@ -17,7 +17,6 @@ function useLeaveGuard(dirty: boolean) {
   return blocker
 }
 
-/** Confirms dropping unsaved edits; `title` is what the dialog asks. */
 export function DiscardDialog({ open, title, onClose, onDiscard }: { open: boolean; title: string; onClose: () => void; onDiscard: () => void }) {
   useLanguage()
   return <ConfirmDialog open={open} onClose={onClose} pending={false} title={title}
@@ -25,7 +24,6 @@ export function DiscardDialog({ open, title, onClose, onDiscard }: { open: boole
     confirmLabel={tx("Değişiklikleri at")} onConfirm={onDiscard} />
 }
 
-/** Protects this form from router navigation and from reloading or closing the tab. */
 export function DiscardChangesLink({ to, dirty }: { to: string; dirty: boolean }) {
   useLanguage()
   const blocker = useLeaveGuard(dirty)
@@ -35,7 +33,6 @@ export function DiscardChangesLink({ to, dirty }: { to: string; dirty: boolean }
   </>
 }
 
-/** The same protection for a form that has its own Vazgeç button. */
 export function UnsavedChangesGuard({ dirty }: { dirty: boolean }) {
   const blocker = useLeaveGuard(dirty)
   return <DiscardDialog open={blocker.state === 'blocked'} title={tx("Değişiklikler kaydedilmedi")} onClose={() => blocker.reset?.()} onDiscard={() => blocker.proceed?.()} />

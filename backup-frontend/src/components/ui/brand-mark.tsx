@@ -2,7 +2,6 @@ import { DatabaseBackup } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-/** The product mark and name. */
 export function BrandMark({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
   useLanguage()
   return <div className={cn('flex items-center gap-3', className)}>

@@ -268,7 +268,6 @@ describe('MultiDestinationPicker', () => {
     expect(screen.getByText("Birincil")).toBeInTheDocument()
     expect(screen.getByText(/Toplam 1 hedef/)).toBeInTheDocument()
 
-    // Add secondary SFTP
     const select = screen.getByLabelText("Yeni çoğaltma hedefi ekle")
     fireEvent.change(select, { target: { value: 'conn-sftp-1' } })
 
@@ -322,7 +321,6 @@ describe('MultiDestinationPicker', () => {
     expect(onChange.mock.lastCall?.[0].requiredVerifiedReplicaCount).toBe(2)
     onChange.mockClear()
 
-    // Change primary to SFTP
     const makePrimaryBtn = screen.getByRole('button', { name: "Birincil yap" })
     fireEvent.click(makePrimaryBtn)
 
@@ -332,15 +330,14 @@ describe('MultiDestinationPicker', () => {
     expect(updatedPrimary.destinations[1].isPrimary).toBe(true)
     expect(updatedPrimary.destinations[0].isPrimary).toBe(false)
 
-    // Remove SFTP destination
-    const removeBtn = screen.getByRole('button', { name: /Kaldır — SFTP/i })
+    const removeBtn = screen.getByRole('button', { name: /Kaldır - SFTP/i })
     fireEvent.click(removeBtn)
 
     const updatedRemoved = onChange.mock.calls[1][0] as BackupConfiguration
     expect(updatedRemoved.destinations).toHaveLength(1)
     expect(updatedRemoved.requiredVerifiedReplicaCount).toBe(1)
 
-    fireEvent.click(screen.getByRole('button', { name: /Kaldır — Yerel yedekleme bilgisayarı diski/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Kaldır - Yerel yedekleme bilgisayarı diski/i }))
     const withoutPrimary = onChange.mock.calls[2][0] as BackupConfiguration
     expect(withoutPrimary.destinations).toEqual([{ ...config.destinations[1], isPrimary: true }])
   })

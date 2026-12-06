@@ -4,7 +4,6 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import { syncLanguagePreference } from '@/lib/i18n/runtime'
 import { resetFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 
-// The 1s findBy/waitFor default is shorter than a refetch under CPU contention; passing assertions still return immediately.
 configure({ asyncUtilTimeout: 5_000 })
 
 beforeEach(() => {

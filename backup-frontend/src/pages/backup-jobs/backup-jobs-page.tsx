@@ -26,16 +26,13 @@ import { useJobRows } from '@/pages/dashboard/use-protection'
 const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
 const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
 const statusVariant: Record<JobStatus, StatusBadgeVariant> = { revoked: 'neutral', attention: 'error', running: 'running', first: 'neutral', manual: 'neutral', paused: 'neutral', current: 'success' }
-/** Columns start in the direction that fits them: names and the next backup upwards, the newest dates on top. */
 const listConfig = {
   search: true,
   filters: { status: statusFilterKeys, agent: 'text', engine: 'text', revoked: ['true'] },
   sort: { first: { name: 'asc', agent: 'asc', last: 'desc', next: 'asc', created: 'desc' }, default: { key: 'created', dir: 'desc' } },
 } as const
 
-/** Only an active schedule has a next backup. */
 const nextAt = ({ job }: ProtectionRow) => job.enabled && !job.agentRevoked && job.schedule?.enabled !== false ? job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt : null
-/** Jobs of revoked computers stay at the end in either direction. */
 const order = (by: (a: ProtectionRow, b: ProtectionRow) => number) => (a: ProtectionRow, b: ProtectionRow) =>
   a.job.agentRevoked !== b.job.agentRevoked ? (a.job.agentRevoked ? Infinity : -Infinity)
     : by(a, b)
@@ -62,7 +59,6 @@ export function BackupJobsPage() {
   const scope = revoked ? all : all.filter(row => !row.job.agentRevoked)
   const computers = [...new Map(scope.map(row => [row.job.agentId, row.job.agentName ?? tx('Adsız bilgisayar')])).entries()].toSorted((a, b) => a[1].localeCompare(b[1], currentLocale()))
   const engines = [...new Set(scope.map(row => row.job.configuration.engine))]
-  // A value the list no longer offers (a computer that is gone, a hand-edited address) filters nothing.
   const agentId = computers.find(([id]) => id === state.filters.agent && computers.length > 1)?.[0]
   const engine = engines.find(item => item === state.filters.engine)
   const list = useClientList(scope, state, {
@@ -80,7 +76,7 @@ export function BackupJobsPage() {
     { key: 'name', header: tx('Ad'), sortable: true, card: 'title', wrap: true, render: row => <Link className={`font-medium ${linkClass}`} state={{ listSearch: urlSearch }} to={`${base}/backup-jobs/${encodeURIComponent(row.job.id)}`}>{row.job.name}</Link> },
     { key: 'status', header: tx('Durum'), card: 'status', render: row => <StatusBadge variant={statusVariant[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge> },
     { key: 'agent', header: tx('Bilgisayar'), sortable: true, render: row => muted(row, row.job.agentName ?? tx('Adsız bilgisayar')) },
-    { key: 'database', header: tx('Veritabanı'), render: row => muted(row, row.job.configuration.database || '—') },
+    { key: 'database', header: tx('Veritabanı'), render: row => muted(row, row.job.configuration.database || '-') },
     { key: 'last', header: tx('Son yedek'), sortable: true, render: row => muted(row, <RelativeTime value={row.lastSuccessAt} />) },
     { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, <RelativeTime value={nextAt(row)} />) },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: row => muted(row, <RelativeTime value={row.job.createdAt} />) },

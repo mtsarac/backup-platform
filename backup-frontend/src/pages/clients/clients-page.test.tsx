@@ -16,7 +16,6 @@ import { ClientsPage } from './clients-page'
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { name: 'Acme' } }) }))
 vi.mock('@/features/agents/api')
 
-/** A computer enrolled on 2026-10-<day>. */
 function makeAgent(id: string, name: string, day: number, patch: Partial<Agent> = {}): Agent {
   return { agentId: id, hostName: name, status: 'Active', connectivity: 'online', operationalStatus: 'Online', lastSeenAt: `2026-11-${String(day).padStart(2, '0')}T08:00:00Z`, lastHeartbeatAt: null, lastConnectedAt: null, platform: 'Windows', agentVersion: '1', protocolVersion: '1', capabilityRevision: null, capabilities: [], enrolledAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, ...patch }
 }

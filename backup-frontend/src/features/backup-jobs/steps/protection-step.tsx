@@ -5,7 +5,6 @@ import { EncryptionSwitch } from '@/features/artifact-encryption/encryption-swit
 import { encryptionOn } from '@/features/artifact-encryption/labels'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 
-/** Question: whether backups are encrypted; copy-only, checksum and compression are pinned, not asked. */
 export function ProtectionStep({ form, headingLevel }: { form: JobFormState; headingLevel?: 2 | 3 }) {
   useLanguage()
   const { setConfiguration: onChange } = form

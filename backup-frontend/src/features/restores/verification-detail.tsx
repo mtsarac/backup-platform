@@ -16,7 +16,6 @@ import { describeFailure } from '@/lib/api/failure-messages'
 import { useIdempotencyKey } from '@/lib/idempotency-key'
 import { restorePath } from '@/lib/routes'
 
-/** Detail of a disposable-database restore test: outcome, checks and whether the temporary database is gone. */
 export function VerificationDetail({ restore }: { restore: RestoreView }) {
   useLanguage()
   const retry = useRetryRestoreCleanup(restore.id)
@@ -27,7 +26,7 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
       <div className="space-y-4">
         {(restore.verificationOutcome || verification) && <Facts columns={3}>
           {restore.verificationOutcome && <Fact label={tx("Sonuç")}><StatusBadge domain="verification" status={restore.verificationOutcome} /></Fact>}
-          {verification && <Fact label={tx("Tablolar")}>{verification.readableTableCount ?? '—'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '—'}{' '}{tx("kullanıcı tablosu")}</Fact>}
+          {verification && <Fact label={tx("Tablolar")}>{verification.readableTableCount ?? '-'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '-'}{' '}{tx("kullanıcı tablosu")}</Fact>}
         </Facts>}
         {restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}
         {verification && verification.checks.length > 0 && <><ul aria-label={tx("Doğrulama kontrolleri")} className="divide-y divide-border text-sm">{verification.checks.map((check) => <li key={check.checkId} className="flex flex-wrap justify-between gap-2 py-3">
@@ -50,7 +49,6 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
   </>
 }
 
-/** Why a restore test failed; an unverifiable server certificate offers to run the test again with it trusted, for that test only. */
 function VerificationFailure({ restore }: { restore: RestoreView }) {
   useLanguage()
   const { tenantId } = useTenant()
@@ -75,7 +73,6 @@ function VerificationFailure({ restore }: { restore: RestoreView }) {
   </div>
 }
 
-/** An ordinary replace restore keeps the previous database; only a tenant administrator may ask for its removal. */
 export function RollbackCopyPanel({ restore }: { restore: RestoreView }) {
   useLanguage()
   const remove = useRemoveRollbackCopy(restore.id)
@@ -85,7 +82,7 @@ export function RollbackCopyPanel({ restore }: { restore: RestoreView }) {
   const name = cleanup.databaseName ?? ''
   async function confirm() {
     if (remove.isPending) return
-    try { await remove.mutateAsync(name); setOpen(false) } catch { /* shown in dialog */ }
+    try { await remove.mutateAsync(name); setOpen(false) } catch {}
   }
   return <Section title={tx("Rollback kopyası")} actions={cleanup.canRequest && <Button variant="destructive" onClick={() => { remove.reset(); setOpen(true) }}>{tx("Rollback kopyasını kaldır")}</Button>}>
     <p className="text-sm">{tx("Rollback kopyası saklanıyor:")}{' '}<code className="font-mono">{name}</code>{tx(". Otomatik olarak asla kaldırılmaz.")}</p>

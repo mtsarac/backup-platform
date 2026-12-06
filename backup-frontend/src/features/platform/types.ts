@@ -146,7 +146,6 @@ export interface SearchParams extends PageParams {
   search?: string
 }
 
-/** What a server-paged list endpoint accepts besides its own filters (the wire contract of `toServerQuery`). */
 export interface ListQueryParams extends SearchParams {
   sort?: string
   dir?: 'asc' | 'desc'

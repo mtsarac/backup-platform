@@ -4,7 +4,6 @@ export interface Plan {
   planId: string
   name: string
   enabled: boolean
-  /** null = unlimited. 1 GB = 1,000,000,000 bytes. */
   storageLimitBytes: number | null
   quotaPolicyReference: string | null
   policyConfigurationVersion: number
@@ -22,7 +21,6 @@ export interface PlanFilters extends PageParams {
   search?: string
 }
 
-/** Exactly one of `storageLimitBytes` / `unlimited` is sent. */
 export interface PlanInput {
   name: string
   storageLimitBytes?: number

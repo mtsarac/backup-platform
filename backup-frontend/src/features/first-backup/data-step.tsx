@@ -20,7 +20,6 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { autoJobName, awaitingCapabilities, itemKey, type FirstBackupItem } from './first-backup-model'
 import { actionName } from '@/lib/accessible-name'
 
-/** "Ne yedeklensin": scans the chosen computer on arrival and lists what it found, nothing ticked; jobs are named automatically and only renamed on request. */
 export function DataStep({ agents, names, onNames, picked, onPicked, onNext }: {
   agents: readonly Agent[]; names: Record<string, string>; onNames: (names: Record<string, string>) => void
   picked: ReadonlySet<string>; onPicked: (picked: ReadonlySet<string>) => void; onNext: (items: FirstBackupItem[]) => void
@@ -29,15 +28,12 @@ export function DataStep({ agents, names, onNames, picked, onPicked, onNext }: {
   const { tenantId } = useTenant()
   const capable = agents.filter(agent => supportsDiscovery(agent.capabilities))
   const [chosen, setChosen] = useState('')
-  // Derived on every render: a computer whose capabilities arrive later must be adopted, not skipped.
   const computer = capable.find(agent => agent.agentId === chosen) ?? capable.find(agent => agent.connectivity === 'online') ?? capable[0]
   const agentId = computer?.agentId ?? ''
-  // Only this computer's own scan counts: another computer (or a revoked one) with a pending scan must not keep this list waiting.
   const statuses = useDiscoveryAgents(Boolean(agentId), agentId)
   const { rescan, deciding } = useAutoRescan(agentId, Boolean(agentId), statuses.data?.items)
   const online = computer?.connectivity === 'online'
   const queued = isScanActive(statuses.data?.items.filter(status => status.agentId === agentId))
-  // An offline computer only queues the scan: say so instead of waiting for it.
   const scanning = Boolean(agentId) && online && (deciding || queued)
   const waitingOffline = Boolean(agentId) && !online && (deciding || queued)
   const instances = useDiscoveryInstances({ agentId }, Boolean(agentId))
@@ -67,7 +63,6 @@ export function DataStep({ agents, names, onNames, picked, onPicked, onNext }: {
       ? <Field label={tx('Yedekleme bilgisayarı')}>{control => <Select {...control} value={agentId} onChange={event => { setChosen(event.target.value); onPicked(new Set()); setSearch('') }}>
         {capable.map(agent => <option key={agent.agentId} value={agent.agentId}>{agent.hostName ?? tx('Adsız bilgisayar')}</option>)}</Select>}</Field>
       : <p className="text-sm text-muted-foreground">{tx('Yedekleme bilgisayarı:')} <span className="font-medium text-foreground">{computer?.hostName ?? tx('Adsız bilgisayar')}</span></p>}
-    {/* A throttled scan was just requested: nothing is wrong, the scan state below tells it. */}
     {rescan.error && !isRescanThrottled(rescan.error) && <ErrorNotice error={rescan.error} onRetry={() => rescan.mutate(agentId)} />}
     {scanning && <p role="status" className="text-sm text-muted-foreground">{tx('Bilgisayar taranıyor…')}</p>}
     {waitingOffline && <p role="status" className="text-sm text-muted-foreground">{tx('Bu bilgisayar şu anda çevrimdışı; tarama bilgisayar yeniden bağlandığında çalışır.')}</p>}

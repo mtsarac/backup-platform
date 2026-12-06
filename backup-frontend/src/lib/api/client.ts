@@ -30,7 +30,6 @@ export class ApiError extends Error {
     this.activeRunId = body.activeRunId
     this.sessionId = body.sessionId
     this.permission = body.permission
-    // Do not surface backend exception/message text. Validation values are stable codes.
     this.fields = Object.fromEntries(Object.entries(body.errors ?? {}).map(([field]) => [field, 'invalid_request']))
     if (body.field) this.fields[body.field] = body.code ?? 'invalid_request'
   }

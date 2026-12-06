@@ -20,10 +20,9 @@ export function triggerLabel(trigger?: BackupTrigger | null): string {
     Manual: tx('Elle başlatıldı'), Scheduled: tx('Zamanlanmış'), Retry: tx('Yeniden deneme'),
     ManualRetry: tx('Elle yeniden deneme'), AutomaticRetry: tx('Otomatik yeniden deneme'),
   }
-  return trigger ? labels[trigger] : '—'
+  return trigger ? labels[trigger] : '-'
 }
 
-/** Date controls use the user's local day; the API filters inclusive UTC instants. */
 export function dateFilterInstant(day: string, endOfDay = false): string | undefined {
   if (!day) return undefined
   return new Date(`${day}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}`).toISOString()

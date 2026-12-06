@@ -6,7 +6,6 @@ import {
 } from './api'
 import type { CreateChannelInput, DeliveryFilters, PolicyInput, UpdateChannelInput } from './types'
 
-/** Secret VALUES are request bodies only: they are never part of a key. */
 export const notificationKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'notifications'] as const,
   policy: (tenantId: string) => ['tenant', tenantId, 'notifications', 'policy'] as const,
@@ -39,7 +38,6 @@ export function useUpdateNotificationPolicy() {
   })
 }
 
-/** Every channel mutation refreshes the list; a test also queues a delivery, so history refreshes too. Secret-carrying mutations are not kept in the mutation cache. */
 function useChannelMutation<V>(fn: (tenantId: string, variables: V) => Promise<unknown>, { secret = false, deliveries = false } = {}) {
   const { tenantId } = useTenant()
   const client = useQueryClient()

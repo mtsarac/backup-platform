@@ -16,7 +16,6 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
 
-/** Review group: one separate job is created per selected database. */
 function CreatedJobsGroup({ name, selected, results }: { name: string; selected: string[]; results: Record<string, string> }) {
   useLanguage()
   const failedCount = Object.values(results).filter(value => value !== 'ok').length
@@ -26,20 +25,17 @@ function CreatedJobsGroup({ name, selected, results }: { name: string; selected:
   </Section>
 }
 
-/** Recent schedule occurrences of an existing job. */
 export function OccurrencesGroup({ occurrences }: { occurrences: ReturnType<typeof useJobOccurrences> }) {
   useLanguage()
   const { tenantId } = useTenant()
   return <Disclosure title={tx("Son zamanlama oluşumları")}><QueryState isPending={occurrences.isPending} error={occurrences.error} empty={occurrences.data?.length === 0} emptyState={<EmptyState message={tx("Bu iş için henüz zamanlanmış bir çalışma oluşmadı.")} action={<Button onClick={() => void occurrences.refetch()}>{tx("Yenile")}</Button>} />}><ul className="space-y-2 text-sm">{occurrences.data?.map(item => <li key={item.id}>{formatDateTime(item.scheduledAt)} · {statusLabel('occurrence', item.outcome)} · {item.outcome === 'AdmissionDenied' ? failureMessage(item.reason) : statusLabel('occurrenceReason', item.reason)}{item.runId && <> · <Link className="text-primary underline" to={`/tenants/${tenantId}/backup-runs/${item.runId}`}>{tx("Yedekleme denemesini aç")}</Link></>}</li>)}</ul></QueryState></Disclosure>
 }
 
-/** The saved storage target cannot be used; the wizard can jump back to its step, the single-page form shows the section already. */
 export function StorageBlockedNotice({ onFix }: { onFix?: () => void }) {
   useLanguage()
   return <Notice tone="warning" title={tx("Depolama hedefi kaydedilemiyor")} action={onFix && <Button type="button" variant="outline" size="sm" aria-label={tx("Adıma git: Depolama (hedef sorunu)")} onClick={onFix}>{tx("Adıma git")}</Button>}>{onFix ? tx("Hedef depolama bağlantısı doğrulanamadı veya kullanılamıyor. Depolama adımında hedefi düzeltin.") : tx("Hedef depolama bağlantısı doğrulanamadı veya kullanılamıyor. Depolama bölümünde hedefi düzeltin.")}</Notice>
 }
 
-/** Last wizard step: everything that will be created. */
 export function ReviewStep({ form, onGo, onAddStorage }: { form: JobFormState; onGo: (step: EditSection) => void; onAddStorage?: () => void }) {
   const { values } = form
   return <>

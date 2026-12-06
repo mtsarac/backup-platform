@@ -1,10 +1,8 @@
 import { tx } from '@/lib/i18n'
 
-/** safe / attention / urgent are the three health levels; the rest are neutral states that carry no verdict. */
 export type StatusLevel = 'safe' | 'attention' | 'urgent' | 'running' | 'pending' | 'info' | 'neutral'
 export interface StatusMeta { level: StatusLevel; label: string }
 
-/** The word a level says by itself; neutral has none, so a neutral pill always brings its own label. */
 export function levelLabel(level: StatusLevel): string | undefined {
   switch (level) {
     case 'safe': return tx("Güvende")
@@ -17,10 +15,6 @@ export function levelLabel(level: StatusLevel): string | undefined {
   }
 }
 
-/**
- * The one status dictionary. The same word can mean different things in different places (an expired subscription is urgent,
- * an expired emergency request is just over), so entries are grouped by domain. Labels are getters so they follow the language.
- */
 const dictionary = {
   general: {
     Pending: { level: 'pending', get label() { return tx("Sırada bekliyor") } },
@@ -235,13 +229,11 @@ const dictionary = {
 
 export type StatusDomain = keyof typeof dictionary
 
-/** Unknown statuses are neutral and never expose raw wire values. */
 export function statusMeta(domain: StatusDomain, status: string): StatusMeta {
   const entries: Record<string, StatusMeta> = dictionary[domain]
   return Object.hasOwn(entries, status) ? entries[status] : { level: 'neutral', label: tx('Bilinmiyor') }
 }
 
-/** The one label-map helper: the plain-language label of a status, for filters and sentences. */
 export function statusLabel(domain: StatusDomain, status: string): string {
   return statusMeta(domain, status).label
 }

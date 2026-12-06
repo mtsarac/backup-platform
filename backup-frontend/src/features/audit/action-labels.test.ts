@@ -19,7 +19,6 @@ describe('audit action labels', () => {
   })
 })
 
-/** Every action code the backend writes to the audit log: the constants of its audit-action classes and the literal codes passed where an audit event is recorded. */
 function backendAuditActions(): string[] {
   const root = path.resolve(import.meta.dirname, '../../../../backup-backend/src')
   const files = fs.readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.cs'))

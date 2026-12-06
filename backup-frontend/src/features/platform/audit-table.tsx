@@ -19,10 +19,6 @@ const actorLabels: Record<PlatformAuditEntry['actorKind'], string> = {
   get Anonymous() { return tx("Anonim") },
 }
 
-/**
- * Visible: when (everyday time), what happened (plain label), who, which tenant.
- * Collapsed and copyable: action code, target type and id, entry and actor ids, exact time, actor kind, and the raw detail pairs.
- */
 export function AuditTable({ rows, emptyMessage, showTenant = true, className, sort }: { rows: readonly PlatformAuditEntry[]; emptyMessage: string; showTenant?: boolean; className?: string; sort?: SortState }) {
   useLanguage()
   const columns: Column<PlatformAuditEntry>[] = [

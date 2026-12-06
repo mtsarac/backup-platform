@@ -6,7 +6,6 @@ import { canRetryRun, isActiveRun } from '@/features/backups/presentation'
 
 export interface StripDay { date: string; status: string; attemptCount: number }
 
-/** Why a row needs the owner, most urgent first; the band names one of these. */
 export type Topic = 'stale' | 'firstFailed' | 'offline' | 'capacity' | 'replica' | 'restoreFailed' | 'lastFailed'
 export type BandAction = 'runNow' | 'checkComputer' | 'manageStorage' | 'retryRestore' | null
 
@@ -15,9 +14,7 @@ export interface RowInput {
   health?: BackupJobHealth
   days: StripDay[]
   hasSucceeded: boolean
-  /** The job's newest successful attempt, for the row's "Geri yükle". */
   lastSuccessId?: string
-  /** When the newest successful attempt finished. */
   lastSuccessAt?: string | null
   offline: boolean
   percent?: number | null
@@ -26,9 +23,7 @@ export interface RowInput {
 export interface ProtectionRow {
   job: BackupJob
   days: StripDay[]
-  /** What the row shows. */
   status: JobStatus
-  /** The status without the running overlay; the counts and the badge use it. */
   baseStatus: JobStatus
   percent: number | null
   score: number
@@ -80,7 +75,6 @@ export function headerBadge(rows: readonly ProtectionRow[]): Badge {
   return rows.some(row => !row.hasSucceeded) ? 'first' : 'current'
 }
 
-// A failed first attempt ranks with a missed backup: both are "the backup was not taken".
 const rank: Record<Topic, number> = { stale: 0, firstFailed: 0, offline: 1, capacity: 2, replica: 3, restoreFailed: 4, lastFailed: 0 }
 
 
@@ -113,7 +107,6 @@ function bandAction(row: ProtectionRow, topic: Topic): BandAction {
 
 const withMore = (text: string, more: number) => more > 0 ? tx('{0} ve {1} veri daha', { '0': text, '1': more }) : text
 
-/** The one most urgent topic of the priority table; without any attention, a running backup gets a neutral band. */
 export function pickBand(rows: readonly ProtectionRow[]): Band | null {
   const topical = rows.filter((row): row is ProtectionRow & { topic: Topic } => row.topic !== null)
     .toSorted((a, b) => rank[a.topic] - rank[b.topic] || a.score - b.score)
@@ -127,12 +120,10 @@ export function pickBand(rows: readonly ProtectionRow[]): Band | null {
   return { kind: 'running', row: one, text: withMore(text, running.length - 1), more: running.length - 1 }
 }
 
-/** Newest "alındı" day of the strip, or null. Strip dates are `yyyy-MM-dd` in the requested time zone. */
 export function lastSucceededDay(days: readonly StripDay[]): string | null {
   return days.filter(day => day.status === 'Succeeded').map(day => day.date).sort().at(-1) ?? null
 }
 
-/** A calendar day, not an instant: parsed as local parts so no time zone moves it. */
 export function formatDay(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(new Date(year, month - 1, day))
@@ -149,7 +140,6 @@ export function dayWord(status: string): string {
   }
 }
 
-/** The text equivalent of one strip cell: day, word and, where attempts were made, their count. */
 export function dayLabel(day: StripDay): string {
   const base = `${formatDay(day.date)}: ${dayWord(day.status)}`
   return day.attemptCount > 0 ? tx('{0}, {1} deneme', { '0': base, '1': day.attemptCount }) : base

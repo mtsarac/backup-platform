@@ -24,7 +24,6 @@ interface ResultProps {
   back: WizardReturn | undefined
 }
 
-/** The saved connection and what its test said. Saved first, tested second: a failed test never undoes the save. */
 export function WizardResult({ created, google, ops, googleOutcome, googleError, googlePending, onGoogle, onFix, storage, back }: ResultProps) {
   useLanguage()
   const navigate = useNavigate()

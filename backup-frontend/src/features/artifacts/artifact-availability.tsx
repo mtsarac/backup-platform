@@ -4,7 +4,6 @@ import { artifactAvailability } from './availability'
 import { levelVariant } from './level-variant'
 import type { BackupArtifact } from './types'
 
-/** Icon + text status of a backup file, with the reason as small supporting text. */
 export function ArtifactAvailability({ artifact }: { artifact: BackupArtifact }) {
   useLanguage()
   const { level, label, reason } = artifactAvailability(artifact)

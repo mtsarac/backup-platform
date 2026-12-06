@@ -20,7 +20,6 @@ const targetHints: Record<ChannelKind, { label: string; placeholder: string }> =
 const invalidField = (error: unknown, field: string) => error instanceof ApiError && error.field === field
 
 
-/** Mounted only while open. The secret is typed once, sent, and cleared from state on submit. */
 export function AddChannelDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
   const create = useCreateChannel()

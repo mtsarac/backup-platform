@@ -2,7 +2,6 @@ import { Languages } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { tx, useLanguage } from '@/lib/i18n'
 
-// Active language: weight and underline, not only colour, so it survives forced-colors. Inactive text keeps the full muted token; opacity would dim it below 4.5:1.
 const ACTIVE = 'font-bold text-primary underline decoration-2 underline-offset-4'
 
 export function LanguageSwitcher() {

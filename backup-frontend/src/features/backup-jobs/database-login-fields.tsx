@@ -8,12 +8,10 @@ interface Props {
   idPrefix: string
   login: DatabaseLogin | null | undefined
   onChange: (login: DatabaseLogin | null) => void
-  /** A login is already stored for this target: leaving both fields empty keeps it. */
   hasStored?: boolean
   errors?: { userName?: string; password?: string }
 }
 
-/** The database user name and password typed for one target; the password is write-only and never read back from the API. */
 export function DatabaseLoginFields({ idPrefix, login, onChange, hasStored = false, errors }: Props) {
   const userName = login?.userName ?? ''
   const password = login?.password ?? ''

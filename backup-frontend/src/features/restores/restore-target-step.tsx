@@ -12,7 +12,6 @@ interface RestoreTargetStepProps {
   instancePrefix: string
   isPg: boolean
   engineName: string
-  /** The server the backup was taken from; absent when its job no longer offers one. */
   ownTarget: RestoreTarget | undefined
   selectedAgentId: string
   targetType: 'own' | 'other'
@@ -23,7 +22,6 @@ interface RestoreTargetStepProps {
   onLoginPendingChange: (pending: boolean) => void
 }
 
-/** Which database server receives the restore: the backup's own, or another one asked only for its address and, if needed, a login. */
 export function RestoreTargetStep({ tenantId, instancePrefix, isPg, engineName, ownTarget, selectedAgentId, targetType, otherTarget, invalidateDiscovery, setTargetType, changeOtherTarget, onLoginPendingChange }: RestoreTargetStepProps) {
   useLanguage()
   const needsLogin = isPg || !otherTarget.integratedSecurity

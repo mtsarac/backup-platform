@@ -2,7 +2,6 @@ import { Outlet } from 'react-router-dom'
 import { RouteTabs } from '@/components/ui/tabs'
 import { tx, useLanguage } from '@/lib/i18n'
 
-/** Sub-navigation for the account settings; each tab is the existing page, which keeps its own heading. */
 export function AccountLayout() {
   useLanguage()
   return <div className="max-w-3xl space-y-6">

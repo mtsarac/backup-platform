@@ -10,7 +10,6 @@ import { canCreateJob, isRescanThrottled, supportsDiscovery } from '@/features/d
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { discoveryInstancePath } from '@/lib/routes'
 
-/** Shown after "Bilgisayar ekle" in the first-backup flow: scans the new computer once and says what to do next. */
 export function AddedComputerGuide({ agent, agentId, onDismiss }: { agent: Agent | undefined; agentId: string; onDismiss: () => void }) {
   useLanguage()
   const { tenantId } = useTenant()
@@ -19,7 +18,6 @@ export function AddedComputerGuide({ agent, agentId, onDismiss }: { agent: Agent
   const { rescan, deciding } = useAutoRescan(agentId, capable, statuses?.items)
   const instances = useDiscoveryInstances({ agentId }, capable)
   const dismiss = <Button variant="outline" onClick={onDismiss}>{tx('Kapat')}</Button>
-  // A throttled rescan means one is already queued: the scan state below tells it.
   if (rescan.error && !isRescanThrottled(rescan.error)) return <ErrorNotice error={rescan.error} onRetry={() => rescan.mutate(agentId)} />
 
   const scanning = !capable || deciding || polling || !instances.data

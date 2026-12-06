@@ -26,7 +26,6 @@ export function getEnrollmentTokens(tenantId: string, signal?: AbortSignal) {
   return apiRequest<EnrollmentToken[]>(tenantPath(tenantId, 'agent-enrollment-tokens'), { signal })
 }
 
-// Call directly from transient UI state; never place the plaintext result in Query's mutation cache.
 export function createEnrollmentToken(tenantId: string, signal: AbortSignal) {
   return apiRequest<CreatedEnrollmentToken>(tenantPath(tenantId, 'agent-enrollment-tokens'), { method: 'POST', signal })
 }

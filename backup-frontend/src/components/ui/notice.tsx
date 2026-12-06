@@ -14,7 +14,6 @@ const tones = {
   error: { icon: OctagonAlert, box: 'border-destructive/30 bg-destructive/10', text: 'text-destructive' },
 } as const
 
-/** An inline message that is not a failure. Failures go through `ErrorNotice`, which cannot omit what the user needs to know. */
 export function Notice({ tone = 'info', title, children, action, className }: {
   tone?: Exclude<keyof typeof tones, 'error'>; title?: ReactNode; children?: ReactNode; action?: ReactNode; className?: string
 }) {
@@ -31,13 +30,9 @@ export function Notice({ tone = 'info', title, children, action, className }: {
 
 type ErrorNoticeProps = {
   title?: ReactNode
-  /** Reloads or repeats what failed: the button of the retry class, and the fallback when a class action has no `onAction`. */
   onRetry?: () => void
-  /** What the class action of this failure does (check the computer, fix the details, manage storage, back up now); the screen decides where it leads. */
   onAction?: () => void
-  /** Replaces the action button when the one action is a link or another control. */
   control?: ReactNode
-  /** The explicit "trust this server's certificate anyway" step; shown only when the failure is an unverifiable server certificate. `note` says how long the trust lasts. */
   trust?: { note: string; onConfirm: () => void; pending?: boolean }
   className?: string
 } & (
@@ -56,7 +51,6 @@ export function ErrorNotice(props: ErrorNoticeProps) {
     <Icon aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', text)} />
     <div className="min-w-0 flex-1 space-y-2">
       {props.title && <div className={cn('font-medium', text)}>{props.title}</div>}
-      {/* The trust step below carries the caution itself; repeating the "trust it if it is yours" advice would say the same thing twice. */}
       <p className="text-sm text-foreground">{[what, dataImpact, props.trust && certificateUntrusted ? undefined : action].filter(Boolean).join(' ')}</p>
       {props.trust && certificateUntrusted && <>
         <p className="text-sm text-foreground">{tx("Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.")}</p>

@@ -6,7 +6,6 @@ import { TextInput } from '@/components/ui/text-input'
 
 export type FieldErrors = Record<string, string>
 
-/** Field renderers bound to one error map; they return elements, not components, so inputs never remount. */
 export function fieldKit(errors: FieldErrors) {
   const error = (name: string) => errors[name] ?? errors[name.replace(/^schedule\./, '')] ?? errors[name.split('.').at(-1) ?? name]
   return {

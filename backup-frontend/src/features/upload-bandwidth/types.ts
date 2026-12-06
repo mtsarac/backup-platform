@@ -1,6 +1,5 @@
 export type BandwidthScope = 'tenant' | 'agent' | 'job'
 
-/** Wire shape of GET upload-bandwidth: only agents/jobs that HAVE a limit are listed. Values are bytes per second (decimal). */
 export interface UploadBandwidth {
   minimumBytesPerSecond: number
   maximumBytesPerSecond: number

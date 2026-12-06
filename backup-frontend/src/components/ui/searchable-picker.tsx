@@ -6,18 +6,11 @@ import { filterControlClass } from '@/components/ui/filters'
 import { cn } from '@/lib/utils'
 
 export interface PickerOption {
-  /** What `onChange` receives; never shown, so it may be an id. */
   value: string
-  /** The name people search for and read. */
   label: string
-  /** A second line that is searched too (a job name, a date). */
   description?: string
 }
 
-/**
- * Search the loaded names; `onSearchChange` can also load matching names from the server.
- * `selectedLabel` names a current `value` outside the loaded options.
- */
 export function SearchablePicker({ label, options, value, onChange, selectedLabel, placeholder, disabled, onSearchChange }: {
   label: string; options: readonly PickerOption[]; value: string; onChange: (value: string) => void
   selectedLabel?: string; placeholder?: string; disabled?: boolean; onSearchChange?: (query: string) => void
@@ -35,7 +28,6 @@ export function SearchablePicker({ label, options, value, onChange, selectedLabe
   const expanded = open && !disabled
   const listed = expanded && matches.length > 0
   const activeId = listed ? `${id}-${current}` : undefined
-  // The list scrolls, so the option the arrow keys moved to must be brought into view.
   useEffect(() => { if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' }) }, [activeId])
 
   function close() { setOpen(false); setQuery(null); onSearchChange?.('') }

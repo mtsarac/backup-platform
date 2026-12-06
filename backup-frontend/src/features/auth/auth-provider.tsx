@@ -12,7 +12,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loggedOut, setLoggedOut] = useState(false)
   const me = useQuery({ queryKey: ['auth', 'me'], queryFn: async ({ signal }) => {
     const session = await apiRequest<{ authenticated: boolean; restricted?: boolean; user?: UserProfile }>('auth/session', { signal })
-    // A restricted session (password change or second factor pending) blocks protected routes and login; ending it returns cleanly to the login form.
     if (session.restricted) {
       await apiRequest<void>('auth/logout', { method: 'POST' }).catch(() => undefined)
       resetAntiforgery()

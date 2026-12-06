@@ -60,10 +60,8 @@ export interface DownloadAttemptView {
   decrypted: boolean
 }
 
-/** The shared list query plus whatever filters the list adds; the history takes `result`, `shareId`, `artifactId` and `userId`. */
 export type DownloadAttemptQuery = ServerListQuery<Record<never, never>>
 
-/** Where the history is read: one workspace, or the whole platform (optionally one tenant). */
 export type DownloadAttemptScope = { route: 'tenant'; tenantId: string } | { route: 'platform'; tenantId?: string }
 
 export interface AuditRetentionSettings {
@@ -87,7 +85,6 @@ export function canManageShare(share: BackupShareView, role?: string): boolean {
 export const MAX_SHARE_HOURS = 72
 export const SHARE_DURATION_HOURS = [1, 24, 72] as const
 
-/** The fixed durations that still fit under the 72-hour total, counted from creation; empty once the share has no room left. */
 export function extensionHours(share: Pick<BackupShareView, 'createdAtUtc' | 'expiresAtUtc'>): number[] {
   const room = (new Date(share.createdAtUtc).getTime() + MAX_SHARE_HOURS * 3_600_000 - new Date(share.expiresAtUtc).getTime()) / 3_600_000
   return SHARE_DURATION_HOURS.filter((hours) => hours <= room)

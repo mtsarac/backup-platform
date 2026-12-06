@@ -9,14 +9,12 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 import { storageProviderLabel } from '@/features/storage-connections/labels'
 
-/** The status is always the backend's verdict; nothing here recomputes it from the counts. */
 export function ReplicationBadge({ replication }: { replication?: ReplicationHealth | null }) {
   useLanguage()
   if (!replication) return null
   return <StatusBadge domain="replication" status={replication.status} />
 }
 
-/** "2 / 2 doğrulanmış replika gerekli · 3 hedef": verified copies against the policy's requirement, plus how many destinations the job has. */
 function replicationCounts(replication: ReplicationHealth): string {
   return tx("{0} / {1} doğrulanmış replika gerekli · {2} hedef", { "0": replication.verifiedReplicas, "1": replication.requiredVerifiedReplicas, "2": replication.destinationCount })
 }
@@ -80,7 +78,6 @@ function DestinationRow({
   )
 }
 
-/** A failed destination is shown next to the verified ones: a partial failure is never folded into one "success". */
 export function ReplicationSection({
   replication,
   onRepair,

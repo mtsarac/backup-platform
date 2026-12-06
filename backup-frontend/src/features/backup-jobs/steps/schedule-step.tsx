@@ -7,7 +7,6 @@ import { Select } from '@/components/ui/text-input'
 
 type Props = { form: JobFormState; headingLevel?: 2 | 3 }
 
-/** Question: when the job runs on its own; cron, time zone, overlap, retry and grace values are pinned, not asked. An existing job keeps its saved time zone. */
 export function ScheduleQuestion({ form, headingLevel }: Props) {
   useLanguage()
   const { values, saved, nextRun, set } = form
@@ -31,7 +30,6 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   </Question>
 }
 
-/** Question: how long backups are kept; only an administrator changes it. */
 export function RetentionQuestion({ form, headingLevel }: Props) {
   useLanguage()
   const { saved, values, set } = form
@@ -58,7 +56,6 @@ export function RetentionQuestion({ form, headingLevel }: Props) {
   </Question>
 }
 
-/** The create wizard asks both on one step. */
 export function ScheduleStep(props: Props) {
   return <><ScheduleQuestion {...props} /><RetentionQuestion {...props} /></>
 }

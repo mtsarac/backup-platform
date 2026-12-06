@@ -5,10 +5,6 @@ import { Field } from '@/components/ui/field'
 import { TextInput } from '@/components/ui/text-input'
 import { Button } from '@/components/ui/button'
 
-/**
- * The one control for a write-only secret: never reveal or prefill a stored value. Callers empty it on submit (`useSecretValue`).
- * Multiline keys are pasted whole so password inputs cannot silently strip their line breaks.
- */
 export function SecretField({ label, value, onChange, saved = false, hint, error, required, disabled, invalid, multiline = false, id }: {
   label: ReactNode; value: string; onChange: (value: string) => void; saved?: boolean; hint?: ReactNode; error?: ReactNode
   required?: boolean; disabled?: boolean; invalid?: boolean; multiline?: boolean; id?: string

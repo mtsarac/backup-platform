@@ -163,7 +163,6 @@ const messages: Record<string, string> = {
   get not_rsa() { return tx("Yalnızca RSA genel anahtarları desteklenir.") },
   get too_weak() { return tx("RSA anahtarı en az 4096 bit olmalıdır.") },
 }
-// Wording that differs from the shared table where the failure happens (restore) or where a shared code means something else (connections).
 export type ErrorScope = 'restore' | 'storageConnection' | 'delete'
 const scopedMessages: Record<ErrorScope, Record<string, string>> = {
   restore: {
@@ -199,7 +198,6 @@ const lookup = (table: Record<string, string>, code: string) => Object.hasOwn(ta
 const knownMessage = (code: string, scope?: ErrorScope) => (scope && lookup(scopedMessages[scope], code)) ?? lookup(messages, code) ?? lookup(codeMessages, code) ?? (/^http_[345]\d\d$/.test(code) ? tx('Bildirim sunucusu isteği reddetti.') : undefined)
 const isPlainCode = (code: string) => /^[A-Za-z0-9_.-]{1,80}$/.test(code)
 
-/** The fixed sentence for a code the UI has no wording for: the code itself stays in the technical details, never in the sentence. */
 const unknownFailure = () => tx('Beklenmeyen bir sorun oluştu. Biraz sonra yeniden deneyin; sürerse aşağıdaki kodu destek ekibine iletin.')
 
 export function failureMessage(code?: string | null, scope?: ErrorScope): string {
@@ -208,7 +206,6 @@ export function failureMessage(code?: string | null, scope?: ErrorScope): string
 }
 
 
-/** What happened, in plain words. A single sentence, used wherever a full notice does not fit (dialogs, inline hints). */
 export function errorMessage(error: unknown, scope?: ErrorScope): string {
   if (error instanceof ApiError) {
     const code = error.reason ?? error.code
@@ -222,7 +219,6 @@ export function errorMessage(error: unknown, scope?: ErrorScope): string {
   return tx('Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.')
 }
 
-/** The one action a failure offers, by the kind of problem; the screen supplies what it does. */
 export type FailureAction = 'checkComputer' | 'fixCredentials' | 'manageStorage' | 'backupNow' | 'retry'
 export const actionLabel = (action: FailureAction): string => ({
   checkComputer: tx('Bilgisayarı kontrol et'), fixCredentials: tx('Bilgileri düzelt'), manageStorage: tx('Depolamayı yönet'), backupNow: tx('Şimdi yedekle'), retry: tx('Yeniden dene'),
@@ -244,21 +240,14 @@ const codeClasses: Record<Exclude<FailureAction, 'retry'>, readonly string[]> = 
 const classOfCode = new Map(Object.entries(codeClasses).flatMap(([action, codes]) => codes.map(code => [code, action as FailureAction] as const)))
 
 export interface ErrorDescription {
-  /** What happened (and, where the sentence needs it, what to do). */
   what: string
-  /** A context-specific consequence for the data; only for operations where data is genuinely at risk. Never a generic reassurance. */
   dataImpact?: string
-  /** A specific next step, as a sentence; omitted when `what` and the button already say it. */
   action?: string
-  /** The kind of action the notice offers as its one button; none when the failure has no single safe action. */
   actionKind?: FailureAction
-  /** Raw code, status and field: for the collapsed technical details only. */
   technical: TechnicalItem[]
-  /** The server's certificate could not be verified: the one failure that may offer the explicit "trust anyway" step. */
   certificateUntrusted?: boolean
 }
 
-// Codes with a specific safety line or next step; every other failure is its plain message.
 const certificateGuidance = { action: () => tx("Sunucu sizin sunucunuzsa sertifikasına güvenebilirsiniz; değilse sistem yöneticinize danışın.") }
 const isCertificateCode = (code: string | null | undefined) => code === 'ServerCertificateUntrusted' || code === 'server_certificate_untrusted'
 const guidance: Record<string, { dataImpact?: () => string; action?: () => string }> = {
@@ -295,7 +284,6 @@ function technicalItems(error: unknown): TechnicalItem[] {
   return items
 }
 
-/** A failure reported as a bare code (a run, a replica, a restore), not as a failed request. */
 export function describeFailure(code: string | null | undefined, scope?: ErrorScope): ErrorDescription {
   const description = describeCode(code, scope)
   return isCertificateCode(code) ? { ...description, certificateUntrusted: true } : description
@@ -310,19 +298,16 @@ function describeCode(code: string | null | undefined, scope?: ErrorScope): Erro
   return { what, ...(guided(key) ?? { action: nextStep(actionKind) }), actionKind, technical }
 }
 
-/** A permission wall states what is unavailable without suggesting a role. */
 export function accessDenied(what: string): ErrorDescription {
   return { what, technical: [] }
 }
 
 export const platformOnlyMessage = () => tx('Platform Administration yalnızca PlatformAdmin yetkisi olan kullanıcılar içindir. Tenant yöneticiliği platform erişimi vermez.')
 
-/** A record that is gone or not theirs: the way forward is to pick again from the list. */
 export function notFound(what: string): ErrorDescription {
   return { what, action: tx("Sayfayı yenileyip kaydı listeden yeniden seçin."), technical: [] }
 }
 
-/** Every failure the user sees says what happened and, when it helps, the one thing to do. */
 export function describeError(error: unknown, scope?: ErrorScope): ErrorDescription {
   const what = errorMessage(error, scope)
   const technical = technicalItems(error)
@@ -339,7 +324,6 @@ export function describeError(error: unknown, scope?: ErrorScope): ErrorDescript
   return { what, actionKind: error.status >= 500 ? 'retry' : undefined, technical }
 }
 
-/** A passkey step that failed in the browser (cancelled prompt, no support, wrong origin) or on the server; none of these is a server fault worth a raw 500 message. */
 export function describePasskeyError(error: unknown): ErrorDescription {
   if (error instanceof ApiError) {
     if (error.status === 503 && error.code === 'passkeys_not_configured') {

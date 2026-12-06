@@ -18,15 +18,10 @@ export type ActionGroup = 'edit' | 'test' | 'credentials' | 'toggle' | 'delete'
 interface ActionItem { key: string; text: string; aria: string; disabled?: boolean; title?: string; destructive?: boolean; run: () => void }
 type Dialog = 'edit' | 'secret' | 'clearSecret' | 'toggle' | 'delete' | 'disconnectGoogle'
 
-/** The descriptor's secret fields, or the names the connection reports when the provider catalog is not loaded. */
 function secretFieldsOf(connection: ConnectionView, descriptor?: ProviderDescriptor): readonly SecretField[] {
   return descriptor?.secretFields ?? connection.secretFieldNames.map((name) => ({ name, label: name, required: false }))
 }
 
-/**
- * Mobile is view-only, so nothing renders on a small screen. Every button follows `connection.permissions` and nothing else: the API computed them for this caller on this route, so the same component
- * serves a tenant user and a PlatformAdmin.
- */
 export function ConnectionActions({ connection, descriptor, ops, show = ['edit', 'test', 'credentials', 'toggle', 'delete'], menu = false }: { connection: ConnectionView; descriptor?: ProviderDescriptor; ops: ConnectionOps; show?: readonly ActionGroup[]; menu?: boolean }) {
   useLanguage()
   const large = useLargeScreen()
@@ -37,7 +32,6 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
   const testError = ops.test.error && ops.test.variables?.id === connection.id ? errorMessage(ops.test.error, 'storageConnection') : undefined
   const close = () => setDialog(null)
   const label = (text: string) => actionName(text, connectionDisplayName(connection))
-  // The platform controls only the lock; tenants control only their own preference.
   const toggledOn = ops.scope === 'platform' ? !connection.administrativelyDisabled : connection.enabled
   const toggleLabel = ops.scope === 'platform' ? (toggledOn ? tx('Platform kilidi koy') : tx('Platform kilidini kaldır')) : (toggledOn ? tx('Devre dışı bırak') : tx('Etkinleştir'))
   const cannotEnable = ops.scope === 'tenant' && connection.administrativelyDisabled && !connection.enabled

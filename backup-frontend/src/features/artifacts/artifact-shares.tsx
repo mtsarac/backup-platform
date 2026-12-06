@@ -63,7 +63,6 @@ export function ArtifactSharesSection({
   const canCreate = hasDownloadableReplica
 
   const sectionRef = useRef<HTMLDivElement>(null)
-  // Opened from the action group above: bring the section into view and start reading it from its heading.
   useEffect(() => { if (!readOnly) sectionRef.current?.focus() }, [readOnly])
 
   function handleSubmit() {

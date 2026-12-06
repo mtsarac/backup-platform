@@ -12,7 +12,6 @@ import { CheckField } from '@/components/ui/check-field'
 
 const listConfig = { search: true, sort: { first: { createdAt: 'desc' }, default: { key: 'createdAt', dir: 'desc' } }, pageSize: 20, pageKey: 'connections-page', paramPrefix: 'connections-' } as const
 
-/** Quotas account for existing replicas, including disabled connections. Catalog refreshes never remove selected IDs. */
 export function QuotaConnectionPicker({ values, onChange, invalid }: { values: readonly string[]; onChange: (values: string[]) => void; invalid?: boolean }) {
   useLanguage()
   const state = useListState(listConfig)

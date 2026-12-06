@@ -3,7 +3,6 @@ import { CheckField } from '@/components/ui/check-field'
 import { encryptionOn } from './labels'
 import type { EncryptionPolicy } from './types'
 
-/** One switch for "are backups encrypted". Turning it on sends Required, off sends Off; a stored Optional shows as on and stays Optional until the user flips the switch. */
 export function EncryptionSwitch({ policy, onChange }: { policy: EncryptionPolicy; onChange: (policy: EncryptionPolicy) => void }) {
   useLanguage()
   const on = encryptionOn(policy)

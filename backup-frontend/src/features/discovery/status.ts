@@ -5,23 +5,17 @@ import type { DiscoveryAgentStatus, DiscoveryDatabase, DiscoveryInstanceSummary 
 
 export const DISCOVERY_CAPABILITY = 'discovery.database-inventory'
 export const SCAN_POLL_MS = 3000
-/** The backend refuses a manual rescan this soon after the last one (5 s), with a margin for clock skew. */
 const RESCAN_COOLDOWN_MS = 10_000
-/** An automatic rescan on screen load is pointless (and a logged 429) while the previous scan is still queued, running or just finished. */
 export const isRescanCoolingDown = (status: Pick<DiscoveryAgentStatus, 'scanState' | 'lastScanAt'> | undefined) =>
   Boolean(status && (status.scanState !== 'Idle' || (status.lastScanAt && Date.now() - Date.parse(status.lastScanAt) < RESCAN_COOLDOWN_MS)))
 export const sourceLabels: Record<string, string> = { get Service() { return tx("Servis") }, get Listener() { return tx("Dinleyici (port)") }, Docker: 'Docker' }
-/** Reason code: "encrypt" is on but the PostgreSQL server offers no (verifiable) TLS. */
 export const TLS_UNAVAILABLE = 'server_tls_unavailable'
-/** The 429 of a second rescan right after the first: nothing is wrong, the scan is already queued. */
 export const isRescanThrottled = (error: unknown) => error instanceof ApiError && (error.reason ?? error.code) === 'rescan_too_soon'
-/** Without a working login the stored database list is from an earlier scan: shown muted as "last known", with no availability verdict. */
 export const isStaleList = (instance: Pick<DiscoveryInstanceSummary, 'access'>) => instance.access !== 'Authenticated'
 export const staleListTitle = () => tx("Son bilinen liste")
 export const staleListNote = () => tx("Veritabanları listelenemiyor; son başarılı aramadan kalan liste gösteriliyor.")
 export const engineLabels: Record<string, string> = { mssql: 'SQL Server', postgres: 'PostgreSQL', get 'file-system'() { return tx("Dosya / Klasör") } }
 
-// Reason codes are agent-produced fixed codes; unknown ones are shown as the bare code, never as free text.
 const reasonLabels: Record<string, string> = {
   get docker_not_found() { return tx("Docker CLI bulunamadı.") },
   get docker_access_denied() { return tx("Docker CLI için yetki yok.") },
@@ -57,9 +51,7 @@ const reasonLabels: Record<string, string> = {
   get 'system-database-master-full-only'() { return tx("master yalnızca tam yedek ile yedeklenir.") },
   get 'connections-disallowed'() { return tx("Veritabanı bağlantıya kapalı (şablon veritabanı).") },
 }
-/** Only reasons the agent is known to send; an unknown code has no plain wording, so it stays out of body text. */
 export const plainReasonText = (code: string | null | undefined) => (code ? reasonLabels[code] ?? null : null)
-/** Technical copy includes the raw code even when we have a plain explanation for it. */
 export function reasonText(code: string | null | undefined) {
   if (!code || !/^[A-Za-z0-9_.-]{1,80}$/.test(code)) return null
   return [code, plainReasonText(code)].filter(Boolean).join(' · ')
@@ -68,7 +60,6 @@ export function reasonText(code: string | null | undefined) {
 export const supportsDiscovery = (capabilities: readonly AgentCapability[] | undefined) => Boolean(capabilities?.some(item => item.identifier === DISCOVERY_CAPABILITY && item.support === 'Supported'))
 export const isScanActive = (items: readonly Pick<DiscoveryAgentStatus, 'scanState'>[] | undefined) => Boolean(items?.some(item => item.scanState !== 'Idle'))
 
-/** A job may be created from an instance only when the agent really enumerated its databases and has an address to connect to. */
 export const canCreateJob = (instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port'>) =>
   instance.presence === 'Present' && instance.access === 'Authenticated' && Boolean(instance.host) && instance.port != null
 export const databaseSelectable = (database: DiscoveryDatabase, instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port'>) =>
@@ -76,10 +67,8 @@ export const databaseSelectable = (database: DiscoveryDatabase, instance: Pick<D
 
 export type DatabaseAvailability = { kind: 'available' | 'covered' | 'unavailable'; reason: string | null }
 
-/** Whether a database can be backed up, and in plain words why not. `covered` means it could be, but a backup job already protects it. */
 export function databaseAvailability(database: DiscoveryDatabase, instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port'>): DatabaseAvailability {
   if (databaseSelectable(database, instance)) return { kind: 'available', reason: null }
-  // The server-level reason is shown once above the table, never repeated on every row.
   if (!canCreateJob(instance)) return { kind: 'unavailable', reason: null }
   if (database.isSystem) return { kind: 'unavailable', reason: tx('Sistem veritabanı; yedeklenmez.') }
   if (database.presence !== 'Present') return { kind: 'unavailable', reason: tx('Son aramada bulunamadı.') }

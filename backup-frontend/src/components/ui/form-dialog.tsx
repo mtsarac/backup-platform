@@ -6,7 +6,6 @@ import { DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/component
 import { ErrorNotice } from '@/components/ui/notice'
 import type { ErrorScope } from '@/lib/api/failure-messages'
 
-/** Mounted only while open, so each opening starts with fresh form state. `error` is the failed request, shown as the three-part error. `destructive` makes the submit button red, for removals the user confirms with a password or code. */
 export function FormDialog({ title, description, submitLabel, pendingLabel, pending, error, errorScope, disabled, destructive, onSubmit, onClose, children }: {
   title: string; description?: ReactNode; submitLabel: string; pendingLabel: string; pending: boolean; error?: unknown; errorScope?: ErrorScope
   disabled?: boolean; destructive?: boolean; onSubmit: () => void; onClose: () => void; children: ReactNode

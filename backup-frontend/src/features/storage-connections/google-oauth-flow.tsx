@@ -2,7 +2,6 @@ import { Notice } from '@/components/ui/notice'
 import { tx } from '@/lib/i18n'
 import type { GoogleOAuthOutcome } from './use-google-oauth'
 
-/** The result of the consent itself; the connection test result is shown by the caller right below it. */
 export function GoogleOAuthNotice({ outcome }: { outcome: GoogleOAuthOutcome }) {
   if (outcome.status === 'connected') {
     const { accountName, accountEmail } = outcome.account.configuration ?? {}

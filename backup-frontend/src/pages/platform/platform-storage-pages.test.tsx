@@ -143,7 +143,6 @@ describe('Platform Storage Usage Page states and operations', () => {
     if (hasRows) await screen.findByRole('link', { name: 'Acme Corp' })
     else await screen.findByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.')
     const clear = screen.getByRole('button', { name: 'Filtreleri temizle' })
-    // With rows the toolbar owns the button; with none the empty state does.
     expect(within(screen.getByRole('region', { name: 'Depolama kullanım filtreleri' })).queryByRole('button', { name: 'Filtreleri temizle' })).toBe(hasRows ? clear : null)
     await userEvent.click(clear)
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/platform/storage'))
@@ -338,7 +337,6 @@ describe('Platform Quota Policies Page and Dialog', () => {
     await user.type(screen.getByRole('textbox', { name: /Politika Anahtarı/i }), 'provider-policy')
     await user.type(screen.getByRole('textbox', { name: /Politika adı/i }), 'Provider Policy')
 
-    // Change scope to ProviderType
     const scopeSelect = screen.getByLabelText(/Depolama kapsamı/i)
     await user.selectOptions(scopeSelect, 'providerType')
 

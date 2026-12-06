@@ -12,7 +12,6 @@ export function HealthBadge({ connection }: { connection: Parameters<typeof conn
   return <StatusBadge variant={levelVariant[health.level]}>{health.label}</StatusBadge>
 }
 
-/** Space running out in everyday words; nothing for a healthy or unmeasured destination. */
 export function CapacityPill({ status }: { status: string | undefined }) {
   useLanguage()
   if (status === 'Critical') return <StatusBadge variant="error">{tx("Alan dolmak üzere")}</StatusBadge>
@@ -40,7 +39,6 @@ export function CapabilityChips({ capabilities, label = tx('Yetenekler') }: { ca
   </ul>
 }
 
-/** The result exactly as the backend reported it: NotTestable is a warning, never success, and the message is shown as returned. */
 export function LastTest({ test }: { test: ConnectionTest | null }) {
   useLanguage()
   if (!test) return <span className="text-muted-foreground">{tx("Henüz test edilmedi")}</span>

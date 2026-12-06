@@ -33,21 +33,18 @@ import { AddedComputerGuide } from './added-computer-guide'
 import { ComputerScanCard } from './computer-scan-card'
 
 const accessStates = ['CredentialsRequired', 'Authenticated', 'AuthenticationFailed', 'Unreachable', 'Error', 'Unknown'] as const
-/** Newest discovered server first; a count or a date a server has none of goes last. */
 const listConfig = {
   search: true,
   filters: { access: accessStates, engine: 'text', computer: 'text' },
   sort: { first: { name: 'asc', status: 'asc', computer: 'asc', eligible: 'desc', seen: 'desc', first: 'desc' }, default: { key: 'first', dir: 'desc' } },
 } as const
 
-/** Only a server with a working login knows how many of its databases can be backed up. */
 const eligibleDatabases = (item: DiscoveryInstanceSummary) => item.access === 'Authenticated' ? item.databaseCounts.backupEligible : null
 
 export function DiscoveryPage() {
   useLanguage()
   const { tenantId } = useTenant()
   const agents = useAgents(tenantId, false, list => awaitingCapabilities(list) ? CAPABILITY_POLL_MS : false)
-  // Route state from the first-backup flow. Browsers keep history state across a reload, so it is read once and then cleared from the entry.
   const location = useLocation()
   const navigate = useNavigate()
   const [added] = useState(() => (location.state as { addedAgentId?: string } | null)?.addedAgentId ?? '')
@@ -56,10 +53,8 @@ export function DiscoveryPage() {
   const statuses = useDiscoveryAgents()
   const agentList = agents.data ?? []
   const guided = Boolean(added) && !dismissed
-  // While the guide is open the list narrows to the computer that was just added.
   const agentId = guided ? agentList.find(item => item.agentId === added)?.agentId ?? '' : ''
   const instances = useDiscoveryInstances(agentId ? { agentId } : {}, agents.isSuccess)
-  // Servers of computers missing from the list (revoked ones are hidden) are leftovers and are not shown.
   const servers = instances.data?.items.filter(item => agentList.some(agent => agent.agentId === item.agentId))
   const agentName = (id: string) => agentList.find(item => item.agentId === id)?.hostName || tx('Adsız bilgisayar')
   const state = useListState(listConfig)
@@ -67,7 +62,6 @@ export function DiscoveryPage() {
   const computers = [...new Map(all.map(item => [item.agentId, agentName(item.agentId)])).entries()].toSorted((a, b) => a[1].localeCompare(b[1], currentLocale()))
   const engines = [...new Set(all.map(item => item.engine))]
   const accessPresent = accessStates.filter(access => all.some(item => item.access === access))
-  // A value the list no longer offers (a computer that is gone, a hand-edited address) filters nothing.
   const computer = computers.find(([id]) => id === state.filters.computer && computers.length > 1)?.[0]
   const engine = engines.find(item => item === state.filters.engine && engines.length > 1)
   const comparators: Record<keyof typeof listConfig.sort.first, (a: DiscoveryInstanceSummary, b: DiscoveryInstanceSummary) => number> = {
@@ -85,7 +79,6 @@ export function DiscoveryPage() {
     tieBreak: (a, b) => compareText(a.displayName, b.displayName) || compareText(a.id, b.id),
   })
   const computersPath = `/tenants/${tenantId}/agents`
-  // Right after a computer was added there is nothing to list yet: say that the first scan is on its way instead of "nothing found".
   const awaiting = guided && awaitingCapabilities(agentList)
   const addedComputer = agentList.find(item => item.agentId === added)
   const firstScanPending = (agentId ? statuses.scanningFor(agentId) : statuses.scanning) || awaiting || (guided && addedComputer?.connectivity === 'online' && supportsDiscovery(addedComputer.capabilities) && !statuses.data?.items.some(item => item.agentId === added && item.lastScanAt))
@@ -98,7 +91,7 @@ export function DiscoveryPage() {
     { key: 'name', card: 'title', header: tx('Veritabanı sunucusu'), sortable: true, wrap: true, render: item => <Link className={linkClass} to={discoveryInstancePath(tenantId, item.id)}>{item.displayName}</Link> },
     { key: 'status', card: 'status', header: tx('Durum'), sortable: true, render: item => <span className="flex flex-wrap gap-1"><AccessPill status={item.access} reasonCode={item.accessReasonCode} />{item.presence === 'Missing' && <StatusPill level="neutral">{tx("Bulunamadı")}</StatusPill>}</span> },
     { key: 'computer', header: tx('Bilgisayar'), sortable: true, wrap: true, render: item => <Link className={linkClass} to={`${computersPath}/${encodeURIComponent(item.agentId)}`}>{agentName(item.agentId)}</Link> },
-    { key: 'eligible', header: tx('Yedeklenebilir veritabanı'), sortable: true, render: item => eligibleDatabases(item) ?? '—' },
+    { key: 'eligible', header: tx('Yedeklenebilir veritabanı'), sortable: true, render: item => eligibleDatabases(item) ?? '-' },
     { key: 'seen', header: tx('Son görülme'), sortable: true, render: item => <RelativeTime value={item.lastSeenAt} /> },
     { key: 'first', header: tx('İlk bulunma'), sortable: true, render: item => <RelativeTime value={item.firstSeenAt} /> },
   ]

@@ -29,10 +29,9 @@ export function canCancelDeletion(artifact: BackupArtifact): boolean {
 export function deletionReason(reason: string | null): string {
   if (reason === 'Manual') return tx('Yönetici tarafından istendi')
   if (reason === 'RetentionExpired') return tx('Saklama süresi doldu')
-  return '—'
+  return '-'
 }
 
-/** What the typed deletion confirmation asks for: the database name, else the job name, else the file id. */
 export function artifactName(artifact: { id: string; databaseName?: string | null; jobName?: string | null }): string {
   return artifact.databaseName || artifact.jobName || artifact.id
 }

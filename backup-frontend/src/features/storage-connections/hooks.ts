@@ -15,7 +15,6 @@ import type {
   SecretValues, TenantCreateConnectionInput,
 } from './types'
 
-/** Secret VALUES are request bodies only: they are never part of a key. */
 export const storageConnectionKeys = {
   tenantAll: (tenantId: string) => ['tenant', tenantId, 'storage-connections'] as const,
   tenantList: (tenantId: string) => ['tenant', tenantId, 'storage-connections', 'list'] as const,
@@ -29,7 +28,6 @@ export const storageConnectionKeys = {
   platformProviders: ['platform', 'storage-connections', 'providers'] as const,
 }
 
-/** A connection change moves enablement, quota scope or replica accounting, so the tenant's quota and dashboard refresh with the list. */
 function invalidateTenantViews(client: QueryClient, tenantId: string) {
   return Promise.all([
     client.invalidateQueries({ queryKey: storageConnectionKeys.tenantList(tenantId) }),
@@ -95,10 +93,6 @@ export interface UpdateVariables { connection: ConnectionView; input: PlatformUp
 export interface SecretVariables { connection: ConnectionView; values: SecretValues }
 export interface EnabledVariables { connection: ConnectionView; enabled: boolean }
 
-/**
- * What the row actions need, identical for the tenant and the platform route. Every mutation refreshes on success AND failure: a test
- * records its result either way and a stale permission set must not survive a 409.
- */
 export interface ConnectionOps {
   scope: 'tenant' | 'platform'
   update: UseMutationResult<ConnectionView, unknown, UpdateVariables>
@@ -116,7 +110,6 @@ export function useTenantConnectionOps(): ConnectionOps {
   return {
     scope: 'tenant',
     update: useMutation({ mutationFn: ({ connection, input }: UpdateVariables) => updateTenantConnection(tenantId, connection.id, { name: input.name, configuration: input.configuration }), onSettled }),
-    // gcTime 0: the mutation (and the secret values in its variables) leaves the cache as soon as the dialog unmounts.
     setSecret: useMutation({ mutationFn: ({ connection, values }: SecretVariables) => setTenantConnectionSecret(tenantId, connection.id, values), onSettled, gcTime: 0 }),
     clearSecret: useMutation({ mutationFn: (connection: ConnectionView) => clearTenantConnectionSecret(tenantId, connection.id), onSettled }),
     test: useMutation({ mutationFn: (connection: ConnectionView) => testTenantConnection(tenantId, connection.id), onSettled }),
@@ -140,7 +133,6 @@ export function usePlatformConnectionOps(): ConnectionOps {
   }
 }
 
-/** Creating can carry secret values: same gcTime 0 rule. */
 export function useCreateTenantConnection() {
   const { tenantId } = useTenant()
   const client = useQueryClient()

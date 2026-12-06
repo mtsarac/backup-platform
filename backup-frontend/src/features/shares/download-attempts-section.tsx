@@ -5,7 +5,6 @@ import { downloadAttemptsListConfig } from './download-attempts-config'
 import { DownloadAttemptsList } from './download-attempts-list'
 import type { DownloadAttemptScope } from './types'
 
-/** The download history under the shares: collapsed, and open while its own search, filter, sort or page is in the URL. */
 export function DownloadAttemptsSection({ scope, description }: { scope: DownloadAttemptScope; description: string }) {
   useLanguage()
   const state = useListState(downloadAttemptsListConfig)

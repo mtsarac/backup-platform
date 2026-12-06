@@ -17,7 +17,6 @@ vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/backup-jobs/api', () => ({ getBackupJob: vi.fn(), getBackupJobHealth: vi.fn(), getOccurrences: vi.fn(), saveBackupJob: vi.fn() }))
 
-/** Fills the required fields of the first step and lands on the Depolama step. */
 async function reachStorage(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: name } })

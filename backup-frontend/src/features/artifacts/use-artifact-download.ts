@@ -3,12 +3,7 @@ import { useQuery, type QueryKey } from '@tanstack/react-query'
 import type { DownloadStatus, PreparedDownload } from './api'
 import { useDownloadFlow } from './use-download-flow'
 
-/**
- * The controller shared by the tenant and the support artifact download: what can be downloaded (availability, polled), which replica
- * the operator picked, and the download flow. The tenant and support APIs plug in as the adapter functions; the screens stay their own.
- */
 export function useArtifactDownload<Availability extends { replicas: readonly { replicaId: string; available: boolean }[] }>({ enabled, availabilityKey, fetchAvailability, refetchInterval, prepare, fetchStatus, statusKey }: {
-  /** False when the caller may no longer download (permission, scope or eligibility): nothing is fetched and nothing starts. */
   enabled: boolean
   availabilityKey: QueryKey
   fetchAvailability: (signal: AbortSignal) => Promise<Availability>

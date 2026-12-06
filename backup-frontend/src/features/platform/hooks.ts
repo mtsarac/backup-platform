@@ -26,7 +26,6 @@ export const platformKeys = {
   subscription: (tenantId: string) => ['platform', 'tenants', 'subscription', tenantId] as const,
   subscriptionHistory: (tenantId: string) => ['platform', 'tenants', 'subscriptions', tenantId] as const,
   subscriptionHistoryPage: (tenantId: string, params: ListQueryParams) => ['platform', 'tenants', 'subscriptions', tenantId, params] as const,
-  /** Everything quota-shaped (global usage list, per-tenant standing, policies): one prefix, so any change that moves quota invalidates it in one call. */
   storage: ['platform', 'storage'] as const,
   storageUsageList: (filters: StorageUsageFilters) => ['platform', 'storage', 'usage', filters] as const,
   tenantQuota: (tenantId: string) => ['platform', 'storage', 'tenant', tenantId] as const,
@@ -125,7 +124,6 @@ export function useSetTenantEnrollment(tenantId: string) {
   })
 }
 
-/** The `tenants` prefix covers membership pages and tenant detail. */
 function invalidateMembershipViews(client: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     client.invalidateQueries({ queryKey: platformKeys.tenants }),

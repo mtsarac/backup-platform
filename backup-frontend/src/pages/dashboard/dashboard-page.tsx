@@ -40,12 +40,11 @@ const badgeView: Record<Badge, () => { level: 'urgent' | 'neutral' | 'safe'; tex
   current: () => ({ level: 'safe', text: tx('Hepsi güncel') }),
 }
 
-/** One plain sentence about a run: why it failed, or what it is waiting for. */
 function runNote(run: BackupRun): string {
   if (run.reasonCode) return failureMessage(run.reasonCode)
   if (run.status === 'RetryPending') return tx('Yeniden deneme bekleniyor.')
   if (run.status === 'CancellationRequested') return tx('Yedekleme bilgisayarı iptali henüz tamamlamadı.')
-  return '—'
+  return '-'
 }
 
 function AttentionBand({ band, base }: { band: Band; base: string }) {

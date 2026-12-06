@@ -33,7 +33,7 @@ export function ArtifactVerificationSection({ tenantId, artifact, readOnly = fal
       {rows.length > 0 && <DataTable className={bareListClass} caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id} columns={[
         { key: 'outcome', header: tx('Sonuç'), card: 'status', render: row => <>{row.verificationOutcome ? <StatusBadge domain="verification" status={row.verificationOutcome} /> : <StatusBadge status={row.status} />}{row.cleanup && row.cleanup.state !== 'Completed' && <p className="mt-1 text-xs text-muted-foreground">{verificationCleanupText(row.cleanup)}</p>}</> },
         { key: 'started', header: tx('Başlangıç'), render: row => formatDateTime(row.startedAt ?? row.createdAt) },
-        { key: 'duration', header: tx('Süre'), render: row => row.completedAt ? formatDuration(row.startedAt, row.completedAt) : '—' },
+        { key: 'duration', header: tx('Süre'), render: row => row.completedAt ? formatDuration(row.startedAt, row.completedAt) : '-' },
         { key: 'agent', header: tx('Agent'), card: 'hidden', render: row => <span className="break-all font-mono text-xs">{row.agentId}</span> },
         { key: 'open', header: tx('Ayrıntı'), card: 'actions', render: row => <Link className="text-primary hover:underline" to={restorePath(tenantId, row.id)}>{tx("Aç")}</Link> },
       ]} />}
@@ -41,7 +41,6 @@ export function ArtifactVerificationSection({ tenantId, artifact, readOnly = fal
   </Section>
 }
 
-/** One button: the test runs on the backup's own server and computer; a computer is asked only when more than one can run it. */
 export function RestoreTestStarter({ tenantId, artifact, label, onStarted }: { tenantId: string; artifact: BackupArtifact; label?: string; onStarted?: (restoreId: string) => void }) {
   useLanguage()
   const large = useLargeScreen()

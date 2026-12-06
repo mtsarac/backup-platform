@@ -2,7 +2,6 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-/** A progress indicator for a linear flow; steps before the current one are done. Not interactive: navigation lives in the flow's own buttons. */
 export function Stepper({ steps, current }: { steps: readonly string[]; current: number }) {
   useLanguage()
   return <nav aria-label={tx("Adımlar")}><ol className="flex flex-wrap gap-x-2 gap-y-2">

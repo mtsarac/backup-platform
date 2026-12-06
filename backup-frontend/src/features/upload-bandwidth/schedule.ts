@@ -2,7 +2,6 @@ import { tx } from '@/lib/i18n'
 import type { TransferScheduleWindowDto } from './types'
 import { formatBandwidth } from './units'
 
-/** Monday first, Sunday last; `value` is the wire day (0 = Sunday). */
 export const DAYS = [
   { value: 1, label: () => tx('Pazartesi') },
   { value: 2, label: () => tx('Salı') },
@@ -22,7 +21,6 @@ function dayLabel(days: ReadonlySet<number>) {
 
 const clock = (time: string) => time.slice(0, 5)
 
-/** One plain line per distinct hours-and-rate ("Hafta içi 09:00–18:00: 10 Mbit/sn"), earliest hours first. Derived only from the profile's windows. */
 export function describeSchedule(windows: readonly TransferScheduleWindowDto[]): string[] {
   const groups = new Map<string, { start: string; end: string; bytesPerSecond: number; days: Set<number> }>()
   for (const window of windows) {

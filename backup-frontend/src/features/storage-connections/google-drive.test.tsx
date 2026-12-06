@@ -28,7 +28,6 @@ function mount(overrides: Partial<ConnectionView> = {}, tab = 'credentials') {
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/storage/drive?tab=${tab}`]}><Routes><Route path="/storage/:connectionId" element={<ConnectionDetail />} /></Routes></MemoryRouter></QueryClientProvider>)
   return { connection }
 }
-/** What the server reports after a successful consent. */
 const connectedAccount = (connection: ConnectionView): ConnectionView => ({ ...connection, hasSecret: true, secretUpdatedAt: '2026-10-30T10:00:00Z', configuration: { accountEmail: 'ayse@example.com', accountName: 'Ayşe Yılmaz', reauthorizationRequired: 'false' } })
 const testSucceeded = (connection: ConnectionView) => ({ connection, test: { status: 'Succeeded' as const, code: 'ok', message: '', testedAt: '2026-10-30T10:01:00Z', durationMs: 12 } })
 const panel = () => within(screen.getByRole('tabpanel'))

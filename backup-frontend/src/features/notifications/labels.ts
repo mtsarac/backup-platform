@@ -1,7 +1,6 @@
 import { tx } from '@/lib/i18n'
 import type { ChannelKind, EventType, Severity, WebhookAuthentication } from './types'
 
-/** The mandatory account security category: always delivered, with no preference to switch it off. */
 export type SecurityEventType = 'security_password_changed' | 'security_temporary_password' | 'security_password_reset' | 'security_account_disabled' | 'security_account_enabled' | 'security_factor_added' | 'security_factor_removed' | 'security_recovery_regenerated' | 'security_recovery_used' | 'security_email_changed' | 'security_suspicious_login'
 
 export const eventTypeLabels: Record<EventType | 'test' | 'recipient_verification' | 'backup_share_created' | 'backup_share_extended' | 'backup_share_revoked' | 'backup_deletion_warning' | 'demo_request_created' | SecurityEventType, string> = {

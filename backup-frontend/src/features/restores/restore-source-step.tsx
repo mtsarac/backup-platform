@@ -20,7 +20,6 @@ interface RestoreSourceStepProps {
   onContinue: () => void
 }
 
-/** The backup file is fixed by the page; what is chosen here is the backup computer that can read it. */
 export function RestoreSourceStep({ instancePrefix, engineName, targets, activeAgent, selectedAgentId, eligibleForRestore, invalidateDiscovery, setSelectedAgentId, onContinue }: RestoreSourceStepProps) {
   useLanguage()
   return (
@@ -35,7 +34,7 @@ export function RestoreSourceStep({ instancePrefix, engineName, targets, activeA
           >
             {targets.agents.map((ag) => (
               <option key={ag.agentId} value={ag.agentId}>
-                {ag.hostName ?? ag.agentId} ({statusLabel('agent', ag.connectivity)}) — {ag.canRestore ? tx('Geri yüklemeyi destekliyor') : tx('Geri yükleme desteği yok')}
+                {ag.hostName ?? ag.agentId} ({statusLabel('agent', ag.connectivity)}) - {ag.canRestore ? tx('Geri yüklemeyi destekliyor') : tx('Geri yükleme desteği yok')}
               </option>
             ))}
           </Select>

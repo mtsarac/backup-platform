@@ -57,7 +57,6 @@ function mount() {
   return client
 }
 const request = vi.mocked(apiRequest)
-/** The artifact page also reads the restore targets; they are not what these tests are about. */
 const noRestoreTargets = { agents: [], targets: [] }
 const answering = (path: string, current: unknown) => path.endsWith('/restore-targets') ? noRestoreTargets : current
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -238,7 +237,6 @@ describe('Backup dosyaları', () => {
     for (const label of ['Geri yükleme', 'Saklama ve silme']) expect(screen.getAllByText(label)[0]).toBeVisible()
     expect(screen.getByText('Sağlam')).toBeVisible()
     expect(screen.getByText('Geri yüklemeye hazır')).toBeVisible()
-    // The checksums, replicas and metadata wait behind the collapsed details.
     expect(screen.queryAllByText('abc123')).toHaveLength(0)
     expect(trigger()).toHaveAttribute('aria-expanded', 'false')
     openDetails()

@@ -1,5 +1,5 @@
 const RAW_TABLE = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'])
-const RAW_CONTROL = new Set(['button', 'input', 'select', 'textarea', 'dialog'])
+const RAW_CONTROL = new Set(['button', 'input', 'select', 'textarea', 'dialog', 'h1'])
 const BASE_NAMES = new Set(['Table', 'Card', 'Button', 'Input', 'Select', 'Textarea', 'Dialog', 'Badge'])
 const BASE_UI_IMPORT = '@base-ui/react'
 
@@ -45,7 +45,8 @@ const baseControl = {
         if (node.name.type !== 'JSXIdentifier') return
         const name = node.name.name
         if (RAW_CONTROL.has(name)) {
-          report(node, `Raw <${name}> is not allowed in feature code. Use the component from components/ui.`)
+          const hint = name === 'h1' ? 'Use PageHeader from components/ui.' : 'Use the component from components/ui.'
+          report(node, `Raw <${name}> is not allowed in feature code. ${hint}`)
           return
         }
         if (name === 'div' || name === 'section' || name === 'article') {
@@ -69,7 +70,39 @@ const baseControl = {
   },
 }
 
+const EM_DASH = /\u2014|\\u2014|\\u\{2014\}/i
+const TOOLING_COMMENT = /^(\/\s*<|\s*(@ts-|oxlint-|eslint-|@vitest|biome-|istanbul |c8 |#__PURE__))/
+
+const noEmDash = {
+  meta: { type: 'problem', docs: { description: 'No em dash in string literals, template text, JSX text or identifiers' } },
+  create(context) {
+    const check = (node, text) => {
+      if (EM_DASH.test(text)) context.report({ node, message: 'Em dash is not allowed. Use a hyphen, a comma or a new sentence.' })
+    }
+    return {
+      Literal: (node) => check(node, node.raw ?? String(node.value)),
+      TemplateElement: (node) => check(node, node.value.raw ?? ''),
+      JSXText: (node) => check(node, node.value),
+      Identifier: (node) => check(node, node.name),
+    }
+  },
+}
+
+const noComments = {
+  meta: { type: 'problem', docs: { description: 'No code comments except tooling directives' } },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (TOOLING_COMMENT.test(comment.value)) continue
+          context.report({ node: comment, message: 'Code comments are not allowed. Make the code say it.' })
+        }
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'design-language' },
-  rules: { 'no-raw-table': rawTag, 'no-base-control': baseControl },
+  rules: { 'no-raw-table': rawTag, 'no-base-control': baseControl, 'no-em-dash': noEmDash, 'no-comments': noComments },
 }

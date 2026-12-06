@@ -88,7 +88,6 @@ export function useCancelRestore(id: string) {
     mutationFn: () => cancelRestore(tenantId, id),
     retry: false,
     onSuccess: async (restore: RestoreView) => {
-      // The returned operation stays Running until the Agent acknowledges cancellation.
       client.setQueryData(restoreQueryKeys.detail(tenantId, id), restore)
       await Promise.all([
         client.invalidateQueries({ queryKey: restoreQueryKeys.all(tenantId) }),

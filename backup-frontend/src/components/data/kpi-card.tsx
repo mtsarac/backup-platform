@@ -12,7 +12,6 @@ interface KpiCardProps {
   className?: string
 }
 
-/** A plain figure with its label. Colour only when the number is a problem (`error`, `warning`). */
 export function KpiCard({ label, value, tone, hint, className }: KpiCardProps) {
   useLanguage()
   return (

@@ -41,7 +41,6 @@ beforeEach(() => {
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
   vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
 })
-/** Fill the required fields and stop on the "Koruma" step. */
 async function reachOptionsStep() {
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })

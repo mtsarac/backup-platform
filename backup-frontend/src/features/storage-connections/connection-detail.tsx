@@ -35,7 +35,6 @@ const tabs = [
 ] as const
 type TabValue = (typeof tabs)[number]['value']
 
-/** The headline finding for the connection, worded for what the person should do next. A healthy connection needs none: the header badge says it. */
 function HealthNotice({ connection, oauth }: { connection: ConnectionView; oauth: ReturnType<typeof useGoogleOAuth> }) {
   useLanguage()
   const large = useLargeScreen()
@@ -51,7 +50,6 @@ function HealthNotice({ connection, oauth }: { connection: ConnectionView; oauth
   return null
 }
 
-/** Is space running out? One sentence for the person, then the numbers that matter. */
 function CapacitySection({ connection }: { connection: ConnectionView }) {
   useLanguage()
   const large = useLargeScreen()
@@ -134,7 +132,6 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
   )
 }
 
-/** Capacity numbers and history, quota scope, dates, provider internals and identifiers: everything the person does not need to read first. */
 function OverviewTechnical({ connection, total }: { connection: ConnectionView; total: number }) {
   useLanguage()
   const { data: capacity } = useTenantConnectionCapacity(connection.id)
@@ -154,9 +151,9 @@ function OverviewTechnical({ connection, total }: { connection: ConnectionView; 
       <p aria-hidden="true" className="text-sm font-medium text-foreground">{tx("Kapasite geçmişi - en son {0} ölçüm", { "0": capacity?.historyLimit ?? 30 })}</p>
       <DataList caption={tx("Kapasite geçmişi - en son {0} ölçüm", { "0": capacity?.historyLimit ?? 30 })} emptyMessage={tx("Bu depolama için henüz kapasite ölçümü yok.")} rows={history} keyExtractor={measurement => `${measurement.reportedAt}-${history.indexOf(measurement)}`} columns={[
         { key: 'at', header: tx('Tarih'), render: measurement => formatDateTime(measurement.reportedAt, tx('Henüz bildirilmedi')) },
-        { key: 'total', header: tx('Toplam alan'), card: 'hidden', render: measurement => measurement.totalBytes == null ? '—' : formatBytes(measurement.totalBytes) },
-        { key: 'used', header: tx('Kullanılan alan'), render: measurement => measurement.usedBytes == null ? '—' : formatBytes(measurement.usedBytes) },
-        { key: 'free', header: tx('Boş alan'), render: measurement => measurement.freeBytes == null ? '—' : formatBytes(measurement.freeBytes) },
+        { key: 'total', header: tx('Toplam alan'), card: 'hidden', render: measurement => measurement.totalBytes == null ? '-' : formatBytes(measurement.totalBytes) },
+        { key: 'used', header: tx('Kullanılan alan'), render: measurement => measurement.usedBytes == null ? '-' : formatBytes(measurement.usedBytes) },
+        { key: 'free', header: tx('Boş alan'), render: measurement => measurement.freeBytes == null ? '-' : formatBytes(measurement.freeBytes) },
         { key: 'state', header: tx('Durum'), card: 'status', render: measurement => measurement.status === 'Critical' ? tx("Kritik") : measurement.status === 'Warning' ? tx("Uyarı") : measurement.status === 'Available' ? tx("Kullanılabilir") : tx("Kapasite bilgisi alınamadı") },
         { key: 'copy', header: tx('Ölçüm'), card: 'actions', render: measurement => <CopyButton label={tx("Kopyala: {0}", { "0": tx("Ölçüm") })} value={JSON.stringify(measurement)} /> },
       ]} />
@@ -166,7 +163,6 @@ function OverviewTechnical({ connection, total }: { connection: ConnectionView; 
 
 function Overview({ connection, total, ops }: { connection: ConnectionView; total: number; ops: ReturnType<typeof useTenantConnectionOps> }) {
   useLanguage()
-  // Owned here, not by the warning, so the outcome stays visible after the warning clears.
   const oauth = useGoogleOAuth(ops)
   return <div className="space-y-5">
     <HealthNotice connection={connection} oauth={oauth} />

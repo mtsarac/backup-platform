@@ -6,7 +6,6 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/c
 import { Notice } from '@/components/ui/notice'
 import { tx, useLanguage } from '@/lib/i18n'
 
-/** Blocking one-time display of recovery codes: only the acknowledgement closes it (no Escape, no backdrop). Mount only while codes are issued. */
 export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () => void }) {
   useLanguage()
   const [copied, setCopied] = useState(false)
@@ -18,7 +17,7 @@ export function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClo
       await navigator.clipboard.writeText(codes.join('\n'))
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
-    } catch { /* the codes stay selectable on screen */ }
+    } catch {}
   }
 
   return <Dialog.Root open onOpenChange={() => undefined} disablePointerDismissal>

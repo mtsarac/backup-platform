@@ -12,11 +12,9 @@ export interface TechnicalItem {
 export interface TechnicalDetailsProps {
   items: readonly TechnicalItem[]
   defaultOpen?: boolean
-  /** Richer technical content (tables, cards) shown below the items. */
   children?: ReactNode
 }
 
-/** One collapsed line; open, a single small monospace block of `Anahtar: değer` lines with one copy button for the whole block. */
 export function TechnicalDetails({ items, defaultOpen = false, children }: TechnicalDetailsProps) {
   useLanguage()
   const [open, setOpen] = useState(defaultOpen)

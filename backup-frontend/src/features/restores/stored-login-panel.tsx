@@ -13,17 +13,11 @@ interface Props {
   agentId: string
   idPrefix: string
   host: string
-  /** The reference of the login already stored for this target, if any. */
   reference: string | null | undefined
   onStored: (reference: string) => void
-  /** True while a complete login is typed but not yet saved, so the parent can block continuing with a stale reference. */
   onPendingChange?: (pending: boolean) => void
 }
 
-/**
- * The database login for a restore target. It is encrypted on the server first and the form keeps only the returned reference, so the password never
- * sits in the restore request (which is retried and fingerprinted) and a retried submit stays idempotent.
- */
 export function StoredLoginPanel({ tenantId, agentId, idPrefix, host, reference, onStored, onPendingChange }: Props) {
   const [login, setLogin] = useState<DatabaseLogin | null>(null)
   const [saving, setSaving] = useState(false)

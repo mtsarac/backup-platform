@@ -6,7 +6,6 @@ import { Notice } from '@/components/ui/notice'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 
-/** Optional email verification: only a verified address can receive a password reset link. */
 export function EmailVerificationCard({ emailVerified }: { emailVerified: boolean }) {
   useLanguage()
   const cache = useQueryClient()

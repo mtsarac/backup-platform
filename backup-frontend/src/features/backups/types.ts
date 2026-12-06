@@ -35,7 +35,6 @@ export interface BackupAttempt {
   progressPercent: number | null
   progressAt: string | null
   artifacts: BackupArtifact[]
-  /** Replication compliance of what this attempt transferred; null when nothing was transferred. */
   replication?: ReplicationHealth | null
 }
 
@@ -53,7 +52,6 @@ export interface BackupRun {
     engine: string
     host: string
     port: number
-    /** Destination snapshot taken when the run was created; each `storageConnectionId` is the resolved connection. */
     destinations: BackupDestination[]
   }
   currentAttemptNumber: number
@@ -85,7 +83,6 @@ export interface BackupRun {
     policy: BackupRetryPolicy
   }
   attempts: BackupAttempt[]
-  /** Authoritative replication compliance, independent of `status`: a Succeeded run can still be Degraded or InsufficientReplicas. */
   replication?: ReplicationHealth | null
 }
 

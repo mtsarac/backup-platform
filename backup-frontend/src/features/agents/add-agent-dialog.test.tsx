@@ -34,7 +34,6 @@ function mount() {
   const view = render(<QueryClientProvider client={client}><AddAgentDialog tenantId="tenant-a" onClose={close} /></QueryClientProvider>)
   return { client, close, ...view }
 }
-/** Walks the plain steps: which computer, then the key and command. Automatic mode is the one-command variant. */
 async function issue() {
   await act(async () => {})
   const name = screen.getByRole('textbox', { name: 'Bilgisayarın adı' }) as HTMLInputElement

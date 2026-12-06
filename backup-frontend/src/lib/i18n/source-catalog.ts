@@ -1,4 +1,3 @@
-// UI source copy only. Stable wire values and customer-entered names are never catalog lookups.
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Şirket": { tr: "Şirket", en: "Company" },
   "Demo talepleri": { tr: "Demo talepleri", en: "Demo requests" },
@@ -48,7 +47,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bileşen": { tr: "Bileşen", en: "Component" },
   "Mesaj": { tr: "Mesaj", en: "Message" },
   "Bu filtrelerle günlük kaydı bulunamadı.": { tr: "Bu filtrelerle günlük kaydı bulunamadı.", en: "No log records match these filters." },
-  // computer-flow: add-computer step and the computer shown on "Ne yedeklensin"
   "Bilgisayar hazırlanıyor…": { tr: "Bilgisayar hazırlanıyor…", en: "Preparing the computer…" },
   "Bilgisayar eklendi. Veritabanları taranıyor, birkaç saniye sürer.": { tr: "Bilgisayar eklendi. Veritabanları taranıyor, birkaç saniye sürer.", en: "Computer added. Scanning for databases takes a few seconds." },
   "İlk yedeği almaya devam et": {"tr":"İlk yedeği almaya devam et","en":"Continue with the first backup"},
@@ -1011,7 +1009,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "SMTP parolası": {"tr":"SMTP parolası","en":"SMTP password"},
   "SMS ağ geçidi": {"tr":"SMS ağ geçidi","en":"SMS gateway"},
   "Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.": {"tr":"Çalışma alanı SMS bildirimleri için platform genelindeki gönderim ayarları.","en":"Platform-wide delivery settings for workspace SMS notifications."},
-  "UYGULANDI — DOĞRULANMADI": {"tr":"UYGULANDI — DOĞRULANMADI","en":"IMPLEMENTED — NOT VERIFIED"},
+  "UYGULANDI - DOĞRULANMADI": {"tr":"UYGULANDI - DOĞRULANMADI","en":"IMPLEMENTED - NOT VERIFIED"},
   "Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.": {"tr":"Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısıyla doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.","en":"Only a generic HTTP JSON adapter has been implemented; it has not been verified with any actual SMS provider. Test it with your own provider before going live."},
   "SMS aktarımı etkin": {"tr":"SMS aktarımı etkin","en":"SMS transport enabled"},
   "Sağlayıcı": {"tr":"Sağlayıcı","en":"Provider"},
@@ -3047,7 +3045,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Share name": {"tr":"Paylaşım adı","en":"Share name"},
   "Domain": {"tr":"Etki alanı","en":"Domain"},
   "Çalıştırılmadı": {"tr":"Çalıştırılmadı","en":"Not run"},
-  "active": {"tr":"Etkin","en":"Active"},
   "Geçerli bir HTTPS adresi girin: yalnızca https://, sunucu adı ve isteğe bağlı port.": {"tr":"Geçerli bir HTTPS adresi girin: yalnızca https://, sunucu adı ve isteğe bağlı port.","en":"Enter a valid HTTPS address: https://, host and optional port only."},
   "Süre {0} ile {1} dakika arasında bir tam sayı olmalı.": {"tr":"Süre {0} ile {1} dakika arasında bir tam sayı olmalı.","en":"Duration must be an integer between {0} and {1} minutes."},
   "Kurulum ayarları": {"tr":"Kurulum ayarları","en":"Installation settings"},
@@ -3485,7 +3482,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Başlatıldı": { tr: "Başlatıldı", en: "Started" },
   "Bağlantı kaydedildi ama doğrulanmadı.": {"tr":"Bağlantı kaydedildi ama doğrulanmadı.","en":"The connection was saved but not verified."},
   "Kopyala: {0}": {"tr":"Kopyala: {0}","en":"Copy: {0}"},
-  "{0} — {1}": {"tr":"{0} — {1}","en":"{0} — {1}"},
+  "{0} - {1}": {"tr":"{0} - {1}","en":"{0} - {1}"},
   "{0} tarihinde oluşturulan kayıt anahtarı": {"tr":"{0} tarihinde oluşturulan kayıt anahtarı","en":"registration token created on {0}"},
   "Sayfa yüklenemedi.": {"tr":"Sayfa yüklenemedi.","en":"The page could not be loaded."},
   "Beklenmeyen bir hata oluştu. Sayfayı yeniden yükleyin; sürerse destek ekibine bildirin.": {"tr":"Beklenmeyen bir hata oluştu. Sayfayı yeniden yükleyin; sürerse destek ekibine bildirin.","en":"An unexpected error occurred. Reload the page; if it continues, tell the support team."},

@@ -14,7 +14,6 @@ import { ProviderFields } from './provider-form'
 interface PickedTenant { tenantId: string; name: string }
 
 
-/** PlatformAdmin 'Managed target ekle': a PlatformManaged connection for a chosen tenant (fixed when opened from the tenant's own page). */
 export function CreateManagedTargetDialog({ tenant, onClose }: { tenant?: PickedTenant; onClose: () => void }) {
   useLanguage()
   const providers = usePlatformProviders()

@@ -12,7 +12,6 @@ const cells: Record<string, { icon?: typeof Check; className: string }> = {
   NoJob: { className: 'border-dashed' },
 }
 
-/** The 14 days of one job: one focus stop, arrow keys move between days, every day has its text equivalent. */
 export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: string }) {
   const [active, setActive] = useState(days.length - 1)
   const items = useRef<(HTMLDivElement | null)[]>([])
@@ -36,7 +35,6 @@ export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: 
         </div>
       })}
     </div>
-    {/* Touch has no hover title: the chosen day is always spelled out. The cells already carry this text as their name. */}
     <p aria-hidden="true" className="text-xs text-muted-foreground">{dayLabel(days[active])}</p>
   </div>
 }

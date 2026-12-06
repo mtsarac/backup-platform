@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getAgentSettings, updateAgentSettings } from './api'
 
-/** Under the `['platform']` root so logout clears it. */
 export const agentSettingsKeys = { all: ['platform', 'agent-settings'] as const }
 
 export function useAgentSettings() {

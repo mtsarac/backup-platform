@@ -19,7 +19,6 @@ import { statusLabel } from '@/lib/status'
 interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void }
 const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL'], ['file-system', 'Dosya / Klasör']]
 
-/** Which kind of source is backed up. Each engine keeps the values typed for it while another is chosen. */
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
   useLanguage()
   return <div role="group" aria-label={tx('Kaynak türü')} className="mb-4 flex flex-wrap gap-4">
@@ -27,7 +26,6 @@ function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: 
   </div>
 }
 
-/** Which files and folders (file-system engine); include, exclude and symlink settings are pinned, not asked. */
 function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
   useLanguage()
   const { text } = fieldKit(errors)
@@ -41,7 +39,6 @@ function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
   </FormGrid>
 }
 
-/** Which database server and how to connect (SQL Server / PostgreSQL); port is pinned, not asked. */
 function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
   useLanguage()
   const { text, check } = fieldKit(errors)
@@ -67,7 +64,6 @@ function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
 
 const sourceErrorKeys = ['source', 'configuration.host', 'configuration.database', 'configuration.port', 'configuration.databaseLogin.userName', 'configuration.databaseLogin.password']
 
-/** A source chosen from the inventory, shown read-only: the computer is part of it and is never asked again. */
 function DiscoveredSource({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, agents, discovered } = form
@@ -90,7 +86,6 @@ function DiscoveredSource({ form }: { form: JobFormState }) {
   </Card>
 }
 
-/** Primary way to start: pick computer, instance and databases from what discovery found. Typing the source by hand is the quieter alternative. */
 function DiscoverySourceChoice({ form }: { form: JobFormState }) {
   useLanguage()
   const { agents, values } = form
@@ -112,14 +107,12 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
   </div>
 }
 
-/** Questions: what the job is called, which computer runs it, and what is backed up. */
 export function SourceStep({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, agents, set, setConfiguration } = form
   const { configuration } = values
   const { text, select } = fieldKit(errors)
   const isFiles = configuration.engine === 'file-system'
-  // A new job starts from discovery and falls back to typing.
   const manual = values.sourceMode === 'manual'
   const picked = Boolean(form.discovered) && values.selected.length > 0
   const sourceError = sourceErrorKeys.map(key => errors[key]).find(Boolean)

@@ -20,7 +20,6 @@ function publicKeyError(value: string) {
   return ''
 }
 
-/** Overview of the keys that open this tenant's encrypted Backups, plus registration of the optional tenant recovery public key. `platformView`: the platform page already lists the wrap keys in its own table, so their ids are not repeated here. */
 export function TenantKeysSection({ tenantId, tenantName, encryption, platformView = false }: { tenantId: string; tenantName: string; encryption: TenantEncryption; platformView?: boolean }) {
   useLanguage()
   const large = useLargeScreen()

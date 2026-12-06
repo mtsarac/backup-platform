@@ -9,7 +9,6 @@ import { selectableNames } from '@/features/discovery/job-prefill'
 import type { JobDraft } from '@/features/backup-jobs/job-form-values'
 import { JobWizard } from '@/features/backup-jobs/job-wizard'
 
-/** `…/backup-jobs/new`: the create wizard, optionally prefilled from `?discoveryInstance=…&database=…`. */
 export function BackupJobWizardPage() {
   useLanguage()
   const { tenantId } = useTenant()

@@ -4,7 +4,6 @@ import type { BackupMetadata } from './backup-metadata'
 
 export type ReplicationStatus = 'Healthy' | 'Degraded' | 'InsufficientReplicas' | 'Unavailable'
 
-/** One snapshot destination of a run: Verified, Failed, Cancelled, NotAttempted or Deleted. */
 export interface ReplicationDestination {
   storageProvider: string
   storageConnectionId: string | null
@@ -17,10 +16,6 @@ export interface ReplicationDestination {
   replicaStatus: string | null
 }
 
-/**
- * The backend's authoritative replication compliance, independent of the run status: a run can be Succeeded and still be Degraded or
- * InsufficientReplicas. `destinations` is empty on artifact listings, where only the replicas are known.
- */
 export interface ReplicationHealth {
   requiredVerifiedReplicas: number
   verifiedReplicas: number
@@ -112,14 +107,12 @@ export interface BackupArtifact {
   jobName?: string | null
   databaseName?: string | null
   agentName?: string | null
-  /** File backups only: the paths under the file source this run archived. */
   sourcePaths?: string[] | null
   agentId?: string | null
   cancelDeleteAllowed?: boolean
   backupType?: string
   backupMetadata?: BackupMetadata | null
   replication?: ReplicationHealth | null
-  /** `null` for plain (v1-plain) artifacts. */
   encryption?: ArtifactEncryption | null
 }
 
@@ -130,5 +123,4 @@ export interface ArtifactList {
   pageSize: number
 }
 
-/** The backup files list query: the shared list query (`toServerQuery`) plus the filters. `from` / `to` are `YYYY-MM-DD` days of the local time zone. Sort keys: `createdAt`, `size`, `status`, `jobName`, `databaseName`. */
 export type ArtifactFilters = ListQueryParams & { page: number; pageSize: number; state?: ArtifactState | ''; from?: string; to?: string }

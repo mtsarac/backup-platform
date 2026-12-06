@@ -26,7 +26,6 @@ interface FileRestoreTargetStepProps {
   onContinue: () => void
 }
 
-/** Where the files are put and what happens to files that already exist there. */
 export function FileRestoreTargetStep({ instancePrefix, originalAgent, original, overwrite, precheckError, precheckRetryable, precheckStarting, restoreStarting, canCheck, checkPanel, onLocationChange, onOverwriteChange, onBack, onContinue }: FileRestoreTargetStepProps) {
   useLanguage()
   return (

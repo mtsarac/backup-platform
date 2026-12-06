@@ -21,7 +21,6 @@ import type {
   RevokeShareRequest,
 } from './types'
 
-/** Every download-history query: a download leaves a new attempt behind, so the history is refreshed after one. */
 export const downloadAttemptsKey = ['download-attempts'] as const
 
 export function useShares(tenantId: string, artifactId?: string) {

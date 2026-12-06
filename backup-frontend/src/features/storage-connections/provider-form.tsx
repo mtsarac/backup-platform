@@ -6,7 +6,6 @@ import type { FieldValues } from './descriptor-values'
 import { invalidFieldName } from './labels'
 import type { ProviderDescriptor } from './types'
 
-/** Safe descriptor configuration followed by the selected authentication method's new credentials. */
 export function ProviderFields({ provider, config, secret, error, onConfig, onSecret }: {
   provider: ProviderDescriptor; config: FieldValues; secret: Record<string, string>; error: unknown
   onConfig: (name: string, value: string | boolean) => void; onSecret: (name: string, value: string) => void
