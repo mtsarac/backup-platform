@@ -17,7 +17,7 @@ export function ProviderFields({ provider, config, secret, error, onConfig, onSe
   return <>
     {configFields.length > 0 && <ConfigFieldInputs providerType={provider.providerType} fields={configFields} values={config} invalidName={invalidFieldName(error, 'configuration')} onChange={onConfig} />}
     {fields.length > 0 && <Card tone="subtle" className="space-y-3">
-      <p className="text-sm text-text-muted">{tx("Kimlik bilgisi değerleri yalnızca sunucuya gönderilir; kaydedildikten sonra bir daha gösterilmez.")}</p>
+      <p className="text-sm text-muted-foreground">{tx("Kimlik bilgisi değerleri yalnızca sunucuya gönderilir; kaydedildikten sonra bir daha gösterilmez.")}</p>
       <SecretFieldInputs providerType={provider.providerType} fields={fields} values={secret} invalidName={invalidFieldName(error, 'secret')} onChange={onSecret} />
     </Card>}
   </>

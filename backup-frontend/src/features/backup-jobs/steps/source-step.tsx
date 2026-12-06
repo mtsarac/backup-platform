@@ -23,7 +23,7 @@ const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQ
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
   useLanguage()
   return <div role="group" aria-label={tx('Kaynak türü')} className="mb-4 flex flex-wrap gap-4">
-    {engines.map(([value, label]) => <RadioField key={value} className="font-medium text-text-heading" name="engine" value={value} checked={engine === value} onChange={() => onEngine(value)} label={value === 'file-system' ? tx('Dosya / Klasör') : label} />)}
+    {engines.map(([value, label]) => <RadioField key={value} className="font-medium text-foreground" name="engine" value={value} checked={engine === value} onChange={() => onEngine(value)} label={value === 'file-system' ? tx('Dosya / Klasör') : label} />)}
   </div>
 }
 
@@ -36,7 +36,7 @@ function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
   const pathError = (field: string) => Object.entries(errors).find(([key]) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`))?.[1]
   return <FormGrid>
     {text('configuration.database', tx('Dosya kaynağı referansı'), configuration.database, database => onChange({ ...configuration, database }), false, true)}
-    <p className="text-sm text-text-muted md:col-span-2">{tx('Referans Agent FileSources ayarındaki ada karşılık gelir; fiziksel kök yol sunucudan seçilemez. . tüm kaynağı seçer. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+    <p className="text-sm text-muted-foreground md:col-span-2">{tx('Referans Agent FileSources ayarındaki ada karşılık gelir; fiziksel kök yol sunucudan seçilemez. . tüm kaynağı seçer. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
     <FilePathList id="configuration.files.paths" label={tx('Yedeklenecek dosya ve klasörler')} paths={files.paths} error={pathError('configuration.files.paths') ?? errors['configuration.files']} onChange={paths => onChange({ ...configuration, files: { ...files, paths } })} />
   </FormGrid>
 }
@@ -58,10 +58,10 @@ function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
       onChange={databaseLogin => onChange({ ...configuration, databaseLogin })} />}
     <div className="md:col-span-2">
       {check('Bağlantıyı şifrele', configuration.encrypt, encrypt => onChange({ ...configuration, encrypt }))}
-      {!configuration.encrypt && <p className="text-sm text-text-muted">{tx('Kapatırsanız parola ağda korunmadan gidebilir; yalnızca TLS desteklemeyen sunucular için kapatın.')}</p>}
+      {!configuration.encrypt && <p className="text-sm text-muted-foreground">{tx('Kapatırsanız parola ağda korunmadan gidebilir; yalnızca TLS desteklemeyen sunucular için kapatın.')}</p>}
     </div>
-    <p className="text-sm text-text-muted md:col-span-2">{isPg ? tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır.") : tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır; aynı makinedeki diğer SQL Server sürümlerinin ve kullanıcıların girişleri birbirine karışmaz.")}</p>
-    {isPg && <p className="text-sm text-text-muted md:col-span-2">{tx("Full Backup, pg_dump custom-format mantıksal arşividir; WAL/PITR veya fiziksel küme yedeği değildir. Database adı en fazla 63 UTF-8 byte olabilir. PostgreSQL kullanıcı adı ve parolası gerekir.")}</p>}
+    <p className="text-sm text-muted-foreground md:col-span-2">{isPg ? tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır.") : tx("Parola şifrelenerek saklanır ve bir daha gösterilmez. Bu iş yalnızca burada girilen kullanıcıyla bağlanır; aynı makinedeki diğer SQL Server sürümlerinin ve kullanıcıların girişleri birbirine karışmaz.")}</p>
+    {isPg && <p className="text-sm text-muted-foreground md:col-span-2">{tx("Full Backup, pg_dump custom-format mantıksal arşividir; WAL/PITR veya fiziksel küme yedeği değildir. Database adı en fazla 63 UTF-8 byte olabilir. PostgreSQL kullanıcı adı ve parolası gerekir.")}</p>}
   </FormGrid>
 }
 
@@ -80,13 +80,13 @@ function DiscoveredSource({ form }: { form: JobFormState }) {
   ]
   return <Card tone="subtle" className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-medium text-text-heading">{tx("Seçilen kaynak")}</h3>
+      <h3 className="font-medium text-foreground">{tx("Seçilen kaynak")}</h3>
       <Button type="button" variant="outline" size="sm" onClick={form.clearDiscovery}>{tx("Değiştir")}</Button>
     </div>
     <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
-      {rows.map(([term, detail]) => <div key={term} className="contents"><dt className="text-text-muted">{term}</dt><dd className="min-w-0 break-words text-text">{detail}</dd></div>)}
+      {rows.map(([term, detail]) => <div key={term} className="contents"><dt className="text-muted-foreground">{term}</dt><dd className="min-w-0 break-words text-foreground">{detail}</dd></div>)}
     </dl>
-    {values.selected.length > 1 && <p className="text-sm text-text-muted">{tx("Her veritabanı için ayrı bir yedekleme işi oluşturulur.")}</p>}
+    {values.selected.length > 1 && <p className="text-sm text-muted-foreground">{tx("Her veritabanı için ayrı bir yedekleme işi oluşturulur.")}</p>}
   </Card>
 }
 
@@ -95,19 +95,19 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
   useLanguage()
   const { agents, values } = form
   const manual = () => form.set({ sourceMode: 'manual' })
-  if (agents.isPending) return <p role="status" className="text-sm text-text-muted">{tx("Bilgisayar listesi yükleniyor…")}</p>
+  if (agents.isPending) return <p role="status" className="text-sm text-muted-foreground">{tx("Bilgisayar listesi yükleniyor…")}</p>
   if (agents.error) return <ErrorNotice title={tx("Bilgisayar listesi alınamadı")} error={agents.error} onRetry={() => void agents.refetch()} />
   return <div className="space-y-4">
     <Card className="space-y-3 border-primary/40">
       <div>
-        <h3 className="font-medium text-text-heading">{tx("Otomatik keşiften seç")} <span className="text-sm font-normal text-text-muted">{tx("(önerilen)")}</span></h3>
-        <p className="text-sm text-text-muted">{tx("Bilgisayar, veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
+        <h3 className="font-medium text-foreground">{tx("Otomatik keşiften seç")} <span className="text-sm font-normal text-muted-foreground">{tx("(önerilen)")}</span></h3>
+        <p className="text-sm text-muted-foreground">{tx("Bilgisayar, veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
       </div>
       <DiscoverySourcePicker agents={agents.data ?? []} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
     </Card>
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" onClick={manual}>{tx("Elle yapılandır")}</Button>
-      <p className="min-w-0 flex-1 text-sm text-text-muted">{tx("Dosya / klasör yedekleri veya listede olmayan bir veritabanı için kaynağı kendiniz girersiniz.")}</p>
+      <p className="min-w-0 flex-1 text-sm text-muted-foreground">{tx("Dosya / klasör yedekleri veya listede olmayan bir veritabanı için kaynağı kendiniz girersiniz.")}</p>
     </div>
   </div>
 }
@@ -130,7 +130,7 @@ export function SourceStep({ form }: { form: JobFormState }) {
         {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
         {manual && <div className="min-w-0 space-y-1">
           {select('agentId', tx('Yedekleme bilgisayarı'), values.agentId, [['', tx('Yedekleme bilgisayarı seçin')], ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [[values.agentId, `${tx('Adsız bilgisayar')} · ${values.agentId}`] as const] : []), ...(agents.data ?? []).map(item => [item.agentId, `${item.hostName ?? tx('Adsız bilgisayar')} · ${statusLabel('agent', item.operationalStatus)}`] as const)], agentId => set({ agentId }), true)}
-          {agents.isPending && <p role="status" className="text-sm text-text-muted">{tx("Bilgisayar listesi yükleniyor…")}</p>}{agents.error && <p role="alert" className="text-sm text-error">{errorMessage(agents.error)}</p>}
+          {agents.isPending && <p role="status" className="text-sm text-muted-foreground">{tx("Bilgisayar listesi yükleniyor…")}</p>}{agents.error && <p role="alert" className="text-sm text-error">{errorMessage(agents.error)}</p>}
         </div>}
       </FormGrid>
     </Question>

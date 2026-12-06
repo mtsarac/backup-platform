@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { chooseOption } from '@/test/select'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/lib/api/client'
@@ -76,6 +77,13 @@ describe('subscription section states', () => {
     expect(await primaryActions()).toEqual(['Plan ata'])
     expect(await otherActions()).toEqual([])
     expect(api.getSubscriptionHistory).not.toHaveBeenCalled()
+  })
+  it('is view-only on a phone even when editable is left at its default', async () => {
+    setViewport(false)
+    mount()
+    expect(await screen.findByText('Etkin')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Planı değiştir' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Diğer işlemler')).not.toBeInTheDocument()
   })
   it('hides plan mutation controls when editable is false while keeping current plan and history visible', async () => {
     const first = mount('/platform/tenants/tenant-a', false)
@@ -201,7 +209,7 @@ describe('subscription history list', () => {
     mount()
     await screen.findByRole('list', { name: 'Abonelik geçmişi' })
     expect(screen.queryByRole('table')).toBeNull()
-    await user.selectOptions(screen.getByLabelText('Sırala'), 'plan:asc')
+    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'Plan, artan')
     await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, sort: 'plan', dir: 'asc' }))
   })
 

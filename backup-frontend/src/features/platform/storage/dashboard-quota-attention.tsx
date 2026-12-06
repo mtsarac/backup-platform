@@ -46,7 +46,7 @@ export function DashboardQuotaAttention() {
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={pending} error={error}>
       <DataList className={bareListClass} rows={rows} columns={columns} keyExtractor={(row) => row.tenantId} emptyMessage={tx("Limite yaklaşan veya limiti aşan tenant yok.")} />
       {total > 0 && <nav aria-label={tx("Kota durumu sayfaları")} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-        <span className="text-text-muted">{tx("{0} kayıt · Sayfa {1} / {2}", { '0': total, '1': page, '2': lastPage })}</span>
+        <span className="text-muted-foreground">{tx("{0} kayıt · Sayfa {1} / {2}", { '0': total, '1': page, '2': lastPage })}</span>
         {lastPage > 1 && <div className="flex gap-2">
           <Button variant="outline" disabled={fetching || page <= 1} onClick={() => setPage(page - 1)}>{tx("Önceki")}</Button>
           <Button variant="outline" disabled={fetching || page >= lastPage} onClick={() => setPage(page + 1)}>{tx("Sonraki")}</Button>

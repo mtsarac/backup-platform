@@ -15,7 +15,7 @@ import { useClearChannelSecret, useDeleteChannel, useNotificationChannels, useSe
 import { authenticationLabels, kindLabels } from './labels'
 import type { NotificationChannel } from './types'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
-import { TechnicalDetails } from '@/components/ui/technical-details'
+import { DetailList } from './detail-list'
 import { actionName } from '@/lib/accessible-name'
 
 type Dialog = 'edit' | 'clearSecret' | 'delete'
@@ -80,7 +80,7 @@ export function ChannelsSection() {
     },
     {
       key: 'details', header: tx('Ayrıntılar'), card: 'hidden', wrap: true,
-      render: channel => <TechnicalDetails items={[
+      render: channel => <DetailList items={[
         { label: tx('Kanal kimliği'), value: channel.id },
         { label: tx('Oluşturma'), value: formatDateTime(channel.createdAt) },
         { label: tx('Son güncelleme'), value: formatDateTime(channel.updatedAt) },

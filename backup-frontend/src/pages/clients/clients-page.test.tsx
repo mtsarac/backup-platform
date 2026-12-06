@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
+import { chooseOption } from '@/test/select'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { render } from '@/test/render'
@@ -127,10 +128,10 @@ it('on a narrow screen the computers are cards and a menu sorts them', async () 
   setViewport(false)
   mount()
   const sort = await screen.findByRole('combobox', { name: 'Sırala' })
-  expect(sort).toHaveValue('enrolled:desc')
+  expect(sort).toHaveTextContent('Eklenme, azalan')
   const titles = () => screen.getAllByRole('heading', { level: 2 }).map(item => item.textContent)
   expect(titles()).toEqual(['Depo-PC', 'Satış-PC', 'Muhasebe-PC'])
-  fireEvent.change(sort, { target: { value: 'name:asc' } })
+  await chooseOption(userEvent.setup(), sort, 'Bilgisayar, artan')
   expect(titles()).toEqual(['Depo-PC', 'Muhasebe-PC', 'Satış-PC'])
   expect(location()).toHaveTextContent('sort=name&dir=asc')
 })

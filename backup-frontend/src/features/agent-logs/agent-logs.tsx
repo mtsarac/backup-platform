@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { QueryState } from '@/components/data/query-state'
+import { DataTable } from '@/components/data/data-table'
+import type { Column } from '@/components/data/data-list'
 import { Button } from '@/components/ui/button'
 import { CheckField } from '@/components/ui/check-field'
-import { controlClass } from '@/components/ui/form-styles'
 import { Section } from '@/components/ui/section'
+import { Select, TextInput } from '@/components/ui/text-input'
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -14,6 +15,12 @@ type Scope = { tenantId: string; agentId?: string; jobId?: string; runId?: strin
 
 export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
   useLanguage()
+  const columns: Column<LogEntry>[] = [
+    { key: 'timestamp', header: tx('Zaman'), render: entry => formatDateTime(entry.timestamp) },
+    { key: 'level', header: tx('Seviye'), render: entry => entry.level === 'Warning' ? tx('Uyarı') : tx('Bilgi') },
+    { key: 'code', header: tx('Bileşen'), render: entry => entry.code.split('.')[0] },
+    { key: 'message', header: tx('Mesaj'), wrap: true, render: entry => entry.message },
+  ]
   const [level, setLevel] = useState('')
   const [text, setText] = useState('')
   const [from, setFrom] = useState('')
@@ -47,15 +54,11 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
     <Button variant="outline" disabled={!query.data?.length} onClick={download}>{tx('İndir')}</Button>
   </>}>
     <div className="flex flex-wrap gap-3">
-      <label>{tx('Seviye')}<select className={controlClass} value={level} onChange={event => setLevel(event.target.value)}><option value="">{tx('Tümü')}</option><option value="Information">{tx('Bilgi')}</option><option value="Warning">{tx('Uyarı')}</option></select></label>
-      <label>{tx('Başlangıç')}<input className={controlClass} type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label>
-      <label>{tx('Bitiş')}<input className={controlClass} type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label>
-      <label>{tx('Metin')}<input className={controlClass} value={text} maxLength={200} onChange={event => setText(event.target.value)} /></label>
+      <label>{tx('Seviye')}<Select value={level} onChange={event => setLevel(event.target.value)}><option value="">{tx('Tümü')}</option><option value="Information">{tx('Bilgi')}</option><option value="Warning">{tx('Uyarı')}</option></Select></label>
+      <label>{tx('Başlangıç')}<TextInput type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label>
+      <label>{tx('Bitiş')}<TextInput type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label>
+      <label>{tx('Metin')}<TextInput value={text} maxLength={200} onChange={event => setText(event.target.value)} /></label>
     </div>
-    <div className="mt-4"><QueryState isPending={query.isPending} error={query.error}>
-      {query.data?.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>{tx('Zaman')}</th><th>{tx('Seviye')}</th><th>{tx('Bileşen')}</th><th>{tx('Mesaj')}</th></tr></thead><tbody>
-        {query.data.map(entry => <tr key={entry.id} className="border-t border-border"><td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(entry.timestamp)}</td><td className="pr-4">{entry.level === 'Warning' ? tx('Uyarı') : tx('Bilgi')}</td><td className="pr-4">{entry.code.split('.')[0]}</td><td>{entry.message}</td></tr>)}
-      </tbody></table></div> : <p className="text-sm text-text-muted">{tx('Bu filtrelerle günlük kaydı bulunamadı.')}</p>}
-    </QueryState></div>
+    <div className="mt-4"><DataTable rows={query.data ?? []} columns={columns} keyExtractor={entry => entry.id} caption={tx('Bilgisayar günlükleri')} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} emptyMessage={tx('Bu filtrelerle günlük kaydı bulunamadı.')} /></div>
   </Section>
 }

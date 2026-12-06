@@ -1,8 +1,9 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useEffect, useRef, type ComponentType, type ReactNode } from 'react'
+import { type ComponentType, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { Link, matchPath, useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog-parts'
 import { isFeatureEnabled, type FeatureKey } from '@/features/feature-flags/feature-flags'
 
 export interface NavItem { label: string; to: string; icon: ComponentType<{ className?: string }>; end?: boolean; feature?: FeatureKey; /** Extra route prefixes (full paths) that keep this item active, e.g. the sibling lists and detail pages it stands for. */ activeFor?: readonly string[] }
@@ -46,14 +47,13 @@ function SidebarContent({ brand, label, groups, footer, onClose }: { brand: { ic
 /** Fixed sidebar from `lg` up; the same content in a modal dialog below it. */
 export function SidebarFrame({ mobileOpen, onMobileClose, dialogLabel, ...content }: { mobileOpen?: boolean; onMobileClose?: () => void; dialogLabel: string; brand: { icon: ComponentType<{ className?: string }>; title: string; caption: string }; label: string; groups: readonly NavGroup[]; footer?: ReactNode }) {
   useLanguage()
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (mobileOpen && !dialog.current?.open) dialog.current?.showModal()
-    if (!mobileOpen && dialog.current?.open) dialog.current.close()
-  }, [mobileOpen])
   return <>
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-68 flex-col border-r border-sidebar-border bg-sidebar text-foreground lg:flex"><SidebarContent {...content} /></aside>
-    {/* The dialog box is filled edge to edge by its content, so a click whose target is the dialog itself landed on the backdrop. */}
-    <dialog ref={dialog} aria-label={dialogLabel} onCancel={onMobileClose} onClose={onMobileClose} onClick={event => { if (event.target === event.currentTarget) onMobileClose?.() }} className="fixed inset-y-0 left-0 m-0 h-svh max-h-none w-72 max-w-[85vw] flex-col bg-sidebar p-0 text-foreground backdrop:bg-scrim open:flex"><SidebarContent {...content} onClose={onMobileClose} /></dialog>
+    <Dialog.Root open={!!mobileOpen} onOpenChange={open => { if (!open) onMobileClose?.() }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
+        <Dialog.Popup aria-label={dialogLabel} className="fixed inset-y-0 left-0 z-50 flex h-svh w-72 max-w-[85vw] flex-col bg-sidebar text-foreground outline-none"><SidebarContent {...content} onClose={onMobileClose} /></Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   </>
 }

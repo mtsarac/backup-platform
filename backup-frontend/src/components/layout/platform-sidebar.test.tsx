@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { Route, createRoutesFromChildren, matchRoutes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@/components/theme-provider'
 import { renderPlatform } from '@/features/platform/test-utils'
 import { changeLanguage } from '@/lib/i18n/runtime'
@@ -70,12 +70,9 @@ describe('Platform sidebar', () => {
   })
 
   it('opens the same menu in a drawer from the top bar on phones', async () => {
-    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', '') })
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: showModal })
     renderPlatform(null, { routes: <Route element={<ThemeProvider><PlatformShell /></ThemeProvider>}><Route path="*" element={null} /></Route> })
     fireEvent.click(await screen.findByRole('button', { name: 'Menüyü aç' }))
     const drawer = screen.getByRole('dialog', { name: 'Platform menüsü' })
-    expect(showModal).toHaveBeenCalled()
     expect(within(drawer).getByRole('link', { name: 'Denetim kaydı' })).toHaveAttribute('href', '/platform/audit')
     expect(within(drawer).getByRole('button', { name: 'Menüyü kapat' })).toBeInTheDocument()
   })

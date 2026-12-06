@@ -17,7 +17,7 @@ export function AgentDatabases({ agentId }: { agentId: string }) {
   const instances = useDiscoveryInstances({ agentId })
   return <Section title={tx("Bu bilgisayarda bulunan veritabanları")}>
     <QueryState isPending={instances.isPending} error={instances.error}>
-      {instances.data?.items.length === 0 && <p className="text-sm text-text-muted">{tx("Bu bilgisayarda henüz veritabanı bulunamadı.")}</p>}
+      {instances.data?.items.length === 0 && <p className="text-sm text-muted-foreground">{tx("Bu bilgisayarda henüz veritabanı bulunamadı.")}</p>}
       <div className="space-y-5">{instances.data?.items.map(item => <InstanceDatabases key={item.id} instance={item} />)}</div>
     </QueryState>
   </Section>
@@ -33,18 +33,18 @@ function InstanceDatabases({ instance }: { instance: DiscoveryInstanceSummary })
       <AccessPill status={instance.access} reasonCode={instance.accessReasonCode} />
     </div>
     {listed && <QueryState isPending={detail.isPending} error={detail.error}>{detail.data && (detail.data.databases.length === 0
-      ? <p className="text-sm text-text-muted">{tx("Bu sunucuda listelenmiş veritabanı yok.")}</p>
+      ? <p className="text-sm text-muted-foreground">{tx("Bu sunucuda listelenmiş veritabanı yok.")}</p>
       : <>
-        {isStaleList(detail.data) && <div className="space-y-0.5 text-sm text-text-muted"><p className="font-medium">{staleListTitle()}</p><p>{staleListNote()}</p></div>}
+        {isStaleList(detail.data) && <div className="space-y-0.5 text-sm text-muted-foreground"><p className="font-medium">{staleListTitle()}</p><p>{staleListNote()}</p></div>}
         <ul className={`divide-y divide-border rounded-lg border border-border${isStaleList(detail.data) ? ' opacity-60' : ''}`}>{detail.data.databases.map(db => <DatabaseItem key={db.name} db={db} instance={detail.data} />)}</ul></>)}</QueryState>}
   </div>
 }
 
 function DatabaseItem({ db, instance }: { db: DiscoveryDatabase; instance: DiscoveryInstanceDetail }) {
-  if (isStaleList(instance)) return <li className="px-3 py-2"><span className="font-medium text-text-heading">{db.name}</span></li>
+  if (isStaleList(instance)) return <li className="px-3 py-2"><span className="font-medium text-foreground">{db.name}</span></li>
   const { kind, reason } = databaseAvailability(db, instance)
   return <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2">
-    <div className="min-w-0"><span className="font-medium text-text-heading">{db.name}</span>{reason && <p className="text-sm text-text-muted">{reason}</p>}</div>
+    <div className="min-w-0"><span className="font-medium text-foreground">{db.name}</span>{reason && <p className="text-sm text-muted-foreground">{reason}</p>}</div>
     {kind === 'available' ? <StatusPill level="safe">{tx("Yedeklenebilir")}</StatusPill>
       : kind === 'covered' ? <StatusPill level="info">{tx("Zaten yedekleniyor")}</StatusPill>
       : <StatusPill level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusPill>}

@@ -53,8 +53,8 @@ function SecretControl({ label, transport, onSet, onClear }: {
   }
   const error = onSet.error ?? onClear.error
   return <div className="space-y-3 border-t border-border pt-5">
-    <h3 className="text-sm font-semibold text-text-heading">{tx("Kimlik bilgileri")}</h3>
-    <p className="text-sm text-text-muted">{transport.hasSecret ? tx("{0}: kayıtlı. Kayıtlı değer geri okunamaz.", { "0": label }) : tx("{0}: ayarlanmadı.", { "0": label })}</p>
+    <h3 className="text-sm font-semibold text-foreground">{tx("Kimlik bilgileri")}</h3>
+    <p className="text-sm text-muted-foreground">{transport.hasSecret ? tx("{0}: kayıtlı. Kayıtlı değer geri okunamaz.", { "0": label }) : tx("{0}: ayarlanmadı.", { "0": label })}</p>
     <form onSubmit={submit} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-48"><SecretField label={tx("Yeni {0}", { "0": label })} value={secret.value} onChange={secret.set} /></div>
@@ -98,7 +98,7 @@ export function EmailTransportCard({ transport }: { transport: EmailTransport })
   const status = verdict(transport, tx('E-posta'))
   return <Section title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} actions={<StatusPill level={status.level}>{status.label}</StatusPill>}>
     <div className="space-y-6">
-    <p className="text-sm text-text">{status.sentence}</p>
+    <p className="text-sm text-foreground">{status.sentence}</p>
     <form onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("E-posta aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -112,9 +112,9 @@ export function EmailTransportCard({ transport }: { transport: EmailTransport })
         <Field label={tx("Güvenlik")}>{(control) => <Select {...control} value={security} onChange={(event) => setSecurity(event.target.value as EmailSecurity)}>{(Object.keys(emailSecurityLabels) as EmailSecurity[]).map((item) => <option key={item} value={item}>{emailSecurityLabels[item]}</option>)}</Select>}</Field>
         <Field label={tx("Kullanıcı adı")}>{(control) => <TextInput {...control} value={username} autoComplete="off" onChange={(event) => setUsername(event.target.value)} />}</Field>
       </div>
-      <p className="text-sm text-text-muted">{tx("“Şifreleme yok” seçeneği kullanıcı adı/parola yapılandırıldığında reddedilir.")}</p>
+      <p className="text-sm text-muted-foreground">{tx("“Şifreleme yok” seçeneği kullanıcı adı/parola yapılandırıldığında reddedilir.")}</p>
       </TechnicalDetails>
-      {!valid && <p className="text-sm text-text-muted">{tx("Kaydetmek için sunucu, geçerli bir bağlantı noktası ve gönderen adresi gerekir. Sunucu bilgileri “Teknik ayrıntılar” altındadır.")}</p>}
+      {!valid && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için sunucu, geçerli bir bağlantı noktası ve gönderen adresi gerekir. Sunucu bilgileri “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("E-posta aktarımı kaydedildi.")}</Notice>}
       <Button type="submit" disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('E-posta ayarlarını kaydet')}</Button>
@@ -148,7 +148,7 @@ export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
   const status = verdict(transport, tx('SMS'))
   return <Section title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} actions={<StatusPill level={status.level}>{status.label}</StatusPill>}>
     <div className="space-y-6">
-    <p className="text-sm text-text">{status.sentence}</p>
+    <p className="text-sm text-foreground">{status.sentence}</p>
     <Notice tone="warning" title={tx("UYGULANDI — DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
     <form onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("SMS aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
@@ -162,7 +162,7 @@ export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
         {authentication === 'header' && <Field label={tx("Header adı")}>{(control) => <TextInput {...control} value={headerName} onChange={(event) => setHeaderName(event.target.value)} />}</Field>}
       </div>
       </TechnicalDetails>
-      {!endpoint.trim() && <p className="text-sm text-text-muted">{tx("Kaydetmek için uç nokta gerekir. Uç nokta “Teknik ayrıntılar” altındadır.")}</p>}
+      {!endpoint.trim() && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için uç nokta gerekir. Uç nokta “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("SMS aktarımı kaydedildi.")}</Notice>}
       <Button type="submit" disabled={save.isPending || !endpoint.trim()}>{save.isPending ? tx('Kaydediliyor…') : tx('SMS ayarlarını kaydet')}</Button>

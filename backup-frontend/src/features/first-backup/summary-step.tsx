@@ -40,7 +40,7 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
   const keep = settings.retention.enabled ? keepForLabel(settings.retention.keepForSeconds) : tx('Hiç silinmesin')
   const row = (id: Row, label: string, value: string, editor: React.ReactNode) => <div key={id} className="space-y-2 px-4 py-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><dt className="text-sm text-text-muted">{label}</dt><dd className="font-medium text-text-heading">{value}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">{label}</dt><dd className="font-medium text-foreground">{value}</dd></div>
       <Button type="button" variant="outline" size="sm" aria-label={actionName(tx("Değiştir"), label)} aria-expanded={editing === id} onClick={() => setEditing(editing === id ? null : id)}>{tx('Değiştir')}</Button>
     </div>
     {editing === id && editor}
@@ -55,8 +55,8 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
   const failed = items.filter(item => results[item.key]?.error)
   const done = (item: FirstBackupItem) => results[item.key]?.jobId
   return <section aria-labelledby="first-backup-summary" className="space-y-4">
-    <h2 id="first-backup-summary" className="text-lg font-semibold text-text-heading">{tx('Özet ve başla')}</h2>
-    <dl className="divide-y divide-border rounded-lg border border-border bg-surface">
+    <h2 id="first-backup-summary" className="text-lg font-semibold text-foreground">{tx('Özet ve başla')}</h2>
+    <dl className="divide-y divide-border rounded-lg border border-border bg-card">
       {row('where', tx('Nereye'), where, <Field label={tx('Depolama')}>{control => <Select {...control} value={destination.storageConnectionId ?? ''} onChange={event => {
         const picked = connectionList.find(item => item.id === event.target.value)
         const location = providerList.find(item => item.providerType === picked?.providerType)?.executionLocation
@@ -78,8 +78,8 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
       {row('encryption', tx('Şifreleme'), encryptionStateLabel(settings.encryptionPolicy), <EncryptionSwitch policy={settings.encryptionPolicy} onChange={encryptionPolicy => onSettings({ ...settings, encryptionPolicy })} />)}
     </dl>
     <ul className="space-y-1 text-sm">{items.map(item => <li key={item.key}>
-      <span className="font-medium text-text-heading">{names[item.key] ?? autoJobName(item.database)}</span>
-      {done(item) && !results[item.key]?.error && <span className="text-text-muted"> · {tx('Oluşturuldu')}</span>}
+      <span className="font-medium text-foreground">{names[item.key] ?? autoJobName(item.database)}</span>
+      {done(item) && !results[item.key]?.error && <span className="text-muted-foreground"> · {tx('Oluşturuldu')}</span>}
     </li>)}</ul>
     {failed.map(item => {
       const title = names[item.key] ?? autoJobName(item.database)

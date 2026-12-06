@@ -56,7 +56,7 @@ function EnrollmentContent({ tenantId }: { tenantId: string }) {
     <AgentsTabs />
     <QueryState isPending={policy.isPending} error={policy.error}>
       {policy.data && <Section title={tx("Yeni bilgisayar kayıtları")} description={policy.data.enabled ? tx('Yeni yedekleme bilgisayarı eklenebilir.') : tx('Yeni yedekleme bilgisayarı eklenemez.')} actions={<Button role="switch" aria-checked={policy.data.enabled} aria-label={tx("Yeni bilgisayar kayıtlarına izin ver")} variant="outline" disabled={changePolicy.isPending} onClick={() => changePolicy.mutate(!policy.data!.enabled)}>{changePolicy.isPending ? tx('Kaydediliyor…') : policy.data.enabled ? tx('Kaydı kapat') : tx('Kaydı aç')}</Button>}>
-        <p className="text-sm text-text-muted">{tx("Kaydı kapatmak mevcut yedekleme bilgisayarlarını iptal etmez; yalnızca yeni eklemeleri engeller.")}</p>
+        <p className="text-sm text-muted-foreground">{tx("Kaydı kapatmak mevcut yedekleme bilgisayarlarını iptal etmez; yalnızca yeni eklemeleri engeller.")}</p>
         {changePolicy.error && <ErrorNotice className="mt-3" error={changePolicy.error} />}
       </Section>}
     </QueryState>

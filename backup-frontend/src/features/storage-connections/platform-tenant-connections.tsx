@@ -1,4 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { AccessDenied } from '@/components/auth/access-denied'
@@ -10,8 +11,10 @@ import { CreateManagedTargetDialog } from './create-dialogs'
 import { usePlatformConnectionOps, usePlatformProviders, usePlatformTenantConnections } from './hooks'
 import { PlatformConnectionTable } from './platform-connection-table'
 
-export function PlatformTenantConnections({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
+export function PlatformTenantConnections({ tenantId, tenantName, editable: allowed = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
+  const large = useLargeScreen()
+  const editable = allowed && large
   const connections = usePlatformTenantConnections(tenantId)
   const providers = usePlatformProviders()
   const ops = usePlatformConnectionOps()

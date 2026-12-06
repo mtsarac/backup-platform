@@ -49,7 +49,7 @@ export function AddChannelDialog({ onClose }: { onClose: () => void }) {
     <Field label={tx("Tür")}>
       {(control) => <Select {...control} value={kind} onChange={(event) => setKind(event.target.value as ChannelKind)}>{visibleChannelKinds().map((item) => <option key={item} value={item}>{kindLabels[item]}</option>)}</Select>}
     </Field>
-    <p className="text-sm text-text-muted">{webhook
+    <p className="text-sm text-muted-foreground">{webhook
       ? tx('Olay, önem düzeyi ve etkilenen yedek veya bilgisayar bilgileri bu HTTPS adresine JSON olarak gönderilir. Yedek dosyalarının içeriği gönderilmez.')
       : kind === 'email'
         ? tx('Olay ve önem bilgileri, etkilenen yedek veya bilgisayarın adıyla birlikte bu e-posta adresine gönderilir. Yedek dosyalarının içeriği gönderilmez.')

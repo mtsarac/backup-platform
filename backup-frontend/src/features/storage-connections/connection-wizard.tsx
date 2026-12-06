@@ -47,11 +47,11 @@ function ProviderCard({ provider, connections, value, onChange }: { provider: Pr
   const state = tenantCreateState(provider, connections)
   const selected = value === provider.providerType
   return <li>
-    <RadioField className={`h-full items-start gap-3 rounded-lg border p-4 transition-colors ${state.creatable ? 'cursor-pointer hover:bg-surface-2' : 'cursor-not-allowed opacity-60'} ${selected ? 'border-primary bg-accent ring-2 ring-primary/30' : 'border-border bg-surface'}`} name="provider" value={provider.providerType} checked={selected} disabled={!state.creatable} onChange={() => onChange(provider.providerType)} label={<>
+    <RadioField className={`h-full items-start gap-3 rounded-lg border p-4 transition-colors ${state.creatable ? 'cursor-pointer hover:bg-muted' : 'cursor-not-allowed opacity-60'} ${selected ? 'border-primary bg-accent ring-2 ring-primary/30' : 'border-border bg-card'}`} name="provider" value={provider.providerType} checked={selected} disabled={!state.creatable} onChange={() => onChange(provider.providerType)} label={<>
       <ProviderIcon providerType={provider.providerType} />
       <span className="min-w-0 space-y-1">
-        <span className="block font-medium text-text-heading">{providerTitle(provider)}</span>
-        <span className="block text-sm text-text-muted">{state.creatable ? prerequisites[provider.providerType] ?? topologyLabel(provider.topology) : `${state.reason}.`}</span>
+        <span className="block font-medium text-foreground">{providerTitle(provider)}</span>
+        <span className="block text-sm text-muted-foreground">{state.creatable ? prerequisites[provider.providerType] ?? topologyLabel(provider.topology) : `${state.reason}.`}</span>
       </span>
     </>} />
   </li>
@@ -67,7 +67,7 @@ function ProviderStep({ providers, connections, value, onChange }: { providers: 
     <legend className="sr-only">{tx("Depolama sağlayıcısı")}</legend>
     <ul className="grid gap-3 md:grid-cols-2">{main.map(card)}</ul>
     {other.length > 0 && <div className="space-y-3">
-      <h3 className="text-sm font-semibold text-text-heading">{tx("Diğer depolama")}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{tx("Diğer depolama")}</h3>
       <ul className="grid gap-3 md:grid-cols-2">{other.map(card)}</ul>
     </div>}
   </fieldset>
@@ -77,8 +77,8 @@ function ProviderStep({ providers, connections, value, onChange }: { providers: 
 function NameRow({ name, editing, invalid, onEdit, onChange }: { name: string; editing: boolean; invalid: boolean; onEdit: () => void; onChange: (name: string) => void }) {
   useLanguage()
   return editing || invalid
-    ? <label className="block space-y-1 text-sm font-medium text-text-heading"><RequiredText>{tx("Ad")}</RequiredText><TextInput className="mt-1" value={name} required aria-label={tx("Ad")} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} /></label>
-    : <div className="flex flex-wrap items-center gap-x-3 text-body text-text">{name}<Button type="button" variant="ghost" size="sm" onClick={onEdit}>{tx("Adı değiştir")}</Button></div>
+    ? <label className="block space-y-1 text-sm font-medium text-foreground"><RequiredText>{tx("Ad")}</RequiredText><TextInput className="mt-1" value={name} required aria-label={tx("Ad")} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} /></label>
+    : <div className="flex flex-wrap items-center gap-x-3 text-body text-foreground">{name}<Button type="button" variant="ghost" size="sm" onClick={onEdit}>{tx("Adı değiştir")}</Button></div>
 }
 
 export function ConnectionWizard() {
@@ -216,7 +216,7 @@ function ConnectionWizardForm() {
             {step === 'provider' && <ProviderStep providers={creatable} connections={connections.data?.items ?? []} value={chosen} onChange={choose} />}
             {step === 'details' && provider && (google
               ? <div className="space-y-4">
-                <p className="text-sm text-text-muted">{tx("Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır; izin verilince bağlantı otomatik test edilir. Google parolanızı burada girmeyin.")}</p>
+                <p className="text-sm text-muted-foreground">{tx("Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır; izin verilince bağlantı otomatik test edilir. Google parolanızı burada girmeyin.")}</p>
                 {!created && nameRow}
                 {failure}
               </div>

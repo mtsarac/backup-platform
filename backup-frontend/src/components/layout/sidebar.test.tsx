@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, createRoutesFromChildren, matchRoutes } from 'react-router-dom'
@@ -66,27 +66,22 @@ describe('Tenant sidebar', () => {
   })
 
   it('opens the same menu in a drawer from the top bar on phones', () => {
-    const showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', '') })
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: showModal })
     render(<MemoryRouter><AppShell>{null}</AppShell></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Menüyü aç' }))
     const drawer = screen.getByRole('dialog', { name: 'Ana menü' })
-    expect(showModal).toHaveBeenCalled()
     expect(within(drawer).getByRole('link', { name: 'Yedeklemeler' })).toHaveAttribute('href', `${base}/backup-jobs`)
     expect(within(drawer).getByRole('link', { name: /Ada/ })).toHaveAttribute('href', '/account')
     expect(within(drawer).getByRole('button', { name: 'Menüyü kapat' })).toBeInTheDocument()
   })
 
-  it('closes the phone drawer when the backdrop is tapped but not when its content is', () => {
-    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', '') } })
-    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open') } })
+  it('closes the phone drawer with Escape but not when its content is clicked', async () => {
     render(<MemoryRouter><AppShell>{null}</AppShell></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Menüyü aç' }))
     const drawer = screen.getByRole('dialog', { name: 'Ana menü' })
     fireEvent.click(within(drawer).getByRole('navigation'))
-    expect(drawer).toHaveAttribute('open')
-    fireEvent.click(drawer)
-    expect(drawer).not.toHaveAttribute('open')
+    expect(drawer).toBeInTheDocument()
+    fireEvent.keyDown(drawer, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ana menü' })).not.toBeInTheDocument())
   })
 
   it.each([

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Select, TextArea, TextInput } from '@/components/ui/text-input'
-import { Dialog } from '@base-ui/react/dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -9,7 +8,7 @@ import { ErrorNotice } from '@/components/ui/notice'
 import { Fact, Facts } from '@/components/ui/section'
 import { Stepper } from '@/components/ui/stepper'
 import { Disclosure } from '@/components/ui/disclosure'
-import { DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/components/ui/dialog-parts'
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/components/ui/dialog-parts'
 import { WizardFooter } from '@/components/ui/wizard-footer'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useLanguage, tx } from '@/lib/i18n'
@@ -92,8 +91,8 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
         <Stepper steps={[tx('Bilgisayar'), tx('Kurulum'), tx('Bağlantı')]} current={view === 'computer' ? 0 : view === 'install' ? 1 : 2} />
         {view === 'computer' && <form id="add-agent" className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (name.trim() && server && packageReady) setStep('install') }}>
           <section className="space-y-4">
-            <h2 className="font-medium text-text-heading">{tx("Hangi bilgisayara kurulacak?")}</h2>
-            <p className="text-sm text-text-muted"><span className="font-medium text-text-heading">{tx("Neden soruluyor?")}</span>{' '}{tx("Ad, bilgisayarı listede tanımanızı sağlar; işletim sistemi doğru kurulum komutunu seçmemize yarar.")}</p>
+            <h2 className="font-medium text-foreground">{tx("Hangi bilgisayara kurulacak?")}</h2>
+            <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{tx("Neden soruluyor?")}</span>{' '}{tx("Ad, bilgisayarı listede tanımanızı sağlar; işletim sistemi doğru kurulum komutunu seçmemize yarar.")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={tx("Bilgisayarın adı")} hint={tx("Tek komutla kurulum için ad gereklidir.")} required>{(control) => <TextInput {...control} ref={nameRef} required disabled={pending} value={name} maxLength={200} onChange={event => setName(event.target.value)} />}</Field>
               <Field label={tx("İşletim sistemi")}>{(control) => <Select {...control} disabled={pending} value={platform} onChange={event => setPlatform(event.target.value as AgentPlatform)}><option>Windows</option><option>Linux</option></Select>}</Field>
@@ -104,8 +103,8 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
           {distributionError && <ErrorNotice {...distributionError} />}
         </form>}
         {view === 'install' && <section className="space-y-3">
-          <h2 className="font-medium text-text-heading">{tx("Kurulum komutunu bilgisayarda çalıştırın")}</h2>
-          <Card tone="subtle" className="space-y-2 text-sm text-text-muted">
+          <h2 className="font-medium text-foreground">{tx("Kurulum komutunu bilgisayarda çalıştırın")}</h2>
+          <Card tone="subtle" className="space-y-2 text-sm text-muted-foreground">
             <p>{tx('Komut programı kurar, bilgisayarı kaydeder ve bağlar; soru sormaz. Kayıt anahtarını içerir.')}</p>
             <p>{platform === 'Windows' ? tx('Hedef bilgisayarda PowerShell’i yönetici olarak açın.') : tx('Hedef bilgisayarda yönetici (sudo) yetkisi olan bir terminal açın. Kurulum bir sistem hizmeti oluşturur.')}</p>
             <p>{tx("Bu bilgisayarda zaten bir ajan kuruluysa komut çalışmaz; önce mevcut ajanı kaldırın.")}</p>
@@ -113,7 +112,7 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
             {distributionError && <ErrorNotice {...distributionError} />}
             {distribution && !packageReady && <ErrorNotice what={tx("Bu işletim sistemi için kurulum paketi yayımlanmamış.")} action={tx("Platform yöneticinizden kurulum paketini yayımlamasını isteyin.")} />}
           </Card>
-          {!ticket && <p className="text-sm text-text-muted">{tx("Anahtarı oluşturduğunuzda komut burada görünür.")}</p>}
+          {!ticket && <p className="text-sm text-muted-foreground">{tx("Anahtarı oluşturduğunuzda komut burada görünür.")}</p>}
           {ticket && secret && <div className="space-y-3">
             <Disclosure title={tx('Başka yollarla kur')}>
               <div className="space-y-2">
@@ -122,7 +121,7 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
                 {platform === 'Windows' && (distribution?.packages['win-x64-setup']
                   ? <div className="space-y-1">
                     <p><a className="text-primary underline" href={`${server}/api/agent-dist/packages/win-x64-setup`} download>{tx('Kurulum sihirbazını indir (.exe)')}</a></p>
-                    <p className="text-text-muted">{tx('Sihirbaz yalnızca yukarıdaki anahtarı ve bilgisayarın adını sorar.')} {tx('Program henüz dijital olarak imzalı olmadığından Windows SmartScreen bir uyarı gösterebilir; “Ek bilgi” ve “Yine de çalıştır” ile devam edin.')}</p>
+                    <p className="text-muted-foreground">{tx('Sihirbaz yalnızca yukarıdaki anahtarı ve bilgisayarın adını sorar.')} {tx('Program henüz dijital olarak imzalı olmadığından Windows SmartScreen bir uyarı gösterebilir; “Ek bilgi” ve “Yine de çalıştır” ile devam edin.')}</p>
                   </div>
                   : <ErrorNotice what={tx('Windows kurulum sihirbazı (.exe) yayımlanmamış.')} action={tx('Şimdilik yukarıdaki PowerShell komutunu ya da aşağıdaki script ve zip paketini kullanın.')} />)}
                 <p><a className="text-primary underline" href={`${server}/api/agent-dist/${platform === 'Windows' ? 'install.ps1' : 'install-agent.sh'}`} download>{tx('Kurulum scriptini indir')}</a></p>
@@ -131,19 +130,19 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
             </Disclosure>
             <Field label={tx("Tek kullanımlık kurulum komutu")}>{(control) => <TextArea {...control} readOnly rows={4} value={command} className="resize-none break-all font-mono text-sm" />}</Field>
             <CopyButton value={command} label={tx("Kurulum komutunu kopyala")} />
-            <p className="text-sm text-text-muted">{tx('Bu anahtar tek kullanımlıktır ve süresi dolar.')} {tx('Anahtarı paylaşmayın; günlüklere, ayar dosyalarına veya komut geçmişine kaydetmeyin. Kapatıldıktan sonra tekrar gösterilmez.')} {tx('Son kullanma:')} {formatDateTime(ticket.expiresAt, tx('Henüz bildirilmedi'))}</p>
+            <p className="text-sm text-muted-foreground">{tx('Bu anahtar tek kullanımlıktır ve süresi dolar.')} {tx('Anahtarı paylaşmayın; günlüklere, ayar dosyalarına veya komut geçmişine kaydetmeyin. Kapatıldıktan sonra tekrar gösterilmez.')} {tx('Son kullanma:')} {formatDateTime(ticket.expiresAt, tx('Henüz bildirilmedi'))}</p>
           </div>}
           {ticket && <>
-            <p role="status" className="rounded-lg border border-border bg-surface px-3 py-2 font-medium text-text">{labels[monitor.phase]}</p>
-            {(monitor.phase === 'Expired' || monitor.phase === 'Revoked' || monitor.phase === 'Consumed') && <p className="text-sm text-text-muted">{tx('Kayıt tamamlanmadı. Kayıt anahtarı tek kullanımlıktır ve kurtarılamaz; yeni bir anahtar üretin ve komutu yeniden çalıştırın. Bilgisayarda yarım kalan bir kurulum varsa önce kaldırın.')}</p>}
-            {monitor.phase === 'Waiting' && <p className="text-sm text-text-muted">{tx("Komutu hedef bilgisayarda çalıştırın. Kayıt ve ilk bağlantı bekleniyor; bu sayfayı açık bırakın.")}</p>}
+            <p role="status" className="rounded-lg border border-border bg-card px-3 py-2 font-medium text-foreground">{labels[monitor.phase]}</p>
+            {(monitor.phase === 'Expired' || monitor.phase === 'Revoked' || monitor.phase === 'Consumed') && <p className="text-sm text-muted-foreground">{tx('Kayıt tamamlanmadı. Kayıt anahtarı tek kullanımlıktır ve kurtarılamaz; yeni bir anahtar üretin ve komutu yeniden çalıştırın. Bilgisayarda yarım kalan bir kurulum varsa önce kaldırın.')}</p>}
+            {monitor.phase === 'Waiting' && <p className="text-sm text-muted-foreground">{tx("Komutu hedef bilgisayarda çalıştırın. Kayıt ve ilk bağlantı bekleniyor; bu sayfayı açık bırakın.")}</p>}
           </>}
           <TechnicalDetails items={[]}><p>{tx('Sunucunun TLS sertifikası hedef bilgisayarda güvenilir olmalıdır. Sertifika doğrulamasını asla devre dışı bırakmayın.')}</p></TechnicalDetails>
         </section>}
         {view === 'connect' && <section className="space-y-3">
-          <h2 className="font-medium text-text-heading">{tx("Bağlantı")}</h2>
-          <p role="status" className="rounded-lg border border-border bg-surface px-3 py-2 font-medium text-text">{labels[monitor.phase]}</p>
-          {monitor.phase !== 'Online' && <p className="text-sm text-text-muted">{tx("Kimlik kaydedildi. Yedekleme programının çalıştığını ve sunucuya erişebildiğini kontrol edin; bağlantı bekleniyor.")}</p>}
+          <h2 className="font-medium text-foreground">{tx("Bağlantı")}</h2>
+          <p role="status" className="rounded-lg border border-border bg-card px-3 py-2 font-medium text-foreground">{labels[monitor.phase]}</p>
+          {monitor.phase !== 'Online' && <p className="text-sm text-muted-foreground">{tx("Kimlik kaydedildi. Yedekleme programının çalıştığını ve sunucuya erişebildiğini kontrol edin; bağlantı bekleniyor.")}</p>}
           {monitor.agent && <>
             <Facts columns={1}><Fact label={tx("Ad")}>{monitor.agent.hostName ?? tx('Bildirilmedi')}</Fact></Facts>
             <TechnicalDetails items={[

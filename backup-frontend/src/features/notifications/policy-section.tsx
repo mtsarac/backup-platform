@@ -26,7 +26,7 @@ function PolicyForm({ policy }: { policy: NotificationPolicy }) {
     {save.isError && <ErrorNotice error={save.error} />}
     {save.isSuccess && <Notice tone="success">{tx("Politika kaydedildi.")}</Notice>}
     <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4"><Button type="submit" disabled={save.isPending}>{save.isPending ? tx('Kaydediliyor…') : tx('Politikayı kaydet')}</Button>
-      {!policy.updatedAt && <span className="text-sm text-text-muted">{tx('Henüz kaydedilmedi; varsayılan değerler gösteriliyor.')}</span>}</div>
+      {!policy.updatedAt && <span className="text-sm text-muted-foreground">{tx('Henüz kaydedilmedi; varsayılan değerler gösteriliyor.')}</span>}</div>
   </form>
 }
 

@@ -36,8 +36,8 @@ export function EmailVerificationCard({ emailVerified }: { emailVerified: boolea
     <Card padding="lg" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-text-heading">{tx('E-posta doğrulama')}</h2>
-          <p className="text-sm text-text-muted">
+          <h2 className="text-lg font-semibold text-foreground">{tx('E-posta doğrulama')}</h2>
+          <p className="text-sm text-muted-foreground">
             {emailVerified
               ? tx('E-posta adresiniz doğrulandı; şifre sıfırlama bağlantıları bu adrese gönderilebilir.')
               : tx('Doğrulama isteğe bağlıdır. Şifre sıfırlama bağlantısı yalnızca doğrulanmış adreslere gönderilir.')}

@@ -40,7 +40,7 @@ export function LimitDialog({ target, name, current, minimum, maximum, onClose }
       </Field>
       <span>{tx('Mbit/sn')}</span>
     </div>
-    <p className="text-sm text-text-muted">{tx("En az {0}, en çok {1}.", { "0": formatBandwidth(minimum), "1": formatBandwidth(maximum) })}</p>
+    <p className="text-sm text-muted-foreground">{tx("En az {0}, en çok {1}.", { "0": formatBandwidth(minimum), "1": formatBandwidth(maximum) })}</p>
     <TechnicalDetails items={parsed && 'bytesPerSecond' in parsed ? [{ label: tx("Kaydedilecek değer"), value: formatExactRate(parsed.bytesPerSecond) }] : []} />
   </FormDialog>
 }

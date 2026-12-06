@@ -120,14 +120,14 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     const security = item.type.startsWith('security_')
     const title = security ? tx('Hesap güvenliği') : item.subjectName
     const isUnread = !item.readAt
-    const titleClass = cn('block truncate font-medium text-text-heading', href && 'min-h-0 rounded-sm after:absolute after:inset-0 hover:underline')
-    return <li key={item.id} className={cn('relative flex items-start gap-3 px-4 py-3 hover:bg-surface-2', isUnread ? 'bg-accent/40' : 'text-text-muted')}>
-      <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-surface-2 text-text-muted')}><Icon className="size-4" /></span>
+    const titleClass = cn('block truncate font-medium text-foreground', href && 'min-h-0 rounded-sm after:absolute after:inset-0 hover:underline')
+    return <li key={item.id} className={cn('relative flex items-start gap-3 px-4 py-3 hover:bg-muted', isUnread ? 'bg-accent/40' : 'text-muted-foreground')}>
+      <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-muted text-muted-foreground')}><Icon className="size-4" /></span>
       <div className="min-w-0 flex-1 space-y-0.5">
         {href ? openLink(href, titleClass, title, () => { setOpen(false); if (isUnread) markRead.mutate([item.id]) }) : <p className={titleClass}>{title}</p>}
-        <p className="text-sm text-text-muted">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</p>
-        {security && <p className="text-xs text-text-muted">{tx('Zorunlu güvenlik bildirimi')}</p>}
-        <p className="flex items-center gap-1.5 text-xs text-text-muted">
+        <p className="text-sm text-muted-foreground">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</p>
+        {security && <p className="text-xs text-muted-foreground">{tx('Zorunlu güvenlik bildirimi')}</p>}
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {isUnread && <><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" /><span className="sr-only">{tx('Okunmamış')}</span></>}
           <time dateTime={item.occurredAt} title={formatDateTime(item.occurredAt)}>{formatRelativeTime(item.occurredAt)}</time>
         </p>
@@ -143,7 +143,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     </PopoverTrigger>
     <PopoverContent align="end" sideOffset={8} collisionPadding={8} aria-label={tx('Bildirimler')} className="flex max-h-[min(80dvh,34rem)] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <h2 className="font-medium text-text-heading">{tx('Bildirimler')}</h2>
+        <h2 className="font-medium text-foreground">{tx('Bildirimler')}</h2>
         {unread > 0 && <Button variant="ghost" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(unreadItems.map((item) => item.id))}>{tx('Tümünü okundu işaretle')}</Button>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

@@ -37,9 +37,9 @@ export function PlatformDashboardPage() {
         {encryption?.platformRecovery.configured === false && <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>}
         <DashboardAttention data={data} />
         <div className="grid gap-x-6 gap-y-4 grid-cols-2 xl:grid-cols-4">
-          <Link to={platformPaths.tenants} className="block rounded-lg"><KpiCard label={tx("Çalışma alanları")} value={data.tenants} className="h-full hover:bg-surface-2" /></Link>
-          <Link to={platformPaths.users} className="block rounded-lg"><KpiCard label={tx("Kullanıcılar")} value={data.users} className="h-full hover:bg-surface-2" /></Link>
-          <Link to={platformPaths.agents()} className="block rounded-lg"><KpiCard label={tx("Yedekleme bilgisayarları")} value={data.agents.total} hint={tx("{0} çevrimiçi · {1} iptal edilmiş", { "0": data.agents.online, "1": data.agents.revoked })} className="h-full hover:bg-surface-2" /></Link>
+          <Link to={platformPaths.tenants} className="block rounded-lg"><KpiCard label={tx("Çalışma alanları")} value={data.tenants} className="h-full hover:bg-muted" /></Link>
+          <Link to={platformPaths.users} className="block rounded-lg"><KpiCard label={tx("Kullanıcılar")} value={data.users} className="h-full hover:bg-muted" /></Link>
+          <Link to={platformPaths.agents()} className="block rounded-lg"><KpiCard label={tx("Yedekleme bilgisayarları")} value={data.agents.total} hint={tx("{0} çevrimiçi · {1} iptal edilmiş", { "0": data.agents.online, "1": data.agents.revoked })} className="h-full hover:bg-muted" /></Link>
           <KpiCard label={tx("Etkin yedekleme işleri")} value={data.enabledBackupJobs} />
         </div>
         <DashboardQuotaAttention />
@@ -55,11 +55,11 @@ function DashboardAttention({ data }: { data: PlatformSummary }) {
   return <section>
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <StatusPill level={items.length > 0 ? 'attention' : 'safe'} />
-      <h2 className="text-base font-semibold text-text-heading">{items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx("Dikkat gerektiren bir durum yok.")}</h2>
+      <h2 className="text-base font-semibold text-foreground">{items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx("Dikkat gerektiren bir durum yok.")}</h2>
     </div>
-    {items.length > 0 && <ul aria-label={tx("Dikkat gerektirenler")} className="mt-3 divide-y divide-border rounded-lg border border-border bg-surface">
+    {items.length > 0 && <ul aria-label={tx("Dikkat gerektirenler")} className="mt-3 divide-y divide-border rounded-lg border border-border bg-card">
       {items.map((item) => <li key={item.key}>
-        <Link className="flex min-h-control items-center justify-between gap-3 px-4 py-2.5 text-body text-primary hover:bg-surface-2" to={item.to}>
+        <Link className="flex min-h-control items-center justify-between gap-3 px-4 py-2.5 text-body text-primary hover:bg-muted" to={item.to}>
           <span className="flex min-w-0 items-center gap-2"><AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-warning" /><span className="min-w-0 break-words">{item.text}</span></span>
           <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
         </Link>

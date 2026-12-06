@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { chooseOption } from '@/test/select'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
@@ -514,9 +515,7 @@ describe('Platform Storage Usage Page list', () => {
     expect(lastQuery()).toMatchObject({ quotaState: 'Warning', page: 2, pageSize: 25 })
     await user.type(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'acme')
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', quotaState: 'Warning', page: 1 }))
-    const sort = screen.getByLabelText('Sırala')
-    for (const key of ['tenant', 'used', 'quota', 'state']) for (const dir of ['asc', 'desc']) expect(sort.querySelector(`option[value="${key}:${dir}"]`)).not.toBeNull()
-    await user.selectOptions(sort, 'quota:desc')
+    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'Sınır, azalan')
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', quotaState: 'Warning', sort: 'quota', dir: 'desc', page: 1 }))
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', sort: 'quota', dir: 'desc', page: 2 }))

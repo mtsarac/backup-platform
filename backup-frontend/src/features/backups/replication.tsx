@@ -24,7 +24,7 @@ function replicationCounts(replication: ReplicationHealth): string {
 export function ReplicationSummary({ replication }: { replication?: ReplicationHealth | null }) {
   useLanguage()
   if (!replication) return null
-  return <span className="inline-flex flex-wrap items-center gap-2"><ReplicationBadge replication={replication} /><span className="text-xs text-text-muted">{replicationCounts(replication)}</span></span>
+  return <span className="inline-flex flex-wrap items-center gap-2"><ReplicationBadge replication={replication} /><span className="text-xs text-muted-foreground">{replicationCounts(replication)}</span></span>
 }
 
 function DestinationRow({
@@ -47,8 +47,8 @@ function DestinationRow({
   return (
     <Card as="li" tone="subtle" className="flex flex-wrap items-start justify-between gap-2 text-sm">
       <div className="min-w-0 space-y-1">
-        <p className="font-medium text-text">{storageProviderLabel(destination.storageProvider)}{destination.isPrimary && <span className="ml-2 text-xs text-text-muted">{tx("Birincil")}</span>}</p>
-        {destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)} <span className="text-text-muted">· {destination.failureCode}</span></p>}
+        <p className="font-medium text-foreground">{storageProviderLabel(destination.storageProvider)}{destination.isPrimary && <span className="ml-2 text-xs text-muted-foreground">{tx("Birincil")}</span>}</p>
+        {destination.state === 'Failed' && destination.failureCode && <p className="text-error">{failureMessage(destination.failureCode)} <span className="text-muted-foreground">· {destination.failureCode}</span></p>}
         {destination.objectMayRemain && destination.replicaStatus !== 'Quarantined' && <p className="text-warning">{tx("Hedefte tamamlanmamış bir dosya kalmış olabilir; saklama süreci bu dosyayı da kaldırır.")}</p>}
         {destination.replicaStatus === 'Quarantined' && <p className="text-warning">{tx("Bu replika karantinaya alınmıştır; sahipliği doğrulanmadan otomatik veya manuel olarak silinmez.")}</p>}
         {isAutoPending && (

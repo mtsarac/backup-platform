@@ -35,7 +35,7 @@ function DeleteCountdown({ deleteAfter }: { deleteAfter: string }) {
   const seconds = Math.max(0, Math.ceil((new Date(deleteAfter).getTime() - now) / 1000))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  return <p className="text-sm text-text">{seconds > 0 ? tx("Fiziksel silmeye kalan süre: {0} sa {1} dk {2} sn", { "0": hours, "1": minutes, "2": seconds % 60 }) : tx('Bekleme süresi doldu. Fiziksel silme işleminin başlaması bekleniyor.')} <span>{tx("En erken:")}{' '}{formatDateTime(deleteAfter)}</span></p>
+  return <p className="text-sm text-foreground">{seconds > 0 ? tx("Fiziksel silmeye kalan süre: {0} sa {1} dk {2} sn", { "0": hours, "1": minutes, "2": seconds % 60 }) : tx('Bekleme süresi doldu. Fiziksel silme işleminin başlaması bekleniyor.')} <span>{tx("En erken:")}{' '}{formatDateTime(deleteAfter)}</span></p>
 }
 
 export function ArtifactDetail({ id }: { id: string }) {
@@ -140,7 +140,7 @@ export function ArtifactDetail({ id }: { id: string }) {
       <QueryState isPending={query.isPending} error={query.error}>
         {artifact && <>
           <ArtifactDeletedNotice artifact={artifact} />
-          {artifactState(artifact) === 'DeleteFailed' && <p className="text-sm text-text">{tx('Fiziksel silme tamamlanamadı; dosyalar hâlâ depolamada olabilir.')}{' '}<Link className={linkClass} to={`/tenants/${tenantId}/storage`}>{tx('Depolama')}</Link></p>}
+          {artifactState(artifact) === 'DeleteFailed' && <p className="text-sm text-foreground">{tx('Fiziksel silme tamamlanamadı; dosyalar hâlâ depolamada olabilir.')}{' '}<Link className={linkClass} to={`/tenants/${tenantId}/storage`}>{tx('Depolama')}</Link></p>}
           <ArtifactAnswers artifact={artifact} now={now} />
           {artifact.state !== 'Deleted' && (canDownload || large && (artifact.state === 'Available' || canRequestDelete)) && <Section title={tx('Yedek dosyası işlemleri')}>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -159,15 +159,15 @@ export function ArtifactDetail({ id }: { id: string }) {
           {pending && <Section title={tx("Silme süreci")} className="border-warning-border">
             <div className="space-y-3">
               {artifact.deleteAfter && artifact.replicas.some(replica => replica.status === 'DeletePending') && <DeleteCountdown deleteAfter={artifact.deleteAfter} />}
-              <p className="text-sm text-text-muted">{cancellable ? tx('Fiziksel silme henüz başlamadı. Yönetici silme isteğini iptal edebilir.') : tx('Silme isteği bu aşamada artık iptal edilemez.')}</p>
+              <p className="text-sm text-muted-foreground">{cancellable ? tx('Fiziksel silme henüz başlamadı. Yönetici silme isteğini iptal edebilir.') : tx('Silme isteği bu aşamada artık iptal edilemez.')}</p>
               {large && cancellable && <Button variant="outline" disabled={busy} onClick={cancelDeletion}>{cancelDelete.isPending ? tx('İptal ediliyor…') : tx('Silmeyi iptal et')}</Button>}
             </div>
           </Section>}
           {artifact.replicas.some(replica => replica.deleteFailureCode) && <Section title={tx('Kopya silme sorunları')}>
             <div className="space-y-3">
               {artifact.replicas.filter(replica => replica.deleteFailureCode).map(replica => <div key={replica.id} className="space-y-2">
-                <p className="text-sm text-text"><strong>{storageProviderLabel(replica.storageProvider)}</strong>{': '}{describeFailure(replica.deleteFailureCode, 'delete').what}</p>
-                {replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt === null && <p className="text-sm text-text-muted">{tx('Silme denemeleri durduruldu. Dosya depolamada kalabilir ve kota kullanmaya devam eder.')}</p>}
+                <p className="text-sm text-foreground"><strong>{storageProviderLabel(replica.storageProvider)}</strong>{': '}{describeFailure(replica.deleteFailureCode, 'delete').what}</p>
+                {replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt === null && <p className="text-sm text-muted-foreground">{tx('Silme denemeleri durduruldu. Dosya depolamada kalabilir ve kota kullanmaya devam eder.')}</p>}
                 {large && replica.status === 'DeleteFailed' && replica.deleteNextAttemptAt === null && replica.deleteAbandonedAt == null && replica.deletionExecutor === 'Backend' && <Button variant="outline" disabled={busy} onClick={() => retryDelete.mutate(replica.id, { onSuccess: () => setNotice(tx('Kopya için yeni bir silme denemesi planlandı.')) })}>{tx('Silmeyi yeniden dene')}</Button>}
                 {large && (replica.waitingForAgent || replica.status === 'DeleteFailed' && replica.deleteAbandonedAt == null) && <Button variant="outline" disabled={busy} onClick={() => { abandonDelete.reset(); setAbandonReplicaId(replica.id) }}>{replica.deleteNextAttemptAt === null ? tx('Bu kopyanın sorununu kabul et') : tx('Bu kopya için silmeyi durdur')}</Button>}
               </div>)}

@@ -69,11 +69,11 @@ export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: J
         {step === 'storage' && <StorageStep form={form} />}
         {step === 'schedule-protection' && <>
           <section aria-labelledby="wizard-schedule" className="space-y-5">
-            <h2 id="wizard-schedule" className="text-lg font-semibold text-text-heading">{tx("Zamanlama")}</h2>
+            <h2 id="wizard-schedule" className="text-lg font-semibold text-foreground">{tx("Zamanlama")}</h2>
             <ScheduleStep form={form} headingLevel={3} />
           </section>
           <section aria-labelledby="wizard-protection" className="space-y-5 border-t border-border pt-5">
-            <h2 id="wizard-protection" className="text-lg font-semibold text-text-heading">{tx("Koruma")}</h2>
+            <h2 id="wizard-protection" className="text-lg font-semibold text-foreground">{tx("Koruma")}</h2>
             <ProtectionStep form={form} headingLevel={3} />
           </section>
         </>}

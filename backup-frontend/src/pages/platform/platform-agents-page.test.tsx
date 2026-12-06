@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { chooseOption } from '@/test/select'
 import * as api from '@/features/platform/api'
 import { makePlatformAgent, paged, renderPlatform } from '@/features/platform/test-utils'
 import { ApiError } from '@/lib/api/client'
@@ -56,14 +58,14 @@ describe('platform global agents list', () => {
     renderPlatform(<PlatformAgentsPage />, { path: '/platform/agents?tenantId=tenant-a&connectivity=offline&status=Revoked&search=sql&page=2' })
     await screen.findByRole('link', { name: 'SQL-01' })
     expect(api.getPlatformAgents).toHaveBeenCalledWith({ tenantId: 'tenant-a', connectivity: 'offline', status: 'Revoked', search: 'sql', page: 2, pageSize: 25 }, expect.any(AbortSignal))
-    expect(screen.getByRole('combobox', { name: 'Bağlantı' })).toHaveValue('offline')
-    expect(screen.getByRole('combobox', { name: 'Kayıt durumu' })).toHaveValue('Revoked')
+    expect(screen.getByRole('combobox', { name: 'Bağlantı' })).toHaveTextContent('Çevrimdışı')
+    expect(screen.getByRole('combobox', { name: 'Kayıt durumu' })).toHaveTextContent('İptal edildi')
   })
 
   it('changing a filter updates the URL and resets the page', async () => {
     renderPlatform(<PlatformAgentsPage />, { path: '/platform/agents?page=2' })
     await screen.findByRole('link', { name: 'SQL-01' })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Bağlantı' }), { target: { value: 'online' } })
+    await chooseOption(userEvent.setup(), screen.getByRole('combobox', { name: 'Bağlantı' }), 'Çevrimiçi')
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/agents?connectivity=online'))
     expect(api.getPlatformAgents).toHaveBeenLastCalledWith({ connectivity: 'online', page: 1, pageSize: 25 }, expect.any(AbortSignal))
   })

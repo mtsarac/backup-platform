@@ -62,15 +62,15 @@ export function DataStep({ agents, names, onNames, picked, onPicked, onNext }: {
     ? <Notice tone="info" title={tx('Bilgisayar hazırlanıyor…')} action={manual}>{tx('Bilgisayar nelerin yedeklenebileceğini bildiriyor; birkaç saniye sürer.')}</Notice>
     : <Notice tone="info" action={manual}>{tx('Otomatik taramayı destekleyen bilgisayar yok.')}</Notice>
   return <section aria-labelledby="first-backup-data" className="space-y-4">
-    <h2 id="first-backup-data" className="text-lg font-semibold text-text-heading">{tx('Ne yedeklensin?')}</h2>
+    <h2 id="first-backup-data" className="text-lg font-semibold text-foreground">{tx('Ne yedeklensin?')}</h2>
     {capable.length > 1
       ? <Field label={tx('Yedekleme bilgisayarı')}>{control => <Select {...control} value={agentId} onChange={event => { setChosen(event.target.value); onPicked(new Set()); setSearch('') }}>
         {capable.map(agent => <option key={agent.agentId} value={agent.agentId}>{agent.hostName ?? tx('Adsız bilgisayar')}</option>)}</Select>}</Field>
-      : <p className="text-sm text-text-muted">{tx('Yedekleme bilgisayarı:')} <span className="font-medium text-text-heading">{computer?.hostName ?? tx('Adsız bilgisayar')}</span></p>}
+      : <p className="text-sm text-muted-foreground">{tx('Yedekleme bilgisayarı:')} <span className="font-medium text-foreground">{computer?.hostName ?? tx('Adsız bilgisayar')}</span></p>}
     {/* A throttled scan was just requested: nothing is wrong, the scan state below tells it. */}
     {rescan.error && !isRescanThrottled(rescan.error) && <ErrorNotice error={rescan.error} onRetry={() => rescan.mutate(agentId)} />}
-    {scanning && <p role="status" className="text-sm text-text-muted">{tx('Bilgisayar taranıyor…')}</p>}
-    {waitingOffline && <p role="status" className="text-sm text-text-muted">{tx('Bu bilgisayar şu anda çevrimdışı; tarama bilgisayar yeniden bağlandığında çalışır.')}</p>}
+    {scanning && <p role="status" className="text-sm text-muted-foreground">{tx('Bilgisayar taranıyor…')}</p>}
+    {waitingOffline && <p role="status" className="text-sm text-muted-foreground">{tx('Bu bilgisayar şu anda çevrimdışı; tarama bilgisayar yeniden bağlandığında çalışır.')}</p>}
     <QueryState isPending={instances.isPending} error={instances.error}>
       {!loaded || scanning ? null : items.length === 0
         ? needLogin.length > 0
@@ -78,17 +78,17 @@ export function DataStep({ agents, names, onNames, picked, onPicked, onNext }: {
           : <Notice tone="info" title={tx('Veri bulunamadı')} action={manual}>{tx('Bu bilgisayarda yedeklenebilir veritabanı bulunamadı.')}</Notice>
         : <>
           {items.length > 1 && <TextInput type="search" aria-label={tx('Veritabanı ara')} placeholder={tx('Veritabanı veya sunucu adı')} value={search} onChange={event => setSearch(event.target.value)} />}
-          {shown.length === 0 ? <p className="text-sm text-text-muted">{tx('Aramaya uyan veritabanı yok.')}</p> : <ul className="divide-y divide-border rounded-lg border border-border bg-surface">{shown.map(item => {
+          {shown.length === 0 ? <p className="text-sm text-muted-foreground">{tx('Aramaya uyan veritabanı yok.')}</p> : <ul className="divide-y divide-border rounded-lg border border-border bg-card">{shown.map(item => {
           const name = names[item.key] ?? autoJobName(item.database)
           return <li key={item.key} className="space-y-1 px-4 py-3">
-            <CheckField label={<span><span className="font-medium text-text-heading">{item.database}</span> <span className="text-text-muted">· {engineLabels[item.instance.engine]} · {item.instance.displayName}</span></span>} checked={isPicked(item.key)} onChange={event => toggle(item.key, event.target.checked)} />
+            <CheckField label={<span><span className="font-medium text-foreground">{item.database}</span> <span className="text-muted-foreground">· {engineLabels[item.instance.engine]} · {item.instance.displayName}</span></span>} checked={isPicked(item.key)} onChange={event => toggle(item.key, event.target.checked)} />
             {isPicked(item.key) && (renaming === item.key
               ? <Field label={tx('İş adı')}>{control => <TextInput {...control} value={name} maxLength={200} onChange={event => onNames({ ...names, [item.key]: event.target.value })} onBlur={() => setRenaming(null)} autoFocus />}</Field>
-              : <p className="pl-8 text-sm text-text-muted">{name} · <button type="button" className={linkClass} aria-label={actionName(tx("Adı değiştir"), item.database)} onClick={() => setRenaming(item.key)}>{tx('Adı değiştir')}</button></p>)}
+              : <p className="pl-8 text-sm text-muted-foreground">{name} · <Button type="button" variant="link" className="h-auto p-0" aria-label={actionName(tx("Adı değiştir"), item.database)} onClick={() => setRenaming(item.key)}>{tx('Adı değiştir')}</Button></p>)}
           </li>
         })}</ul>}
         </>}
     </QueryState>
-    <div className="flex items-center justify-end gap-3">{chosenItems.length > 0 && <span className="text-sm text-text-muted">{tx('{0} seçili', { '0': chosenItems.length })}</span>}<Button type="button" disabled={chosenItems.length === 0 || chosenItems.some(item => !(names[item.key] ?? autoJobName(item.database)).trim())} onClick={() => onNext(chosenItems)}>{tx('İleri')}</Button></div>
+    <div className="flex items-center justify-end gap-3">{chosenItems.length > 0 && <span className="text-sm text-muted-foreground">{tx('{0} seçili', { '0': chosenItems.length })}</span>}<Button type="button" disabled={chosenItems.length === 0 || chosenItems.some(item => !(names[item.key] ?? autoJobName(item.database)).trim())} onClick={() => onNext(chosenItems)}>{tx('İleri')}</Button></div>
   </section>
 }

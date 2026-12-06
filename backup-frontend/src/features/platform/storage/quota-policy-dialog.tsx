@@ -143,7 +143,7 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
       <Notice tone="info" title={tx("Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez")}>{tx("Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.")}</Notice>
       {scopeError && <p role="alert" className="text-sm text-error">{scopeError}</p>}
       <fieldset className="space-y-4">
-        <legend className="mb-3 text-sm font-semibold text-text-heading">{tx("Kimlik ve durum")}</legend>
+        <legend className="mb-3 text-sm font-semibold text-foreground">{tx("Kimlik ve durum")}</legend>
         {!isEditing && <Field label={tx("Politika anahtarı")} hint={tx("Benzersiz kimlik. Oluşturulduktan sonra değiştirilemez.")} required>
           {(control) => <TextInput {...control} value={key} maxLength={64} required aria-invalid={errField === 'key'} onChange={(event) => setKey(event.target.value)} placeholder={tx('ornek-politika-anahtari')} />}
         </Field>}
@@ -151,7 +151,7 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
         <CheckField label={tx("Etkin politika (planlarda seçilebilir)")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
       </fieldset>
       <fieldset className="space-y-4 border-t border-border pt-4">
-        <legend className="pt-4 text-sm font-semibold text-text-heading">{tx("Hesaplama ve eşikler")}</legend>
+        <legend className="pt-4 text-sm font-semibold text-foreground">{tx("Hesaplama ve eşikler")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tx("Hesaplama modu")}>{(control) => <Select {...control} value={accountingMode} onChange={(event) => setAccountingMode(event.target.value as AccountingMode)}>
             <option value="LogicalArtifactBytes">{tx("Logical (Artifact boyutu)")}</option><option value="PhysicalReplicaBytes">{tx("Physical (Replika kopyaları dahil)")}</option>
@@ -164,15 +164,15 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
         </div>
       </fieldset>
       <fieldset className="space-y-4 border-t border-border pt-4">
-        <legend className="pt-4 text-sm font-semibold text-text-heading">{tx("Depolama kapsamı")}</legend>
+        <legend className="pt-4 text-sm font-semibold text-foreground">{tx("Depolama kapsamı")}</legend>
         <Field label={tx("Depolama kapsamı")}>{(control) => <Select {...control} value={scopeKind} onChange={(event) => { setScopeKind(event.target.value as ScopeKind); setScopeError(null) }}>
           <option value="all">{tx("Tüm depolama alanları (All)")}</option><option value="providerType">{tx("Provider Türü (ProviderType - örn. central, local)")}</option><option value="ownershipType">{tx("Sahiplik Türü (OwnershipType - PlatformManaged / TenantManaged)")}</option><option value="quotaScope">{tx("Kota Kapsamı (QuotaScope - örn. managed, tenant)")}</option><option value="storageConnection">{tx("Depolama bağlantısı")}</option>
         </Select>}</Field>
-        {scopeKind === 'all' && <p className="text-sm text-text-muted">{tx("Tüm replikalar ve depolama sağlayıcıları kotaya dahil edilir.")}</p>}
+        {scopeKind === 'all' && <p className="text-sm text-muted-foreground">{tx("Tüm replikalar ve depolama sağlayıcıları kotaya dahil edilir.")}</p>}
         {scopeKind === 'providerType' && <Field label={tx("Provider Anahtarları (virgülle ayırın):")} hint={<>{tx("Desteklenen sistem provider anahtarları:")}{' '}<code>central</code>, <code>local</code>.</>}>
           {(control) => <TextInput {...control} value={providerTypes} onChange={(event) => setProviderTypes(event.target.value)} placeholder="central, local" />}
         </Field>}
-        {scopeKind === 'ownershipType' && <div className="space-y-2 text-sm"><p className="text-text-muted">{tx("Dahil edilecek sahiplik türleri:")}</p><div className="space-y-2">
+        {scopeKind === 'ownershipType' && <div className="space-y-2 text-sm"><p className="text-muted-foreground">{tx("Dahil edilecek sahiplik türleri:")}</p><div className="space-y-2">
           <CheckField label={tx("PlatformManaged (Platform yönetimli / central)")} checked={ownershipTypes.includes('PlatformManaged')} onChange={() => toggleOwnership('PlatformManaged')} />
           <CheckField label={tx("TenantManaged (Tenant yönetimli / local)")} checked={ownershipTypes.includes('TenantManaged')} onChange={() => toggleOwnership('TenantManaged')} />
         </div></div>}

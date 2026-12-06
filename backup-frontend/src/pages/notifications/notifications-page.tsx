@@ -15,7 +15,7 @@ export function NotificationsPage() {
   const { get, update } = useUrlParams()
   const tab = oneOf(get('tab'), tabs) ?? 'policy'
   return <div className="space-y-6">
-    <p className="text-body text-text-muted">{tx(isFeatureEnabled('sms') ? "{0} · E-posta, webhook ve SMS ile uyarı bildirimleri." : "{0} · E-posta ve webhook ile uyarı bildirimleri.", { "0": tenant.name })}</p>
+    <p className="text-body text-muted-foreground">{tx(isFeatureEnabled('sms') ? "{0} · E-posta, webhook ve SMS ile uyarı bildirimleri." : "{0} · E-posta ve webhook ile uyarı bildirimleri.", { "0": tenant.name })}</p>
     <Tabs label={tx("Bildirim bölümleri")} idPrefix="notifications" value={tab} onChange={value => update({ tab: value === 'policy' ? '' : value })} items={[{ value: 'policy', label: tx('Politika') }, { value: 'channels', label: tx('Kanallar') }, { value: 'deliveries', label: tx('Gönderim geçmişi') }]} />
     <div role="tabpanel" id={`notifications-panel-${tab}`} aria-labelledby={`notifications-tab-${tab}`}>
       {tab === 'policy' && <PolicySection />}

@@ -243,8 +243,8 @@ export function LoginPage() {
           {passwordChangePending ? (
             <Card key="password-change" as="form" padding="lg" onSubmit={handlePasswordChangeSubmit} className="space-y-4">
               <div>
-                <h2 className="text-lg font-semibold text-text-heading">{tx('Şifrenizi değiştirin')}</h2>
-                <p className="text-sm text-text-muted">{tx('İlk girişinizde veya geçici şifre atandığında şifrenizi değiştirmeniz zorunludur.')}</p>
+                <h2 className="text-lg font-semibold text-foreground">{tx('Şifrenizi değiştirin')}</h2>
+                <p className="text-sm text-muted-foreground">{tx('İlk girişinizde veya geçici şifre atandığında şifrenizi değiştirmeniz zorunludur.')}</p>
               </div>
               <Field label={tx('Mevcut şifre')} required>
                 {(control) => (
@@ -299,20 +299,22 @@ export function LoginPage() {
                   {loading ? tx('Doğrulanıyor...') : tx('Geçiş anahtarı ile doğrula')}
                 </Button>
                 <div className="flex flex-col gap-2 text-center">
-                  {has('totp') && <button
+                  {has('totp') && <Button
                     type="button"
-                    className="min-h-control text-sm text-primary underline-offset-4 hover:underline"
+                    variant="link"
+                    className="min-h-control"
                     onClick={() => { setError(null); setFactorMode('totp') }}
                   >
                     {tx('Doğrulama kodu kullan (TOTP)')}
-                  </button>}
-                  {has('recovery') && <button
+                  </Button>}
+                  {has('recovery') && <Button
                     type="button"
-                    className="min-h-control text-sm text-primary underline-offset-4 hover:underline"
+                    variant="link"
+                    className="min-h-control"
                     onClick={() => { setError(null); setFactorMode('recovery') }}
                   >
                     {tx('Kurtarma kodu kullan')}
-                  </button>}
+                  </Button>}
                 </div>
                 {error && <ErrorNotice {...error} />}
                 <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={cancelSecondFactor}>
@@ -340,20 +342,22 @@ export function LoginPage() {
                   {loading ? tx('Doğrulanıyor...') : tx('Doğrula')}
                 </Button>
                 <div className="flex flex-col gap-2 text-center">
-                  {has('recovery') && <button
+                  {has('recovery') && <Button
                     type="button"
-                    className="min-h-control text-sm text-primary underline-offset-4 hover:underline"
+                    variant="link"
+                    className="min-h-control"
                     onClick={() => { setError(null); setFactorMode('recovery') }}
                   >
                     {tx('Kurtarma kodu kullan')}
-                  </button>}
-                  {has('passkey') && <button
+                  </Button>}
+                  {has('passkey') && <Button
                     type="button"
-                    className="min-h-control text-sm text-primary underline-offset-4 hover:underline"
+                    variant="link"
+                    className="min-h-control"
                     onClick={() => { setError(null); setFactorMode('passkey') }}
                   >
                     {tx('Geçiş anahtarı ile doğrula')}
-                  </button>}
+                  </Button>}
                 </div>
                 {error && <ErrorNotice {...error} />}
                 <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={cancelSecondFactor}>
@@ -381,20 +385,22 @@ export function LoginPage() {
                   {loading ? tx('Doğrulanıyor...') : tx('Kurtarma koduyla giriş yap')}
                 </Button>
                 <div className="flex flex-col gap-2 text-center">
-                  {has('totp') && <button
+                  {has('totp') && <Button
                     type="button"
-                    className="min-h-control text-sm text-primary underline-offset-4 hover:underline"
+                    variant="link"
+                    className="min-h-control"
                     onClick={() => { setError(null); setFactorMode('totp') }}
                   >
                     {tx('Doğrulama kodu kullan (TOTP)')}
-                  </button>}
-                  {has('passkey') && <button
+                  </Button>}
+                  {has('passkey') && <Button
                     type="button"
-                    className="min-h-control text-sm text-primary underline-offset-4 hover:underline"
+                    variant="link"
+                    className="min-h-control"
                     onClick={() => { setError(null); setFactorMode('passkey') }}
                   >
                     {tx('Geçiş anahtarı ile doğrula')}
-                  </button>}
+                  </Button>}
                 </div>
                 {error && <ErrorNotice {...error} />}
                 <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={cancelSecondFactor}>
@@ -416,8 +422,8 @@ export function LoginPage() {
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? tx('Giriş yapılıyor...') : tx('Giriş yap')}
               </Button>
-              <div className="relative my-2 text-center text-xs text-text-muted after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-border">
-                <span className="relative z-10 bg-surface px-2 text-text-muted">{tx('veya')}</span>
+              <div className="relative my-2 text-center text-xs text-muted-foreground after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-border">
+                <span className="relative z-10 bg-card px-2 text-muted-foreground">{tx('veya')}</span>
               </div>
               <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={handlePasskeyLogin}>
                 <Key aria-hidden="true" className="size-4" />

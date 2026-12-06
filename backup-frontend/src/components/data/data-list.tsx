@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowDown, ArrowUp, ChevronsRight, ChevronsUpDown } from 'lucide-react'
 import { EmptyState } from '@/components/ui/empty-state'
-import { Select } from '@/components/ui/text-input'
+import { Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/field'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { cn } from '@/lib/utils'
 
@@ -66,15 +69,15 @@ function Cards<T>({ rows, columns, keyExtractor, className, caption }: ListProps
       {rows.map((row) => (
         <Card as="li" key={keyExtractor(row)} className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            {title && <h2 className="min-w-0 break-words text-base font-semibold text-text-heading">{title.render(row)}</h2>}
+            {title && <h2 className="min-w-0 break-words text-base font-semibold text-foreground">{title.render(row)}</h2>}
             {statuses.length > 0 && <div className="flex flex-wrap items-center gap-2">{statuses.map(column => <span key={column.key}>{column.render(row)}</span>)}</div>}
           </div>
           {primaryFields.length > 0 && (
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
               {primaryFields.map((column) => (
                 <div key={column.key} className="min-w-0">
-                  <dt className={cn('text-sm text-text-muted', column.selfLabeled && 'sr-only')}>{column.header}</dt>
-                  <dd className={cn('break-words text-body text-text', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
+                  <dt className={cn('text-sm text-muted-foreground', column.selfLabeled && 'sr-only')}>{column.header}</dt>
+                  <dd className={cn('break-words text-body text-foreground', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
                 </div>
               ))}
             </dl>
@@ -84,8 +87,8 @@ function Cards<T>({ rows, columns, keyExtractor, className, caption }: ListProps
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                 {secondaryFields.map((column) => (
                   <div key={column.key} className="min-w-0">
-                    <dt className={cn('text-sm text-text-muted', column.selfLabeled && 'sr-only')}>{column.header}</dt>
-                    <dd className={cn('break-words text-body text-text', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
+                    <dt className={cn('text-sm text-muted-foreground', column.selfLabeled && 'sr-only')}>{column.header}</dt>
+                    <dd className={cn('break-words text-body text-foreground', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
                   </div>
                 ))}
               </dl>
@@ -102,18 +105,20 @@ function SortButton<T>({ column, sort }: { column: Column<T>; sort: SortState })
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key]
-  return <button type="button" className="inline-flex items-center gap-1 rounded-sm font-medium hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => sort.onChange(column.key, next)}>
+  return <Button variant="ghost" size="sm" className="-ml-2.5 font-medium" onClick={() => sort.onChange(column.key, next)}>
     {column.header}<Icon aria-hidden="true" className={cn('size-3.5', !active && 'opacity-50')} />
-  </button>
+  </Button>
 }
 
 /** The sort select shown instead of the table's header buttons; also for a list of cards that is not a `DataList`. */
 export function SortMenu({ options, sort }: { options: readonly { key: string; label: string }[]; sort: SortState }) {
-  return <label className="block space-y-1 text-sm font-medium text-text-heading">{tx('Sırala')}
-    <Select value={`${sort.key}:${sort.direction}`} onChange={event => { const [key, direction] = event.target.value.split(':'); sort.onChange(key, direction as SortDirection) }}>
-      {options.flatMap(option => (['asc', 'desc'] as const).map(direction => <option key={`${option.key}:${direction}`} value={`${option.key}:${direction}`}>{direction === 'asc' ? tx('{0}, artan', { '0': option.label }) : tx('{0}, azalan', { '0': option.label })}</option>))}
-    </Select>
-  </label>
+  const choices = options.flatMap(option => (['asc', 'desc'] as const).map(direction => ({ value: `${option.key}:${direction}`, label: direction === 'asc' ? tx('{0}, artan', { '0': option.label }) : tx('{0}, azalan', { '0': option.label }) })))
+  return <Field label={tx('Sırala')}>{control =>
+    <Select value={`${sort.key}:${sort.direction}`} onValueChange={value => { if (!value) return; const [key, direction] = value.split(':'); sort.onChange(key, direction as SortDirection) }}>
+      <SelectTrigger {...control}><SelectValue>{(value: string) => choices.find(choice => choice.value === value)?.label}</SelectValue></SelectTrigger>
+      <SelectContent>{choices.map(choice => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}</SelectContent>
+    </Select>}
+  </Field>
 }
 
 /** Whether the box scrolls sideways at all, and whether columns still hide behind its right edge. */
@@ -138,34 +143,34 @@ function useOverflow() {
   return { box, ...state }
 }
 
-function Table<T>({ rows, columns, keyExtractor, className, caption, sort }: ListProps<T>) {
+function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: ListProps<T>) {
   useLanguage()
   const { box, overflowing, more } = useOverflow()
   // The actions column sticks to the right edge so a row's buttons are always reachable; the hint below says that other columns are off-screen.
   const stuck = (column: Column<T>) => overflowing && column.card === 'actions' ? 'sticky right-0 border-l border-border' : undefined
   return (
     <div data-slot="data-table" className={cn(cardClass, 'overflow-hidden', className)}>
-      {more && <p aria-hidden="true" className="flex items-center justify-end gap-1 border-b border-border bg-surface-2 px-3 py-1.5 text-xs text-text-muted"><ChevronsRight className="size-3.5" />{tx('Diğer sütunlar için sağa kaydırın')}</p>}
+      {more && <p aria-hidden="true" className="flex items-center justify-end gap-1 border-b border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground"><ChevronsRight className="size-3.5" />{tx('Diğer sütunlar için sağa kaydırın')}</p>}
       <div ref={box} tabIndex={overflowing ? 0 : undefined} role={overflowing ? 'region' : undefined} aria-label={overflowing ? caption ?? tx('Tablo') : undefined} className="overflow-x-auto focus-visible:outline-offset-[-3px]">
-        <table className="w-full border-collapse text-body">
+        <Table className="border-collapse text-body">
           {caption && <caption className="sr-only">{caption}</caption>}
-          <thead>
-            <tr className="border-b border-border bg-surface-2 text-left text-sm text-text-muted">
-              {columns.map((column) => <th key={column.key} aria-sort={column.sortable && sort ? sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none' : undefined} className={cn('whitespace-nowrap bg-surface-2 px-3 py-2 font-medium', stuck(column))}>
+          <TableHeader>
+            <TableRow className="border-b border-border bg-muted text-left text-sm text-muted-foreground">
+              {columns.map((column) => <TableHead key={column.key} aria-sort={column.sortable && sort ? sort.key === column.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none' : undefined} className={cn('bg-muted py-2', stuck(column))}>
                 {column.sortable && sort ? <SortButton column={column} sort={sort} /> : column.header}
-              </th>)}
-            </tr>
-          </thead>
-          <tbody>
+              </TableHead>)}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row) => (
-              <tr key={keyExtractor(row)} className="group/row border-b border-border last:border-b-0 hover:bg-surface-2">
+              <TableRow key={keyExtractor(row)} className="group/row border-b border-border last:border-b-0 hover:bg-muted">
                 {columns.map((column) => (
-                  <td key={column.key} className={cn('px-3 py-2 align-top text-text [&_button]:min-h-control [&_button]:py-1 [&_button]:text-sm', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-surface group-hover/row:bg-surface-2', stuck(column))}>{column.render(row)}</td>
+                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_button]:min-h-control [&_button]:py-1 [&_button]:text-sm', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </div>
   )
@@ -178,7 +183,7 @@ function Table<T>({ rows, columns, keyExtractor, className, caption, sort }: Lis
 export function DataList<T>({ rows, columns, keyExtractor, emptyMessage, emptyIcon, onClearFilters, className, caption, sort }: DataListProps<T>) {
   useLanguage()
   const large = useLargeScreen()
-  const List = large ? Table<T> : Cards<T>
+  const List = large ? Rows<T> : Cards<T>
   return (
     <div className="space-y-4">
       {rows.length === 0

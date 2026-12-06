@@ -48,7 +48,7 @@ interface Editing { target: BandwidthTarget; name: string; current: number | nul
 
 function Limit({ value }: { value: number | null | undefined }) {
   useLanguage()
-  return value == null ? <span className="text-text-muted">{tx("Limitsiz")}</span> : <span>{formatBandwidth(value)}</span>
+  return value == null ? <span className="text-muted-foreground">{tx("Limitsiz")}</span> : <span>{formatBandwidth(value)}</span>
 }
 
 /** Exact values belong to the technical details; a target without a limit has none. */
@@ -117,7 +117,7 @@ export function UploadBandwidthPage() {
   const agentColumns: Column<Agent>[] = [
     { key: 'name', header: tx('Yedekleme bilgisayarı'), sortable: true, wrap: true, render: agent => agent.hostName || agent.agentId },
     { key: 'limit', header: tx('Hız sınırı'), sortable: true, wrap: true, render: agent => <Limit value={agentLimits.get(agent.agentId)} /> },
-    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: agent => agentProfiles.get(agent.agentId) ? profileMap.get(agentProfiles.get(agent.agentId)!) ?? tx('Atandı') : <span className="text-text-muted">-</span> },
+    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: agent => agentProfiles.get(agent.agentId) ? profileMap.get(agentProfiles.get(agent.agentId)!) ?? tx('Atandı') : <span className="text-muted-foreground">-</span> },
     { key: 'created', header: tx('Kayıt tarihi'), sortable: true, render: agent => <RelativeTime value={agent.enrolledAt} /> },
     ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (agent: Agent) => {
       const name = agent.hostName || agent.agentId
@@ -131,7 +131,7 @@ export function UploadBandwidthPage() {
     { key: 'name', header: tx('Yedekleme işi'), sortable: true, wrap: true, render: job => job.name },
     { key: 'agent', header: tx('Yedekleme bilgisayarı'), sortable: true, wrap: true, render: job => job.agentName || '-' },
     { key: 'limit', header: tx('Hız sınırı'), sortable: true, wrap: true, render: job => <Limit value={jobLimits.get(job.id)} /> },
-    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: job => jobProfiles.get(job.id) ? profileMap.get(jobProfiles.get(job.id)!) ?? tx('Atandı') : <span className="text-text-muted">-</span> },
+    { key: 'profile', header: tx('Bant genişliği profili'), sortable: true, wrap: true, render: job => jobProfiles.get(job.id) ? profileMap.get(jobProfiles.get(job.id)!) ?? tx('Atandı') : <span className="text-muted-foreground">-</span> },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: job => <RelativeTime value={job.createdAt} /> },
     ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (job: BackupJob) => <RowActions name={job.name}>
       <DropdownMenuItem onClick={() => editLimit({ scope: 'job', id: job.id }, job.name, jobLimits.get(job.id))}>{tx("Düzenle")}</DropdownMenuItem>
@@ -151,7 +151,7 @@ export function UploadBandwidthPage() {
   ]
   const newProfile = large ? <Button size="sm" onClick={() => setEditingProfile('new')}>{tx("Yeni profil")}</Button> : undefined
   return <div className="space-y-6">
-    <p className="text-body text-text-muted">{tx("{0} · Yedeklerin ne kadar hızlı yükleneceğini sınırlayın.", { "0": tenant.name })}</p>
+    <p className="text-body text-muted-foreground">{tx("{0} · Yedeklerin ne kadar hızlı yükleneceğini sınırlayın.", { "0": tenant.name })}</p>
     <Tabs label={tx("Hız sınırı kapsamı")} idPrefix="bandwidth" value={tab} onChange={setTab} items={[{ value: 'tenant', label: tx('Çalışma alanı') }, { value: 'agents', label: tx('Yedekleme bilgisayarları') }, { value: 'jobs', label: tx('Yedekleme işleri') }, { value: 'profiles', label: tx('Profiller') }]} />
     <div role="tabpanel" id={`bandwidth-panel-${tab}`} aria-labelledby={`bandwidth-tab-${tab}`}>
       <QueryState isPending={limits.isPending} error={limits.error}>
@@ -163,8 +163,8 @@ export function UploadBandwidthPage() {
             </> : undefined
           }>
             <div className="space-y-2">
-              <p className="text-xl font-semibold text-text-heading" data-testid="tenant-limit"><Limit value={data?.tenant.bytesPerSecond} /></p>
-              <p className="text-sm text-text-muted">{tx("Atanan profil: {0}", { "0": data?.tenant.profileId ? (profileMap.get(data.tenant.profileId) ?? tx("Profil")) : tx("Yok") })}</p>
+              <p className="text-xl font-semibold text-foreground" data-testid="tenant-limit"><Limit value={data?.tenant.bytesPerSecond} /></p>
+              <p className="text-sm text-muted-foreground">{tx("Atanan profil: {0}", { "0": data?.tenant.profileId ? (profileMap.get(data.tenant.profileId) ?? tx("Profil")) : tx("Yok") })}</p>
             </div>
           </Section>
           <TechnicalDetails items={exactLimit(tx("Çalışma alanı sınırı"), data?.tenant.bytesPerSecond)} />
@@ -207,7 +207,7 @@ export function UploadBandwidthPage() {
         </QueryState>}
       </QueryState>
     </div>
-    <div className="space-y-2 text-sm text-text">
+    <div className="space-y-2 text-sm text-foreground">
       <p>{tx("Tüm sabit sınırlar geçerlidir; profil bunları yalnızca düşürebilir.")}</p>
       <p>{tx("Profilde duraklatılan aktarımlar kendiliğinden devam etmez; elle devam ettirmeniz gerekir.")}</p>
       <Disclosure title={tx("Hangi sınır geçerli?")}>
