@@ -60,10 +60,7 @@ docs/*
 
 # AI agent tooling, instructions, and local agent files
 .scratch/
-CLAUDE.md
-CLAUDE*.md
-AGENTS.md
-AGENTS*.md
+CLAUDE.local.md
 .claude/
 .cursor/
 .cursorrules
