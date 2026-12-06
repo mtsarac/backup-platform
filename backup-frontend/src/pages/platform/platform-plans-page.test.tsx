@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as api from '@/features/platform/api'
 import { legacyPlan, makePlan } from '@/features/platform/plans/test-fixtures'
 import { paged, renderPlatform } from '@/features/platform/test-utils'
 import { ApiError } from '@/lib/api/client'
+import { setViewport } from '@/test/viewport'
+import { actionName } from '@/lib/accessible-name'
+import { axeViolations } from '@/test/axe'
 import { PlatformPlansPage } from './platform-plans-page'
 
 vi.mock('@/features/platform/api')
@@ -19,6 +22,11 @@ function rowOf(name: string) {
   const row = screen.getAllByRole('row').find((candidate) => within(candidate).queryAllByRole('cell')[0]?.textContent?.startsWith(name))
   if (!row) throw new Error(`No row for ${name}`)
   return row
+}
+
+async function pick(plan: string, item: string) {
+  await userEvent.click(screen.getByRole('button', { name: actionName('İşlemler', plan) }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
 }
 
 async function confirmPlan(name: string) {
@@ -72,6 +80,13 @@ describe('platform plans page states', () => {
 })
 
 describe('platform plans list', () => {
+  it('places İşlemler as the trailing column after Teknik ayrıntılar on desktop', async () => {
+    mount()
+    const table = await screen.findByRole('table', { name: 'Planlar' })
+    const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+    expect(headers.slice(-2)).toEqual(['Teknik ayrıntılar', 'İşlemler'])
+  })
+
   it('shows decimal GB and tenant count, with exact bytes and policy references in collapsed details and no system mutations', async () => {
     mount()
     await screen.findByText('Legacy Unlimited')
@@ -98,7 +113,8 @@ describe('platform plans list', () => {
     vi.mocked(api.getPlans).mockResolvedValue(paged([five], { totalCount: 60, pageSize: 25 }))
     mount('/platform/plans?page=2')
     await screen.findByText('60 kayıt · Sayfa 2 / 3')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Durum' }), { target: { value: 'true' } })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Durum' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Etkin' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/plans?enabled=true'))
     expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', page: 1, pageSize: 25 }, expect.any(AbortSignal))
     await userEvent.type(screen.getByRole('searchbox', { name: 'Plan ara' }), '5')
@@ -122,9 +138,26 @@ describe('platform plans list', () => {
     await userEvent.click(clear)
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/platform/plans'))
     expect(screen.getByRole('searchbox', { name: 'Plan ara' })).toHaveValue('')
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Tümü')
     expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
+  })
+})
+
+describe('platform plans on a phone and accessibility', () => {
+  it('shows rows but no mutation on a small screen', async () => {
+    setViewport(false)
+    mount()
+    expect(await screen.findByText('Legacy Unlimited')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Yeni plan' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    expect(screen.getByText('5 GB', { selector: 'span.font-medium' })).toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = mount()
+    await screen.findByText('Legacy Unlimited')
+    expect(await axeViolations(container)).toEqual([])
   })
 })
 
@@ -197,7 +230,7 @@ describe('plan edit and enable/disable', () => {
     vi.mocked(api.updatePlan).mockResolvedValue(five)
     mount()
     await screen.findByText('Legacy Unlimited')
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle — 5 GB' }))
+    await pick('5 GB', 'Düzenle')
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText(/(?:Depolama sınırı|Depolama limiti)/)).toHaveValue('5')
     await userEvent.clear(within(dialog).getByLabelText('Plan adı'))
@@ -210,7 +243,7 @@ describe('plan edit and enable/disable', () => {
     vi.mocked(api.updatePlan).mockResolvedValue(custom)
     mount()
     await screen.findByText('Legacy Unlimited')
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle — Özel 2,5' }))
+    await pick('Özel 2,5', 'Düzenle')
     let dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText(/(?:Depolama sınırı|Depolama limiti)/)).toHaveValue('2,5')
     const size = within(dialog).getByLabelText(/(?:Depolama sınırı|Depolama limiti)/)
@@ -219,7 +252,7 @@ describe('plan edit and enable/disable', () => {
     await confirmPlan('Özel 2,5')
     await waitFor(() => expect(api.updatePlan).toHaveBeenLastCalledWith('plan-25', { name: 'Özel 2,5', storageLimitBytes: 7_125_000_000, quotaPolicyReference: 'ref-1' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle — Özel 2,5' }))
+    await pick('Özel 2,5', 'Düzenle')
     dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /(?:Sınırsız|Limitsiz)/ }))
     await confirmPlan('Özel 2,5')
@@ -230,7 +263,7 @@ describe('plan edit and enable/disable', () => {
     vi.mocked(api.updatePlan).mockRejectedValue(new ApiError(409, { error: 'concurrent_update' }))
     mount()
     await screen.findByText('Legacy Unlimited')
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle — 5 GB' }))
+    await pick('5 GB', 'Düzenle')
     const dialog = await confirmPlan('5 GB')
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('aynı anda değiştirildi')
   })
@@ -239,7 +272,7 @@ describe('plan edit and enable/disable', () => {
     vi.mocked(api.setPlanEnabled).mockResolvedValue({ ...five, enabled: false })
     mount()
     await screen.findByText('Legacy Unlimited')
-    await userEvent.click(screen.getByRole('button', { name: 'Devre dışı bırak — 5 GB' }))
+    await pick('5 GB', 'Devre dışı bırak')
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Plan devre dışı bırakılsın mı?')
     expect(dialog).toHaveTextContent('taşınmaz')
@@ -254,7 +287,7 @@ describe('plan edit and enable/disable', () => {
     vi.mocked(api.setPlanEnabled).mockResolvedValue({ ...custom, enabled: true })
     mount()
     await screen.findByText('Legacy Unlimited')
-    await userEvent.click(screen.getByRole('button', { name: 'Etkinleştir — Özel 2,5' }))
+    await pick('Özel 2,5', 'Etkinleştir')
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Etkinleştir' }))
     await waitFor(() => expect(api.setPlanEnabled).toHaveBeenCalledWith('plan-25', true))
@@ -264,7 +297,7 @@ describe('plan edit and enable/disable', () => {
     vi.mocked(api.setPlanEnabled).mockRejectedValue(new ApiError(409, { error: 'system_plan_immutable' }))
     mount()
     await screen.findByText('Legacy Unlimited')
-    await userEvent.click(screen.getByRole('button', { name: 'Devre dışı bırak — 5 GB' }))
+    await pick('5 GB', 'Devre dışı bırak')
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Devre dışı bırak' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Sistem planı değiştirilemez.')

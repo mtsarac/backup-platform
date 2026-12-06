@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { QueryState } from '@/components/data/query-state'
+import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
@@ -10,19 +10,21 @@ import { platformCrumb } from '@/features/platform/crumbs'
 import { TenantPicker } from '@/features/platform/tenant-picker'
 import { useUrlParams } from '@/features/lists/url-params'
 import { CreatePlatformShareDialog } from '@/features/shares/create-platform-share-dialog'
-import { Disclosure } from '@/components/ui/disclosure'
 import {
   useAuditRetention,
   usePlatformShares,
   useUpdateAuditRetention,
 } from '@/features/shares/hooks'
 import { downloadAttemptsListConfig } from '@/features/shares/download-attempts-config'
-import { DownloadAttemptsSection } from '@/features/shares/download-attempts-section'
+import { DownloadAttemptsList } from '@/features/shares/download-attempts-list'
 import { SharesTable } from '@/features/shares/shares-table'
+import { useLargeScreen } from '@/hooks/use-large-screen'
+import { isForbidden } from '@/lib/api/client'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
 export function PlatformSharesPage() {
   useLanguage()
+  const large = useLargeScreen()
   const { get, update } = useUrlParams()
   const tenantId = get('tenantId')
   const [createOpen, setCreateOpen] = useState(false)
@@ -56,17 +58,20 @@ export function PlatformSharesPage() {
         crumbs={[platformCrumb, { label: tx('Paylaşılan yedekler') }]}
         title={tx('Paylaşılan yedekler')}
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          large && <Button onClick={() => setCreateOpen(true)}>
             {tx('Paylaşım oluştur')}
           </Button>
         }
       />
 
 
-      <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
+      {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : (
         <SharesTable
           shares={shares}
           showTenant
+          isPending={query.isPending}
+          error={query.error}
+          onRetry={() => void query.refetch()}
           tenantFilter={<TenantPicker value={tenantId} onChange={(value) => update({ tenantId: value, [downloadAttemptsListConfig.pageKey]: '' })} />}
           emptyMessage={
             tenantId
@@ -74,12 +79,13 @@ export function PlatformSharesPage() {
               : tx('Henüz paylaşım yapılmamış.')
           }
         />
-      </QueryState>
+      )}
 
-      <DownloadAttemptsSection scope={{ route: 'platform', tenantId: tenantId || undefined }} description={tx('Paylaşımlar ve yedek dosyaları üzerinden yapılan tüm indirme girişimleri.')} />
+      <Section title={tx('İndirme girişimleri')} description={tx('Paylaşımlar ve yedek dosyaları üzerinden yapılan tüm indirme girişimleri.')}>
+        <DownloadAttemptsList scope={{ route: 'platform', tenantId: tenantId || undefined }} />
+      </Section>
 
-      <Disclosure title={tx('Denetim ve paylaşım geçmişi saklama süresi')}>
-      <Section
+      {large && <Section
         title={tx('Denetim ve paylaşım geçmişi saklama süresi')}
         description={tx('Paylaşım geçmişi ve denetim kayıtlarının sistem genelinde saklanma süresi (varsayılan 365 gün).')}
       >
@@ -104,8 +110,7 @@ export function PlatformSharesPage() {
             {updateRetention.isPending ? tx('Kaydediliyor…') : tx('Saklama süresini kaydet')}
           </Button>
         </form>
-      </Section>
-      </Disclosure>
+      </Section>}
 
       {createOpen && (
         <CreatePlatformShareDialog

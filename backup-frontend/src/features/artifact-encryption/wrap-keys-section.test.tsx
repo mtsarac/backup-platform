@@ -2,6 +2,7 @@ import userEvent from '@testing-library/user-event'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderPlatform } from '@/features/platform/test-utils'
+import { actionName } from '@/lib/accessible-name'
 import { ApiError } from '@/lib/api/client'
 import * as api from './api'
 import { makeWrapKey } from './test-fixtures'
@@ -13,7 +14,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getWrapKeys).mockResolvedValue({ items: keys })
 })
-const mount = () => renderPlatform(<WrapKeysSection tenantId="tenant-a" tenantName="Acme" />)
+const mount = (editable = true) => renderPlatform(<WrapKeysSection tenantId="tenant-a" tenantName="Acme" editable={editable} />)
 
 describe('tenant wrap key lifecycle', () => {
   it('sorts newest keys first and reverses the order from the creation header', async () => {
@@ -31,10 +32,12 @@ describe('tenant wrap key lifecycle', () => {
     expect(header).toHaveAttribute('aria-sort', 'ascending')
   })
 
-  it('lists versions with state, artifact impact and no key material', async () => {
+  it('lists versions with StatusBadge state, artifact impact and no key material', async () => {
     mount()
     const rows = await screen.findAllByRole('row')
     expect(rows).toHaveLength(4)
+    expect(within(rows[1]).getByText('Etkin').closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
+    expect(within(rows[2]).getByText('Yalnızca çözme').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
     expect(within(rows[2]).getByText('7')).toBeInTheDocument()
     expect(within(rows[2]).queryByText('c'.repeat(32))).toBeNull()
     await userEvent.click(within(rows[2]).getByRole('button', { name: 'Teknik ayrıntılar' }))
@@ -43,15 +46,16 @@ describe('tenant wrap key lifecycle', () => {
     expect(dialog.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
   })
 
-  it('cannot retire the active key and offers nothing for a retired one', async () => {
+  it('explains why the active key cannot be retired, offers a trailing menu only for decrypt-only keys, and renders hyphen for retired keys', async () => {
     mount()
     const rows = await screen.findAllByRole('row')
-    expect(within(rows[1]).getByRole('button', { name: 'Emekli et' })).toBeDisabled()
-    expect(within(rows[2]).getByRole('button', { name: 'Emekli et' })).toBeEnabled()
-    expect(within(rows[3]).queryByRole('button', { name: 'Emekli et' })).not.toBeInTheDocument()
-    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Emekli et' }))
-    expect(api.retireWrapKey).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(rows[1]).getByText('Etkin anahtar önce döndürülmelidir.')).toBeInTheDocument()
+    expect(within(rows[1]).queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    const decryptCells = within(rows[2]).getAllByRole('cell')
+    expect(within(decryptCells[decryptCells.length - 1]).getByRole('button', { name: actionName('İşlemler', 'Önceki anahtar') })).toBeEnabled()
+    expect(within(rows[3]).queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    const retiredCells = within(rows[3]).getAllByRole('cell')
+    expect(retiredCells[retiredCells.length - 1]).toHaveTextContent('-')
   })
 
   it('rotates only after confirmation and refreshes the list', async () => {
@@ -65,11 +69,14 @@ describe('tenant wrap key lifecycle', () => {
     await waitFor(() => expect(api.getWrapKeys).toHaveBeenCalledTimes(2))
   })
 
-  it('warns about the artifacts a retired key leaves unreadable online, then retires that version', async () => {
+  it('warns about the artifacts a retired key leaves unreadable online, then retires that version from the row menu', async () => {
     vi.mocked(api.retireWrapKey).mockResolvedValue({ key: { ...keys[1], state: 'Retired' } })
     mount()
     const rows = await screen.findAllByRole('row')
-    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Emekli et' }))
+    await userEvent.click(within(rows[2]).getByRole('button', { name: actionName('İşlemler', 'Önceki anahtar') }))
+    const retireItem = await screen.findByRole('menuitem', { name: 'Emekli et' })
+    expect(retireItem).toHaveClass('text-destructive')
+    await userEvent.click(retireItem)
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('7')
     expect(dialog).toHaveTextContent('çevrimdışı')
@@ -87,11 +94,23 @@ describe('tenant wrap key lifecycle', () => {
     vi.mocked(api.retireWrapKey).mockRejectedValue(new ApiError(409, { error: 'cannot_retire_active_key' }))
     mount()
     const rows = await screen.findAllByRole('row')
-    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Emekli et' }))
+    await userEvent.click(within(rows[2]).getByRole('button', { name: actionName('İşlemler', 'Önceki anahtar') }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Emekli et' }))
     const dialog = within(await screen.findByRole('dialog'))
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Acme' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Emekli et' }))
     expect(await screen.findByText('Etkin anahtar emekli edilemez. Önce anahtarı döndürün.')).toBeInTheDocument()
+  })
+
+  it('hides the actions column and rotation button when not editable', async () => {
+    mount(false)
+    expect(await screen.findByText('Etkin anahtar')).toBeInTheDocument()
+    expect(screen.getByText('Önceki anahtar')).toBeInTheDocument()
+    expect(screen.getByText('Kullanımdan kaldırılmış anahtar')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'İşlemler' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Anahtarı döndür' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Emekli et' })).not.toBeInTheDocument()
   })
 
   it('explains a tenant without encrypted backups yet', async () => {

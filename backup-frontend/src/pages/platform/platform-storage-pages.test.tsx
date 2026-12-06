@@ -9,6 +9,8 @@ import { changeLanguage } from '@/lib/i18n/runtime'
 import { PlatformStoragePage } from './platform-storage-page'
 import { PlatformQuotaPoliciesPage } from './platform-quota-policies-page'
 import { TenantStorageSection } from '@/features/platform/storage/tenant-storage-section'
+import { actionName } from '@/lib/accessible-name'
+import { axeViolations } from '@/test/axe'
 import { setViewport } from '@/test/viewport'
 
 vi.mock('@/features/platform/storage/api')
@@ -58,7 +60,23 @@ beforeEach(() => {
   vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [samplePolicy] })
 })
 
+async function editFirstPolicy() {
+  await userEvent.click(screen.getAllByRole('button', { name: /^İşlemler/ })[0])
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
+}
+
+async function pickUsageAction(item: string) {
+  await userEvent.click(screen.getByRole('button', { name: actionName('İşlemler', 'Acme Corp') }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
+}
+
 describe('Platform Storage Usage Page states and operations', () => {
+  it('has no axe violations', async () => {
+    const { container } = renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+    await screen.findByRole('link', { name: 'Acme Corp' })
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   it('renders loading, then storage rows', async () => {
     vi.mocked(storageApi.getStorageUsage).mockReturnValue(new Promise(() => undefined))
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
@@ -100,7 +118,7 @@ describe('Platform Storage Usage Page states and operations', () => {
     expect(within(list).queryByText('policy-1')).not.toBeInTheDocument()
     await userEvent.click(within(list).getByRole('button', { name: 'Teknik ayrıntılar' }))
     expect(within(list).getByRole('region', { name: 'Teknik ayrıntılar' })).toHaveTextContent('policy-1')
-    expect(within(list).getByRole('button', { name: 'Baştan hesapla' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /İşlemler|Baştan hesapla|Kullanımı doğrula/ })).not.toBeInTheDocument()
   })
 
   it('keeps missing usage neutral and offers clearing filters when no workspaces match', async () => {
@@ -112,7 +130,7 @@ describe('Platform Storage Usage Page states and operations', () => {
     unmount()
     vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([]))
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?search=missing&quotaState=Warning', route: '/platform/storage' })
-    await screen.findByText('Aramayla eşleşen kayıt yok.')
+    await screen.findByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.')
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/storage'))
     expect(storageApi.getStorageUsage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, quotaState: undefined }), expect.any(AbortSignal))
@@ -122,15 +140,15 @@ describe('Platform Storage Usage Page states and operations', () => {
     vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged(hasRows ? [sampleUsageRow] : []))
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?search=missing&quotaState=Warning&subscriptionStatus=Active&page=2', route: '/platform/storage' })
     if (hasRows) await screen.findByRole('link', { name: 'Acme Corp' })
-    else await screen.findByText('Aramayla eşleşen kayıt yok.')
+    else await screen.findByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.')
     const clear = screen.getByRole('button', { name: 'Filtreleri temizle' })
     // With rows the toolbar owns the button; with none the empty state does.
     expect(within(screen.getByRole('region', { name: 'Depolama kullanım filtreleri' })).queryByRole('button', { name: 'Filtreleri temizle' })).toBe(hasRows ? clear : null)
     await userEvent.click(clear)
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/platform/storage'))
     expect(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' })).toHaveValue('')
-    expect(screen.getByRole('combobox', { name: 'Kota durumu' })).toHaveValue('')
-    expect(screen.getByRole('combobox', { name: 'Abonelik' })).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Kota durumu' })).toHaveTextContent('Tümü')
+    expect(screen.getByRole('combobox', { name: 'Abonelik' })).toHaveTextContent('Tümü')
     expect(storageApi.getStorageUsage).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
   })
@@ -139,7 +157,7 @@ describe('Platform Storage Usage Page states and operations', () => {
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?quotaState=bogus&subscriptionStatus=Superseded', route: '/platform/storage' })
     await screen.findByRole('link', { name: 'Acme Corp' })
     expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ quotaState: undefined, subscriptionStatus: undefined }), expect.any(AbortSignal))
-    expect(screen.getByLabelText('Kota durumu')).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Kota durumu' })).toHaveTextContent('Tümü')
   })
 
   it('opens confirmation dialog and runs Reconcile', async () => {
@@ -159,10 +177,7 @@ describe('Platform Storage Usage Page states and operations', () => {
 
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
     expect(await screen.findByRole('link', { name: 'Acme Corp' })).toBeInTheDocument()
-    expect(screen.getByText('Kullanımı doğrula', { selector: 'button' })).toBeVisible()
-
-    const reconcileBtn = screen.getByRole('button', { name: "Kullanımı doğrula" })
-    fireEvent.click(reconcileBtn)
+    await pickUsageAction('Kullanımı doğrula')
 
     expect(await screen.findByText("Depolama eşitlemesi çalıştırılsın mı?")).toBeInTheDocument()
 
@@ -193,8 +208,7 @@ describe('Platform Storage Usage Page states and operations', () => {
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
     expect(await screen.findByRole('link', { name: 'Acme Corp' })).toBeInTheDocument()
 
-    const rebuildBtn = screen.getByRole('button', { name: "Baştan hesapla" })
-    fireEvent.click(rebuildBtn)
+    await pickUsageAction('Baştan hesapla')
 
     expect(await screen.findByText("Depolama baştan hesaplansın mı?")).toBeInTheDocument()
 
@@ -260,7 +274,8 @@ describe('Platform Quota Policies Page and Dialog', () => {
     vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [samplePolicy] })
     const view = renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     expect(await screen.findByText('Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez')).toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('button', { name: 'Düzenle' }))
+    await userEvent.click(await screen.findByRole('button', { name: actionName('İşlemler', 'Default Policy') }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
     expect(within(await screen.findByRole('dialog')).getByText(/limit her zaman engelleyicidir/)).toBeInTheDocument()
     view.unmount()
     localStorage.setItem('bp_language', 'en')
@@ -273,12 +288,33 @@ describe('Platform Quota Policies Page and Dialog', () => {
     }
   })
 
-  it('keeps policy creation available from the header when no policies exist', async () => {
-    vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [] })
+  it('shows policies without any mutation on a small screen', async () => {
+    setViewport(false)
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    expect(await screen.findByText('Default Policy')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Yeni politika|İşlemler|Düzenle/ })).not.toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    await screen.findByText('Default Policy')
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('renders Yeni politika in the empty state rather than the header when no policies exist, and renders AccessDenied on 403', async () => {
+    vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [] })
+    const { unmount } = renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     await screen.findByText('Tanımlı kota politikası bulunamadı.')
-    await userEvent.click(screen.getByRole('button', { name: 'Yeni politika' }))
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Yeni politika' })).not.toBeInTheDocument()
+    const buttons = screen.getAllByRole('button', { name: 'Yeni politika' })
+    expect(buttons).toHaveLength(1)
+    await userEvent.click(buttons[0])
     expect(await screen.findByRole('dialog')).toHaveTextContent('Yeni kota politikası')
+    unmount()
+
+    vi.mocked(storageApi.getQuotaPolicies).mockRejectedValue(new ApiError(403))
+    renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu alan için yetkiniz yok')
   })
 
   it('renders policies list and handles create dialog with ProviderType scope', async () => {
@@ -331,8 +367,7 @@ describe('Platform Quota Policies Page and Dialog', () => {
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     expect(await screen.findByText('Default Policy')).toBeInTheDocument()
 
-    const editBtn = screen.getByRole('button', { name: 'Düzenle' })
-    await user.click(editBtn)
+    await editFirstPolicy()
 
     expect(await screen.findByText(/Politikayı düzenle: Default Policy/i)).toBeInTheDocument()
 
@@ -372,7 +407,7 @@ describe('Platform Quota Policies Page and Dialog', () => {
     vi.mocked(storageApi.updateQuotaPolicy).mockResolvedValue({ policy: samplePolicy, tenantsRecalculated: 1 })
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     await screen.findByText('Custom policy')
-    await userEvent.click(screen.getByRole('button', { name: 'Düzenle' }))
+    await editFirstPolicy()
     await userEvent.click(screen.getByRole('checkbox', { name: /Etkin politika/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     let dialog = await screen.findByRole('dialog')
@@ -425,7 +460,7 @@ describe('Platform Quota Policies Page and Dialog', () => {
     vi.mocked(storageApi.updateQuotaPolicy).mockResolvedValue({ policy: samplePolicy, tenantsRecalculated: 1 })
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     await screen.findByText('Default Policy')
-    await user.click(screen.getByRole('button', { name: 'Düzenle' }))
+    await editFirstPolicy()
     await user.selectOptions(await screen.findByLabelText(/Depolama kapsamı/i), 'storageConnection')
     const ids = screen.getByLabelText(/Depolama bağlantısı kimlikleri/)
 
@@ -461,7 +496,7 @@ describe('Platform Quota Policies Page and Dialog', () => {
     expect(within(first).getByText('Kota kapsamı: managed, tenant')).toBeInTheDocument()
     expect(within(first).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
     expect(within(second).getByText('Depolama bağlantısı: 3f2b8c1e-0d4a-4b6e-9a7c-5e1d2f3a4b5c')).toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: 'Düzenle' })[0])
+    await editFirstPolicy()
     expect(await screen.findByLabelText(/Depolama kapsamı/i)).toHaveValue('quotaScope')
     expect(screen.getByLabelText(/Kota kapsamı etiketleri/)).toHaveValue('managed, tenant')
   })

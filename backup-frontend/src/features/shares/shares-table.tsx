@@ -111,7 +111,7 @@ export function SharesTable({
       render: (share: BackupShareView) => (
         <>
           {share.createdByDisplayName || share.createdByUserId}
-          <span className="block text-sm text-text-muted"><span>{accountRoleLabel(share.createdByRole)}</span>{large && <> · <span>{formatDateTime(share.createdAtUtc)}</span></>}</span>
+          <span className="block text-sm text-muted-foreground"><span>{accountRoleLabel(share.createdByRole)}</span>{large && <> · <span>{formatDateTime(share.createdAtUtc)}</span></>}</span>
         </>
       ),
     },
@@ -140,7 +140,7 @@ export function SharesTable({
       header: tx('Gerekçe'),
       sortable: true,
       wrap: true,
-      render: (share: BackupShareView) => share.reason || '—',
+      render: (share: BackupShareView) => share.reason || '-',
     },
     ...(large || user?.role === 'PlatformAdmin' ? [{
       key: 'actions',
@@ -151,7 +151,7 @@ export function SharesTable({
         const canExtend = canExtendShare(share, user?.role)
         const canDownload = user?.role === 'PlatformAdmin' && share.status === 'Active'
         if (!canManage && !canDownload) {
-          return '—'
+          return '-'
         }
         return (
           <div className="flex flex-col items-stretch gap-2 max-lg:flex-row max-lg:flex-wrap">
