@@ -80,6 +80,13 @@ describe('platform plans page states', () => {
 })
 
 describe('platform plans list', () => {
+  it('places İşlemler as the trailing column after Teknik ayrıntılar on desktop', async () => {
+    mount()
+    const table = await screen.findByRole('table', { name: 'Planlar' })
+    const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
+    expect(headers.slice(-2)).toEqual(['Teknik ayrıntılar', 'İşlemler'])
+  })
+
   it('shows decimal GB and tenant count, with exact bytes and policy references in collapsed details and no system mutations', async () => {
     mount()
     await screen.findByText('Legacy Unlimited')

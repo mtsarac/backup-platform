@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/lib/api/client'
+import { formatDateTime } from '@/lib/format'
 import { changeLanguage } from '@/lib/i18n/runtime'
+import { setViewport } from '@/test/viewport'
 import * as api from '../api'
 import { paged, renderPlatform } from '../test-utils'
 import { legacyPlan, makePlan, makeSubscription } from './test-fixtures'
@@ -15,8 +17,8 @@ const five = makePlan()
 const fifty = makePlan({ planId: 'plan-50', name: 'Kurumsal 50', storageLimitBytes: 50_000_000_000 })
 const active = makeSubscription()
 
-function mount(path = '/platform/tenants/tenant-a') {
-  return renderPlatform(<SubscriptionSection tenantId="tenant-a" tenantName="Acme A.Ş." />, { path, route: '/platform/tenants/:tenantId' })
+function mount(path = '/platform/tenants/tenant-a', editable = true) {
+  return renderPlatform(<SubscriptionSection tenantId="tenant-a" tenantName="Acme A.Ş." editable={editable} />, { path, route: '/platform/tenants/:tenantId' })
 }
 
 function serve(current: Subscription | null, history: Subscription[] = current ? [current] : []) {
@@ -25,7 +27,6 @@ function serve(current: Subscription | null, history: Subscription[] = current ?
 }
 
 const section = async () => within(await screen.findByRole('region', { name: 'Plan ve kota' }))
-/** Buttons that are always visible in the section (the primary action), not the ones tucked under "Diğer işlemler" or in details. */
 async function primaryActions() {
   const region = await section()
   await waitFor(() => expect(region.queryByText(/Yükleniyor/)).not.toBeInTheDocument())
@@ -76,13 +77,29 @@ describe('subscription section states', () => {
     expect(await otherActions()).toEqual([])
     expect(api.getSubscriptionHistory).not.toHaveBeenCalled()
   })
+  it('hides plan mutation controls when editable is false while keeping current plan and history visible', async () => {
+    const first = mount('/platform/tenants/tenant-a', false)
+    const region = await section()
+    expect(await region.findByText('Etkin')).toBeVisible()
+    expect(region.getByText('5 GB')).toBeVisible()
+    expect(await screen.findByRole('table', { name: 'Abonelik geçmişi' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Planı değiştir' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Diğer işlemler')).not.toBeInTheDocument()
+    first.unmount()
+    serve(null)
+    mount('/platform/tenants/tenant-a', false)
+    expect(await screen.findByText('Bu çalışma alanı için henüz bir plan atanmadı.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Plan ata' })).not.toBeInTheDocument()
+  })
 })
 
 describe('subscription summary', () => {
   it('shows plan, status and limit source; exact values stay collapsed and copyable', async () => {
     mount()
     const region = await section()
-    expect(await region.findByText('Etkin')).toBeVisible()
+    const badge = await region.findByText('Etkin')
+    expect(badge).toBeVisible()
+    expect(badge.closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
     expect(region.getAllByText('5 GB').length).toBeGreaterThan(0)
     expect(region.getByText('Limit kaynağı').nextElementSibling).toHaveTextContent('Plan')
     expect(region.queryAllByText(/5\.000\.000\.000 bayt/)).toHaveLength(0)
@@ -133,21 +150,24 @@ describe('subscription summary', () => {
 })
 
 describe('subscription history', () => {
-  it('lists history as cards newest first with the rest under details, and paginates through the URL', async () => {
+  it('renders history in a DataTable with StatusBadge, dates and collapsed details, and paginates through the URL', async () => {
     const superseded = makeSubscription({ subscriptionId: 'sub-0', planId: 'plan-1', planName: '1 GB', planStorageLimitBytes: 1_000_000_000, status: 'Superseded', endsAt: '2026-10-03T10:00:00Z', effectiveStorageLimit: { unlimited: false, bytes: 1_000_000_000, source: 'plan' } })
     vi.mocked(api.getTenantSubscription).mockResolvedValue({ tenantId: 'tenant-a', subscription: active })
     vi.mocked(api.getSubscriptionHistory).mockResolvedValue(paged([active, superseded], { totalCount: 22, pageSize: 10 }))
     mount('/platform/tenants/tenant-a?subscription-page=2')
-    const list = await screen.findByRole('list', { name: 'Abonelik geçmişi' })
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    const cards = within(list).getAllByRole('listitem')
-    expect(cards).toHaveLength(2)
-    expect(within(cards[0]).getByText('Etkin')).toBeVisible()
-    expect(within(cards[1]).getByText('Değiştirildi')).toBeVisible()
-    expect(within(cards[1]).getByRole('heading', { name: '1 GB' })).toBeVisible()
-    expect(within(cards[1]).queryByText('sub-0')).toBeNull()
-    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(within(cards[1]).getByRole('region', { name: 'Teknik ayrıntılar' }))
+    const table = await screen.findByRole('table', { name: 'Abonelik geçmişi' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]).getByText('5 GB')).toBeVisible()
+    expect(within(rows[0]).getByText('Etkin').closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
+    expect(within(rows[0]).getByText(formatDateTime(active.startsAt))).toBeVisible()
+    expect(within(rows[0]).getByText('Süresiz')).toBeVisible()
+    expect(within(rows[1]).getByText('1 GB')).toBeVisible()
+    expect(within(rows[1]).getByText('Değiştirildi').closest('[data-variant]')).not.toBeNull()
+    expect(within(rows[1]).getByText(formatDateTime(superseded.endsAt!))).toBeVisible()
+    expect(within(rows[1]).queryByText('sub-0')).toBeNull()
+    await userEvent.click(within(rows[1]).getByRole('button', { name: 'Teknik ayrıntılar' }))
+    const details = within(within(rows[1]).getByRole('region', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText(/1\.000\.000\.000 bayt/)).toBeVisible()
     expect(details.getByText(/sub-0/)).toBeVisible()
     expect(api.getSubscriptionHistory).toHaveBeenCalledWith('tenant-a', { page: 2, pageSize: 10 }, expect.any(AbortSignal))
@@ -160,18 +180,29 @@ describe('subscription history', () => {
 describe('subscription history list', () => {
   const lastQuery = () => vi.mocked(api.getSubscriptionHistory).mock.lastCall?.[1]
 
-  it('sends search, sorting and the page with the history page size', async () => {
+  it('sends search, column-header sorting on desktop, and page with the history page size', async () => {
+    vi.mocked(api.getSubscriptionHistory).mockResolvedValue(paged([active], { totalCount: 22, pageSize: 10 }))
+    const user = userEvent.setup()
+    mount()
+    const table = await screen.findByRole('table', { name: 'Abonelik geçmişi' })
+    expect(lastQuery()).toEqual({ page: 1, pageSize: 10 })
+    await user.type(screen.getByRole('searchbox', { name: 'Plan ara' }), 'kurumsal')
+    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, search: 'kurumsal' }))
+    await user.click(within(table).getByRole('button', { name: 'Plan' }))
+    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, search: 'kurumsal', sort: 'plan', dir: 'asc' }))
+    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'kurumsal', sort: 'plan', page: 2 }))
+  })
+
+  it('sorts via SortMenu on mobile screens', async () => {
+    setViewport(false)
     vi.mocked(api.getSubscriptionHistory).mockResolvedValue(paged([active], { totalCount: 22, pageSize: 10 }))
     const user = userEvent.setup()
     mount()
     await screen.findByRole('list', { name: 'Abonelik geçmişi' })
-    expect(lastQuery()).toEqual({ page: 1, pageSize: 10 })
-    await user.type(screen.getByRole('searchbox', { name: 'Plan ara' }), 'kurumsal')
-    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, search: 'kurumsal' }))
+    expect(screen.queryByRole('table')).toBeNull()
     await user.selectOptions(screen.getByLabelText('Sırala'), 'plan:asc')
-    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, search: 'kurumsal', sort: 'plan', dir: 'asc' }))
-    await user.click(screen.getByRole('button', { name: 'Sonraki' }))
-    await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'kurumsal', sort: 'plan', page: 2 }))
+    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, sort: 'plan', dir: 'asc' }))
   })
 
   it('offers clearing the search when nothing matches', async () => {
@@ -276,9 +307,9 @@ describe('assign and change plan', () => {
     serve(next, [next, old])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Planı değiştir' }))
     await waitFor(() => expect(api.assignSubscriptionPlan).toHaveBeenCalledWith('tenant-a', { planId: 'plan-50' }))
-    const list = await screen.findByRole('list', { name: 'Abonelik geçmişi' })
-    await waitFor(() => expect(within(list).getByText('Değiştirildi')).toBeInTheDocument())
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    const table = await screen.findByRole('table', { name: 'Abonelik geçmişi' })
+    await waitFor(() => expect(within(table).getByText('Değiştirildi')).toBeInTheDocument())
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(2)
   })
 
   it('offers the previous plan again after an expired subscription', async () => {

@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -36,7 +36,7 @@ function Current({ subscription }: { subscription: Subscription }) {
   return <div className="space-y-4">
     <Facts columns={3}>
       <Fact label={tx("Plan")}><span className="font-medium">{subscription.planName}</span></Fact>
-      <Fact label={tx("Durum")}><StatusPill domain="subscription" status={subscription.status} /></Fact>
+      <Fact label={tx("Durum")}><StatusBadge domain="subscription" status={subscription.status} /></Fact>
       <Fact label={tx("Limit kaynağı")}>{sourceLabel(effective.source)}</Fact>
     </Facts>
     {subscription.status === 'Expired' && <Notice tone="warning">{tx("Abonelik süresi doldu. Yeni bir plan atayabilirsiniz.")}</Notice>}

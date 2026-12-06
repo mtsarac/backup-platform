@@ -40,6 +40,19 @@ describe('DataTable', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(3)
   })
 
+  it('pins trailing actions headers and cells to the right edge', () => {
+    setViewport(true)
+    const cols: Column<Pc>[] = [
+      ...columns,
+      { key: 'actions', card: 'actions', header: 'İşlemler', render: () => <button type="button">Sil</button> },
+    ]
+    render(<DataTable {...base} columns={cols} />)
+    const header = screen.getByRole('columnheader', { name: 'İşlemler' })
+    expect(header).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
+    const cell = screen.getAllByRole('button', { name: 'Sil' })[0].closest('td')
+    expect(cell).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
+  })
+
   it('renders cards on a small screen', () => {
     setViewport(false)
     render(<DataTable {...base} />)

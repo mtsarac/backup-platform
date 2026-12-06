@@ -182,6 +182,35 @@ describe('platform users', () => {
     await waitFor(() => expect(api.disableUser).toHaveBeenCalledWith('u2', 'ayrıldı'))
   })
 
+  it('keeps the confirmation dialog open and renders an alert when disabling the last platform admin fails', async () => {
+    vi.mocked(api.disableUser).mockRejectedValue(new ApiError(409, { error: 'last_platform_admin' }))
+    renderPlatform(<PlatformUsersPage />)
+    await openActions('Root Admin')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Devre dışı bırak' }))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert).toHaveTextContent('Son Platform Yöneticisi')
+    expect(screen.getByRole('dialog')).toBe(dialog)
+  })
+
+  it('enables a manually disabled user and renders an error alert when enabling fails', async () => {
+    vi.mocked(api.getUsers).mockResolvedValue(paged([{ ...member, isDisabled: true, isManuallyDisabled: true }]))
+    vi.mocked(api.enableUser).mockResolvedValueOnce(member)
+    const first = renderPlatform(<PlatformUsersPage />)
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Etkinleştir' }))
+    await waitFor(() => expect(api.enableUser).toHaveBeenCalledWith('u2'))
+    expect(await screen.findByRole('status')).toHaveTextContent('“Ayşe Yılmaz” kullanıcısı etkinleştirildi.')
+    first.unmount()
+
+    vi.mocked(api.enableUser).mockRejectedValueOnce(new ApiError(500))
+    renderPlatform(<PlatformUsersPage />)
+    await openActions('Ayşe Yılmaz')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Etkinleştir' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sunucu isteği tamamlayamadı')
+  })
+
   it('shows rows without any mutation on small screens', async () => {
     setViewport(false)
     renderPlatform(<PlatformUsersPage />)

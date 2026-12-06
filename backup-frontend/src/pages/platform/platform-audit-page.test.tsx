@@ -5,6 +5,7 @@ import * as api from '@/features/platform/api'
 import { paged, renderPlatform } from '@/features/platform/test-utils'
 import { setViewport } from '@/test/viewport'
 import { PlatformAuditPage } from './platform-audit-page'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
 
@@ -14,13 +15,15 @@ beforeEach(() => {
 })
 
 describe('platform audit page', () => {
-  it('lists plain action labels with the raw codes collapsed', async () => {
+  it('lists plain action labels with the raw codes collapsed and has no axe violations', async () => {
     vi.mocked(api.getAudit).mockResolvedValue(paged([{ id: 'audit-1', at: new Date().toISOString(), actorUserId: 'admin-id', actorDisplayName: 'Platform Operatörü', actorKind: 'PlatformAdmin', action: 'tenant_wrap_key.rotated', tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', targetType: 'tenant_wrap_key', targetId: 'request-1', details: {} }]))
-    renderPlatform(<PlatformAuditPage />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Denetim kaydı' })).toBeVisible() // same term as the sidebar link
+    const { container } = renderPlatform(<PlatformAuditPage />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Denetim kaydı' })).toBeVisible()
     expect(await screen.findByText('Şifreleme anahtarı yenilendi')).toBeVisible()
+    expect(screen.getByText('Platform yöneticisi')).not.toHaveClass('text-warning')
     expect(screen.queryByText('tenant_wrap_key.rotated')).not.toBeInTheDocument()
     expect(screen.queryByText('request-1')).not.toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
     await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     const dialog = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
     expect(dialog.getByText('tenant_wrap_key.rotated')).toBeVisible()

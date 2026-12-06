@@ -25,7 +25,6 @@ const listConfig = {
   sort: { first: { name: 'asc', provider: 'asc', ownership: 'asc', enabled: 'asc', tenant: 'asc', createdAt: 'desc' }, default: { key: 'createdAt', dir: 'desc' } },
 } as const
 
-/** `ownership` absent = the default view (PlatformManaged); `all` is the explicit unfiltered view. */
 function ownershipFilter(value: string): ConnectionOwnership | undefined {
   if (value === 'all') return undefined
   return connectionOwnerships.find((ownership) => ownership === value) ?? 'PlatformManaged'
@@ -58,7 +57,7 @@ export function PlatformStorageConnectionsPage() {
     <Notice tone="info">{tx(platformLockMeaning)}</Notice>
     <ListToolbar state={state} label={tx("Depolama hedefi filtreleri")} total={data?.totalCount}
       search={{ label: tx("Depolama hedefi ara"), placeholder: tx("Ad, sağlayıcı veya çalışma alanı") }}
-      footer={tenantId ? <span className="text-sm text-text-muted">{tx("Tek bir çalışma alanına göre filtrelendi.")}</span> : undefined}>
+      footer={tenantId ? <span className="text-sm text-muted-foreground">{tx("Tek bir çalışma alanına göre filtrelendi.")}</span> : undefined}>
       <Field label={tx("Sahiplik")}>{(control) =>
         <Select value={ownershipFilter(ownership) ?? 'all'} onValueChange={(value) => state.setFilter('ownership', value === 'PlatformManaged' ? '' : String(value))}>
           <SelectTrigger {...control}><SelectValue>{(value: string) => ownershipNames[value]}</SelectValue></SelectTrigger>

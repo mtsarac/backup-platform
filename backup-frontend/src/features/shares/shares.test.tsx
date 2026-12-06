@@ -24,7 +24,6 @@ vi.mock('@/lib/api/client', async (importOriginal) => {
     apiRequest: vi.fn(),
     API_BASE_URL: '/api',
     tenantPath: (tenantId: string, path: string) => `tenants/${tenantId}/${path}`,
-    isForbidden: () => false,
   }
 })
 
@@ -1064,6 +1063,18 @@ describe('Platform shares page on a phone and accessibility', () => {
     await screen.findByText('Platform incident investigation')
     await screen.findByRole('table', { name: 'İndirme girişimleri' })
     expect(await axeViolations(document.body)).toEqual([])
+  })
+
+  it('renders AccessDenied when loading platform shares fails with 403', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('platform/backup-shares')) throw new ApiError(403)
+      if (path.includes('audit-retention')) return { retentionDays: 365 }
+      return path.includes('download-attempts') ? attemptPage([]) : []
+    })
+    renderPlatformSharesPage()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Bu alan için yetkiniz yok')
+    expect(screen.queryByRole('table', { name: 'Paylaşımlar' })).not.toBeInTheDocument()
   })
 })
 

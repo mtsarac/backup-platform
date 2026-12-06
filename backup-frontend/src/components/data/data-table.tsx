@@ -55,8 +55,12 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
   return sort.direction === 'asc' ? 'ascending' : 'descending'
 }
 
+function headClass<T>(column: Column<T>) {
+  return column.card === 'actions' ? 'sticky right-0 bg-card text-right' : undefined
+}
+
 function cellClass<T>(column: Column<T>) {
-  if (column.card === 'actions') return 'whitespace-nowrap text-right'
+  if (column.card === 'actions') return 'sticky right-0 bg-card whitespace-nowrap text-right'
   return column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap'
 }
 
@@ -83,7 +87,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableP
         {table.getHeaderGroups().map(group => (
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map(header => (
-              <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)}>
+              <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)} className={headClass(source(header.column.id))}>
                 {source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : source(header.column.id).header}
               </TableHead>
             ))}

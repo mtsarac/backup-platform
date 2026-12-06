@@ -75,6 +75,18 @@ describe('platform tenant detail', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('has no accessibility violations on the summary and computers tabs and renders recent audit without warning badges', async () => {
+    const summaryView = mount('summary')
+    await screen.findByText('Üyelik rolü değiştirildi')
+    expect(screen.getByText('Platform yöneticisi')).not.toHaveClass('text-warning')
+    expect(await axeViolations(summaryView.container)).toEqual([])
+    summaryView.unmount()
+
+    const computersView = mount('computers')
+    await screen.findByRole('switch')
+    expect(await axeViolations(computersView.container)).toEqual([])
+  })
+
   it('searches and sorts members with the member page key', async () => {
     renderPlatform(<PlatformTenantDetailPage />, { path: '/platform/tenants/tenant-a?tab=people&members-page=2', route: '/platform/tenants/:tenantId' })
     await screen.findByText('Ayşe Yılmaz')
@@ -113,18 +125,22 @@ describe('platform tenant detail', () => {
     expect(screen.getByRole('searchbox', { name: 'Kullanıcı ara' })).toHaveFocus()
   })
 
-  it('keeps active keys non-retirable and recovery removal name-confirmed in security', async () => {
+  it('keeps active keys non-retirable, retirees in a trailing menu, and recovery removal name-confirmed in security', async () => {
     vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption({
       tenantRecovery: { keyId: 'tenant-recovery-id', keyVersion: 2, createdAt: '2026-10-19T10:00:00Z' },
     }))
     vi.mocked(encryptionApi.getWrapKeys).mockResolvedValue({ items: [
       { version: 2, keyId: 'active-wrap-id', state: 'Active', artifactCount: 3, createdAt: '2026-10-20T10:00:00Z' },
+      { version: 1, keyId: 'prev-wrap-id', state: 'DecryptOnly', artifactCount: 2, createdAt: '2026-10-18T10:00:00Z' },
     ] })
     vi.mocked(encryptionApi.removeTenantRecoveryKey).mockResolvedValue(undefined)
-    mount('security')
+    const { container } = mount('security')
     await userEvent.click(await screen.findByText('Kurtarma anahtarını ekleyin veya değiştirin'))
     const field = await screen.findByRole('textbox', { name: 'Genel anahtar (PEM)' })
-    expect(screen.getByRole('button', { name: 'Emekli et' })).toBeDisabled()
+    expect(screen.getByText('Etkin anahtar önce döndürülmelidir.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: actionName('İşlemler', 'Etkin anahtar') })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: actionName('İşlemler', 'Önceki anahtar') })).toBeEnabled()
+    expect(await axeViolations(container)).toEqual([])
     expect(api.getMemberships).not.toHaveBeenCalled()
     expect(api.getAudit).not.toHaveBeenCalled()
     expect(connectionApi.getPlatformTenantConnections).not.toHaveBeenCalled()
@@ -141,6 +157,25 @@ describe('platform tenant detail', () => {
     await userEvent.type(dialog.getByRole('textbox'), tenant.name)
     await userEvent.click(confirm)
     await waitFor(() => expect(encryptionApi.removeTenantRecoveryKey).toHaveBeenCalledWith('tenant-a'))
+  })
+
+  it('renders security wrap keys and recovery standing read-only on mobile without axe violations', async () => {
+    setViewport(false)
+    vi.mocked(encryptionApi.getTenantEncryption).mockResolvedValue(makeTenantEncryption({
+      tenantRecovery: { keyId: 'tenant-recovery-id', keyVersion: 2, createdAt: '2026-10-19T10:00:00Z' },
+    }))
+    vi.mocked(encryptionApi.getWrapKeys).mockResolvedValue({ items: [
+      { version: 2, keyId: 'active-wrap-id', state: 'Active', artifactCount: 3, createdAt: '2026-10-20T10:00:00Z' },
+      { version: 1, keyId: 'prev-wrap-id', state: 'DecryptOnly', artifactCount: 2, createdAt: '2026-10-18T10:00:00Z' },
+    ] })
+    const { container } = mount('security')
+    expect(await screen.findByText('Etkin anahtar')).toBeInTheDocument()
+    expect(screen.getByText('Önceki anahtar')).toBeInTheDocument()
+    expect(await screen.findByText('Kurtarma anahtarı eklenmiş')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'İşlemler' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Anahtarı döndür|Emekli et|İşlemler|Anahtarı kaldır|Anahtarı değiştir|Anahtarı kaydet/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Kurtarma anahtarını ekleyin veya değiştirin')).not.toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('exposes six URL-addressable sections and loads only the active section', async () => {
@@ -377,6 +412,40 @@ describe('platform tenant detail', () => {
     mount('storage-computers')
     expect(await screen.findByRole('heading', { name: 'Depolama bağlantıları' })).toBeInTheDocument()
     expect(await screen.findByText('Bu alan için yetkiniz yok')).toBeInTheDocument()
+  })
+
+  it('renders storage connections without nested cards, quota StatusBadge with hyphen for null remaining, and no axe violations', async () => {
+    vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [makeManaged()] })
+    vi.mocked(storageApi.getPlatformTenantQuota).mockResolvedValue({
+      tenantId: 'tenant-a',
+      limitBytes: null,
+      unlimited: true,
+      usedBytes: 0,
+      reservedBytes: 0,
+      remainingBytes: null,
+      state: 'Unlimited',
+      warningThreshold: 80,
+      criticalThreshold: 95,
+      accountingMode: 'LogicalArtifactBytes',
+      enforcementMode: 'BlockNewBackups',
+      subscriptionStatus: 'NoSubscription',
+      newBackupsAllowed: false,
+      denialCode: 'subscription_required',
+      plan: null,
+      includedStorageScopes: [{ kind: 'all' }],
+      calculatedAt: '2026-10-08T12:00:00Z',
+      policy: { policyId: 'policy-1', key: 'default', version: 1 },
+    })
+    const { container } = mount('storage')
+    const connectionsSection = await screen.findByRole('region', { name: 'Depolama bağlantıları' })
+    const storageSection = await screen.findByRole('region', { name: /Depolama ve Kota/ })
+    await within(connectionsSection).findByText('Merkezi depolama')
+    await within(storageSection).findByText('Kalan')
+    expect(connectionsSection).not.toHaveClass('bg-card')
+    expect(container.querySelectorAll('.text-card-foreground .text-card-foreground')).toHaveLength(0)
+    expect(within(storageSection).getByText('Abonelik yok').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
+    expect(within(storageSection).getByText('Kalan').nextElementSibling).toHaveTextContent('-')
+    expect(await axeViolations(container)).toEqual([])
   })
 })
 

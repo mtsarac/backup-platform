@@ -74,10 +74,12 @@ export function PlatformQuotaPoliciesPage() {
       </DropdownMenuContent>
     </DropdownMenu> }] : []),
   ]
+  const empty = !query.isPending && !query.error && policies.length === 0 && !state.filtering
+  const newPolicy = <Button onClick={() => setIsCreating(true)}><Plus aria-hidden="true" className="size-4" />{tx("Yeni politika")}</Button>
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx("Kota politikaları")} description={tx("Tenant'ların depolama hesaplama yöntemlerini, eşiklerini ve engelleme kurallarını yönetin.")} actions={<>
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshCw aria-hidden="true" className={`size-4 ${query.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{tx("Yenile")}</Button>
-      {large && <Button onClick={() => setIsCreating(true)}><Plus aria-hidden="true" className="size-4" />{tx("Yeni politika")}</Button>}
+      {large && !empty && newPolicy}
     </>} />
     <Notice tone="info" title={tx("Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez")}>{tx("Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.")}</Notice>
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
@@ -85,6 +87,7 @@ export function PlatformQuotaPoliciesPage() {
       <DataTable caption={tx("Kota politikaları")} rows={list.rows} columns={columns} sort={sortProps(state)} keyExtractor={(policy) => policy.policyId}
         isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={policies.length === 0 ? tx("Tanımlı kota politikası bulunamadı.") : tx("Aramayla eşleşen kayıt yok.")}
+        emptyAction={large && empty ? newPolicy : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}
         pagination={query.data && { page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }} />
     </>}

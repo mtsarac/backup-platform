@@ -49,6 +49,15 @@ export function PlatformPlansPage() {
     { key: 'storageLimitBytes', sortable: true, header: tx('Depolama limiti'), render: (plan) => formatGb(plan.storageLimitBytes) },
     { key: 'tenantCount', sortable: true, header: tx('Çalışma alanı sayısı'), render: (plan) => plan.tenantCount },
     { key: 'createdAt', sortable: true, header: tx('Oluşturulma'), render: (plan) => formatDateTime(plan.createdAt) },
+    { key: 'technical', header: tx('Teknik ayrıntılar'), selfLabeled: true, wrap: true, render: (plan) => <TechnicalDetails items={[
+      { label: tx("Plan kimliği"), value: plan.planId },
+      { label: tx("Limit (bayt)"), value: plan.storageLimitBytes === null ? '-' : String(plan.storageLimitBytes) },
+      { label: tx("Politika referansı"), value: plan.quotaPolicyReference ?? '-' },
+      { label: tx("Politika sürümü"), value: String(plan.policyConfigurationVersion) },
+      { label: tx("Sistem anahtarı"), value: plan.systemKey ?? '-' },
+      { label: tx("Oluşturulma zamanı"), value: formatDateTime(plan.createdAt) },
+      { label: tx("Güncellendi"), value: formatDateTime(plan.updatedAt) },
+    ]} /> },
     ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), wrap: true, render: (plan: Plan) => plan.isSystem
       ? <span className="text-sm text-muted-foreground">{tx("Sistem planı; salt okunur.")}</span>
       : <DropdownMenu>
@@ -60,15 +69,6 @@ export function PlatformPlansPage() {
           <DropdownMenuItem onClick={() => { setEnabled.reset(); setToggling(plan) }}>{plan.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu> }] : []),
-    { key: 'technical', header: tx('Teknik ayrıntılar'), selfLabeled: true, wrap: true, render: (plan) => <TechnicalDetails items={[
-      { label: tx("Plan kimliği"), value: plan.planId },
-      { label: tx("Limit (bayt)"), value: plan.storageLimitBytes === null ? '-' : String(plan.storageLimitBytes) },
-      { label: tx("Politika referansı"), value: plan.quotaPolicyReference ?? '-' },
-      { label: tx("Politika sürümü"), value: String(plan.policyConfigurationVersion) },
-      { label: tx("Sistem anahtarı"), value: plan.systemKey ?? '-' },
-      { label: tx("Oluşturulma zamanı"), value: formatDateTime(plan.createdAt) },
-      { label: tx("Güncellendi"), value: formatDateTime(plan.updatedAt) },
-    ]} /> },
   ]
   const empty = data?.totalCount === 0 && !state.filtering
   const statusNames: Record<string, string> = { all: tx('Tümü'), true: tx('Etkin'), false: tx('Devre dışı') }

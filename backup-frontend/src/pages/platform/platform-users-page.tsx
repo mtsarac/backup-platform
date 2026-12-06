@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
-import { Notice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { SecretField } from '@/components/ui/secret-field'
 import { useSecretValue } from '@/components/ui/secret-value'
 import { PageHeader } from '@/components/ui/page-header'
@@ -33,7 +33,6 @@ import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { actionName } from '@/lib/accessible-name'
 
-// The workspaces a new user can be added to, paged inside the dialog; the page is reset when the dialog closes.
 const tenantPickerConfig = { pageKey: 'tenants-page', sort: { first: { name: 'asc' }, default: { key: 'name', dir: 'asc' } } } as const
 
 function UserDialog({ user, onClose, onSaved }: { user?: PlatformUser; onClose: () => void; onSaved: (name: string) => void }) {
@@ -81,7 +80,7 @@ function TemporaryPasswordDialog({ user, onClose, onAssigned }: { user: Platform
     mutation.mutate(tempPassword.take(), { onSuccess: () => { onAssigned(user.displayName); onClose() } })
   }
   return <FormDialog title={tx('Geçici şifre ata')} submitLabel={tx('Geçici şifre ata')} pendingLabel={tx('Atanıyor…')} pending={mutation.isPending} onSubmit={submit} onClose={onClose} error={mutation.error}>
-    <p className="text-sm text-text-muted">{tx('Geçici şifre atandığında kullanıcının tüm açık oturumları sonlandırılır ve sonraki girişinde şifresini değiştirmesi zorunlu tutulur.')}</p>
+    <p className="text-sm text-muted-foreground">{tx('Geçici şifre atandığında kullanıcının tüm açık oturumları sonlandırılır ve sonraki girişinde şifresini değiştirmesi zorunlu tutulur.')}</p>
     <SecretField label={tx('Geçici şifre')} hint={tx('En az 12 karakter olmalıdır.')} required value={tempPassword.value} invalid={invalidField === 'temporaryPassword'} onChange={tempPassword.set} />
   </FormDialog>
 }
@@ -142,7 +141,7 @@ export function PlatformUsersPage() {
               void query.refetch()
             } catch (e) { setActionError(e) }
           }}>{tx('Etkinleştir')}</DropdownMenuItem>
-          : <DropdownMenuItem variant="destructive" onClick={() => { setSaved(null); setActionError(null); setDisableReason(''); setDisablingUser(user) }}>{tx('Devre dışı bırak')}</DropdownMenuItem>}
+          : <DropdownMenuItem variant="destructive" onClick={() => { disableMutation.reset(); setSaved(null); setActionError(null); setDisableReason(''); setDisablingUser(user) }}>{tx('Devre dışı bırak')}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu> }] : []),
   ]
@@ -152,7 +151,7 @@ export function PlatformUsersPage() {
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx('Kullanıcılar')} description={tx('Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.')} actions={!empty && newUser} />
     {saved && <Notice tone="success">{saved.action === 'temp' ? tx('“{0}” kullanıcısına geçici şifre atandı.', { '0': saved.name }) : saved.action === 'enabled' ? tx('“{0}” kullanıcısı etkinleştirildi.', { '0': saved.name }) : saved.action === 'disabled' ? tx('“{0}” kullanıcısı devre dışı bırakıldı.', { '0': saved.name }) : saved.created ? tx('“{0}” kullanıcısı oluşturuldu.', { '0': saved.name }) : tx('“{0}” kullanıcısı kaydedildi.', { '0': saved.name })}</Notice>}
-    {Boolean(actionError) && <Notice tone="warning">{actionError instanceof ApiError && actionError.code === 'last_platform_admin' ? tx('Son Platform Yöneticisi devre dışı bırakılamaz.') : tx('İşlem başarısız oldu.')}</Notice>}
+    {Boolean(actionError) && <ErrorNotice error={actionError} />}
     <ListToolbar state={state} label={tx('Kullanıcı filtreleri')} total={data?.totalCount} search={{ label: tx('Kullanıcı ara'), placeholder: tx('Ad veya kullanıcı adı') }} />
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
@@ -170,7 +169,6 @@ export function PlatformUsersPage() {
       onConfirm={() => {
         disableMutation.mutate(disableReason.trim() || undefined, {
           onSuccess: () => { setSaved({ name: disablingUser.displayName, created: false, action: 'disabled' }); setDisablingUser(null); void query.refetch() },
-          onError: (err) => { setActionError(err); setDisablingUser(null) }
         })
       }}>
       <Field label={tx('Devre dışı bırakma nedeni')}>{(control) => <TextInput {...control} value={disableReason} placeholder={tx('İsteğe bağlı açıklama')} onChange={(e) => setDisableReason(e.target.value)} />}</Field>

@@ -301,12 +301,20 @@ describe('Platform Quota Policies Page and Dialog', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('keeps policy creation available from the header when no policies exist', async () => {
+  it('renders Yeni politika in the empty state rather than the header when no policies exist, and renders AccessDenied on 403', async () => {
     vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [] })
-    renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    const { unmount } = renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     await screen.findByText('Tanımlı kota politikası bulunamadı.')
-    await userEvent.click(screen.getByRole('button', { name: 'Yeni politika' }))
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Yeni politika' })).not.toBeInTheDocument()
+    const buttons = screen.getAllByRole('button', { name: 'Yeni politika' })
+    expect(buttons).toHaveLength(1)
+    await userEvent.click(buttons[0])
     expect(await screen.findByRole('dialog')).toHaveTextContent('Yeni kota politikası')
+    unmount()
+
+    vi.mocked(storageApi.getQuotaPolicies).mockRejectedValue(new ApiError(403))
+    renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bu alan için yetkiniz yok')
   })
 
   it('renders policies list and handles create dialog with ProviderType scope', async () => {

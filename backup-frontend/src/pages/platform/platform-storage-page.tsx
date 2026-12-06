@@ -74,13 +74,13 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
         )}
         <Facts columns={3}>
           <Fact label={tx("Satılan alan")} hint={tx("Etkin sınırlı paketlerin toplamı.")}>
-            <span className="text-lg font-semibold tabular-nums text-text-heading">{formatBytes(soldBytes)}</span>
+            <span className="text-lg font-semibold tabular-nums text-foreground">{formatBytes(soldBytes)}</span>
           </Fact>
           <Fact
             label={tx("Kullanılan alan")}
             hint={hasPhysical && central?.totalBytes != null ? tx("Toplam fiziksel alan: {0}", { "0": formatBytes(central.totalBytes) }) : undefined}
           >
-            <span className="text-lg font-semibold tabular-nums text-text-heading">
+            <span className="text-lg font-semibold tabular-nums text-foreground">
               {hasPhysical && central?.usedBytes != null ? formatBytes(central.usedBytes) : '-'}
             </span>
           </Fact>
@@ -88,14 +88,14 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
             label={tx("Boş alan")}
             hint={hasPhysical && central?.reservedFreeBytes != null ? tx("Korunan güvenlik payı: {0}", { "0": formatBytes(central.reservedFreeBytes) }) : undefined}
           >
-            <span className="text-lg font-semibold tabular-nums text-text-heading">
+            <span className="text-lg font-semibold tabular-nums text-foreground">
               {hasPhysical && central?.freeBytes != null ? formatBytes(central.freeBytes) : '-'}
             </span>
           </Fact>
         </Facts>
         {hasPhysical && (
           <div className="space-y-1">
-            <div className="flex justify-between text-xs text-text-muted">
+            <div className="flex justify-between text-xs text-muted-foreground">
               <span>{tx("Doluluk oranı")}</span>
               <span>{percentUsed}%</span>
             </div>
@@ -165,7 +165,7 @@ export function PlatformStoragePage() {
             {row.tenantName}
           </Link>
           {!row.hasUsage && (
-            <div className="text-xs text-text-muted">{tx("Henüz hesaplanmadı")}</div>
+            <div className="text-xs text-muted-foreground">{tx("Henüz hesaplanmadı")}</div>
           )}
           {row.hasUsage && !row.usageCurrent && (
             <div><StatusBadge variant="warning" className="mt-0.5">{tx("Kullanım hesabı güncel değil")}</StatusBadge></div>
@@ -179,14 +179,14 @@ export function PlatformStoragePage() {
       sortable: true,
       wrap: true,
       render: (row) => {
-        if (!row.hasUsage || row.usedBytes === null) return <span className="text-sm text-text-muted">{tx("Henüz hesaplanmadı")}</span>
+        if (!row.hasUsage || row.usedBytes === null) return <span className="text-sm text-muted-foreground">{tx("Henüz hesaplanmadı")}</span>
         const used = row.usedBytes
         const reserved = row.reservedBytes ?? 0
         const limit = row.limitBytes
 
         return (
           <div className="min-w-0 space-y-1">
-            <div className="text-sm font-semibold tabular-nums text-text-heading">{formatBytes(used + reserved)}</div>
+            <div className="text-sm font-semibold tabular-nums text-foreground">{formatBytes(used + reserved)}</div>
             {limit !== null && (
               <QuotaMeter
                 usedBytes={used}

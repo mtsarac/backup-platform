@@ -111,7 +111,7 @@ export function SharesTable({
       render: (share: BackupShareView) => (
         <>
           {share.createdByDisplayName || share.createdByUserId}
-          <span className="block text-sm text-text-muted"><span>{accountRoleLabel(share.createdByRole)}</span>{large && <> · <span>{formatDateTime(share.createdAtUtc)}</span></>}</span>
+          <span className="block text-sm text-muted-foreground"><span>{accountRoleLabel(share.createdByRole)}</span>{large && <> · <span>{formatDateTime(share.createdAtUtc)}</span></>}</span>
         </>
       ),
     },

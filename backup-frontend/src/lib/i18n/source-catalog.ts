@@ -3088,7 +3088,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Paylaşım iptal edildi": {"tr":"Paylaşım iptal edildi","en":"Share revoked"},
   "“{0}” kullanıcısı etkinleştirildi.": {"tr":"“{0}” kullanıcısı etkinleştirildi.","en":"User “{0}” enabled."},
   "“{0}” kullanıcısı devre dışı bırakıldı.": {"tr":"“{0}” kullanıcısı devre dışı bırakıldı.","en":"User “{0}” disabled."},
-  "Son Platform Yöneticisi devre dışı bırakılamaz.": {"tr":"Son Platform Yöneticisi devre dışı bırakılamaz.","en":"The last Platform Administrator cannot be disabled."},
   "Kullanıcıyı devre dışı bırak": {"tr":"Kullanıcıyı devre dışı bırak","en":"Disable user"},
   "Devre dışı bırakma nedeni": {"tr":"Devre dışı bırakma nedeni","en":"Disable reason"},
   "İsteğe bağlı açıklama": {"tr":"İsteğe bağlı açıklama","en":"Optional reason"},
