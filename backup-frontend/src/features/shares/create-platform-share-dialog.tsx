@@ -81,7 +81,7 @@ export function CreatePlatformShareDialog({
             />
           </div>
         ) : (
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-muted-foreground">
             {tx('Yedek dosyası seçmek için önce bir tenant belirleyin.')}
           </p>
         )}

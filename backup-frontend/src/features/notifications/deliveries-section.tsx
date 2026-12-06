@@ -6,7 +6,7 @@ import { Field } from '@/components/ui/field'
 import { Section } from '@/components/ui/section'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { TechnicalDetails } from '@/components/ui/technical-details'
+import { DetailList } from './detail-list'
 import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -50,7 +50,7 @@ export function DeliveriesSection() {
     { key: 'errorCode', header: tx('Hata kodu'), wrap: true, render: delivery => delivery.errorCode ?? '-' },
     {
       key: 'details', header: tx('Ayrıntılar'), card: 'hidden', wrap: true,
-      render: delivery => <TechnicalDetails items={[
+      render: delivery => <DetailList items={[
         { label: tx('Gönderim kimliği'), value: delivery.id },
         { label: tx('Olay kimliği'), value: delivery.eventId },
         { label: tx('Olay türü'), value: delivery.eventType },

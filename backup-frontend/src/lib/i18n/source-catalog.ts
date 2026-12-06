@@ -318,7 +318,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kapasite bilgisi yükleniyor…": {"tr":"Kapasite bilgisi yükleniyor…","en":"Loading capacity…"},
   "Kapasite bilgisi henüz sorgulanmadı. “Kapasiteyi Sorgula” düğmesini kullanarak güncel durumu alabilirsiniz.": {"tr":"Kapasite bilgisi henüz sorgulanmadı. “Kapasiteyi Sorgula” düğmesini kullanarak güncel durumu alabilirsiniz.","en":"Capacity has not been measured yet. Use “Probe Capacity” to request a current measurement."},
   "Kapasite sorgulama başarısız oldu.": {"tr":"Kapasite sorgulama başarısız oldu.","en":"The capacity probe failed."},
-  "Kapasite geçmişi — en son {0} ölçüm": {"tr":"Kapasite geçmişi — en son {0} ölçüm","en":"Capacity history — latest {0} measurements"},
+  "Kapasite geçmişi - en son {0} ölçüm": {"tr":"Kapasite geçmişi - en son {0} ölçüm","en":"Capacity history - latest {0} measurements"},
   "Kapasite sorgusu sırada; Agent yanıtı bekleniyor.": {"tr":"Kapasite sorgusu sırada; yedekleme bilgisayarı yanıtı bekleniyor.","en":"Capacity probe queued; waiting for the backup computer response."},
   "Yedekleme sağlığı": {"tr":"Yedekleme sağlığı","en":"Backup health"},
   "Sağlık bilgisi alınamadı.": {"tr":"Sağlık bilgisi alınamadı.","en":"Backup health could not be loaded."},

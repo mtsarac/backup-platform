@@ -13,7 +13,7 @@ export function SharesPage() {
   const shares = query.data ?? []
   return (
     <div className="space-y-6">
-      <p className="text-sm text-text-muted">{tx('Platform Yöneticisi\'nin bir yedeği süreli indirmesine verdiğiniz izinler. Genellikle destek isterken gerekir.')}</p>
+      <p className="text-sm text-muted-foreground">{tx('Platform Yöneticisi\'nin bir yedeği süreli indirmesine verdiğiniz izinler. Genellikle destek isterken gerekir.')}</p>
       <SharesTable
         shares={shares}
         isPending={query.isPending}

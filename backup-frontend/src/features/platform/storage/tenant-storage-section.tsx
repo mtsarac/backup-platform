@@ -1,4 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useState } from 'react'
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -12,8 +13,10 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
-export function TenantStorageSection({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
+export function TenantStorageSection({ tenantId, tenantName, editable: allowed = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
+  const large = useLargeScreen()
+  const editable = allowed && large
   const query = usePlatformTenantQuota(tenantId)
   const reconcile = useReconcileUsage(tenantId)
   const rebuild = useRebuildUsage(tenantId)

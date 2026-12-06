@@ -11,8 +11,8 @@
       "files": ["src/features/**/*.tsx", "src/pages/**/*.tsx", "src/components/data/**/*.tsx", "src/components/layout/**/*.tsx"],
       "excludeFiles": ["**/*.test.tsx"],
       "rules": {
-        "design-language/no-raw-table": "warn",
-        "design-language/no-base-control": "warn"
+        "design-language/no-raw-table": "error",
+        "design-language/no-base-control": "error"
       }
     }
   ]

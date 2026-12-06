@@ -17,5 +17,5 @@ export function SizeAnomalyComparison({ run }: { run: BackupRun }) {
   if (!isFeatureEnabled('sizeAnomaly')) return null
   if (run.sizeAnomalyBaselineBytes == null || run.sizeAnomalyDeviationRatio == null) return null
   const deviation = run.sizeAnomalyDeviationRatio.toLocaleString(currentLocale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'always' })
-  return <p className="whitespace-normal text-sm text-text-muted">{tx('Geçmiş ortalama: {0} · Sapma: {1}', { '0': formatBytes(run.sizeAnomalyBaselineBytes), '1': deviation })}</p>
+  return <p className="whitespace-normal text-sm text-muted-foreground">{tx('Geçmiş ortalama: {0} · Sapma: {1}', { '0': formatBytes(run.sizeAnomalyBaselineBytes), '1': deviation })}</p>
 }

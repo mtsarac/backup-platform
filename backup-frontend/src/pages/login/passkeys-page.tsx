@@ -139,7 +139,7 @@ export function PasskeysPage() {
 
       {addOpen && (
         <Card as="form" padding="lg" onSubmit={handleAdd} className="space-y-4">
-          <h2 className="text-lg font-semibold text-text-heading">{tx('Geçiş anahtarı ekle')}</h2>
+          <h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarı ekle')}</h2>
           <Field label={tx('Geçiş anahtarı adı')} required>
             {(control) => (
               <TextInput
@@ -188,8 +188,8 @@ export function PasskeysPage() {
 
       {deleteTarget && (
         <Card as="form" padding="lg" onSubmit={handleDelete} className="space-y-4">
-          <h2 className="text-lg font-semibold text-text-heading">{tx('Geçiş anahtarı kaldır')}</h2>
-          <p className="text-sm text-text-muted">
+          <h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarı kaldır')}</h2>
+          <p className="text-sm text-muted-foreground">
             {tx('Bu geçiş anahtarını kaldırmak istediğinizden emin misiniz?')} (<strong>{deleteTarget.name}</strong>)
           </p>
           {!verifyWithPasskey && <Field label={tx('Mevcut şifreniz')} hint={tx('Güvenlik doğrulaması için mevcut şifrenizi girin.')} required>
@@ -243,14 +243,14 @@ export function PasskeysPage() {
               <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
-                    <Key aria-hidden="true" className="size-4 text-text-muted" />
-                    <p className="break-words font-semibold text-text-heading">{passkey.name}</p>
+                    <Key aria-hidden="true" className="size-4 text-muted-foreground" />
+                    <p className="break-words font-semibold text-foreground">{passkey.name}</p>
                   </div>
-                  <p className="text-sm text-text-muted">
+                  <p className="text-sm text-muted-foreground">
                     {tx('Kayıt tarihi')}: {formatDateTime(passkey.createdAt)}
                   </p>
                   {passkey.lastUsedAt && (
-                    <p className="text-sm text-text-muted">
+                    <p className="text-sm text-muted-foreground">
                       {tx('Son kullanım')}: {formatDateTime(passkey.lastUsedAt)}
                     </p>
                   )}

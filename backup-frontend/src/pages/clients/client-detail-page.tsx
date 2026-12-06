@@ -1,4 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -37,6 +38,7 @@ export function ClientDetailPage() {
 
 function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) {
   useLanguage()
+  const large = useLargeScreen()
   const query = useAgent(tenantId, id)
   const client = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -59,7 +61,7 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
           description={<>{tx("Son görülme")}: {agent.lastSeenAt ? agent.status === 'Revoked' ? formatDateTime(agent.lastSeenAt) : <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı')}</>}
           meta={agent.status === 'Revoked' ? <StatusPill domain="agent" status="Revoked" /> : <><StatusPill domain="agent" status={agent.connectivity} />{agent.status !== 'Active' && <StatusPill domain="agent" status={agent.status} />}</>}
           actions={<>
-            {agent.status !== 'Revoked' && <Button variant="destructive" onClick={() => { revoke.reset(); setConfirmOpen(true) }}>{tx("Bilgisayar kaydını iptal et")}</Button>}
+            {large && agent.status !== 'Revoked' && <Button variant="destructive" onClick={() => { revoke.reset(); setConfirmOpen(true) }}>{tx("Bilgisayar kaydını iptal et")}</Button>}
           </>} />
         {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx("Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.")}</Notice>}
         {agent.status !== 'Revoked' && supportsDiscovery(agent.capabilities) && <AgentDatabases agentId={id} />}
@@ -100,7 +102,7 @@ function AgentJobs({ agentId }: { agentId: string }) {
   const columns: Column<BackupJob>[] = [
     { key: 'name', header: tx('Yedekleme işi'), sortable: true, card: 'title', wrap: true, render: (job) => <Link className={`font-medium ${linkClass}`} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link> },
     { key: 'enabled', card: 'status', header: tx('Durum'), sortable: true, render: (job) => <StatusPill status={job.enabled && !job.agentRevoked ? 'Active' : 'Disabled'} /> },
-    { key: 'lastRun', header: tx('Son sonuç'), sortable: true, render: (job) => job.lastRun ? <div className="flex flex-wrap items-center gap-2"><StatusPill status={job.lastRun.status} /><span className="text-sm text-text-muted"><RelativeTime value={job.lastRun.createdAt} /></span></div> : tx('Henüz çalışmadı') },
+    { key: 'lastRun', header: tx('Son sonuç'), sortable: true, render: (job) => job.lastRun ? <div className="flex flex-wrap items-center gap-2"><StatusPill status={job.lastRun.status} /><span className="text-sm text-muted-foreground"><RelativeTime value={job.lastRun.createdAt} /></span></div> : tx('Henüz çalışmadı') },
     { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: (job) => job.nextOccurrenceAt && !job.agentRevoked ? <RelativeTime value={job.nextOccurrenceAt} /> : tx('Zamanlanmadı') },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: job => <RelativeTime value={job.createdAt} /> },
   ]

@@ -35,7 +35,7 @@ export function AgentSettingsForm({ settings }: { settings: AgentSettings }) {
       <Field label={tx("Kayıt anahtarının geçerlilik süresi (dakika)")} error={lifetimeError} hint={tx("Kullanılmamış bir kurulum komutu bu süre sonunda geçersiz olur. Kurulu bilgisayarlar etkilenmez.")}>
         {(control) => <TextInput {...control} type="number"  min={minMinutes} max={maxMinutes} step={1} value={lifetime} onChange={(event) => setLifetime(event.target.value)} />}
       </Field>
-      <p className="text-sm text-text-muted">{tx('Son güncelleme')}: {formatDateTime(settings.updatedAt, tx('Henüz bildirilmedi'))}</p>
+      <p className="text-sm text-muted-foreground">{tx('Son güncelleme')}: {formatDateTime(settings.updatedAt, tx('Henüz bildirilmedi'))}</p>
       {save.isError && !urlError && !lifetimeError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("Yedekleme bilgisayarı ayarları kaydedildi.")}</Notice>}
       <Button type="submit" disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button>

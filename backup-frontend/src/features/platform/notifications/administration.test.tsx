@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react'
+import { chooseOption } from '@/test/select'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as clientModule from '@/lib/api/client'
@@ -67,7 +68,7 @@ describe('notification administration', () => {
     expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20', expect.anything())
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20&search=smtp', expect.anything()))
-    await user.selectOptions(screen.getByLabelText('Sırala'), 'attempts:desc')
+    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'Deneme, azalan')
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20&search=smtp&sort=attempts&dir=desc', expect.anything()))
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=2&pageSize=20&search=smtp&sort=attempts&dir=desc', expect.anything()))

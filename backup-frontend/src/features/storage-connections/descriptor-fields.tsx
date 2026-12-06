@@ -31,7 +31,7 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
     }
     if (providerType === 'sftp' && field.name === 'authenticationType') {
       return <div key={field.name} className={`space-y-1 text-sm ${width}`}>
-        <label htmlFor={id} className="block font-medium text-text-heading">{configLabel(field, providerType)}</label>
+        <label htmlFor={id} className="block font-medium text-foreground">{configLabel(field, providerType)}</label>
         <Select id={id} value={String(values[field.name] ?? 'password')} aria-invalid={invalid} onChange={(event) => onChange(field.name, event.target.value)}>
           <option value="password">{tx("Parola")}</option>
           <option value="private-key">{tx("Özel anahtar")}</option>
@@ -39,11 +39,11 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
       </div>
     }
     return <div key={field.name} className={`space-y-1 text-sm ${width}`}>
-      <label htmlFor={id} className={`block font-medium text-text-heading${field.required ? ' required-mark' : ''}`}>{configLabel(field, providerType)}</label>
+      <label htmlFor={id} className={`block font-medium text-foreground${field.required ? ' required-mark' : ''}`}>{configLabel(field, providerType)}</label>
       <TextInput id={id} type={field.kind === 'Number' ? 'number' : 'text'} value={String(values[field.name] ?? '')} maxLength={field.kind === 'Text' ? field.maxLength ?? undefined : undefined}
         required={field.required} aria-invalid={invalid} onChange={(event) => onChange(field.name, event.target.value)} />
-      {providerType === 'sftp' && field.name === 'hostKeyFingerprint' && <span className="block text-sm text-text-muted">{tx("Sunucu yöneticinizden parmak izini isteyin ya da ssh-keygen -lf çıktısını yapıştırın. Örnek: SHA256:AbCd…")}</span>}
-      {providerType === 'local' && field.name === 'volume' && <span className="block text-sm text-text-muted">{tx("Yedekleme bilgisayarında tanımlı disk adı")}</span>}
+      {providerType === 'sftp' && field.name === 'hostKeyFingerprint' && <span className="block text-sm text-muted-foreground">{tx("Sunucu yöneticinizden parmak izini isteyin ya da ssh-keygen -lf çıktısını yapıştırın. Örnek: SHA256:AbCd…")}</span>}
+      {providerType === 'local' && field.name === 'volume' && <span className="block text-sm text-muted-foreground">{tx("Yedekleme bilgisayarında tanımlı disk adı")}</span>}
     </div>
   })}</div>
 }

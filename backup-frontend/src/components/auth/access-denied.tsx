@@ -15,5 +15,5 @@ export function AccessDenied({ what, title = tx("Bu alan için yetkiniz yok"), s
   const Heading = standalone ? 'h1' : 'h2'
   const notice = <ErrorNotice className="mx-auto max-w-lg" title={<Heading className="text-lg font-semibold">{title}</Heading>} {...accessDenied(what)}
     control={control ?? <Link className={linkClass} to="/">{tx("Ana sayfaya dön")}</Link>} />
-  return standalone ? <main className="flex min-h-svh items-center justify-center bg-surface-2 p-6">{notice}</main> : notice
+  return standalone ? <main className="flex min-h-svh items-center justify-center bg-muted p-6">{notice}</main> : notice
 }

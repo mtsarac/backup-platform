@@ -21,8 +21,8 @@ vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/artifacts/api')
 
 const quota = { limitBytes: 10_000_000_000, usedBytes: 6_200_000_000, reservedBytes: 0, remainingBytes: 3_800_000_000, state: 'Normal', subscriptionStatus: 'Active' } as TenantQuota
-function mount() {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/tenants/tenant-a/storage']}><Routes><Route path="/tenants/tenant-a/storage" element={<StorageLayout />}><Route index element={<ConnectionList />} /></Route></Routes></MemoryRouter></QueryClientProvider>)
+function mount(search = '') {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[`/tenants/tenant-a/storage${search}`]}><Routes><Route path="/tenants/tenant-a/storage" element={<StorageLayout />}><Route index element={<ConnectionList />} /></Route></Routes></MemoryRouter></QueryClientProvider>)
 }
 beforeEach(() => {
   vi.resetAllMocks()
@@ -70,6 +70,11 @@ describe('Depolama', () => {
     expect(screen.getByRole('heading', { name: 'Silinemeyen yedek dosyaları' })).toBeInTheDocument()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(artifactApi.listArtifacts).toHaveBeenCalledWith('tenant-a', expect.objectContaining({ state: 'DeleteFailed' }), expect.any(AbortSignal))
+  })
+  it('falls back to the last page when the failed list is asked for a page past it', async () => {
+    vi.mocked(artifactApi.listArtifacts).mockResolvedValue({ items: [], totalCount: 30, page: 9, pageSize: 25 })
+    mount('?failed-page=9')
+    await waitFor(() => expect(artifactApi.listArtifacts).toHaveBeenLastCalledWith('tenant-a', expect.objectContaining({ page: 2, state: 'DeleteFailed' }), expect.any(AbortSignal)))
   })
   it('pages failed artifacts through the server', async () => {
     vi.mocked(artifactApi.listArtifacts).mockResolvedValue({ items: [{ id: 'a', jobName: 'Muhasebe', replicas: [] } as unknown as BackupArtifact], totalCount: 30, page: 1, pageSize: 25 })

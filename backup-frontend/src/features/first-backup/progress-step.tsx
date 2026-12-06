@@ -2,6 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { ProgressBar } from '@/components/data/progress-bar'
@@ -36,8 +37,8 @@ export function ReadyStep({ settings, pending, failures, onStart, base }: { sett
   useLanguage()
   const when = settings.scheduled ? tx('İlk yedek zamanlanan saatte alınacak ({0}).', { '0': schedulePresetLabel(settings.cronExpression) ?? tx('Özel zamanlama') }) : tx('Yedekleme elle çalıştırılır; ilk yedeği siz başlatırsınız.')
   return <section aria-labelledby="first-backup-ready" className="space-y-4">
-    <h2 id="first-backup-ready" className="text-lg font-semibold text-text-heading">{tx('Yedekleme oluşturuldu')}</h2>
-    <p className="text-text">{when}</p>
+    <h2 id="first-backup-ready" className="text-lg font-semibold text-foreground">{tx('Yedekleme oluşturuldu')}</h2>
+    <p className="text-foreground">{when}</p>
     {failures.map((error, index) => <ErrorNotice key={index} title={tx('İlk yedek başlatılamadı')} error={error} />)}
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" size="lg" disabled={pending} onClick={onStart}>{pending ? tx('Başlatılıyor…') : tx('Şimdi başlat')}</Button>
@@ -53,7 +54,7 @@ export function ProgressStep({ items, names, runIds, settings, base }: { items: 
   const [finished, setFinished] = useState<ReadonlySet<string>>(new Set())
   const allDone = items.every(item => finished.has(item.key))
   return <section aria-labelledby="first-backup-progress" className="space-y-4">
-    <h2 id="first-backup-progress" className="text-lg font-semibold text-text-heading">{tx('İlk yedek')}</h2>
+    <h2 id="first-backup-progress" className="text-lg font-semibold text-foreground">{tx('İlk yedek')}</h2>
     <ul className="space-y-4">{items.map(item => <li key={item.key}>
       <ItemProgress runId={runIds[item.key]} name={names(item)} where={where} onFinished={() => setFinished(previous => new Set(previous).add(item.key))} />
     </li>)}</ul>
@@ -69,7 +70,7 @@ function ItemProgress({ runId, name, where, onFinished }: { runId: string; name:
   const finishedNow = Boolean(run && !isActiveRun(run.status))
   useEffect(() => { if (finishedNow) onFinished() }, [finishedNow]) // eslint-disable-line react-hooks/exhaustive-deps
   if (query.error) return <ErrorNotice title={name} error={query.error} onRetry={() => void query.refetch()} />
-  if (!run) return <p role="status" className="text-sm text-text-muted">{tx('{0}: Hazırlanıyor', { '0': name })}</p>
+  if (!run) return <p role="status" className="text-sm text-muted-foreground">{tx('{0}: Hazırlanıyor', { '0': name })}</p>
   if (run.status !== 'Succeeded' && !isActiveRun(run.status)) return <Notice tone="warning" title={tx('{0}: ilk yedek alınamadı', { '0': name })}>
     {run.reason ?? tx('Ayrıntı için yedeğin sayfasına bakın.')} <Link className="text-primary hover:underline" to={`/tenants/${tenantId}/backup-runs/${run.id}`}>{tx('Ayrıntı')}</Link>
   </Notice>
@@ -77,24 +78,24 @@ function ItemProgress({ runId, name, where, onFinished }: { runId: string; name:
   const percent = run.attempts.at(-1)?.progressPercent
   const artifact = run.attempts.flatMap(attempt => attempt.artifacts)[0]
   const shown = phase === 'done' ? 100 : percent
-  return <div className="space-y-3 rounded-lg border border-border bg-surface p-4">
+  return <Card className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-medium text-text-heading">{name}</h3>
+      <h3 className="font-medium text-foreground">{name}</h3>
       {phase === 'done' ? <StatusPill level="safe">{phaseLabel(phase)}</StatusPill> : <StatusPill level="running">{phaseLabel(phase)}</StatusPill>}
     </div>
     <ProgressBar label={tx('{0}: ilerleme', { '0': name })} value={shown} valueText={shown == null ? phaseLabel(phase) : tx('{0}, %{1}', { '0': phaseLabel(phase), '1': Math.round(shown) })} />
     {/* The polite live region announces stage changes; the progress bar announces its own value. */}
     <p role="status" className="sr-only">{tx('{0}: {1}', { '0': name, '1': phaseLabel(phase) })}</p>
     {phase === 'done' && <div className="space-y-4">
-      <p className="font-medium text-text-heading">{tx('İlk yedeğiniz alındı ve doğrulandı')}</p>
+      <p className="font-medium text-foreground">{tx('İlk yedeğiniz alındı ve doğrulandı')}</p>
       <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
-        {artifact && <div><dt className="text-text-muted">{tx('Boyut')}</dt><dd>{formatBytes(artifact.sizeBytes)}</dd></div>}
-        <div><dt className="text-text-muted">{tx('Zaman')}</dt><dd>{formatDateTime(run.completedAt)}</dd></div>
-        <div><dt className="text-text-muted">{tx('Depolama')}</dt><dd>{where}</dd></div>
+        {artifact && <div><dt className="text-muted-foreground">{tx('Boyut')}</dt><dd>{formatBytes(artifact.sizeBytes)}</dd></div>}
+        <div><dt className="text-muted-foreground">{tx('Zaman')}</dt><dd>{formatDateTime(run.completedAt)}</dd></div>
+        <div><dt className="text-muted-foreground">{tx('Depolama')}</dt><dd>{where}</dd></div>
       </dl>
       {artifact && <TrialRestore tenantId={tenantId} artifact={artifact} />}
     </div>}
-  </div>
+  </Card>
 }
 
 function TrialRestore({ tenantId, artifact }: { tenantId: string; artifact: NonNullable<BackupRun['attempts'][number]['artifacts'][number]> }) {
@@ -102,9 +103,9 @@ function TrialRestore({ tenantId, artifact }: { tenantId: string; artifact: NonN
   const [choice, setChoice] = useState<{ skipped: true } | { restoreId: string } | null>(null)
   const blocked = restoreIneligibility(artifact)
   return <Section title={tx('Deneme geri yüklemesi')} description={tx('Yedeği yeni bir veritabanı olarak geri yükler; asıl verinize dokunmaz.')}>
-    {choice && 'skipped' in choice ? <p className="text-sm text-text-muted">{tx('Atlandı.')}</p>
+    {choice && 'skipped' in choice ? <p className="text-sm text-muted-foreground">{tx('Atlandı.')}</p>
       : choice ? <RestoreOutcome tenantId={tenantId} restoreId={choice.restoreId} />
-      : blocked ? <p className="text-sm text-text-muted">{blocked}</p>
+      : blocked ? <p className="text-sm text-muted-foreground">{blocked}</p>
       : <div className="flex flex-wrap items-end gap-3">
         <RestoreTestStarter tenantId={tenantId} artifact={artifact} label={tx('Geri yüklemeyi dene')} onStarted={restoreId => setChoice({ restoreId })} />
         <Button type="button" variant="outline" onClick={() => setChoice({ skipped: true })}>{tx('Atla')}</Button>

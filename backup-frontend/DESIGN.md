@@ -24,7 +24,7 @@ Goal: a consistent, plain, easy-on-the-eyes interface. Anything not allowed here
 - Tokens are the shadcn default neutral theme: `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `sidebar*`, `chart-*`, and `radius`. They live in `src/index.css` as CSS variables for `:root` and `.dark`, mapped through `@theme inline`.
 - Use only the Tailwind names those tokens produce (`bg-background`, `text-muted-foreground`, `border`, `bg-primary`, ...). Never a literal color, hex value, `rgb()`, or a default palette class such as `bg-red-500`.
 - No extra brand or accent color. The UI is neutral: black, white and grays. Keyboard focus uses `ring`.
-- Do not add custom tokens for surfaces, shadows, or elevation. Existing aliases remain temporarily for pages awaiting migration to these tokens.
+- Do not add custom tokens for surfaces, shadows, or elevation.
 
 ### Color is for status only
 
@@ -122,7 +122,7 @@ Lint and review reject the following under `src/features/` (and any page code ou
 3. A base control (button, input, select, textarea, dialog, card, badge, table) defined or hand-styled outside `src/components/ui`, instead of imported from it.
 4. A gradient, backdrop blur, large shadow, or emoji icon.
 
-The rule is implemented in the shared patterns ticket. Until then it is applied in review.
+The rule is implemented in `lint/design-language.js` and runs as an `error` in `bun run lint` and CI.
 
 ## Changing this document
 

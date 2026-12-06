@@ -11,7 +11,7 @@ export function FormGrid({ children }: { children: ReactNode }) {
 /** The "Neden soruluyor?" label plus the reason; `lead={false}` drops the label on later questions of the same step. */
 export function Why({ children, lead = true }: { children: ReactNode; lead?: boolean }) {
   useLanguage()
-  return <>{lead && <><span className="font-medium text-text-heading">{tx("Neden soruluyor?")}</span>{' '}</>}{children}</>
+  return <>{lead && <><span className="font-medium text-foreground">{tx("Neden soruluyor?")}</span>{' '}</>}{children}</>
 }
 
 /** One wizard question with the short reason it is asked. */

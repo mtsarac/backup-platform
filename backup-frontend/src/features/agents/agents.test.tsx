@@ -276,6 +276,13 @@ describe('Backup computer page', () => {
     expect(screen.queryByText(/yedekleme programının çalıştığını kontrol edin/)).not.toBeInTheDocument()
   })
 
+  it('hides revoking a computer on a phone', async () => {
+    setViewport(false)
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: 'Bilgisayar kaydını iptal et' })).not.toBeInTheDocument()
+  })
+
   it('requires focused confirmation before an administrator removes a computer and invalidates only related scopes', async () => {
     const { client } = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const invalidate = vi.spyOn(client, 'invalidateQueries')

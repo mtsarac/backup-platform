@@ -44,11 +44,11 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
   return <FormDialog title={tx("Bağlantıyı düzenle: {0}", { "0": connectionDisplayName(connection) })} submitLabel={tx("Kaydet")} pendingLabel={tx("Kaydediliyor…")} pending={mutation.isPending}
     disabled={Object.keys(input).length === 0 || !valid} error={mutation.error} errorScope="storageConnection"
     onSubmit={() => mutation.mutate({ connection, input }, { onSuccess: onClose })} onClose={onClose}>
-    <label className="block text-sm text-text-muted"><RequiredText>{tx("Ad")}</RequiredText><TextInput className="mt-1" value={name} required disabled={!canEdit} aria-invalid={errorField(mutation.error) === 'name'} onChange={(event) => setName(event.target.value)} />
+    <label className="block text-sm text-muted-foreground"><RequiredText>{tx("Ad")}</RequiredText><TextInput className="mt-1" value={name} required disabled={!canEdit} aria-invalid={errorField(mutation.error) === 'name'} onChange={(event) => setName(event.target.value)} />
     </label>
     {canEdit && editableFields.length > 0 && <ConfigFieldInputs providerType={connection.providerType} fields={editableFields} values={values} invalidName={invalidFieldName(mutation.error, 'configuration')} onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />}
-    {canEdit && connection.providerType === 'sftp' && <p className="text-xs text-text-muted">{tx("Kimlik doğrulama yöntemini değiştirdikten sonra yeni yöntem için kimlik bilgisi ayarlayın ve bağlantıyı test edin. Kullanımdaki bir bağlantının sunucu, kullanıcı, dizin ve kimlik doğrulama yöntemi değiştirilemez.")}</p>}
-    {canSetQuotaScope && <label className="block text-sm text-text-muted"><RequiredText>{tx("Kota kapsamı")}</RequiredText><TextInput className="mt-1" value={quotaScope} maxLength={64} required aria-invalid={quotaScopeInvalid} onChange={(event) => setQuotaScope(event.target.value)} />
+    {canEdit && connection.providerType === 'sftp' && <p className="text-xs text-muted-foreground">{tx("Kimlik doğrulama yöntemini değiştirdikten sonra yeni yöntem için kimlik bilgisi ayarlayın ve bağlantıyı test edin. Kullanımdaki bir bağlantının sunucu, kullanıcı, dizin ve kimlik doğrulama yöntemi değiştirilemez.")}</p>}
+    {canSetQuotaScope && <label className="block text-sm text-muted-foreground"><RequiredText>{tx("Kota kapsamı")}</RequiredText><TextInput className="mt-1" value={quotaScope} maxLength={64} required aria-invalid={quotaScopeInvalid} onChange={(event) => setQuotaScope(event.target.value)} />
       <span className="mt-1 block text-xs">{tx("Kota Politikası seçicileri bu etikete göre eşleşir (küçük harf, rakam ve “-”, 1-64 karakter). Değiştirmek tenant'ın kullanımını yeniden hesaplar.")}</span>
       {quotaScopeInvalid && <span role="alert" className="mt-1 block text-xs text-error">{tx("Kota kapsamı yalnızca küçük harf, rakam ve “-” içerebilir (1-64 karakter).")}</span>}
     </label>}
@@ -86,7 +86,7 @@ export function SecretDialog({ connection, fields, ops, onClose }: SecretProps) 
     submitLabel={tx("Kaydet")} pendingLabel={tx("Kaydediliyor…")} pending={mutation.isPending}
     disabled={!hasSecretInput(buildSecretValues(activeFields, values)) || !secretsComplete(activeFields, values)} error={mutation.error} errorScope="storageConnection"
     onSubmit={submit} onClose={onClose}>
-    {connection.providerType === 'sftp' && <p className="text-xs text-text-muted">{tx("Bu işlem kayıtlı kimlik bilgisinin tamamını değiştirir. Yeni")}{' '}{connection.configuration.authenticationType === 'private-key' ? tx('özel anahtarı ve gerekiyorsa parolasını') : tx('parolayı')}{' '}{tx("girin. Boş anahtar parolası eski parolayı korumaz.")}</p>}
+    {connection.providerType === 'sftp' && <p className="text-xs text-muted-foreground">{tx("Bu işlem kayıtlı kimlik bilgisinin tamamını değiştirir. Yeni")}{' '}{connection.configuration.authenticationType === 'private-key' ? tx('özel anahtarı ve gerekiyorsa parolasını') : tx('parolayı')}{' '}{tx("girin. Boş anahtar parolası eski parolayı korumaz.")}</p>}
     <SecretFieldInputs providerType={connection.providerType} fields={activeFields} savedNames={connection.secretFieldNames} values={values} invalidName={invalidFieldName(mutation.error, 'secret')} onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />
   </FormDialog>
 }

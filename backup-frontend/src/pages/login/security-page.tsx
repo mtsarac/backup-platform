@@ -166,8 +166,8 @@ export function SecurityPage() {
           <Card padding="lg" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold text-text-heading">{tx('İki faktörlü doğrulama (TOTP)')}</h2>
-                <p className="text-sm text-text-muted">
+                <h2 className="text-lg font-semibold text-foreground">{tx('İki faktörlü doğrulama (TOTP)')}</h2>
+                <p className="text-sm text-muted-foreground">
                   {security.data?.hasTotp
                     ? tx('Hesabınız bir kimlik doğrulama uygulamasıyla korunuyor.')
                     : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}
@@ -191,8 +191,8 @@ export function SecurityPage() {
             <Card padding="lg" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-text-heading">{tx('Kurtarma kodları')}</h2>
-                  <p className="text-sm text-text-muted">
+                  <h2 className="text-lg font-semibold text-foreground">{tx('Kurtarma kodları')}</h2>
+                  <p className="text-sm text-muted-foreground">
                     {tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': security.data.remainingRecoveryCodes })}
                   </p>
                 </div>
@@ -219,19 +219,19 @@ export function SecurityPage() {
           onClose={() => setSetupOpen(false)}
         >
           <div className="space-y-4 text-sm">
-            <p className="text-text-muted">
+            <p className="text-muted-foreground">
               {tx('Kimlik doğrulama uygulamanızla aşağıdaki QR kodunu tarayın veya gizli anahtarı manuel girin.')}
             </p>
             <div
-              className="mx-auto flex size-48 items-center justify-center rounded-lg border border-border bg-white p-2 [&>svg]:size-full"
+              className="mx-auto flex size-48 items-center justify-center rounded-lg bg-white p-2 [&>svg]:size-full"
               dangerouslySetInnerHTML={{ __html: setupData.qrSvg }}
             />
-            <div className="rounded-lg border border-border bg-surface-2 p-3 text-center">
-              <span className="block text-xs font-medium text-text-muted">{tx('Gizli anahtar')}</span>
-              <code className="select-all font-mono text-sm font-semibold tracking-wider text-text-heading">
+            <Card tone="subtle" className="p-3 text-center">
+              <span className="block text-xs font-medium text-muted-foreground">{tx('Gizli anahtar')}</span>
+              <code className="select-all font-mono text-sm font-semibold tracking-wider text-foreground">
                 {setupData.manualEntryKey}
               </code>
-            </div>
+            </Card>
             <Field label={tx('Mevcut şifreniz')} required>
               {(control) => (
                 <TextInput
@@ -287,7 +287,7 @@ export function SecurityPage() {
               />
             )}
           </Field>
-          <div className="text-center text-xs text-text-muted">{tx('veya')}</div>
+          <div className="text-center text-xs text-muted-foreground">{tx('veya')}</div>
           <Field label={tx('Doğrulama kodu (TOTP)')}>
             {(control) => (
               <TextInput
@@ -325,7 +325,7 @@ export function SecurityPage() {
               />
             )}
           </Field>
-          <div className="text-center text-xs text-text-muted">{tx('veya')}</div>
+          <div className="text-center text-xs text-muted-foreground">{tx('veya')}</div>
           <Field label={tx('Doğrulama kodu (TOTP)')}>
             {(control) => (
               <TextInput

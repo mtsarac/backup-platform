@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { chooseOption } from '@/test/select'
 import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
@@ -501,8 +502,8 @@ describe('BackupShare frontend', () => {
     request.mockImplementation(async (path: string) => path.includes('download-attempts') ? { items: [], totalCount: 0, page: 1, pageSize: 25 } : [testShare, { ...expiredShare, artifactName: 'ArchiveDb', createdAtUtc: '2026-11-13T12:00:00Z' }])
     renderSharesPage()
     const sort = await screen.findByRole('combobox', { name: 'Sırala' })
-    expect(sort).toHaveValue('createdAt:desc')
-    fireEvent.change(sort, { target: { value: 'artifact:desc' } })
+    expect(sort).toHaveTextContent('Oluşturulma, azalan')
+    await chooseOption(userEvent.setup(), sort, 'Yedek dosyası, azalan')
     expect(screen.getByTestId('location-search')).toHaveTextContent('sort=artifact&dir=desc')
     expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('ProductionDb')
   })

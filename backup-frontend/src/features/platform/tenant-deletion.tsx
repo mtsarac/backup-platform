@@ -50,9 +50,9 @@ export function TenantDeletionSection({ tenantId, tenantName }: { tenantId: stri
         <Button variant="destructive" onClick={() => { force.reset(); setDialog('force') }}>{tx("Zorla bitir")}</Button>
       </>}>
       {deleting.pendingReplicas.length === 0
-        ? <p className="text-sm text-text-muted">{tx("Bekleyen silme yok.")}</p>
+        ? <p className="text-sm text-muted-foreground">{tx("Bekleyen silme yok.")}</p>
         : <ul className="space-y-1 text-sm">{deleting.pendingReplicas.map(replica => <li key={replica.replicaId} className="flex flex-wrap gap-x-3">
-          <span className="font-mono">{replica.key}</span><span className="text-text-muted">{replica.provider} · {replica.target}</span><span>{replica.abandonedAt ? tx("Doğrulanamadı") : tx("Bekliyor")}</span>
+          <span className="font-mono">{replica.key}</span><span className="text-muted-foreground">{replica.provider} · {replica.target}</span><span>{replica.abandonedAt ? tx("Doğrulanamadı") : tx("Bekliyor")}</span>
         </li>)}</ul>}
     </Section>
     <ConfirmDialog open={dialog === 'complete'} onClose={close} title={tx("Silme tamamlansın mı?")} name={tenantName} destructive

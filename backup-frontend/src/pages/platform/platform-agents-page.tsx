@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { DataList, type Column } from '@/components/data/data-list'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusPill } from '@/components/data/status-pill'
-import { FilterField } from '@/components/ui/filters'
+import { FilterSelect } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
@@ -19,7 +19,6 @@ import { TenantPicker } from '@/features/platform/tenant-picker'
 import type { PlatformAgent } from '@/features/platform/types'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { Select } from '@/components/ui/text-input'
 
 const agentListConfig = {
   search: true,
@@ -46,8 +45,8 @@ export function PlatformAgentsPage() {
     <PageHeader crumbs={[platformCrumb]} title={tx("Yedekleme bilgisayarları")} description={tx("Tüm çalışma alanlarındaki yedekleme bilgisayarları ve çevrimiçi olup olmadıkları. Bu görünüm salt okunurdur.")} />
     <ListToolbar state={state} label={tx('Bilgisayar filtreleri')} total={data?.totalCount} search={{ label: tx('Bilgisayar ara'), placeholder: tx('Bilgisayar veya çalışma alanı') }}>
       <TenantPicker value={tenantId} onChange={(value) => state.setFilter('tenantId', value)} />
-      <FilterField label={tx("Bağlantı")}><Select className="text-sm" value={connectivity} onChange={(event) => state.setFilter('connectivity', event.target.value)}><option value="">{tx("Tümü")}</option><option value="online">{tx("Çevrimiçi")}</option><option value="offline">{tx("Çevrimdışı")}</option><option value="unknown">{tx("Bilinmiyor")}</option></Select></FilterField>
-      <FilterField label={tx("Kayıt durumu")}><Select className="text-sm" value={status} onChange={(event) => state.setFilter('status', event.target.value)}><option value="">{tx("Tümü")}</option><option value="PendingEnrollment">{tx("Kayıt bekliyor")}</option><option value="Active">{tx("Etkin")}</option><option value="Disabled">{tx("Devre dışı")}</option><option value="Revoked">{tx("İptal edildi")}</option></Select></FilterField>
+      <FilterSelect label={tx("Bağlantı")} value={connectivity} onChange={(value) => state.setFilter('connectivity', value)} options={{ '': tx("Tümü"), online: tx("Çevrimiçi"), offline: tx("Çevrimdışı"), unknown: tx("Bilinmiyor") }} />
+      <FilterSelect label={tx("Kayıt durumu")} value={status} onChange={(value) => state.setFilter('status', value)} options={{ '': tx("Tümü"), PendingEnrollment: tx("Kayıt bekliyor"), Active: tx("Etkin"), Disabled: tx("Devre dışı"), Revoked: tx("İptal edildi") }} />
     </ListToolbar>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
       {data && <div className="space-y-4">

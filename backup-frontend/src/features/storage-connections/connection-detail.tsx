@@ -85,7 +85,7 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
       }
     >
       {awaitingAgent && (
-        <p role="status" className="text-sm text-text-muted">{tx("Kapasite sorgusu sırada; Agent yanıtı bekleniyor.")}</p>
+        <p role="status" className="text-sm text-muted-foreground">{tx("Kapasite sorgusu sırada; Agent yanıtı bekleniyor.")}</p>
       )}
       {notMeasurable && (
         <Notice tone="info" title={tx("Kapasite ölçülemiyor")}>
@@ -100,27 +100,27 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
 
       {hasMetrics ? (
         <div className="space-y-4">
-          <p className="text-sm text-text-heading">{verdict}</p>
+          <p className="text-sm text-foreground">{verdict}</p>
           <Facts columns={3}>
             <Fact label={tx("Boş alan")}>
-              <span className="text-lg font-semibold text-text-heading">{capacity.freeBytes != null ? formatBytes(capacity.freeBytes) : '—'}</span>
+              <span className="text-lg font-semibold text-foreground">{capacity.freeBytes != null ? formatBytes(capacity.freeBytes) : '-'}</span>
             </Fact>
           </Facts>
 
           <div className="space-y-1">
-            <div className="flex justify-between text-xs text-text-muted">
+            <div className="flex justify-between text-xs text-muted-foreground">
               <span>{tx("Doluluk oranı")}</span>
               <span>{percentUsed}%</span>
             </div>
             <ProgressBar label={tx("Doluluk oranı")} value={percentUsed} tone={isCritical ? 'error' : isWarning ? 'warning' : 'primary'} />
           </div>
 
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-muted-foreground">
             {tx("Son sorgulama: {0}", { "0": formatRelativeTime(capacity.reportedAt) })}
           </p>
         </div>
       ) : !awaitingAgent && !notMeasurable && capacity?.status !== 'CapacityUnavailable' ? (
-        <p className="text-sm text-text-muted">
+        <p className="text-sm text-muted-foreground">
           {isPending ? tx("Kapasite bilgisi yükleniyor…") : tx("Kapasite bilgisi henüz sorgulanmadı. “Kapasiteyi Sorgula” düğmesini kullanarak güncel durumu alabilirsiniz.")}
         </p>
       ) : null}
@@ -149,10 +149,10 @@ function OverviewTechnical({ connection, total }: { connection: ConnectionView; 
     { label: tx("Bağlantı kimliği"), value: connection.id },
   ]
   return <TechnicalDetails items={items}>
-    <div className="space-y-2"><p className="text-sm font-medium text-text-heading">{tx("Yetenekler")}</p><CapabilityChips capabilities={connection.capabilities} label={tx("{0} yetenekleri", { "0": connectionDisplayName(connection) })} /><CopyButton label={tx("Kopyala: {0}", { "0": tx("Yetenekler") })} value={connection.capabilities.join('\n')} /></div>
+    <div className="space-y-2"><p className="text-sm font-medium text-foreground">{tx("Yetenekler")}</p><CapabilityChips capabilities={connection.capabilities} label={tx("{0} yetenekleri", { "0": connectionDisplayName(connection) })} /><CopyButton label={tx("Kopyala: {0}", { "0": tx("Yetenekler") })} value={connection.capabilities.join('\n')} /></div>
     {history.length > 0 && <div className="space-y-2">
-      <p aria-hidden="true" className="text-sm font-medium text-text-heading">{tx("Kapasite geçmişi — en son {0} ölçüm", { "0": capacity?.historyLimit ?? 30 })}</p>
-      <DataList caption={tx("Kapasite geçmişi — en son {0} ölçüm", { "0": capacity?.historyLimit ?? 30 })} emptyMessage={tx("Bu depolama için henüz kapasite ölçümü yok.")} rows={history} keyExtractor={measurement => `${measurement.reportedAt}-${history.indexOf(measurement)}`} columns={[
+      <p aria-hidden="true" className="text-sm font-medium text-foreground">{tx("Kapasite geçmişi - en son {0} ölçüm", { "0": capacity?.historyLimit ?? 30 })}</p>
+      <DataList caption={tx("Kapasite geçmişi - en son {0} ölçüm", { "0": capacity?.historyLimit ?? 30 })} emptyMessage={tx("Bu depolama için henüz kapasite ölçümü yok.")} rows={history} keyExtractor={measurement => `${measurement.reportedAt}-${history.indexOf(measurement)}`} columns={[
         { key: 'at', header: tx('Tarih'), render: measurement => formatDateTime(measurement.reportedAt, tx('Henüz bildirilmedi')) },
         { key: 'total', header: tx('Toplam alan'), card: 'hidden', render: measurement => measurement.totalBytes == null ? '—' : formatBytes(measurement.totalBytes) },
         { key: 'used', header: tx('Kullanılan alan'), render: measurement => measurement.usedBytes == null ? '—' : formatBytes(measurement.usedBytes) },
@@ -181,7 +181,7 @@ function Configuration({ connection, descriptor, ops }: { connection: Connection
   useLanguage()
   const summary = configurationSummary(connection, descriptor)
   return <Section title={tx("Yapılandırma")} description={tx("Gizli olmayan bağlantı ayarları.")} actions={<ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['edit']} />}>
-    {summary.length === 0 ? <p className="text-text-muted">{tx("Bu sağlayıcı ek yapılandırma gerektirmiyor.")}</p> : <Facts>{summary.map((item) => <Fact key={item.name} label={tx(item.label)}>{item.value}</Fact>)}</Facts>}
+    {summary.length === 0 ? <p className="text-muted-foreground">{tx("Bu sağlayıcı ek yapılandırma gerektirmiyor.")}</p> : <Facts>{summary.map((item) => <Fact key={item.name} label={tx(item.label)}>{item.value}</Fact>)}</Facts>}
   </Section>
 }
 
@@ -201,9 +201,9 @@ function Manage({ connection, descriptor, ops }: { connection: ConnectionView; d
   return <div className="space-y-5">
     <Section title={tx("Kullanılabilirlik")} description={connection.effectiveEnabled ? tx('Bu hedef yeni backup\'lar için kullanılabilir.') : tx('Bu hedef şu an devre dışı.')}>
       <div className="space-y-4">
-        <p className="text-sm text-text-muted">{tx("Sahip tercihi: {0}", { "0": on ? tx('Etkin') : tx('Devre dışı') })}</p>
+        <p className="text-sm text-muted-foreground">{tx("Sahip tercihi: {0}", { "0": on ? tx('Etkin') : tx('Devre dışı') })}</p>
         {connection.administrativelyDisabled && <Notice tone="warning" title={tx("Platform kilidi")}>{tx(platformLockState)}</Notice>}
-        {on ? <ul className="list-inside list-disc space-y-1 text-sm text-text-muted">{disableEffects.map((effect) => <li key={effect}>{tx(effect)}</li>)}</ul> : <p className="text-sm text-text-muted">{tx(enableEffect)}</p>}
+        {on ? <ul className="list-inside list-disc space-y-1 text-sm text-muted-foreground">{disableEffects.map((effect) => <li key={effect}>{tx(effect)}</li>)}</ul> : <p className="text-sm text-muted-foreground">{tx(enableEffect)}</p>}
         <ConnectionActions connection={connection} descriptor={descriptor} ops={ops} show={['toggle']} />
       </div>
     </Section>

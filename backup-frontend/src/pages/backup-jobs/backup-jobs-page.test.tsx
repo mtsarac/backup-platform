@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { chooseOption } from '@/test/select'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { render } from '@/test/render'
@@ -394,10 +395,10 @@ it('on a narrow screen the jobs are cards and a menu sorts them', async () => {
   mount()
   const sort = await screen.findByRole('combobox', { name: 'Sırala' })
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
-  expect(sort).toHaveValue('created:desc')
+  expect(sort).toHaveTextContent('Oluşturulma, azalan')
   const titles = () => screen.getAllByRole('heading', { level: 2 }).map(item => item.textContent)
   expect(titles()).toEqual(['Depo', 'Satış', 'Muhasebe'])
-  fireEvent.change(sort, { target: { value: 'name:asc' } })
+  await chooseOption(userEvent.setup(), sort, 'Ad, artan')
   expect(titles()).toEqual(['Depo', 'Muhasebe', 'Satış'])
   expect(location()).toHaveTextContent('sort=name&dir=asc')
 })

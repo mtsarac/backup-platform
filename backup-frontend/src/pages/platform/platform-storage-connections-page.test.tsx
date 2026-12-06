@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { chooseOption } from '@/test/select'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as platformApi from '@/features/platform/api'
@@ -301,12 +302,10 @@ describe('platform storage targets list sorting', () => {
     const user = userEvent.setup()
     mount('/platform/storage-connections?enabled=true&page=2')
     await screen.findByText('Merkezi depolama')
-    const sort = screen.getByLabelText('Sırala')
-    for (const key of ['name', 'provider', 'ownership', 'enabled', 'tenant', 'createdAt']) expect(sort.querySelector(`option[value="${key}:asc"]`)).not.toBeNull()
-    expect(sort.querySelector('option[value^="size:"]')).toBeNull()
-    expect(sort).toHaveValue('createdAt:desc')
+    const sort = screen.getByRole('combobox', { name: 'Sırala' })
+    expect(sort).toHaveTextContent('Oluşturulma, azalan')
     await user.type(screen.getByRole('searchbox', { name: 'Depolama hedefi ara' }), 'acme')
-    await user.selectOptions(sort, 'provider:asc')
+    await chooseOption(user, sort, 'Depolama sağlayıcısı, artan')
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', enabled: true, sort: 'provider', dir: 'asc', page: 1 }))
   })
 

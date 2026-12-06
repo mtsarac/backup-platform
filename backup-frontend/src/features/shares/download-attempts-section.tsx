@@ -11,7 +11,7 @@ export function DownloadAttemptsSection({ scope, description }: { scope: Downloa
   const state = useListState(downloadAttemptsListConfig)
   return <Disclosure title={tx('İndirme girişimleri')} open={state.customized}>
     <div className="space-y-3">
-      <p className="text-sm text-text-muted">{description}</p>
+      <p className="text-sm text-muted-foreground">{description}</p>
       <DownloadAttemptsList scope={scope} />
     </div>
   </Disclosure>

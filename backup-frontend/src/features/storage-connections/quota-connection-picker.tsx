@@ -30,17 +30,17 @@ export function QuotaConnectionPicker({ values, onChange, invalid }: { values: r
   return <div className="space-y-2">
     <ListToolbar state={state} label={tx("Depolama bağlantıları filtreleri")} search={{ label: tx("Tenant veya bağlantı adı ara"), placeholder: tx("Tenant veya bağlantı adı") }} />
     <fieldset className="space-y-2" aria-invalid={invalid}>
-      <legend className="text-xs text-text-muted">{tx("Depolama bağlantıları listesi")}</legend>
+      <legend className="text-xs text-muted-foreground">{tx("Depolama bağlantıları listesi")}</legend>
       {values.map((id, index) => {
         const option = options.find((item) => item.id === id)
         return <CheckField key={id} checked onChange={() => onChange(values.filter((value) => value !== id))} label={option?.label ?? selectedLabels[id] ?? tx("Mevcut bağlantı {0} · Bu listede bulunamadı; seçim korunuyor", { "0": index + 1 })} />
       })}
       {options.filter((option) => !values.includes(option.id)).map((option) => <CheckField key={option.id} checked={false} disabled={connections.isFetching || providers.isPending || Boolean(error)} onChange={() => toggle(option.id, option.label)} label={tx(option.label)} />)}
     </fieldset>
-    {connections.isFetching && <p role="status" className="text-xs text-text-muted">{tx("Bağlantılar yükleniyor…")}</p>}
+    {connections.isFetching && <p role="status" className="text-xs text-muted-foreground">{tx("Bağlantılar yükleniyor…")}</p>}
     {error ? <p role="status" className="text-xs text-error">{errorMessage(error)} <Button variant="link" size="sm" type="button" onClick={() => { void connections.refetch(); void providers.refetch() }}>{tx("Yeniden yükle")}</Button></p>
-      : !connections.isPending && options.length === 0 && <p className="text-xs text-text-muted">{tx("Eşleşen bağlantı yok.")}</p>}
+      : !connections.isPending && options.length === 0 && <p className="text-xs text-muted-foreground">{tx("Eşleşen bağlantı yok.")}</p>}
     {connections.data && <ListPager state={state} total={connections.data.totalCount} disabled={connections.isFetching} label={tx("Depolama bağlantıları sayfaları")} />}
-    <p className="text-xs text-text-muted">{tx("Yalnızca seçilen bağlantılara ait kopyalar kotaya dahildir. Devre dışı hedefler de mevcut kopyalar için seçilebilir. Arama ve yenileme mevcut seçimleri değiştirmez.")}</p>
+    <p className="text-xs text-muted-foreground">{tx("Yalnızca seçilen bağlantılara ait kopyalar kotaya dahildir. Devre dışı hedefler de mevcut kopyalar için seçilebilir. Arama ve yenileme mevcut seçimleri değiştirmez.")}</p>
   </div>
 }

@@ -82,7 +82,7 @@ function AttemptProgress({ attempt }: { attempt: BackupAttempt }) {
   useLanguage()
   const percent = attempt.progressPercent == null ? undefined : Math.min(100, Math.max(0, attempt.progressPercent))
   return <div className="space-y-2">
-    <p className="text-sm text-text-muted">{tx("İlerleme:")}{' '}{percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
+    <p className="text-sm text-muted-foreground">{tx("İlerleme:")}{' '}{percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
     <ProgressBar label={tx("{0}. deneme ilerlemesi", { "0": attempt.number })} value={percent} />
   </div>
 }
@@ -151,7 +151,7 @@ function BackupDetail({ id }: { id: string }) {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 space-y-1">
           <Link className={`inline-flex items-center gap-1 text-sm md:hidden ${linkClass}`} to={`/tenants/${tenantId}/backup-runs${search}`}><ArrowLeft aria-hidden="true" className="size-4" />{tx('Geçmişe dön')}</Link>
-          <h2 className="break-words text-lg font-semibold text-text-heading">{run?.jobName ?? tx('Yedekleme denemesi')}</h2>
+          <h2 className="break-words text-lg font-semibold text-foreground">{run?.jobName ?? tx('Yedekleme denemesi')}</h2>
           {run && <div className="flex flex-wrap items-center gap-2"><StatusBadge status={run.status} />{tab !== 'replication' && <ReplicationBadge replication={run.replication} />}</div>}
         </div>
         {run && large && <div className="flex flex-wrap items-center gap-2">
@@ -180,7 +180,7 @@ function BackupDetail({ id }: { id: string }) {
           <div role="tabpanel" id={`run-panel-${tab}`} aria-labelledby={`run-tab-${tab}`} className="space-y-6">
             {tab === 'summary' && <>
               {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'SizeAnomalyWarning' && <Notice tone="warning">{tx("Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.")}</Notice>}
-              {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-text-muted">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
+              {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-muted-foreground">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
               <SizeAnomalyComparison run={run} />
               {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted && large
                 ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust} />}</TrustJobCertificate>
@@ -215,8 +215,8 @@ function BackupDetail({ id }: { id: string }) {
                   <StagingSpaceFailure attempt={attempt} />
                   <TechnicalDetails items={attemptTechnicalItems(attempt)} />
                   <section aria-label={tx("{0}. deneme çıktıları", { "0": attempt.number })} className="space-y-3 border-t border-border pt-4">
-                    <h3 className="text-sm font-medium text-text-heading">{tx("Yedek dosyaları")}</h3>
-                    {attempt.artifacts.length === 0 ? <p className="text-sm text-text-muted">{tx("Bu denemede kayıtlı yedek dosyası yok.")}</p> : attempt.artifacts.map((artifact) => <p key={artifact.id} className="text-sm">{formatBytes(artifact.sizeBytes)}</p>)}
+                    <h3 className="text-sm font-medium text-foreground">{tx("Yedek dosyaları")}</h3>
+                    {attempt.artifacts.length === 0 ? <p className="text-sm text-muted-foreground">{tx("Bu denemede kayıtlı yedek dosyası yok.")}</p> : attempt.artifacts.map((artifact) => <p key={artifact.id} className="text-sm">{formatBytes(artifact.sizeBytes)}</p>)}
                   </section>
                 </div>
               </Section>))}

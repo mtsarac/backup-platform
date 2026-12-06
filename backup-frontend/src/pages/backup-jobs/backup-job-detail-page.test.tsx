@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { setViewport } from '@/test/viewport'
 import { render } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -148,6 +149,14 @@ it('pauses the schedule and resumes it, as separate actions', async () => {
   mount()
   fireEvent.click(await screen.findByRole('button', { name: 'Zamanlamayı durdur' }))
   await waitFor(() => expect(setJobEnabled).toHaveBeenCalledWith('tenant-a', 'job-a', false))
+})
+
+it('is view-only on a phone: no run, schedule, archive or edit controls', async () => {
+  setViewport(false)
+  mount()
+  expect(await screen.findByRole('heading', { name: 'Muhasebe' })).toBeInTheDocument()
+  for (const name of ['Şimdi yedekle', 'Zamanlamayı durdur', 'Diğer']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Değiştir:/ })).not.toBeInTheDocument()
 })
 
 it('resumes a paused job with "Zamanlamayı sürdür"', async () => {

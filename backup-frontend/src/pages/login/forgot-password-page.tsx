@@ -49,7 +49,7 @@ export function ForgotPasswordPage() {
                 <Notice tone="success">{tx('Bu bilgiler doğrulanmış bir e-posta adresiyle eşleşiyorsa şifre sıfırlama bağlantısı gönderildi.')}</Notice>
               ) : (
                 <Card as="form" padding="lg" onSubmit={submit} className="space-y-4">
-                  <p className="text-sm text-text-muted">{tx('Şifre sıfırlama bağlantısı yalnızca doğrulanmış e-posta adreslerine gönderilir.')}</p>
+                  <p className="text-sm text-muted-foreground">{tx('Şifre sıfırlama bağlantısı yalnızca doğrulanmış e-posta adreslerine gönderilir.')}</p>
                   <Field label={tx('Kullanıcı adı')} required>
                     {(control) => <TextInput {...control} autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />}
                   </Field>

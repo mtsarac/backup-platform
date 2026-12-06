@@ -8,7 +8,7 @@ export function EncryptionPage() {
   useLanguage()
   const { tenantId, tenant } = useTenant()
   return <div className="space-y-6">
-    <p className="text-body text-text-muted">{tx("Şifreli yedeklerinizin korumasını inceleyin.")}</p>
+    <p className="text-body text-muted-foreground">{tx("Şifreli yedeklerinizin korumasını inceleyin.")}</p>
     <EncryptionContent key={tenantId} tenantId={tenantId} tenantName={tenant.name} />
   </div>
 }

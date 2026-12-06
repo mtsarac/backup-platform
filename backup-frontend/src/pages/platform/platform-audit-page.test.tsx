@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import { chooseOption } from '@/test/select'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/platform/api'
@@ -38,7 +39,7 @@ describe('platform audit page', () => {
     await screen.findByText('Şifreleme anahtarı yenilendi')
     await user.type(screen.getByRole('searchbox', { name: 'Ara' }), 'Admin')
     await waitFor(() => expect(api.getAudit).toHaveBeenCalledWith(expect.objectContaining({ search: 'Admin', page: 1 }), expect.anything()))
-    await user.selectOptions(screen.getByLabelText('Sırala'), 'action:asc')
+    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'İşlem, artan')
     await waitFor(() => expect(api.getAudit).toHaveBeenCalledWith(expect.objectContaining({ search: 'Admin', sort: 'action', dir: 'asc' }), expect.anything()))
   })
 

@@ -1,4 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react'
+import { chooseOption } from '@/test/select'
+import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
 import { searchFor } from '@/test/search'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -87,8 +89,10 @@ it('filters by access status among the statuses present', async () => {
   mount()
   await ready()
   const status = screen.getByRole('combobox', { name: 'Durum' })
-  expect(within(status).getAllByRole('option').map(option => option.textContent)).toEqual(['Tümü', 'Kimlik bilgisi gerekli', 'Kimlik doğrulandı'])
-  fireEvent.change(status, { target: { value: 'CredentialsRequired' } })
+  const user = userEvent.setup()
+  await user.click(status)
+  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['Tümü', 'Kimlik bilgisi gerekli', 'Kimlik doğrulandı'])
+  await user.click(screen.getByRole('option', { name: 'Kimlik bilgisi gerekli' }))
   expect(names()).toEqual(['Satış'])
   expect(location()).toHaveTextContent('access=CredentialsRequired')
 })
@@ -96,11 +100,12 @@ it('filters by access status among the statuses present', async () => {
 it('filters by database type and by computer when there is more than one', async () => {
   mount()
   await ready()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Veritabanı türü' }), { target: { value: otherEngine } })
+  const user = userEvent.setup()
+  await chooseOption(user, screen.getByRole('combobox', { name: 'Veritabanı türü' }), engineLabels[otherEngine])
   expect(names()).toEqual(['Depo'])
   expect(location()).toHaveTextContent(`engine=${otherEngine}`)
-  fireEvent.change(screen.getByRole('combobox', { name: 'Veritabanı türü' }), { target: { value: '' } })
-  fireEvent.change(screen.getByRole('combobox', { name: 'Bilgisayar' }), { target: { value: 'agent-b' } })
+  await chooseOption(user, screen.getByRole('combobox', { name: 'Veritabanı türü' }), 'Tümü')
+  await chooseOption(user, screen.getByRole('combobox', { name: 'Bilgisayar' }), 'Depo Agent')
   expect(names()).toEqual(['Satış'])
   expect(location()).toHaveTextContent('computer=agent-b')
 })
@@ -139,9 +144,9 @@ it('on a narrow screen the servers are cards and a menu sorts them', async () =>
   setViewport(false)
   mount()
   const sort = await screen.findByRole('combobox', { name: 'Sırala' })
-  expect(sort).toHaveValue('first:desc')
+  expect(sort).toHaveTextContent('İlk bulunma, azalan')
   const titles = () => within(screen.getByRole('list', { name: 'Bulunan veritabanı sunucuları' })).getAllByRole('heading', { level: 2 }).map(item => item.textContent)
   expect(titles()).toEqual(['Depo', 'Satış', 'Muhasebe'])
-  fireEvent.change(sort, { target: { value: 'name:asc' } })
+  await chooseOption(userEvent.setup(), sort, 'Veritabanı sunucusu, artan')
   expect(titles()).toEqual(['Depo', 'Muhasebe', 'Satış'])
 })

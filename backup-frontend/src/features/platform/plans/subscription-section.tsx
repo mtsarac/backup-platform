@@ -1,4 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useState } from 'react'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
@@ -52,8 +53,10 @@ function Current({ subscription }: { subscription: Subscription }) {
   </div>
 }
 
-export function SubscriptionSection({ tenantId, tenantName, editable = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
+export function SubscriptionSection({ tenantId, tenantName, editable: allowed = true }: { tenantId: string; tenantName: string; editable?: boolean }) {
   useLanguage()
+  const large = useLargeScreen()
+  const editable = allowed && large
   const query = useTenantSubscription(tenantId)
   const suspend = useSuspendSubscription(tenantId)
   const resume = useResumeSubscription(tenantId)

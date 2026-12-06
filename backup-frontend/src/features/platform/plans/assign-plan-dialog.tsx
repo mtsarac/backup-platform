@@ -50,7 +50,7 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
       onChange={(planId) => setChosen(options.find((plan) => plan.planId === planId) ?? null)}
       options={options.map((plan) => ({ value: plan.planId, label: plan.name, description: formatGb(plan.storageLimitBytes) }))} />
     {plans.error && <ErrorNotice title={tx("Planlar alınamadı")} error={plans.error} onRetry={() => void plans.refetch()} />}
-    {plans.data && plans.data.totalCount > plans.data.items.length && <p className="text-sm text-text-muted">{tx("İlk {0} plan gösteriliyor; diğerleri için adı yazarak arayın.", { "0": plans.data.items.length })}</p>}
+    {plans.data && plans.data.totalCount > plans.data.items.length && <p className="text-sm text-muted-foreground">{tx("İlk {0} plan gösteriliyor; diğerleri için adı yazarak arayın.", { "0": plans.data.items.length })}</p>}
     <CheckField label={tx("Sistem planlarını göster")} checked={showSystem} onChange={(event) => { setShowSystem(event.target.checked); setChosen(null) }} />
     <OverrideFields draft={override} onChange={setOverride} error={overrideError} />
     <Field label={tx("Bitiş tarihi (isteğe bağlı)")} hint={tx("Boş bırakırsanız abonelik süresiz olur.")} error={endsAtError}>

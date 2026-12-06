@@ -17,9 +17,9 @@ export function KpiCard({ label, value, tone, hint, className }: KpiCardProps) {
   useLanguage()
   return (
     <div className={cn('border-l-2 border-border py-1 pl-3', tone === 'error' && 'border-error', tone === 'warning' && 'border-warning', className)}>
-      <div className={cn('text-xl font-semibold', tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : 'text-text-heading')}>{value}</div>
-      <div className="text-sm text-text-muted">{tx(label)}</div>
-      {hint && <p className="mt-0.5 text-sm text-text-muted">{hint}</p>}
+      <div className={cn('text-xl font-semibold', tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : 'text-foreground')}>{value}</div>
+      <div className="text-sm text-muted-foreground">{tx(label)}</div>
+      {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
     </div>
   )
 }

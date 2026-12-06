@@ -67,7 +67,7 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
         </Field>
 
         <Card tone="subtle" className="space-y-3">
-          <h4 className="text-sm font-semibold text-text-heading">{tx("Pencere ekle")}</h4>
+          <h4 className="text-sm font-semibold text-foreground">{tx("Pencere ekle")}</h4>
           <Field label={tx("Pencere davranışı")}>
             {control => <Select {...control} value={pause ? 'pause' : 'limit'} onChange={e => setPause(e.target.value === 'pause')}>
               <option value="limit">{tx("Hız limiti")}</option>
@@ -104,7 +104,7 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
 
         {windows.length > 0 && (
           <div className="space-y-2">
-            <h4 className="text-sm font-semibold text-text-heading">{tx("Tanımlı Pencereler ({0})", { "0": windows.length })}</h4>
+            <h4 className="text-sm font-semibold text-foreground">{tx("Tanımlı Pencereler ({0})", { "0": windows.length })}</h4>
             <div className="max-h-40 overflow-y-auto space-y-1">
               {windows.map((w, idx) => (
                 <div key={idx} className="flex items-center justify-between rounded-sm border border-border px-3 py-1.5 text-xs">

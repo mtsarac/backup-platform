@@ -39,6 +39,6 @@ export function TopBar({ onMenuToggle }: { onMenuToggle: () => void }) {
     context={<span className="min-w-0 truncate text-sm font-medium text-foreground">{tenant?.name}</span>}
     badges={<>
       {user?.role === 'PlatformAdmin' && <Link className="min-h-control text-sm text-primary underline-offset-4 hover:underline" to="/platform">{tx('Platform yönetimi')}</Link>}
-      {user && <Badge tone={user.role === 'PlatformAdmin' ? "warning" : "neutral"}>{accountRoleLabel(user.role)}</Badge>}
+      {user?.role === 'PlatformAdmin' && <Badge tone="warning">{accountRoleLabel(user.role)}</Badge>}
     </>} />
 }

@@ -49,7 +49,7 @@ function AddMemberForm({ tenantId, formRef }: { tenantId: string; formRef: RefOb
         <Button type="submit" disabled={!userId || add.isPending}>{add.isPending ? tx('Ekleniyor…') : tx('Üye ekle')}</Button>
       </form>
       {users.error && <p role="alert" className="text-sm text-error">{errorMessage(users.error)}</p>}
-      {users.data && users.data.totalCount > users.data.items.length && <p className="text-sm text-text-muted">{tx("İlk")}{' '}{users.data.items.length}{' '}{tx("kullanıcı gösteriliyor; listeyi daraltmak için arayın.")}</p>}
+      {users.data && users.data.totalCount > users.data.items.length && <p className="text-sm text-muted-foreground">{tx("İlk")}{' '}{users.data.items.length}{' '}{tx("kullanıcı gösteriliyor; listeyi daraltmak için arayın.")}</p>}
       {add.error && <p role="alert" className="text-sm text-error">{errorMessage(add.error)}</p>}
       {added && <Notice tone="success">“{added}{tx("” tenant'a eklendi.")}</Notice>}
     </div>

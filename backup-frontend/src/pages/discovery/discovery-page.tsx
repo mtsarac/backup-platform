@@ -11,10 +11,9 @@ import { AccessDenied } from '@/components/auth/access-denied'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { ErrorNotice } from '@/components/ui/notice'
 import { EmptyState } from '@/components/ui/empty-state'
-import { FilterField } from '@/components/ui/filters'
+import { FilterSelect } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
-import { Select } from '@/components/ui/text-input'
 import { AgentsTabs } from '@/features/agents/agents-tabs'
 import { useAgents } from '@/features/agents/hooks'
 import { useDiscoveryAgents, useDiscoveryInstances } from '@/features/discovery/hooks'
@@ -113,25 +112,13 @@ export function DiscoveryPage() {
     <div className="space-y-4">{scans.filter(scan => scan.needsAttention).map(({ agent, status }) => <ComputerScanCard key={agent.agentId} agent={agent} status={status} />)}</div>
     <QueryState isPending={instances.isPending} error={instances.error}>
       {servers && (servers.length === 0
-        ? firstScanPending ? <Card><p role="status" className="flex items-center justify-center gap-2 text-sm text-text-muted"><Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />{tx("Veritabanları aranıyor…")}</p></Card>
+        ? firstScanPending ? <Card><p role="status" className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />{tx("Veritabanları aranıyor…")}</p></Card>
         : <Card padding="none"><EmptyState icon={Radar} message={tx("Bu bilgisayarlarda henüz veritabanı bulunamadı. Bilgisayar kartındaki \"Yeniden tara\" ile yeniden arayabilirsiniz.")} action={<Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs/new`}>{tx("Yeni yedekleme işi")}</Link>} /></Card>
         : <div className="space-y-4">
           <ListToolbar state={state} label={tx("Veritabanı bulma filtreleri")} total={list.total} search={{ label: tx("Sunucu veya bilgisayar ara"), placeholder: tx("Sunucu veya bilgisayar adı") }}>
-            <FilterField label={tx("Durum")}>
-              <Select aria-label={tx("Durum")} value={state.filters.access} onChange={event => state.setFilter('access', event.target.value)}>
-                <option value="">{tx("Tümü")}</option>{accessPresent.map(access => <option key={access} value={access}>{statusLabel('access', access)}</option>)}
-              </Select>
-            </FilterField>
-            {engines.length > 1 && <FilterField label={tx("Veritabanı türü")}>
-              <Select aria-label={tx("Veritabanı türü")} value={engine ?? ''} onChange={event => state.setFilter('engine', event.target.value)}>
-                <option value="">{tx("Tümü")}</option>{engines.map(item => <option key={item} value={item}>{engineLabels[item]}</option>)}
-              </Select>
-            </FilterField>}
-            {computers.length > 1 && <FilterField label={tx("Bilgisayar")}>
-              <Select aria-label={tx("Bilgisayar")} value={computer ?? ''} onChange={event => state.setFilter('computer', event.target.value)}>
-                <option value="">{tx("Tümü")}</option>{computers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </Select>
-            </FilterField>}
+            <FilterSelect label={tx("Durum")} value={state.filters.access} onChange={value => state.setFilter('access', value)} options={{ '': tx("Tümü"), ...Object.fromEntries(accessPresent.map(access => [access, statusLabel('access', access)])) }} />
+            {engines.length > 1 && <FilterSelect label={tx("Veritabanı türü")} value={engine ?? ''} onChange={value => state.setFilter('engine', value)} options={{ '': tx("Tümü"), ...Object.fromEntries(engines.map(item => [item, engineLabels[item]])) }} />}
+            {computers.length > 1 && <FilterSelect label={tx("Bilgisayar")} value={computer ?? ''} onChange={value => state.setFilter('computer', value)} options={{ '': tx("Tümü"), ...Object.fromEntries(computers) }} />}
           </ListToolbar>
           <DataList rows={list.rows} columns={columns} keyExtractor={item => item.id} caption={tx("Bulunan veritabanı sunucuları")} sort={sortProps(state)} emptyMessage={tx("Aramanızla eşleşen sunucu yok.")} onClearFilters={state.filtering ? state.clear : undefined} />
         </div>)}

@@ -55,8 +55,8 @@ export function NotificationAdministration() {
               <ul className="space-y-3">{failed.data.items.map((item) => <li key={item.id}><Card as="article" className="space-y-2">
                 <h3 className="font-medium">{eventTypeLabels[item.eventType as keyof typeof eventTypeLabels] ?? item.eventType} · {item.subjectName}</h3>
                 <p>{item.channelName} · {item.targetDisplay}</p>
-                <p className="text-sm text-text-muted">{tx('Çalışma alanı')}: {item.tenantId} · {formatDateTime(item.createdAt)} · {tx('Deneme')}: {item.attempts}</p>
-                {item.errorCode && <p className="text-sm text-text-muted">{tx('Hata kodu')}: {item.errorCode}</p>}
+                <p className="text-sm text-muted-foreground">{tx('Çalışma alanı')}: {item.tenantId} · {formatDateTime(item.createdAt)} · {tx('Deneme')}: {item.attempts}</p>
+                {item.errorCode && <p className="text-sm text-muted-foreground">{tx('Hata kodu')}: {item.errorCode}</p>}
                 <Button variant="outline" size="sm" disabled={retry.isPending} onClick={() => retry.mutate(item.id)}>{tx('Gönderimi yeniden dene')}</Button>
               </Card></li>)}</ul>
             </>)}

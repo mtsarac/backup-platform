@@ -57,9 +57,10 @@ describe('Top bar', () => {
     expect(screen.queryByText('Platform Operatörü')).not.toBeInTheDocument()
   })
 
-  it('names a tenant user "Kullanıcı", not "Kullanıcı yöneticisi"', () => {
+  it('shows no role badge for a tenant user, whose only context is the workspace', () => {
     renderPlatform(<ThemeProvider><TopBar onMenuToggle={vi.fn()} /></ThemeProvider>, { user: { ...platformAdmin, role: 'UserAdmin' }, tenants: [{ tenantId: 'tenant-a', name: 'Acme' } as never] })
-    expect(screen.getByText('Kullanıcı')).toBeInTheDocument()
-    expect(screen.queryByText('Kullanıcı yöneticisi')).not.toBeInTheDocument()
+    expect(screen.getByText('Acme')).toBeInTheDocument()
+    expect(screen.queryByText('Kullanıcı')).not.toBeInTheDocument()
+    expect(screen.queryByText('Platform yöneticisi')).not.toBeInTheDocument()
   })
 })

@@ -9,9 +9,9 @@ const levels: Record<StatusLevel, { icon: LucideIcon; className: string }> = {
   attention: { icon: AlertTriangle, className: 'in-data-[slot=page-meta]:bg-warning-subtle text-warning' },
   urgent: { icon: OctagonAlert, className: 'in-data-[slot=page-meta]:bg-error-subtle text-error' },
   running: { icon: LoaderCircle, className: 'in-data-[slot=page-meta]:bg-accent text-primary' },
-  pending: { icon: Clock, className: 'in-data-[slot=page-meta]:bg-neutral-subtle text-text-muted' },
+  pending: { icon: Clock, className: 'in-data-[slot=page-meta]:bg-neutral-subtle text-muted-foreground' },
   info: { icon: Info, className: 'in-data-[slot=page-meta]:bg-neutral-subtle text-neutral' },
-  neutral: { icon: Circle, className: 'in-data-[slot=page-meta]:bg-neutral-subtle text-text-muted' },
+  neutral: { icon: Circle, className: 'in-data-[slot=page-meta]:bg-neutral-subtle text-muted-foreground' },
 }
 
 type Props = { className?: string } & (

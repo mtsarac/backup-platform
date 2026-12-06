@@ -40,7 +40,7 @@ export function VerifyEmailPage() {
             <Notice tone="warning">{tx('Doğrulama bağlantısı geçersiz veya süresi dolmuş.')}</Notice>
           ) : (
             <Card padding="lg" className="space-y-4">
-              <p className="text-sm text-text-muted">{tx('E-posta adresinizi doğrulamak için onaylayın.')}</p>
+              <p className="text-sm text-muted-foreground">{tx('E-posta adresinizi doğrulamak için onaylayın.')}</p>
               {error && <ErrorNotice {...error} />}
               <Button className="w-full" disabled={loading} onClick={() => { void confirm() }}>{loading ? tx('Doğrulanıyor...') : tx('E-posta adresini doğrula')}</Button>
             </Card>

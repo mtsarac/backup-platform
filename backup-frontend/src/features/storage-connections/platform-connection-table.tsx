@@ -28,7 +28,7 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
   useLanguage()
   const large = useLargeScreen()
   const columns: Column<ConnectionView>[] = [
-    { key: 'name', card: 'title', header: tx('Bağlantı'), sortable: true, wrap: true, render: (row) => <div className="flex flex-wrap items-center gap-1.5"><span className="font-medium text-text-heading">{connectionDisplayName(row)}</span>{row.isDefault && <Badge tone="accent">{tx("Varsayılan")}</Badge>}</div> },
+    { key: 'name', card: 'title', header: tx('Bağlantı'), sortable: true, wrap: true, render: (row) => <div className="flex flex-wrap items-center gap-1.5"><span className="font-medium text-foreground">{connectionDisplayName(row)}</span>{row.isDefault && <Badge tone="accent">{tx("Varsayılan")}</Badge>}</div> },
     { key: 'enabled', card: 'status', header: tx('Durum'), sortable: true, wrap: true, render: (row) => <ConnectionState connection={row} /> },
     ...(showTenant ? [{ key: 'tenant', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row: ConnectionView) => <Link className={linkClass} to={platformPaths.tenant(row.tenantId)}>{row.tenantName ?? tx('Çalışma alanı')}</Link> }] : []),
     { key: 'provider', header: tx('Depolama sağlayıcısı'), sortable: true, wrap: true, render: (row) => tx(row.providerDisplayName) },

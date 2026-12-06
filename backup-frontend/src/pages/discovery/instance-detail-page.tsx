@@ -58,7 +58,7 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
   </form>
   return needsLogin
     ? <Section title={tx("Veritabanı sunucusuna giriş")} description={description}>{form}</Section>
-    : <Disclosure title={tx("Giriş bilgilerini değiştir")}><div className="space-y-3"><p className="text-text-muted">{description}</p>{form}</div></Disclosure>
+    : <Disclosure title={tx("Giriş bilgilerini değiştir")}><div className="space-y-3"><p className="text-muted-foreground">{description}</p>{form}</div></Disclosure>
 }
 
 /** The bound login stays as it is; the trust is saved on the server's binding, so it holds for every later scan, then the scan runs again. */
@@ -96,7 +96,7 @@ function CredentialFeedback({ error }: { error: unknown }) {
 
 function Verifying() {
   useLanguage()
-  return <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-text"><Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />{tx("Doğrulanıyor…")}<span className="text-text-muted">{tx("En fazla 30 saniye sürebilir.")}</span></p>
+  return <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />{tx("Doğrulanıyor…")}<span className="text-muted-foreground">{tx("En fazla 30 saniye sürebilir.")}</span></p>
 }
 
 function Databases({ instance }: { instance: DiscoveryInstanceDetail }) {
@@ -163,12 +163,12 @@ export function InstanceDetailPage() {
       description={instance && <>{tx("Bilgisayar")}: <Link className={linkClass} to={`/tenants/${tenantId}/agents/${encodeURIComponent(instance.agentId)}`}>{computer}</Link></>}
       meta={<>
         {instance && (verifying ? <StatusPill level="neutral">{tx("Doğrulanıyor…")}</StatusPill> : <AccessPill status={instance.access} reasonCode={instance.accessReasonCode} />)}
-        {scanning && !verifying && <span role="status" className="flex items-center gap-2 text-sm text-text-muted"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Tarama sürüyor")}</span>}
+        {scanning && !verifying && <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Tarama sürüyor")}</span>}
       </>} />
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: discoveredDatabasesPath(tenantId), backLabel: tx('Bulunan veritabanları') }}>
       {instance && <>
         {warned && <section aria-labelledby="instance-warnings" className="space-y-3">
-          <h2 id="instance-warnings" className="text-base font-semibold text-text-heading">{tx("Uyarılar")}</h2>
+          <h2 id="instance-warnings" className="text-base font-semibold text-foreground">{tx("Uyarılar")}</h2>
           {instance.presence === 'Missing' && <Notice tone="warning" title={tx("Sunucu bulunamadı")}>{tx("Son aramalarda bu veritabanı sunucusu bulunamadı; kaydı silinmedi.")}</Notice>}
           {accessWarning && <AccessNotice instance={instance} save={save} verify={verify} />}
           {noAddress && <Notice tone="warning">{tx("Bu sunucunun adresi bilinmediği için yedekleme işi oluşturulamıyor.")}</Notice>}

@@ -124,7 +124,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
   return (
     <>
       {compact ? <div className="space-y-1 md:col-span-2">
-        <label htmlFor="primary-storage-destination" className="block text-sm font-medium text-text-heading">{tx('Depolama hedefi')}</label>
+        <label htmlFor="primary-storage-destination" className="block text-sm font-medium text-foreground">{tx('Depolama hedefi')}</label>
         <Select id="primary-storage-destination" value={JSON.stringify([primary.storageProvider, selectedConnectionId ?? null])} disabled={pending || Boolean(error)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? 'primary-storage-connection-error' : undefined} onChange={event => {
           const [providerType, connectionId] = JSON.parse(event.target.value) as [string, string | null]
           if (connectionId) {
@@ -152,10 +152,10 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
           })}
         </Select>
         {fieldError && <p id="primary-storage-connection-error" role="alert" className="text-sm text-error">{fieldError}</p>}
-        <p className="text-xs text-text-muted">{tx("Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.")}</p>
+        <p className="text-xs text-muted-foreground">{tx("Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.")}</p>
       </div> : <>
       <div className="space-y-1">
-        <label htmlFor="primary-storage-provider" className="block text-sm font-medium text-text-heading">{tx("Storage Provider")}</label>
+        <label htmlFor="primary-storage-provider" className="block text-sm font-medium text-foreground">{tx("Storage Provider")}</label>
         <Select id="primary-storage-provider" value={primary.storageProvider} disabled={pending || Boolean(error)} onChange={event => {
           const descriptor = providers.find(item => item.providerType === event.target.value)
           if (descriptor?.availability === 'Available' && descriptor.executionLocation && descriptor.topology) {
@@ -167,7 +167,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
         </Select>
       </div>
       <div className="space-y-1">
-        <label htmlFor="primary-storage-connection" className="block text-sm font-medium text-text-heading">{tx("Depolama bağlantısı")}</label>
+        <label htmlFor="primary-storage-connection" className="block text-sm font-medium text-foreground">{tx("Depolama bağlantısı")}</label>
         <Select id="primary-storage-connection" value={selectedConnectionId ?? ''} disabled={pending || Boolean(error)} aria-invalid={Boolean(fieldError)} aria-describedby="storage-connection-help primary-storage-connection-error" onChange={event => chooseConnection(event.target.value)}>
           <option value="" disabled={Boolean(defaultReason)}>{defaultOptionLabel(defaultTarget, tx(provider?.displayName ?? primary.storageProvider), defaultReason)}</option>
           {selectedMissing && <option value={primary.storageConnectionId!} disabled>{tx("Mevcut bağlantı ·")}{' '}{primary.storageConnectionId}{' '}{tx("· Bağlantı bulunamadı")}</option>}
@@ -178,7 +178,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
           })}
         </Select>
         {fieldError && <p id="primary-storage-connection-error" role="alert" className="text-sm text-error">{fieldError}</p>}
-        <p id="storage-connection-help" className="text-xs text-text-muted">{tx("Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.")}</p>
+        <p id="storage-connection-help" className="text-xs text-muted-foreground">{tx("Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.")}</p>
       </div>
       </>}
       {pending && <p role="status" className="text-sm">{tx("Depolama bağlantıları yükleniyor…")}</p>}
@@ -186,7 +186,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
 
       <Disclosure className="border-t border-border pt-4 md:col-span-2" open={Boolean(fieldError || replicaError || replicationError)} title={<>{tx("Başka hedef ekle")} <span className="text-xs font-normal">· {tx("Toplam")}{' '}{destinations.length}{' '}{tx("hedef")}</span></>}>
         <div className="space-y-3">
-        <p className="text-xs text-text-muted">{tx("Bu yedekleme işinin birden fazla depolama konumuna kopyalanmasını yapılandırın.")}</p>
+        <p className="text-xs text-muted-foreground">{tx("Bu yedekleme işinin birden fazla depolama konumuna kopyalanmasını yapılandırın.")}</p>
         {replicationError && <p id="replication-error" role="alert" className="text-sm text-error">{replicationError}</p>}
 
         <div className="space-y-2">
@@ -201,7 +201,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
               <Card key={`${dest.storageProvider}:${dest.storageConnectionId ?? 'default'}`} className="flex flex-col justify-between gap-2 text-sm sm:flex-row sm:items-center">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    {!dest.isPrimary && <span className="font-medium text-text-heading">{tx(destProv?.displayName ?? dest.storageProvider)}</span>}
+                    {!dest.isPrimary && <span className="font-medium text-foreground">{tx(destProv?.displayName ?? dest.storageProvider)}</span>}
                     {dest.isPrimary ? (
                       <Badge tone="accent">{tx("Primary")}</Badge>
                     ) : (
@@ -213,7 +213,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                       </Badge>
                     )}
                   </div>
-                  {!dest.isPrimary && <div className="text-xs text-text-muted">
+                  {!dest.isPrimary && <div className="text-xs text-muted-foreground">
                     {destConn ? `${connectionDisplayName(destConn)}${pickerOwnership(destConn.ownership) ? ` (${pickerOwnership(destConn.ownership)})` : ''}` : (dest.storageConnectionId ? dest.storageConnectionId : tx('Tenant Varsayılanı'))} · {executionLocationLabel(dest.storageExecutionLocation)}
                   </div>}
                 </div>
@@ -241,7 +241,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
 
         <div className="grid gap-3 sm:grid-cols-2 pt-2">
           <div>
-            <label htmlFor="add-replication-destination" className="block text-xs font-medium text-text-muted mb-1">{tx("Yeni Replikasyon Hedefi Ekle")}</label>
+            <label htmlFor="add-replication-destination" className="block text-xs font-medium text-muted-foreground mb-1">{tx("Yeni Replikasyon Hedefi Ekle")}</label>
             <Select
               id="add-replication-destination"
              
@@ -285,7 +285,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
           </div>
 
           <div>
-            <label htmlFor="required-replica-count" className="block text-xs font-medium text-text-muted mb-1">{tx("Gerekli doğrulanmış kopya sayısı")}</label>
+            <label htmlFor="required-replica-count" className="block text-xs font-medium text-muted-foreground mb-1">{tx("Gerekli doğrulanmış kopya sayısı")}</label>
             <TextInput
               id="required-replica-count"
               type="number"
@@ -301,12 +301,12 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
               }}
             />
             {replicaError && <p id="required-replica-count-error" role="alert" className="text-sm text-error">{replicaError}</p>}
-            <p className="text-xs text-text-muted mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               {destinations.length}{' '}{tx("hedeften en az")}{' '}{requiredCount}{' '}{tx("tanesi doğrulanmalıdır.")}</p>
           </div>
         </div>
         {destinations.length > 1 && (
-          <p className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-text-heading">
+          <p className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-foreground">
             {tx('Her hedefe ayrı yazılır ve bağımsız olarak doğrulanır. Yedek, gerekli sayıda hedef doğrulandığında başarılı sayılır; başarısız bir hedef sonradan onarılabilir.')}
           </p>
         )}
@@ -315,7 +315,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
             disabled={destinations.length < 3}
             onChange={event => onChange({ ...configuration, enforceThreeTwoOne: event.target.checked,
               requiredVerifiedReplicaCount: event.target.checked ? Math.max(3, requiredCount) : requiredCount })} />
-        <p className="text-xs text-text-muted">{tx('En az üç hedef ekleyin. Bağlantılarda fiziksel site ve medya sınıfını tanımlayın; uzak bağlantının erişim testini çalıştırın. Aynı site veya aynı medya üzerindeki kopyalar tek başına 3-2-1 sağlamaz.')}</p>
+        <p className="text-xs text-muted-foreground">{tx('En az üç hedef ekleyin. Bağlantılarda fiziksel site ve medya sınıfını tanımlayın; uzak bağlantının erişim testini çalıştırın. Aynı site veya aynı medya üzerindeki kopyalar tek başına 3-2-1 sağlamaz.')}</p>
         {configuration.enforceThreeTwoOne && <div className="space-y-1">
           <label htmlFor="backup-source-site" className="block text-sm font-medium required-mark">{tx('Kaynak fiziksel site')}</label>
           <TextInput id="backup-source-site" required maxLength={64} pattern="[A-Za-z0-9_-]+"

@@ -24,7 +24,7 @@ describe('StatusPill', () => {
     expect(screen.getByText('Başarılı').closest('span')).toHaveClass('text-success')
     expect(screen.getByText('Başarısız').closest('span')).toHaveClass('text-error')
     expect(screen.getByText('Çalışıyor').closest('span')).toHaveClass('text-primary')
-    expect(screen.getByText('Sırada bekliyor').closest('span')).toHaveClass('text-text-muted')
+    expect(screen.getByText('Sırada bekliyor').closest('span')).toHaveClass('text-muted-foreground')
   })
 
 

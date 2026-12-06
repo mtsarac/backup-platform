@@ -229,8 +229,7 @@ describe('run history search, sorting and paging', () => {
   it('on a phone the Sırala select shows the real default order', () => {
     setViewport(false)
     mountAt('/')
-    expect(screen.getByRole('combobox', { name: 'Sırala' })).toHaveValue('createdAt:desc')
-    expect(screen.getByRole('option', { name: 'Oluşturulma, azalan' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sırala' })).toHaveTextContent('Oluşturulma, azalan')
   })
 
   it.each([

@@ -93,7 +93,7 @@ export function BackupsPage() {
         </Field>
       </ListToolbar>
       <Disclosure title={tx('Diğer filtreler')} open={Boolean(agentId || fromDay || toDay)}>
-        <Filters label={tx("Diğer filtreler")} footer={<span className="text-sm text-text-muted">{tx("Tarihler yerel saat diliminizdeki oluşturulma günlerini kapsar.")}</span>}>
+        <Filters label={tx("Diğer filtreler")} footer={<span className="text-sm text-muted-foreground">{tx("Tarihler yerel saat diliminizdeki oluşturulma günlerini kapsar.")}</span>}>
         <Field label={tx("Yedekleme bilgisayarı")}>{control =>
           <Select value={agentId || 'all'} onValueChange={(value) => state.setFilter('agentId', value === 'all' ? '' : value ?? '')} disabled={agents.isPending || Boolean(agents.error)}>
             <SelectTrigger {...control}><SelectValue>{(value: string) => agentLabel(value)}</SelectValue></SelectTrigger>
