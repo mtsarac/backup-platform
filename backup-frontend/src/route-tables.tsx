@@ -41,7 +41,6 @@ import { SettingsLayout } from './pages/settings/settings-layout'
 import { PlatformDemoRequestsPage } from './pages/platform/platform-demo-requests-page'
 import { PlatformSharesPage } from './pages/platform/platform-shares-page'
 
-/** Routes under /tenants/:tenantId/*, relative to it. Kept as data so tests can check every menu link resolves to a real page. */
 export const tenantRoutes = <>
   <Route index element={<DashboardPage />} />
   <Route path="agents" element={<ClientsPage />} />
@@ -74,7 +73,6 @@ export const tenantRoutes = <>
   <Route path="*" element={<NotFound />} />
 </>
 
-/** Routes under /platform (inside PlatformShell), relative to it. */
 export const platformRoutes = <>
   <Route index element={<PlatformDashboardPage />} />
   <Route path="tenants" element={<PlatformTenantsPage />} />

@@ -29,7 +29,7 @@ export function restoreStageLabel(stage?: string | null): string {
   }
   return stage ? labels[stage] ?? tx('Bildirilen aşama tanınmıyor') : tx('Henüz ilerleme bildirilmedi')
 }
-export function safeRestoreCode(code?: string | null): string { return code && /^[A-Za-z0-9_.-]{1,80}$/.test(code) ? code : '—' }
+export function safeRestoreCode(code?: string | null): string { return code && /^[A-Za-z0-9_.-]{1,80}$/.test(code) ? code : '-' }
 const databaseStates = ['ONLINE', 'RESTORING', 'RECOVERING', 'RECOVERY_PENDING', 'SUSPECT', 'EMERGENCY', 'OFFLINE', 'COPYING', 'OFFLINE_SECONDARY']
 export function databaseStateLabel(state?: string | null): string {
   const key = state?.toUpperCase()
@@ -47,7 +47,6 @@ export function verificationCleanupText(cleanup: RestoreCleanup): string {
   if (cleanup.needsAttention) return tx('Kaldırma dikkat gerektiriyor')
   return tx("Kaldırma bekliyor, otomatik yeniden denenecek (deneme {0})", { "0": cleanup.attempts })
 }
-/** What a pre-check is about, in everyday words. Ids come from the engines and are an open set, so unknown ones get a generic name; the raw id lives in the technical details. */
 export function precheckLabel(checkId: string): string {
   const labels: Record<string, string> = {
     'server.reachable': tx('Sunucuya erişim'), 'server.authentication': tx('Sunucu girişi'), 'server.instance': tx('Sunucu örneği'),
@@ -96,10 +95,6 @@ export function precheckWarningText(item: { reasonCode: string; message: string 
   }
   return Object.hasOwn(texts, item.reasonCode) ? texts[item.reasonCode] : tx('Bu kontrol bir uyarı bildirdi; teknik ayrıntıları inceleyin.')
 }
-/**
- * How a failed start reads to the user. A failure that is not an API answer leaves it unknown whether the restore began; retrying is safe
- * because the same request key is reused.
- */
 export function describeStartFailure(error: unknown) {
   if (error == null || error instanceof ApiError) return error ?? undefined
   return {
@@ -109,14 +104,12 @@ export function describeStartFailure(error: unknown) {
   }
 }
 const checkSeverity = { Skipped: 0, Passed: 1, Warning: 2, Failed: 3 } as const
-/** One row per check id at its first position, carrying the worst status reported for it; nothing is hidden, a failure always survives. */
 export function dedupeChecks(items: RestoreResult['preCheck']): RestoreResult['preCheck'] {
   const worst = new Map<string, RestoreResult['preCheck'][number]>()
   for (const item of items) { const kept = worst.get(item.checkId); if (!kept || checkSeverity[item.status] > checkSeverity[kept.status]) worst.set(item.checkId, item) }
   return [...worst.values()]
 }
 
-/** The engines' own wording and codes for each check; the table above says the same thing in everyday words. */
 export function technicalChecks(items: RestoreResult['preCheck']): TechnicalItem[] {
   const seen = new Map<string, number>()
   return items.map((item) => {

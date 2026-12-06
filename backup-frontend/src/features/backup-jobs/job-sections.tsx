@@ -27,7 +27,6 @@ function sectionTitle(section: EditSection) {
   }
 }
 
-/** Name and file paths are editable; the computer, data type and database stay as they were created, so the job's history keeps its meaning. */
 function SourceFields({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, set, setConfiguration, agent, job } = form
@@ -46,7 +45,6 @@ function SourceFields({ form }: { form: JobFormState }) {
   </div>
 }
 
-/** A job's Kaynak, Hedef, Zamanlama and Saklama sections: each reads as plain rows and turns into its own form with Kaydet and Vazgeç. */
 export function JobSections({ job }: { job: BackupJob }) {
   useLanguage()
   const large = useLargeScreen()

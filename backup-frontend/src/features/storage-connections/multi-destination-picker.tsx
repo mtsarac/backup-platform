@@ -32,7 +32,6 @@ function pickerOwnership(ownership: string) {
   return ownership === 'TenantManaged' ? '' : ownershipLabel(ownership)
 }
 
-/** The "no connection chosen" entry stands for the provider's default connection, so it carries that connection's plain name. */
 function defaultOptionLabel(defaultConnection: ConnectionView | undefined, providerName: string, reason: string | null) {
   return defaultConnection
     ? [connectionDisplayName(defaultConnection), pickerOwnership(defaultConnection.ownership), reason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')

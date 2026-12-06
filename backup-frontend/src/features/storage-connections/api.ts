@@ -53,7 +53,6 @@ export function disconnectGoogleDrive(tenantId: string, id: string) {
 }
 
 export function getTenantConnectionCapacity(tenantId: string, id: string, signal?: AbortSignal) {
-  // 204: nothing measured yet.
   return apiRequest<StorageCapacitySnapshot | undefined>(connection(tenantId, id, '/capacity'), { signal }).then(snapshot => snapshot ?? null)
 }
 
@@ -95,7 +94,6 @@ export function testPlatformConnection(id: string) {
   return apiRequest<ConnectionTestResponse>(platformConnection(id, '/test'), { method: 'POST' })
 }
 
-/** The platform enable/disable routes clear/set the administrative lock, not the owner's enabled preference. */
 export function setPlatformConnectionEnabled(id: string, enabled: boolean) {
   return apiRequest<ConnectionView>(platformConnection(id, enabled ? '/enable' : '/disable'), { method: 'POST' })
 }

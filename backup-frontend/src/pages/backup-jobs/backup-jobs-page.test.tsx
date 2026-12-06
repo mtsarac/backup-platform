@@ -30,7 +30,6 @@ vi.mock('@/features/dashboard/api')
 const critical: BackupJobHealth = { ...healthyJobHealth, state: 'Critical', factors: { ...healthyJobHealth.factors, freshness: { ...healthyJobHealth.factors.freshness, score: 0, reason: 'backup_stale' } } }
 const schedule = { ...savedJob.schedule!, enabled: true }
 
-/** A job with its own id, name and creation day (2026-10-<day>); everything else is a healthy scheduled job on the computer "Ofis". */
 function makeJob(id: string, name: string, day: number, patch: Partial<BackupJob> = {}): BackupJob {
   return { ...savedJob, id, name, createdAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, schedule: { ...schedule, nextOccurrenceAt: `2026-12-${String(day).padStart(2, '0')}T02:00:00Z` }, ...patch } as BackupJob
 }
@@ -39,7 +38,6 @@ const onDatabase = (database: string, engine: 'mssql' | 'postgres' = 'mssql') =>
 
 let health: BackupJobHealth[]
 let succeeded: Record<string, string | undefined>
-/** Which jobs have never succeeded: the others report their newest success from `succeeded`. */
 let neverSucceeded: string[]
 
 beforeEach(() => {

@@ -18,13 +18,11 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 
 export interface DiscoverySourceProps {
   agents: readonly Agent[]
-  /** Computer and instance to start on (a prefilled link whose databases are no longer selectable). */
   agentId: string
   instanceId?: string
   onApply: (instance: DiscoveryInstanceDetail, databases: string[]) => void
 }
 
-/** The one place a new job's computer, instance and databases are chosen from the inventory; nothing is created here, the wizard's final button does that. */
 export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId: startInstance = '', onApply }: DiscoverySourceProps) {
   useLanguage()
   const { tenantId } = useTenant()
@@ -32,7 +30,6 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
   const [pickedInstance, setPickedInstance] = useState(startInstance)
   const [picked, setPicked] = useState<string[]>([])
   const supported = agents.filter(agent => supportsDiscovery(agent.capabilities))
-  // A single capable computer needs no question; a start value that cannot discover is ignored.
   const agentId = supported.some(agent => agent.agentId === pickedAgent) ? pickedAgent : supported.length === 1 ? supported[0].agentId : ''
   const instances = useDiscoveryInstances({ agentId }, Boolean(agentId))
   const usable = (instances.data?.items ?? []).filter(canCreateJob)

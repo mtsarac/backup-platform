@@ -2,7 +2,6 @@ import { tx } from '@/lib/i18n'
 import { statusLabel } from '@/lib/status'
 import type { BackupArtifact } from '@/features/artifacts/types'
 
-/** One plain explanation of why a backup file cannot be restored, or null when it can; shown in the answers and gates the restore action. */
 export function restoreIneligibility(artifact: BackupArtifact): string | null {
   if (artifact.state === 'Deleted') return tx('Bu yedek dosyasının tüm kopyaları silindiği için geri yüklenemez.')
   if (artifact.state === 'DeletePending') return tx('Bu yedek dosyası silme bekleme süresinde olduğu için yeni geri yükleme başlatılamaz.')

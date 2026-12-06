@@ -424,7 +424,6 @@ describe('BackupShare frontend', () => {
       expect(screen.getByText('Super Admin')).toBeInTheDocument()
       expect(screen.getByText('Platform yöneticisi')).toBeInTheDocument()
       expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getByText('Aktif')).toBeInTheDocument()
-      // Ensure tenant view is read-only (no extend or revoke buttons exist)
       expect(screen.queryByRole('button', { name: /uzat|iptal|İşlemler/i })).not.toBeInTheDocument()
     })
   })
@@ -546,7 +545,6 @@ describe('BackupShare frontend', () => {
       expect(screen.getByText('Yeni paylaşım oluştur')).toBeInTheDocument()
     })
 
-    // Select tenant
     const tenantInput = screen.getByRole('combobox', { name: 'Çalışma alanı' })
     fireEvent.change(tenantInput, { target: { value: 'Acme' } })
 
@@ -555,7 +553,6 @@ describe('BackupShare frontend', () => {
     })
     fireEvent.click(screen.getByText('Acme Corp'))
 
-    // Select artifact
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: 'Yedek dosyası' })).toBeInTheDocument()
     })
@@ -567,11 +564,9 @@ describe('BackupShare frontend', () => {
     })
     fireEvent.click(screen.getByText(/ProductionDb/))
 
-    // Enter reason
     const reasonInput = screen.getByPlaceholderText('Paylaşım gerekçesini yazın')
     fireEvent.change(reasonInput, { target: { value: 'Platform urgent access' } })
 
-    // Submit
     const submitButtons = screen.getAllByRole('button', { name: 'Paylaşım oluştur' })
     fireEvent.click(submitButtons[submitButtons.length - 1])
 
@@ -609,7 +604,6 @@ describe('BackupShare frontend', () => {
     })
 
     const select = screen.getByRole('combobox', { name: 'Ek süre' })
-    // testShare used 24 of its 72 hours: 1 and 24 fit, 3 gün does not
     expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['1 saat', '24 saat'])
     fireEvent.change(select, { target: { value: '24' } })
     fireEvent.submit(select.closest('form')!)
@@ -669,7 +663,6 @@ describe('BackupShare frontend', () => {
       expect(screen.getByRole('heading', { name: 'Paylaşım iptal edilsin mi?' })).toBeInTheDocument()
     })
 
-    // Submit confirm form in dialog
     const confirmButtons = screen.getAllByRole('button', { name: 'İptal et' })
     const dialogConfirmBtn = confirmButtons[confirmButtons.length - 1]
     fireEvent.click(dialogConfirmBtn)
@@ -900,7 +893,6 @@ describe('BackupShare frontend', () => {
     expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
     expect(attemptCalls()[0]).toBe('tenants/tenant-a/backup-shares/download-attempts?page=1&pageSize=25')
 
-    // Pages come from the server; the pager replaces the old "show older" button.
     expect(screen.queryByText(/Dosya sağlama toplamı doğrulaması başarısız/)).not.toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('navigation', { name: 'İndirme girişimi sayfaları' })).getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(screen.getByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeInTheDocument())
@@ -928,7 +920,6 @@ describe('BackupShare frontend', () => {
     await waitFor(() => expect(attemptCalls().at(-1)).toContain('search=ay%C5%9Fe&result=Refused'))
     expect(within(history).queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
 
-    // The share id means nothing to a user, so its column does not sort.
     expect(within(screen.getByRole('table', { name: 'İndirme girişimleri' })).queryByRole('button', { name: 'Paylaşım' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sonuç' }))
     await waitFor(() => expect(attemptCalls().at(-1)).toContain('sort=result&dir=asc'))
@@ -1007,7 +998,6 @@ describe('BackupShare frontend', () => {
       expect(screen.getByDisplayValue('365')).toBeInTheDocument()
     })
 
-    // Filter by result = Failed
     const resultSelect = screen.getByRole('combobox', { name: 'Sonuç' })
     await userEvent.click(resultSelect)
     await userEvent.click(await screen.findByRole('option', { name: 'Başarısız' }))
@@ -1019,7 +1009,6 @@ describe('BackupShare frontend', () => {
       )
     })
 
-    // Update retention period to 180 days
     const retentionInput = screen.getByLabelText('Saklama süresi (gün)')
     fireEvent.change(retentionInput, { target: { value: '180' } })
     fireEvent.click(screen.getByRole('button', { name: 'Saklama süresini kaydet' }))

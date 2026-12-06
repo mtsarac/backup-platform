@@ -185,7 +185,7 @@ it('archives only after the name is typed, then the job leaves the list', async 
   await waitFor(() => expect(archiveBackupJob).toHaveBeenCalledWith('tenant-a', 'job-a'))
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/tenants\/tenant-a\/backup-jobs$/))
   expect(screen.getByText('jobs list')).toBeInTheDocument()
-  expect(vi.mocked(getBackupJobHealth).mock.calls).toHaveLength(healthReads) // the archived job's /health would 404
+  expect(vi.mocked(getBackupJobHealth).mock.calls).toHaveLength(healthReads)
 })
 
 it('shows no score breakdown or change summary', async () => {

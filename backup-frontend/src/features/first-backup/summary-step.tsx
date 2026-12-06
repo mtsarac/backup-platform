@@ -22,7 +22,6 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 export type ItemResult = { jobId?: string; runId?: string; error?: unknown }
 type Row = 'where' | 'when' | 'keep' | 'encryption'
 
-/** "Özet ve başla": where, when, how long and encryption, each with "Değiştir". Nothing is created before one of the two buttons. */
 export function SummaryStep({ items, names, settings, onSettings, results, pending, onCreate, onBack }: {
   items: readonly FirstBackupItem[]; names: Record<string, string>; settings: FirstBackupSettings; onSettings: (settings: FirstBackupSettings) => void
   results: Record<string, ItemResult>; pending: boolean; onCreate: (startFirstBackup: boolean) => void; onBack: () => void
@@ -45,7 +44,6 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
     </div>
     {editing === id && editor}
   </div>
-  // The empty option already is the local default connection; the system defaults read by their plain name alone.
   const options = connectionOptions(connectionList, providerList).filter(option => !option.unavailable).flatMap(option => {
     const connection = connectionList.find(item => item.id === option.id)!
     if (connection.isDefault && connection.providerType === 'local') return []
@@ -84,7 +82,6 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
     {failed.map(item => {
       const title = names[item.key] ?? autoJobName(item.database)
       const error = results[item.key].error
-      // The API names the field that failed; a missing saved login cannot be fixed by retrying, only on the server's credential form.
       if (error instanceof ApiError && error.field?.startsWith('configuration.databaseLogin')) return <ErrorNotice key={item.key} title={title}
         what={tx('Bu sunucu için kayıtlı bir veritabanı girişi yok.')} action={tx('Sunucunun giriş bilgilerini kaydedin, sonra buraya dönüp yeniden deneyin.')}
         control={<Link className={buttonVariants({ variant: 'outline' })} to={discoveryInstancePath(tenantId, item.instance.id)} target="_blank" rel="noreferrer">{tx('Giriş bilgilerini kaydet (yeni sekme)')}</Link>} />

@@ -10,10 +10,6 @@ export const storageQueryKeys = {
   quota: (tenantId: string) => ['tenant', tenantId, 'storage-quota'] as const,
 }
 
-/**
- * The tenant's own quota standing. Never served from the 30 s default cache: it refetches on every mount and, while the tab is visible,
- * every 15 s, so a run that finished or a plan the platform changed shows up without a reload. A hidden tab makes no requests.
- */
 export function useTenantStorageQuota() {
   const { tenantId } = useTenant()
   const visible = useVisibleTab()
@@ -27,10 +23,6 @@ export function useTenantStorageQuota() {
   })
 }
 
-/**
- * Calls `onSettled` when `active` goes from true to false (an in-flight backup run finished, a replica deletion was verified): the moments
- * quota changes without any request of this user's own. Not on first render.
- */
 export function useOnFinished(active: boolean, onFinished: () => void) {
   const previous = useRef(active)
   const callback = useRef(onFinished)
@@ -41,7 +33,6 @@ export function useOnFinished(active: boolean, onFinished: () => void) {
   }, [active])
 }
 
-/** Invalidates the tenant's quota (and the dashboard that sums artifacts) when `active` work has just finished. */
 export function useRefreshQuotaWhenFinished(tenantId: string, active: boolean) {
   const client = useQueryClient()
   useOnFinished(active, () => {

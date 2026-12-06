@@ -31,7 +31,6 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
   const [criticalThreshold, setCriticalThreshold] = useState(policy?.criticalThresholdPercent ?? 95)
   const [enabled, setEnabled] = useState(policy?.enabled ?? true)
 
-  // Scope editing state
   const initialScope = policy?.includedStorageScopes?.[0]
   const [scopeKind, setScopeKind] = useState<ScopeKind>(initialScope?.kind ?? 'all')
   const [providerTypes, setProviderTypes] = useState<string>((initialScope?.kind === 'providerType' ? initialScope.values ?? [] : ['central']).join(', '))
@@ -84,7 +83,6 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
     } else {
       includedStorageScopes = [{ kind: 'all' }]
     }
-    // Editing the first selector must not discard additional selectors already attached to the policy.
     includedStorageScopes.push(...(policy?.includedStorageScopes?.slice(1) ?? []))
 
     if (isEditing) {

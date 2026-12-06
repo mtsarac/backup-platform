@@ -37,7 +37,6 @@ export function SecurityPage() {
     queryFn: ({ signal }) => apiRequest<SecurityStatus>('auth/security', { signal }),
   })
 
-  // Setup modal state
   const [setupOpen, setSetupOpen] = useState(false)
   const [setupData, setSetupData] = useState<SetupData | null>(null)
   const [setupPassword, setSetupPassword] = useState('')
@@ -45,18 +44,15 @@ export function SecurityPage() {
   const [setupPending, setSetupPending] = useState(false)
   const [setupError, setSetupError] = useState<unknown>(null)
 
-  // Recovery codes display modal (shown once after enroll or regenerate)
   const [codesModalOpen, setCodesModalOpen] = useState(false)
   const [issuedCodes, setIssuedCodes] = useState<string[]>([])
 
-  // Remove modal state
   const [removeOpen, setRemoveOpen] = useState(false)
   const [removePassword, setRemovePassword] = useState('')
   const [removeCode, setRemoveCode] = useState('')
   const [removePending, setRemovePending] = useState(false)
   const [removeError, setRemoveError] = useState<unknown>(null)
 
-  // Regenerate modal state
   const [regenOpen, setRegenOpen] = useState(false)
   const [regenPassword, setRegenPassword] = useState('')
   const [regenCode, setRegenCode] = useState('')
@@ -207,7 +203,6 @@ export function SecurityPage() {
         </div>
       </QueryState>
 
-      {/* TOTP Setup Dialog */}
       {setupOpen && setupData && (
         <FormDialog
           title={tx('İki faktörlü doğrulama kurulumu')}
@@ -263,7 +258,6 @@ export function SecurityPage() {
 
       {codesModalOpen && <RecoveryCodesDialog codes={issuedCodes} onClose={() => setCodesModalOpen(false)} />}
 
-      {/* Remove TOTP Dialog */}
       {removeOpen && (
         <FormDialog
           destructive
@@ -302,7 +296,6 @@ export function SecurityPage() {
         </FormDialog>
       )}
 
-      {/* Regenerate Recovery Codes Dialog */}
       {regenOpen && (
         <FormDialog
           title={tx('Kurtarma kodlarını yeniden oluştur')}

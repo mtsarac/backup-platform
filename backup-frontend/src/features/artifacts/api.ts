@@ -48,12 +48,10 @@ export interface DownloadAvailability {
   available: boolean
   reason: string | null
   replicas: { replicaId: string; storageProvider: string; storageTarget: string; available: boolean; reason: string | null }[]
-  /** For `v2-bpe`, `checksum` and `sizeBytes` describe the stored ciphertext. */
   checksum: string
   sizeBytes: number
   format: ArtifactFormat
 }
-/** `decrypted` downloads carry the plaintext `sourceChecksum` and have no Content-Length; `sizeBytes` stays the stored ciphertext size. */
 export interface PreparedDownload { sessionId: string; downloadUrl: string; filename: string; checksum: string; sizeBytes: number; decrypted: boolean; direct?: boolean }
 export interface DownloadStatus {
   sessionId: string
@@ -68,7 +66,6 @@ export function getDownloadAvailability(tenantId: string, id: string, signal: Ab
     ...(shareId ? { headers: { 'X-Share-Id': shareId } } : {}),
   })
 }
-/** `decrypt` is only meaningful (and only sent) for encrypted artifacts: the default download is the stored file, unchanged. */
 export function prepareDownload(tenantId: string, id: string, replicaId?: string, decrypt?: boolean, shareId?: string) {
   const query = shareId ? `?shareId=${encodeURIComponent(shareId)}` : ''
   return apiRequest<PreparedDownload>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/downloads${query}`), {

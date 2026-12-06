@@ -262,7 +262,6 @@ async function closeTechnical() {
   for (const trigger of screen.queryAllByRole('button', { name: 'Teknik ayrıntılar', expanded: true })) await userEvent.click(trigger)
   expect(technicalRegions()).toHaveLength(0)
 }
-/** Opens the technical-details sections in turn until one holds `text`; leaves it open. */
 async function technicalWith(text: string | RegExp) {
   const count = screen.getAllByRole('button', { name: 'Teknik ayrıntılar' }).length
   for (let i = 0; i < count; i++) {
@@ -570,7 +569,6 @@ describe('RestoreDetailPage', () => {
 
   const detailRoutes = <Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>
   const detailUrl = '/tenants/tenant-a/restores/restore-1'
-  /** Visible text is whatever lies outside the collapsed technical section. */
   const visibleLeaves = (text: string) => [...document.body.querySelectorAll('*')].filter(node => node.children.length === 0 && node.textContent?.includes(text) && !node.closest('[role="region"][aria-label="Teknik ayrıntılar"]'))
   const failed: RestoreView = { ...sampleRestore, status: 'Failed', targetState: 'PartiallyRestored', failureCode: 'SqlRestoreFailed', sourceDatabaseName: 'SalesDB', sourceJobName: 'Nightly Sales Backup', completedAt: '2026-10-08T12:20:00Z' }
 
@@ -655,12 +653,10 @@ describe('RestoreDetailPage', () => {
 const wizardRoutes = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /></Routes>
 const wizardUrl = '/tenants/tenant-a/backup-runs/run-1/restore'
 const passedPrecheck = (id: string): RestoreView => ({ ...sampleRestore, id, purpose: 'Precheck', status: 'Succeeded' })
-/** The progress indicator's current step: the one numbering scheme the wizard shows. */
 const stepperCurrent = () => screen.getByRole('listitem', { current: 'step' }).textContent ?? ''
 const stepLabels = () => within(screen.getByRole('navigation', { name: 'Adımlar' })).getAllByRole('listitem').map((item) => item.textContent?.replace(/^\d+/, '').replace(/ \((?:tamamlandı|geçerli adım)\)$/, ''))
 const next = () => screen.findByRole('button', { name: /Devam et/i })
 const startButton = () => screen.findByRole('button', { name: /Geri yüklemeyi başlat/i })
-/** Walks an eligible wizard through where and how; the pre-check runs by itself on continuing. */
 async function reachConfirmStep(how: 'new' | 'replace' = 'new') {
   const continueButton = await next()
   if (how === 'replace') {
@@ -742,7 +738,6 @@ describe('RestoreWizardPage', () => {
     expect(RestoreApi.startRestorePrecheck).not.toHaveBeenCalled()
     fireEvent.click(continueButton)
     await startButton()
-    // The certificate trust was for the earlier restore only.
     expect(sentPrecheck()).toMatchObject({ agentId: 'agent-1', mode: 'ReplaceExistingDatabase', databaseName: 'SalesDB', target: { host: 'other-sql', trustServerCertificate: false } })
   })
 
@@ -810,7 +805,7 @@ describe('RestoreWizardPage', () => {
     await next()
     fireEvent.click(screen.getByRole('radio', { name: 'Başka sunucu' }))
     fireEvent.click(screen.getByRole('button', { name: /Yerine geç/i }))
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2) // "Kullanıcı adı ve parola gerekiyor" and "Bağlantıyı şifrele"
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
     expect(screen.getByRole('checkbox', { name: 'Bağlantıyı şifrele' })).toBeChecked()
     expect(screen.queryByText(/Sertifika/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Açık bağlantıları kapat$/)).not.toBeInTheDocument()
@@ -1045,7 +1040,6 @@ describe('RestoreWizardPage', () => {
     await reachConfirmStep()
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/i }))
 
-    // Changing a setting discards the check: continuing runs it again.
     fireEvent.change(screen.getByLabelText(/^Yeni veritabanı adı/), { target: { value: 'CorrectedDB' } })
     expect(screen.queryByRole('button', { name: /Geri yüklemeyi başlat/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Devam et/i }))
@@ -1066,7 +1060,6 @@ describe('RestoreWizardPage', () => {
     expect(screen.getByText('Açık bağlantılar kapatılacak ve mevcut veritabanının üzerine yazılacak.')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Yerine geçilecek veritabanı' })).toHaveValue('SalesDB')
 
-    // Nothing has to be typed to check the restore; the name is asked for once, right before the replacement starts.
     fireEvent.click(screen.getByRole('button', { name: /Devam et/i }))
     fireEvent.click(await startButton())
     expect(RestoreApi.startRestore).not.toHaveBeenCalled()
@@ -1172,7 +1165,6 @@ describe('file archive restore', () => {
   const fileWizard = <Routes><Route path="/tenants/:tenantId/backup-runs/:id/restore" element={<RestoreWizardPage />} /><Route path="/tenants/:tenantId/restores/:id" element={<p>File restore started</p>} /></Routes>
   const next = () => fireEvent.click(screen.getByRole('button', { name: /Devam et/ }))
   const field = (name: string) => screen.getByLabelText(name)
-  /** Walks an eligible file wizard (one computer, so no Kaynak step) through Ne and Nereye up to the confirmation step. */
   async function reachFileConfirmStep(overwrite = false) {
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     if (overwrite) fireEvent.click(screen.getByRole('checkbox', { name: 'Mevcut dosyaların üzerine yazmaya izin ver' }))
@@ -1247,7 +1239,6 @@ describe('file archive restore', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     fireEvent.click(await screen.findByRole('radio', { name: 'Özgün konum' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mevcut dosyaların üzerine yazmaya izin ver' }))
-    // Nothing has to be typed to check the restore.
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
@@ -1294,7 +1285,6 @@ describe('file archive restore', () => {
       databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'restored' } }),
     }), expect.any(String))
 
-    // Changing what is restored discards the check: Onay opens again only after a new one passed.
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
     fireEvent.change(field('Geri yüklenecek göreli yollar'), { target: { value: 'other.txt' } })
@@ -1407,7 +1397,6 @@ describe('precheck verdict', () => {
     result: { checksumVerified: true, backupVerified: true, databaseState: null, targetStateNote: null, preCheck, warnings: [], sourceBackup: null, targetServer: null, fileMappings: [], startedAt: null, finishedAt: null, restoreStartedAt: null, restoreFinishedAt: null },
   })
   const rawId = /\b(server|restore|staging|permission|database)\.[a-z-]+/
-  /** Visible text is whatever lies outside the collapsed technical section. */
   const visibleRawIds = () => [...document.body.querySelectorAll('*')].filter(node => node.children.length === 0 && rawId.test(node.textContent ?? '') && !node.closest('[role="region"][aria-label="Teknik ayrıntılar"]'))
 
   beforeEach(() => vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system' }))

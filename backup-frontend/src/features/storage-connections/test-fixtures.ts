@@ -28,7 +28,6 @@ export function makeProvider(overrides: Partial<ProviderDescriptor> = {}): Provi
   }
 }
 
-/** The M7a catalog: nothing is creatable by a tenant; central is creatable by the platform; sftp and google-drive are Planned. */
 export const catalog: ProviderDescriptor[] = [
   makeProvider(),
   makeProvider({ providerType: 'central', displayName: 'Managed Storage (Central)', topology: 'BackendRelayed', executionLocation: 'Backend', supportedOwnerships: ['PlatformManaged'], platformCreatable: true, testMode: 'BackendRoundTrip' }),
@@ -36,7 +35,6 @@ export const catalog: ProviderDescriptor[] = [
   makeProvider({ providerType: 'google-drive', displayName: 'Google Drive', availability: 'Planned', topology: null, executionLocation: null, supportedOwnerships: ['TenantManaged'], tenantCreatable: true, maxConnectionsPerTenant: null, testMode: 'None', capabilities: [] }),
 ]
 
-/** A hypothetical creatable provider with config and secret fields, to prove the dialogs are generic. */
 export const fakeProvider: ProviderDescriptor = makeProvider({
   providerType: 'fake-s3', displayName: 'Fake S3', supportedOwnerships: ['TenantManaged', 'PlatformManaged'], tenantCreatable: true, platformCreatable: true, maxConnectionsPerTenant: 2, testMode: 'BackendRoundTrip',
   configFields: [

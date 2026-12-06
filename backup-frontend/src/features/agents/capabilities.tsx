@@ -14,7 +14,6 @@ function sortCapabilities(capabilities: AgentCapability[]) {
   return [...capabilities].sort((a, b) => (supportOrder[a.support] ?? 1) - (supportOrder[b.support] ?? 1) || a.identifier.localeCompare(b.identifier))
 }
 
-/** Full list grouped by support state; unknown support values land with the unknown ones. */
 export function CapabilityList({ capabilities }: { capabilities: AgentCapability[] }) {
   useLanguage()
   const known = new Set<string>(groups.map((group) => group.support))

@@ -8,7 +8,6 @@ import { linkClass } from '@/components/ui/form-styles'
 import { databaseAvailability, databaseSelectable, isStaleList } from './status'
 import type { DiscoveryDatabase, DiscoveryInstanceDetail } from './types'
 
-/** Databases of one instance: name, whether it can be backed up and why not. Pass `onChange` to make the backupable ones pickable; without it the list is read-only. */
 export function DatabaseTable({ instance, selected = [], onChange }: { instance: DiscoveryInstanceDetail; selected?: readonly string[]; onChange?: (names: string[]) => void }) {
   useLanguage()
   const { tenantId } = useTenant()
@@ -27,7 +26,6 @@ export function DatabaseTable({ instance, selected = [], onChange }: { instance:
     { key: 'why', header: tx('Neden'), wrap: true, render: db => databaseAvailability(db, instance).reason ?? <span className="text-muted-foreground">-</span> },
     { key: 'jobs', header: tx('Yedekleme işi'), wrap: true, render: db => db.jobs.length === 0 ? <span className="text-muted-foreground">-</span> : <ul className="space-y-0.5">{db.jobs.map(job => <li key={job.id}><Link className={linkClass} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link></li>)}</ul> },
   ]
-  // Without a working login the availability verdicts are unknown: only the names (and jobs) of the last known list stay.
   const list = <DataList rows={instance.databases} columns={stale ? columns.filter(column => column.key !== 'backup' && column.key !== 'why') : columns} keyExtractor={db => db.name} caption={tx("Veritabanları")} emptyMessage={tx("Bu sunucuda listelenmiş veritabanı yok.")} />
   return stale ? <div className="opacity-60">{list}</div> : list
 }

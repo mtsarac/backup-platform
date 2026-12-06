@@ -6,26 +6,17 @@ import { nativeDownloadUrl } from './native-download-url'
 
 const FINAL: readonly DownloadStatus['state'][] = ['Completed', 'Failed', 'Cancelled']
 
-/** A prepared download whose link is dropped as soon as it has been used: the link is a credential. */
 export type DownloadSession = Omit<PreparedDownload, 'downloadUrl'> & { downloadUrl?: string }
 
-/** Only a relative, query-free path on this API may be navigated; anything else is refused. */
 export function safeDownloadUrl(path: string): string | undefined {
   return path.startsWith('/') && !path.startsWith('//') && !/[?#]/.test(path) ? nativeDownloadUrl(path) : undefined
 }
 
-/**
- * The one download flow behind artifact downloads: prepare, poll the transfer, let the browser save the file
- * (or hand a direct transfer to its button). The link is never put in the query or mutation cache or in rendered state: a browser
- * navigation link waits in a ref until it is used once, a direct transfer's link stays in state only until the transfer is over.
- */
 export function useDownloadFlow({ active = true, prepare, fetchStatus, statusKey, onPrepared }: {
-  /** False when the caller may no longer download (permission or scope changed): nothing starts and nothing is navigated. */
   active?: boolean
   prepare: () => Promise<PreparedDownload>
   fetchStatus: (sessionId: string, signal: AbortSignal) => Promise<DownloadStatus>
   statusKey: (sessionId: string | undefined) => QueryKey
-  /** The server has accepted the request (a share grant is checked at this point). */
   onPrepared?: () => void
 }) {
   const visible = useVisibleTab()

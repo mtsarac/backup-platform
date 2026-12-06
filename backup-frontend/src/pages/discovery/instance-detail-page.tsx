@@ -29,7 +29,6 @@ import { formatDateTime } from '@/lib/format'
 
 type CredentialActions = { save: ReturnType<typeof useSaveCredential>; verify: ReturnType<typeof useVerifyInstance> }
 
-/** The login form. It owns the typed values, so they survive the section changing from the open card (login needed) to the closed disclosure (login works). */
 function CredentialSection({ instance, save, verify, needsLogin }: { instance: DiscoveryInstanceDetail; needsLogin: boolean } & CredentialActions) {
   useLanguage()
   const isMssql = instance.engine === 'mssql'
@@ -45,7 +44,6 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
     event.preventDefault()
     setSubmitted(true)
     if (usesPassword && loginErrors(login, hasStored)) return
-    // The typed login stays in the form until the screen is left, so one wrong character can be corrected and sent again.
     save.mutate({ credentialReference: usesPassword ? instance.credential.credentialReference : null, databaseLogin: usesPassword ? login : null, integratedSecurity: isMssql && integrated, encrypt, trustServerCertificate: instance.credential.trustServerCertificate },
       { onSuccess: () => verify.mutate(instance.id) })
   }}>
@@ -61,7 +59,6 @@ function CredentialSection({ instance, save, verify, needsLogin }: { instance: D
     : <Disclosure title={tx("Giriş bilgilerini değiştir")}><div className="space-y-3"><p className="text-muted-foreground">{description}</p>{form}</div></Disclosure>
 }
 
-/** The bound login stays as it is; the trust is saved on the server's binding, so it holds for every later scan, then the scan runs again. */
 function CertificateNotice({ instance, save, verify }: { instance: DiscoveryInstanceDetail } & CredentialActions) {
   useLanguage()
   const { credentialReference, integratedSecurity, encrypt } = instance.credential
@@ -73,11 +70,9 @@ function CertificateNotice({ instance, save, verify }: { instance: DiscoveryInst
   </div>
 }
 
-/** The one explanation of why the databases cannot be listed: the reason, what it means for the list below, and the next step (the login form). */
 function AccessNotice({ instance, save, verify }: { instance: DiscoveryInstanceDetail } & CredentialActions) {
   useLanguage()
   if (instance.accessReasonCode && describeFailure(instance.accessReasonCode).certificateUntrusted) return <CertificateNotice instance={instance} save={save} verify={verify} />
-  // Not a login problem: the hint to re-check the login would send the user the wrong way, and no button turns the encryption off for them.
   if (instance.accessReasonCode === TLS_UNAVAILABLE) return <ErrorNotice {...describeFailure(instance.accessReasonCode)} title={tx("Şifreli bağlantı kurulamadı")} />
   if (instance.access === 'CredentialsRequired') return <Notice tone="warning">{tx("Veritabanlarını listelemek için giriş bilgilerini girin.")}</Notice>
   const reason = plainReasonText(instance.accessReasonCode)
@@ -87,7 +82,6 @@ function AccessNotice({ instance, save, verify }: { instance: DiscoveryInstanceD
   </Notice>
 }
 
-/** What saving or verifying the login produced; it is shown with the access notice so every warning and error of this page sits in one place. */
 function CredentialFeedback({ error }: { error: unknown }) {
   useLanguage()
   const detail = error instanceof ApiError && Object.values(error.fields).length > 0 ? { what: failureMessage(Object.values(error.fields)[0]) } : {}
@@ -144,16 +138,12 @@ export function InstanceDetailPage() {
   const computer = instance && (agents.data?.find(item => item.agentId === instance.agentId)?.hostName || tx('Adsız bilgisayar'))
   const needsLogin = instance !== undefined && instance.access !== 'Authenticated'
   const noAddress = instance !== undefined && instance.access === 'Authenticated' && !canCreateJob(instance) && instance.presence === 'Present'
-  // The request is accepted at once; the result is there when the computer's scan is over (the page polls while it runs).
-  // It also ends as soon as the access result differs from the one the request started from.
   const result = instance && `${instance.access}|${instance.accessReasonCode}|${instance.databasesCheckedAt}`
   const [requestedFrom, setRequestedFrom] = useState(result)
   if (!verify.isSuccess && requestedFrom !== result) setRequestedFrom(result)
   const verifying = verify.isPending || (verify.isSuccess && scanning && result === requestedFrom)
-  // The access result and the last error are of the previous attempt while a new one runs: they come back with the new result.
   const busy = save.isPending || verifying
   const feedbackError = busy ? null : save.error ?? verify.error
-  // A throttled verify is not a failure: one is already queued.
   const alreadyRequested = isRescanThrottled(feedbackError)
   const failure = alreadyRequested ? null : feedbackError
   const accessWarning = needsLogin && !busy

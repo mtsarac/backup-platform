@@ -44,7 +44,6 @@ const tabs = [
   { value: 'computers', get label() { return tx("Yedekleme bilgisayarları") } },
   { value: 'security', get label() { return tx("Güvenlik") } },
 ] as const
-/** `tab=storage-computers` was one section before it was split; old links land on the storage section. */
 const legacyStorageTab = 'storage-computers'
 const tenantMembershipMessage = () => tx('Tenant kurtarma anahtarını yalnızca bu çalışma alanının üyeleri görüntüleyebilir ve yönetebilir; platform yöneticisi yetkisi bunu kapsamaz.')
 type TabValue = (typeof tabs)[number]['value']
@@ -113,7 +112,6 @@ function Header({ tenant }: { tenant: PlatformTenantDetail }) {
     </div>} />
 }
 
-/** Tenant-scoped endpoint: it needs a tenant membership, which platform administration alone does not grant (the 403 is expected for a non-member). */
 function RecoveryKeys({ tenant }: { tenant: PlatformTenantDetail }) {
   const encryption = useTenantEncryption(tenant.tenantId)
   return <QueryState forbiddenMessage={tenantMembershipMessage} isPending={encryption.isPending} error={encryption.error}>

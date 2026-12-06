@@ -1,5 +1,4 @@
 import type { ListQueryParams } from '@/features/platform/types'
-/** Wire types of the storage-connections API (M7a). Every value is the backend's; `permissions` is computed for the caller and only read. */
 export type ProviderAvailability = 'Available' | 'Planned'
 export type ProviderTopology = 'AgentDirect' | 'BackendRelayed'
 export type ExecutionLocation = 'Agent' | 'Backend'
@@ -62,7 +61,6 @@ export interface ConnectionPermissions {
 export interface ConnectionView {
   id: string
   tenantId: string
-  /** Platform lists only. */
   tenantName: string | null
   name: string
   providerType: string
@@ -75,13 +73,11 @@ export interface ConnectionView {
   effectiveEnabled: boolean
   isDefault: boolean
   capabilities: string[]
-  /** Safe, secret-free values keyed by the descriptor's config fields. */
   configuration: ConnectionConfiguration
   hasSecret: boolean
   secretFieldNames: string[]
   secretUpdatedAt: string | null
   lastTest: ConnectionTest | null
-  /** Replicas still occupying storage (Available / DeletePending / Deleting / DeleteFailed). */
   replicaCount: number
   storedBytes: number
   createdAt: string
@@ -95,7 +91,6 @@ export interface ConnectionTestResponse {
   test: ConnectionTest & { durationMs: number }
 }
 
-/** Secret values keyed by the descriptor's secret field names. Only ever sent, never stored, cached or rendered. */
 export type SecretValues = Record<string, string>
 
 export interface TenantCreateConnectionInput {

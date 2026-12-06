@@ -3,7 +3,6 @@ export type EncryptionPolicy = 'Off' | 'Optional' | 'Required'
 export type ArtifactFormat = 'v1-plain' | 'v2-bpe'
 export type RecipientType = 'tenant-wrap' | 'platform-recovery' | 'tenant-recovery'
 
-/** Descriptive only: no wrapped key, DEK or private material is ever part of this view. */
 export interface ArtifactEncryption {
   format: 'v2-bpe'
   keyId: string

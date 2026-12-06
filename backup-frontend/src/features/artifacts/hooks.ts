@@ -13,7 +13,6 @@ export function useArtifacts(tenantId: string, filters: ArtifactFilters) {
     placeholderData: keepPreviousData,
     refetchInterval: (query) => query.state.data?.items.some(deletionHasScheduledWork) ? 5000 : false,
   })
-  // Replica bytes leave the quota when the physical deletion is verified, not when it is requested.
   useRefreshQuotaWhenFinished(tenantId, Boolean(query.data?.items.some(deletionHasScheduledWork)))
   return query
 }

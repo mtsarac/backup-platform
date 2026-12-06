@@ -24,7 +24,6 @@ type Phase = 'preparing' | 'backing-up' | 'verifying' | 'done'
 
 const phaseLabel = (phase: Phase) => ({ preparing: tx('Hazırlanıyor'), 'backing-up': tx('Yedek alınıyor'), verifying: tx('Doğrulanıyor'), done: tx('Tamamlandı') })[phase]
 
-/** The four stages the user sees, derived from the run status and the agent's reported stage. */
 function runPhase(run: Pick<BackupRun, 'status'> & { attempts: BackupRun['attempts'] }): Phase {
   if (run.status === 'Succeeded') return 'done'
   const stage = run.attempts.at(-1)?.progressStage
@@ -32,7 +31,6 @@ function runPhase(run: Pick<BackupRun, 'status'> & { attempts: BackupRun['attemp
   return stage === 'BackingUp' || stage === 'Backup' || stage === 'Uploading' || stage === 'Finalizing' ? 'backing-up' : 'preparing'
 }
 
-/** "Sadece oluştur" landed here: the first backup waits for the scheduled time unless started now. */
 export function ReadyStep({ settings, pending, failures, onStart, base }: { settings: FirstBackupSettings; pending: boolean; failures: unknown[]; onStart: () => void; base: string }) {
   useLanguage()
   const when = settings.scheduled ? tx('İlk yedek zamanlanan saatte alınacak ({0}).', { '0': schedulePresetLabel(settings.cronExpression) ?? tx('Özel zamanlama') }) : tx('Yedekleme elle çalıştırılır; ilk yedeği siz başlatırsınız.')
@@ -47,7 +45,6 @@ export function ReadyStep({ settings, pending, failures, onStart, base }: { sett
   </section>
 }
 
-/** Per-item stage and progress, the finished result and the optional trial restore; "Arka planda devam etsin" leaves the page while the backups keep running. */
 export function ProgressStep({ items, names, runIds, settings, base }: { items: readonly FirstBackupItem[]; names: (item: FirstBackupItem) => string; runIds: Record<string, string>; settings: FirstBackupSettings; base: string }) {
   useLanguage()
   const where = useDestinationLabel(settings)
@@ -84,7 +81,6 @@ function ItemProgress({ runId, name, where, onFinished }: { runId: string; name:
       {phase === 'done' ? <StatusPill level="safe">{phaseLabel(phase)}</StatusPill> : <StatusPill level="running">{phaseLabel(phase)}</StatusPill>}
     </div>
     <ProgressBar label={tx('{0}: ilerleme', { '0': name })} value={shown} valueText={shown == null ? phaseLabel(phase) : tx('{0}, %{1}', { '0': phaseLabel(phase), '1': Math.round(shown) })} />
-    {/* The polite live region announces stage changes; the progress bar announces its own value. */}
     <p role="status" className="sr-only">{tx('{0}: {1}', { '0': name, '1': phaseLabel(phase) })}</p>
     {phase === 'done' && <div className="space-y-4">
       <p className="font-medium text-foreground">{tx('İlk yedeğiniz alındı ve doğrulandı')}</p>

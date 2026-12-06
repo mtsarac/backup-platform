@@ -62,7 +62,6 @@ export function PasskeysPage() {
     setAddPending(true)
     setAddError(null)
     try {
-      // Verify first: a failed verification must not leave an orphaned credential on the authenticator.
       const verification = verifyWithPasskey ? await managementVerification() : { currentPassword: addPassword }
       const { options, challengeId } = await apiRequest<{
         options: Parameters<typeof createCredential>[0]

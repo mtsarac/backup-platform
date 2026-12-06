@@ -7,7 +7,6 @@ import type {
 
 const tenantUrl = (tenantId: string) => `platform/tenants/${encodeURIComponent(tenantId)}`
 
-/** One paginated read for every tenant: never one request per tenant. */
 export function getStorageUsage(filters: StorageUsageFilters, signal?: AbortSignal) {
   return apiRequest<StorageUsageResult>(`platform/storage-usage${query(filters)}`, { signal })
 }

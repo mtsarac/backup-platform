@@ -8,7 +8,6 @@ export * from '@testing-library/react/pure'
 
 type Wrapper = ComponentType<{ children: ReactNode }>
 
-// Every rendered tree gets the language and theme contexts the real app mounts in Providers.
 function withLanguage(Inner?: Wrapper): Wrapper {
   return ({ children }) => createElement(LanguageProvider, null, createElement(ThemeProvider, null, Inner ? createElement(Inner, null, children) : children))
 }

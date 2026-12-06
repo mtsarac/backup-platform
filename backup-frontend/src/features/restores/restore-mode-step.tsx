@@ -24,15 +24,12 @@ interface RestoreModeStepProps {
   discoveryScanning: boolean
   precheckError: unknown
   precheckRetryable: boolean
-  /** A failed precheck is on screen: only "Yeniden kontrol et" or changing the target moves on; Continue would repeat the same failing check. */
   precheckBlocked: boolean
   precheckStarting: boolean
   restoreStarting: boolean
   eligibleForRestore: boolean
   targetValid: boolean
-  /** A typed database login that is not stored yet: the target is not usable until it is. */
   loginPending: boolean
-  /** The pre-check running or failing after "Devam et"; empty until then. */
   checkPanel: ReactNode
   onSelectNewDatabase: () => void
   onSelectReplaceExisting: () => void
@@ -42,7 +39,6 @@ interface RestoreModeStepProps {
   onContinue: () => void
 }
 
-/** Where the backup lands and how; continuing runs the pre-check, and only a passed check opens the confirmation. */
 export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName, databaseNameValid, discoveryData, discoveryError, discoveryQueryError, currentDiscovery, discoveryRetryable, discoveryStarting, discoveryScanning, precheckError, precheckRetryable, precheckBlocked, precheckStarting, restoreStarting, eligibleForRestore, targetValid, loginPending, checkPanel, onSelectNewDatabase, onSelectReplaceExisting, onRefreshDiscovery, changeDatabaseName, onBack, onContinue }: RestoreModeStepProps) {
   useLanguage()
   const newDescriptionId = useId()

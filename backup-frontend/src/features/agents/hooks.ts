@@ -9,7 +9,6 @@ export const agentQueryKeys = {
   tokens: (tenantId: string) => ['tenant', tenantId, 'agent-enrollment-tokens'] as const,
 }
 
-/** Revoked agents are hidden unless asked for; screens that resolve the agent of a past run or restore need `includeRevoked`. */
 export function useAgents(tenantId: string, includeRevoked = false, pollEveryMs?: (agents: Agent[] | undefined) => number | false) {
   return useQuery({
     queryKey: includeRevoked ? [...agentQueryKeys.all(tenantId), { includeRevoked }] : agentQueryKeys.all(tenantId),

@@ -23,7 +23,6 @@ const badgeVariants = cva(
 type BadgeProps = {
   children: ReactNode
   className?: string
-  /** A leading status dot: a second cue next to the label, so state never relies on color alone. */
   dot?: boolean
 } & VariantProps<typeof badgeVariants>
 

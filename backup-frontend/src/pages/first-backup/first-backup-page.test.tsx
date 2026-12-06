@@ -157,7 +157,7 @@ describe('first backup flow', () => {
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByRole('checkbox', { name: /Muhasebe/ }))
-    await user.click(await screen.findByRole('button', { name: /Adı değiştir — Muhasebe/ }))
+    await user.click(await screen.findByRole('button', { name: /Adı değiştir - Muhasebe/ }))
     const name = screen.getByLabelText('İş adı')
     await user.clear(name)
     await user.type(name, 'Defter')
@@ -190,7 +190,7 @@ describe('first backup flow', () => {
     const user = userEvent.setup()
     mount()
     await toSummary(user)
-    await user.click(screen.getByRole('button', { name: 'Değiştir — Nereye' }))
+    await user.click(screen.getByRole('button', { name: 'Değiştir - Nereye' }))
     const options = within(screen.getByLabelText('Depolama')).getAllByRole('option').map(option => option.textContent)
     expect(options).toEqual(['Yerel disk', 'Merkezi depolama'])
   })
@@ -218,7 +218,7 @@ describe('first backup flow', () => {
     const user = userEvent.setup()
     mount()
     await toSummary(user)
-    await user.click(screen.getByRole('button', { name: 'Değiştir — Şifreleme' }))
+    await user.click(screen.getByRole('button', { name: 'Değiştir - Şifreleme' }))
     await user.click(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' }))
     expect(screen.getByRole('switch', { name: 'Şifreleme: Açık' })).toBeChecked()
     expect(screen.getAllByRole('definition').map(row => row.textContent)).toEqual(['Yerel disk', 'Her gün 02:00', '30 gün', 'Açık'])
@@ -250,9 +250,9 @@ describe('first backup flow', () => {
     const user = userEvent.setup()
     mount()
     await toSummary(user)
-    await user.click(screen.getByRole('button', { name: /Değiştir — Ne zaman/ }))
+    await user.click(screen.getByRole('button', { name: /Değiştir - Ne zaman/ }))
     await user.selectOptions(screen.getByLabelText('Hazır zamanlamalar'), 'Elle çalıştır')
-    await user.click(screen.getByRole('button', { name: /Değiştir — Saklama/ }))
+    await user.click(screen.getByRole('button', { name: /Değiştir - Saklama/ }))
     await user.selectOptions(screen.getByLabelText('Saklama süresi'), '7 gün')
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     expect(await screen.findByText(/Yedekleme elle çalıştırılır/)).toBeVisible()
@@ -312,7 +312,7 @@ describe('first backup flow', () => {
     await toSummary(user)
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     expect(await screen.findByRole('alert')).toBeVisible()
-    await user.click(screen.getByRole('button', { name: /Değiştir — Saklama/ }))
+    await user.click(screen.getByRole('button', { name: /Değiştir - Saklama/ }))
     await user.selectOptions(screen.getByLabelText('Saklama süresi'), '7 gün')
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
@@ -326,7 +326,6 @@ describe('first backup flow', () => {
     const linuxBrowser = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36'
     const computer = { ...supportedAgent, hostName: 'win11-virtual', connectivity: 'online' }
     const detailOf = (connectivity: string) => ({ ...computer, connectivity, osDescription: 'Windows 11', agentVersion: '1.0.0', platform: 'Windows' }) as never
-    // A key lives for a day; a far-future date would overflow the monitor's expiry timer.
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString()
     const distribution = { serverUrl: 'https://backup.example', packages: { 'win-x64': true, 'linux-x64': true, 'win-x64-setup': false } }
 
@@ -384,7 +383,6 @@ describe('first backup flow', () => {
       expect(screen.queryByRole('textbox', { name: 'Tek kullanımlık kurulum komutu' })).not.toBeInTheDocument()
       await advance(5_000)
       expect(screen.getByText('Bilgisayar bağlanıyor')).toBeVisible()
-      // The list learns about the new computer before it is online (window focus, another tab): that must not end this screen.
       vi.mocked(getAgents).mockResolvedValue([{ ...computer, connectivity: 'offline', capabilities: [], capabilitiesReportedAt: null }] as never)
       await act(async () => { window.dispatchEvent(new Event('visibilitychange')) })
       await advance(1_000)

@@ -22,13 +22,11 @@ import type { AgentDistribution } from './api'
 import { useEnrollmentMonitor } from './use-enrollment-monitor'
 import { formatDateTime } from '@/lib/format'
 
-/** Three plain steps: which computer, the key and install command, then the connection. Mounted only for a tenant administrator while open; the key never leaves transient state. */
 export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: string; onClose: () => void; onCreated?: () => void }) {
   const { language } = useLanguage()
   const client = useQueryClient()
   const [platform, setPlatform] = useState<AgentPlatform>('Windows')
   const [distribution, setDistribution] = useState<AgentDistribution | null>(null)
-  // The platform administrator owns the server address; tenants only consume it.
   const server = httpsServerOrigin(distribution?.serverUrl ?? '')
   const [distributionError, setDistributionError] = useState<ErrorDescription | null>(null)
   const [name, setName] = useState('')
@@ -61,7 +59,6 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
     request.current = controller
     setPending(true); setError(null); setSecret('')
     try {
-      // Always resolve safe status before replacing: a consumption racing regeneration must not be revoked.
       if (ticket) {
         const status = await getEnrollmentTokenStatus(tenantId, ticket.tokenId, controller.signal)
         if (controller.signal.aborted) return

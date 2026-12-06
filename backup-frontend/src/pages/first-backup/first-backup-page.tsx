@@ -19,10 +19,8 @@ import { useTenantConnections, useTenantProviders } from '@/features/storage-con
 import { managedStorageDestination } from '@/features/storage-connections/job-connection-picker-utils'
 
 type Step = 'computer' | 'data' | 'summary'
-/** `''` until jobs exist; from then on the earlier steps are closed. `ready`: created only, first backup waits for its schedule. */
 type Phase = '' | 'ready' | 'running'
 
-/** `…/first-backup`: add a computer when there is none, then choose what to back up, review, and create one job per pick (optionally starting its first backup). */
 export function FirstBackupPage() {
   useLanguage()
   const { tenantId } = useTenant()
@@ -48,11 +46,9 @@ export function FirstBackupPage() {
   const [pending, setPending] = useState(false)
   const uncertain = useRef(new Map<string, BackupJobInput>())
   const [phase, setPhase] = useState<Phase>('')
-  // Decided once from the first fresh list (not a stale cached one): the list changing later (a computer enrolling) must not move the user to another screen.
   if (step === null && agents.data && !agents.isFetching) setStep(agents.data.length ? 'data' : 'computer')
 
   const itemName = (item: FirstBackupItem) => names[item.key]?.trim() || autoJobName(item.database)
-  /** The Discovery page knows how to scan the new computer and what to do with what it finds. */
   async function computerOnline() {
     const list = (await agents.refetch()).data ?? []
     const added = list.find(agent => agent.connectivity === 'online') ?? list[0]
@@ -66,7 +62,6 @@ export function FirstBackupPage() {
       let next: ItemResult = { jobId: previous.jobId, runId: previous.runId }
       try {
         if (!next.jobId) {
-          // The server may have created it: the retry must carry the same body to reuse the same key
           const request = uncertain.current.get(item.key) ?? firstBackupJobInput(item, itemName(item), settings)
           try {
             next.jobId = (await save.mutateAsync(request)).id

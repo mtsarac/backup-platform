@@ -31,7 +31,6 @@ export interface InAppNotification {
   subjectId?: string | null
 }
 
-/** The screen an item is about: share, job, storage connection or agent. Null when the subject has no page this user can open. */
 function subjectHref(item: InAppNotification, role?: string, currentTenantId?: string): string | null {
   const tenantId = item.tenantId || currentTenantId
   const platform = role === 'PlatformAdmin'
@@ -73,7 +72,6 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
   const [open, setOpen] = useState(false)
   const key = ['in-app-notifications', userId] as const
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => apiRequest<InAppNotification[]>('notifications/in-app', { signal }) })
-  // There is no bulk endpoint: "mark all" posts one read per unread item and reloads whatever the outcome.
   const markRead = useMutation({
     mutationFn: (ids: string[]) => Promise.all(ids.map((id) => apiRequest<void>(`notifications/in-app/${encodeURIComponent(id)}/read`, { method: 'POST' }))),
     onSettled: () => client.invalidateQueries({ queryKey: key }),
@@ -104,7 +102,6 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     return () => { stopped = true; clearTimeout(retry); void connection.stop() }
   }, [client, userId])
 
-  // Newest first by the time the event occurred; read state only changes how a row looks.
   const items = [...(list.data ?? [])].sort((a, b) => (Date.parse(b.occurredAt) - Date.parse(a.occurredAt)) || 0)
   const unreadItems = items.filter((item) => !item.readAt)
   const unread = unreadItems.length

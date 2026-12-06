@@ -12,40 +12,30 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { cn } from '@/lib/utils'
 
-/** What a column becomes in card mode. The title is the column tagged `title`, else the first untagged one; the next three untagged columns are the key fields. */
 export type CardRole = 'title' | 'status' | 'actions' | 'hidden'
 
 export interface Column<T> {
   readonly key: string
   readonly header: ReactNode
   readonly render: (row: T) => ReactNode
-  /** Let long values (names, paths, schedules) wrap instead of forcing horizontal scrolling. */
   readonly wrap?: boolean
-  /** The cell names itself (a disclosure whose summary is the header): cards show it without the label above it. */
   readonly selfLabeled?: boolean
-  /** `title` heads the card, `status` sits beside it, `actions` fills the footer, `hidden` is table-only (technical detail). */
   readonly card?: CardRole
-  /** Makes the header a sort button (the table) and an option of the sort menu (cards); needs `sort` on the list. The header must be a string. */
   readonly sortable?: boolean
 }
 
 export type SortDirection = 'asc' | 'desc'
-/** Build it with `sortProps(listState)`. `first` is the direction each key sorts in when chosen first. */
 export interface SortState { key: string; direction: SortDirection; first: Record<string, SortDirection>; onChange: (key: string, direction: SortDirection) => void }
 
 interface DataListProps<T> {
   rows: readonly T[]
   columns: readonly Column<T>[]
   keyExtractor: (row: T) => string
-  /** Why the list is empty and what to do about it: one sentence, written for the screen. There is no generic default. */
   emptyMessage: string
-  /** The icon of the empty state, as on the other empty states. */
   emptyIcon?: LucideIcon
   onClearFilters?: () => void
   className?: string
-  /** Names the list for assistive tech (the table caption, the card list label). */
   caption?: string
-  /** The caller sorts `rows`; this only shows and changes the order. */
   sort?: SortState
 }
 
@@ -58,7 +48,6 @@ function Cards<T>({ rows, columns, keyExtractor, className, caption }: ListProps
   const untagged = columns.filter(column => !column.card)
   const title = columns.find(column => column.card === 'title') ?? untagged[0]
   const visibleFields = untagged.filter(column => column !== title)
-  // A disclosure for one lone field costs more than the field: show it.
   const shown = visibleFields.length === KEY_FIELDS + 1 ? KEY_FIELDS + 1 : KEY_FIELDS
   const primaryFields = visibleFields.slice(0, shown)
   const secondaryFields = visibleFields.slice(shown)
@@ -110,7 +99,6 @@ function SortButton<T>({ column, sort }: { column: Column<T>; sort: SortState })
   </Button>
 }
 
-/** The sort select shown instead of the table's header buttons; also for a list of cards that is not a `DataList`. */
 export function SortMenu({ options, sort }: { options: readonly { key: string; label: string }[]; sort: SortState }) {
   const choices = options.flatMap(option => (['asc', 'desc'] as const).map(direction => ({ value: `${option.key}:${direction}`, label: direction === 'asc' ? tx('{0}, artan', { '0': option.label }) : tx('{0}, azalan', { '0': option.label }) })))
   return <Field label={tx('Sırala')}>{control =>
@@ -121,7 +109,6 @@ export function SortMenu({ options, sort }: { options: readonly { key: string; l
   </Field>
 }
 
-/** Whether the box scrolls sideways at all, and whether columns still hide behind its right edge. */
 function useOverflow() {
   const box = useRef<HTMLDivElement>(null)
   const [state, setState] = useState({ overflowing: false, more: false })
@@ -146,7 +133,6 @@ function useOverflow() {
 function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: ListProps<T>) {
   useLanguage()
   const { box, overflowing, more } = useOverflow()
-  // The actions column sticks to the right edge so a row's buttons are always reachable; the hint below says that other columns are off-screen.
   const stuck = (column: Column<T>) => overflowing && column.card === 'actions' ? 'sticky right-0 border-l border-border' : undefined
   return (
     <div data-slot="data-table" className={cn(cardClass, 'overflow-hidden', className)}>
@@ -176,10 +162,6 @@ function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: List
   )
 }
 
-/**
- * One list for every page: a table on large screens, cards below them so phones never scroll sideways.
- * Cards show the title, the status and a few key fields; mark the rest of a row `card: 'hidden'`.
- */
 export function DataList<T>({ rows, columns, keyExtractor, emptyMessage, emptyIcon, onClearFilters, className, caption, sort }: DataListProps<T>) {
   useLanguage()
   const large = useLargeScreen()

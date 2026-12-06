@@ -33,7 +33,6 @@ function deletion(artifact: BackupArtifact, now: number): Answer {
   return { level: 'neutral', label: tx('Süre sınırı yok'), text: tx('Siz silme isteği oluşturmadıkça saklanır.') }
 }
 
-/** The three things a reader came for, before any data: integrity, restore availability and retention. */
 export function ArtifactAnswers({ artifact, now }: { artifact: BackupArtifact; now: number }) {
   useLanguage()
   if (artifact.state === 'Deleted') return null

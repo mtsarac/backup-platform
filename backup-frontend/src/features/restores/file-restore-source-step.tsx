@@ -16,7 +16,6 @@ interface FileRestoreSourceStepProps {
   targets: RestoreTargetsResponse
   agent: RestoreTargetAgent | undefined
   agentId: string
-  /** Only the backup computer that made the backup can restore to the original location. */
   originalAgent: RestoreTargetAgent | undefined
   original: boolean
   eligible: boolean
@@ -24,7 +23,6 @@ interface FileRestoreSourceStepProps {
   onContinue: () => void
 }
 
-/** The backup file is fixed by the page; here the user picks the computer that reads it. Skipped when only one computer fits. */
 export function FileRestoreSourceStep({ instancePrefix, targets, agent, agentId, originalAgent, original, eligible, onAgentChange, onContinue }: FileRestoreSourceStepProps) {
   useLanguage()
   const { tenantId } = useTenant()

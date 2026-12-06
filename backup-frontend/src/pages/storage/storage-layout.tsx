@@ -22,7 +22,6 @@ import { useArtifacts } from '@/features/artifacts/hooks'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import type { BackupArtifact } from '@/features/artifacts/types'
 
-// Its own search, sort and page parameters: the connection pages under this layout keep theirs.
 const failedListConfig = {
   search: true,
   sort: { first: { createdAt: 'desc', size: 'desc', jobName: 'asc', databaseName: 'asc' }, default: { key: 'createdAt', dir: 'desc' } },
@@ -30,13 +29,12 @@ const failedListConfig = {
   paramPrefix: 'failed-',
 } as const
 
-/** The backup is named by its job, else its database; with a run it links to the attempt that produced it. */
 const failedColumns = (base: string): Column<BackupArtifact>[] => [
   { key: 'jobName', header: tx('İş'), sortable: true, card: 'title', wrap: true, render: artifact => {
     const name = artifact.jobName || artifact.databaseName
     return artifact.runId ? <Link className={linkClass} to={`${base}/backup-runs/${artifact.runId}`}>{name || tx('Yedekleme denemesi')}</Link> : name || tx('Yedek dosyası')
   } },
-  { key: 'databaseName', header: tx('Veritabanı'), sortable: true, wrap: true, render: artifact => artifact.databaseName || '—' },
+  { key: 'databaseName', header: tx('Veritabanı'), sortable: true, wrap: true, render: artifact => artifact.databaseName || '-' },
   { key: 'size', header: tx('Boyut'), sortable: true, render: artifact => formatBytes(artifact.sizeBytes) },
   { key: 'createdAt', header: tx('Oluşturulma'), sortable: true, render: artifact => formatDateTime(artifact.createdAt) },
 ]

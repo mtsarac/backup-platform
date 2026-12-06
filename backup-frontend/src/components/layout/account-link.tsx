@@ -3,7 +3,6 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@/features/auth/use-auth'
 import { tx, useLanguage } from '@/lib/i18n'
 
-/** Pinned at the bottom of every sidebar: the signed-in user's name and the way into the account settings. */
 export function AccountLink() {
   useLanguage()
   const { user } = useAuth()

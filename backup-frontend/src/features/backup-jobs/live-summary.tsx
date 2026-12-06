@@ -5,7 +5,6 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 import { summaryInput, summaryRows } from '@/features/backup-jobs/job-summary-rows'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 
-/** What the job will be, updated as the form is filled in, with the wizard's position. Beside the form on a wide screen, an expandable block on a narrow one. */
 export function LiveSummary({ form, position, label }: { form: JobFormState; position: string; label: string }) {
   useLanguage()
   const large = useLargeScreen()

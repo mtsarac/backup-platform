@@ -32,7 +32,6 @@ import { statusLabel } from '@/lib/status'
 const listConfig = {
   search: true,
   filters: { status: runStatuses, jobId: 'text', agentId: 'text', from: 'date', to: 'date' },
-  // The default order is by creation (queued runs have not started yet), so Oluşturulma is a column of its own; Başlangıç sorts by start time.
   sort: { first: { createdAt: 'desc', startedAt: 'desc', status: 'asc', jobName: 'asc', size: 'asc', duration: 'asc' }, default: { key: 'createdAt', dir: 'desc' } },
 } as const
 
@@ -53,9 +52,9 @@ export function BackupsPage() {
     { key: 'jobName', sortable: true, card: 'title', header: tx('İş'), wrap: true, render: (run) => <Link aria-current={run.id === id ? 'page' : undefined} className={`font-medium ${linkClass}`} to={`/tenants/${tenantId}/backup-runs/${run.id}${search}`}>{run.jobName ?? jobs.data?.find((job) => job.id === run.jobId)?.name ?? tx('Yedekleme işi')}</Link> },
     { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (run) => <div className="flex flex-col items-start gap-1"><StatusBadge status={run.status} /><SizeAnomalyBadge run={run} /><SizeAnomalyComparison run={run} /></div> },
     { key: 'size', sortable: true, header: tx('Yedek dosyası'), wrap: true, render: (run) => {
-      if (run.status !== 'Succeeded') return '—'
+      if (run.status !== 'Succeeded') return '-'
       const artifact = [...run.attempts].reverse().flatMap((attempt) => attempt.artifacts)[0]
-      if (!artifact) return '—'
+      if (!artifact) return '-'
       const copies = artifact.replication?.verifiedReplicas ?? run.replication?.verifiedReplicas ?? artifact.replicas.filter((replica) => replica.usable).length
       const deletion = artifact.state === 'DeletePending' ? tx('Silme bekliyor') : artifact.state === 'DeleteFailed' ? tx('Silme başarısız') : artifact.state === 'Deleted' ? tx('Silindi') : artifact.state === 'Unverified' ? tx('Doğrulanmadı') : null
       return <div><p>{formatBytes(artifact.sizeBytes)} · {tx('{0} kopya', { '0': copies })}</p><p>{artifact.retentionExpiresAt ? tx('Saklama sonu: {0}', { '0': formatDateTime(artifact.retentionExpiresAt) }) : tx('Süre sınırı yok')}</p>{deletion && <p>{deletion}</p>}</div>

@@ -9,7 +9,6 @@ function PlatformTopBar({ onMenuToggle }: { onMenuToggle: () => void }) {
   return <ShellBar onMenuToggle={onMenuToggle} context={<span className="text-sm font-medium text-foreground">{tx("Platform yönetimi")}</span>} />
 }
 
-/** Layout route for /platform/*: never touches tenant context (no tenant selector, no tenant nav). */
 export function PlatformShell() {
   return <ShellFrame Sidebar={PlatformSidebar} TopBar={PlatformTopBar}><Outlet /></ShellFrame>
 }

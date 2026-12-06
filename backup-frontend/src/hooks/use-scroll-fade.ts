@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 const fade = '1.5rem'
 
-/** A row that scrolls sideways: fades the edge that has more content beyond it, and brings the current item (`[aria-current=page]` or `[aria-selected=true]`) into view once. */
 export function useScrollFade<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [edges, setEdges] = useState({ start: false, end: false })

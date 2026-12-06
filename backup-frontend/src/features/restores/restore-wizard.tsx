@@ -23,7 +23,6 @@ export interface RestoreWizardProps {
   tenantId: string
   artifact: BackupArtifact
   targets: RestoreTargetsResponse
-  /** From "Retry" on a failed or cancelled restore; still needs its own precheck and confirmation. */
   prefill?: RestorePrefill
 }
 
@@ -50,7 +49,6 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
   const [loginPending, setLoginPending] = useState(false)
   const [selectedAgentId, setSelectedAgentId] = useState<string>(usablePrefill?.agentId ?? defaultAgent?.agentId ?? '')
   const [targetType, setTargetType] = useState<'own' | 'other'>(usablePrefill ? (prefillIsOwn ? 'own' : 'other') : ownTarget ? 'own' : 'other')
-  // The job's fixed connection values; only the address and, when needed, the login are asked. A retry starts from the previous target, without its one-off certificate trust.
   const [otherTarget, setOtherTarget] = useState<RestoreTarget>(usablePrefill && !prefillIsOwn ? { ...usablePrefill.target, trustServerCertificate: false } : {
     host: '',
     port: isPg ? 5432 : null,
@@ -60,7 +58,6 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
     trustServerCertificate: false,
   })
 
-  // Set from the error panel when the server's certificate cannot be verified; it holds for this restore only and drops as soon as the computer or server changes.
   const [trustCertificate, setTrustCertificate] = useState(false)
 
   const [mode, setMode] = useState<RestoreMode>(usablePrefill?.mode ?? 'NewDatabase')
@@ -190,7 +187,6 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
     }
   }
 
-  // `trust` lets the trust confirmation check again before the state it sets has rendered.
   async function triggerPrecheck(fresh = false, trust = trustCertificate) {
     if (!eligibleForRestore || !targetValid || loginPending || !databaseNameValid || pendingRef.current.precheck || pendingRef.current.execution) return
     if (fresh) precheckKey.reset()
@@ -282,7 +278,6 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
     if (!(currentPrecheck && precheckPassed)) void triggerPrecheck()
   }
 
-  // Only a passed check that matches the current settings opens the confirmation step.
   const shown = confirming && precheckPassed ? 'confirm' : step
   const checking = confirming && !precheckPassed && precheckError == null
   const checkPanel = checking && (precheckFailed && precheckData

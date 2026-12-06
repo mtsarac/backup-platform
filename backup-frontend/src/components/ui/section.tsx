@@ -2,7 +2,6 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-/** A titled part of a page: heading, then content, no box. `flush` frames the body for tables and lists that bring their own rows; `danger` frames the whole section. */
 export function Section({ title, description, actions, children, flush, className, tone = 'default', headingLevel = 2 }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string; tone?: 'default' | 'danger'; headingLevel?: 2 | 3
 }) {
@@ -21,7 +20,6 @@ export function Section({ title, description, actions, children, flush, classNam
   </section>
 }
 
-/** Label/value rows for read-only facts. Wraps instead of truncating. */
 export function Facts({ children, columns = 2 }: { children: ReactNode; columns?: 1 | 2 | 3 }) {
   useLanguage()
   return <dl className={cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2', columns === 3 && 'sm:grid-cols-2 lg:grid-cols-3')}>{children}</dl>

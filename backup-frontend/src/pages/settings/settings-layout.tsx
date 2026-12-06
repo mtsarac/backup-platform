@@ -4,7 +4,6 @@ import { PageHeader } from '@/components/ui/page-header'
 import { RouteTabs } from '@/components/ui/tabs'
 import { useTenant } from '@/features/tenancy/use-tenant'
 
-/** One heading and the three settings sections as route tabs. */
 export function SettingsLayout() {
   useLanguage()
   const { tenantId } = useTenant()

@@ -56,7 +56,7 @@ describe('platform notification transports page', () => {
     expect(dialog.getByDisplayValue('465')).toBeVisible()
     expect(dialog.queryByRole('button', { name: /Kayıtlı sunucu/ })).not.toBeInTheDocument()
     expect(dialog.getByText(/Gizli değerin ayarlandığı zaman/)).toBeVisible()
-    expect(screen.getByText('UYGULANDI — DOĞRULANMADI')).toBeInTheDocument()
+    expect(screen.getByText('UYGULANDI - DOĞRULANMADI')).toBeInTheDocument()
     expect(screen.getByText(/genel bir HTTP JSON bağdaştırıcısı/)).toBeInTheDocument()
   })
 

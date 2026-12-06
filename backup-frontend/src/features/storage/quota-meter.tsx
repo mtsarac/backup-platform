@@ -8,10 +8,6 @@ import { formatBytes } from '@/lib/format'
 
 const toneByState = { Normal: 'success', Warning: 'warning', Critical: 'error', OverQuota: 'error', Unlimited: 'primary' } as const satisfies Record<QuotaState, string>
 
-/**
- * Real used + reserved bytes against the limit, as two segments. The colour is the backend's `state`; nothing here decides what is
- * a warning. With no limit there is nothing to fill against, so the bar is not drawn and the figures stand alone.
- */
 export function QuotaMeter({ usedBytes, reservedBytes, limitBytes, state, label = tx('Depolama kullanımı') }: {
   usedBytes: number; reservedBytes: number; limitBytes: number | null; state: QuotaState; label?: string
 }) {
@@ -21,7 +17,6 @@ export function QuotaMeter({ usedBytes, reservedBytes, limitBytes, state, label 
     return <p className="text-sm text-muted-foreground">{tx("Limit tanımlı değil; kullanım izleniyor ancak doluluk oranı hesaplanamaz.")}</p>
   }
   const committed = Math.max(0, usedBytes) + Math.max(0, reservedBytes)
-  // Segment widths are shares of the limit; once committed passes the limit they share the full bar in proportion.
   const scale = Math.max(limitBytes, committed)
   const usedWidth = (Math.max(0, usedBytes) / scale) * 100
   const reservedWidth = (Math.max(0, reservedBytes) / scale) * 100

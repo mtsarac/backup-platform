@@ -21,7 +21,6 @@ vi.mock('@/features/agents/api')
 
 const second = { ...supportedAgent, agentId: 'agent-b', hostName: 'Depo Agent' }
 const otherEngine = Object.keys(engineLabels).find(key => key !== 'mssql') as DiscoveryInstanceSummary['engine']
-/** A server first found on 2026-10-<day>. */
 const server = (id: string, name: string, day: number, patch: Partial<DiscoveryInstanceSummary> = {}) => makeInstance({ id, displayName: name, firstSeenAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, ...patch })
 
 beforeEach(() => {

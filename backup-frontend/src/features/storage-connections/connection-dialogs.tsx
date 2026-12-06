@@ -13,13 +13,11 @@ import type { ConfigField, ConnectionView, PlatformUpdateConnectionInput, Secret
 
 interface EditProps {
   connection: ConnectionView
-  /** Config fields of the connection's provider; empty when the descriptor is unknown. */
   configFields: readonly ConfigField[]
   ops: ConnectionOps
   onClose: () => void
 }
 
-/** Name and configuration for whoever may edit them, the quota scope for whoever may set it: each field follows its own permission. */
 export function EditConnectionDialog({ connection, configFields, ops, onClose }: EditProps) {
   useLanguage()
   const { canEdit, canSetQuotaScope } = connection.permissions
@@ -62,17 +60,12 @@ interface SecretProps {
   onClose: () => void
 }
 
-/**
- * Secret values exist only in this component's state until submit, are sent once, and are wiped from state at the moment of submit (success
- * or failure alike). Stored credentials are never read back from the API.
- */
 export function SecretDialog({ connection, fields, ops, onClose }: SecretProps) {
   useLanguage()
   const [values, setValues] = useState<Record<string, string>>({})
   const activeFields = activeSecretFields(connection.providerType, connection.configuration, fields)
   const mutation = ops.setSecret
   const reset = mutation.reset
-  // The mutation's variables hold the submitted values: drop them when the dialog goes away.
   useEffect(() => reset, [reset])
 
   function submit() {

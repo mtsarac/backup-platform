@@ -33,7 +33,6 @@ type StepKey = 'provider' | 'details' | 'review'
 const stepLabels = (google: boolean): string[] => [tx("Sağlayıcı"), google ? tx("Google ile bağlan") : tx("Bilgiler"), google ? tx("Özet") : tx("Özet ve test")]
 const stepKeys: StepKey[] = ['provider', 'details', 'review']
 
-/** What a person needs to have at hand, in plain words, per provider. Unknown providers just show the descriptor's own fields. */
 const prerequisites: Record<string, string> = {
   get sftp() { return tx("Sunucu adresi, kullanıcı adı, sunucu anahtarı parmak izi (SHA256) ve parola ya da özel anahtar.") },
   get 'google-drive'() { return tx("Yedeklerin saklanacağı Google hesabı. Hesap izni açılan Google penceresinde verilir; parola burada girilmez.") },
@@ -73,7 +72,6 @@ function ProviderStep({ providers, connections, value, onChange }: { providers: 
   </fieldset>
 }
 
-/** The generated name with a "Adı değiştir" link; the input also opens when the server rejected the name. */
 function NameRow({ name, editing, invalid, onEdit, onChange }: { name: string; editing: boolean; invalid: boolean; onEdit: () => void; onChange: (name: string) => void }) {
   useLanguage()
   return editing || invalid
@@ -92,7 +90,6 @@ export function ConnectionWizard() {
   return <ConnectionWizardForm key={tenantId} />
 }
 
-/** Creating and testing remain separate API operations: the connection is saved first, then tested. */
 function ConnectionWizardForm() {
   useLanguage()
   const { tenantId } = useTenant()
@@ -110,7 +107,6 @@ function ConnectionWizardForm() {
   const [chosen, setChosen] = useState(params.get('provider') ?? '')
   const descriptor = creatable.find((item) => item.providerType === chosen && tenantCreateState(item, connections.data?.items ?? []).creatable)
   const provider = useMemo(() => descriptor && wizardProvider(descriptor), [descriptor])
-  // A ?provider= deep link skips the picker once the provider list has loaded; until the person navigates, the step follows the data.
   const [pickedStep, setStep] = useState<StepKey | null>(null)
   const step: StepKey = pickedStep ?? (provider && params.has('provider') ? 'details' : 'provider')
   const [customName, setCustomName] = useState<string | null>(null)
@@ -129,7 +125,6 @@ function ConnectionWizardForm() {
   const stepIndex = stepKeys.indexOf(step)
   const leave = back ? { to: back.returnTo, state: { returnState: back.returnState } } : { to: storage, state: undefined }
 
-  // Once the Google account is connected the generated name gets its address ("Google Drive (ofis@firma.com)"), unless the person chose a name.
   const renamed = useRef(false)
   useEffect(() => {
     if (googleOutcome.status !== 'connected' || customName !== null || renamed.current || !created || !provider) return
@@ -151,7 +146,6 @@ function ConnectionWizardForm() {
   async function saveNew() {
     if (!descriptor || !provider || saving) return
     const input = providerPayload(descriptor, name, config, secret)
-    // Credentials are sent once and leave the form at the moment of submit, whatever the outcome.
     setSecret({})
     setCreateError(null)
     setSaving(true)
@@ -169,7 +163,6 @@ function ConnectionWizardForm() {
     }
   }
 
-  /** "Bilgileri düzelt": the saved connection is corrected in place, then tested again; no second connection is made. */
   async function saveFix() {
     if (!descriptor || !provider || !created || saving) return
     const values = buildSecretValues(activeSecretFields(provider.providerType, config, provider.secretFields), secret)
@@ -231,7 +224,7 @@ function ConnectionWizardForm() {
                 <Fact label={tx("Giriş bilgileri")}>{needsCredentials ? tx('Girildi (kaydedildikten sonra gösterilmez)') : tx('Gerekmiyor')}</Fact>
               </Facts>
               <TechnicalDetails items={[
-                ...configurationSummary({ configuration: buildConfiguration(provider.configFields, config) }, provider).filter((item) => item.value !== '—').map((item) => ({ label: tx(item.label), value: item.value })),
+                ...configurationSummary({ configuration: buildConfiguration(provider.configFields, config) }, provider).filter((item) => item.value !== '-').map((item) => ({ label: tx(item.label), value: item.value })),
                 { label: tx("Veri yolu"), value: `${topologyLabel(provider.topology)} · ${executionLocationLabel(provider.executionLocation)}` },
                 { label: tx("Test yöntemi"), value: testModeLabel(provider.testMode) },
               ]}>

@@ -24,7 +24,6 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
   return <div className="flex flex-wrap gap-x-3 gap-y-5">{visibleFields.map((field) => {
     const id = `${prefix}-${field.name}`
     const invalid = invalidName === field.name
-    // The port sits small next to the server address; everything else takes a full row.
     const width = providerType === 'sftp' && field.name === 'host' ? 'min-w-48 flex-1' : providerType === 'sftp' && field.name === 'port' ? 'w-28' : 'w-full'
     if (field.kind === 'Boolean') {
       return <CheckField key={field.name} className={width} id={id} label={configLabel(field, providerType)} checked={values[field.name] === true} aria-invalid={invalid} onChange={(event) => onChange(field.name, event.target.checked)} />
@@ -48,7 +47,6 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
   })}</div>
 }
 
-/** Only newly entered values live in caller state. Stored credentials are never prefilled. */
 export function SecretFieldInputs({ fields, values, onChange, invalidName, providerType, savedNames = [] }: { fields: readonly SecretField[]; values: Record<string, string>; onChange: (name: string, value: string) => void; invalidName?: string; providerType?: string; savedNames?: readonly string[] }) {
   useLanguage()
   const prefix = useId()

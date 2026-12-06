@@ -17,7 +17,6 @@ import { LiveSummary } from '@/features/backup-jobs/live-summary'
 import { useJobForm } from '@/features/backup-jobs/use-job-form'
 import { actionName } from '@/lib/accessible-name'
 
-/** Creates backup jobs one question group at a time; existing jobs are edited on a single page instead (`JobEditForm`). */
 export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string }) {
   useLanguage()
   const navigate = useNavigate()
@@ -38,7 +37,6 @@ export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: J
     setClientErrors({})
     setIndex(jobSteps.indexOf(target))
   }
-  // The draft travels in route state only (never the URL or storage). The unsaved-changes guard is lifted first, so the navigation happens after the next render.
   const [addingStorage, setAddingStorage] = useState(false)
   useEffect(() => {
     if (!addingStorage) return
@@ -51,7 +49,6 @@ export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: J
     else go(jobSteps[index + 1])
   }
   function submit() {
-    // Steps can be revisited out of order, so everything is checked again before anything is created.
     const { firstInvalid } = validateJob(values)
     if (firstInvalid) { go(wizardStepOf(firstInvalid)); setClientErrors(validateStep(wizardStepOf(firstInvalid), values)) }
     else form.submit()

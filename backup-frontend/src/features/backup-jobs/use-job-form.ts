@@ -18,7 +18,6 @@ import { isUncertainError } from '@/lib/idempotency-key'
 import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 
-/** State, validation inputs and saving shared by the create wizard and the section forms of an existing job. `onSaved` replaces the return to the list. */
 export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }: { job?: BackupJob; prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string; onSaved?: () => void }) {
   const { tenantId } = useTenant()
   const navigate = useNavigate()
@@ -27,7 +26,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   const [saved, setSaved] = useState(() => initialValues(job, prefill))
   const [values, setValues] = useState(draft?.values ?? saved)
   const [results, setResults] = useState<Record<string, string>>({})
-  /** The inventory instance the selected databases belong to. */
   const [discovered, setDiscovered] = useState<DiscoveryInstanceDetail | null>(draft ? draft.discovered : prefill?.databases.length ? prefill.instance : null)
   const [clientErrors, setClientErrors] = useState<FieldErrors>({})
   const engines = useRef<EngineMemory>({})
@@ -51,7 +49,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   const multi = selected.length > 1
   const saveError = multi ? null : save.error
   const serverErrors: FieldErrors = saveError instanceof ApiError ? { ...Object.fromEntries(Object.entries(saveError.fields).map(([field, code]) => [field.replace(/^schedule\./, ''), failureMessage(code)])), ...(saveError.field ? { [saveError.field.replace(/^schedule\./, '')]: errorMessage(saveError) } : {}) } : {}
-  // A message shown by Devam/Kaydet goes away as soon as its field is fixed, without pressing the button again.
   const stillInvalid = Object.keys(clientErrors).length ? validateJob(values).errors : {}
   const nextOccurrence = job && (job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt)
 
@@ -68,7 +65,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     if (engine === configuration.engine) return
     const next = switchEngine(configuration, engines.current, engine)
     engines.current = next.memory
-    // A discovery pick belongs to one engine's inventory.
     set({ configuration: next.configuration, selected: [] })
     setResults({})
   }
@@ -82,7 +78,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     set({ selected: [], configuration: resetSource(configuration) })
     setResults({})
   }
-  // A connection just created in the storage wizard becomes the primary target once the refreshed lists know it.
   const [adopted, setAdopted] = useState(false)
   const managed = !storageConnectionId && !job && !draft ? managedStorageDestination(connectionItems, providerItems) : null
   const adoptable = connectionItems.find(item => item.id === (storageConnectionId ?? managed?.storageConnectionId))
@@ -103,7 +98,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     if (onSaved) onSaved()
     else setFinished(true)
   }
-  /** Starts a section edit from the job as it is now, or drops the edit in progress (`next` omitted). */
   function restart(next?: BackupJob) {
     const fresh = next ? initialValues(next) : saved
     setSaved(fresh)
@@ -128,7 +122,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   async function createMany(input: BackupJobInput) {
     const outcome = { ...results }
     for (const database of selected.filter(item => outcome[item] !== 'ok')) {
-      // The server may have created it: the retry must carry the same body to reuse the same key
       const request = uncertain.current.get(database) ?? { ...input, name: `${input.name} – ${database}`, configuration: { ...input.configuration, database } }
       try {
         await save.mutateAsync(request)

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldSearch } from './fold-search'
 
-/** The same samples and answers as the backend's fold test (ListQueryExtensions): the two folds must agree. */
 const foldSamples: [string, string][] = [
   ['INDIGO', 'indigo'], ['indigo', 'indigo'], ['İNDİGO', 'indigo'], ['ındıgo', 'indigo'],
   ['Şifreli', 'sifreli'], ['SIFRELI', 'sifreli'], ['sifreli', 'sifreli'], ['ŞİFRELİ', 'sifreli'],

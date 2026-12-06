@@ -22,7 +22,6 @@ export function useTenantEncryption(tenantId: string) {
   return useQuery({ queryKey: encryptionKeys.tenant(tenantId), queryFn: ({ signal }) => api.getTenantEncryption(tenantId, signal), enabled: Boolean(tenantId) })
 }
 
-/** The PEM is public key material, but it is still cleared from the mutation cache once settled so it never lingers. */
 export function useTenantRecoveryKeyActions(tenantId: string) {
   const client = useQueryClient()
   const refresh = () => client.invalidateQueries({ queryKey: encryptionKeys.tenant(tenantId) })

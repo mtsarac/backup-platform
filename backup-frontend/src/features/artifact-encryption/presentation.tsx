@@ -3,12 +3,10 @@ import { Fact } from '@/components/ui/section'
 import { formatLabels, recipientLabels } from './labels'
 import type { ArtifactEncryption } from './types'
 
-/** Short key ids are enough to match a key against the ceremony log; the full id stays in the title. */
 export function KeyId({ value }: { value: string }) {
   return <code title={value} className="font-mono text-sm">{value.slice(0, 12)}…</code>
 }
 
-/** Facts of an artifact's encryption, shared by the tenant artifact detail and the platform support projection. */
 export function ArtifactEncryptionFacts({ encryption }: { encryption: ArtifactEncryption | null | undefined }) {
   useLanguage()
   if (!encryption) return <Fact label={tx("Şifreleme")}>{formatLabels['v1-plain']}</Fact>

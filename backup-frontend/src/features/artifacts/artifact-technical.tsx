@@ -7,7 +7,6 @@ import { ArtifactMetadata, ArtifactReplicas } from './artifact-details'
 import { deletionInProgress, deletionReason } from './format'
 import type { BackupArtifact } from './types'
 
-/** Everything the page keeps out of sight: identifiers, checksums, exact times, retention internals, then the replica cards, encryption keys and engine metadata. */
 export function ArtifactTechnical({ artifact, replication }: { artifact: BackupArtifact; replication?: ReactNode }) {
   useLanguage()
   return <TechnicalDetails defaultOpen={deletionInProgress(artifact)} items={[

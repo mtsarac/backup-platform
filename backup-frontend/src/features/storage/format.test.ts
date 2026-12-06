@@ -20,23 +20,17 @@ describe('storage formatting rules', () => {
   })
 
   it('calculates allocated percent accurately against limits', () => {
-    // null limit -> null percent
     expect(allocatedPercent(100, 0, null)).toBeNull()
     expect(allocatedPercent(0, 0, null)).toBeNull()
 
-    // 0 used/reserved -> 0%
     expect(allocatedPercent(0, 0, 1_000_000_000)).toBe(0)
 
-    // used + reserved combined
     expect(allocatedPercent(400_000_000, 100_000_000, 1_000_000_000)).toBe(50)
 
-    // exactly full -> 100%
     expect(allocatedPercent(1_000_000_000, 0, 1_000_000_000)).toBe(100)
 
-    // over quota -> capped at 100%
     expect(allocatedPercent(1_200_000_000, 0, 1_000_000_000)).toBe(100)
 
-    // almost full (e.g. 99.8%) does not round to 100% before actually hitting limit
     expect(allocatedPercent(999_000_000, 0, 1_000_000_000)).toBe(99)
   })
 })

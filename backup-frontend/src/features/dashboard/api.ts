@@ -11,7 +11,6 @@ export interface Dashboard {
 
 export interface HealthSummary {
   totalJobs: number
-  /** The backend's verdict (worst job wins); null when the tenant has no jobs. */
   state: BackupHealthState | null
   jobs: BackupJobHealth[]
 }

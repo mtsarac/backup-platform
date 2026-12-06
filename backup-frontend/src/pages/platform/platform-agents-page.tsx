@@ -32,14 +32,13 @@ export function PlatformAgentsPage() {
   const query = usePlatformAgents(toServerQuery(state))
   const data = query.data
   const { tenantId, connectivity, status } = state.filters
-  // OS, versions, capabilities and lifecycle details live on the computer's own page; the list only flags a lifecycle that is not Active.
   const columns: Column<PlatformAgent>[] = [
     { key: 'hostName', sortable: true, card: 'title', header: tx('Bilgisayar'), wrap: true, render: (agent) => <Link className={linkClass} to={platformPaths.agent(agent.tenantId, agent.agentId)}>{agent.hostName ?? tx('Adsız bilgisayar')}</Link> },
     { key: 'connectivity', sortable: true, card: 'status', header: tx('Bağlantı'), render: (agent) => <StatusPill domain="agent" status={agent.connectivity} /> },
     { key: 'status', sortable: true, header: tx('Kayıt durumu'), render: (agent) => <StatusPill domain="agent" status={agent.status} /> },
     { key: 'tenantName', sortable: true, header: tx('Çalışma alanı'), wrap: true, render: (agent) => <Link className={linkClass} to={platformPaths.tenant(agent.tenantId)}>{agent.tenantName}</Link> },
     { key: 'lastSeenAt', sortable: true, header: tx('Son görülme'), render: (agent) => agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı') },
-    { key: 'enrolledAt', sortable: true, header: tx('Kayıt zamanı'), render: (agent) => agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '—' },
+    { key: 'enrolledAt', sortable: true, header: tx('Kayıt zamanı'), render: (agent) => agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '-' },
   ]
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx("Yedekleme bilgisayarları")} description={tx("Tüm çalışma alanlarındaki yedekleme bilgisayarları ve çevrimiçi olup olmadıkları. Bu görünüm salt okunurdur.")} />

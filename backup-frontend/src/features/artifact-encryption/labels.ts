@@ -1,7 +1,6 @@
 import { tx } from '@/lib/i18n'
 import type { ArtifactFormat, EncryptionPolicy, RecipientType } from './types'
 
-/** "Açık" covers both Required and Optional; only Off is "Kapalı". */
 export const encryptionOn = (policy: EncryptionPolicy) => policy !== 'Off'
 export const encryptionStateLabel = (policy: EncryptionPolicy) => encryptionOn(policy) ? tx('Açık') : tx('Kapalı')
 

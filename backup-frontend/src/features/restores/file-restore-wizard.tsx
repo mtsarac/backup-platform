@@ -17,12 +17,10 @@ import { Section } from '@/components/ui/section'
 import { RestoreSourceSummary } from './restore-source-summary'
 import type { RestoreTargetsResponse, RestoreView } from './types'
 
-/** Not user input: an alternate restore always goes into this folder under the configured root, so existing files stay untouched. */
 const alternateDirectory = 'restored'
 
 const localTarget = { host: 'localhost', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false }
 
-/** A failure belongs to the settings it happened under: changing them makes it irrelevant. */
 interface Failure { fingerprint: string; error: unknown }
 
 export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: string; artifact: BackupArtifact; targets: RestoreTargetsResponse }) {
@@ -34,7 +32,6 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
   const eligibleAgents = targets.agents.filter(agent => agent.canRestore && agent.canPrecheck && agent.sourceEligible)
   const skipSource = eligibleAgents.length === 1
   const [step, setStep] = useState<'source' | 'what' | 'where'>(skipSource ? 'what' : 'source')
-  // The settings the user asked to confirm; a later change makes it stale, which sends them back to Nereye.
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
   const [agentId, setAgentId] = useState(() => eligibleAgents[0]?.agentId ?? '')
   const [location, setLocation] = useState<'original' | 'alternate'>('alternate')
@@ -111,7 +108,6 @@ export function FileRestoreWizard({ tenantId, artifact, targets }: { tenantId: s
     } finally { pending.current = false }
   }
 
-  // Only a passed check that matches the current settings opens the confirmation step.
   const shownStep = confirming && passed ? 'confirm' : step
   const checking = confirming && !passed && precheckError == null
   const checkPanel = checking && (failed && result

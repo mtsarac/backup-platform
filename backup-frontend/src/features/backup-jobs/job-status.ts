@@ -8,17 +8,14 @@ export type JobStatus = 'revoked' | 'attention' | 'running' | 'first' | 'manual'
 export interface JobStatusInput {
   job: Pick<BackupJob, 'enabled' | 'schedule' | 'agentRevoked' | 'lastRun'>
   health: BackupJobHealth
-  /** A failed attempt in the last 14 days (strip day `Failed`). */
   failedRecently: boolean
   hasSucceeded: boolean
   offline: boolean
   running: boolean
 }
 
-// Freshness and schedule penalties mean nothing for manual and paused jobs; the other reasons still do.
 const scheduleReasons = ['backup_missing', 'backup_stale', 'schedule_unavailable', 'capacity_warning', 'capacity_unavailable']
 
-/** The row status of the spec's table, first match wins; shared by the job panel and the home page. */
 export function jobStatus({ job, health, failedRecently, hasSucceeded, offline, running }: JobStatusInput): JobStatus {
   if (job.agentRevoked) return 'revoked'
   const first = !hasSucceeded && !failedRecently
@@ -26,7 +23,6 @@ export function jobStatus({ job, health, failedRecently, hasSucceeded, offline, 
   const manual = !job.schedule
   const lostPoints = Object.values(health.factors).filter(factor => factor.score < factor.maxScore).map(factor => factor.reason)
   const problem = health.state !== 'Healthy' && (paused || manual ? lostPoints.some(reason => !scheduleReasons.includes(reason)) : true)
-  // A manual job has no schedule to go stale, so its newest failed run is the only signal that the last backup was not taken.
   const lastFailed = manual && job.lastRun != null && canRetryRun(job.lastRun.status)
   if (offline || (!first && (problem || lastFailed))) return 'attention'
   if (running) return 'running'

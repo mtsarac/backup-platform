@@ -11,7 +11,6 @@ import type { DiscoveryDatabase, DiscoveryInstanceDetail, DiscoveryInstanceSumma
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { discoveryInstancePath } from '@/lib/routes'
 
-/** Databases the agent found on this computer, grouped by database server; servers without credentials link to their page instead. */
 export function AgentDatabases({ agentId }: { agentId: string }) {
   useLanguage()
   const instances = useDiscoveryInstances({ agentId })

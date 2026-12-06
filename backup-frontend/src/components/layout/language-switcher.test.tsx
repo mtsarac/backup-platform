@@ -49,7 +49,6 @@ describe('LanguageSwitcher', () => {
     expect(screen.getByTitle('Change language')).toHaveAccessibleName('TR / EN: Change language')
     expect(screen.getByText('EN')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText('TR')).not.toHaveAttribute('aria-current')
-    // opacity would dim the text below 4.5:1 on top of the muted token
     for (const span of container.querySelectorAll('button > span')) expect(span.className).not.toMatch(/opacity/)
     expect(container.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent('/')
   })

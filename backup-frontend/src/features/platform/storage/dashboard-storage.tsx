@@ -15,12 +15,11 @@ import { platformOnlyMessage } from '@/lib/api/failure-messages'
 const columns: Column<StorageUsageRow>[] = [
   { key: 'tenant', get header() { return tx("Tenant") }, wrap: true, render: (row) => <Link className={linkClass} to={platformPaths.tenant(row.tenantId)}>{row.tenantName}</Link> },
   { key: 'used', get header() { return tx("Kullanılan") }, render: (row) => row.hasUsage && row.usedBytes !== null ? formatBytes(row.usedBytes) : tx('Henüz hesaplanmadı') },
-  { key: 'reserved', card: 'hidden', get header() { return tx("Rezerve") }, render: (row) => row.hasUsage && row.reservedBytes !== null ? formatBytes(row.reservedBytes) : '—' },
+  { key: 'reserved', card: 'hidden', get header() { return tx("Rezerve") }, render: (row) => row.hasUsage && row.reservedBytes !== null ? formatBytes(row.reservedBytes) : '-' },
   { key: 'limit', get header() { return tx("Limit") }, render: (row) => row.limitBytes === null ? row.subscriptionStatus === 'NoSubscription' ? tx('Limit tanımlı değil') : tx('Limitsiz') : formatBytes(row.limitBytes) },
   { key: 'state', card: 'status', get header() { return tx("Kota durumu") }, render: (row) => row.state ? <StatusPill domain="quota" status={row.state} /> : tx('Henüz hesaplanmadı') },
 ]
 
-/** A bounded preview, never a platform total calculated from one page. */
 export function DashboardStorage() {
   useLanguage()
   const query = useStorageUsage({ page: 1, pageSize: 5 })

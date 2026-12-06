@@ -3,7 +3,6 @@ import { useState, type ComponentType, type ReactNode } from 'react'
 
 export interface ShellSidebarProps { mobileOpen: boolean; onMobileClose: () => void }
 
-/** Page skeleton shared by the tenant and platform shells: skip link, sidebar (drawer on phones), top bar and main landmark. Each shell supplies only its own sidebar, top bar and content. */
 export function ShellFrame({ Sidebar, TopBar, children }: { Sidebar: ComponentType<ShellSidebarProps>; TopBar: ComponentType<{ onMenuToggle: () => void }>; children: ReactNode }) {
   useLanguage()
   const [mobileOpen, setMobileOpen] = useState(false)

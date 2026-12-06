@@ -4,10 +4,8 @@ import { Question } from '@/features/backup-jobs/job-form-fields'
 import { summaryRows, type SummaryInput } from '@/features/backup-jobs/job-summary-rows'
 import type { EditSection } from '@/features/backup-jobs/job-wizard-model'
 
-/** Plain-language review of everything the wizard will create. */
 export function JobSummary(props: SummaryInput & { onGo: (step: EditSection) => void; onAddStorage?: () => void }) {
   useLanguage()
-  // The change button sits in a second `dd` so every `dl` child stays a valid term/definition group.
   return <Question title={tx("Her şey doğru mu?")} why={tx("Kaydet'e basmadan önce neyin oluşturulacağını son kez görürsünüz; hiçbir şey o ana kadar değişmez.")}>
     <dl>
       {summaryRows(props).map(({ label, step, value }) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 border-b border-border py-3 last:border-b-0">

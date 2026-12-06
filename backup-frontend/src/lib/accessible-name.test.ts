@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { sourceCatalog } from '@/lib/i18n/source-catalog'
 import { actionName } from './accessible-name'
 
-const sources = import.meta.glob<string> /* v4 */(['/src/**/*.tsx', '!/src/**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
+const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
 const lower = (text: string) => text.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase()
 const trOf = (key: string) => sourceCatalog[key]?.tr ?? key
 const quoted = String.raw`(["'])((?:(?!\1).)*)\1`
 
-/** End of the opening tag that starts at `from`: the first `>` outside braces and quotes. */
 function tagEnd(source: string, from: number) {
   let depth = 0
   for (let i = from; i < source.length; i++) {
@@ -22,8 +21,8 @@ function tagEnd(source: string, from: number) {
 
 describe('actionName', () => {
   it('opens the name with the visible action, then the subject', () => {
-    expect(actionName('düzenle', 'Ayşe')).toBe('Düzenle — Ayşe')
-    expect(actionName('izin', 'x')).toBe('İzin — x')
+    expect(actionName('düzenle', 'Ayşe')).toBe('Düzenle - Ayşe')
+    expect(actionName('izin', 'x')).toBe('İzin - x')
   })
 })
 

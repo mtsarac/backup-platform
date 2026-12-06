@@ -22,12 +22,11 @@ export function subscribeLanguage(listener: () => void) {
 }
 export function changeLanguage(next: SupportedLanguage) {
   language = next
-  try { localStorage.setItem(STORAGE_KEY, next) } catch { /* Storage may be unavailable in private browsing. */ }
+  try { localStorage.setItem(STORAGE_KEY, next) } catch {}
   document.documentElement.lang = next
   listeners.forEach(listener => listener())
 }
 
-/** Source keys are UI copy only; never pass customer data or protocol identifiers. */
 export function tx(source: string, params?: Record<string, unknown>): string
 export function tx<T>(source: T, params?: Record<string, unknown>): T | string
 export function tx(source: unknown, params?: Record<string, unknown>) {
@@ -35,7 +34,6 @@ export function tx(source: unknown, params?: Record<string, unknown>) {
   const entry = sourceCatalog[source]
   let text = entry ? entry[currentLanguage()] : source
   if (params) {
-    // `{0?copy|copies}` picks the first form when the number is exactly 1 (English plurals; Turkish keeps one form after a number).
     text = text.replace(/\{(\w+)\?([^|{}]*)\|([^{}]*)\}/g, (_, key: string, one: string, many: string) => Number(params[key]) === 1 ? one : many)
     text = text.replace(/\{(\w+)\}/g, (placeholder, key: string) => String(params[key] ?? placeholder))
   }

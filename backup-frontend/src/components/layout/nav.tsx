@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog-parts'
 import { isFeatureEnabled, type FeatureKey } from '@/features/feature-flags/feature-flags'
 
-export interface NavItem { label: string; to: string; icon: ComponentType<{ className?: string }>; end?: boolean; feature?: FeatureKey; /** Extra route prefixes (full paths) that keep this item active, e.g. the sibling lists and detail pages it stands for. */ activeFor?: readonly string[] }
+export interface NavItem { label: string; to: string; icon: ComponentType<{ className?: string }>; end?: boolean; feature?: FeatureKey; activeFor?: readonly string[] }
 
 function isActive(item: NavItem, pathname: string) {
   return !!matchPath({ path: item.to, end: item.end ?? false }, pathname) || !!item.activeFor?.some((prefix) => !!matchPath({ path: prefix, end: false }, pathname))
@@ -44,7 +44,6 @@ function SidebarContent({ brand, label, groups, footer, onClose }: { brand: { ic
   </>
 }
 
-/** Fixed sidebar from `lg` up; the same content in a modal dialog below it. */
 export function SidebarFrame({ mobileOpen, onMobileClose, dialogLabel, ...content }: { mobileOpen?: boolean; onMobileClose?: () => void; dialogLabel: string; brand: { icon: ComponentType<{ className?: string }>; title: string; caption: string }; label: string; groups: readonly NavGroup[]; footer?: ReactNode }) {
   useLanguage()
   return <>

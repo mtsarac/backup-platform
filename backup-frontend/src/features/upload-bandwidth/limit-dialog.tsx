@@ -15,7 +15,6 @@ const scopeHelp = {
   get job() { return tx("Bu Backup Job'un tek bir çalıştırması için üst sınırdır. Yalnızca daha sıkı olabilir; Agent ve tenant sınırlarını aşamaz.") },
 } as const
 
-/** Mounted only while open (FormDialog), so every opening starts from the current value. */
 export function LimitDialog({ target, name, current, minimum, maximum, onClose }: {
   target: BandwidthTarget; name: string; current: number | null; minimum: number; maximum: number; onClose: () => void
 }) {

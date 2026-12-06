@@ -12,10 +12,6 @@ import { OverrideFields } from './override-fields'
 import { formatGb } from './storage'
 import type { AssignSubscriptionInput, Plan, Subscription } from './types'
 
-/**
- * `replacing` is the live subscription that this assignment turns into "Değiştirildi"; its plan is not offered again.
- * Pass `null` to assign to a workspace with no live subscription (none yet, or an expired one).
- */
 export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: string; replacing: Subscription | null; onClose: () => void }) {
   useLanguage()
   const [search, setSearch] = useState('')

@@ -6,7 +6,6 @@ import type { BackupArtifact } from './types'
 
 export interface ArtifactAvailability { level: StatusLevel; label: string; reason: string | null }
 
-/** Short status of a backup file. "Ready" only when a verified, usable copy proves it; anything uncertain is not ready. */
 export function artifactAvailability(artifact: BackupArtifact): ArtifactAvailability {
   if (artifact.state === 'Deleted') return { level: 'neutral', label: tx('Silindi'), reason: restoreIneligibility(artifact) }
   if (artifact.state === 'DeleteFailed' || artifact.replicas.some(r => r.status === 'DeleteFailed')) return { level: 'urgent', label: tx('Silme başarısız'), reason: null }

@@ -21,7 +21,6 @@ import { Select } from '@/components/ui/text-input'
 const emailSecurityLabels: Record<EmailSecurity, string> = { starttls: 'STARTTLS', get implicit() { return tx("Implicit TLS") }, get none() { return tx("Şifreleme yok") } }
 const smsAuthLabels: Record<SmsAuthentication, string> = { get none() { return tx("Yok") }, get bearer() { return tx("Bearer token") }, get basic() { return tx("Basic (kullanıcı + parola)") }, get header() { return tx("Özel header") } }
 
-/** One plain answer: does this way of sending alerts work right now? `configured` already includes the secret the transport needs. */
 function verdict(transport: { configured: boolean; enabled: boolean }, channel: string) {
   if (transport.configured && transport.enabled) return { level: 'safe', label: tx('Çalışıyor'), sentence: tx("{0} bildirimleri gönderiliyor.", { "0": channel }) } as const
   if (transport.configured) return { level: 'attention', label: tx('Kapalı'), sentence: tx("{0} ayarları tamam ama aktarım kapalı; bildirim gönderilmiyor.", { "0": channel }) } as const
@@ -35,7 +34,6 @@ const secretItems = (transport: { secretUpdatedAt: string | null; updatedAt: str
   { label: tx("Son güncelleme"), value: when(transport.updatedAt) },
 ]
 
-/** One write-only secret control: the value is sent and cleared from state, never shown again; the API only reports `hasSecret`. */
 function SecretControl({ label, transport, onSet, onClear }: {
   label: string
   transport: { hasSecret: boolean }
@@ -149,7 +147,7 @@ export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
   return <Section title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} actions={<StatusPill level={status.level}>{status.label}</StatusPill>}>
     <div className="space-y-6">
     <p className="text-sm text-foreground">{status.sentence}</p>
-    <Notice tone="warning" title={tx("UYGULANDI — DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
+    <Notice tone="warning" title={tx("UYGULANDI - DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
     <form onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("SMS aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
       <Field label={tx("Gönderen")}>{(control) => <TextInput {...control} value={sender} onChange={(event) => setSender(event.target.value)} />}</Field>

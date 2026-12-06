@@ -4,13 +4,8 @@ import { TextInput } from '@/components/ui/text-input'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { ListState } from './use-list-state'
 
-/** How long the search box waits after the last keystroke before it changes the URL (and, on a server list, asks the API). */
 export const SEARCH_DEBOUNCE_MS = 300
 
-/**
- * The search box keeps what is typed in its own state and writes it to the URL after a short pause or when the box loses focus.
- * The URL is read back only when something else changed it (clear, back/forward, a link), never as an echo of the typing, so fast typing cannot drop or reorder characters.
- */
 function SearchInput({ value, onCommit, label, placeholder }: { value: string; onCommit: (value: string) => void; label: string; placeholder?: string }) {
   const [draft, setDraft] = useState(value)
   const [committed, setCommitted] = useState(value)
@@ -29,10 +24,6 @@ function SearchInput({ value, onCommit, label, placeholder }: { value: string; o
     onBlur={() => commit(draft)} onKeyDown={event => { if (event.key === 'Enter') commit(draft) }} />
 }
 
-/**
- * The one toolbar above a list: the search box (when the state has one), your `FilterField`s as children, and "Filtreleri temizle" while filtering.
- * `label` names the region, `search.label` the search input. `total` (the matching rows) hides the clear button when nothing matches, because the empty list offers it.
- */
 export function ListToolbar({ state, label, search, total, footer, children }: { state: Pick<ListState, 'searchable' | 'search' | 'setSearch' | 'filtering' | 'clear'>; label: string; search?: { label: string; placeholder: string }; total?: number; footer?: ReactNode; children?: ReactNode }) {
   useLanguage()
   return <Filters label={label} onClear={state.filtering && total !== 0 ? state.clear : undefined} footer={footer}>

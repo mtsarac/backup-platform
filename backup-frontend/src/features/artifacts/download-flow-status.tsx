@@ -4,7 +4,6 @@ import { formatBytes } from '@/lib/format'
 import { DirectDownloadButton } from './direct-download-button'
 import type { DownloadFlow } from './use-download-flow'
 
-/** What a started download shows: unsafe link, the direct-save button, progress, completion or the failure with its next step. */
 export function DownloadFlowStatus({ flow, unsafeAction = tx('Yeni bir indirme başlatın.'), hideError = false, onRetry }: { flow: DownloadFlow; unsafeAction?: string; hideError?: boolean; onRetry?: () => void }) {
   useLanguage()
   const { session, status, state, unsafe, error } = flow

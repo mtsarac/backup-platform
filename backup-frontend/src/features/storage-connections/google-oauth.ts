@@ -1,10 +1,6 @@
 const pollMs = 2_000
 const giveUpMs = 10 * 60_000
 
-/**
- * The callback page runs on the API origin (the redirect URI registered with Google), which differs from the frontend origin in local development.
- * Only a message from exactly that origin AND from the popup this call opened counts, and even then it is only a hint to check sooner.
- */
 function callbackOrigin(authorizationUrl: string): string | null {
   try {
     const redirect = new URL(authorizationUrl).searchParams.get('redirect_uri')
@@ -14,11 +10,6 @@ function callbackOrigin(authorizationUrl: string): string | null {
   }
 }
 
-/**
- * Opens Google's consent popup and settles exactly once with whether the connection became connected.
- * The server state is the truth (a proxy can change the callback page's origin, so its message is unreliable): `isConnected` is polled while the popup is open,
- * once more when it closes, and the flow gives up after ten minutes. Returns a cancel function that stops everything without settling.
- */
 export function openGoogleOAuthPopup(authorizationUrl: string, isConnected: () => Promise<boolean>, onSettled: (connected: boolean) => void): () => void {
   const width = 600, height = 700
   const left = window.screenX + (window.outerWidth - width) / 2
@@ -51,7 +42,6 @@ export function openGoogleOAuthPopup(authorizationUrl: string, isConnected: () =
     if (event.origin !== expectedOrigin || event.source !== popup) return
     void check()
   }
-  // A blocked popup is null: it counts as already closed.
   const timer = setInterval(() => void check(popup?.closed ?? true), pollMs)
   const giveUp = setTimeout(() => { stop(); popup?.close(); onSettled(false) }, giveUpMs)
   window.addEventListener('message', listener)

@@ -11,12 +11,10 @@ const USAGE_LIST_POLL_MS = 30_000
 
 type Client = ReturnType<typeof useQueryClient>
 
-/** Tenants' own caches (a PlatformAdmin may also be a member): the quota of one tenant, or of all of them. */
 function tenantQuotaPredicate(tenantId?: string) {
   return (query: { queryKey: readonly unknown[] }) => query.queryKey[0] === 'tenant' && query.queryKey[2] === 'storage-quota' && (tenantId === undefined || query.queryKey[1] === tenantId)
 }
 
-/** Every quota-shaped platform view (list, per-tenant standing, policies) plus the tenants' own copies. `tenantId` omitted = all tenants. */
 export function invalidateStorageViews(client: Client, tenantId?: string) {
   return Promise.all([
     client.invalidateQueries({ queryKey: platformKeys.storage }),
@@ -54,7 +52,6 @@ export function useQuotaPolicies() {
   return useQuery({ queryKey: platformKeys.quotaPolicies, queryFn: ({ signal }) => getQuotaPolicies(signal), staleTime: 0, refetchOnMount: 'always' })
 }
 
-/** Reconcile and rebuild rewrite the projection and are audited: refresh after success and failure alike. */
 function useUsageOperation(tenantId: string, run: (tenantId: string) => ReturnType<typeof reconcileUsage>) {
   const client = useQueryClient()
   return useMutation({
@@ -71,7 +68,6 @@ export function useRebuildUsage(tenantId: string) {
   return useUsageOperation(tenantId, rebuildUsage)
 }
 
-/** A policy change can change how every tenant that uses it is counted, so all quota views and plans refresh. */
 function refreshAfterPolicyChange(client: Client) {
   return Promise.all([
     invalidateStorageViews(client),

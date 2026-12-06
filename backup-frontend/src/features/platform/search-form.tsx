@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { TextInput } from '@/components/ui/text-input'
 import { cn } from '@/lib/utils'
 
-/** Submit-driven search so the URL (and the API) change once per search, not per keystroke. */
 export function SearchForm({ value, onSearch, label, placeholder, className }: { value: string; onSearch: (value: string) => void; label: string; placeholder?: string; className?: string }) {
   useLanguage()
   const [draft, setDraft] = useState(value)

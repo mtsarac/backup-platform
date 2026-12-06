@@ -4,7 +4,6 @@ import { TextInput } from '@/components/ui/text-input'
 import { tx, useLanguage } from '@/lib/i18n'
 import { dayParam, isCompleteDay, isInvertedRange } from './url-params'
 
-/** Keep partial dates local until complete or the field loses focus. */
 function DayInput({ label, value, min, max, onCommit }: { label: string; value: string; min?: string; max?: string; onCommit: (value: string) => void }) {
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
@@ -17,7 +16,6 @@ function DayInput({ label, value, min, max, onCommit }: { label: string; value: 
   </FilterField>
 }
 
-/** The from and to days of a list (`YYYY-MM-DD` filters), with the message beside them while the start is after the end. The page decides what an inverted range loads: nothing (see `isInvertedRange`). */
 export function DateRangeFilter({ from, to, fromLabel, toLabel, onChange }: { from: string; to: string; fromLabel: string; toLabel: string; onChange: (which: 'from' | 'to', value: string) => void }) {
   useLanguage()
   return <>

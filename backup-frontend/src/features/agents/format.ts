@@ -1,5 +1,4 @@
 import { tx } from '@/lib/i18n'
-/** Known identifiers reported by the agent; anything else is shown by its raw identifier so nothing is hidden. */
 export const capabilityLabels: Record<string, string> = {
   get 'mssql.backup.full'() { return tx("MSSQL Full Backup") },
   get 'mssql.backup.checksum'() { return tx("CHECKSUM") },

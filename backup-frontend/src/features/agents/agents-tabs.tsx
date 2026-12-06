@@ -3,7 +3,6 @@ import { RouteTabs } from '@/components/ui/tabs'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 
-/** Shared by the computers, discovered-databases and new-computer pages. */
 export function AgentsTabs() {
   useLanguage()
   const large = useLargeScreen()

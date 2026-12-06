@@ -7,7 +7,6 @@ import { controlClass } from '@/components/ui/form-styles'
 import { ErrorNotice } from '@/components/ui/notice'
 import type { ErrorDescription, ErrorScope } from '@/lib/api/failure-messages'
 
-/** The plain template every risky action follows: what happens, who is affected, whether it can be undone. */
 export interface Consequence { what: ReactNode; who: ReactNode; reversible: ReactNode }
 
 interface ConfirmProps {
@@ -16,17 +15,13 @@ interface ConfirmProps {
   title: string
   consequence: Consequence
   pending: boolean
-  /** The failed request, or an already-described failure; shown as the three-part error. */
   error?: unknown
   errorScope?: ErrorScope
   onConfirm: () => void
   confirmLabel: string
   confirmDisabled?: boolean
-  /** The action cannot be undone: the confirm button is red like the button that opened the dialog. */
   destructive?: boolean
-  /** Inputs the action needs (for example a value to set), shown under the consequences. */
   children?: ReactNode
-  /** When set, the action stays blocked until the user types this name exactly; for deletions and other hard-to-undo actions. */
   name?: string
 }
 
@@ -41,7 +36,6 @@ function Consequences({ consequence }: { consequence: Consequence }) {
   </dl>
 }
 
-/** The typed name lives inside the popup, so it is forgotten whenever the dialog closes. */
 function Body({ title, consequence, pending, error, errorScope, onConfirm, confirmLabel, confirmDisabled, destructive, children, name }: Omit<ConfirmProps, 'open' | 'onClose'>) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   const inputId = useId()
@@ -68,7 +62,6 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
   </DialogPopup>
 }
 
-/** Consequence dialog for risky actions; pass `name` to also require typing it. */
 export function ConfirmDialog({ open, onClose, pending, ...body }: ConfirmProps) {
   useLanguage()
   return <Dialog.Root open={open} onOpenChange={next => { if (!next && !pending) onClose() }} disablePointerDismissal={pending}>

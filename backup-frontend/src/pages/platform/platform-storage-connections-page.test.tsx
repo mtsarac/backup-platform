@@ -149,7 +149,6 @@ describe('platform storage targets list', () => {
     serve([managed, tenantManaged, makeConnection({ id: 'conn-ro', name: 'Salt okunur', tenantName: 'Gama' })])
     mount()
     await screen.findByText('Merkezi depolama')
-    // central declares no secret fields, so no secret control even with canManageSecret
     expect(await menuLabels('Merkezi depolama')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil'])
     expect(await menuLabels('Yerel disk')).toEqual(['Düzenle', 'Platform kilidi koy'])
     expect(await menuLabels('Salt okunur')).toEqual([])

@@ -10,17 +10,10 @@ import { isForbidden, isNotFound, type ApiError } from '@/lib/api/client'
 import { linkClass } from '@/components/ui/form-styles'
 
 type EmptyProps = { empty?: undefined; emptyState?: undefined } | {
-  /** True when the data arrived but holds nothing. */
   empty: boolean
-  /** The screen's own empty state (an `EmptyState`: why it is empty and the one action). There is no generic one. */
   emptyState: ReactNode
 }
 
-/**
- * The one loading / error / empty frame for data that comes from the API. A failure always offers one retry: `onRetry`, or a reload of every failed query.
- * With `forbiddenMessage`, a 403 renders the permission wall (the message says who may see this) instead of a generic error.
- * With `notFound`, a 404 renders a not-found notice with a link to the parent list (a retry cannot fix it); keep the page header above it.
- */
 export function QueryState({ isPending, error, empty, emptyState, onRetry, forbiddenMessage, notFound, children }: {
   isPending: boolean; error: unknown; onRetry?: () => void; forbiddenMessage?: (error: ApiError) => string; notFound?: { backTo: string; backLabel: string; title?: string }; children?: ReactNode
 } & EmptyProps) {

@@ -5,12 +5,10 @@ import { validFilePaths } from './file-path-validation'
 import type { JobValues } from './job-form-values'
 import { formatSeconds } from '@/lib/format'
 
-/** Create flow, in order. Schedule and protection share one step; the edit page keeps them as separate sections, without the review step. */
 export const jobSteps = ['source', 'storage', 'schedule-protection', 'review'] as const
 export type JobStep = (typeof jobSteps)[number]
 export type EditSection = 'source' | 'storage' | 'schedule' | 'protection'
 export const editSections: readonly EditSection[] = ['source', 'storage', 'schedule', 'protection']
-/** The wizard step that shows a section. */
 export const wizardStepOf = (section: EditSection): JobStep => section === 'schedule' || section === 'protection' ? 'schedule-protection' : section
 
 export function stepLabel(step: JobStep | EditSection) {
@@ -28,25 +26,21 @@ export const schedulePresets = [['Her gün 02:00', '0 2 * * *'], ['Her gün 08:0
 const day = 86400
 export const retentionPresets = [7, 14, 30, 90].map(days => [days * day, days] as const)
 
-/** Preset name for a cron expression; undefined when it is a custom one. */
 export function schedulePresetLabel(cronExpression: string) {
   const label = schedulePresets.find(([, cron]) => cron === cronExpression)?.[0]
   return label && tx(label)
 }
 
-/** Whole days when the period is one, otherwise hours/minutes/seconds. */
 export function keepForLabel(seconds: number) {
   return seconds > 0 && seconds % day === 0 ? tx('{0} gün', { '0': seconds / day }) : formatSeconds(seconds)
 }
 
-// Configuration keys each step owns. Both server field routing and "what changed" are derived from this one table.
 const configurationKeys: Record<EditSection, readonly (keyof BackupConfiguration)[]> = {
   source: ['engine', 'host', 'database', 'port', 'integratedSecurity', 'databaseCredentialReference', 'databaseLogin', 'files', 'encrypt', 'trustServerCertificate'],
   storage: ['destinations', 'requiredVerifiedReplicaCount', 'enforceThreeTwoOne', 'sourceSite', 'storagePrefix', 'stagingReference'],
   schedule: [],
   protection: ['copyOnly', 'checksumPolicy', 'compressionPolicy', 'encryptionPolicy'],
 }
-// Request fields outside `configuration`; `schedule.` prefixes are stripped before matching.
 const requestFields: Record<EditSection, readonly string[]> = {
   source: ['name', 'enabled', 'agentId'],
   storage: [],
@@ -55,17 +49,14 @@ const requestFields: Record<EditSection, readonly string[]> = {
 }
 const owners = Object.fromEntries(editSections.map(step => [step, [...requestFields[step], ...configurationKeys[step].map(key => `configuration.${key}`)]])) as Record<EditSection, string[]>
 
-/** A prefix owns a field when it is the field, a parent path of it, or its bare name; never a mere string prefix ("encrypt" must not claim "encryptionPolicy"). */
 function owns(prefix: string, name: string) {
   return name === prefix || name === prefix.split('.').at(-1) || name.startsWith(`${prefix}.`) || name.startsWith(`${prefix}[`)
 }
-/** The step that shows a server-reported field; undefined when no step does. */
 export function stepOfField(field: string): EditSection | undefined {
   const name = field.replace(/^schedule\./, '')
   return editSections.find(step => owners[step].some(prefix => owns(prefix, name)))
 }
 
-/** What an existing job's section form shows is checked; hidden saved values (retry, tolerance, computer, host…) are sent back as they are and the server stays the judge of them. */
 export function validateEdit(section: EditSection, values: JobValues): StepErrors {
   if (section === 'schedule' || section === 'protection') return {}
   const errors = validateStep(section, values)
@@ -73,7 +64,6 @@ export function validateEdit(section: EditSection, values: JobValues): StepError
 }
 
 export type StepErrors = Record<string, string>
-/** Required fields and numeric sanity only; cron syntax and policy limits remain server-authoritative. Each step validates only what it shows. */
 export function validateStep(step: JobStep | EditSection, values: JobValues): StepErrors {
   if (step === 'schedule-protection') return { ...validateStep('schedule', values), ...validateStep('protection', values) }
   const errors: StepErrors = {}
@@ -120,7 +110,6 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
   return errors
 }
 
-/** Every step's errors at once, with the first step that has any; used before saving, when steps may have been revisited out of order. */
 export function validateJob(values: JobValues) {
   const byStep = editSections.map(step => [step, validateStep(step, values)] as const)
   return { errors: Object.assign({}, ...byStep.map(([, errors]) => errors)) as StepErrors, firstInvalid: byStep.find(([, errors]) => Object.keys(errors).length > 0)?.[0] }

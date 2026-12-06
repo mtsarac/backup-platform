@@ -369,8 +369,8 @@ describe('Adding a computer from the new-computer page', () => {
   it('revokes an active token only after confirmation', async () => {
     const { client } = mount(<AgentRegisterPage />)
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const revoke = await screen.findByRole('button', { name: /^İptal et — .* tarihinde oluşturulan kayıt anahtarı$/ })
-    expect(revoke.getAttribute('aria-label')!.startsWith(revoke.textContent!)).toBe(true) // WCAG 2.5.3: the visible label opens the name
+    const revoke = await screen.findByRole('button', { name: /^İptal et - .* tarihinde oluşturulan kayıt anahtarı$/ })
+    expect(revoke.getAttribute('aria-label')!.startsWith(revoke.textContent!)).toBe(true)
     fireEvent.click(revoke)
     const dialog = await screen.findByRole('dialog')
     expect(api.revokeEnrollmentToken).not.toHaveBeenCalled()

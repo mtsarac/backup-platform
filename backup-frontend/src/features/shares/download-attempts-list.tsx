@@ -17,7 +17,6 @@ import { downloadAttemptsListConfig } from './download-attempts-config'
 import { useDownloadAttempts } from './hooks'
 import type { DownloadAttemptScope, DownloadAttemptView } from './types'
 
-/** The download history: searched, filtered, sorted and paged by the server. The platform history also filters by share, backup file and user id. */
 export function DownloadAttemptsList({ scope }: { scope: DownloadAttemptScope }) {
   useLanguage()
   const platform = scope.route === 'platform'

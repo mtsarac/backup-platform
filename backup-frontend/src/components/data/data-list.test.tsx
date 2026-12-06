@@ -67,8 +67,7 @@ describe('DataList', () => {
     const many: Column<Job>[] = [...columns.slice(0, 5), { key: 'extra', header: 'Fazladan', render: () => 'ekstra değer' }, { key: 'extra2', header: 'Daha fazla', render: () => 'ikinci değer' }]
     render(<DataList rows={jobs} columns={many} keyExtractor={job => job.id} emptyMessage="Hiç iş yok." />)
     const first = within(screen.getAllByRole('listitem')[0])
-    // Primary fields are immediately present
-    expect(first.getAllByRole('term')).toHaveLength(5) // 3 primary terms + 2 secondary inside details
+    expect(first.getAllByRole('term')).toHaveLength(5)
     expect(first.getByText('Fazladan')).toBeInTheDocument()
     expect(first.getByText('ekstra değer')).toBeInTheDocument()
     expect(first.getByText(/Diğer detaylar/)).toBeInTheDocument()

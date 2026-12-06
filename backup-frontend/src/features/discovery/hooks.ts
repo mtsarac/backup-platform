@@ -14,10 +14,6 @@ export const discoveryKeys = {
   instance: (tenantId: string, id: string) => ['tenant', tenantId, 'discovery', 'instance', id] as const,
 }
 
-/**
- * Polls while a scan of an active, online computer is queued or running (optionally only `agentId`), and refreshes the inventory once when it finishes.
- * Revoked computers (absent from the agents list) and offline ones keep a 'Requested' scan forever and must not count.
- */
 export function useDiscoveryAgents(enabled = true, agentId?: string) {
   const { tenantId } = useTenant()
   const client = useQueryClient()
@@ -70,7 +66,6 @@ export function useRescanAgent() {
   const invalidate = useInvalidateDiscovery()
   return useMutation({ mutationFn: (agentId: string) => rescanDiscoveryAgent(tenantId, agentId), onSuccess: invalidate, onError: invalidate })
 }
-/** One automatic scan per computer when a screen opens, once its scan status is known and only if no scan is queued or just done; `deciding` stays true until then. */
 export function useAutoRescan(agentId: string, enabled: boolean, statuses: DiscoveryAgentStatus[] | undefined) {
   const rescan = useRescanAgent()
   const started = useRef('')

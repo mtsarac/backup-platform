@@ -9,7 +9,6 @@ export interface RestoreTarget {
   encrypt: boolean
   trustServerCertificate: boolean
 }
-/** What "Retry" on a failed or cancelled restore carries into the wizard: the operator's choices, never a ready-to-start restore. */
 export interface RestorePrefill { agentId: string; target: RestoreTarget; mode: RestoreMode; databaseName: string }
 export interface RestoreOptions {
   terminateActiveConnections?: boolean
@@ -80,7 +79,6 @@ export interface RestoreResult {
     compatibilityLevel: number | null; collation: string | null; isCopyOnly: boolean; hasChecksums: boolean; isCompressed: boolean
   } | null
   targetServer: { serverName: string | null; instanceName: string | null; version: string | null; edition: string | null; hostPlatform: string | null } | null
-  // Physical names are deliberately omitted: the UI never renders filesystem paths.
   fileMappings: { logicalName: string; fileType: string; fileGroupName: string | null; sizeBytes: number }[]
   startedAt: string | null
   finishedAt: string | null

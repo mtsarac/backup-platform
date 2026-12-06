@@ -8,7 +8,6 @@ import { useAuth } from '@/features/auth/use-auth'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
 
-/** Profile facts come from the signed-in user the auth provider already holds; nothing else is fetched or invented. */
 export function AccountPage() {
   useLanguage()
   const { user, logout } = useAuth()

@@ -7,7 +7,6 @@ import { type ErrorDescription, describeError } from '@/lib/api/failure-messages
 type Ticket = { tokenId: string; expiresAt: string }
 type Phase = 'Waiting' | 'Checking' | 'Enrolled' | 'Connecting' | 'Online' | 'Expired' | 'Revoked' | 'Consumed'
 
-/** Only safe token metadata enters the monitor; polling never enters Query caches. */
 export function useEnrollmentMonitor(tenantId: string, ticket: Ticket | null, clearSecret: () => void) {
   const [phase, setPhase] = useState<Phase>('Waiting')
   const [agent, setAgent] = useState<AgentDetail | null>(null)
@@ -24,7 +23,6 @@ export function useEnrollmentMonitor(tenantId: string, ticket: Ticket | null, cl
   }
   useEffect(() => {
     if (!ticket) return
-    // Mutated from the async `poll` and the cleanup; an object keeps those writes out of the "reassign in async function" lint rule.
     const run = {
       stopped: false,
       finished: false,
@@ -41,8 +39,6 @@ export function useEnrollmentMonitor(tenantId: string, ticket: Ticket | null, cl
       run.deadlinePassed = true
       clear.current(); setPhase('Checking')
       clearTimeout(run.timer)
-      // Local time controls secret lifetime, never the authoritative enrollment result.
-      // A consumption just before expiry may have happened while this tab was hidden.
       if (run.failures < 3 && run.polls < 120) void poll()
     }
     const expiryTimer = window.setTimeout(expire, Math.max(0, expires - Date.now()))

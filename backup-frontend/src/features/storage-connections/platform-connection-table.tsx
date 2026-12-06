@@ -17,10 +17,6 @@ import type { ConnectionOps } from './hooks'
 import type { ConnectionView, ProviderDescriptor } from './types'
 import { formatBytes } from '@/lib/format'
 
-/**
- * One list for the platform page and the tenant-detail section (cards on phones); the tenant column is dropped where the tenant is the page.
- * Visible: name, workspace, state, provider, ownership, last test, size, created, row menu. Collapsed: connection id, quota scope, replica count and exact size.
- */
 export function PlatformConnectionTable({ rows, providers, ops, showTenant, emptyMessage, sort, isPending, error, onRetry, onClearFilters, emptyAction, pagination }: {
   rows: readonly ConnectionView[]; providers: readonly ProviderDescriptor[]; ops: ConnectionOps; showTenant: boolean; emptyMessage: string; sort?: SortState
   isPending?: boolean; error?: unknown; onRetry?: () => void; onClearFilters?: () => void; emptyAction?: ReactNode; pagination?: DataTablePagination

@@ -7,7 +7,6 @@ export function isOverrideKind(value: string): value is OverrideKind {
 
 export interface OverrideDraft { kind: OverrideKind; gb: string }
 
-/** `error` is a user-facing message; `value` carries exact decimal bytes for `limited`. */
 export function resolveOverride(draft: OverrideDraft): { value: StorageLimitOverride } | { error: string } {
   if (draft.kind !== 'limited') return { value: { kind: draft.kind } }
   const parsed = parseGb(draft.gb)

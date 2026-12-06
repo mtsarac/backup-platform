@@ -11,7 +11,6 @@ import { useAuth } from '@/features/auth/use-auth'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { InAppNotifications } from '@/features/notifications/in-app'
 
-/** Shared by the tenant and platform shells: context on the left, account and display controls on the right. */
 export function ShellBar({ onMenuToggle, context, badges }: { onMenuToggle: () => void; context: ReactNode; badges?: ReactNode }) {
   const { user } = useAuth()
   useLanguage()

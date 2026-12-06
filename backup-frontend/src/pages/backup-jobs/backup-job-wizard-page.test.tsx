@@ -18,7 +18,6 @@ vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
 vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online' }]) }))
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJobs: vi.fn(), startJobRun: vi.fn() }))
-/** Stands in for the storage wizard: it hands back exactly what the real one does. */
 function StorageWizardStub() {
   const navigate = useNavigate()
   const { returnTo, returnState } = useLocation().state as { returnTo: string; returnState: unknown }
@@ -50,12 +49,10 @@ async function submit() {
 }
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
 const goTo = (row: string) => fireEvent.click(screen.getByRole('button', { name: `Değiştir: ${row}` }))
-/** Fills the required fields of the create flow and stops on step index `target` (0 Kaynak, 1 Depolama, 2 Zamanlama ve Koruma, 3 Özet ve onay). */
 async function reach(target: number) {
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
   await fill(target)
 }
-/** The same on the manual form, once it is already open. */
 async function fill(target: number) {
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })
   await screen.findByRole('option', { name: /(?:SQL Agent|SQL Ajanı)/ })
@@ -211,11 +208,11 @@ describe('iş formu', () => {
     renderPage()
     await reach(3)
     await submit()
-    await screen.findByRole('button', { name: 'Adıma git — Kaynak' })
-    expect(screen.getAllByRole('button', { name: /^Adıma git/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Adıma git — Kaynak', 'Adıma git — Zamanlama ve Koruma'])
-    fireEvent.click(screen.getByRole('button', { name: 'Adıma git — Zamanlama ve Koruma' }))
+    await screen.findByRole('button', { name: 'Adıma git - Kaynak' })
+    expect(screen.getAllByRole('button', { name: /^Adıma git/ }).map(button => button.getAttribute('aria-label'))).toEqual(['Adıma git - Kaynak', 'Adıma git - Zamanlama ve Koruma'])
+    fireEvent.click(screen.getByRole('button', { name: 'Adıma git - Zamanlama ve Koruma' }))
     expect(screen.getByRole('button', { name: '30 gün' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Adıma git — Kaynak' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Adıma git - Kaynak' }))
     expect(document.getElementById('name-error')).toHaveTextContent(/.+/)
   })
   it('adım doğrulaması eksik zorunlu alanlarda İleri düğmesini engeller', async () => {
@@ -305,7 +302,6 @@ describe('iş formu', () => {
     }
     fireEvent.change(select, { target: { value: 'locked' } })
     expect(select).toHaveValue('')
-    // Only the connections of the selected provider are listed.
     expect(within(select).queryByRole('option', { name: /Planlanan|Bilinmeyen|Uyumsuz sahiplik|Managed/ })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText("Depolama sağlayıcısı"), { target: { value: 'central' } })
     expect(within(select).getByRole('option', { name: 'Merkezi depolama · Platform yönetimli · Kullanılabilir' })).toBeEnabled()

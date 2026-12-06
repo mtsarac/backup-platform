@@ -17,7 +17,6 @@ function refusal(err: unknown): string {
   return tx('İndirme başlatılamadı.')
 }
 
-/** The same download flow as the artifact page: agent-direct copies go over WebRTC, backend copies are saved once the session is Ready. */
 export function ShareDownload({ share }: { share: BackupShareView }) {
   useLanguage()
   const queryClient = useQueryClient()

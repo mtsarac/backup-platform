@@ -39,7 +39,6 @@ export function LoginPage() {
   const [newPassword, setNewPassword] = useState('')
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('')
   const [factorMode, setFactorMode] = useState<'totp' | 'recovery' | 'passkey'>('totp')
-  // Second-factor methods the account really has; links to any other method are not offered.
   const [methods, setMethods] = useState<readonly string[] | undefined>()
   const has = (method: string) => !methods || methods.includes(method)
   const [totpCode, setTotpCode] = useState('')

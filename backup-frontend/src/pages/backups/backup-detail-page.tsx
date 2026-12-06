@@ -43,14 +43,13 @@ function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }
 
 type Tab = 'summary' | 'attempts' | 'replication'
 
-/** Everything the run page keeps out of sight: identifiers, trigger and planned time, attempt counts, timings and retry/retention policy. */
 function runTechnicalItems(run: BackupRun): TechnicalItem[] {
   const { retry, retention } = run
   return [
     { label: tx("Yedekleme denemesi kimliği"), value: run.id },
     { label: tx("Tetikleyici"), value: triggerLabel(run.triggerType) },
     { label: tx("Planlanan zaman"), value: formatDateTime(run.scheduledFor) },
-    { label: tx("Planlama gecikmesi"), value: run.scheduleDelaySeconds == null ? '—' : formatSeconds(run.scheduleDelaySeconds) },
+    { label: tx("Planlama gecikmesi"), value: run.scheduleDelaySeconds == null ? '-' : formatSeconds(run.scheduleDelaySeconds) },
     { label: tx("Yedek türü"), value: statusLabel('backupType', run.backupType) },
     { label: tx("Veritabanı motoru"), value: statusLabel('engine', run.configuration.engine) },
     { label: tx("Deneme sayısı"), value: `${run.currentAttemptNumber} / ${retry.maxAttempts}` },
@@ -65,7 +64,7 @@ function runTechnicalItems(run: BackupRun): TechnicalItem[] {
     { label: tx("Yeniden deneme üst gecikmesi"), value: formatSeconds(retry.policy.maxDelaySeconds) },
     { label: tx("Geri çekilme"), value: tx("{0} · Jitter {1}", { "0": retry.policy.backoff, "1": retry.policy.jitter }) },
     { label: tx("Saklama"), value: retention?.enabled ? formatSeconds(retention.keepForSeconds) : tx('Otomatik silme kapalı') },
-    { label: tx("Silme bekleme süresi"), value: retention?.enabled ? formatSeconds(retention.deleteGracePeriodSeconds) : '—' },
+    { label: tx("Silme bekleme süresi"), value: retention?.enabled ? formatSeconds(retention.deleteGracePeriodSeconds) : '-' },
   ]
 }
 
@@ -119,7 +118,6 @@ function BackupDetail({ id }: { id: string }) {
       setNotice(action === 'pause' ? tx('Duraklatma isteği iletildi.') : action === 'resume' ? tx('Aktarım devam etmek üzere sıraya alındı.') : action === 'retry' ? tx('Yeni deneme sıraya alındı.') : response.status === 'Cancelled' ? tx('Yedekleme denemesi iptal edildi.') : tx('İptal isteği iletildi. Yedekleme bilgisayarının işlemi durdurması bekleniyor.'))
       setConfirmCancel(false)
     } catch {
-      // The mutation's central error mapping is rendered in the page; never fabricate a state.
     }
   }
 
@@ -133,7 +131,6 @@ function BackupDetail({ id }: { id: string }) {
 
   const failureCode = run && (run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null))
   const failure = describeFailure(failureCode)
-  // The API refuses a manual retry (409 attempts_exhausted) once the policy's attempts are used.
   const retryable = (run: BackupRun) => canRetryRun(run.status) && run.currentAttemptNumber < run.retry.maxAttempts
   const failureNotice = (run: BackupRun) => ({
     title: tx("Yedekleme denemesi başarısız oldu"), ...failure,
@@ -194,7 +191,7 @@ function BackupDetail({ id }: { id: string }) {
               <Section title={tx("Yedekleme denemesi özeti")}>
                 <Facts columns={2}>
                   <Fact label={tx("Veritabanı")}>{run.configuration.database}</Fact>
-                  <Fact label={tx("Yedekleme bilgisayarı")}>{run.agentName ?? '—'}</Fact>
+                  <Fact label={tx("Yedekleme bilgisayarı")}>{run.agentName ?? '-'}</Fact>
                   <Fact label={tx("Başlangıç")}><RelativeTime value={run.startedAt} /></Fact>
                   <Fact label={tx("Süre")}>{formatDuration(run.startedAt, run.completedAt)}</Fact>
                 </Facts>

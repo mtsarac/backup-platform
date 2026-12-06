@@ -12,7 +12,6 @@ export const backupQueryKeys = {
   detail: (tenantId: string, id: string) => ['tenant', tenantId, 'backup-runs', 'detail', id] as const,
 }
 
-/** `enabled: false` loads nothing (a filter the API would refuse). The previous page stays on screen while the next loads, so the list and a focused sort button are never unmounted. */
 export function useBackups(filters: BackupRunFilters = {}, { enabled = true } = {}) {
   const { tenantId } = useTenant()
   const visible = useVisibleTab()
@@ -25,7 +24,6 @@ export function useBackups(filters: BackupRunFilters = {}, { enabled = true } = 
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   })
-  // A run that finishes turns reserved capacity into used capacity (or releases it): the tenant's quota changed.
   useRefreshQuotaWhenFinished(tenantId, Boolean(query.data?.items.some((run) => isActiveRun(run.status))))
   return query
 }
@@ -49,7 +47,6 @@ export function useBackupActions(id: string) {
   const { tenantId } = useTenant()
   const client = useQueryClient()
   const onSuccess = async (run: BackupRun) => {
-    // Cooperative cancellation is not a terminal state: the server response is authoritative.
     client.setQueryData(backupQueryKeys.detail(tenantId, id), run)
     await Promise.all([
       client.invalidateQueries({ queryKey: backupQueryKeys.all(tenantId) }),

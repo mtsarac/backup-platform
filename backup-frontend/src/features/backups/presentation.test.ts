@@ -27,7 +27,7 @@ describe('backup state presentation', () => {
   })
 
   it('keeps zero durations and calculates running elapsed time', () => {
-    expect(formatDuration(null, null)).toBe('—')
+    expect(formatDuration(null, null)).toBe('-')
     expect(formatDuration('2026-10-06T10:00:00Z', '2026-10-06T10:00:00Z')).toBe('0 dk 0 sn')
     expect(formatDuration('2026-10-06T10:00:00Z', '2026-10-06T11:02:03Z')).toBe('1 sa 2 dk 3 sn')
     vi.useFakeTimers()

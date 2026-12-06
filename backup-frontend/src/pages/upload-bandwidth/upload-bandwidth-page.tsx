@@ -40,7 +40,6 @@ const listConfig = {
   search: true,
   sort: { first: { name: 'asc', agent: 'asc', limit: 'asc', profile: 'asc', created: 'desc' }, default: { key: 'created', dir: 'desc' } },
 } as const
-// Each tab's list keeps its own search, sort and page in the URL, so switching tabs never carries one over to the other.
 const agentListConfig = { ...listConfig, paramPrefix: 'agents-', pageKey: 'agents-page' } as const
 const jobListConfig = { ...listConfig, paramPrefix: 'jobs-', pageKey: 'jobs-page' } as const
 
@@ -51,7 +50,6 @@ function Limit({ value }: { value: number | null | undefined }) {
   return value == null ? <span className="text-muted-foreground">{tx("Limitsiz")}</span> : <span>{formatBandwidth(value)}</span>
 }
 
-/** Exact values belong to the technical details; a target without a limit has none. */
 const exactLimit = (label: string, value: number | null | undefined) => value == null ? [] : [{ label, value: formatExactRate(value) }]
 
 function RowActions({ name, children }: { name: string; children: ReactNode }) {

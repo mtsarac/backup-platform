@@ -34,6 +34,5 @@ export type DiscoveryDatabase = {
 }
 export type DiscoveryInstanceDetail = DiscoveryInstanceSummary & { databases: DiscoveryDatabase[] }
 
-// Request bodies of the mutating endpoints.
 export type DiscoveryCredentialInput = { credentialReference: string | null; databaseLogin?: { userName: string; password: string } | null; integratedSecurity: boolean; encrypt: boolean; trustServerCertificate: boolean }
 export type DiscoveryInstanceFilters = { agentId?: string; engine?: DiscoveryEngine; includeMissing?: boolean }

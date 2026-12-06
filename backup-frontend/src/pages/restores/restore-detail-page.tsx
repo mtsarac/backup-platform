@@ -30,7 +30,6 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { stage: string | null; percent: number | null; at: string | null; label: string; status: RestoreStatus }) {
   useLanguage()
   const percent = restoreProgressPercent(rawPercent)
-  // A failed or cancelled restore must not look like one still running.
   const tone = status === 'Failed' || status === 'AgentLost' ? 'error' : status === 'Cancelled' ? 'warning' : undefined
   return <div className="space-y-2">
     <p className="text-sm">{restoreStageLabel(stage)} · {percent == null ? tx('Yüzde bildirilmedi') : tx('%{0}', { '0': percent.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) })}</p>
@@ -41,7 +40,6 @@ function RestoreProgress({ stage, percent: rawPercent, at, label, status }: { st
 
 const yesNo = (value?: boolean) => value ? tx('Evet') : tx('Hayır')
 
-/** Everything a support engineer needs to quote exactly; none of it is needed to understand the restore. */
 function technicalItems(restore: RestoreView): TechnicalItem[] {
   const target = `${restore.target.host}${restore.target.port ? `:${restore.target.port}` : ''}`
   return [
@@ -67,7 +65,6 @@ export function RestoreDetailPage() {
   useLanguage()
   const { id = '' } = useParams()
   const { tenantId } = useTenant()
-  // Reset dialog/mutation state as well as query state when the route operation changes.
   return <RestoreDetail key={`${tenantId}:${id}`} id={id} />
 }
 function RestoreDetail({ id }: { id: string }) {
@@ -94,7 +91,6 @@ function RestoreDetail({ id }: { id: string }) {
     const kind = cancelled ? 'retry' : describeFailure(code, 'restore').actionKind
     if (!kind || kind === 'backupNow' || (kind !== 'checkComputer' && kind !== 'manageStorage' && !artifact.data?.runId)) return undefined
     const to = kind === 'checkComputer' ? `/tenants/${tenantId}/agents/${restore.agentId}` : kind === 'manageStorage' ? `/tenants/${tenantId}/storage` : `/tenants/${tenantId}/backup-runs/${artifact.data?.runId}/restore`
-    // Retry keeps the operator's intent: same computer, target and mode. The wizard still runs a fresh precheck and asks for confirmation.
     const state = kind === 'retry' && !fileRestore && restore.purpose === 'Execution' ? { restorePrefill: { agentId: restore.agentId, target: restore.target, mode: restore.mode, databaseName: restore.databaseName } satisfies RestorePrefill } : undefined
     return <Link className={buttonVariants({ variant: 'outline' })} to={to} state={state}>{actionLabel(kind)}</Link>
   }
@@ -107,7 +103,6 @@ function RestoreDetail({ id }: { id: string }) {
       setConfirmOpen(false)
       setNotice(response.status === 'Cancelled' && !fileRestore ? tx('Geri yükleme iptal edildi. Hedef veritabanının durumunu ayrıca kontrol edin.') : tx('İptal isteği iletildi; yedekleme bilgisayarı sonucu bildirmeden geri yükleme iptal edilmiş sayılmaz.'))
     } catch {
-      // The mutation error is mapped to a safe message in the confirmation dialog.
     }
   }
   const source = restore && <Fact label={tx("Kaynak yedek")}>{artifact.data?.runId ? <Link className={linkClass} to={`/tenants/${tenantId}/backup-runs/${artifact.data.runId}`}>{sourceName}</Link> : sourceName}

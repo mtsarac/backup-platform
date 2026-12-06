@@ -13,7 +13,6 @@ export const backupJobQueryKeys = {
 }
 export function useBackupJobs({ includeArchived = false }: { includeArchived?: boolean } = {}) {
   const { tenantId } = useTenant()
-  // While a run is active the list is re-read, so a finished run shows its result without a reload.
   const whileRunning = (query: { state: { data?: BackupJob[] } }) => query.state.data?.some(job => job.lastRun && isActiveRun(job.lastRun.status)) ? 5000 : false
   return useQuery({ queryKey: includeArchived ? [...backupJobQueryKeys.all(tenantId), 'with-archived'] : backupJobQueryKeys.all(tenantId), queryFn: ({ signal }) => getBackupJobs(tenantId, signal, includeArchived), refetchInterval: whileRunning })
 }
@@ -55,7 +54,6 @@ export function useSaveBackupJob(id?: string) {
     }
   }, onSuccess: invalidate, onError: invalidate })
 }
-/** Saves the job's own configuration with the server certificate trusted, then runs it again: the trust stays on the job. */
 export function useTrustJobCertificate() {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()

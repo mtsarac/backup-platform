@@ -7,7 +7,6 @@ import { useFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 
 export interface Crumb { label: string; to?: string }
 
-/** The one page heading: breadcrumb trail, title, one-line purpose, and the page's primary actions. A heading that mounts because the user navigated takes focus, so keyboard and screen reader users land on the new page instead of the link they activated; the first page load keeps the normal focus order. */
 export function PageHeader({ title, description, crumbs, actions, meta }: {
   title: ReactNode; description?: ReactNode; crumbs?: readonly Crumb[]; actions?: ReactNode; meta?: ReactNode
 }) {

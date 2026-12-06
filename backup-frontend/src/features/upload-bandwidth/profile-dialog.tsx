@@ -19,7 +19,6 @@ export function ProfileDialog({ profile, minimum, maximum, onClose }: {
   const [windows, setWindows] = useState<TransferScheduleWindowDto[]>(profile?.windows ? [...profile.windows] : [])
   const save = useSaveBandwidthProfile()
 
-  // New window draft
   const [day, setDay] = useState(1)
   const [startTime, setStartTime] = useState('09:00')
   const [endTime, setEndTime] = useState('18:00')

@@ -39,22 +39,22 @@ describe('formatRelativeTime', () => {
   })
 
   it('shows a dash for a missing or invalid time', () => {
-    expect(formatRelativeTime(null, now)).toBe('—')
-    expect(formatRelativeTime('not a date', now)).toBe('—')
+    expect(formatRelativeTime(null, now)).toBe('-')
+    expect(formatRelativeTime('not a date', now)).toBe('-')
   })
 })
 
 describe('formatDateTime', () => {
   it('gives one exact date and time, or the fallback when missing', () => {
     expect(formatDateTime('2026-10-06T09:30:00Z')).toMatch(/2026/)
-    expect(formatDateTime(undefined)).toBe('—')
+    expect(formatDateTime(undefined)).toBe('-')
     expect(formatDateTime(null, 'Henüz bildirilmedi')).toBe('Henüz bildirilmedi')
   })
 })
 
 describe('formatDuration', () => {
   it('formats elapsed time between two instants', () => {
-    expect(formatDuration(null, null)).toBe('—')
+    expect(formatDuration(null, null)).toBe('-')
     expect(formatDuration('2026-10-06T10:00:00Z', '2026-10-06T11:02:03Z')).toBe('1 sa 2 dk 3 sn')
     expect(formatSeconds(75)).toBe('1 dk 15 sn')
   })
@@ -71,6 +71,6 @@ describe('RelativeTime', () => {
 
   it('renders a dash when there is no time', () => {
     render(<RelativeTime value={null} />)
-    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('-')).toBeInTheDocument()
   })
 })
