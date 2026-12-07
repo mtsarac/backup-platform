@@ -406,6 +406,30 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
         }
     }
 
+    [Theory]
+    [InlineData("{\"additionalHours\":2000000000}")]
+    [InlineData("{\"extension\":\"10675199.02:48:05.4775807\"}")]
+    public async Task ExtendShare_HugeExtensionIsRefusedNotServerError(string body)
+    {
+        var (scenario, artifactId) = await SetupScenarioWithArtifactAsync(fixture);
+        await using (scenario)
+        {
+            using var createResponse = await scenario.Admin.SendAsync(
+                HttpMethod.Post,
+                $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
+                new { durationHours = 24 });
+            Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+            var shareId = AgentWorld.ReadJson(createResponse).GetProperty("id").GetGuid();
+
+            using var response = await scenario.Admin.SendAsync(
+                HttpMethod.Post,
+                $"{scenario.Root}/backup-shares/{shareId}/extend",
+                JsonDocument.Parse(body).RootElement);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("duration_exceeded", AgentWorld.ReadJson(response).GetProperty("error").GetString());
+        }
+    }
+
     [Fact]
     public async Task RevokeShare_DurableState_AuditedAndCannotReactivate()
     {

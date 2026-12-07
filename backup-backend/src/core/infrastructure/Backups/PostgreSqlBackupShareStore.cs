@@ -100,6 +100,13 @@ public sealed class PostgreSqlBackupShareStore(DbContextOptions<PlatformDbContex
                     ErrorCode: "invalid_duration",
                     ErrorMessage: "Additional hours must be positive.");
             }
+            if (request.AdditionalHours.Value > BackupShare.MaximumDuration.TotalHours)
+            {
+                return new BackupShareModifyResult(
+                    BackupShareModifyOutcome.InvalidExpiry,
+                    ErrorCode: "duration_exceeded",
+                    ErrorMessage: "Share duration cannot exceed 72 hours from creation.");
+            }
             newExpiresAtUtc = share.ExpiresAtUtc + TimeSpan.FromHours(request.AdditionalHours.Value);
         }
         else if (request.Duration.HasValue)
@@ -121,6 +128,13 @@ public sealed class PostgreSqlBackupShareStore(DbContextOptions<PlatformDbContex
                     BackupShareModifyOutcome.InvalidExpiry,
                     ErrorCode: "invalid_duration",
                     ErrorMessage: "Extension must be positive.");
+            }
+            if (request.Extension.Value > BackupShare.MaximumDuration)
+            {
+                return new BackupShareModifyResult(
+                    BackupShareModifyOutcome.InvalidExpiry,
+                    ErrorCode: "duration_exceeded",
+                    ErrorMessage: "Share duration cannot exceed 72 hours from creation.");
             }
             newExpiresAtUtc = share.ExpiresAtUtc + request.Extension.Value;
         }
