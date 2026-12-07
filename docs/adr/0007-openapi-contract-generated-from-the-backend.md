@@ -1,0 +1,3 @@
+# 0007: The backend generates the OpenAPI contract and frontend types derive from it
+
+The API host emits an OpenAPI document at build time (`backup-backend/openapi/BackupPlatform.Api.json`) and the document is committed. Frontend API types are generated from that document, and CI fails when the committed document or the generated types are out of date, so a backend change that is not reflected in the contract breaks CI instead of production. Migration is expand-contract: generated types land beside the handwritten ones, features move to them in batches, and the handwritten types are deleted once nothing uses them. See [#560](https://github.com/mtsarac/backup-platform/issues/560).

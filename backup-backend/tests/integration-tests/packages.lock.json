@@ -555,6 +555,11 @@
           "Microsoft.IdentityModel.Logging": "8.2.0"
         }
       },
+      "Microsoft.OpenApi": {
+        "type": "Transitive",
+        "resolved": "2.13.0",
+        "contentHash": "wavlgBYnn7uU/ZGhFHNl0UlDOlwz+6KRduKkqdCCbfxxANaQ1rmBpETVGdwXanAM6twQOxsvI3CBEGF4OScbeQ=="
+      },
       "Microsoft.SqlServer.Server": {
         "type": "Transitive",
         "resolved": "1.0.0",
@@ -727,6 +732,7 @@
           "BackupPlatform.StorageProviders.Sftp": "[1.0.0, )",
           "BackupPlatform.StorageProviders.Smb": "[1.0.0, )",
           "BackupPlatform.Tenancy": "[1.0.0, )",
+          "Microsoft.AspNetCore.OpenApi": "[10.0.15, )",
           "QRCoder": "[1.9.0, )"
         }
       },
@@ -928,6 +934,15 @@
         "contentHash": "PG6hnsklTzd/iK9A6j03OxDOas9mh8zOBkbPzcsLmFOODE8Hw3HTy7HAKiJvVHXNpKc3/KMVG/4QvOAKCBbGhA==",
         "dependencies": {
           "MimeKit.Core": "5.0.0"
+        }
+      },
+      "Microsoft.AspNetCore.OpenApi": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "pptFDPMWyPDDtt68s/HsvLYeHJ0WQtntjyve6ztp/5MrLOEzdZvafYIyWSeErtexIGaB8XGYCnnUK8T/Vn4MwQ==",
+        "dependencies": {
+          "Microsoft.OpenApi": "[2.13.0, 3.0.0)"
         }
       },
       "Microsoft.Data.SqlClient": {

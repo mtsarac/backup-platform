@@ -8,9 +8,16 @@ using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 var isBootstrap = args.Contains("--bootstrap-user", StringComparer.Ordinal);
-var builder = WebApplication.CreateBuilder(isBootstrap ? args.Where(argument => argument != "--bootstrap-user").ToArray() : args);
+var isDocumentGeneration = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = isBootstrap ? args.Where(argument => argument != "--bootstrap-user").ToArray() : args,
+    EnvironmentName = isDocumentGeneration ? Environments.Development : null
+});
 // Hosting's request-start messages include the query string: OAuth callback credentials and the one-click unsubscribe token (NotificationRecipientApiIntegrationTests pins this).
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+if (isDocumentGeneration) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Platform"] = "Host=openapi-generation" });
+builder.Services.AddOpenApi();
 builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment);
 builder.Services.AddHostedService<AgentLogRetentionWorker>();
 var featureFlags = new FeatureFlags(key => builder.Configuration.GetValue<bool?>($"Features:{key}"));
