@@ -10,6 +10,17 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
+public sealed record DiscoveryAgentListResponse(IReadOnlyList<DiscoveryAgentStatus> Items);
+
+public sealed record DiscoveryInstanceListResponse(IReadOnlyList<DiscoveryInstanceSummary> Items);
+
+public sealed record DiscoveryInstanceDetailResponse(
+    Guid Id, Guid AgentId, string InstanceKey, string Engine, string Source, string DisplayName, string? InstanceName, string Host, int? Port,
+    string? Version, string? Edition, string? HostPlatform, string? ContainerName, string? ContainerImage, string Presence, string Reachability,
+    string Access, string? AccessReasonCode, string FullBackup, string? FullBackupReasonCode, DiscoveryCredentialView Credential,
+    DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, DiscoveryLastChangeView? LastChange, DateTimeOffset? DatabasesCheckedAt,
+    DiscoveryDatabaseCounts DatabaseCounts, IReadOnlyList<DiscoveryDatabaseView> Databases);
+
 /// <summary>
 /// Database discovery inventory: the claim/report calls of the agent and the tenant-facing views and requests. Discovery is read-only with
 /// respect to jobs: nothing here creates, changes or runs a backup job.
@@ -26,13 +37,13 @@ public static class DiscoveryEndpoints
         agent.MapPut("{scanId:guid}", ReportAsync).WithMetadata(new RequestSizeLimitAttribute(DiscoveryProtocol.MaximumReportBytes));
 
         var tenant = endpoints.MapTenantGroup("/discovery");
-        tenant.MapGet("/agents", ListAgentsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/instances", ListInstancesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/instances/{instanceId:guid}", GetInstanceAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/agents/{agentId:guid}/rescan", RescanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/instances/{instanceId:guid}/verify", VerifyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPut("/instances/{instanceId:guid}/credential", BindCredentialAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPut("/agents/{agentId:guid}/settings", ChangeSettingsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/agents", ListAgentsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryAgentListResponse>();
+        tenant.MapGet("/instances", ListInstancesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryInstanceListResponse>();
+        tenant.MapGet("/instances/{instanceId:guid}", GetInstanceAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryInstanceDetailResponse>();
+        tenant.MapPost("/agents/{agentId:guid}/rescan", RescanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryAgentStatus>(StatusCodes.Status202Accepted);
+        tenant.MapPost("/instances/{instanceId:guid}/verify", VerifyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryAgentStatus>(StatusCodes.Status202Accepted);
+        tenant.MapPut("/instances/{instanceId:guid}/credential", BindCredentialAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryInstanceSummary>();
+        tenant.MapPut("/agents/{agentId:guid}/settings", ChangeSettingsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DiscoveryAgentStatus>();
         return endpoints;
     }
 
@@ -56,7 +67,7 @@ public static class DiscoveryEndpoints
     }
 
     private static async Task<IResult> ListAgentsAsync(ITenantContext tenant, DiscoveryService service, CancellationToken cancellationToken) =>
-        Results.Ok(new { items = await service.ListAgentsAsync(tenant.TenantId!, cancellationToken) });
+        Results.Ok(new DiscoveryAgentListResponse(await service.ListAgentsAsync(tenant.TenantId!, cancellationToken)));
 
     private static async Task<IResult> ListInstancesAsync(
         Guid? agentId, string? engine, bool? includeMissing, ITenantContext tenant, DiscoveryService service, CancellationToken cancellationToken)
@@ -65,7 +76,7 @@ public static class DiscoveryEndpoints
         {
             return Invalid("engine", "invalid_value", "Unknown database engine.");
         }
-        return Results.Ok(new { items = await service.ListInstancesAsync(tenant.TenantId!, agentId, engine, includeMissing ?? false, cancellationToken) });
+        return Results.Ok(new DiscoveryInstanceListResponse(await service.ListInstancesAsync(tenant.TenantId!, agentId, engine, includeMissing ?? false, cancellationToken)));
     }
 
     private static async Task<IResult> GetInstanceAsync(Guid instanceId, ITenantContext tenant, DiscoveryService service, CancellationToken cancellationToken)
@@ -145,17 +156,14 @@ public static class DiscoveryEndpoints
         }
     }
 
-    // The detail document is the instance summary with its databases beside it, flat, as the UI consumes it.
-    private static object ToWire(DiscoveryInstanceDetail detail)
+    private static DiscoveryInstanceDetailResponse ToWire(DiscoveryInstanceDetail detail)
     {
         var summary = detail.Instance;
-        return new
-        {
+        return new DiscoveryInstanceDetailResponse(
             summary.Id, summary.AgentId, summary.InstanceKey, summary.Engine, summary.Source, summary.DisplayName, summary.InstanceName, summary.Host, summary.Port,
             summary.Version, summary.Edition, summary.HostPlatform, summary.ContainerName, summary.ContainerImage, summary.Presence, summary.Reachability,
             summary.Access, summary.AccessReasonCode, summary.FullBackup, summary.FullBackupReasonCode, summary.Credential, summary.FirstSeenAt, summary.LastSeenAt,
-            summary.LastChange, summary.DatabasesCheckedAt, summary.DatabaseCounts, databases = detail.Databases
-        };
+            summary.LastChange, summary.DatabasesCheckedAt, summary.DatabaseCounts, detail.Databases);
     }
 
     private static IResult Invalid(string field, string code, string message) =>

@@ -12,7 +12,7 @@ public static class UserNotificationEndpoints
     public static IEndpointRouteBuilder MapUserNotificationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var inbox = endpoints.MapGroup("/api/notifications/in-app").RequireAuthorization();
-        inbox.MapGet("", ListAsync);
+        inbox.MapGet("", ListAsync).Produces<InAppNotificationMessage[]>();
         inbox.MapPost("/{id:guid}/read", ReadAsync);
         return endpoints;
     }

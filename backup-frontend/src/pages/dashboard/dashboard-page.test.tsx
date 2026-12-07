@@ -21,6 +21,7 @@ import { getTenantStorageQuota } from '@/features/storage/api'
 import type { Agent } from '@/features/agents/types'
 import type { TenantQuota } from '@/features/storage/types'
 import { DashboardPage } from './dashboard-page'
+import { makeDashboard, makeHealthSummary } from '@/features/dashboard/test-data'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { name: 'Tenant A' } }) }))
 vi.mock('@/features/agents/api')
@@ -30,7 +31,7 @@ vi.mock('@/features/dashboard/api')
 vi.mock('@/features/restores/api')
 vi.mock('@/features/storage/api')
 
-const schedule = { enabled: true, cronExpression: '0 2 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, overlapPolicy: 'Skip' } as const
+const schedule = { enabled: true, cronExpression: '0 2 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, overlapPolicy: 'Skip', effectiveFrom: '2026-10-01T00:00:00Z' } as const
 const makeJob = (id: string, name: string, patch: Partial<BackupJob> = {}) => ({ id, name, agentId: 'agent-a', agentName: 'Ofis', enabled: true, configuration: { engine: 'mssql', database: `${name}-db` }, schedule, lastRun: null, ...patch }) as unknown as BackupJob
 const health = (jobId: string, reason: string | null, patch: Partial<BackupJobHealth> = {}, factor: keyof BackupJobHealth['factors'] = 'freshness'): BackupJobHealth => {
   const base = { ...healthyJobHealth, jobId, jobName: jobId }
@@ -63,9 +64,9 @@ beforeEach(() => {
   noSuccess = new Set()
   vi.mocked(getBackupJobs).mockImplementation(async () => jobs)
   vi.mocked(getAgents).mockResolvedValue([agent('online')])
-  vi.mocked(getHealthSummary).mockImplementation(async () => ({ totalJobs: jobs.length, state: null, jobs: healths }))
-  vi.mocked(getHealthTimeline).mockImplementation(async () => ({ jobs: jobs.map(job => ({ jobId: job.id, days: days[job.id] ?? strip() })) }))
-  vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [] })
+  vi.mocked(getHealthSummary).mockImplementation(async () => (makeHealthSummary({ totalJobs: jobs.length, state: null, jobs: healths })))
+  vi.mocked(getHealthTimeline).mockImplementation(async () => ({ timeZone: 'UTC', jobs: jobs.map(job => ({ jobId: job.id, jobName: job.name, days: days[job.id] ?? strip() })) }))
+  vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [] }))
   vi.mocked(getBackups).mockImplementation(async (_tenant, filters) => {
     if (!filters?.jobId) return page([makeRun({ id: 'run-last', jobName: 'Muhasebe', status: 'Succeeded', completedAt: '2026-11-18T02:00:00Z' })], 1)
     return noSuccess.has(filters.jobId) ? page([], 0) : page([makeRun({ id: `run-${filters.jobId}`, status: 'Succeeded' })], 1)
@@ -73,7 +74,7 @@ beforeEach(() => {
   vi.mocked(getBackup).mockResolvedValue(makeRun({ id: 'run-r' }))
   vi.mocked(getRestores).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 1 })
   vi.mocked(getTenantStorageQuota).mockResolvedValue(quota())
-  vi.mocked(startJobRun).mockResolvedValue({ id: 'run-new' })
+  vi.mocked(startJobRun).mockResolvedValue(makeRun({ id: 'run-new' }))
 })
 afterEach(() => vi.useRealTimers())
 
@@ -98,9 +99,9 @@ describe('rows', () => {
     ['no success yet, backend Critical', { health: health('job-a', 'backup_missing'), succeeded: false }, 'İlk yedek bekleniyor'],
     ['the first attempt failed', { health: health('job-a', 'backup_missing'), succeeded: false, days: strip([13, 'Failed', 1]) }, 'Dikkat gerekiyor'],
     ['manual', { job: { schedule: null }, health: health('job-a', 'schedule_unavailable') }, 'Elle çalışır'],
-    ['manual whose last run succeeded', { job: { schedule: null, lastRun: { id: 'run-s', status: 'Succeeded', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } }, health: health('job-a', 'schedule_unavailable') }, 'Güncel'],
+    ['manual whose last run succeeded', { job: { schedule: null, lastRun: { id: 'run-s', status: 'Succeeded' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } }, health: health('job-a', 'schedule_unavailable') }, 'Güncel'],
     ['paused', { job: { enabled: false }, health: health('job-a', 'backup_stale') }, 'Durduruldu'],
-    ['running', { job: { lastRun: { id: 'run-r', status: 'Running', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } }, 'Çalışıyor %35'],
+    ['running', { job: { lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } }, 'Çalışıyor %35'],
   ])('says one word for the row: %s', async (_name, setup: { health?: BackupJobHealth; connectivity?: Agent['connectivity']; job?: Partial<BackupJob>; succeeded?: boolean; days?: ReturnType<typeof strip> }, word) => {
     jobs = [makeJob('job-a', 'Muhasebe', setup.job)]
     if (setup.health) healths = [setup.health]
@@ -165,7 +166,7 @@ describe('rows', () => {
   })
 
   it('counts a running row by its status before the run', async () => {
-    jobs = [makeJob('job-a', 'Muhasebe', { lastRun: { id: 'run-r', status: 'Running', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } })]
+    jobs = [makeJob('job-a', 'Muhasebe', { lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } })]
     mount()
     expect(await screen.findByText('1 veri korunuyor · 1 güncel · 0 dikkat gerekiyor')).toBeVisible()
   })
@@ -274,7 +275,7 @@ describe('band', () => {
   })
 
   it('shows a neutral running band while nothing needs attention', async () => {
-    jobs = [makeJob('job-a', 'Muhasebe', { lastRun: { id: 'run-r', status: 'Running', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } })]
+    jobs = [makeJob('job-a', 'Muhasebe', { lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } })]
     mount()
     expect(await screen.findByRole('region', { name: 'Çalışan yedekleme' })).toHaveTextContent('Muhasebe: yedekleme çalışıyor %35')
   })
@@ -305,10 +306,10 @@ describe('restore actions', () => {
 
 describe('cards', () => {
   it('shows the nearest next backup and the latest successful backup from its one filtered call', async () => {
-    vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [
+    vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [
       makeJob('job-b', 'Geç', { schedule: { ...schedule, nextOccurrenceAt: '2026-11-21T02:00:00Z' } }),
       makeJob('job-c', 'Erken', { schedule: { ...schedule, nextOccurrenceAt: '2026-11-20T02:00:00Z' } }),
-    ] })
+    ] }))
     mount()
     const card = (await screen.findByRole('heading', { name: 'Sıradaki ve son yedek' })).closest('section')!
     expect(within(card).getByRole('link', { name: 'Erken' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-c')
@@ -335,7 +336,7 @@ describe('cards', () => {
 
   it('lists four recent runs with one sentence for a failure', async () => {
     const runs = ['1', '2', '3', '4', '5'].map(id => makeRun({ id: `r${id}`, jobName: `İş ${id}`, status: id === '1' ? 'Failed' : 'Succeeded', reasonCode: id === '1' ? 'authentication_failed' : null }))
-    vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: runs, upcomingJobs: [] })
+    vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: runs, upcomingJobs: [] }))
     mount()
     const card = (await screen.findByRole('heading', { name: 'Son etkinlik' })).closest('section')!
     expect(await within(card).findAllByRole('row')).toHaveLength(5)
@@ -415,7 +416,7 @@ describe('jobs of a revoked computer', () => {
   it('never offers a job of a revoked computer as the next backup', async () => {
     jobs = [makeJob('job-a', 'Muhasebe'), revoked('job-r', 'Eski iş')]
     healths = [health('job-a', null), health('job-r', null)]
-    vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [jobs[1]] })
+    vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [jobs[1]] }))
     mount()
     const card = (await screen.findByRole('heading', { name: 'Sıradaki ve son yedek' })).closest('section')!
     expect(within(card).queryByRole('link', { name: 'Eski iş' })).not.toBeInTheDocument()
@@ -446,7 +447,7 @@ describe('shared patterns and mobile', () => {
   const failing = () => {
     jobs = [makeJob('job-a', 'Muhasebe')]
     healths = [health('job-a', 'backup_stale')]
-    vi.mocked(getDashboard).mockResolvedValue({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [makeRun({ id: 'run-f', jobName: 'Muhasebe', status: 'Failed', reasonCode: 'agent_offline' })], upcomingJobs: [] })
+    vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [makeRun({ id: 'run-f', jobName: 'Muhasebe', status: 'Failed', reasonCode: 'agent_offline' })], upcomingJobs: [] }))
     vi.mocked(getTenantStorageQuota).mockResolvedValue(quota({ unlimited: false, limitBytes: 10_000_000_000, usedBytes: 9_000_000_000, state: 'Warning' }))
   }
 

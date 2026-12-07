@@ -99,6 +99,7 @@ const hrArtifact: BackupArtifact = { ...sampleArtifact, id: 'artifact-2', databa
 
 const sampleTargets: RestoreTargetsResponse = {
   artifactId: 'artifact-1',
+  engine: 'mssql',
   sourceDatabase: 'SalesDB',
   backupType: 'Full',
   sizeBytes: 850000,
@@ -111,6 +112,7 @@ const sampleTargets: RestoreTargetsResponse = {
       canRestore: true,
       canPrecheck: true,
       canDiscover: true,
+      canVerify: false,
       sourceEligible: true,
       sourceAccess: 'CentralStorage',
       rejectionCode: null,
@@ -124,6 +126,7 @@ const sampleTargets: RestoreTargetsResponse = {
       canRestore: false,
       canPrecheck: false,
       canDiscover: false,
+      canVerify: false,
       sourceEligible: false,
       sourceAccess: null,
       rejectionCode: 'agent_transfer_required',
@@ -356,15 +359,15 @@ describe('RestoresPage', () => {
   })
 
   it('shows plain text, not a dead link, while the backup run is unknown', async () => {
-    vi.mocked(ArtifactApi.getArtifact).mockReturnValue(new Promise(() => {}))
-    listRestores({ ...sampleRestorePage, items: [{ ...sampleRestore, sourceDatabaseName: 'SalesDB', sourceJobName: 'Nightly Sales Backup' }] })
+    vi.mocked(ArtifactApi.getArtifact).mockResolvedValue({ ...sampleArtifact, runId: null })
+    listRestores({ ...sampleRestorePage, items: [{ ...sampleRestore }] })
     renderWithClient(<RestoresPage />)
-    expect(await screen.findByText('SalesDB')).toBeInTheDocument()
+    expect(await screen.findByText(/^SalesDB/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^SalesDB/ })).not.toBeInTheDocument()
   })
 
   it('names the source backup and the backup computer instead of showing ids', async () => {
-    listRestores({ ...sampleRestorePage, items: [{ ...sampleRestore, sourceDatabaseName: 'SalesDB', sourceJobName: 'Nightly Sales Backup' }] })
+    listRestores({ ...sampleRestorePage, items: [{ ...sampleRestore }] })
     renderWithClient(<RestoresPage />)
     expect(await screen.findByRole('link', { name: /^SalesDB/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-1')
     expect(within(screen.getByRole('table')).getByText('SQL Server Agent 1')).toBeInTheDocument()
@@ -374,7 +377,7 @@ describe('RestoresPage', () => {
     const unnamed = { ...sampleArtifact, databaseName: null }
     vi.mocked(ArtifactApi.getArtifact).mockResolvedValue(unnamed)
     vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0], artifacts: [unnamed] }] }))
-    vi.mocked(RestoreApi.getRestores).mockResolvedValue({ ...sampleRestorePage, items: [{ ...sampleRestore, id: 'trial-1', purpose: 'Verification', databaseName: 'bp_verify_a042480e4a9c408f96a1852a850514fc', status: 'Succeeded', targetState: 'NotModified', sourceDatabaseName: null }] })
+    vi.mocked(RestoreApi.getRestores).mockResolvedValue({ ...sampleRestorePage, items: [{ ...sampleRestore, id: 'trial-1', purpose: 'Verification', databaseName: 'bp_verify_a042480e4a9c408f96a1852a850514fc', status: 'Succeeded', targetState: 'NotModified' }] })
     renderWithClient(<RestoresPage />)
     expect(await screen.findByRole('link', { name: 'Doğrulama denemesi: Uygulama' })).toHaveAttribute('href', '/tenants/tenant-a/restores/trial-1')
     expect(screen.queryByText(/bp_verify_/)).not.toBeInTheDocument()
@@ -384,7 +387,7 @@ describe('RestoresPage', () => {
   })
 
   it('names a verification trial on its page and keeps the temporary database name in the technical details', async () => {
-    const trial: RestoreView = { ...sampleRestore, purpose: 'Verification', databaseName: 'bp_verify_abc', sourceDatabaseName: 'SalesDB' }
+    const trial: RestoreView = { ...sampleRestore, purpose: 'Verification', databaseName: 'bp_verify_abc' }
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(trial)
     renderWithClient(<Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>, '/tenants/tenant-a/restores/restore-1')
     expect(await screen.findByRole('heading', { level: 1, name: 'Doğrulama denemesi: SalesDB' })).toBeInTheDocument()
@@ -575,7 +578,7 @@ describe('RestoreDetailPage', () => {
   const detailRoutes = <Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>
   const detailUrl = '/tenants/tenant-a/restores/restore-1'
   const visibleLeaves = (text: string) => [...document.body.querySelectorAll('*')].filter(node => node.children.length === 0 && node.textContent?.includes(text) && !node.closest('[role="region"][aria-label="Teknik ayrıntılar"]'))
-  const failed: RestoreView = { ...sampleRestore, status: 'Failed', targetState: 'PartiallyRestored', failureCode: 'SqlRestoreFailed', sourceDatabaseName: 'SalesDB', sourceJobName: 'Nightly Sales Backup', completedAt: '2026-10-08T12:20:00Z' }
+  const failed: RestoreView = { ...sampleRestore, status: 'Failed', targetState: 'PartiallyRestored', failureCode: 'SqlRestoreFailed', completedAt: '2026-10-08T12:20:00Z' }
 
   it('names the source backup and the backup computer, and never shows ids or codes outside the technical details', async () => {
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(failed)
@@ -1144,7 +1147,7 @@ describe('RestoreWizardPage', () => {
 })
 
 describe('file archive restore', () => {
-  const passed: RestoreView = { ...sampleRestore, id: 'file-precheck', purpose: 'Precheck', status: 'Succeeded', options: { verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '' } } }
+  const passed: RestoreView = { ...sampleRestore, id: 'file-precheck', purpose: 'Precheck', status: 'Succeeded', options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '' } } }
   beforeEach(() => {
     vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system' })
     vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(passed)
@@ -1152,7 +1155,7 @@ describe('file archive restore', () => {
   })
 
   it('shows persisted file selections in restore history and detail instead of database mode labels', async () => {
-    const fileRestore: RestoreView = { ...sampleRestore, options: { verifyChecksum: true, verifyBackup: true, files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'recovery' } } }
+    const fileRestore: RestoreView = { ...sampleRestore, options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'recovery' } } }
     listRestores({ ...sampleRestorePage, items: [fileRestore] })
     const list = renderWithClient(<RestoresPage />)
     expect(await screen.findByText('Dosya / klasör geri yükleme')).toBeInTheDocument()

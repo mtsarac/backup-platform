@@ -20,6 +20,7 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
   useLanguage()
   const retry = useRetryRestoreCleanup(restore.id)
   const verification = restore.result?.verification
+  const checks = verification?.checks ?? []
   const cleanup = restore.cleanup
   return <>
     <Section title={tx("Restore testi sonucu")} description={tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.")}>
@@ -29,9 +30,9 @@ export function VerificationDetail({ restore }: { restore: RestoreView }) {
           {verification && <Fact label={tx("Tablolar")}>{verification.readableTableCount ?? '-'}{' '}{tx("okunabilir /")}{' '}{verification.userTableCount ?? '-'}{' '}{tx("kullanıcı tablosu")}</Fact>}
         </Facts>}
         {restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}
-        {verification && verification.checks.length > 0 && <><ul aria-label={tx("Doğrulama kontrolleri")} className="divide-y divide-border text-sm">{verification.checks.map((check) => <li key={check.checkId} className="flex flex-wrap justify-between gap-2 py-3">
+        {checks.length > 0 && <><ul aria-label={tx("Doğrulama kontrolleri")} className="divide-y divide-border text-sm">{checks.map((check) => <li key={check.checkId} className="flex flex-wrap justify-between gap-2 py-3">
           <span className="min-w-0 break-words">{verificationCheckLabel(check.checkId)}</span><span className="font-medium">{check.status === 'Passed' ? tx('Geçti') : tx('Başarısız')}</span></li>)}</ul>
-          <TechnicalDetails items={verification.checks.filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message }))} /></>}
+          <TechnicalDetails items={checks.filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message }))} /></>}
       </div>
     </Section>
     {cleanup && <Section title={tx("Geçici Database")}>

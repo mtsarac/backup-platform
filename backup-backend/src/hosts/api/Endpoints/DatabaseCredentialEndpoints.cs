@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
+public sealed record DatabaseLoginReferenceResponse(string Reference);
+
 /// <summary>
 /// The only way a database login leaves the backend: an authenticated agent asks for a reference minted for itself. A reference of another agent or tenant
 /// is indistinguishable from a missing one (404), so the answer reveals nothing about other agents' logins.
@@ -22,7 +24,7 @@ public static class DatabaseCredentialEndpoints
             .RequireAuthorization(AuthorizationPolicies.Agent)
             .MapPost("", ResolveAsync).WithMetadata(new RequestSizeLimitAttribute(1024));
         endpoints.MapTenantGroup("/agents/{agentId:guid}/database-logins")
-            .MapPost("", StoreAsync).WithMetadata(new RequestSizeLimitAttribute(4096));
+            .MapPost("", StoreAsync).WithMetadata(new RequestSizeLimitAttribute(4096)).Produces<DatabaseLoginReferenceResponse>();
         return endpoints;
     }
 
@@ -31,7 +33,7 @@ public static class DatabaseCredentialEndpoints
     {
         if (await agents.GetAsync(tenant.TenantId!, new AgentId(agentId), cancellationToken) is null) return Results.NotFound();
         if (login is null) return Results.BadRequest(new { error = "invalid_request", field = "databaseLogin", code = "invalid_value" });
-        try { return Results.Ok(new { reference = await vault.StoreAsync(agentId, login, cancellationToken, Guid.NewGuid().ToString("N")) }); }
+        try { return Results.Ok(new DatabaseLoginReferenceResponse(await vault.StoreAsync(agentId, login, cancellationToken, Guid.NewGuid().ToString("N")))); }
         catch (DatabaseLoginRejectedException) { return Results.BadRequest(new { error = "invalid_request", field = "databaseLogin", code = "invalid_value" }); }
     }
 

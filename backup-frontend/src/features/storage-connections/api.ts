@@ -1,19 +1,23 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
-import type { PagedResult } from '@/features/platform/types'
+import type { components } from '@/lib/api/generated'
 import type {
   ConnectionTestResponse, ConnectionView, PlatformConnectionFilters, PlatformCreateConnectionInput, PlatformUpdateConnectionInput,
-  ProviderDescriptor, SecretValues, StorageCapacitySnapshot, TenantCreateConnectionInput, TenantUpdateConnectionInput,
+  SecretValues, StorageCapacitySnapshot, TenantCreateConnectionInput, TenantUpdateConnectionInput,
 } from './types'
+
+type StorageProviders = components['schemas']['StorageProvidersResponse']
+type StorageConnections = components['schemas']['StorageConnectionsResponse']
+type StorageConnectionPage = components['schemas']['StorageConnectionPageResponse']
 
 const connection = (tenantId: string, id: string, suffix = '') => tenantPath(tenantId, `storage-connections/${encodeURIComponent(id)}${suffix}`)
 
 export function getTenantProviders(tenantId: string, signal?: AbortSignal) {
-  return apiRequest<{ items: ProviderDescriptor[] }>(tenantPath(tenantId, 'storage-providers'), { signal })
+  return apiRequest<StorageProviders>(tenantPath(tenantId, 'storage-providers'), { signal })
 }
 
 export function getTenantConnections(tenantId: string, signal?: AbortSignal) {
-  return apiRequest<{ items: ConnectionView[] }>(tenantPath(tenantId, 'storage-connections'), { signal })
+  return apiRequest<StorageConnections>(tenantPath(tenantId, 'storage-connections'), { signal })
 }
 
 export function createTenantConnection(tenantId: string, input: TenantCreateConnectionInput) {
@@ -45,11 +49,11 @@ export function deleteTenantConnection(tenantId: string, id: string) {
 }
 
 export function getGoogleDriveAuthorizeUrl(tenantId: string, id: string) {
-  return apiRequest<{ authorizationUrl: string }>(connection(tenantId, id, '/google-drive/authorize-url'), { method: 'POST' })
+  return apiRequest<components['schemas']['GoogleDriveAuthorizeUrlResponse']>(connection(tenantId, id, '/google-drive/authorize-url'), { method: 'POST' })
 }
 
 export function disconnectGoogleDrive(tenantId: string, id: string) {
-  return apiRequest<{ disconnected: boolean }>(connection(tenantId, id, '/google-drive/disconnect'), { method: 'POST' })
+  return apiRequest<components['schemas']['GoogleDriveDisconnectResponse']>(connection(tenantId, id, '/google-drive/disconnect'), { method: 'POST' })
 }
 
 export function getTenantConnectionCapacity(tenantId: string, id: string, signal?: AbortSignal) {
@@ -63,15 +67,15 @@ export function probeTenantConnectionCapacity(tenantId: string, id: string) {
 const platformConnection = (id: string, suffix = '') => `platform/storage-connections/${encodeURIComponent(id)}${suffix}`
 
 export function getPlatformProviders(signal?: AbortSignal) {
-  return apiRequest<{ items: ProviderDescriptor[] }>('platform/storage-providers', { signal })
+  return apiRequest<StorageProviders>('platform/storage-providers', { signal })
 }
 
 export function getPlatformConnections(filters: PlatformConnectionFilters, signal?: AbortSignal) {
-  return apiRequest<PagedResult<ConnectionView>>(`platform/storage-connections${query(filters)}`, { signal })
+  return apiRequest<StorageConnectionPage>(`platform/storage-connections${query(filters)}`, { signal })
 }
 
 export function getPlatformTenantConnections(tenantId: string, signal?: AbortSignal) {
-  return apiRequest<{ items: ConnectionView[] }>(`platform/tenants/${encodeURIComponent(tenantId)}/storage-connections`, { signal })
+  return apiRequest<StorageConnections>(`platform/tenants/${encodeURIComponent(tenantId)}/storage-connections`, { signal })
 }
 
 export function createPlatformConnection(tenantId: string, input: PlatformCreateConnectionInput) {

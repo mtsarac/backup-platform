@@ -21,7 +21,7 @@ vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: jobs }))
 
 const limits = {
   minimumBytesPerSecond: 16_000, maximumBytesPerSecond: 100_000_000_000,
-  tenant: { bytesPerSecond: 12_500_000 as number | null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 1_250_000 }], jobs: [{ jobId: 'job-a', bytesPerSecond: 16_000 }],
+  tenant: { bytesPerSecond: 12_500_000 as number | null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 1_250_000, profileId: null }], jobs: [{ jobId: 'job-a', bytesPerSecond: 16_000, profileId: null }],
 }
 function Location() {
   const { search } = useLocation()

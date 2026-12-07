@@ -3,9 +3,12 @@ using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Storage;
 using BackupPlatform.Tenancy;
+using System.Text.Json.Serialization;
+using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -32,6 +35,49 @@ public sealed class StorageSecretRequest
     public Dictionary<string, string>? Values { get; init; }
 }
 
+public sealed record StorageConfigFieldResponse(string Name, string Label, [property: JsonConverter(typeof(JsonStringEnumConverter<StorageFieldKind>))] StorageFieldKind Kind, bool Required, int MaxLength);
+
+public sealed record StorageSecretFieldResponse(string Name, string Label, bool Required);
+
+public sealed record StorageProviderResponse(
+    string ProviderType, string DisplayName,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<StorageProviderAvailability>))] StorageProviderAvailability Availability,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<StorageTopology>))] StorageTopology? Topology,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<BackupStorageExecutionLocation>))] BackupStorageExecutionLocation? ExecutionLocation,
+    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<StorageOwnership> SupportedOwnerships, bool TenantCreatable, bool PlatformCreatable, int? MaxConnectionsPerTenant,
+    IReadOnlyList<StorageConfigFieldResponse> ConfigFields, IReadOnlyList<StorageSecretFieldResponse> SecretFields,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<StorageTestMode>))] StorageTestMode TestMode);
+
+public sealed record StorageTestSummaryResponse(
+    [property: JsonConverter(typeof(JsonStringEnumConverter<StorageTestStatus>))] StorageTestStatus Status, string? Code, string Message, DateTimeOffset TestedAt);
+
+public sealed record StorageTestRunResponse(
+    [property: JsonConverter(typeof(JsonStringEnumConverter<StorageTestStatus>))] StorageTestStatus Status, string? Code, string Message, DateTimeOffset TestedAt, double DurationMs);
+
+public sealed record StorageConnectionPermissionsResponse(bool CanEdit, bool CanSetQuotaScope, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
+
+public sealed record StorageConnectionResponse(
+    Guid Id, Guid TenantId, string? TenantName, string Name, string ProviderType, string ProviderDisplayName,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<StorageProviderAvailability>))] StorageProviderAvailability Availability,
+    StorageOwnership Ownership,
+    string QuotaScope, bool Enabled, bool IsDefault, bool AdministrativelyDisabled, bool EffectiveEnabled,
+    IReadOnlyList<string> Capabilities, IReadOnlyDictionary<string, string> Configuration, bool HasSecret, IReadOnlyList<string> SecretFieldNames,
+    DateTimeOffset? SecretUpdatedAt, StorageTestSummaryResponse? LastTest, int ReplicaCount, long StoredBytes,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? StateChangedAt, StorageConnectionPermissionsResponse Permissions);
+
+public sealed record StorageProvidersResponse(IReadOnlyList<StorageProviderResponse> Items);
+
+public sealed record StorageConnectionsResponse(IReadOnlyList<StorageConnectionResponse> Items);
+
+public sealed record StorageConnectionPageResponse(IReadOnlyList<StorageConnectionResponse> Items, long TotalCount, int Page, int PageSize);
+
+public sealed record StorageConnectionTestResponse(StorageConnectionResponse Connection, StorageTestRunResponse Test);
+
+public sealed record GoogleDriveAuthorizeUrlResponse(string AuthorizationUrl);
+
+public sealed record GoogleDriveDisconnectResponse(bool Disconnected);
+
 /// <summary>
 /// Storage connections for tenants and for the platform. Both route groups call the same service with a <see cref="StorageScope"/>; the scope, not the
 /// route, decides what is allowed, and the tenant routes bind every lookup to the member's own tenant so another tenant's id is simply not found.
@@ -54,23 +100,23 @@ public static class StorageConnectionEndpoints
             }
             return await next(context);
         });
-        tenant.MapGet("/storage-providers", ListProviders).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/storage-connections", ListForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/storage-connections/{id:guid}", GetForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/storage-connections", CreateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPut("/storage-connections/{id:guid}", UpdateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPut("/storage-connections/{id:guid}/secret", SetSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/storage-connections/{id:guid}/test", TestForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/storage-connections/{id:guid}/probe", ProbeForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/storage-providers", ListProviders).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageProvidersResponse>();
+        tenant.MapGet("/storage-connections", ListForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionsResponse>();
+        tenant.MapGet("/storage-connections/{id:guid}", GetForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
+        tenant.MapPost("/storage-connections", CreateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>(StatusCodes.Status201Created);
+        tenant.MapPut("/storage-connections/{id:guid}", UpdateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
+        tenant.MapPut("/storage-connections/{id:guid}/secret", SetSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
+        tenant.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
+        tenant.MapPost("/storage-connections/{id:guid}/test", TestForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionTestResponse>();
+        tenant.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageCapacityResponse>();
+        tenant.MapPost("/storage-connections/{id:guid}/probe", ProbeForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageCapacityResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/enable", async (Guid id, ITenantContext t, ICurrentUser u, ICentralAuthorizationService auth, StorageConnectionService s, CancellationToken c) =>
-            await ToggleAsync(await TenantScopeAsync(t, u, auth, c), id, true, u, s, c)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            await ToggleAsync(await TenantScopeAsync(t, u, auth, c), id, true, u, s, c)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/disable", async (Guid id, ITenantContext t, ICurrentUser u, ICentralAuthorizationService auth, StorageConnectionService s, CancellationToken c) =>
-            await ToggleAsync(await TenantScopeAsync(t, u, auth, c), id, false, u, s, c)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            await ToggleAsync(await TenantScopeAsync(t, u, auth, c), id, false, u, s, c)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapDelete("/storage-connections/{id:guid}", DeleteForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/storage-connections/{id:guid}/google-drive/authorize-url", GoogleDriveAuthorizeAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/storage-connections/{id:guid}/google-drive/disconnect", GoogleDriveDisconnectAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapPost("/storage-connections/{id:guid}/google-drive/authorize-url", GoogleDriveAuthorizeAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<GoogleDriveAuthorizeUrlResponse>();
+        tenant.MapPost("/storage-connections/{id:guid}/google-drive/disconnect", GoogleDriveDisconnectAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<GoogleDriveDisconnectResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/google-drive/reconcile", GoogleDriveReconcileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapGet("/storage-connections/google-drive/callback", GoogleDriveOAuthCallbackAsync).AllowAnonymous();
 
@@ -86,21 +132,21 @@ public static class StorageConnectionEndpoints
             }
             return await next(context);
         });
-        platform.MapGet("/storage-providers", ListProviders);
-        platform.MapGet("/storage-connections", SearchAsync).WithListQuery();
-        platform.MapGet("/tenants/{tenantId:guid}/storage-connections", ListForPlatformAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/storage-connections", CreateForPlatformAsync);
-        platform.MapGet("/storage-connections/{id:guid}", GetForPlatformAsync);
-        platform.MapPut("/storage-connections/{id:guid}", UpdateForPlatformAsync);
-        platform.MapPut("/storage-connections/{id:guid}/secret", SetSecretForPlatformAsync);
-        platform.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForPlatformAsync);
-        platform.MapPost("/storage-connections/{id:guid}/test", TestForPlatformAsync);
-        platform.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForPlatformAsync);
-        platform.MapPost("/storage-connections/{id:guid}/probe", ProbeForPlatformAsync);
+        platform.MapGet("/storage-providers", ListProviders).Produces<StorageProvidersResponse>();
+        platform.MapGet("/storage-connections", SearchAsync).WithListQuery().Produces<StorageConnectionPageResponse>();
+        platform.MapGet("/tenants/{tenantId:guid}/storage-connections", ListForPlatformAsync).Produces<StorageConnectionsResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/storage-connections", CreateForPlatformAsync).Produces<StorageConnectionResponse>(StatusCodes.Status201Created);
+        platform.MapGet("/storage-connections/{id:guid}", GetForPlatformAsync).Produces<StorageConnectionResponse>();
+        platform.MapPut("/storage-connections/{id:guid}", UpdateForPlatformAsync).Produces<StorageConnectionResponse>();
+        platform.MapPut("/storage-connections/{id:guid}/secret", SetSecretForPlatformAsync).Produces<StorageConnectionResponse>();
+        platform.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForPlatformAsync).Produces<StorageConnectionResponse>();
+        platform.MapPost("/storage-connections/{id:guid}/test", TestForPlatformAsync).Produces<StorageConnectionTestResponse>();
+        platform.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForPlatformAsync).Produces<StorageCapacityResponse>();
+        platform.MapPost("/storage-connections/{id:guid}/probe", ProbeForPlatformAsync).Produces<StorageCapacityResponse>();
         platform.MapPost("/storage-connections/{id:guid}/enable", (Guid id, ICurrentUser u, StorageConnectionService s, CancellationToken c) =>
-            ToggleAsync(StorageScope.Platform, id, true, u, s, c));
+            ToggleAsync(StorageScope.Platform, id, true, u, s, c)).Produces<StorageConnectionResponse>();
         platform.MapPost("/storage-connections/{id:guid}/disable", (Guid id, ICurrentUser u, StorageConnectionService s, CancellationToken c) =>
-            ToggleAsync(StorageScope.Platform, id, false, u, s, c));
+            ToggleAsync(StorageScope.Platform, id, false, u, s, c)).Produces<StorageConnectionResponse>();
         platform.MapDelete("/storage-connections/{id:guid}", DeleteForPlatformAsync);
         endpoints.MapGet("/api/platform/google-drive/oauth/callback", GoogleDriveOAuthCallbackAsync).AllowAnonymous();
 
@@ -119,7 +165,7 @@ public static class StorageConnectionEndpoints
     private static IResult FeatureDisabled => Results.NotFound(new { error = "feature_disabled" });
 
     private static IResult ListProviders(StorageConnectionService service, FeatureFlags flags) =>
-        Results.Ok(new { items = service.Providers.Where(provider => !SmbOff(flags, provider.ProviderType)).Select(ToResponse).ToList() });
+        Results.Ok(new StorageProvidersResponse(service.Providers.Where(provider => !SmbOff(flags, provider.ProviderType)).Select(ToResponse).ToList()));
 
     private static async Task<StorageScope> TenantScopeAsync(
         ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, CancellationToken cancellationToken, bool canManage = true)
@@ -174,7 +220,7 @@ public static class StorageConnectionEndpoints
     {
         var scope = await ReadScopeAsync(context, tenant, user, centralAuth, authorization);
         var items = await service.ListAsync(scope, tenant.TenantId!, cancellationToken);
-        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new { items = items.Where(item => !SmbOff(flags, item.ProviderType)).Select(ToResponse).ToList() });
+        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new StorageConnectionsResponse(items.Where(item => !SmbOff(flags, item.ProviderType)).Select(ToResponse).ToList()));
     }
 
     private static async Task<IResult> GetForTenantAsync(Guid id, HttpContext context, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, IAuthorizationService authorization, StorageConnectionService service, CancellationToken cancellationToken)
@@ -217,13 +263,13 @@ public static class StorageConnectionEndpoints
         }
         var filter = new StorageConnectionFilter(parsedOwnership, providerType, tenantId is { } id ? new TenantId(id) : null, enabled, !flags.IsEnabled(Features.Smb));
         var result = await service.SearchAsync(filter, list.ToQuery(), cancellationToken);
-        return Results.Ok(new { items = result.Items.Select(ToResponse).ToList(), totalCount = result.TotalCount, page = result.Page, pageSize = result.PageSize });
+        return Results.Ok(new StorageConnectionPageResponse(result.Items.Select(ToResponse).ToList(), result.TotalCount, result.Page, result.PageSize));
     }
 
     private static async Task<IResult> ListForPlatformAsync(Guid tenantId, StorageConnectionService service, FeatureFlags flags, CancellationToken cancellationToken)
     {
         var items = await service.ListAsync(StorageScope.Platform, new TenantId(tenantId), cancellationToken);
-        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new { items = items.Where(item => !SmbOff(flags, item.ProviderType)).Select(ToResponse).ToList() });
+        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new StorageConnectionsResponse(items.Where(item => !SmbOff(flags, item.ProviderType)).Select(ToResponse).ToList()));
     }
 
     private static Task<IResult> CreateForPlatformAsync(Guid tenantId, CreateStorageConnectionRequest? request, FeatureFlags flags, ICurrentUser user, StorageConnectionService service, CancellationToken cancellationToken) =>
@@ -253,11 +299,9 @@ public static class StorageConnectionEndpoints
     // ---- mapping ------------------------------------------------------------------------------------------------------------------------------
 
     private static IResult RespondTest(StorageResult<StorageTestOutcome> result) => result.Value is { } outcome
-        ? Results.Ok(new
-        {
-            connection = ToResponse(outcome.Connection),
-            test = new { status = outcome.Test.Status.ToString(), code = outcome.Test.Code, message = outcome.Test.Message, testedAt = outcome.Test.TestedAt, durationMs = Math.Round(outcome.DurationMilliseconds, 1) }
-        })
+        ? Results.Ok(new StorageConnectionTestResponse(
+            ToResponse(outcome.Connection),
+            new StorageTestRunResponse(outcome.Test.Status, outcome.Test.Code, outcome.Test.Message, outcome.Test.TestedAt, Math.Round(outcome.DurationMilliseconds, 1))))
         : Failure(result.Outcome, result.Code);
 
     private static IResult RespondDelete(StorageResult<StorageConnectionView> result) =>
@@ -269,59 +313,20 @@ public static class StorageConnectionEndpoints
     private static UpdateStorageConnectionCommand ToCommand(UpdateStorageConnectionRequest? request) =>
         new(request?.Name, request?.QuotaScope, request?.Configuration);
 
-    private static object ToResponse(StorageProviderDescriptor descriptor) => new
-    {
-        providerType = descriptor.ProviderType,
-        displayName = descriptor.DisplayName,
-        availability = descriptor.Availability.ToString(),
-        topology = descriptor.Topology?.ToString(),
-        executionLocation = descriptor.ExecutionLocation?.ToString(),
-        capabilities = descriptor.Capabilities,
-        supportedOwnerships = descriptor.SupportedOwnerships.Select(ownership => ownership.ToString()).ToList(),
-        tenantCreatable = descriptor.TenantCreatable,
-        platformCreatable = descriptor.PlatformCreatable,
-        maxConnectionsPerTenant = descriptor.MaxConnectionsPerTenant,
-        configFields = descriptor.ConfigFields.Select(field => new { name = field.Name, label = field.Label, kind = field.Kind.ToString(), required = field.Required, maxLength = field.MaxLength }).ToList(),
-        secretFields = descriptor.SecretFields.Select(field => new { name = field.Name, label = field.Label, required = field.Required }).ToList(),
-        testMode = descriptor.TestMode.ToString()
-    };
+    private static StorageProviderResponse ToResponse(StorageProviderDescriptor descriptor) => new(
+        descriptor.ProviderType, descriptor.DisplayName, descriptor.Availability, descriptor.Topology, descriptor.ExecutionLocation, descriptor.Capabilities,
+        descriptor.SupportedOwnerships.ToList(), descriptor.TenantCreatable, descriptor.PlatformCreatable, descriptor.MaxConnectionsPerTenant,
+        descriptor.ConfigFields.Select(field => new StorageConfigFieldResponse(field.Name, field.Label, field.Kind, field.Required, field.MaxLength)).ToList(),
+        descriptor.SecretFields.Select(field => new StorageSecretFieldResponse(field.Name, field.Label, field.Required)).ToList(),
+        descriptor.TestMode);
 
-    private static object ToResponse(StorageConnectionView view) => new
-    {
-        id = view.Id,
-        tenantId = view.TenantId,
-        tenantName = view.TenantName,
-        name = view.Name,
-        providerType = view.ProviderType,
-        providerDisplayName = view.ProviderDisplayName,
-        availability = view.Availability.ToString(),
-        ownership = view.Ownership.ToString(),
-        quotaScope = view.QuotaScope,
-        enabled = view.Enabled,
-        isDefault = view.IsDefault,
-        administrativelyDisabled = view.AdministrativelyDisabled,
-        effectiveEnabled = view.EffectiveEnabled,
-        capabilities = view.Capabilities,
-        configuration = view.Configuration,
-        hasSecret = view.HasSecret,
-        secretFieldNames = view.SecretFieldNames,
-        secretUpdatedAt = view.SecretUpdatedAt,
-        lastTest = view.LastTest is null ? null : new { status = view.LastTest.Status.ToString(), code = view.LastTest.Code, message = view.LastTest.Message, testedAt = view.LastTest.TestedAt },
-        replicaCount = view.ReplicaCount,
-        storedBytes = view.StoredBytes,
-        createdAt = view.CreatedAt,
-        updatedAt = view.UpdatedAt,
-        stateChangedAt = view.StateChangedAt,
-        permissions = new
-        {
-            canEdit = view.Permissions.CanEdit,
-            canSetQuotaScope = view.Permissions.CanSetQuotaScope,
-            canToggle = view.Permissions.CanToggle,
-            canDelete = view.Permissions.CanDelete,
-            canManageSecret = view.Permissions.CanManageSecret,
-            canTest = view.Permissions.CanTest
-        }
-    };
+    private static StorageConnectionResponse ToResponse(StorageConnectionView view) => new(
+        view.Id, view.TenantId, view.TenantName, view.Name, view.ProviderType, view.ProviderDisplayName, view.Availability, view.Ownership,
+        view.QuotaScope, view.Enabled, view.IsDefault, view.AdministrativelyDisabled, view.EffectiveEnabled, view.Capabilities, view.Configuration,
+        view.HasSecret, view.SecretFieldNames, view.SecretUpdatedAt,
+        view.LastTest is null ? null : new StorageTestSummaryResponse(view.LastTest.Status, view.LastTest.Code, view.LastTest.Message, view.LastTest.TestedAt),
+        view.ReplicaCount, view.StoredBytes, view.CreatedAt, view.UpdatedAt, view.StateChangedAt,
+        new StorageConnectionPermissionsResponse(view.Permissions.CanEdit, view.Permissions.CanSetQuotaScope, view.Permissions.CanToggle, view.Permissions.CanDelete, view.Permissions.CanManageSecret, view.Permissions.CanTest));
 
     private static async Task<IResult> GoogleDriveAuthorizeAsync(
         Guid id, ITenantContext tenant, ICurrentUser user,
@@ -330,7 +335,7 @@ public static class StorageConnectionEndpoints
         try
         {
             var url = await oauth.CreateAuthorizationUrlAsync(tenant.TenantId!, id, user.UserId!.Value, cancellationToken);
-            return Results.Ok(new { authorizationUrl = url });
+            return Results.Ok(new GoogleDriveAuthorizeUrlResponse(url));
         }
         catch (InvalidOperationException)
         {
@@ -346,7 +351,7 @@ public static class StorageConnectionEndpoints
         try
         {
             await oauth.DisconnectAsync(tenant.TenantId!, id, user.UserId!.Value, cancellationToken);
-            return Results.Ok(new { disconnected = true });
+            return Results.Ok(new GoogleDriveDisconnectResponse(true));
         }
         catch (InvalidOperationException)
         {

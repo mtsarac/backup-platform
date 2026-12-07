@@ -9,8 +9,8 @@ export function useSourceDatabaseName(restore: RestoreView | undefined) {
   const { tenantId } = useTenant()
   const artifact = useArtifact(tenantId, restore?.artifactId ?? '')
   const run = useBackup(artifact.data?.runId ?? '')
-  const name = restore?.sourceDatabaseName ?? restore?.result?.sourceBackup?.databaseName ?? artifact.data?.databaseName ?? run.data?.configuration.database
-  return { name: name || undefined, createdAt: restore?.artifactCreatedAt ?? artifact.data?.createdAt }
+  const name = restore?.result?.sourceBackup?.databaseName ?? artifact.data?.databaseName ?? run.data?.configuration.database
+  return { name: name || undefined, createdAt: artifact.data?.createdAt }
 }
 
 export function restoreTitle(restore: RestoreView, sourceName: string | undefined): string {

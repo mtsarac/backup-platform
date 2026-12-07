@@ -1,87 +1,18 @@
-import type { BackupDestination } from '@/features/backup-jobs/types'
+import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import type { BackupArtifact, ReplicationHealth } from '@/features/artifacts/types'
+import type { components } from '@/lib/api/generated'
 
-export type BackupRunStatus = 'Pending' | 'Leased' | 'Running' | 'Paused' | 'RetryPending' | 'CancellationRequested' | 'Succeeded' | 'Failed' | 'Cancelled' | 'AgentLost'
-export type BackupTrigger = 'Manual' | 'Scheduled' | 'Retry' | 'ManualRetry' | 'AutomaticRetry'
+export type BackupRunStatus = components['schemas']['BackupRunViewStatus']
+export type BackupTrigger = components['schemas']['BackupTriggerView']
 
-export interface BackupRetryPolicy {
-  maxAttempts: number
-  initialDelaySeconds: number
-  maxDelaySeconds: number
-  backoff: string
-  jitter: number
-}
-
-export interface BackupRetentionPolicy {
-  enabled: boolean
-  keepForSeconds: number
-  deleteGracePeriodSeconds: number
-}
-
-export interface BackupAttempt {
-  id: string
-  number: number
-  status: BackupRunStatus
-  trigger: BackupTrigger | null
-  createdAt: string
-  startedAt: string | null
-  completedAt: string | null
-  reasonCode: string | null
-  reason: string | null
-  stagingNeededBytes?: number | null
-  stagingAvailableBytes?: number | null
-  retryable: boolean | null
-  progressStage: string | null
-  progressPercent: number | null
-  progressAt: string | null
+export type BackupRetryPolicy = components['schemas']['BackupRetryPolicyView']
+export type BackupRetentionPolicy = components['schemas']['BackupRetentionPolicyView']
+export type BackupAttempt = Omit<components['schemas']['BackupAttemptView'], 'artifacts' | 'replication'> & {
   artifacts: BackupArtifact[]
   replication?: ReplicationHealth | null
 }
-
-export interface BackupRun {
-  id: string
-  jobId: string
-  agentId: string
-  jobName?: string | null
-  agentName?: string | null
-  status: BackupRunStatus
-  backupType: string
-  triggerType: BackupTrigger
-  configuration: {
-    database: string
-    engine: string
-    host: string
-    port: number
-    destinations: BackupDestination[]
-  }
-  currentAttemptNumber: number
-  createdAt: string
-  startedAt: string | null
-  completedAt: string | null
-  cancellationRequestedAt: string | null
-  pauseReason?: 'Operator' | 'TimeRule' | 'PausedByNetworkError' | null
-  pauseRequested?: boolean
-  reasonCode: string | null
-  reason: string | null
-  isSizeAnomaly: boolean
-  sizeAnomalyStatus: 'BaselinePending' | 'Normal' | 'SizeAnomalyWarning' | null
-  sizeAnomalyDeviationRatio: number | null
-  sizeAnomalyBaselineBytes: number | null
-  scheduledFor: string | null
-  scheduleDelaySeconds: number | null
-  claimDeadline: string | null
-  retention: BackupRetentionPolicy | null
-  retry: {
-    maxAttempts: number
-    attemptsUsed: number
-    state: string
-    nextAttemptAt: string | null
-    lastFailureCode: string | null
-    lastFailureReason: string | null
-    lastFailureRetryable: boolean | null
-    overlapPolicy: string
-    policy: BackupRetryPolicy
-  }
+export type BackupRun = Omit<components['schemas']['BackupRunView'], 'configuration' | 'attempts' | 'replication'> & {
+  configuration: Pick<BackupConfiguration, 'database' | 'engine' | 'host' | 'port' | 'destinations'>
   attempts: BackupAttempt[]
   replication?: ReplicationHealth | null
 }
@@ -100,9 +31,4 @@ export interface BackupRunFilters {
   dir?: 'asc' | 'desc'
 }
 
-export interface BackupRunPage {
-  items: BackupRun[]
-  totalCount: number
-  page: number
-  pageSize: number
-}
+export type BackupRunPage = Omit<components['schemas']['BackupRunPage'], 'items'> & { items: BackupRun[] }

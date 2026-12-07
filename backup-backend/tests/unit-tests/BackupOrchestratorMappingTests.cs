@@ -122,7 +122,7 @@ public sealed class BackupOrchestratorMappingTests
         var run = NewRun(Policy(maxAttempts: 4), BackupOverlapPolicy.Queue);
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("Pending", view.Status);
+        Assert.Equal(BackupRunViewStatus.Pending, view.Status);
         Assert.Equal(1, view.CurrentAttemptNumber);
         var retry = view.Retry;
         Assert.Equal(4, retry.MaxAttempts);
@@ -132,7 +132,7 @@ public sealed class BackupOrchestratorMappingTests
         Assert.Null(retry.LastFailureCode);
         Assert.Null(retry.LastFailureReason);
         Assert.Null(retry.LastFailureRetryable);
-        Assert.Equal("Queue", retry.OverlapPolicy);
+        Assert.Equal(BackupOverlapPolicy.Queue, retry.OverlapPolicy);
         Assert.Equal(new BackupRetryPolicyView(4, 10, 600, "Exponential", 0), retry.Policy);
         Assert.Null(Assert.Single(view.Attempts).Retryable);
     }
@@ -144,7 +144,7 @@ public sealed class BackupOrchestratorMappingTests
         Fail(run, BackupFailureCodes.DatabaseUnavailable, Now.AddMinutes(1));
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("RetryPending", view.Status);
+        Assert.Equal(BackupRunViewStatus.RetryPending, view.Status);
         Assert.Null(view.CompletedAt);
         Assert.Null(view.ReasonCode);
         Assert.Equal("Scheduled", view.Retry.State);
@@ -154,7 +154,7 @@ public sealed class BackupOrchestratorMappingTests
         Assert.NotEmpty(view.Retry.LastFailureReason!);
         Assert.True(view.Retry.LastFailureRetryable);
         var attempt = Assert.Single(view.Attempts);
-        Assert.Equal("Failed", attempt.Status);
+        Assert.Equal(BackupRunViewStatus.Failed, attempt.Status);
         Assert.True(attempt.Retryable);
     }
 
@@ -165,7 +165,7 @@ public sealed class BackupOrchestratorMappingTests
         Fail(run, BackupFailureCodes.PermissionDenied, Now);
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("Failed", view.Status);
+        Assert.Equal(BackupRunViewStatus.Failed, view.Status);
         Assert.Equal(BackupFailureCodes.PermissionDenied, view.ReasonCode);
         Assert.Equal("NotRetryable", view.Retry.State);
         Assert.Null(view.Retry.NextAttemptAt);
@@ -218,7 +218,7 @@ public sealed class BackupOrchestratorMappingTests
         Fail(run, BackupFailureCodes.OperationTimedOut, Now.AddMinutes(5));
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("Failed", view.Status);
+        Assert.Equal(BackupRunViewStatus.Failed, view.Status);
         Assert.Equal(2, view.Retry.MaxAttempts);
         Assert.Equal(2, view.Retry.AttemptsUsed);
         Assert.Equal("Exhausted", view.Retry.State);
@@ -236,7 +236,7 @@ public sealed class BackupOrchestratorMappingTests
         Assert.True(run.StartScheduledRetry(Guid.NewGuid(), run.NextAttemptAt!.Value));
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("Pending", view.Status);
+        Assert.Equal(BackupRunViewStatus.Pending, view.Status);
         Assert.Equal(2, view.Retry.AttemptsUsed);
         Assert.Equal("None", view.Retry.State);
         Assert.Null(view.Retry.NextAttemptAt);
@@ -254,10 +254,10 @@ public sealed class BackupOrchestratorMappingTests
         Assert.True(run.Expire(Now.AddMinutes(3)));
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("RetryPending", view.Status);
+        Assert.Equal(BackupRunViewStatus.RetryPending, view.Status);
         Assert.Equal(BackupFailureCodes.AgentLost, view.Retry.LastFailureCode);
         Assert.True(view.Retry.LastFailureRetryable);
-        Assert.Equal("AgentLost", Assert.Single(view.Attempts).Status);
+        Assert.Equal(BackupRunViewStatus.AgentLost, Assert.Single(view.Attempts).Status);
     }
 
     [Fact]
@@ -270,7 +270,7 @@ public sealed class BackupOrchestratorMappingTests
         Succeed(run, token, run.CurrentAttempt.CreatedAt.AddSeconds(5));
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("Succeeded", view.Status);
+        Assert.Equal(BackupRunViewStatus.Succeeded, view.Status);
         Assert.Equal("None", view.Retry.State);
         Assert.Null(view.Retry.NextAttemptAt);
         Assert.Equal(2, view.Retry.AttemptsUsed);
@@ -287,7 +287,7 @@ public sealed class BackupOrchestratorMappingTests
         run.RequestCancellation(Now.AddSeconds(1));
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal("Cancelled", view.Status);
+        Assert.Equal(BackupRunViewStatus.Cancelled, view.Status);
         Assert.Equal(BackupFailureCodes.Cancelled, view.ReasonCode);
         Assert.Equal("None", view.Retry.State);
         Assert.Null(view.Retry.NextAttemptAt);

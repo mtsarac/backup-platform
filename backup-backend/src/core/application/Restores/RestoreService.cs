@@ -240,18 +240,18 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         var current = attempts.LastOrDefault();
         var target = operation.Target;
         var options = operation.Options;
-        return new RestoreView(operation.Id, operation.ArtifactId, operation.ReplicaId, operation.AgentId.Value, operation.Status.ToString(), operation.Mode.ToString(),
-            operation.OverwritePolicy.ToString(), operation.SourceAccess.ToString(), operation.DatabaseName,
+        return new RestoreView(operation.Id, operation.ArtifactId, operation.ReplicaId, operation.AgentId.Value, operation.Status, operation.Mode,
+            operation.OverwritePolicy, operation.SourceAccess, operation.DatabaseName,
             new RestoreTargetView(target.Host, target.Port, target.IntegratedSecurity, target.DatabaseCredentialReference, target.Encrypt, target.TrustServerCertificate),
             new RestoreOptionsView(options.TerminateActiveConnections, options.VerifyChecksum, options.VerifyBackup,
                 options.Files is { } files ? new RestoreFileSelection(files.Paths, files.RelativeDirectory) : null),
             operation.CreatedAt, operation.StartedAt, operation.CompletedAt, operation.CancellationRequestedAt,
-            operation.FailureCode, Reason(operation.FailureCode), operation.TargetState?.ToString(), TargetStateSummary(operation.TargetState),
+            operation.FailureCode, Reason(operation.FailureCode), operation.TargetState, TargetStateSummary(operation.TargetState),
             new RestoreProgressView(current?.ProgressStage, current?.ProgressPercent, current?.ProgressAt),
             operation.Pin.IsActive, includeResult ? RestoreInputValidation.ReadResult(operation.ResultJson) : null,
-            [.. attempts.Select(attempt => new RestoreAttemptView(attempt.Id, attempt.Number, attempt.Status.ToString(), attempt.CreatedAt, attempt.LeasedAt, attempt.StartedAt,
-                attempt.CompletedAt, attempt.FailureCode, Reason(attempt.FailureCode), attempt.TargetState?.ToString(), attempt.ProgressStage, attempt.ProgressPercent, attempt.ProgressAt))],
-            operation.Purpose.ToString(), operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation));
+            [.. attempts.Select(attempt => new RestoreAttemptView(attempt.Id, attempt.Number, attempt.Status, attempt.CreatedAt, attempt.LeasedAt, attempt.StartedAt,
+                attempt.CompletedAt, attempt.FailureCode, Reason(attempt.FailureCode), attempt.TargetState, attempt.ProgressStage, attempt.ProgressPercent, attempt.ProgressAt))],
+            operation.Purpose, operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation));
     }
 
     /// <summary>Restored / Failed / NotRun for an ended verification; null while it is active and for every other purpose. A cancelled verification proved nothing either way.</summary>
@@ -268,7 +268,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         if (cleanup.Kind == RestoreCleanupKind.None) return null;
         DateTimeOffset? retainedUntil = cleanup.Kind == RestoreCleanupKind.RollbackCopy && rollbackRetention is { } retention && operation.CompletedAt is { } completed ? completed + retention : null;
         var canRequest = now is { } at && cleanup.CanBeRequested(at) && (cleanup.State != RestoreCleanupState.Retained || retainedUntil is null || retainedUntil <= at);
-        return new RestoreCleanupView(cleanup.Kind.ToString(), cleanup.State.ToString(), cleanup.DatabaseName, cleanup.Attempts, cleanup.NextAttemptAt, cleanup.LastFailureCode,
+        return new RestoreCleanupView(cleanup.Kind, cleanup.State, cleanup.DatabaseName, cleanup.Attempts, cleanup.NextAttemptAt, cleanup.LastFailureCode,
             CleanupReason(cleanup.LastFailureCode), cleanup.NeedsAttention(now ?? DateTimeOffset.UtcNow), canRequest, retainedUntil);
     }
 

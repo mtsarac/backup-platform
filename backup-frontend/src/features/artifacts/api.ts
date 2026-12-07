@@ -1,7 +1,6 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
-import type { ArtifactFormat } from '@/features/artifact-encryption/types'
-import type { ArtifactFilters, ArtifactList, BackupArtifact, ReplicaRepairOperation, StartReplicaRepairRequest } from './types'
+import type { ArtifactFilters, ArtifactList, BackupArtifact, DownloadAvailability, DownloadStatus, PreparedDownload, ReplicaRepairOperation, StartReplicaRepairRequest } from './types'
 
 export function listArtifacts(tenantId: string, { from, to, ...filters }: ArtifactFilters, signal: AbortSignal) {
   const bounds = { from: from && new Date(`${from}T00:00:00`).toISOString(), to: to && new Date(`${to}T23:59:59.999`).toISOString() }
@@ -44,21 +43,6 @@ export function listReplicaRepairs(tenantId: string, id: string, signal?: AbortS
   return apiRequest<ReplicaRepairOperation[]>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/repairs`), { signal })
 }
 
-export interface DownloadAvailability {
-  available: boolean
-  reason: string | null
-  replicas: { replicaId: string; storageProvider: string; storageTarget: string; available: boolean; reason: string | null }[]
-  checksum: string
-  sizeBytes: number
-  format: ArtifactFormat
-}
-export interface PreparedDownload { sessionId: string; downloadUrl: string; filename: string; checksum: string; sizeBytes: number; decrypted: boolean; direct?: boolean }
-export interface DownloadStatus {
-  sessionId: string
-  state: 'Preparing' | 'Ready' | 'Streaming' | 'Completed' | 'Failed' | 'Cancelled'
-  failureCode?: string | null
-  transferredBytes: number
-}
 export function getDownloadAvailability(tenantId: string, id: string, signal: AbortSignal, shareId?: string) {
   const query = shareId ? `?shareId=${encodeURIComponent(shareId)}` : ''
   return apiRequest<DownloadAvailability>(tenantPath(tenantId, `backup-artifacts/${encodeURIComponent(id)}/download-availability${query}`), {

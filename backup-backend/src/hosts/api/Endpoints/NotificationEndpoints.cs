@@ -2,6 +2,7 @@ using BackupPlatform.Api.Flags;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Notifications;
@@ -13,9 +14,9 @@ namespace BackupPlatform.Api.Endpoints;
 public sealed class NotificationPolicyRequest
 {
     public bool? Enabled { get; init; }
-    public string[]? EventTypes { get; init; }
+    public IReadOnlyList<string>? EventTypes { get; init; }
     public string? MinimumSeverity { get; init; }
-    public string[]? ChannelKinds { get; init; }
+    public IReadOnlyList<string>? ChannelKinds { get; init; }
     public bool? RecoveryNotifications { get; init; }
     public int? StaleAfterHours { get; init; }
     public int? AgentOfflineAfterMinutes { get; init; }
@@ -72,6 +73,19 @@ public sealed class SmsTransportRequest
     public string? Sender { get; init; }
 }
 
+public sealed record NotificationChannelListResponse(IReadOnlyList<NotificationChannelView> Items);
+
+public sealed record NotificationTransportAvailability(bool Available);
+
+public sealed record NotificationTransportsAvailability(NotificationTransportAvailability Email, NotificationTransportAvailability Sms);
+
+public sealed record NotificationPolicyResponse(
+    bool Enabled, IReadOnlyList<string> EventTypes, string MinimumSeverity, IReadOnlyList<string> ChannelKinds, bool RecoveryNotifications,
+    int StaleAfterHours, int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
+    NotificationTransportsAvailability Transports);
+
+public sealed record NotificationTestResponse(Guid DeliveryId);
+
 /// <summary>
 /// Notification administration. Tenant routes are tenant-administrator only and bind every lookup to the member's own tenant, so another tenant's id is
 /// not found; platform routes (the SMTP relay and the SMS gateway) are PlatformAdmin only. A response never contains a secret value or a full target:
@@ -94,19 +108,19 @@ public static class NotificationEndpoints
             }
             return await next(context);
         });
-        tenant.MapGet("/policy", GetPolicyAsync);
-        tenant.MapPut("/policy", PutPolicyAsync);
-        tenant.MapGet("/channels", ListChannelsAsync);
-        tenant.MapPost("/channels", CreateChannelAsync);
-        tenant.MapGet("/channels/{id:guid}", GetChannelAsync);
-        tenant.MapPut("/channels/{id:guid}", UpdateChannelAsync);
-        tenant.MapPut("/channels/{id:guid}/secret", SetSecretAsync);
-        tenant.MapDelete("/channels/{id:guid}/secret", ClearSecretAsync);
-        tenant.MapPost("/channels/{id:guid}/enable", (Guid id, ITenantContext t, ICurrentUser u, NotificationAdministrationService s, CancellationToken c) => ToggleAsync(id, true, t, u, s, c));
-        tenant.MapPost("/channels/{id:guid}/disable", (Guid id, ITenantContext t, ICurrentUser u, NotificationAdministrationService s, CancellationToken c) => ToggleAsync(id, false, t, u, s, c));
+        tenant.MapGet("/policy", GetPolicyAsync).Produces<NotificationPolicyResponse>();
+        tenant.MapPut("/policy", PutPolicyAsync).Produces<NotificationPolicyResponse>();
+        tenant.MapGet("/channels", ListChannelsAsync).Produces<NotificationChannelListResponse>();
+        tenant.MapPost("/channels", CreateChannelAsync).Produces<NotificationChannelView>(StatusCodes.Status201Created);
+        tenant.MapGet("/channels/{id:guid}", GetChannelAsync).Produces<NotificationChannelView>();
+        tenant.MapPut("/channels/{id:guid}", UpdateChannelAsync).Produces<NotificationChannelView>();
+        tenant.MapPut("/channels/{id:guid}/secret", SetSecretAsync).Produces<NotificationChannelView>();
+        tenant.MapDelete("/channels/{id:guid}/secret", ClearSecretAsync).Produces<NotificationChannelView>();
+        tenant.MapPost("/channels/{id:guid}/enable", (Guid id, ITenantContext t, ICurrentUser u, NotificationAdministrationService s, CancellationToken c) => ToggleAsync(id, true, t, u, s, c)).Produces<NotificationChannelView>();
+        tenant.MapPost("/channels/{id:guid}/disable", (Guid id, ITenantContext t, ICurrentUser u, NotificationAdministrationService s, CancellationToken c) => ToggleAsync(id, false, t, u, s, c)).Produces<NotificationChannelView>();
         tenant.MapDelete("/channels/{id:guid}", DeleteChannelAsync);
-        tenant.MapPost("/channels/{id:guid}/test", TestChannelAsync);
-        tenant.MapGet("/deliveries", ListDeliveriesAsync).WithListQuery();
+        tenant.MapPost("/channels/{id:guid}/test", TestChannelAsync).Produces<NotificationTestResponse>(StatusCodes.Status202Accepted);
+        tenant.MapGet("/deliveries", ListDeliveriesAsync).WithListQuery().Produces<PagedResult<NotificationDeliveryView>>();
 
         var platform = endpoints.MapGroup("/api/platform/notification-transports").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         platform.MapGet("", ListTransportsAsync);
@@ -164,14 +178,8 @@ public static class NotificationEndpoints
 
     private static IResult Respond(NotificationResult<NotificationChannelView> result, bool created = false) =>
         !result.Succeeded ? Failure(result.Outcome)
-        : created ? Results.Json(ToResponse(result.Value!), statusCode: StatusCodes.Status201Created)
-        : Results.Ok(ToResponse(result.Value!));
-
-    private static object ToResponse(NotificationChannelView view) => new
-    {
-        id = view.Id, kind = view.Kind, name = view.Name, targetDisplay = view.TargetDisplay, enabled = view.Enabled, recipientVerified = view.RecipientVerified, authentication = view.Authentication,
-        hasSecret = view.HasSecret, secretUpdatedAt = view.SecretUpdatedAt, createdAt = view.CreatedAt, updatedAt = view.UpdatedAt, lastDelivery = view.LastDelivery
-    };
+        : created ? Results.Json(result.Value!, statusCode: StatusCodes.Status201Created)
+        : Results.Ok(result.Value!);
 
     // ---- policy -------------------------------------------------------------------------------------------------------------------------
 
@@ -196,21 +204,19 @@ public static class NotificationEndpoints
             return result.Succeeded ? Results.Ok(ToResponse(result.Value!, flags)) : Failure(result.Outcome);
         });
 
-    private static object ToResponse(NotificationPolicyView view, FeatureFlags flags) => new
-    {
-        enabled = view.Enabled, eventTypes = view.EventTypes.Where(type => type != NotificationEventTypes.BackupSizeAnomaly || flags.IsEnabled(Features.SizeAnomaly)), minimumSeverity = view.MinimumSeverity, channelKinds = view.ChannelKinds.Where(kind => !SmsOff(flags, kind)),
-        recoveryNotifications = view.RecoveryNotifications, staleAfterHours = view.StaleAfterHours, agentOfflineAfterMinutes = view.AgentOfflineAfterMinutes,
-        reminderIntervalHours = view.ReminderIntervalHours, maxNotificationsPerHour = view.MaxNotificationsPerHour, updatedAt = view.UpdatedAt,
-        transports = new { email = new { available = view.EmailAvailable }, sms = new { available = flags.IsEnabled(Features.Sms) && view.SmsAvailable } }
-    };
+    private static NotificationPolicyResponse ToResponse(NotificationPolicyView view, FeatureFlags flags) => new(
+        view.Enabled, view.EventTypes.Where(type => type != NotificationEventTypes.BackupSizeAnomaly || flags.IsEnabled(Features.SizeAnomaly)).ToList(), view.MinimumSeverity,
+        view.ChannelKinds.Where(kind => !SmsOff(flags, kind)).ToList(), view.RecoveryNotifications, view.StaleAfterHours, view.AgentOfflineAfterMinutes,
+        view.ReminderIntervalHours, view.MaxNotificationsPerHour, view.UpdatedAt,
+        new NotificationTransportsAvailability(new NotificationTransportAvailability(view.EmailAvailable), new NotificationTransportAvailability(flags.IsEnabled(Features.Sms) && view.SmsAvailable)));
 
     // ---- channels -----------------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> ListChannelsAsync(FeatureFlags flags, ITenantContext tenant, NotificationAdministrationService service, CancellationToken cancellationToken) =>
-        await service.ListChannelsAsync(tenant.TenantId!, cancellationToken) is { } items ? Results.Ok(new { items = items.Where(item => !SmsOff(flags, item.Kind)).Select(ToResponse).ToList() }) : Failure(NotificationOutcome.TenantNotFound);
+        await service.ListChannelsAsync(tenant.TenantId!, cancellationToken) is { } items ? Results.Ok(new NotificationChannelListResponse(items.Where(item => !SmsOff(flags, item.Kind)).ToList())) : Failure(NotificationOutcome.TenantNotFound);
 
     private static async Task<IResult> GetChannelAsync(Guid id, ITenantContext tenant, NotificationAdministrationService service, CancellationToken cancellationToken) =>
-        await service.GetChannelAsync(tenant.TenantId!, id, cancellationToken) is { } view ? Results.Ok(ToResponse(view)) : Failure(NotificationOutcome.NotFound);
+        await service.GetChannelAsync(tenant.TenantId!, id, cancellationToken) is { } view ? Results.Ok(view) : Failure(NotificationOutcome.NotFound);
 
 
     private static Task<IResult> CreateChannelAsync(CreateNotificationChannelRequest request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, NotificationAdministrationService service, CancellationToken cancellationToken) =>
@@ -241,7 +247,7 @@ public static class NotificationEndpoints
         GuardAsync(async () =>
         {
             var result = await service.RequestTestAsync(tenant.TenantId!, id, TenantActor(user), cancellationToken);
-            return result.Succeeded ? Results.Json(new { deliveryId = result.Value!.DeliveryId }, statusCode: StatusCodes.Status202Accepted) : Failure(result.Outcome);
+            return result.Succeeded ? Results.Json(new NotificationTestResponse(result.Value!.DeliveryId), statusCode: StatusCodes.Status202Accepted) : Failure(result.Outcome);
         });
 
     // ---- history ------------------------------------------------------------------------------------------------------------------------
@@ -251,16 +257,7 @@ public static class NotificationEndpoints
         GuardAsync(async () =>
         {
             var result = await service.ListDeliveriesAsync(tenant.TenantId!, status, kind, eventType, list.ToQuery(), cancellationToken);
-            return Results.Ok(new
-            {
-                items = result.Items.Select(d => new
-                {
-                    id = d.Id, eventId = d.EventId, eventType = d.EventType, phase = d.Phase, severity = d.Severity, subjectKind = d.SubjectKind, subjectName = d.SubjectName,
-                    channelKind = d.ChannelKind, channelName = d.ChannelName, targetDisplay = d.TargetDisplay, status = d.Status, attempts = d.Attempts, errorCode = d.ErrorCode,
-                    nextAttemptAt = d.NextAttemptAt, sentAt = d.SentAt, createdAt = d.CreatedAt
-                }).ToList(),
-                totalCount = result.TotalCount, page = result.Page, pageSize = result.PageSize
-            });
+            return Results.Ok(result);
         });
 
     private static Task<IResult> ListFailedDeliveriesAsync([AsParameters] ListParams list, INotificationStore store, CancellationToken cancellationToken) =>

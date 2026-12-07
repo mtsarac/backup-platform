@@ -12,7 +12,7 @@ import { visibleChannelKinds } from './types'
 import type { ChannelKind, NotificationChannel } from './types'
 import { Select } from '@/components/ui/text-input'
 
-const targetHints: Record<ChannelKind, { label: string; placeholder: string }> = {
+const targetHints: Record<string, { label: string; placeholder: string }> = {
   email: { get label() { return tx("E-posta adresi") }, placeholder: 'ops@example.com' },
   webhook: { get label() { return tx("Webhook adresi") }, get placeholder() { return tx('https://host/yol') } },
   sms: { get label() { return tx("Telefon (E.164)") }, placeholder: '+905551112233' },

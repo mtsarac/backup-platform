@@ -2026,8 +2026,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Silme doğrulaması": {"tr":"Silme doğrulaması","en":"Deletion verification"},
   "Çalışma alanı yönetimli": {"tr":"Çalışma alanı yönetimli","en":"Workspace-managed"},
   "Error": {"tr":"Hata","en":"Error"},
-  "Changed": {"tr":"Değişti","en":"Changed"},
-  "Reappeared": {"tr":"Yeniden göründü","en":"Reappeared"},
   "Scanned": {"tr":"Tarandı","en":"Scanned"},
   "Unavailable": {"tr":"Kullanılamıyor","en":"Unavailable"},
   "Web kancası adresi": {"tr":"Web kancası adresi","en":"Webhook address"},

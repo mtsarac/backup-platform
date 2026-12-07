@@ -39,8 +39,8 @@ export const fakeProvider: ProviderDescriptor = makeProvider({
   providerType: 'fake-s3', displayName: 'Fake S3', supportedOwnerships: ['TenantManaged', 'PlatformManaged'], tenantCreatable: true, platformCreatable: true, maxConnectionsPerTenant: 2, testMode: 'BackendRoundTrip',
   configFields: [
     { name: 'bucket', label: 'Bucket', kind: 'Text', required: true, maxLength: 63 },
-    { name: 'port', label: 'Port', kind: 'Number', required: false, maxLength: null },
-    { name: 'useTls', label: 'TLS kullan', kind: 'Boolean', required: false, maxLength: null },
+    { name: 'port', label: 'Port', kind: 'Number', required: false, maxLength: 128 },
+    { name: 'useTls', label: 'TLS kullan', kind: 'Boolean', required: false, maxLength: 128 },
   ],
   secretFields: [{ name: 'accessKey', label: 'Access key', required: true }, { name: 'secretKey', label: 'Secret key', required: true }],
 })

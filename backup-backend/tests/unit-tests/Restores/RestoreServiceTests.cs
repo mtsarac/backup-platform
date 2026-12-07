@@ -82,7 +82,7 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStartOutcome.Started, result.Outcome);
         Assert.Equal(operation.Id, result.Restore!.Id);
-        Assert.Equal("Pending", result.Restore.Status);
+        Assert.Equal(RestoreStatus.Pending, result.Restore.Status);
         Assert.Null(result.Restore.Result);
         Assert.Null(result.Code);
         Assert.Null(result.Detail);
@@ -100,7 +100,7 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStartOutcome.Replayed, result.Outcome);
         Assert.Equal(operation.Id, result.Restore!.Id);
-        Assert.Equal("Succeeded", result.Restore.Status);
+        Assert.Equal(RestoreStatus.Succeeded, result.Restore.Status);
         Assert.Null(result.Restore.Result);
         Assert.Null(result.Code);
         Assert.Null(result.Message);
@@ -361,9 +361,9 @@ public sealed class RestoreServiceTests
         var view = await h.Service.CancelAsync(Tenant, id, default);
 
         Assert.Equal((Tenant, id, Now.AddMinutes(7)), Assert.Single(h.Store.Cancellations));
-        Assert.Equal("Cancelled", view!.Status);
+        Assert.Equal(RestoreStatus.Cancelled, view!.Status);
         Assert.Equal(RestoreFailureCodes.Cancelled, view.FailureCode);
-        Assert.Equal("NotModified", view.TargetState);
+        Assert.Equal(RestoreTargetState.NotModified, view.TargetState);
         Assert.False(view.ReplicaPinned);
     }
 
@@ -384,7 +384,7 @@ public sealed class RestoreServiceTests
 
         var view = await h.Service.CancelAsync(Tenant, operation.Id, default);
 
-        Assert.Equal("Succeeded", view!.Status);
+        Assert.Equal(RestoreStatus.Succeeded, view!.Status);
         Assert.NotNull(view.Result);
     }
 
@@ -420,8 +420,8 @@ public sealed class RestoreServiceTests
         Assert.Equal(25, page.PageSize);
         Assert.Equal(new[] { finished.Id, pending.Id }, page.Items.Select(item => item.Id).ToArray());
         Assert.All(page.Items, item => Assert.Null(item.Result));
-        Assert.Equal("Succeeded", page.Items[0].Status);
-        Assert.Equal("Pending", page.Items[1].Status);
+        Assert.Equal(RestoreStatus.Succeeded, page.Items[0].Status);
+        Assert.Equal(RestoreStatus.Pending, page.Items[1].Status);
     }
 
     [Fact]
@@ -823,10 +823,10 @@ public sealed class RestoreServiceTests
         Assert.Equal(operation.ArtifactId, view.ArtifactId);
         Assert.Equal(operation.ReplicaId, view.ReplicaId);
         Assert.Equal(operation.AgentId.Value, view.AgentId);
-        Assert.Equal("Pending", view.Status);
-        Assert.Equal("NewDatabase", view.Mode);
-        Assert.Equal("Forbidden", view.OverwritePolicy);
-        Assert.Equal("CentralStorage", view.SourceAccess);
+        Assert.Equal(RestoreStatus.Pending, view.Status);
+        Assert.Equal(RestoreMode.NewDatabase, view.Mode);
+        Assert.Equal(RestoreOverwritePolicy.Forbidden, view.OverwritePolicy);
+        Assert.Equal(RestoreSourceAccess.CentralStorage, view.SourceAccess);
         Assert.Equal("Sales", view.DatabaseName);
         Assert.Equal(new RestoreTargetView("sql01.corp.local", 1433, false, "sql-cred_1", true, false), view.Target);
         Assert.Equal(new RestoreOptionsView(false, true, true), view.Options);
@@ -845,7 +845,7 @@ public sealed class RestoreServiceTests
         var attempt = Assert.Single(view.Attempts);
         Assert.Equal(operation.CurrentAttempt.Id, attempt.Id);
         Assert.Equal(1, attempt.Number);
-        Assert.Equal("Pending", attempt.Status);
+        Assert.Equal(RestoreStatus.Pending, attempt.Status);
         Assert.Equal(Now, attempt.CreatedAt);
         Assert.Null(attempt.LeasedAt);
         Assert.Null(attempt.StartedAt);
@@ -864,7 +864,7 @@ public sealed class RestoreServiceTests
 
         var view = RestoreService.ToView(operation, includeResult: true);
 
-        Assert.Equal("Running", view.Status);
+        Assert.Equal(RestoreStatus.Running, view.Status);
         Assert.Equal(Now, view.StartedAt);
         Assert.Null(view.CompletedAt);
         Assert.Equal(new RestoreProgressView(RestoreStages.Restoring, 42.5, Now.AddSeconds(30)), view.Progress);
@@ -872,7 +872,7 @@ public sealed class RestoreServiceTests
         Assert.Null(view.TargetState);
         Assert.Null(view.TargetStateSummary);
         var attempt = Assert.Single(view.Attempts);
-        Assert.Equal("Running", attempt.Status);
+        Assert.Equal(RestoreStatus.Running, attempt.Status);
         Assert.Equal(Now, attempt.LeasedAt);
         Assert.Equal(Now, attempt.StartedAt);
         Assert.Equal(RestoreStages.Restoring, attempt.ProgressStage);
@@ -886,16 +886,16 @@ public sealed class RestoreServiceTests
         var operation = SucceededWithResult();
         var view = RestoreService.ToView(operation, includeResult: true);
 
-        Assert.Equal("Succeeded", view.Status);
-        Assert.Equal("Online", view.TargetState);
+        Assert.Equal(RestoreStatus.Succeeded, view.Status);
+        Assert.Equal(RestoreTargetState.Online, view.TargetState);
         Assert.Equal("The restored database is online.", view.TargetStateSummary);
         Assert.Null(view.FailureCode);
         Assert.Null(view.Reason);
         Assert.Equal(Now.AddMinutes(1), view.CompletedAt);
         Assert.False(view.ReplicaPinned);
         Assert.Equal(new RestoreProgressView(RestoreStages.Completed, 100, Now.AddMinutes(1)), view.Progress);
-        Assert.Equal("Succeeded", Assert.Single(view.Attempts).Status);
-        Assert.Equal("Online", Assert.Single(view.Attempts).TargetState);
+        Assert.Equal(RestoreStatus.Succeeded, Assert.Single(view.Attempts).Status);
+        Assert.Equal(RestoreTargetState.Online, Assert.Single(view.Attempts).TargetState);
     }
 
     [Fact]
@@ -927,16 +927,16 @@ public sealed class RestoreServiceTests
         var operation = Terminal(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored, null));
         var view = RestoreService.ToView(operation, includeResult: true);
 
-        Assert.Equal("Failed", view.Status);
+        Assert.Equal(RestoreStatus.Failed, view.Status);
         Assert.Equal("SqlRestoreFailed", view.FailureCode);
         Assert.Equal(RestoreService.Reason(RestoreFailureCodes.SqlRestoreFailed), view.Reason);
-        Assert.Equal("PartiallyRestored", view.TargetState);
+        Assert.Equal(RestoreTargetState.PartiallyRestored, view.TargetState);
         Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.PartiallyRestored), view.TargetStateSummary);
         Assert.False(view.ReplicaPinned);
         var attempt = Assert.Single(view.Attempts);
         Assert.Equal("SqlRestoreFailed", attempt.FailureCode);
         Assert.Equal(view.Reason, attempt.Reason);
-        Assert.Equal("PartiallyRestored", attempt.TargetState);
+        Assert.Equal(RestoreTargetState.PartiallyRestored, attempt.TargetState);
         Assert.Equal(RestoreStages.Failed, view.Progress.Stage);
     }
 
@@ -947,17 +947,17 @@ public sealed class RestoreServiceTests
         operation.RequestCancellation(Now.AddSeconds(30));
         var view = RestoreService.ToView(operation, includeResult: true);
 
-        Assert.Equal("Cancelled", view.Status);
+        Assert.Equal(RestoreStatus.Cancelled, view.Status);
         Assert.Equal("Cancelled", view.FailureCode);
         Assert.Equal("The restore was cancelled.", view.Reason);
-        Assert.Equal("NotModified", view.TargetState);
+        Assert.Equal(RestoreTargetState.NotModified, view.TargetState);
         Assert.Equal("The target server was not modified.", view.TargetStateSummary);
         Assert.Equal(Now.AddSeconds(30), view.CancellationRequestedAt);
         Assert.Equal(Now.AddSeconds(30), view.CompletedAt);
         Assert.False(view.ReplicaPinned);
         Assert.Null(view.Result);
         Assert.Equal(RestoreStages.Cancelled, view.Progress.Stage);
-        Assert.Equal("Cancelled", Assert.Single(view.Attempts).Status);
+        Assert.Equal(RestoreStatus.Cancelled, Assert.Single(view.Attempts).Status);
     }
 
     [Fact]
@@ -967,7 +967,7 @@ public sealed class RestoreServiceTests
         operation.RequestCancellation(Now.AddSeconds(30));
         var view = RestoreService.ToView(operation, includeResult: false);
 
-        Assert.Equal("Running", view.Status);
+        Assert.Equal(RestoreStatus.Running, view.Status);
         Assert.Equal(Now.AddSeconds(30), view.CancellationRequestedAt);
         Assert.True(view.ReplicaPinned);
         Assert.Null(view.CompletedAt);
@@ -981,17 +981,17 @@ public sealed class RestoreServiceTests
         operation.Expire(Now + Lease);
         var view = RestoreService.ToView(operation, includeResult: true);
 
-        Assert.Equal("AgentLost", view.Status);
+        Assert.Equal(RestoreStatus.AgentLost, view.Status);
         Assert.Equal("AgentLost", view.FailureCode);
         Assert.Equal(RestoreService.Reason(RestoreFailureCodes.AgentLost), view.Reason);
-        Assert.Equal("Unknown", view.TargetState);
+        Assert.Equal(RestoreTargetState.Unknown, view.TargetState);
         Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.Unknown), view.TargetStateSummary);
         Assert.False(view.ReplicaPinned);
         var attempt = Assert.Single(view.Attempts);
-        Assert.Equal("AgentLost", attempt.Status);
+        Assert.Equal(RestoreStatus.AgentLost, attempt.Status);
         Assert.Equal("AgentLost", attempt.FailureCode);
         Assert.Equal(view.Reason, attempt.Reason);
-        Assert.Equal("Unknown", attempt.TargetState);
+        Assert.Equal(RestoreTargetState.Unknown, attempt.TargetState);
     }
 
     [Fact]
@@ -1001,10 +1001,10 @@ public sealed class RestoreServiceTests
         operation.ExpireUnclaimed(Now + TimeSpan.FromHours(1), TimeSpan.FromHours(1));
         var view = RestoreService.ToView(operation, includeResult: false);
 
-        Assert.Equal("Cancelled", view.Status);
+        Assert.Equal(RestoreStatus.Cancelled, view.Status);
         Assert.Equal("NotClaimed", view.FailureCode);
         Assert.Equal(RestoreService.Reason(RestoreFailureCodes.NotClaimed), view.Reason);
-        Assert.Equal("NotModified", view.TargetState);
+        Assert.Equal(RestoreTargetState.NotModified, view.TargetState);
         Assert.Null(view.CancellationRequestedAt);
     }
 
@@ -1014,8 +1014,8 @@ public sealed class RestoreServiceTests
         var operation = Queued(RestoreMode.ReplaceExistingDatabase);
         var view = RestoreService.ToView(operation, includeResult: false);
 
-        Assert.Equal("ReplaceExistingDatabase", view.Mode);
-        Assert.Equal("ReplaceExisting", view.OverwritePolicy);
+        Assert.Equal(RestoreMode.ReplaceExistingDatabase, view.Mode);
+        Assert.Equal(RestoreOverwritePolicy.ReplaceExisting, view.OverwritePolicy);
     }
 
     [Fact]
@@ -1024,7 +1024,7 @@ public sealed class RestoreServiceTests
         var operation = Queued(access: RestoreSourceAccess.AgentLocal, options: new RestoreOptions(true, false, false));
         var view = RestoreService.ToView(operation, includeResult: false);
 
-        Assert.Equal("AgentLocal", view.SourceAccess);
+        Assert.Equal(RestoreSourceAccess.AgentLocal, view.SourceAccess);
         Assert.Equal(new RestoreOptionsView(true, false, false), view.Options);
     }
 

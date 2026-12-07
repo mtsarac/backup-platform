@@ -39,7 +39,7 @@ function artifact(overrides: Partial<BackupArtifact> = {}): BackupArtifact {
     id: 'artifact-a', sizeBytes: 4096, sourceChecksum: 'source123', artifactChecksum: 'abc123', checksumAlgorithm: 'SHA256',
     createdAt: '2026-10-05T10:00:00Z', acceptedAt: '2026-10-05T10:02:00Z', retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: null,
     state: 'Available', deleteAfter: null, deleteReason: null, runId: 'run-internal', jobId: 'job-internal', attemptId: 'attempt-internal',
-    jobName: 'Günlük SQL', databaseName: 'Accounting', agentName: 'SQL Agent', backupType: 'Full', replicas: [{ ...replica }], ...overrides,
+    jobName: 'Günlük SQL', databaseName: 'Accounting', agentName: 'SQL Agent', backupType: 'Full', cancelDeleteAllowed: true, replicas: [{ ...replica }], ...overrides,
   }
 }
 function pending(overrides: Partial<BackupReplica> = {}) {

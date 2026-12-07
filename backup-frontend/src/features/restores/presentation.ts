@@ -1,14 +1,15 @@
 import { tx } from '@/lib/i18n'
 import { ApiError } from '@/lib/api/client'
 import type { TechnicalItem } from '@/components/ui/technical-details'
-import type { RestoreCleanup, RestoreMode, RestoreResult, RestoreStatus, RestoreTargetState } from './types'
+import type { RestoreCleanup, RestoreMode, RestorePreCheckItem, RestoreStatus, RestoreTargetState } from './types'
 
 export const restoreStatuses: readonly RestoreStatus[] = ['Pending', 'Leased', 'Running', 'Succeeded', 'Failed', 'Cancelled', 'AgentLost']
 export function isActiveRestore(status: string): boolean { return ['Pending', 'Leased', 'Running'].includes(status) }
 export function canCancelRestore(status: string, cancellationRequestedAt?: string | null): boolean { return isActiveRestore(status) && !cancellationRequestedAt }
 export function restoreModeLabel(mode: RestoreMode): string { return mode === 'NewDatabase' ? tx('Yeni Database') : tx('Mevcut Database üzerine yaz') }
 export function targetStateLabel(state?: RestoreTargetState | null, files = false): string {
-  return state ? ({ NotModified: files ? tx('Hedef dosyalar değiştirilmedi') : tx('Hedef veritabanı değiştirilmedi'), Online: tx('Çevrimiçi'), PartiallyRestored: tx('Kısmen geri yüklendi'), Unknown: tx('Bilinmiyor') })[state] : tx('Henüz bildirilmedi')
+  const labels: Record<RestoreTargetState, string> = { NotModified: files ? tx('Hedef dosyalar değiştirilmedi') : tx('Hedef veritabanı değiştirilmedi'), Online: tx('Çevrimiçi'), PartiallyRestored: tx('Kısmen geri yüklendi'), Unknown: tx('Bilinmiyor') }
+  return state ? labels[state] : tx('Henüz bildirilmedi')
 }
 export function targetStateDescription(state?: RestoreTargetState | null, mode?: RestoreMode): string {
   switch (state) {
@@ -103,18 +104,27 @@ export function describeStartFailure(error: unknown) {
     action: tx('Aynı işlemi tekrar deneyin; yeniden denemeler ikinci bir geri yükleme oluşturmaz.'),
   }
 }
-const checkSeverity = { Skipped: 0, Passed: 1, Warning: 2, Failed: 3 } as const
-export function dedupeChecks(items: RestoreResult['preCheck']): RestoreResult['preCheck'] {
-  const worst = new Map<string, RestoreResult['preCheck'][number]>()
+const checkSeverity: Record<string, number> = { Skipped: 0, Passed: 1, Warning: 2, Failed: 3 }
+export function dedupeChecks(items: RestorePreCheckItem[]): RestorePreCheckItem[] {
+  const worst = new Map<string, RestorePreCheckItem>()
   for (const item of items) { const kept = worst.get(item.checkId); if (!kept || checkSeverity[item.status] > checkSeverity[kept.status]) worst.set(item.checkId, item) }
   return [...worst.values()]
 }
 
-export function technicalChecks(items: RestoreResult['preCheck']): TechnicalItem[] {
+export function technicalChecks(items: RestorePreCheckItem[]): TechnicalItem[] {
   const seen = new Map<string, number>()
   return items.map((item) => {
     const count = (seen.get(item.checkId) ?? 0) + 1
     seen.set(item.checkId, count)
     return { label: count > 1 ? `${item.checkId} (${count})` : item.checkId, value: [item.status, safeRestoreCode(item.reasonCode), item.message].filter(Boolean).join(' · ') }
   })
+}
+
+export function checkResultLabel(status: string): string {
+  switch (status) {
+    case 'Passed': return tx('Geçti')
+    case 'Warning': return tx('Uyarı')
+    case 'Failed': return tx('Başarısız')
+    default: return tx('Atlandı')
+  }
 }

@@ -47,7 +47,7 @@ public sealed class RestoreVerificationServiceTests
         Assert.NotEqual(store.Created[0].DatabaseName, store.Created[1].DatabaseName);
         // The name is not part of what makes two requests the same request, so a replayed key is judged on what the caller actually asked for.
         Assert.Equal(store.Created[0].RequestFingerprint, store.Created[1].RequestFingerprint);
-        Assert.Equal("Verification", first.Restore!.Purpose);
+        Assert.Equal(RestorePurpose.Verification, first.Restore!.Purpose);
         Assert.Equal(PlatformDatabaseNames.VerificationPrefix, first.Restore.DatabaseName[..PlatformDatabaseNames.VerificationPrefix.Length]);
     }
 
@@ -169,7 +169,7 @@ public sealed class RestoreVerificationServiceTests
         var operation = Replaced();
         var retention = TimeSpan.FromDays(7);
         var early = RestoreService.ToView(operation, false, retention, Now.AddDays(1)).Cleanup!;
-        Assert.Equal((RestoreCleanupKind.RollbackCopy.ToString(), "Retained", Rollback, false), (early.Kind, early.State, early.DatabaseName, early.CanRequest));
+        Assert.Equal((RestoreCleanupKind.RollbackCopy, RestoreCleanupState.Retained, Rollback, false), (early.Kind, early.State, early.DatabaseName, early.CanRequest));
         Assert.Equal(operation.CompletedAt + retention, early.RetainedUntil);
         Assert.True(RestoreService.ToView(operation, false, retention, Now.AddDays(8)).Cleanup!.CanRequest);
         // The support projection passes neither retention nor a clock: it can see the copy but is never offered its removal.
@@ -182,13 +182,13 @@ public sealed class RestoreVerificationServiceTests
         var restored = Verified(removed: true, RestoreStatus.Succeeded);
         var view = RestoreService.ToView(restored, false, TimeSpan.FromDays(7), Now.AddHours(1));
         Assert.Equal("Restored", view.VerificationOutcome);
-        Assert.Equal("Completed", view.Cleanup!.State);
-        Assert.Equal("NotModified", view.TargetState);
+        Assert.Equal(RestoreCleanupState.Completed, view.Cleanup!.State);
+        Assert.Equal(RestoreTargetState.NotModified, view.TargetState);
 
         var owed = Verified(removed: false, RestoreStatus.Failed);
         var failedView = RestoreService.ToView(owed, false, TimeSpan.FromDays(7), Now.AddHours(1));
         Assert.Equal("Failed", failedView.VerificationOutcome);
-        Assert.Equal("Pending", failedView.Cleanup!.State);
+        Assert.Equal(RestoreCleanupState.Pending, failedView.Cleanup!.State);
         Assert.True(failedView.Cleanup.CanRequest);
         Assert.Equal("The backup restored, but the restored database did not pass its integrity or data-read checks.", failedView.Reason);
 

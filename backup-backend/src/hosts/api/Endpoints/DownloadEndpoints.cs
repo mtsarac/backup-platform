@@ -1,6 +1,7 @@
 using BackupPlatform.Api.Downloads;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Downloads;
+using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Downloads;
@@ -13,11 +14,11 @@ public static class DownloadEndpoints
     {
         var group = endpoints.MapTenantGroup("/backup-artifacts/{artifactId:guid}")
             .RequireAuthorization(AuthorizationPolicies.ArtifactContentAccess);
-        group.MapGet("/download-availability", AvailabilityAsync);
-        group.MapPost("/downloads", PrepareAsync);
-        group.MapGet("/downloads/{sessionId:guid}", StatusAsync);
-        group.MapGet("/downloads/{sessionId:guid}/content", ContentAsync);
-        group.MapPost("/downloads/{sessionId:guid}/content", ContentAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024));
+        group.MapGet("/download-availability", AvailabilityAsync).Produces<DownloadAvailability>();
+        group.MapPost("/downloads", PrepareAsync).Produces<PreparedDownload>();
+        group.MapGet("/downloads/{sessionId:guid}", StatusAsync).Produces<DownloadStatus>();
+        group.MapGet("/downloads/{sessionId:guid}/content", ContentAsync).Produces<DownloadSignal>();
+        group.MapPost("/downloads/{sessionId:guid}/content", ContentAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024)).Produces<DownloadSignal>();
         return endpoints;
     }
 

@@ -1,4 +1,5 @@
 using BackupPlatform.Domain.Storage;
+using System.Text.Json.Serialization;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Backups;
@@ -22,18 +23,18 @@ public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExe
     BackupScheduleRequest? Schedule = null, bool RemoveSchedule = false, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
 /// <summary>The updated job and the database login reference its configuration no longer names (null when it kept or never had one), read under the same lock as the update.</summary>
 public sealed record BackupJobUpdated(BackupJobView Job, string? ReplacedCredentialReference);
-public sealed record BackupLastRunView(Guid Id, string Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
-public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, string BackupType, string OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupScheduleView? Schedule = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false);
+public sealed record BackupLastRunView(Guid Id, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
+public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, string BackupType, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupScheduleView? Schedule = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false);
 /// <summary>A run. <see cref="ScheduledFor"/> and <see cref="ScheduleDelaySeconds"/> are set for scheduled runs only: the instant the schedule asked for, and how long after it the run was actually created.</summary>
-public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, string Status, string BackupType, string TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, string? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null)
+public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null)
 {
-    public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyStatuses.SizeAnomalyWarning;
-    public string? PauseReason { get; init; }
+    public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyView.SizeAnomalyWarning;
+    public BackupPauseReasonView? PauseReason { get; init; }
     public bool PauseRequested { get; init; }
 }
 /// <summary>Where the run stands in its retry lifecycle. <see cref="AttemptsUsed"/> counts attempts created, <see cref="MaxAttempts"/> is the total allowed (not a retry count).</summary>
-public sealed record BackupRetryView(int MaxAttempts, int AttemptsUsed, string State, DateTimeOffset? NextAttemptAt, string? LastFailureCode, string? LastFailureReason, bool? LastFailureRetryable, string OverlapPolicy, BackupRetryPolicyView Policy);
-public sealed record BackupAttemptView(Guid Id, int Number, string Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, string? Reason, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, string? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null);
+public sealed record BackupRetryView(int MaxAttempts, int AttemptsUsed, string State, DateTimeOffset? NextAttemptAt, string? LastFailureCode, string? LastFailureReason, bool? LastFailureRetryable, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView Policy);
+public sealed record BackupAttemptView(Guid Id, int Number, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, string? Reason, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, BackupTriggerView? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null);
 /// <summary>
 /// A stored backup. <see cref="State"/> is Available, DeletePending or Deleted (derived from the replicas). <see cref="RetentionExpiresAt"/> is fixed when the artifact
 /// was accepted; <see cref="DeleteAfter"/> is the earliest physical deletion of any replica still waiting. RunId, JobId and AttemptId let a history view link back.
@@ -395,11 +396,11 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         r.DeleteReason?.ToString(), r.DeletedAt, r.DeleteAttempts, r.DeleteFailureCode, r.DeleteNextAttemptAt, r.AgentExecuted ? nameof(BackupStorageExecutionLocation.Agent) : r.ExecutionLocation.ToString(), r.WaitingForAgent,
         r.StorageConnectionId == Guid.Empty ? null : r.StorageConnectionId, r.DeleteAbandonedAt);
 
-    public static BackupJobView ToView(BackupJob job, DateTimeOffset now) => new(job.Id, job.AgentId.Value, job.Name, job.BackupType, job.OverlapPolicy.ToString(),
+    public static BackupJobView ToView(BackupJob job, DateTimeOffset now) => new(job.Id, job.AgentId.Value, job.Name, job.BackupType, job.OverlapPolicy,
         ToView(job.RetryPolicy), job.Enabled, job.CreatedAt, ToWire(job.Configuration), job.Schedule is null ? null : ToView(job, job.Schedule, now), ToView(job.RetentionPolicy), ArchivedAt: job.ArchivedAt);
 
     private static BackupScheduleView ToView(BackupJob job, BackupSchedule schedule, DateTimeOffset now) => new(schedule.Enabled, schedule.CronExpression,
-        schedule.TimeZoneId, schedule.MissedRunGracePeriod.TotalSeconds, job.OverlapPolicy.ToString(), schedule.EffectiveFrom,
+        schedule.TimeZoneId, schedule.MissedRunGracePeriod.TotalSeconds, job.OverlapPolicy, schedule.EffectiveFrom,
         job.IsScheduled ? schedule.NextOccurrenceAfter(now) : null);
 
     /// <summary>The overlap policy a create request asks for: the job's, the schedule's, or Skip. Two different answers are a conflict, not a guess.</summary>
@@ -416,18 +417,18 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         var lastFailure = run.Attempts.Where(a => a.Status is BackupStatus.Failed or BackupStatus.AgentLost).OrderBy(a => a.Number).LastOrDefault();
         var retry = new BackupRetryView(run.RetryPolicy.MaxAttempts, run.CurrentAttemptNumber, run.RetryState.ToString(), run.NextAttemptAt,
             lastFailure?.TerminalReason, Reason(lastFailure?.TerminalReason), lastFailure is null ? null : BackupFailureCodes.IsRetryable(lastFailure.TerminalReason),
-            run.OverlapPolicy.ToString(), ToView(run.RetryPolicy));
-        return new(run.Id, run.JobId, run.AgentId.Value, RunStatus(run.Status, run.CancellationRequestedAt), run.BackupType, run.TriggerType,
+            run.OverlapPolicy, ToView(run.RetryPolicy));
+        return new(run.Id, run.JobId, run.AgentId.Value, RunStatus(run.Status, run.CancellationRequestedAt), run.BackupType, Enum.Parse<BackupTriggerView>(run.TriggerType),
             ToWire(run.Configuration), run.CurrentAttemptNumber, run.CreatedAt, run.StartedAt, run.CompletedAt, run.CancellationRequestedAt,
             run.TerminalReason, Reason(run.TerminalReason), retry, run.Attempts.OrderBy(a => a.Number).Select(a => new BackupAttemptView(a.Id, a.Number,
-                a.Status.ToString(), a.CreatedAt, a.StartedAt, a.CompletedAt, a.TerminalReason, Reason(a.TerminalReason),
+                RunStatus(a.Status, null), a.CreatedAt, a.StartedAt, a.CompletedAt, a.TerminalReason, Reason(a.TerminalReason),
                 a.Status is BackupStatus.Failed or BackupStatus.AgentLost ? BackupFailureCodes.IsRetryable(a.TerminalReason) : null, a.ProgressStage, a.ProgressPercent,
                 a.ProgressAt, a.Artifacts.Select(artifact => ToView(artifact, run.Id, run.JobId, run.Configuration)).ToArray(),
                 AttemptTrigger(run, a), ToView(BackupReplicationEvaluator.ForAttempt(run.Configuration, a)), a.StagingNeededBytes, a.StagingAvailableBytes)).ToArray(),
             run.ScheduledOccurrence, run.ScheduledOccurrence is { } scheduledFor ? Math.Max(0, (run.CreatedAt - scheduledFor).TotalSeconds) : null, run.ClaimDeadline, ToView(run.RetentionPolicy),
-            Replication: ToView(EffectiveReplication(run)), SizeAnomalyStatus: run.SizeAnomalyStatus,
+            Replication: ToView(EffectiveReplication(run)), SizeAnomalyStatus: run.SizeAnomalyStatus is null ? null : Enum.Parse<BackupSizeAnomalyView>(run.SizeAnomalyStatus),
             SizeAnomalyDeviationRatio: run.SizeAnomalyDeviationRatio, SizeAnomalyBaselineBytes: run.SizeAnomalyBaselineBytes)
-        { PauseReason = run.CurrentAttempt.PauseReason?.ToString(), PauseRequested = run.CurrentAttempt.PauseRequested };
+        { PauseReason = run.CurrentAttempt.PauseReason is { } pauseReason ? Enum.Parse<BackupPauseReasonView>(pauseReason.ToString()) : null, PauseRequested = run.CurrentAttempt.PauseRequested };
     }
 
     /// <summary>The replication of the attempt that decides the run: the succeeded one if any, else the latest that actually transferred something.</summary>
@@ -442,16 +443,16 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         health.DestinationCount, health.Status, health.PolicySatisfied, [.. health.Destinations.Select(d => new BackupDestinationHealthView(
             d.StorageProvider, d.StorageConnectionId, d.IsPrimary, d.State, d.FailureCode, Reason(d.FailureCode), d.ObjectMayRemain, d.ReplicaId, d.ReplicaStatus))]);
 
-    private static string AttemptTrigger(BackupRun run, BackupRunAttempt attempt)
+    private static BackupTriggerView AttemptTrigger(BackupRun run, BackupRunAttempt attempt)
     {
-        if (attempt.Number == 1) return run.TriggerType;
-        if (run.Facts.Any(fact => fact.AttemptId == attempt.Id && fact.Kind == "BackupManualRetryStarted")) return "ManualRetry";
-        if (run.Facts.Any(fact => fact.AttemptId == attempt.Id && fact.Kind == "BackupAutomaticRetryStarted")) return "AutomaticRetry";
-        return BackupTriggerTypes.Retry;
+        if (attempt.Number == 1) return Enum.Parse<BackupTriggerView>(run.TriggerType);
+        if (run.Facts.Any(fact => fact.AttemptId == attempt.Id && fact.Kind == "BackupManualRetryStarted")) return BackupTriggerView.ManualRetry;
+        if (run.Facts.Any(fact => fact.AttemptId == attempt.Id && fact.Kind == "BackupAutomaticRetryStarted")) return BackupTriggerView.AutomaticRetry;
+        return BackupTriggerView.Retry;
     }
 
-    public static string RunStatus(BackupStatus status, DateTimeOffset? cancellationRequestedAt) =>
-        cancellationRequestedAt is not null && status is BackupStatus.Leased or BackupStatus.Running ? "CancellationRequested" : status.ToString();
+    public static BackupRunViewStatus RunStatus(BackupStatus status, DateTimeOffset? cancellationRequestedAt) =>
+        cancellationRequestedAt is not null && status is BackupStatus.Leased or BackupStatus.Running ? BackupRunViewStatus.CancellationRequested : Enum.Parse<BackupRunViewStatus>(status.ToString());
 
     private static string? Reason(string? code) => code switch
     {

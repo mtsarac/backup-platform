@@ -22,11 +22,11 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
         var jobs = evidence.Select(item => Evaluate(item, now)).ToArray();
         double? average = jobs.Length == 0 ? null : Math.Round(jobs.Average(job => job.Score), 2);
         var anomalies = await store.ReadRecentSizeAnomaliesAsync(tenantId, now, cancellationToken);
-        var critical = jobs.Count(job => job.State == "Critical");
-        var degraded = jobs.Count(job => job.State == "Degraded");
+        var critical = jobs.Count(job => job.State == BackupHealthState.Critical);
+        var degraded = jobs.Count(job => job.State == BackupHealthState.Degraded);
         // TenantHealthState is the worst job state, not the average, so one broken job is never hidden behind healthy ones.
-        string? state = jobs.Length == 0 ? null : critical > 0 ? "Critical" : degraded > 0 ? "Degraded" : "Healthy";
-        return new(now, jobs.Length, average, state, jobs.Count(job => job.State == "Healthy"), degraded, critical, jobs,
+        BackupHealthState? state = jobs.Length == 0 ? null : critical > 0 ? BackupHealthState.Critical : degraded > 0 ? BackupHealthState.Degraded : BackupHealthState.Healthy;
+        return new(now, jobs.Length, average, state, jobs.Count(job => job.State == BackupHealthState.Healthy), degraded, critical, jobs,
             await store.ReadCapacityRisksAsync(tenantId, now, cancellationToken), anomalies.Items, anomalies.Total);
     }
 
@@ -84,5 +84,5 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
         (snapshot.FreeBytes is null || snapshot.FreeBytes >= 0 && snapshot.FreeBytes <= snapshot.TotalBytes) &&
         (snapshot.UsedBytes is null || snapshot.FreeBytes is null || snapshot.UsedBytes == snapshot.TotalBytes - snapshot.FreeBytes);
 
-    private static string Classify(double score) => score >= 80 ? "Healthy" : score >= 50 ? "Degraded" : "Critical";
+    private static BackupHealthState Classify(double score) => score >= 80 ? BackupHealthState.Healthy : score >= 50 ? BackupHealthState.Degraded : BackupHealthState.Critical;
 }

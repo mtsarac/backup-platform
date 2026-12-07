@@ -1,8 +1,9 @@
 import type { ListQueryParams } from '@/features/platform/types'
-export type QuotaState = 'Normal' | 'Warning' | 'Critical' | 'OverQuota' | 'Unlimited'
-export type EntitlementStatus = 'Active' | 'Suspended' | 'Expired' | 'NoSubscription'
-export type AccountingMode = 'LogicalArtifactBytes' | 'PhysicalReplicaBytes'
-export type EnforcementMode = 'BlockNewBackups' | 'WarnOnly' | 'None'
+import type { components } from '@/lib/api/generated'
+export type QuotaState = components['schemas']['QuotaState']
+export type EntitlementStatus = components['schemas']['EntitlementStatus']
+export type AccountingMode = components['schemas']['QuotaAccountingMode']
+export type EnforcementMode = components['schemas']['QuotaEnforcementMode']
 
 export const quotaStates: readonly QuotaState[] = ['Normal', 'Warning', 'Critical', 'OverQuota', 'Unlimited']
 
@@ -40,7 +41,7 @@ interface QuotaCommon {
   calculatedAt: string
 }
 
-export type TenantQuota = QuotaCommon
+export type TenantQuota = components['schemas']['TenantQuotaResponse']
 
 export interface PlatformTenantQuota extends QuotaCommon {
   tenantId: string

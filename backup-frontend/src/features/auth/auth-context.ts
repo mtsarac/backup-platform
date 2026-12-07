@@ -1,15 +1,5 @@
 import { createContext } from 'react'
-import type { TenantMembership, UserProfile } from './types'
-
-export type SecondFactorMethod = 'totp' | 'passkey' | 'recovery'
-
-export interface LoginChallengeResult {
-  secondFactorRequired?: boolean
-  requiresSecondFactor?: boolean
-  passwordChangeRequired?: boolean
-  requiresPasswordChange?: boolean
-  methods?: SecondFactorMethod[]
-}
+import type { LoginChallengeResult, TenantMembership, UserProfile } from './types'
 
 export interface AuthContextValue {
   user: UserProfile | null

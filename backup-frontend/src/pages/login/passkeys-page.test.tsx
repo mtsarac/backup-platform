@@ -7,7 +7,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
 import { AuthContext } from '@/features/auth/auth-context'
-import { PasskeysPage, type PasskeyItem } from './passkeys-page'
+import { PasskeysPage } from './passkeys-page'
+import type { Passkey } from '@/features/auth/types'
 
 const api = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof client>(), apiRequest: api }))
@@ -35,7 +36,7 @@ const auth = {
   refresh: vi.fn()
 }
 
-const mockPasskeys: PasskeyItem[] = [
+const mockPasskeys: Passkey[] = [
   { id: 'cred-1', name: 'Work YubiKey', createdAt: '2026-01-01T10:00:00Z', lastUsedAt: '2026-01-02T10:00:00Z' },
   { id: 'cred-2', name: 'MacBook Touch ID', createdAt: '2026-01-03T10:00:00Z', lastUsedAt: null }
 ]

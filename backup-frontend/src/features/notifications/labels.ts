@@ -1,9 +1,8 @@
 import { tx } from '@/lib/i18n'
-import type { ChannelKind, EventType, Severity, WebhookAuthentication } from './types'
 
 export type SecurityEventType = 'security_password_changed' | 'security_temporary_password' | 'security_password_reset' | 'security_account_disabled' | 'security_account_enabled' | 'security_factor_added' | 'security_factor_removed' | 'security_recovery_regenerated' | 'security_recovery_used' | 'security_email_changed' | 'security_suspicious_login'
 
-export const eventTypeLabels: Record<EventType | 'test' | 'recipient_verification' | 'backup_share_created' | 'backup_share_extended' | 'backup_share_revoked' | 'backup_deletion_warning' | 'demo_request_created' | SecurityEventType, string> = {
+export const eventTypeLabels: Record<string, string> = {
   get backup_failed() { return tx("Backup başarısız") },
   get backup_stale() { return tx("Backup güncel değil") },
   get agent_offline() { return tx("Agent çevrimdışı") },
@@ -30,7 +29,7 @@ export const eventTypeLabels: Record<EventType | 'test' | 'recipient_verificatio
   get security_email_changed() { return tx("E-posta adresiniz değiştirildi") },
   get security_suspicious_login() { return tx("Şüpheli giriş etkinliği") },
 }
-export const severityLabels: Record<Severity, string> = { get info() { return tx("Bilgi") }, get warning() { return tx("Uyarı") }, get critical() { return tx("Kritik") } }
-export const kindLabels: Record<ChannelKind, string> = { get email() { return tx("E-posta") }, get webhook() { return tx("Webhook") }, sms: 'SMS' }
-export const authenticationLabels: Record<WebhookAuthentication, string> = { get none() { return tx("Kimlik doğrulama yok") }, get bearer() { return tx("Bearer token") }, get hmac() { return tx("HMAC imzası") } }
-export const phaseLabels = { get raised() { return tx("Oluştu") }, get recovered() { return tx("Düzeldi") }, test: 'Test' } as const
+export const severityLabels: Record<string, string> = { get info() { return tx("Bilgi") }, get warning() { return tx("Uyarı") }, get critical() { return tx("Kritik") } }
+export const kindLabels: Record<string, string> = { get email() { return tx("E-posta") }, get webhook() { return tx("Webhook") }, sms: 'SMS' }
+export const authenticationLabels: Record<string, string> = { get none() { return tx("Kimlik doğrulama yok") }, get bearer() { return tx("Bearer token") }, get hmac() { return tx("HMAC imzası") } }
+export const phaseLabels: Record<string, string> = { get raised() { return tx("Oluştu") }, get recovered() { return tx("Düzeldi") }, test: 'Test' }

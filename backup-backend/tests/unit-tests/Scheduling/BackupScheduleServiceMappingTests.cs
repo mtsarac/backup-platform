@@ -84,7 +84,7 @@ public sealed class BackupScheduleServiceMappingTests
         var schedule = BackupSchedule.Create(true, "30 3 * * *", "Europe/Istanbul", TimeSpan.FromMinutes(90), Now);
         var view = BackupOrchestrator.ToView(Job(schedule, BackupOverlapPolicy.Queue), Clock);
         var shown = view.Schedule!;
-        Assert.Equal((true, "30 3 * * *", "Europe/Istanbul", 5400d, "Queue"), (shown.Enabled, shown.CronExpression, shown.TimeZone, shown.MissedRunGraceSeconds, shown.OverlapPolicy));
+        Assert.Equal((true, "30 3 * * *", "Europe/Istanbul", 5400d, BackupOverlapPolicy.Queue), (shown.Enabled, shown.CronExpression, shown.TimeZone, shown.MissedRunGraceSeconds, shown.OverlapPolicy));
         Assert.Equal(new DateTimeOffset(2026, 10, 6, 0, 30, 0, TimeSpan.Zero), shown.NextOccurrenceAt);
 
         var job = Job(schedule);
@@ -105,11 +105,11 @@ public sealed class BackupScheduleServiceMappingTests
 
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal(("Scheduled", Now.AddHours(1), 12d), (view.TriggerType, view.ScheduledFor, view.ScheduleDelaySeconds));
-        Assert.Equal(["Scheduled", "AutomaticRetry"], view.Attempts.OrderBy(a => a.Number).Select(a => a.Trigger));
+        Assert.Equal((BackupTriggerView.Scheduled, Now.AddHours(1), 12d), (view.TriggerType, view.ScheduledFor, view.ScheduleDelaySeconds));
+        Assert.Equal([BackupTriggerView.Scheduled, BackupTriggerView.AutomaticRetry], view.Attempts.OrderBy(a => a.Number).Select(a => a.Trigger));
         var manual = BackupOrchestrator.ToView(NewRun());
-        Assert.Equal(("Manual", null, null), (manual.TriggerType, manual.ScheduledFor, manual.ScheduleDelaySeconds));
-        Assert.Equal("Manual", Assert.Single(manual.Attempts).Trigger);
+        Assert.Equal((BackupTriggerView.Manual, null, null), (manual.TriggerType, manual.ScheduledFor, manual.ScheduleDelaySeconds));
+        Assert.Equal(BackupTriggerView.Manual, Assert.Single(manual.Attempts).Trigger);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class BackupScheduleServiceMappingTests
 
         var view = BackupOrchestrator.ToView(run);
 
-        Assert.Equal((BackupFailureCodes.ScheduleGraceExpired, "Cancelled"), (view.ReasonCode, view.Status));
+        Assert.Equal((BackupFailureCodes.ScheduleGraceExpired, BackupRunViewStatus.Cancelled), (view.ReasonCode, view.Status));
         Assert.Contains("grace period", view.Reason);
     }
 

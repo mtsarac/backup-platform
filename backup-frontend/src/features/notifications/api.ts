@@ -1,6 +1,6 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { query } from '@/features/platform/api'
-import type { CreateChannelInput, DeliveryFilters, DeliveryPage, NotificationChannel, NotificationPolicy, PolicyInput, UpdateChannelInput } from './types'
+import type { ChannelList, ChannelTestResult, CreateChannelInput, DeliveryFilters, DeliveryPage, NotificationChannel, NotificationPolicy, PolicyInput, UpdateChannelInput } from './types'
 
 const notifications = (tenantId: string, suffix: string) => tenantPath(tenantId, `notifications/${suffix}`)
 const channel = (tenantId: string, id: string, suffix = '') => notifications(tenantId, `channels/${encodeURIComponent(id)}${suffix}`)
@@ -14,7 +14,7 @@ export function updatePolicy(tenantId: string, input: PolicyInput) {
 }
 
 export function getChannels(tenantId: string, signal?: AbortSignal) {
-  return apiRequest<{ items: NotificationChannel[] }>(notifications(tenantId, 'channels'), { signal })
+  return apiRequest<ChannelList>(notifications(tenantId, 'channels'), { signal })
 }
 
 export function createChannel(tenantId: string, input: CreateChannelInput) {
@@ -43,7 +43,7 @@ export function deleteChannel(tenantId: string, id: string) {
 }
 
 export function testChannel(tenantId: string, id: string) {
-  return apiRequest<{ deliveryId: string }>(channel(tenantId, id, '/test'), { method: 'POST' })
+  return apiRequest<ChannelTestResult>(channel(tenantId, id, '/test'), { method: 'POST' })
 }
 
 export function getDeliveries(tenantId: string, filters: DeliveryFilters, signal?: AbortSignal) {

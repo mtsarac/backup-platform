@@ -29,7 +29,7 @@ const artifact = {
 } as unknown as BackupArtifact
 
 const targets: RestoreTargetsResponse = {
-  artifactId: 'artifact-1', sourceDatabase: 'SalesDB', backupType: 'Full', sizeBytes: 1,
+  artifactId: 'artifact-1', sourceDatabase: 'SalesDB', backupType: 'Full', sizeBytes: 1, engine: 'mssql',
   agents: [
     { agentId: 'agent-1', hostName: 'Verifier', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: true, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null, rejectionMessage: null },
     { agentId: 'agent-2', hostName: 'RestoreOnly', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: false, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null, rejectionMessage: null },
@@ -40,7 +40,7 @@ const targets: RestoreTargetsResponse = {
 const base: RestoreView = {
   id: 'ver-1', artifactId: 'artifact-1', replicaId: 'r1', agentId: 'agent-1', databaseName: 'bp_verify_ab12', status: 'Succeeded',
   mode: 'NewDatabase', overwritePolicy: 'Forbidden', sourceAccess: 'CentralStorage', purpose: 'Verification',
-  target: targets.targets[0].target, options: {}, createdAt: '2026-10-08T12:10:00Z', startedAt: '2026-10-08T12:10:05Z', completedAt: '2026-10-08T12:10:35Z',
+  target: targets.targets[0].target, options: { terminateActiveConnections: false, verifyChecksum: false, verifyBackup: false }, createdAt: '2026-10-08T12:10:00Z', startedAt: '2026-10-08T12:10:05Z', completedAt: '2026-10-08T12:10:35Z',
   cancellationRequestedAt: null, failureCode: null, reason: null, targetState: 'NotModified', targetStateSummary: null,
   progress: { stage: 'Completed', percent: 100, at: null }, replicaPinned: false, result: null, attempts: [],
   verificationOutcome: 'Restored',
@@ -246,12 +246,12 @@ describe('rollback copy removal', () => {
 describe('restores list', () => {
   it('shows one list with trial restores badged "Deneme" and no list-type selector', async () => {
     vi.mocked(RestoreApi.getRestores).mockResolvedValue(page([
-      { ...base, id: 'trial-1', purpose: 'Verification', databaseName: 'bp_verify_1', sourceDatabaseName: 'SalesDB', cleanup: cleanupOf({}) },
+      { ...base, id: 'trial-1', purpose: 'Verification', databaseName: 'bp_verify_1', cleanup: cleanupOf({}) },
       { ...base, id: 'real-1', purpose: 'Execution', databaseName: 'RestoredDb' },
     ]))
     renderAt(<RestoresPage />)
     expect(await screen.findByRole('link', { name: 'RestoredDb' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Doğrulama denemesi: SalesDB' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Doğrulama denemesi: SalesDB' })).toBeInTheDocument()
     expect(screen.queryByText('bp_verify_1')).not.toBeInTheDocument()
     expect(screen.getAllByText('Deneme')).toHaveLength(1)
     expect(screen.queryByRole('combobox', { name: 'Liste türü' })).not.toBeInTheDocument()

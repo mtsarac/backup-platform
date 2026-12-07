@@ -13,23 +13,13 @@ import { AuthContext } from '@/features/auth/auth-context'
 import { TenantContext } from '@/features/tenancy/tenant-context'
 import { API_BASE_URL, apiRequest } from '@/lib/api/client'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
+import type { InAppNotification } from './types'
 import { tx, useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { eventTypeLabels } from './labels'
 
 const shareEventTypes: Record<string, true> = { backup_share_created: true, backup_share_extended: true, backup_share_revoked: true }
 
-export interface InAppNotification {
-  id: string
-  eventId: string
-  type: string
-  subjectName: string
-  occurredAt: string
-  readAt: string | null
-  tenantId?: string | null
-  subjectKind?: string | null
-  subjectId?: string | null
-}
 
 function subjectHref(item: InAppNotification, role?: string, currentTenantId?: string): string | null {
   const tenantId = item.tenantId || currentTenantId

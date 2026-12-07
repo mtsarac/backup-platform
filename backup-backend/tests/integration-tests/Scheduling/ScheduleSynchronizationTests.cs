@@ -303,6 +303,6 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
 
         Assert.True(view!.Schedule!.Enabled);
         Assert.Equal(45 * 60, view.Schedule.MissedRunGraceSeconds);
-        Assert.Equal("Skip", view.Schedule.OverlapPolicy);
+        Assert.Equal(BackupOverlapPolicy.Skip, view.Schedule.OverlapPolicy);
     }
 }

@@ -7,10 +7,10 @@ namespace BackupPlatform.Application.Backups;
 
 public sealed record BackupHealthFactor(int Score, int MaxScore, string Status, string Reason);
 public sealed record BackupHealthFactors(BackupHealthFactor Freshness, BackupHealthFactor Replication, BackupHealthFactor RestoreVerification, BackupHealthFactor StorageCapacity);
-public sealed record BackupJobHealth(Guid JobId, string JobName, int Score, string State, DateTimeOffset EvaluatedAt, BackupHealthFactors Factors);
+public sealed record BackupJobHealth(Guid JobId, string JobName, int Score, BackupHealthState State, DateTimeOffset EvaluatedAt, BackupHealthFactors Factors);
 public sealed record BackupCapacityRisk(Guid ConnectionId, string ConnectionName, string Status, long? TotalBytes, long? UsedBytes, long? FreeBytes, DateTimeOffset ReportedAt);
 public sealed record BackupRecentSizeAnomaly(Guid RunId, Guid JobId, string JobName, DateTimeOffset CompletedAt, long SizeBytes, long BaselineMeanBytes, double DeviationRatio);
-public sealed record BackupHealthSummary(DateTimeOffset EvaluatedAt, int TotalJobs, double? AverageScore, string? State, int Healthy, int Degraded, int Critical,
+public sealed record BackupHealthSummary(DateTimeOffset EvaluatedAt, int TotalJobs, double? AverageScore, BackupHealthState? State, int Healthy, int Degraded, int Critical,
     IReadOnlyList<BackupJobHealth> Jobs, IReadOnlyList<BackupCapacityRisk> CapacityRisks, IReadOnlyList<BackupRecentSizeAnomaly> RecentSizeAnomalies, int RecentSizeAnomaliesTotal);
 public sealed record BackupHealthEvidence(BackupJob Job, DateTimeOffset? LastSucceededAt, int VerifiedReplicas, RestoreStatus? LatestVerificationStatus,
     DateTimeOffset? LatestVerificationAt, IReadOnlyList<StorageCapacitySnapshot?> DestinationCapacity);

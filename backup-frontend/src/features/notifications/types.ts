@@ -1,5 +1,8 @@
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
-import type { ListQueryParams, PagedResult } from '@/features/platform/types'
+import type { ListQueryParams } from '@/features/platform/types'
+import type { components } from '@/lib/api/generated'
+
+type Schemas = components['schemas']
 
 export const eventTypes = ['backup_failed', 'backup_stale', 'agent_offline', 'quota_critical', 'replica_degraded', 'storage_capacity_critical', 'backup_size_anomaly'] as const
 export const severities = ['info', 'warning', 'critical'] as const
@@ -15,68 +18,16 @@ export type ChannelKind = (typeof channelKinds)[number]
 export type WebhookAuthentication = (typeof webhookAuthentications)[number]
 export type DeliveryStatus = (typeof deliveryStatuses)[number]
 
-export interface PolicyInput {
-  enabled: boolean
-  eventTypes: EventType[]
-  minimumSeverity: Severity
-  channelKinds: ChannelKind[]
-  recoveryNotifications: boolean
-  staleAfterHours: number
-  agentOfflineAfterMinutes: number
-  reminderIntervalHours: number
-  maxNotificationsPerHour: number
-}
-
-export interface NotificationPolicy extends PolicyInput {
-  updatedAt: string | null
-  transports: { email: { available: boolean }; sms: { available: boolean } }
-}
-
-export interface ChannelLastDelivery { status: DeliveryStatus; at: string; errorCode: string | null }
-
-export interface NotificationChannel {
-  id: string
-  kind: ChannelKind
-  name: string
-  targetDisplay: string
-  enabled: boolean
-  recipientVerified: boolean | null
-  authentication: WebhookAuthentication
-  hasSecret: boolean
-  secretUpdatedAt: string | null
-  createdAt: string
-  updatedAt: string
-  lastDelivery: ChannelLastDelivery | null
-}
-
-export interface CreateChannelInput {
-  kind: ChannelKind
-  name: string
-  target: string
-  authentication?: WebhookAuthentication
-  secret?: string
-}
-
-export interface UpdateChannelInput { name?: string; target?: string; authentication?: WebhookAuthentication }
-
-export interface NotificationDelivery {
-  id: string
-  eventId: string
-  eventType: EventType | 'test' | 'recipient_verification'
-  phase: 'raised' | 'recovered' | 'test'
-  severity: Severity
-  subjectKind: string
-  subjectName: string
-  channelKind: ChannelKind
-  channelName: string
-  targetDisplay: string
-  status: DeliveryStatus
-  attempts: number
-  errorCode: string | null
-  nextAttemptAt: string | null
-  sentAt: string | null
-  createdAt: string
-}
+export type PolicyInput = Schemas['NotificationPolicyRequest']
+export type NotificationPolicy = Schemas['NotificationPolicyResponse']
+export type ChannelLastDelivery = Schemas['LastDeliveryView']
+export type NotificationChannel = Schemas['NotificationChannelView']
+export type ChannelList = Schemas['NotificationChannelListResponse']
+export type CreateChannelInput = Schemas['CreateNotificationChannelRequest']
+export type UpdateChannelInput = Schemas['UpdateNotificationChannelRequest']
+export type NotificationDelivery = Schemas['NotificationDeliveryView']
+export type ChannelTestResult = Schemas['NotificationTestResponse']
+export type InAppNotification = Schemas['InAppNotificationMessage']
 
 export interface DeliveryFilters extends ListQueryParams { status?: DeliveryStatus; kind?: ChannelKind; eventType?: EventType | 'test' }
-export type DeliveryPage = PagedResult<NotificationDelivery>
+export type DeliveryPage = Schemas['PagedResultOfNotificationDeliveryView']

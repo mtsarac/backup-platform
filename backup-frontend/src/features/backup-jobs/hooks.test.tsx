@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRunBackupJob, useSaveBackupJob } from './hooks'
 import { saveBackupJob, startJobRun } from './api'
 import { pendingKeys } from '@/lib/idempotency-key'
+import type { BackupRun } from '@/features/backups/types'
+import { makeRun } from '@/features/backups/test-data'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
@@ -15,21 +17,21 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => { vi.clearAllMocks() })
 describe('manuel çalıştırma', () => {
   it('eşzamanlı ikinci tıklamayı engeller', async () => {
-    let resolve!: (value: { id: string }) => void
+    let resolve!: (value: BackupRun) => void
     vi.mocked(startJobRun).mockImplementation(() => new Promise(done => { resolve = done }))
     const { result } = renderHook(useRunBackupJob, { wrapper })
     await act(async () => {
       const first = result.current.run('job-a')
       await expect(result.current.run('job-a')).resolves.toBeUndefined()
       await Promise.resolve()
-      resolve({ id: 'run-a' })
+      resolve(makeRun({ id: 'run-a' }))
       await first
     })
     expect(startJobRun).toHaveBeenCalledTimes(1)
     expect(vi.mocked(startJobRun).mock.calls[0][2]).toMatch(/^[0-9a-f-]{36}$/i)
   })
   it('belirsiz ağ hatasından sonra aynı idempotency anahtarını kullanır', async () => {
-    vi.mocked(startJobRun).mockRejectedValueOnce(new TypeError('Network failed')).mockResolvedValue({ id: 'run-a' })
+    vi.mocked(startJobRun).mockRejectedValueOnce(new TypeError('Network failed')).mockResolvedValue(makeRun({ id: 'run-a' }))
     const { result } = renderHook(useRunBackupJob, { wrapper })
     await act(async () => { await expect(result.current.run('job-a')).rejects.toThrow('Network failed') })
     await act(async () => { await result.current.run('job-a') })

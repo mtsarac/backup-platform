@@ -112,7 +112,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
                     onChange={(e) => changeDatabaseName(e.target.value)}
                   >
                     <option value="">{tx("Bir veritabanı seçin")}</option>
-                    {discoveryData.result.discovery.databases.map((db) => (
+                    {(discoveryData.result.discovery.databases ?? []).map((db) => (
                       <option key={db.name} value={db.name} disabled={db.isSystem}>
                         {db.isSystem ? tx('{0} (sistem veritabanı, seçilemez)', { "0": db.name }) : `${db.name} (${db.availability})`}
                       </option>

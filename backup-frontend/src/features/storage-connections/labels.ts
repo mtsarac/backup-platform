@@ -4,7 +4,7 @@ import { ApiError } from '@/lib/api/client'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { formatBytes } from '@/lib/format'
 import type {
-  ConfigurationValue, ConnectionTest, ConnectionView, ExecutionLocation, ProviderDescriptor, ProviderTopology, TestMode,
+  ConnectionTest, ConnectionView, ExecutionLocation, ProviderDescriptor, ProviderTopology, TestMode,
   
 } from './types'
 
@@ -122,7 +122,7 @@ export function secretStatusLabel(connection: Pick<ConnectionView, 'hasSecret'>)
   return connection.hasSecret ? tx(SECRET_PRESENT_LABEL) : tx(SECRET_ABSENT_LABEL)
 }
 
-function configurationValue(value: ConfigurationValue, kind?: string) {
+function configurationValue(value: string, kind?: string) {
   if (value === null || value === '') return '-'
   if (kind === 'Boolean' || value === 'true' || value === 'false') return value === 'true' ? tx('Evet') : tx('Hayır')
   return String(value)
