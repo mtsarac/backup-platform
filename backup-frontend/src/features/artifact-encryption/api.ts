@@ -1,10 +1,10 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
-import type { RotateWrapKeyResult, TenantEncryption, WrapKey, WrapKeyList } from './types'
+import type { RetireWrapKeyResult, RotateWrapKeyResult, TenantEncryption, WrapKeyList } from './types'
 
 const wrapKeysPath = (tenantId: string) => `platform/tenants/${encodeURIComponent(tenantId)}/wrap-keys`
 export const getWrapKeys = (tenantId: string, signal?: AbortSignal) => apiRequest<WrapKeyList>(wrapKeysPath(tenantId), { signal })
 export const rotateWrapKey = (tenantId: string) => apiRequest<RotateWrapKeyResult>(`${wrapKeysPath(tenantId)}/rotate`, { method: 'POST' })
-export const retireWrapKey = (tenantId: string, version: number) => apiRequest<{ key: WrapKey }>(`${wrapKeysPath(tenantId)}/${version}/retire`, { method: 'POST' })
+export const retireWrapKey = (tenantId: string, version: number) => apiRequest<RetireWrapKeyResult>(`${wrapKeysPath(tenantId)}/${version}/retire`, { method: 'POST' })
 
 const encryptionPath = (tenantId: string) => tenantPath(tenantId, 'encryption')
 export const getTenantEncryption = (tenantId: string, signal?: AbortSignal) => apiRequest<TenantEncryption>(encryptionPath(tenantId), { signal })

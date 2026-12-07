@@ -246,7 +246,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformEncryptionStatusResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1383,7 +1390,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPolicyResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1414,7 +1428,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPolicyChangeResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1426,7 +1447,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettingsResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1452,7 +1480,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSettingsResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2082,7 +2117,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSummaryResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2132,7 +2174,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfPlatformTenantResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2157,8 +2206,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTenantResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2181,7 +2237,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTenantDetailResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2218,7 +2281,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTenantResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2256,8 +2326,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionRequestedResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2278,7 +2355,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionStatus"
+                }
+              }
+            }
           }
         }
       }
@@ -2317,7 +2401,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionCompletedResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2356,7 +2447,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDeletionCompletedResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2415,7 +2513,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfPlatformMembershipResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2451,8 +2556,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformMembershipResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2556,7 +2668,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfPlatformAgentResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2588,7 +2707,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAgentDetailResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2638,7 +2764,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfPlatformUserResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2663,8 +2796,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUserResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2703,7 +2843,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUserResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2742,7 +2889,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUserResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2765,7 +2919,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUserResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2804,7 +2965,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUserResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2862,7 +3030,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfPlatformAuditEntryResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2891,7 +3066,17 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DemoRequestResponse"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2903,7 +3088,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoRequestNotificationPreferenceResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -2929,7 +3121,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoRequestNotificationPreferenceResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2986,7 +3185,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfPlanResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3011,8 +3217,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3051,7 +3264,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3090,7 +3310,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3113,7 +3340,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSubscriptionResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3150,7 +3384,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignSubscriptionResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3171,7 +3412,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3230,7 +3478,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfSubscriptionResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3253,7 +3508,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3276,7 +3538,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3315,7 +3584,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3434,7 +3710,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaPolicyListResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -3459,8 +3742,15 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaPolicyResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3499,7 +3789,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaPolicyUpdateResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3522,7 +3819,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantStorageUsageResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3545,7 +3849,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTenantQuotaResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3568,7 +3879,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReconciliationResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3591,7 +3909,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReconciliationResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3655,7 +3980,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsageListResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -5132,7 +5464,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTransportsResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -5154,25 +5493,22 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTransportResponse"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/api/platform/notification-transports/{key}/secret": {
+    "/api/platform/notification-transports/email/secret": {
       "put": {
         "tags": [
-          "NotificationEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
+          "BackupPlatform.Api"
         ],
         "requestBody": {
           "content": {
@@ -5186,27 +5522,77 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTransportResponse"
+                }
+              }
+            }
           }
         }
       },
       "delete": {
         "tags": [
-          "NotificationEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "key",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
+          "BackupPlatform.Api"
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/notification-transports/sms/secret": {
+      "put": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsTransportResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsTransportResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -5256,7 +5642,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfFailedDeliveryResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -5291,7 +5684,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationHistoryRetentionResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -5311,7 +5711,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationHistoryRetentionResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -9070,7 +9477,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrapKeyListResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -9092,8 +9506,15 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateWrapKeyResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -9126,7 +9547,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetireWrapKeyResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -10009,6 +10437,43 @@
           "offline"
         ]
       },
+      "AgentCountsResponse": {
+        "required": [
+          "total",
+          "online",
+          "offline",
+          "unknown",
+          "disabled",
+          "revoked"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "online": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offline": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unknown": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "disabled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revoked": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AgentDiscoveredDatabase": {
         "type": "object",
         "properties": {
@@ -10443,6 +10908,54 @@
           }
         }
       },
+      "AgentSettingsLimitsResponse": {
+        "required": [
+          "minMinutes",
+          "maxMinutes"
+        ],
+        "type": "object",
+        "properties": {
+          "minMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentSettingsResponse": {
+        "required": [
+          "serverUrl",
+          "enrollmentTokenLifetimeMinutes",
+          "limits",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "serverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "enrollmentTokenLifetimeMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/AgentSettingsLimitsResponse"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "AntiforgeryTokenResponse": {
         "required": [
           "requestToken",
@@ -10556,6 +11069,29 @@
           }
         }
       },
+      "AssignSubscriptionResponse": {
+        "required": [
+          "outcome",
+          "subscription",
+          "previousSubscriptionId"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          },
+          "subscription": {
+            "$ref": "#/components/schemas/SubscriptionResponse"
+          },
+          "previousSubscriptionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "AttestationResponse": {
         "required": [
           "attestationObject",
@@ -10580,6 +11116,15 @@
             }
           }
         }
+      },
+      "AuditActorKind": {
+        "enum": [
+          "PlatformAdmin",
+          "UserAdmin",
+          "System",
+          "User",
+          "Anonymous"
+        ]
       },
       "AuditRetentionSettingsView": {
         "required": [
@@ -13288,6 +13833,62 @@
           }
         }
       },
+      "CentralVolumeCapacity": {
+        "required": [
+          "configured",
+          "status",
+          "totalBytes",
+          "usedBytes",
+          "freeBytes",
+          "reservedFreeBytes",
+          "uploadsAccepted",
+          "reportedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "usedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "reservedFreeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "uploadsAccepted": {
+            "type": "boolean"
+          },
+          "reportedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CertificateEnrollmentRequest": {
         "required": [
           "signingRequestPem"
@@ -13838,6 +14439,50 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "DemoRequestNotificationPreferenceResponse": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DemoRequestResponse": {
+        "required": [
+          "id",
+          "name",
+          "company",
+          "email",
+          "message",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -14715,6 +15360,35 @@
           }
         }
       },
+      "EffectiveStorageLimitResponse": {
+        "required": [
+          "unlimited",
+          "bytes",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "unlimited": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "source": {
+            "$ref": "#/components/schemas/EffectiveStorageLimitSource"
+          }
+        }
+      },
+      "EffectiveStorageLimitSource": {
+        "enum": [
+          "plan",
+          "override"
+        ]
+      },
       "EmailRecoveryResponse": {
         "required": [
           "available"
@@ -14771,6 +15445,81 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "EmailTransportResponse": {
+        "required": [
+          "enabled",
+          "configured",
+          "host",
+          "port",
+          "security",
+          "username",
+          "fromAddress",
+          "fromName",
+          "hasSecret",
+          "secretUpdatedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "port": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "security": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -14955,6 +15704,91 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "FailedDeliveryResponse": {
+        "required": [
+          "id",
+          "tenantId",
+          "eventId",
+          "eventType",
+          "phase",
+          "severity",
+          "subjectKind",
+          "subjectName",
+          "channelKind",
+          "channelName",
+          "targetDisplay",
+          "attempts",
+          "errorCode",
+          "createdAt",
+          "completedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "subjectKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subjectName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "channelKind": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "targetDisplay": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -15342,6 +16176,18 @@
           }
         }
       },
+      "NotificationHistoryRetentionResponse": {
+        "required": [
+          "retentionDays"
+        ],
+        "type": "object",
+        "properties": {
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "NotificationPolicyRequest": {
         "type": "object",
         "properties": {
@@ -15525,6 +16371,27 @@
           }
         }
       },
+      "NotificationTransportsResponse": {
+        "required": [
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailTransportResponse"
+          },
+          "sms": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SmsTransportResponse"
+              }
+            ]
+          }
+        }
+      },
       "PagedResultOfBackupArtifactView": {
         "required": [
           "items",
@@ -15583,6 +16450,35 @@
           }
         }
       },
+      "PagedResultOfFailedDeliveryResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailedDeliveryResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfNotificationDeliveryView": {
         "required": [
           "items",
@@ -15596,6 +16492,209 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NotificationDeliveryView"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfPlanResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfPlatformAgentResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAgentResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfPlatformAuditEntryResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAuditEntryResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfPlatformMembershipResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformMembershipResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfPlatformTenantResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformTenantResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfPlatformUserResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformUserResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedResultOfSubscriptionResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionResponse"
             }
           },
           "totalCount": {
@@ -15763,12 +16862,408 @@
           }
         }
       },
+      "PlanResponse": {
+        "required": [
+          "planId",
+          "name",
+          "enabled",
+          "storageLimitBytes",
+          "quotaPolicyReference",
+          "policyConfigurationVersion",
+          "isSystem",
+          "systemKey",
+          "tenantCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "storageLimitBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "quotaPolicyReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policyConfigurationVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "systemKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tenantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformAgentDetailResponse": {
+        "required": [
+          "tenantId",
+          "tenantName",
+          "agentId",
+          "hostName",
+          "status",
+          "connectivity",
+          "operationalStatus",
+          "platform",
+          "osDescription",
+          "agentVersion",
+          "protocolVersion",
+          "capabilityCount",
+          "capabilityRevision",
+          "capabilitiesReportedAt",
+          "lastSeenAt",
+          "enrolledAt",
+          "lastHeartbeatAt",
+          "lastConnectedAt",
+          "runtimeVersion",
+          "capabilities"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "connectivity": {
+            "$ref": "#/components/schemas/AgentConnectivityState"
+          },
+          "operationalStatus": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "osDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agentVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "protocolVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilityCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capabilityRevision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilitiesReportedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "enrolledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastHeartbeatAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastConnectedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "runtimeVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentCapabilityResponse"
+            }
+          }
+        }
+      },
+      "PlatformAgentResponse": {
+        "required": [
+          "tenantId",
+          "tenantName",
+          "agentId",
+          "hostName",
+          "status",
+          "connectivity",
+          "operationalStatus",
+          "platform",
+          "osDescription",
+          "agentVersion",
+          "protocolVersion",
+          "capabilityCount",
+          "capabilityRevision",
+          "capabilitiesReportedAt",
+          "lastSeenAt",
+          "enrolledAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "connectivity": {
+            "$ref": "#/components/schemas/AgentConnectivityState"
+          },
+          "operationalStatus": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "osDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agentVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "protocolVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilityCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "capabilityRevision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilitiesReportedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "enrolledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformAuditEntryResponse": {
+        "required": [
+          "id",
+          "at",
+          "actorUserId",
+          "actorDisplayName",
+          "actorKind",
+          "action",
+          "tenantId",
+          "tenantName",
+          "targetType",
+          "targetId",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorDisplayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorKind": {
+            "$ref": "#/components/schemas/AuditActorKind"
+          },
+          "action": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "tenantName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "PlatformEncryptionStatusResponse": {
+        "required": [
+          "platformRecovery"
+        ],
+        "type": "object",
+        "properties": {
+          "platformRecovery": {
+            "$ref": "#/components/schemas/PlatformRecoveryStatusResponse"
+          }
+        }
+      },
       "PlatformMembershipRequest": {
         "type": "object",
         "properties": {
           "userId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "PlatformMembershipResponse": {
+        "required": [
+          "userId",
+          "displayName",
+          "loginIdentifier"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "loginIdentifier": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15798,6 +17293,214 @@
           }
         }
       },
+      "PlatformRecoveryStatusResponse": {
+        "required": [
+          "configured",
+          "keyId"
+        ],
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "keyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PlatformSummaryResponse": {
+        "required": [
+          "tenants",
+          "users",
+          "agents",
+          "enabledBackupJobs",
+          "failedRunsLast24Hours"
+        ],
+        "type": "object",
+        "properties": {
+          "tenants": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "agents": {
+            "$ref": "#/components/schemas/AgentCountsResponse"
+          },
+          "enabledBackupJobs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failedRunsLast24Hours": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlatformTenantDetailResponse": {
+        "required": [
+          "tenantId",
+          "name",
+          "memberCount",
+          "enabledBackupJobs",
+          "agents",
+          "enrollment"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabledBackupJobs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "agents": {
+            "$ref": "#/components/schemas/AgentCountsResponse"
+          },
+          "enrollment": {
+            "$ref": "#/components/schemas/PlatformTenantEnrollmentResponse"
+          }
+        }
+      },
+      "PlatformTenantEnrollmentResponse": {
+        "required": [
+          "enabled",
+          "changedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "changedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformTenantQuotaResponse": {
+        "required": [
+          "tenantId",
+          "limitBytes",
+          "unlimited",
+          "usedBytes",
+          "reservedBytes",
+          "remainingBytes",
+          "state",
+          "warningThreshold",
+          "criticalThreshold",
+          "accountingMode",
+          "enforcementMode",
+          "subscriptionStatus",
+          "newBackupsAllowed",
+          "denialCode",
+          "policy",
+          "plan",
+          "includedStorageScopes",
+          "calculatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limitBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "unlimited": {
+            "type": "boolean"
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remainingBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/QuotaState"
+          },
+          "warningThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "criticalThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accountingMode": {
+            "$ref": "#/components/schemas/QuotaAccountingMode"
+          },
+          "enforcementMode": {
+            "$ref": "#/components/schemas/QuotaEnforcementMode"
+          },
+          "subscriptionStatus": {
+            "$ref": "#/components/schemas/EntitlementStatus"
+          },
+          "newBackupsAllowed": {
+            "type": "boolean"
+          },
+          "denialCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policy": {
+            "$ref": "#/components/schemas/QuotaPolicyReferenceResponse"
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotaPlanResponse"
+              }
+            ]
+          },
+          "includedStorageScopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
+            }
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PlatformTenantRequest": {
         "type": "object",
         "properties": {
@@ -15806,6 +17509,36 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PlatformTenantResponse": {
+        "required": [
+          "tenantId",
+          "name",
+          "memberCount",
+          "agentCount",
+          "enrollmentEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "agentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enrollmentEnabled": {
+            "type": "boolean"
           }
         }
       },
@@ -15851,6 +17584,68 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "PlatformUserResponse": {
+        "required": [
+          "userId",
+          "displayName",
+          "username",
+          "email",
+          "role",
+          "membershipCount",
+          "isDisabled",
+          "isManuallyDisabled",
+          "isSecurityDisabled",
+          "isNoMembershipDisabled",
+          "manualDisableReason"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "membershipCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isDisabled": {
+            "type": "boolean"
+          },
+          "isManuallyDisabled": {
+            "type": "boolean"
+          },
+          "isSecurityDisabled": {
+            "type": "boolean"
+          },
+          "isNoMembershipDisabled": {
+            "type": "boolean"
+          },
+          "manualDisableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -15964,6 +17759,41 @@
           }
         }
       },
+      "QuotaPolicyListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaPolicyResponse"
+            }
+          }
+        }
+      },
+      "QuotaPolicyReferenceResponse": {
+        "required": [
+          "policyId",
+          "key",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "QuotaPolicyRequest": {
         "type": "object",
         "properties": {
@@ -16019,6 +17849,94 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "QuotaPolicyResponse": {
+        "required": [
+          "policyId",
+          "key",
+          "name",
+          "version",
+          "accountingMode",
+          "includedStorageScopes",
+          "enforcementMode",
+          "finitePackageBehavior",
+          "warningThresholdPercent",
+          "criticalThresholdPercent",
+          "enabled",
+          "isDefault",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accountingMode": {
+            "$ref": "#/components/schemas/QuotaAccountingMode"
+          },
+          "includedStorageScopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
+            }
+          },
+          "enforcementMode": {
+            "$ref": "#/components/schemas/QuotaEnforcementMode"
+          },
+          "finitePackageBehavior": {
+            "type": "string"
+          },
+          "warningThresholdPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "criticalThresholdPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QuotaPolicyUpdateResponse": {
+        "required": [
+          "policy",
+          "tenantsRecalculated"
+        ],
+        "type": "object",
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/QuotaPolicyResponse"
+          },
+          "tenantsRecalculated": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -17707,6 +19625,17 @@
           }
         }
       },
+      "RetireWrapKeyResponse": {
+        "required": [
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/WrapKeyResponse"
+          }
+        }
+      },
       "RevokeBackupShareRequest": {
         "type": "object",
         "properties": {
@@ -17714,6 +19643,28 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "RotateWrapKeyResponse": {
+        "required": [
+          "key",
+          "previousKey"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/WrapKeyResponse"
+          },
+          "previousKey": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WrapKeyResponse"
+              }
             ]
           }
         }
@@ -17814,6 +19765,77 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "SmsTransportResponse": {
+        "required": [
+          "enabled",
+          "configured",
+          "provider",
+          "endpoint",
+          "authentication",
+          "username",
+          "headerName",
+          "sender",
+          "hasSecret",
+          "secretUpdatedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "headerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sender": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -18366,6 +20388,13 @@
           "Boolean"
         ]
       },
+      "StorageLimitOverrideKind": {
+        "enum": [
+          "none",
+          "limited",
+          "unlimited"
+        ]
+      },
       "StorageLimitOverrideRequest": {
         "type": "object",
         "properties": {
@@ -18374,6 +20403,25 @@
               "null",
               "string"
             ]
+          },
+          "bytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "StorageLimitOverrideResponse": {
+        "required": [
+          "kind",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/StorageLimitOverrideKind"
           },
           "bytes": {
             "type": [
@@ -18613,6 +20661,263 @@
           null
         ]
       },
+      "StorageUsageListResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize",
+          "soldBytes",
+          "centralCapacity"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageUsageRowResponse"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "soldBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "centralCapacity": {
+            "$ref": "#/components/schemas/CentralVolumeCapacity"
+          }
+        }
+      },
+      "StorageUsageRowResponse": {
+        "required": [
+          "tenantId",
+          "tenantName",
+          "plan",
+          "subscriptionStatus",
+          "limitBytes",
+          "unlimited",
+          "usedBytes",
+          "reservedBytes",
+          "remainingBytes",
+          "state",
+          "warningThreshold",
+          "criticalThreshold",
+          "accountingMode",
+          "enforcementMode",
+          "newBackupsAllowed",
+          "denialCode",
+          "policy",
+          "hasUsage",
+          "usageCurrent",
+          "calculatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotaPlanResponse"
+              }
+            ]
+          },
+          "subscriptionStatus": {
+            "$ref": "#/components/schemas/EntitlementStatus"
+          },
+          "limitBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "unlimited": {
+            "type": "boolean"
+          },
+          "usedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "reservedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "remainingBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotaState"
+              }
+            ]
+          },
+          "warningThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "criticalThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accountingMode": {
+            "$ref": "#/components/schemas/QuotaAccountingMode"
+          },
+          "enforcementMode": {
+            "$ref": "#/components/schemas/QuotaEnforcementMode"
+          },
+          "newBackupsAllowed": {
+            "type": "boolean"
+          },
+          "denialCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "policy": {
+            "$ref": "#/components/schemas/QuotaPolicyReferenceResponse"
+          },
+          "hasUsage": {
+            "type": "boolean"
+          },
+          "usageCurrent": {
+            "type": "boolean"
+          },
+          "calculatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SubscriptionResponse": {
+        "required": [
+          "subscriptionId",
+          "tenantId",
+          "planId",
+          "planName",
+          "planStorageLimitBytes",
+          "status",
+          "startsAt",
+          "endsAt",
+          "storageLimitOverride",
+          "effectiveStorageLimit",
+          "assignedByUserId",
+          "assignedByDisplayName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "planStorageLimitBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "storageLimitOverride": {
+            "$ref": "#/components/schemas/StorageLimitOverrideResponse"
+          },
+          "effectiveStorageLimit": {
+            "$ref": "#/components/schemas/EffectiveStorageLimitResponse"
+          },
+          "assignedByUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "assignedByDisplayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubscriptionStatus": {
+        "enum": [
+          "Active",
+          "Suspended",
+          "Expired",
+          "Superseded"
+        ]
+      },
       "TaskStorageCatalogRecord": {
         "required": [
           "fileId",
@@ -18716,6 +21021,74 @@
           }
         }
       },
+      "TenantDeletionCompletedResponse": {
+        "required": [
+          "completed"
+        ],
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TenantDeletionReplica": {
+        "required": [
+          "replicaId",
+          "artifactId",
+          "provider",
+          "target",
+          "key",
+          "status",
+          "agentId",
+          "deleteAfter",
+          "abandonedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "replicaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "deleteAfter": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "abandonedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "TenantDeletionRequest": {
         "type": "object",
         "properties": {
@@ -18724,6 +21097,36 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TenantDeletionRequestedResponse": {
+        "required": [
+          "requested"
+        ],
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TenantDeletionStatus": {
+        "required": [
+          "requestedAt",
+          "pendingReplicas"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pendingReplicas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantDeletionReplica"
+            }
           }
         }
       },
@@ -18902,6 +21305,79 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TenantStorageUsageResponse": {
+        "required": [
+          "tenantId",
+          "usedBytes",
+          "reservedBytes",
+          "calculatedAt",
+          "accountingMode",
+          "policyId",
+          "policyKey",
+          "policyVersion",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accountingMode": {
+            "$ref": "#/components/schemas/QuotaAccountingMode"
+          },
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policyKey": {
+            "type": "string"
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TenantSubscriptionResponse": {
+        "required": [
+          "tenantId",
+          "subscription"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscription": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SubscriptionResponse"
+              }
+            ]
           }
         }
       },
@@ -19332,6 +21808,71 @@
           }
         }
       },
+      "UsageReconciliationResponse": {
+        "required": [
+          "tenantId",
+          "drifted",
+          "previousUsedBytes",
+          "previousReservedBytes",
+          "previousPolicyVersion",
+          "usedBytes",
+          "reservedBytes",
+          "policyId",
+          "policyVersion",
+          "reservationsReleased"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "drifted": {
+            "type": "boolean"
+          },
+          "previousUsedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "previousReservedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "previousPolicyVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "usedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reservationsReleased": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "UserProfileResponse": {
         "required": [
           "userId",
@@ -19361,6 +21902,50 @@
           "PlatformAdmin",
           "UserAdmin"
         ]
+      },
+      "WrapKeyListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WrapKeyResponse"
+            }
+          }
+        }
+      },
+      "WrapKeyResponse": {
+        "required": [
+          "version",
+          "keyId",
+          "state",
+          "createdAt",
+          "artifactCount"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TenantWrapKeyState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "artifactCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       }
     }
   },

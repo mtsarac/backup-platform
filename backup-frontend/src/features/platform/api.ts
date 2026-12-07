@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api/client'
+import type { components } from '@/lib/api/generated'
 import type {
   AuditFilters, CreateUserInput, ListQueryParams, PageParams, PagedResult, PlatformAgent, PlatformAgentDetail,
   PlatformAgentFilters, PlatformAuditEntry, PlatformMembership, PlatformSummary, PlatformTenant, PlatformTenantDetail,
@@ -18,6 +19,8 @@ export function query(params: object) {
   return text ? `?${text}` : ''
 }
 
+type PlatformEncryptionStatus = components['schemas']['PlatformEncryptionStatusResponse']
+
 const tenantUrl = (tenantId: string) => `platform/tenants/${encodeURIComponent(tenantId)}`
 
 export function getSummary(signal?: AbortSignal) {
@@ -25,7 +28,7 @@ export function getSummary(signal?: AbortSignal) {
 }
 
 export function getPlatformEncryptionStatus(signal?: AbortSignal) {
-  return apiRequest<{ platformRecovery: { configured: boolean; keyId: string | null } }>('platform/encryption/status', { signal })
+  return apiRequest<PlatformEncryptionStatus>('platform/encryption/status', { signal })
 }
 
 export function getTenants(params: SearchParams, signal?: AbortSignal) {

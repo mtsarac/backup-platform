@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
@@ -42,6 +44,29 @@ public sealed class BackupDeletionPauseRequest
     public bool? Paused { get; init; }
 }
 
+public sealed class StorageLimitOverrideKindJsonConverter() : JsonStringEnumConverter<StorageLimitOverrideKind>(JsonNamingPolicy.CamelCase);
+
+public sealed class EffectiveStorageLimitSourceJsonConverter() : JsonStringEnumConverter<EffectiveStorageLimitSource>(JsonNamingPolicy.CamelCase);
+
+public sealed record PlanResponse(
+    Guid PlanId, string Name, bool Enabled, long? StorageLimitBytes, string? QuotaPolicyReference, int PolicyConfigurationVersion,
+    bool IsSystem, string? SystemKey, int TenantCount, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+public sealed record StorageLimitOverrideResponse([property: JsonConverter(typeof(StorageLimitOverrideKindJsonConverter))] StorageLimitOverrideKind Kind, long? Bytes);
+
+public sealed record EffectiveStorageLimitResponse(
+    bool Unlimited, long? Bytes, [property: JsonConverter(typeof(EffectiveStorageLimitSourceJsonConverter))] EffectiveStorageLimitSource Source);
+
+public sealed record SubscriptionResponse(
+    Guid SubscriptionId, Guid TenantId, Guid PlanId, string PlanName, long? PlanStorageLimitBytes,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<SubscriptionStatus>))] SubscriptionStatus Status, DateTimeOffset StartsAt, DateTimeOffset? EndsAt,
+    StorageLimitOverrideResponse StorageLimitOverride, EffectiveStorageLimitResponse EffectiveStorageLimit, Guid? AssignedByUserId, string? AssignedByDisplayName,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+public sealed record TenantSubscriptionResponse(Guid TenantId, SubscriptionResponse? Subscription);
+
+public sealed record AssignSubscriptionResponse(string Outcome, SubscriptionResponse Subscription, Guid? PreviousSubscriptionId);
+
 /// <summary>
 /// Plan and tenant-subscription administration. Every route requires the PlatformAdmin policy and none is tenant-scoped: a
 /// tenant Owner/Admin membership grants nothing here. They manage the commercial records and audit every change; the quota policies a plan references are administered in QuotaEndpoints.
@@ -51,17 +76,17 @@ public static class ManagedServicePlatformEndpoints
     public static IEndpointRouteBuilder MapManagedServicePlatformEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var platform = endpoints.MapGroup("/api/platform").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.MapGet("/plans", ListPlansAsync).WithListQuery();
-        platform.MapPost("/plans", CreatePlanAsync);
-        platform.MapPut("/plans/{planId:guid}", UpdatePlanAsync);
-        platform.MapPut("/plans/{planId:guid}/enabled", SetPlanEnabledAsync);
-        platform.MapGet("/tenants/{tenantId:guid}/subscription", GetSubscriptionAsync);
-        platform.MapGet("/tenants/{tenantId:guid}/subscriptions", ListSubscriptionsAsync).WithListQuery();
-        platform.MapPut("/tenants/{tenantId:guid}/subscription", AssignPlanAsync);
-        platform.MapDelete("/tenants/{tenantId:guid}/subscription", RemoveSubscriptionAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/subscription/suspend", SuspendAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/subscription/resume", ResumeAsync);
-        platform.MapPut("/tenants/{tenantId:guid}/subscription/storage-limit-override", SetOverrideAsync);
+        platform.MapGet("/plans", ListPlansAsync).WithListQuery().Produces<PagedResult<PlanResponse>>();
+        platform.MapPost("/plans", CreatePlanAsync).Produces<PlanResponse>(StatusCodes.Status201Created);
+        platform.MapPut("/plans/{planId:guid}", UpdatePlanAsync).Produces<PlanResponse>();
+        platform.MapPut("/plans/{planId:guid}/enabled", SetPlanEnabledAsync).Produces<PlanResponse>();
+        platform.MapGet("/tenants/{tenantId:guid}/subscription", GetSubscriptionAsync).Produces<TenantSubscriptionResponse>();
+        platform.MapGet("/tenants/{tenantId:guid}/subscriptions", ListSubscriptionsAsync).WithListQuery().Produces<PagedResult<SubscriptionResponse>>();
+        platform.MapPut("/tenants/{tenantId:guid}/subscription", AssignPlanAsync).Produces<AssignSubscriptionResponse>();
+        platform.MapDelete("/tenants/{tenantId:guid}/subscription", RemoveSubscriptionAsync).Produces<SubscriptionResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/subscription/suspend", SuspendAsync).Produces<SubscriptionResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/subscription/resume", ResumeAsync).Produces<SubscriptionResponse>();
+        platform.MapPut("/tenants/{tenantId:guid}/subscription/storage-limit-override", SetOverrideAsync).Produces<SubscriptionResponse>();
         platform.MapGet("/tenants/{tenantId:guid}/backup-deletion", GetDeletionStateAsync);
         platform.MapPut("/tenants/{tenantId:guid}/backup-deletion", SetDeletionStateAsync);
         platform.MapGet("/tenants/{tenantId:guid}/backup-deletion-records", GetDeletionRecordsAsync);
@@ -132,7 +157,7 @@ public static class ManagedServicePlatformEndpoints
         var state = await service.GetSubscriptionAsync(new TenantId(tenantId), cancellationToken);
         return state is null
             ? Failure(ManagedServiceOutcome.TenantNotFound, null)
-            : Results.Ok(new { tenantId = state.TenantId.Value, subscription = state.Subscription is null ? null : ToResponse(state.Subscription) });
+            : Results.Ok(new TenantSubscriptionResponse(state.TenantId.Value, state.Subscription is null ? null : ToResponse(state.Subscription)));
     }
 
     private static async Task<IResult> ListSubscriptionsAsync(
@@ -154,12 +179,8 @@ public static class ManagedServicePlatformEndpoints
                 return Failure(change.Outcome, change.Code);
             }
             var assignment = change.Value!;
-            return Results.Ok(new
-            {
-                outcome = assignment.SupersededSubscriptionId is null ? "assigned" : "changed",
-                subscription = ToResponse(assignment.Subscription),
-                previousSubscriptionId = assignment.SupersededSubscriptionId?.Value
-            });
+            return Results.Ok(new AssignSubscriptionResponse(
+                assignment.SupersededSubscriptionId is null ? "assigned" : "changed", ToResponse(assignment.Subscription), assignment.SupersededSubscriptionId?.Value));
         });
 
     private static Task<IResult> RemoveSubscriptionAsync(
@@ -224,56 +245,17 @@ public static class ManagedServicePlatformEndpoints
         _ => Results.Problem(statusCode: StatusCodes.Status500InternalServerError)
     };
 
-    private static object Page<TSource, TResult>(PagedResult<TSource> result, Func<TSource, TResult> map) => new
-    {
-        items = result.Items.Select(map).ToList(),
-        totalCount = result.TotalCount,
-        page = result.Page,
-        pageSize = result.PageSize
-    };
+    private static PagedResult<TResult> Page<TSource, TResult>(PagedResult<TSource> result, Func<TSource, TResult> map) =>
+        new(result.Items.Select(map).ToList(), result.TotalCount, result.Page, result.PageSize);
 
-    private static object ToResponse(PlanView plan) => new
-    {
-        planId = plan.PlanId.Value,
-        name = plan.Name,
-        enabled = plan.Enabled,
-        storageLimitBytes = plan.StorageLimitBytes,
-        quotaPolicyReference = plan.QuotaPolicyReference,
-        policyConfigurationVersion = plan.PolicyConfigurationVersion,
-        isSystem = plan.IsSystem,
-        systemKey = plan.SystemKey,
-        tenantCount = plan.TenantCount,
-        createdAt = plan.CreatedAt,
-        updatedAt = plan.UpdatedAt
-    };
+    private static PlanResponse ToResponse(PlanView plan) => new(
+        plan.PlanId.Value, plan.Name, plan.Enabled, plan.StorageLimitBytes, plan.QuotaPolicyReference, plan.PolicyConfigurationVersion,
+        plan.IsSystem, plan.SystemKey, plan.TenantCount, plan.CreatedAt, plan.UpdatedAt);
 
-    private static object ToResponse(SubscriptionView subscription) => new
-    {
-        subscriptionId = subscription.SubscriptionId.Value,
-        tenantId = subscription.TenantId.Value,
-        planId = subscription.PlanId.Value,
-        planName = subscription.PlanName,
-        planStorageLimitBytes = subscription.PlanStorageLimitBytes,
-        status = subscription.Status.ToString(),
-        startsAt = subscription.StartsAt,
-        endsAt = subscription.EndsAt,
-        storageLimitOverride = new { kind = OverrideKind(subscription.StorageLimitOverride.Kind), bytes = subscription.StorageLimitOverride.Bytes },
-        effectiveStorageLimit = new
-        {
-            unlimited = subscription.EffectiveStorageLimit.IsUnlimited,
-            bytes = subscription.EffectiveStorageLimit.Bytes,
-            source = subscription.EffectiveStorageLimit.Source == EffectiveStorageLimitSource.Override ? "override" : "plan"
-        },
-        assignedByUserId = subscription.AssignedByUserId?.Value,
-        assignedByDisplayName = subscription.AssignedByDisplayName,
-        createdAt = subscription.CreatedAt,
-        updatedAt = subscription.UpdatedAt
-    };
-
-    private static string OverrideKind(StorageLimitOverrideKind kind) => kind switch
-    {
-        StorageLimitOverrideKind.Limited => "limited",
-        StorageLimitOverrideKind.Unlimited => "unlimited",
-        _ => "none"
-    };
+    private static SubscriptionResponse ToResponse(SubscriptionView subscription) => new(
+        subscription.SubscriptionId.Value, subscription.TenantId.Value, subscription.PlanId.Value, subscription.PlanName, subscription.PlanStorageLimitBytes,
+        subscription.Status, subscription.StartsAt, subscription.EndsAt,
+        new StorageLimitOverrideResponse(subscription.StorageLimitOverride.Kind, subscription.StorageLimitOverride.Bytes),
+        new EffectiveStorageLimitResponse(subscription.EffectiveStorageLimit.IsUnlimited, subscription.EffectiveStorageLimit.Bytes, subscription.EffectiveStorageLimit.Source),
+        subscription.AssignedByUserId?.Value, subscription.AssignedByDisplayName, subscription.CreatedAt, subscription.UpdatedAt);
 }

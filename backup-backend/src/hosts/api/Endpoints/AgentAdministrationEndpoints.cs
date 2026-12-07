@@ -31,6 +31,11 @@ public sealed record EnrollmentPolicyResponse(Guid TenantId, bool Enabled, DateT
 
 public sealed record EnrollmentPolicyChangeResponse(Guid TenantId, bool Enabled, bool Changed);
 
+public sealed record AgentSettingsLimitsResponse(int MinMinutes, int MaxMinutes);
+
+public sealed record AgentSettingsResponse(
+    string? ServerUrl, int EnrollmentTokenLifetimeMinutes, AgentSettingsLimitsResponse Limits, DateTimeOffset? UpdatedAt);
+
 public sealed record EnrollmentTokenResponse(Guid TokenId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, Guid CreatedBy);
 
 public sealed record CreatedEnrollmentTokenResponse(Guid TokenId, string Token, DateTimeOffset ExpiresAt);
@@ -58,13 +63,13 @@ public static class AgentAdministrationEndpoints
     {
         var platform = endpoints.MapGroup("/api/platform/tenants/{tenantId:guid}/agent-enrollment")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.MapGet("", GetPolicyAsync);
-        platform.MapPut("", SetPlatformPolicyAsync);
+        platform.MapGet("", GetPolicyAsync).Produces<EnrollmentPolicyResponse>();
+        platform.MapPut("", SetPlatformPolicyAsync).Produces<EnrollmentPolicyChangeResponse>();
 
         var settings = endpoints.MapGroup("/api/platform/agent-settings")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        settings.MapGet("", GetAgentSettingsAsync);
-        settings.MapPut("", UpdateAgentSettingsAsync);
+        settings.MapGet("", GetAgentSettingsAsync).Produces<AgentSettingsResponse>();
+        settings.MapPut("", UpdateAgentSettingsAsync).Produces<AgentSettingsResponse>();
 
         var tenant = endpoints.MapTenantGroup();
         tenant.MapGet("/agent-enrollment", GetPolicyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<EnrollmentPolicyResponse>();
@@ -144,17 +149,8 @@ public static class AgentAdministrationEndpoints
         };
     }
 
-    private static object ToAgentSettingsResponse(PlatformAgentSettingsView view) => new
-    {
-        serverUrl = view.ServerUrl,
-        enrollmentTokenLifetimeMinutes = view.EnrollmentTokenLifetimeMinutes,
-        limits = new
-        {
-            minMinutes = view.MinimumMinutes,
-            maxMinutes = view.MaximumMinutes
-        },
-        updatedAt = view.UpdatedAt
-    };
+    private static AgentSettingsResponse ToAgentSettingsResponse(PlatformAgentSettingsView view) => new(
+        view.ServerUrl, view.EnrollmentTokenLifetimeMinutes, new AgentSettingsLimitsResponse(view.MinimumMinutes, view.MaximumMinutes), view.UpdatedAt);
 
     private static async Task<IResult> ListTokensAsync(ITenantContext tenantContext, EnrollmentAdministrationService service, CancellationToken cancellationToken)
     {

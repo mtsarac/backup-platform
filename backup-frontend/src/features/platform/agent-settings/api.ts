@@ -1,11 +1,7 @@
 import { apiRequest } from '@/lib/api/client'
+import type { components } from '@/lib/api/generated'
 
-export interface AgentSettings {
-  serverUrl: string | null
-  enrollmentTokenLifetimeMinutes: number
-  limits: { minMinutes: number; maxMinutes: number }
-  updatedAt: string | null
-}
+export type AgentSettings = components['schemas']['AgentSettingsResponse']
 
 export interface AgentSettingsInput { serverUrl: string | null; enrollmentTokenLifetimeMinutes: number }
 

@@ -5,9 +5,10 @@ export type EncryptionPolicy = 'Off' | 'Optional' | 'Required'
 
 export type ArtifactEncryption = components['schemas']['ArtifactEncryptionView']
 
-export type WrapKeyState = 'Active' | 'DecryptOnly' | 'Retired'
-export interface WrapKey { version: number; keyId: string; state: WrapKeyState; createdAt: string; artifactCount: number }
-export interface WrapKeyList { items: WrapKey[] }
-export interface RotateWrapKeyResult { key: WrapKey; previousKey: WrapKey | null }
+export type WrapKeyState = components['schemas']['TenantWrapKeyState']
+export type WrapKey = components['schemas']['WrapKeyResponse']
+export type WrapKeyList = components['schemas']['WrapKeyListResponse']
+export type RotateWrapKeyResult = components['schemas']['RotateWrapKeyResponse']
+export type RetireWrapKeyResult = components['schemas']['RetireWrapKeyResponse']
 
 export type TenantEncryption = components['schemas']['TenantEncryptionResponse']

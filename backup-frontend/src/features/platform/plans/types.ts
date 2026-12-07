@@ -1,18 +1,9 @@
+import type { components } from '@/lib/api/generated'
 import type { PageParams } from '../types'
 
-export interface Plan {
-  planId: string
-  name: string
-  enabled: boolean
-  storageLimitBytes: number | null
-  quotaPolicyReference: string | null
-  policyConfigurationVersion: number
-  isSystem: boolean
-  systemKey: string | null
-  tenantCount: number
-  createdAt: string
-  updatedAt: string
-}
+type Schemas = components['schemas']
+
+export type Plan = Schemas['PlanResponse']
 
 export type EnabledFilter = 'true' | 'false'
 
@@ -32,9 +23,9 @@ export interface CreatePlanInput extends PlanInput {
   enabled: boolean
 }
 
-export type SubscriptionStatus = 'Active' | 'Suspended' | 'Expired' | 'Superseded'
+export type SubscriptionStatus = Schemas['SubscriptionStatus']
 
-export type OverrideKind = 'none' | 'limited' | 'unlimited'
+export type OverrideKind = Schemas['StorageLimitOverrideKind']
 export const overrideKinds: readonly OverrideKind[] = ['none', 'limited', 'unlimited']
 
 export interface StorageLimitOverride {
@@ -42,33 +33,9 @@ export interface StorageLimitOverride {
   bytes?: number | null
 }
 
-export interface EffectiveStorageLimit {
-  unlimited: boolean
-  bytes: number | null
-  source: 'plan' | 'override'
-}
-
-export interface Subscription {
-  subscriptionId: string
-  tenantId: string
-  planId: string
-  planName: string
-  planStorageLimitBytes: number | null
-  status: SubscriptionStatus
-  startsAt: string
-  endsAt: string | null
-  storageLimitOverride: { kind: OverrideKind; bytes: number | null }
-  effectiveStorageLimit: EffectiveStorageLimit
-  assignedByUserId: string | null
-  assignedByDisplayName: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface TenantSubscription {
-  tenantId: string
-  subscription: Subscription | null
-}
+export type EffectiveStorageLimit = Schemas['EffectiveStorageLimitResponse']
+export type Subscription = Schemas['SubscriptionResponse']
+export type TenantSubscription = Schemas['TenantSubscriptionResponse']
 
 export interface AssignSubscriptionInput {
   planId: string
@@ -76,8 +43,4 @@ export interface AssignSubscriptionInput {
   endsAt?: string
 }
 
-export interface AssignSubscriptionResult {
-  outcome: 'assigned' | 'changed'
-  subscription: Subscription
-  previousSubscriptionId: string | null
-}
+export type AssignSubscriptionResult = Omit<Schemas['AssignSubscriptionResponse'], 'outcome'> & { outcome: 'assigned' | 'changed' }

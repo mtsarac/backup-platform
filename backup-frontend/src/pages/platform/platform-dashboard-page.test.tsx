@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { PlatformDashboardPage } from './platform-dashboard-page'
 import * as api from '@/features/platform/api'
 import * as storageApi from '@/features/platform/storage/api'
-import { paged, renderPlatform } from '@/features/platform/test-utils'
+import { usagePage, renderPlatform } from '@/features/platform/test-utils'
 import type { PlatformSummary } from '@/features/platform/types'
 
 vi.mock('@/features/platform/api')
@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getSummary).mockResolvedValue(healthy)
   vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { configured: true, keyId: 'k1' } })
-  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([]))
+  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
 })
 
 describe('platform recovery key notice', () => {

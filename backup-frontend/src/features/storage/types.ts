@@ -8,68 +8,17 @@ export type EnforcementMode = components['schemas']['QuotaEnforcementMode']
 export const quotaStates: readonly QuotaState[] = ['Normal', 'Warning', 'Critical', 'OverQuota', 'Unlimited']
 
 export type ScopeKind = 'all' | 'providerType' | 'ownershipType' | 'quotaScope' | 'storageConnection'
-export interface ScopeSelector {
-  kind: ScopeKind
-  values?: string[]
-}
+export type ScopeSelector = Omit<components['schemas']['QuotaScopeSelectorResponse'], 'kind' | 'values'> & { kind: ScopeKind; values?: string[] }
 
-export interface PlanSummary {
-  name: string
-  isSystem: boolean
-  systemKey: string | null
-  subscriptionEndsAt: string | null
-}
+export type PlanSummary = components['schemas']['QuotaPlanResponse']
 
 export const LEGACY_UNLIMITED_KEY = 'legacy_unlimited'
 
-interface QuotaCommon {
-  limitBytes: number | null
-  unlimited: boolean
-  usedBytes: number
-  reservedBytes: number
-  remainingBytes: number | null
-  state: QuotaState
-  warningThreshold: number
-  criticalThreshold: number
-  accountingMode: AccountingMode
-  enforcementMode: EnforcementMode
-  subscriptionStatus: EntitlementStatus
-  newBackupsAllowed: boolean
-  denialCode: string | null
-  plan: PlanSummary | null
-  includedStorageScopes: ScopeSelector[]
-  calculatedAt: string
-}
-
 export type TenantQuota = components['schemas']['TenantQuotaResponse']
 
-export interface PlatformTenantQuota extends QuotaCommon {
-  tenantId: string
-  policy: { policyId: string; key: string; version: number }
-}
+export type PlatformTenantQuota = Omit<components['schemas']['PlatformTenantQuotaResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }
 
-export interface StorageUsageRow {
-  tenantId: string
-  tenantName: string
-  plan: PlanSummary | null
-  subscriptionStatus: EntitlementStatus
-  limitBytes: number | null
-  unlimited: boolean
-  usedBytes: number | null
-  reservedBytes: number | null
-  remainingBytes: number | null
-  state: QuotaState | null
-  warningThreshold: number
-  criticalThreshold: number
-  accountingMode: AccountingMode
-  enforcementMode: EnforcementMode
-  newBackupsAllowed: boolean
-  denialCode: string | null
-  policy: { policyId: string; key: string; version: number }
-  hasUsage: boolean
-  usageCurrent: boolean
-  calculatedAt: string | null
-}
+export type StorageUsageRow = Omit<components['schemas']['StorageUsageRowResponse'], 'state'> & { state: QuotaState | null }
 
 export interface StorageUsageFilters extends ListQueryParams {
   quotaState?: QuotaState
@@ -78,41 +27,14 @@ export interface StorageUsageFilters extends ListQueryParams {
 
 export type CentralCapacityStatus = 'Available' | 'Warning' | 'Critical' | 'CapacityUnavailable'
 
-export interface CentralVolumeCapacity {
-  configured: boolean
-  status: CentralCapacityStatus
-  totalBytes: number | null
-  usedBytes: number | null
-  freeBytes: number | null
-  reservedFreeBytes: number | null
-  uploadsAccepted: boolean
-  reportedAt: string
-}
+export type CentralVolumeCapacity = Omit<components['schemas']['CentralVolumeCapacity'], 'status'> & { status: CentralCapacityStatus }
 
-export interface StorageUsageResult {
+export type StorageUsageResult = Omit<components['schemas']['StorageUsageListResponse'], 'items' | 'centralCapacity'> & {
   items: StorageUsageRow[]
-  totalCount: number
-  page: number
-  pageSize: number
-  soldBytes?: number
-  centralCapacity?: CentralVolumeCapacity
+  centralCapacity: CentralVolumeCapacity
 }
 
-export interface QuotaPolicy {
-  policyId: string
-  key: string
-  name: string
-  version: number
-  accountingMode: AccountingMode
-  includedStorageScopes: ScopeSelector[]
-  enforcementMode: EnforcementMode
-  warningThresholdPercent: number
-  criticalThresholdPercent: number
-  enabled: boolean
-  isDefault: boolean
-  createdAt: string
-  updatedAt: string
-}
+export type QuotaPolicy = Omit<components['schemas']['QuotaPolicyResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }
 
 export interface QuotaPolicyInput {
   name: string
@@ -128,20 +50,6 @@ export interface CreateQuotaPolicyInput extends QuotaPolicyInput {
   key: string
 }
 
-export interface QuotaPolicyUpdateResult {
-  policy: QuotaPolicy
-  tenantsRecalculated: number
-}
+export type QuotaPolicyUpdateResult = Omit<components['schemas']['QuotaPolicyUpdateResponse'], 'policy'> & { policy: QuotaPolicy }
 
-export interface UsageReconciliation {
-  tenantId: string
-  drifted: boolean
-  previousUsedBytes: number | null
-  previousReservedBytes: number | null
-  previousPolicyVersion: number | null
-  usedBytes: number
-  reservedBytes: number
-  policyId: string
-  policyVersion: number
-  reservationsReleased: number
-}
+export type UsageReconciliation = components['schemas']['UsageReconciliationResponse']

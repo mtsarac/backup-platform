@@ -9,7 +9,7 @@ import { TenantLandingPage } from '@/pages/tenancy/tenant-landing-page'
 import { PlatformDashboardPage } from '@/pages/platform/platform-dashboard-page'
 import * as api from './api'
 import * as storageApi from './storage/api'
-import { paged, platformAdmin, renderPlatform, tenantOwner } from './test-utils'
+import { usagePage, platformAdmin, renderPlatform, tenantOwner } from './test-utils'
 
 vi.mock('./api')
 vi.mock('./storage/api')
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.setItem('backup-theme', 'light')
   vi.mocked(api.getSummary).mockResolvedValue({ tenants: 3, users: 7, agents: { total: 10, online: 6, offline: 2, unknown: 1, disabled: 1, revoked: 0 }, enabledBackupJobs: 9, failedRunsLast24Hours: 2 })
-  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([]))
+  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
 })
 
 describe('Platform Administration entry points', () => {

@@ -1,3 +1,7 @@
+import type { components } from '@/lib/api/generated'
+
+type Schemas = components['schemas']
+
 export type EmailSecurity = 'starttls' | 'implicit' | 'none'
 export type SmsAuthentication = 'none' | 'bearer' | 'basic' | 'header'
 
@@ -11,19 +15,7 @@ export interface EmailTransportInput {
   fromName: string | null
 }
 
-export interface EmailTransport {
-  enabled: boolean
-  configured: boolean
-  host: string | null
-  port: number | null
-  security: EmailSecurity
-  username: string | null
-  fromAddress: string | null
-  fromName: string | null
-  hasSecret: boolean
-  secretUpdatedAt: string | null
-  updatedAt: string | null
-}
+export type EmailTransport = Omit<Schemas['EmailTransportResponse'], 'security'> & { security: EmailSecurity }
 
 export interface SmsTransportInput {
   enabled: boolean
@@ -35,30 +27,10 @@ export interface SmsTransportInput {
   sender: string | null
 }
 
-export interface SmsTransport {
-  enabled: boolean
-  configured: boolean
-  provider: 'generic-http'
-  endpoint: string | null
-  authentication: SmsAuthentication
-  username: string | null
-  headerName: string | null
-  sender: string | null
-  hasSecret: boolean
-  secretUpdatedAt: string | null
-  updatedAt: string | null
-}
+export type SmsTransport = Omit<Schemas['SmsTransportResponse'], 'provider' | 'authentication'> & { provider: 'generic-http'; authentication: SmsAuthentication }
 
-export interface NotificationTransports { email: EmailTransport; sms: SmsTransport }
+export interface NotificationTransports { email: EmailTransport; sms?: SmsTransport | null }
 
-export interface FailedDelivery {
-  id: string
-  tenantId: string
-  eventType: string
-  subjectName: string
-  channelName: string
-  targetDisplay: string
-  attempts: number
-  errorCode: string | null
-  createdAt: string
-}
+export type FailedDelivery = Schemas['FailedDeliveryResponse']
+
+export type NotificationHistoryRetention = Schemas['NotificationHistoryRetentionResponse']

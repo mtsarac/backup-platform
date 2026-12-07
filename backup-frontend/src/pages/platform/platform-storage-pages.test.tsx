@@ -3,7 +3,7 @@ import { chooseOption } from '@/test/select'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
-import { paged, renderPlatform } from '@/features/platform/test-utils'
+import { paged, usagePage, renderPlatform } from '@/features/platform/test-utils'
 import type { CentralVolumeCapacity, QuotaPolicy, StorageUsageRow, UsageReconciliation } from '@/features/storage/types'
 import { ApiError } from '@/lib/api/client'
 import { changeLanguage } from '@/lib/i18n/runtime'
@@ -24,6 +24,7 @@ const samplePolicy: QuotaPolicy = {
   accountingMode: 'LogicalArtifactBytes',
   includedStorageScopes: [{ kind: 'all' }],
   enforcementMode: 'BlockNewBackups',
+  finitePackageBehavior: 'AllDestinationsHardLimit',
   warningThresholdPercent: 80,
   criticalThresholdPercent: 95,
   enabled: true,
@@ -57,7 +58,7 @@ const sampleUsageRow: StorageUsageRow = {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([sampleUsageRow]))
+  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([sampleUsageRow]))
   vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [samplePolicy] })
 })
 
@@ -123,13 +124,13 @@ describe('Platform Storage Usage Page states and operations', () => {
   })
 
   it('keeps missing usage neutral and offers clearing filters when no workspaces match', async () => {
-    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([{ ...sampleUsageRow, hasUsage: false, usedBytes: null, reservedBytes: null, remainingBytes: null, state: null }]))
+    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([{ ...sampleUsageRow, hasUsage: false, usedBytes: null, reservedBytes: null, remainingBytes: null, state: null }]))
     const { unmount } = renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
     await screen.findByRole('link', { name: 'Acme Corp' })
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(screen.getAllByText('Henüz hesaplanmadı').length).toBeGreaterThan(0)
     unmount()
-    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([]))
+    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?search=missing&quotaState=Warning', route: '/platform/storage' })
     await screen.findByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.')
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
@@ -138,7 +139,7 @@ describe('Platform Storage Usage Page states and operations', () => {
   })
 
   it.each([false, true])('clears all storage filters from their owner with rows present: %s', async (hasRows) => {
-    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged(hasRows ? [sampleUsageRow] : []))
+    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage(hasRows ? [sampleUsageRow] : []))
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?search=missing&quotaState=Warning&subscriptionStatus=Active&page=2', route: '/platform/storage' })
     if (hasRows) await screen.findByRole('link', { name: 'Acme Corp' })
     else await screen.findByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.')
@@ -506,7 +507,7 @@ describe('Platform Storage Usage Page list', () => {
 
   it('sends search, the filters, every backend sort key and the page', async () => {
     setViewport(false)
-    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([sampleUsageRow], { totalCount: 60 }))
+    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([sampleUsageRow], { totalCount: 60 }))
     const user = userEvent.setup()
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?quotaState=Warning&page=2', route: '/platform/storage' })
     await screen.findByRole('link', { name: 'Acme Corp' })

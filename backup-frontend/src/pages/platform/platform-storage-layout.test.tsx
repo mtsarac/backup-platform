@@ -6,7 +6,7 @@ import { PlatformSidebar } from '@/components/layout/platform-sidebar'
 import * as platformApi from '@/features/platform/api'
 import * as storageApi from '@/features/platform/storage/api'
 import * as connectionApi from '@/features/storage-connections/api'
-import { paged, renderPlatform } from '@/features/platform/test-utils'
+import { paged, usagePage, renderPlatform } from '@/features/platform/test-utils'
 import { platformRoutes } from '@/route-tables'
 
 vi.mock('@/features/platform/api')
@@ -18,7 +18,7 @@ const menuEntry = () => screen.getAllByRole('link', { name: 'Depolama' })[0]
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([]))
+  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
   vi.mocked(connectionApi.getPlatformConnections).mockResolvedValue(paged([]))
   vi.mocked(connectionApi.getPlatformProviders).mockResolvedValue({ items: [] })
   vi.mocked(platformApi.getTenants).mockResolvedValue(paged([]))

@@ -22,6 +22,20 @@ public sealed record TenantActiveWrapKeyResponse(
 
 public sealed record TenantEncryptionResponse(PlatformRecoveryResponse PlatformRecovery, TenantRecoveryKeyResponse? TenantRecovery, TenantActiveWrapKeyResponse? WrapKey);
 
+public sealed record PlatformEncryptionStatusResponse(PlatformRecoveryStatusResponse PlatformRecovery);
+
+public sealed record PlatformRecoveryStatusResponse(bool Configured, string? KeyId);
+
+public sealed record WrapKeyResponse(
+    int Version, string KeyId, [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.Backups.TenantWrapKeyState>))] Domain.Backups.TenantWrapKeyState State,
+    DateTimeOffset CreatedAt, int ArtifactCount);
+
+public sealed record WrapKeyListResponse(IReadOnlyList<WrapKeyResponse> Items);
+
+public sealed record RotateWrapKeyResponse(WrapKeyResponse Key, WrapKeyResponse? PreviousKey);
+
+public sealed record RetireWrapKeyResponse(WrapKeyResponse Key);
+
 /// <summary>
 /// Artifact encryption key administration. Wrap key rotation and retirement are PlatformAdmin-only (the tenant never handles its wrap key); the tenant's own
 /// recovery recipient is managed by its Owners and Admins. Nothing here ever returns key material: only ids, versions, states and counts.
@@ -30,12 +44,12 @@ public static class ArtifactEncryptionEndpoints
 {
     public static IEndpointRouteBuilder MapArtifactEncryptionEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/platform/encryption/status", GetPlatformEncryptionStatus).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
+        endpoints.MapGet("/api/platform/encryption/status", GetPlatformEncryptionStatus).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<PlatformEncryptionStatusResponse>();
 
         var platform = endpoints.MapGroup("/api/platform/tenants/{tenantId:guid}/wrap-keys").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.MapGet("", ListWrapKeysAsync);
-        platform.MapPost("/rotate", RotateWrapKeyAsync);
-        platform.MapPost("/{version:int}/retire", RetireWrapKeyAsync);
+        platform.MapGet("", ListWrapKeysAsync).Produces<WrapKeyListResponse>();
+        platform.MapPost("/rotate", RotateWrapKeyAsync).Produces<RotateWrapKeyResponse>(StatusCodes.Status201Created);
+        platform.MapPost("/{version:int}/retire", RetireWrapKeyAsync).Produces<RetireWrapKeyResponse>();
 
         var tenant = endpoints.MapTenantGroup("/encryption");
         tenant.MapGet("", GetTenantEncryptionAsync).Produces<TenantEncryptionResponse>();
@@ -44,24 +58,24 @@ public static class ArtifactEncryptionEndpoints
         return endpoints;
     }
 
-    private static object ToResponse(TenantWrapKeyView key) => new { version = key.Version, keyId = key.KeyId, state = key.State.ToString(), createdAt = key.CreatedAt, artifactCount = key.ArtifactCount };
+    private static WrapKeyResponse ToResponse(TenantWrapKeyView key) => new(key.Version, key.KeyId, key.State, key.CreatedAt, key.ArtifactCount);
 
     private static IResult GetPlatformEncryptionStatus(ArtifactRecoveryOptions platform) =>
-        Results.Ok(new { platformRecovery = new { configured = platform.PlatformRecovery is not null, keyId = platform.PlatformRecovery?.KeyId } });
+        Results.Ok(new PlatformEncryptionStatusResponse(new PlatformRecoveryStatusResponse(platform.PlatformRecovery is not null, platform.PlatformRecovery?.KeyId)));
 
     private static IResult TenantNotFound() => Results.NotFound(new { error = "tenant_not_found" });
 
     private static async Task<IResult> ListWrapKeysAsync(Guid tenantId, IPlatformAdministrationStore tenants, ITenantWrapKeyPlatformStore keys, CancellationToken cancellationToken)
     {
         if (await tenants.GetTenantAsync(new TenantId(tenantId), cancellationToken) is null) return TenantNotFound();
-        return Results.Ok(new { items = (await keys.ListAsync(new TenantId(tenantId), cancellationToken)).Select(ToResponse).ToList() });
+        return Results.Ok(new WrapKeyListResponse((await keys.ListAsync(new TenantId(tenantId), cancellationToken)).Select(ToResponse).ToList()));
     }
 
     private static async Task<IResult> RotateWrapKeyAsync(Guid tenantId, ICurrentUser user, IPlatformAdministrationStore tenants, ITenantWrapKeyPlatformStore keys, CancellationToken cancellationToken)
     {
         if (await tenants.GetTenantAsync(new TenantId(tenantId), cancellationToken) is null) return TenantNotFound();
         var rotation = await keys.RotateAsync(new TenantId(tenantId), user.UserId!, cancellationToken);
-        return Results.Json(new { key = ToResponse(rotation.Key), previousKey = rotation.PreviousKey is null ? null : ToResponse(rotation.PreviousKey) }, statusCode: StatusCodes.Status201Created);
+        return Results.Json(new RotateWrapKeyResponse(ToResponse(rotation.Key), rotation.PreviousKey is null ? null : ToResponse(rotation.PreviousKey)), statusCode: StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> RetireWrapKeyAsync(Guid tenantId, int version, ICurrentUser user, IPlatformAdministrationStore tenants, ITenantWrapKeyPlatformStore keys,
@@ -71,7 +85,7 @@ public static class ArtifactEncryptionEndpoints
         var result = await keys.RetireAsync(new TenantId(tenantId), version, user.UserId!, cancellationToken);
         return result.Outcome switch
         {
-            TenantWrapKeyRetireOutcome.Retired => Results.Ok(new { key = ToResponse(result.Key!) }),
+            TenantWrapKeyRetireOutcome.Retired => Results.Ok(new RetireWrapKeyResponse(ToResponse(result.Key!))),
             TenantWrapKeyRetireOutcome.NotFound => Results.NotFound(new { error = "key_not_found" }),
             TenantWrapKeyRetireOutcome.ActiveKey => Results.Conflict(new { error = "cannot_retire_active_key" }),
             _ => Results.Conflict(new { error = "already_retired" })

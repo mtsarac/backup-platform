@@ -1,10 +1,12 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Agents.Platform;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Agents;
+using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Tenancy;
@@ -36,6 +38,44 @@ public sealed class PlatformMembershipRequest
     public Guid UserId { get; init; }
 }
 
+public sealed record AgentCountsResponse(int Total, int Online, int Offline, int Unknown, int Disabled, int Revoked);
+
+public sealed record PlatformSummaryResponse(long Tenants, long Users, AgentCountsResponse Agents, long EnabledBackupJobs, long FailedRunsLast24Hours);
+
+public sealed record PlatformTenantResponse(Guid TenantId, string Name, int MemberCount, int AgentCount, bool EnrollmentEnabled);
+
+public sealed record PlatformTenantEnrollmentResponse(bool Enabled, DateTimeOffset? ChangedAt);
+
+public sealed record PlatformTenantDetailResponse(
+    Guid TenantId, string Name, int MemberCount, int EnabledBackupJobs, AgentCountsResponse Agents, PlatformTenantEnrollmentResponse Enrollment);
+
+public sealed record TenantDeletionRequestedResponse(bool Requested);
+
+public sealed record TenantDeletionCompletedResponse(bool Completed);
+
+public sealed record PlatformMembershipResponse(Guid UserId, string DisplayName, string? LoginIdentifier);
+
+public sealed record PlatformUserResponse(
+    Guid UserId, string DisplayName, string? Username, string? Email, [property: JsonConverter(typeof(JsonStringEnumConverter<UserRole>))] UserRole Role,
+    int MembershipCount, bool IsDisabled, bool IsManuallyDisabled, bool IsSecurityDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason);
+
+public sealed record PlatformAgentResponse(
+    Guid TenantId, string TenantName, Guid AgentId, string? HostName, string Status,
+    [property: JsonConverter(typeof(AgentConnectivityJsonConverter))] AgentConnectivityState Connectivity, string OperationalStatus,
+    string Platform, string? OsDescription, string? AgentVersion, string? ProtocolVersion, int CapabilityCount, string? CapabilityRevision,
+    DateTimeOffset? CapabilitiesReportedAt, DateTimeOffset? LastSeenAt, DateTimeOffset? EnrolledAt);
+
+public sealed record PlatformAgentDetailResponse(
+    Guid TenantId, string TenantName, Guid AgentId, string? HostName, string Status,
+    [property: JsonConverter(typeof(AgentConnectivityJsonConverter))] AgentConnectivityState Connectivity, string OperationalStatus,
+    string Platform, string? OsDescription, string? AgentVersion, string? ProtocolVersion, int CapabilityCount, string? CapabilityRevision,
+    DateTimeOffset? CapabilitiesReportedAt, DateTimeOffset? LastSeenAt, DateTimeOffset? EnrolledAt,
+    DateTimeOffset? LastHeartbeatAt, DateTimeOffset? LastConnectedAt, string? RuntimeVersion, IReadOnlyList<AgentCapabilityResponse> Capabilities);
+
+public sealed record PlatformAuditEntryResponse(
+    Guid Id, DateTimeOffset At, Guid ActorUserId, string? ActorDisplayName, [property: JsonConverter(typeof(JsonStringEnumConverter<AuditActorKind>))] AuditActorKind ActorKind,
+    string Action, Guid? TenantId, string? TenantName, string TargetType, string TargetId, JsonElement Details);
+
 /// <summary>
 /// Platform administration. Every route requires the PlatformAdmin policy and none is tenant-scoped: the tenant
 /// resolution middleware never runs for them, so a tenant Owner/Admin membership grants nothing here and
@@ -46,27 +86,27 @@ public static class PlatformEndpoints
     public static IEndpointRouteBuilder MapPlatformEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var platform = endpoints.MapGroup("/api/platform").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.MapGet("/summary", GetSummaryAsync);
-        platform.MapGet("/tenants", ListTenantsAsync).WithListQuery();
-        platform.MapPost("/tenants", CreateTenantAsync);
-        platform.MapGet("/tenants/{tenantId:guid}", GetTenantAsync);
-        platform.MapPut("/tenants/{tenantId:guid}", RenameTenantAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync);
-        platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/deletion/force-finish", ForceFinishTenantDeletionAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/deletion/complete", CompleteTenantDeletionAsync);
-        platform.MapGet("/tenants/{tenantId:guid}/memberships", ListMembershipsAsync).WithListQuery();
-        platform.MapPost("/tenants/{tenantId:guid}/memberships", AddMembershipAsync);
+        platform.MapGet("/summary", GetSummaryAsync).Produces<PlatformSummaryResponse>();
+        platform.MapGet("/tenants", ListTenantsAsync).WithListQuery().Produces<PagedResult<PlatformTenantResponse>>();
+        platform.MapPost("/tenants", CreateTenantAsync).Produces<PlatformTenantResponse>(StatusCodes.Status201Created);
+        platform.MapGet("/tenants/{tenantId:guid}", GetTenantAsync).Produces<PlatformTenantDetailResponse>();
+        platform.MapPut("/tenants/{tenantId:guid}", RenameTenantAsync).Produces<PlatformTenantResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/deletion", RequestTenantDeletionAsync).Produces<TenantDeletionRequestedResponse>(StatusCodes.Status202Accepted);
+        platform.MapGet("/tenants/{tenantId:guid}/deletion", GetTenantDeletionAsync).Produces<TenantDeletionStatus>();
+        platform.MapPost("/tenants/{tenantId:guid}/deletion/force-finish", ForceFinishTenantDeletionAsync).Produces<TenantDeletionCompletedResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/deletion/complete", CompleteTenantDeletionAsync).Produces<TenantDeletionCompletedResponse>();
+        platform.MapGet("/tenants/{tenantId:guid}/memberships", ListMembershipsAsync).WithListQuery().Produces<PagedResult<PlatformMembershipResponse>>();
+        platform.MapPost("/tenants/{tenantId:guid}/memberships", AddMembershipAsync).Produces<PlatformMembershipResponse>(StatusCodes.Status201Created);
         platform.MapDelete("/tenants/{tenantId:guid}/memberships/{userId:guid}", RemoveMembershipAsync);
-        platform.MapGet("/agents", ListAgentsAsync).WithListQuery();
-        platform.MapGet("/tenants/{tenantId:guid}/agents/{agentId:guid}", GetAgentAsync);
-        platform.MapGet("/users", ListUsersAsync).WithListQuery();
-        platform.MapPost("/users", CreateUserAsync);
-        platform.MapPut("/users/{userId:guid}", UpdateUserAsync);
-        platform.MapPost("/users/{userId:guid}/disable", DisableUserAsync);
-        platform.MapPost("/users/{userId:guid}/enable", EnableUserAsync);
-        platform.MapPost("/users/{userId:guid}/temporary-password", AssignTemporaryPasswordAsync);
-        platform.MapGet("/audit", ListAuditAsync).WithListQuery();
+        platform.MapGet("/agents", ListAgentsAsync).WithListQuery().Produces<PagedResult<PlatformAgentResponse>>();
+        platform.MapGet("/tenants/{tenantId:guid}/agents/{agentId:guid}", GetAgentAsync).Produces<PlatformAgentDetailResponse>();
+        platform.MapGet("/users", ListUsersAsync).WithListQuery().Produces<PagedResult<PlatformUserResponse>>();
+        platform.MapPost("/users", CreateUserAsync).Produces<PlatformUserResponse>(StatusCodes.Status201Created);
+        platform.MapPut("/users/{userId:guid}", UpdateUserAsync).Produces<PlatformUserResponse>();
+        platform.MapPost("/users/{userId:guid}/disable", DisableUserAsync).Produces<PlatformUserResponse>();
+        platform.MapPost("/users/{userId:guid}/enable", EnableUserAsync).Produces<PlatformUserResponse>();
+        platform.MapPost("/users/{userId:guid}/temporary-password", AssignTemporaryPasswordAsync).Produces<PlatformUserResponse>();
+        platform.MapGet("/audit", ListAuditAsync).WithListQuery().Produces<PagedResult<PlatformAuditEntryResponse>>();
         return endpoints;
     }
 
@@ -75,14 +115,7 @@ public static class PlatformEndpoints
     {
         var counts = await store.GetCountsAsync(time.GetUtcNow(), cancellationToken);
         var summary = await agents.SummarizeAsync(null, cancellationToken);
-        return Results.Ok(new
-        {
-            tenants = counts.Tenants,
-            users = counts.Users,
-            agents = ToResponse(summary),
-            enabledBackupJobs = counts.EnabledBackupJobs,
-            failedRunsLast24Hours = counts.FailedRunsLast24Hours
-        });
+        return Results.Ok(new PlatformSummaryResponse(counts.Tenants, counts.Users, ToResponse(summary), counts.EnabledBackupJobs, counts.FailedRunsLast24Hours));
     }
 
     private static async Task<IResult> ListTenantsAsync(
@@ -113,7 +146,7 @@ public static class PlatformEndpoints
         {
             PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
             PlatformChangeOutcome.ConfirmationMismatch => Results.BadRequest(new { error = "confirmation_mismatch" }),
-            _ => Results.Json(new { requested = true }, statusCode: StatusCodes.Status202Accepted)
+            _ => Results.Json(new TenantDeletionRequestedResponse(true), statusCode: StatusCodes.Status202Accepted)
         };
     }
 
@@ -135,7 +168,7 @@ public static class PlatformEndpoints
         TenantPurgeOutcome.NotDeleting => Results.Conflict(new { error = "deletion_not_requested" }),
         TenantPurgeOutcome.ReplicasPending => Results.Conflict(new { error = "replicas_pending" }),
         TenantPurgeOutcome.SecretsUnverifiable => Results.Conflict(new { error = "secrets_unverifiable" }),
-        _ => Results.Ok(new { completed = true })
+        _ => Results.Ok(new TenantDeletionCompletedResponse(true))
     };
 
     private static async Task<IResult> ForceFinishTenantDeletionAsync(Guid tenantId, TenantDeletionRequest? request, ICurrentUser user,
@@ -162,15 +195,9 @@ public static class PlatformEndpoints
             return TenantNotFound();
         }
         var summary = await agents.SummarizeAsync(id, cancellationToken);
-        return Results.Ok(new
-        {
-            tenantId = tenant.TenantId.Value,
-            name = tenant.Name,
-            memberCount = tenant.MemberCount,
-            enabledBackupJobs = tenant.EnabledBackupJobs,
-            agents = ToResponse(summary),
-            enrollment = new { enabled = tenant.EnrollmentEnabled, changedAt = tenant.EnrollmentChangedAt }
-        });
+        return Results.Ok(new PlatformTenantDetailResponse(
+            tenant.TenantId.Value, tenant.Name, tenant.MemberCount, tenant.EnabledBackupJobs, ToResponse(summary),
+            new PlatformTenantEnrollmentResponse(tenant.EnrollmentEnabled, tenant.EnrollmentChangedAt)));
     }
 
     private static async Task<IResult> RenameTenantAsync(
@@ -351,125 +378,45 @@ public static class PlatformEndpoints
             return Results.NotFound(new { error = "agent_not_found" });
         }
         var capabilities = view.Capabilities;
-        return Results.Ok(new
-        {
-            tenantId = tenantId,
-            tenantName = tenant.Name,
-            agentId = view.Agent.Id.Value,
-            hostName = view.Agent.HostName,
-            status = view.Agent.Status.ToString(),
-            connectivity = view.Connectivity.ToString().ToLowerInvariant(),
-            operationalStatus = view.Status.ToString(),
-            platform = view.Agent.Software.Platform.ToString(),
-            osDescription = view.OsDescription,
-            agentVersion = view.ReportedAgentVersion,
-            protocolVersion = view.ReportedProtocolVersion,
-            capabilityCount = capabilities?.Capabilities.Count ?? 0,
-            capabilityRevision = capabilities?.Revision,
-            capabilitiesReportedAt = capabilities?.ReportedAt,
-            lastSeenAt = view.LastSeenAt,
-            enrolledAt = view.EnrolledAt,
-            lastHeartbeatAt = view.LastHeartbeatAt,
-            lastConnectedAt = view.LastConnectedAt,
-            runtimeVersion = view.RuntimeVersion,
-            capabilities = (capabilities?.Capabilities ?? []).Select(capability => new
-            {
-                identifier = capability.Identifier,
-                support = capability.Support.ToString(),
-                metadata = capability.Metadata
-            })
-        });
+        return Results.Ok(new PlatformAgentDetailResponse(
+            tenantId, tenant.Name, view.Agent.Id.Value, view.Agent.HostName, view.Agent.Status.ToString(), view.Connectivity, view.Status.ToString(),
+            view.Agent.Software.Platform.ToString(), view.OsDescription, view.ReportedAgentVersion, view.ReportedProtocolVersion,
+            capabilities?.Capabilities.Count ?? 0, capabilities?.Revision, capabilities?.ReportedAt, view.LastSeenAt, view.EnrolledAt,
+            view.LastHeartbeatAt, view.LastConnectedAt, view.RuntimeVersion,
+            (capabilities?.Capabilities ?? []).Select(capability => new AgentCapabilityResponse(
+                capability.Identifier, capability.Support.ToString(), null, capability.Metadata)).ToList()));
     }
 
     private static async Task<IResult> ListAuditAsync(
         Guid? tenantId, [AsParameters] ListParams list, IPlatformAdministrationStore store, CancellationToken cancellationToken)
     {
         var result = await store.ListAuditAsync(tenantId is null ? null : new TenantId(tenantId.Value), list.ToQuery(), cancellationToken);
-        return Results.Ok(Page(result, item => new
-        {
-            id = item.Id,
-            at = item.At,
-            actorUserId = item.ActorUserId.Value,
-            actorDisplayName = item.ActorDisplayName,
-            actorKind = item.ActorKind.ToString(),
-            action = item.Action,
-            tenantId = item.TenantId?.Value,
-            tenantName = item.TenantName,
-            targetType = item.TargetType,
-            targetId = item.TargetId,
-            details = JsonSerializer.Deserialize<JsonElement>(item.DetailsJson)
-        }));
+        return Results.Ok(Page(result, item => new PlatformAuditEntryResponse(
+            item.Id, item.At, item.ActorUserId.Value, item.ActorDisplayName, item.ActorKind, item.Action, item.TenantId?.Value, item.TenantName,
+            item.TargetType, item.TargetId, JsonSerializer.Deserialize<JsonElement>(item.DetailsJson))));
     }
 
-    private static object Page<TSource, TResult>(PagedResult<TSource> result, Func<TSource, TResult> map) => new
-    {
-        items = result.Items.Select(map).ToList(),
-        totalCount = result.TotalCount,
-        page = result.Page,
-        pageSize = result.PageSize
-    };
+    private static PagedResult<TResult> Page<TSource, TResult>(PagedResult<TSource> result, Func<TSource, TResult> map) =>
+        new(result.Items.Select(map).ToList(), result.TotalCount, result.Page, result.PageSize);
 
-    private static object ToResponse(PlatformTenantItem tenant) => new
-    {
-        tenantId = tenant.TenantId.Value,
-        name = tenant.Name,
-        memberCount = tenant.MemberCount,
-        agentCount = tenant.AgentCount,
-        enrollmentEnabled = tenant.EnrollmentEnabled
-    };
+    private static PlatformTenantResponse ToResponse(PlatformTenantItem tenant) =>
+        new(tenant.TenantId.Value, tenant.Name, tenant.MemberCount, tenant.AgentCount, tenant.EnrollmentEnabled);
 
-    private static object ToResponse(PlatformUserItem user) => new
-    {
-        userId = user.UserId.Value,
-        displayName = user.DisplayName,
-        username = user.Username,
-        email = user.Email,
-        role = user.Role.ToString(),
-        membershipCount = user.MembershipCount,
-        isDisabled = user.IsDisabled,
-        isManuallyDisabled = user.IsManuallyDisabled,
-        isSecurityDisabled = user.IsSecurityDisabled,
-        isNoMembershipDisabled = user.IsNoMembershipDisabled,
-        manualDisableReason = user.ManualDisableReason
-    };
+    private static PlatformUserResponse ToResponse(PlatformUserItem user) => new(
+        user.UserId.Value, user.DisplayName, user.Username, user.Email, user.Role, user.MembershipCount, user.IsDisabled, user.IsManuallyDisabled,
+        user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason);
 
-    private static object ToResponse(PlatformMembershipItem membership) => new
-    {
-        userId = membership.UserId.Value,
-        displayName = membership.DisplayName,
-        loginIdentifier = membership.LoginIdentifier
-    };
+    private static PlatformMembershipResponse ToResponse(PlatformMembershipItem membership) =>
+        new(membership.UserId.Value, membership.DisplayName, membership.LoginIdentifier);
 
-    private static object ToResponse(AgentConnectivitySummary summary) => new
-    {
-        total = summary.Total,
-        online = summary.Online,
-        offline = summary.Offline,
-        unknown = summary.Unknown,
-        disabled = summary.Disabled,
-        revoked = summary.Revoked
-    };
+    private static AgentCountsResponse ToResponse(AgentConnectivitySummary summary) =>
+        new(summary.Total, summary.Online, summary.Offline, summary.Unknown, summary.Disabled, summary.Revoked);
 
-    private static object ToResponse(
-        Guid tenantId, string tenantName, AgentStatusView view, int capabilityCount, string? capabilityRevision, DateTimeOffset? capabilitiesReportedAt) => new
-    {
-        tenantId,
-        tenantName,
-        agentId = view.Agent.Id.Value,
-        hostName = view.Agent.HostName,
-        status = view.Agent.Status.ToString(),
-        connectivity = view.Connectivity.ToString().ToLowerInvariant(),
-        operationalStatus = view.Status.ToString(),
-        platform = view.Agent.Software.Platform.ToString(),
-        osDescription = view.OsDescription,
-        agentVersion = view.ReportedAgentVersion,
-        protocolVersion = view.ReportedProtocolVersion,
-        capabilityCount,
-        capabilityRevision,
-        capabilitiesReportedAt,
-        lastSeenAt = view.LastSeenAt,
-        enrolledAt = view.EnrolledAt
-    };
+    private static PlatformAgentResponse ToResponse(
+        Guid tenantId, string tenantName, AgentStatusView view, int capabilityCount, string? capabilityRevision, DateTimeOffset? capabilitiesReportedAt) => new(
+        tenantId, tenantName, view.Agent.Id.Value, view.Agent.HostName, view.Agent.Status.ToString(), view.Connectivity, view.Status.ToString(),
+        view.Agent.Software.Platform.ToString(), view.OsDescription, view.ReportedAgentVersion, view.ReportedProtocolVersion, capabilityCount, capabilityRevision,
+        capabilitiesReportedAt, view.LastSeenAt, view.EnrolledAt);
 
     private static IResult TenantNotFound() => Results.NotFound(new { error = "tenant_not_found" });
 
