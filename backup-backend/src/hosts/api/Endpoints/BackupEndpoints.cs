@@ -91,7 +91,6 @@ public static class BackupEndpoints
 
     private static Task DropMintedAsync(DatabaseCredentialVault vault, string? reference) => reference is null ? Task.CompletedTask : vault.DeleteAsync(reference, CancellationToken.None);
 
-    /// <summary>A typed login is only ever stored under an agent of the caller's own tenant.</summary>
     private static async Task<bool> MayStoreLoginAsync(AgentConnectivityQueryService agents, ITenantContext tenant, Guid agentId, BackupExecutionConfiguration? configuration, CancellationToken cancellationToken) =>
         configuration?.DatabaseLogin is null || await agents.GetAsync(tenant.TenantId!, new AgentId(agentId), cancellationToken) is not null;
 
@@ -162,18 +161,15 @@ public static class BackupEndpoints
             if (request.Configuration?.DatabaseLogin is not null) minted = exchanged.DatabaseCredentialReference;
             request = request with { Configuration = exchanged };
             var job = await service.UpdateJobAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
-            if (job is null)
-            {
-                await DropMintedAsync(vault, minted);
-                return Results.NotFound();
-            }
+            if (job is null) return Results.NotFound();
+            minted = null;
             await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
             return Results.Ok(job);
         }
-        catch (InvalidBackupScheduleException exception) { await DropMintedAsync(vault, minted); return InvalidSchedule(exception); }
-        catch (InvalidBackupJobException exception) { await DropMintedAsync(vault, minted); return InvalidJob(exception); }
-        catch (ArgumentException) { await DropMintedAsync(vault, minted); return Invalid("Invalid backup job configuration."); }
-        catch (BackupJobArchivedException) { await DropMintedAsync(vault, minted); throw; }
+        catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
+        catch (InvalidBackupJobException exception) { return InvalidJob(exception); }
+        catch (ArgumentException) { return Invalid("Invalid backup job configuration."); }
+        finally { await DropMintedAsync(vault, minted); }
     }
 
     private static async Task<IResult> GetDashboardAsync(ITenantContext tenant, IBackupUiStore store,

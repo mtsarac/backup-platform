@@ -45,4 +45,17 @@ public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(0, await SecretsAsync(scenario.Agent.AgentId));
     }
+
+    [Fact]
+    public async Task Updating_an_archived_job_leaves_no_minted_login_behind()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var jobId = await scenario.CreateJobAsync();
+        using (var archived = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-jobs/{jobId}")) Assert.Equal(HttpStatusCode.NoContent, archived.StatusCode);
+
+        using var response = await scenario.Admin.SendAsync(HttpMethod.Put, $"{scenario.Root}/backup-jobs/{jobId}", Body(scenario.Agent.AgentId));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(0, await SecretsAsync(scenario.Agent.AgentId));
+    }
 }
