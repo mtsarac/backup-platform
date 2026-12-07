@@ -148,7 +148,7 @@ The interface supports Turkish and English. Both roles and languages were includ
 
 ## Development and tests
 
-Fast CI runs backend unit, architecture and agent tests, integration tests with disposable PostgreSQL, SQL Server and SFTP containers, and frontend checks. Markdown-only changes do not trigger it. Nightly Playwright runs S1, S2, S2-sinks and S5; a manual campaign run passed all four after fixes. See [CI](.github/workflows/ci.yml) and [Playwright](.github/workflows/playwright.yml) for current commands and triggers.
+Fast CI runs backend build, unit, architecture and fast agent tests, frontend lint, typecheck, unit tests and build, E2E static checks, dependency advisories, and the committed-image guard on pull requests. Integration tests run locally through `scripts/integration/run-integration.sh` and nightly on `main` through [Nightly CI](.github/workflows/nightly.yml). Nightly Playwright runs S1, S2, S2-sinks and S5; a manual campaign run passed all four after fixes. See [CI](.github/workflows/ci.yml), [Nightly CI](.github/workflows/nightly.yml) and [Playwright](.github/workflows/playwright.yml) for current commands and triggers.
 
 From the repository root:
 

@@ -30,7 +30,6 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
-  # Fast CI includes integration tests; Windows validation and E2E remain separate.
   ci:
     name: Fast CI
     uses: ./.github/workflows/ci.yml
@@ -68,9 +67,34 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
         run: bash .github/scripts/resolve-release-version.sh
 
+  nightly-gate:
+    name: Verify nightly CI on release commit
+    needs: [version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check Nightly CI run on release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ needs.version.outputs.publish }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ "$PUBLISH" != "true" ]; then
+            echo "Non-publish build; skipping release commit Nightly CI check."
+            exit 0
+          fi
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$COMMIT_SHA&status=completed" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
+          if [ "$count" -lt 1 ]; then
+            echo "::error::Release commit $COMMIT_SHA has no successful Nightly CI run."
+            exit 1
+          fi
+
   package:
     name: Package ${{ matrix.component }}
-    needs: [ci, version]
+    needs: [ci, version, nightly-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -141,7 +165,7 @@ jobs:
   # Inno Setup only runs on Windows, so the wizard is built outside the Linux package matrix.
   setup-wizard:
     name: Package Windows setup wizard
-    needs: [ci, version]
+    needs: [ci, version, nightly-gate]
     if: ${{ needs.version.outputs.manual_agent != 'true' }}
     runs-on: windows-latest
     timeout-minutes: 15
