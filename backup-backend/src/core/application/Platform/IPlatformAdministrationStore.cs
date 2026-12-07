@@ -42,7 +42,8 @@ public enum PlatformChangeOutcome
     LastPlatformAdmin = 10,
     TenantNameTaken = 11,
     ConfirmationMismatch = 12,
-    DeletionNotReady = 13
+    DeletionNotReady = 13,
+    MemberOfAnotherTenant = 14
 }
 public sealed record PlatformChange<T>(PlatformChangeOutcome Outcome, T? Value = default) where T : class;
 

@@ -465,6 +465,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Fiziksel silme başladığı için silme iptal edilemez.": {"tr":"Fiziksel silme başladığı için silme iptal edilemez.","en":"Deletion cannot be canceled because physical deletion has started."},
   "Fiziksel silme başladı; artık iptal edilemez.": {"tr":"Fiziksel silme başladı; artık iptal edilemez.","en":"Physical deletion has started; it can no longer be canceled."},
   "Zamanlama ayarları birbiriyle çakışıyor. Alanları kontrol edin.": {"tr":"Zamanlama ayarları birbiriyle çakışıyor. Alanları kontrol edin.","en":"The schedule settings conflict with each other. Check the fields."},
+  "Bu kullanıcı başka bir tenant'ın üyesi. Bir kullanıcı yalnızca tek tenant'a bağlı olabilir.": {"tr":"Bu kullanıcı başka bir çalışma alanının üyesi. Bir kullanıcı yalnızca tek çalışma alanına bağlı olabilir.","en":"This user belongs to another workspace. A user can belong to only one workspace."},
   "Bu kullanıcı zaten tenant üyesi.": {"tr":"Bu kullanıcı zaten çalışma alanı üyesi.","en":"This user is already a workspace member."},
   "Kullanıcı bulunamadı.": {"tr":"Kullanıcı bulunamadı.","en":"User not found."},
   "Tenant bulunamadı.": {"tr":"Çalışma alanı bulunamadı.","en":"Workspace not found."},

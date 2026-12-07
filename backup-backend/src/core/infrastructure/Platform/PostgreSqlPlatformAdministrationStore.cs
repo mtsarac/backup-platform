@@ -426,6 +426,10 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         {
             return new(PlatformChangeOutcome.AlreadyMember);
         }
+        if (await context.TenantMemberships.AnyAsync(membership => membership.UserId == userId, cancellationToken))
+        {
+            return new(PlatformChangeOutcome.MemberOfAnotherTenant);
+        }
         context.TenantMemberships.Add(new TenantMembership(tenantId, userId));
         // Re-adding a membership clears the NoMembership disable reason
         if (targetUser.IsNoMembershipDisabled)

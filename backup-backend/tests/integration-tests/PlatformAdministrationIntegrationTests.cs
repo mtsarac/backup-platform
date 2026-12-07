@@ -244,6 +244,7 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, "/api/platform/users", new { create.username, create.email, create.displayName, password = "short", create.role, create.tenantIds })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, "/api/platform/users", new { create.username, create.email, create.displayName, create.password, role = "UserAdmin,PlatformAdmin", create.tenantIds })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, "/api/platform/users", new { create.username, create.email, create.displayName, create.password, create.role, tenantIds = new[] { first.Id.Value, first.Id.Value } })).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, "/api/platform/users", new { create.username, create.email, create.displayName, create.password, create.role, tenantIds = new[] { first.Id.Value, second.Id.Value } })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Post, "/api/platform/users", new { create.username, create.email, create.displayName, create.password, create.role, tenantIds = new[] { Guid.NewGuid() } })).Status);
 
         var created = await CallAsync(admin, HttpMethod.Post, "/api/platform/users", create);
@@ -260,8 +261,10 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var emailSession = await world.SignInAsync(new Account(new UserId(userId), email.ToUpperInvariant(), password));
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(member, HttpMethod.Get, $"/api/tenants/{first.Id.Value}/context")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(emailSession, HttpMethod.Get, "/api/platform/users")).Status);
-        Assert.Equal(HttpStatusCode.Created, (await CallAsync(admin, HttpMethod.Post, $"/api/platform/tenants/{second.Id.Value}/memberships", new { userId })).Status);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(member, HttpMethod.Get, $"/api/tenants/{second.Id.Value}/context")).Status);
+        var secondMembership = await CallAsync(admin, HttpMethod.Post, $"/api/platform/tenants/{second.Id.Value}/memberships", new { userId });
+        Assert.Equal(HttpStatusCode.Conflict, secondMembership.Status);
+        Assert.Equal("member_of_another_tenant", secondMembership.Json.GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(member, HttpMethod.Get, $"/api/tenants/{second.Id.Value}/context")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/users/{userId}", new { create.username, create.email, create.displayName, role = "PlatformAdmin" })).Status);
         var updated = await CallAsync(admin, HttpMethod.Put, $"/api/platform/users/{userId}", new { create.username, create.email, displayName = "Updated", create.role });
         Assert.Equal(HttpStatusCode.OK, updated.Status);
@@ -272,7 +275,7 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         var audit = await context.AuditEvents.AsNoTracking().Where(row => row.TargetId == userId.ToString("D")).ToListAsync();
         Assert.Contains(audit, row => row.Action == AuditActions.UserCreated);
         Assert.Contains(audit, row => row.Action == AuditActions.UserUpdated);
-        Assert.Equal(2, audit.Count(row => row.Action == AuditActions.MembershipAdded));
+        Assert.Equal(1, audit.Count(row => row.Action == AuditActions.MembershipAdded));
         Assert.All(audit, row => { Assert.Equal(AuditActorKind.PlatformAdmin, row.ActorKind); Assert.Equal(actor.UserId, row.ActorUserId); Assert.DoesNotContain(password, row.DetailsJson); });
     }
 

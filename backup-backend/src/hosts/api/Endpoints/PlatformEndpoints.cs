@@ -212,6 +212,7 @@ public static class PlatformEndpoints
             PlatformChangeOutcome.TenantNotFound => TenantNotFound(),
             PlatformChangeOutcome.UserNotFound => Results.NotFound(new { error = "user_not_found" }),
             PlatformChangeOutcome.AlreadyMember => Results.Conflict(new { error = "already_member" }),
+            PlatformChangeOutcome.MemberOfAnotherTenant => Results.Conflict(new { error = "member_of_another_tenant" }),
             PlatformChangeOutcome.PlatformAdminCannotBeMember => Results.BadRequest(new { error = "platform_admin_membership_not_allowed" }),
             _ => Results.Json(ToResponse(change.Value!), statusCode: StatusCodes.Status201Created)
         };

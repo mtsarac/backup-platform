@@ -48,6 +48,10 @@ public sealed class PlatformAdministrationService(IPlatformAdministrationStore s
         {
             throw new InvalidPlatformRequestException("tenantIds", "invalid_value");
         }
+        if (tenantIds.Length > 1)
+        {
+            throw new InvalidPlatformRequestException("tenantIds", "single_tenant_only");
+        }
         if (accountRole == UserRole.UserAdmin && tenantIds.Length == 0)
         {
             throw new InvalidPlatformRequestException("tenantIds", "membership_required");

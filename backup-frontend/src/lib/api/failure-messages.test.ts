@@ -16,6 +16,7 @@ describe('platform failure messages', () => {
 
   it.each([
     [409, { error: 'already_member' }, 'Bu kullanıcı zaten çalışma alanı üyesi.'],
+    [409, { error: 'member_of_another_tenant' }, 'Bu kullanıcı başka bir çalışma alanının üyesi. Bir kullanıcı yalnızca tek çalışma alanına bağlı olabilir.'],
     [404, { error: 'user_not_found' }, 'Kullanıcı bulunamadı.'],
     [404, { error: 'tenant_not_found' }, 'Çalışma alanı bulunamadı.'],
     [404, { error: 'membership_not_found' }, 'Çalışma alanı üyeliği bulunamadı. Liste güncel olmayabilir.'],

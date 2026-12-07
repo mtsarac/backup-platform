@@ -103,6 +103,7 @@ const messages: Record<string, string> = {
   get deletion_in_progress() { return tx("Fiziksel silme başladı; artık iptal edilemez.") },
   get conflicting_policy() { return tx("Zamanlama ayarları birbiriyle çakışıyor. Alanları kontrol edin.") },
   get already_member() { return tx("Bu kullanıcı zaten tenant üyesi.") },
+  get member_of_another_tenant() { return tx("Bu kullanıcı başka bir tenant'ın üyesi. Bir kullanıcı yalnızca tek tenant'a bağlı olabilir.") },
   get user_not_found() { return tx("Kullanıcı bulunamadı.") },
   get tenant_not_found() { return tx("Tenant bulunamadı.") },
   get membership_not_found() { return tx("Tenant üyeliği bulunamadı. Liste güncel olmayabilir.") },
