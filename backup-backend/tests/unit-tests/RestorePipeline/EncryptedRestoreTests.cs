@@ -16,7 +16,9 @@ public sealed class EncryptedRestoreTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    private async Task<DatabaseRestorePipelineRequest> EncryptedRequestAsync(
+    internal RestorePipelineHarness Harness => _h;
+
+    internal async Task<DatabaseRestorePipelineRequest> EncryptedRequestAsync(
         Func<byte[]>? unwrap = null, ContentChecksum? sourceChecksum = null, Action<byte[]>? tamper = null)
     {
         using var output = new MemoryStream();
