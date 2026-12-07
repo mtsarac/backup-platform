@@ -1,4 +1,5 @@
 using BackupPlatform.Domain.Backups;
+using System.Text.Json.Serialization;
 using System.Collections.ObjectModel;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
@@ -6,7 +7,7 @@ using BackupPlatform.Domain.Tenancy;
 namespace BackupPlatform.Domain.Storage;
 
 /// <summary>Who operates a storage destination. It is data on the connection, never derived from the provider type.</summary>
-[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<StorageOwnership>))]
+[JsonConverter(typeof(JsonStringEnumConverter<StorageOwnership>))]
 public enum StorageOwnership
 {
     /// <summary>Operated by the platform (for example the Central storage, offered to tenants as Managed Storage). Only a PlatformAdmin changes it.</summary>
