@@ -18,7 +18,7 @@ import { createEnrollmentToken, getAgentDistribution, getEnrollmentTokenStatus, 
 import { agentQueryKeys } from './hooks'
 import { enrollmentCommands, httpsServerOrigin } from './enrollment-commands'
 import type { AgentPlatform } from './enrollment-commands'
-import type { AgentDistribution } from './api'
+import type { AgentDistribution } from './types'
 import { useEnrollmentMonitor } from './use-enrollment-monitor'
 import { formatDateTime } from '@/lib/format'
 

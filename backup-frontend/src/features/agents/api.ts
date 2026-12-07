@@ -1,5 +1,5 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
-import type { Agent, AgentDetail, CreatedEnrollmentToken, EnrollmentPolicy, EnrollmentToken, EnrollmentTokenStatus } from './types'
+import type { Agent, AgentDetail, AgentDistribution, CreatedEnrollmentToken, EnrollmentPolicy, EnrollmentPolicyChange, EnrollmentToken, EnrollmentTokenStatus } from './types'
 export type { Agent } from './types'
 
 export function getAgents(tenantId: string, signal?: AbortSignal, includeRevoked = false) {
@@ -19,7 +19,7 @@ export function getEnrollmentPolicy(tenantId: string, signal?: AbortSignal) {
 }
 
 export function setEnrollmentPolicy(tenantId: string, enabled: boolean) {
-  return apiRequest<EnrollmentPolicy>(tenantPath(tenantId, 'agent-enrollment'), { method: 'PUT', json: { enabled } })
+  return apiRequest<EnrollmentPolicyChange>(tenantPath(tenantId, 'agent-enrollment'), { method: 'PUT', json: { enabled } })
 }
 
 export function getEnrollmentTokens(tenantId: string, signal?: AbortSignal) {
@@ -38,10 +38,6 @@ export function revokeEnrollmentToken(tenantId: string, tokenId: string, signal?
   return apiRequest<void>(tenantPath(tenantId, `agent-enrollment-tokens/${encodeURIComponent(tokenId)}`), { method: 'DELETE', signal })
 }
 
-export interface AgentDistribution {
-  serverUrl: string | null
-  packages: { 'win-x64': boolean; 'linux-x64': boolean; 'win-x64-setup': boolean }
-}
 export function getAgentDistribution(signal?: AbortSignal) {
   return apiRequest<AgentDistribution>('agent-dist/status', { signal })
 }

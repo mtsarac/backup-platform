@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "generate:api": "bun install --cwd codegen --frozen-lockfile && bun codegen/node_modules/.bin/openapi-typescript ../backup-backend/openapi/BackupPlatform.Api.json -o src/lib/api/generated.ts",
     "typecheck": "tsc -b",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

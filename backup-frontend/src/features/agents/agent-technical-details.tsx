@@ -4,7 +4,9 @@ import { formatDateTime } from '@/lib/format'
 import { CapabilityList } from './capabilities'
 import type { AgentDetail } from './types'
 
-function technicalItems(agent: AgentDetail): TechnicalItem[] {
+type TechnicalAgent = Partial<AgentDetail> & Pick<AgentDetail, 'agentId' | 'capabilities'>
+
+function technicalItems(agent: TechnicalAgent): TechnicalItem[] {
   const date = (value: string | null | undefined) => value ? formatDateTime(value) : null
   return ([
     [tx("Bilgisayar kimliği"), agent.agentId],
@@ -24,7 +26,7 @@ function technicalItems(agent: AgentDetail): TechnicalItem[] {
   ] as const).flatMap(([label, value]) => value ? [{ label, value }] : [])
 }
 
-export function AgentTechnicalDetails({ agent }: { agent: AgentDetail }) {
+export function AgentTechnicalDetails({ agent }: { agent: TechnicalAgent }) {
   useLanguage()
   return <TechnicalDetails items={technicalItems(agent)}>
     <section className="space-y-3">

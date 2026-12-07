@@ -900,7 +900,9 @@
           {
             "name": "cursor",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1045,7 +1047,9 @@
           {
             "name": "level",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "from",
@@ -1066,7 +1070,9 @@
           {
             "name": "text",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1098,13 +1104,17 @@
             "name": "platform",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "version",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1122,13 +1132,17 @@
             "name": "platform",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "version",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1148,7 +1162,9 @@
             "name": "platform",
             "in": "query",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1168,13 +1184,17 @@
             "name": "platform",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "version",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1324,7 +1344,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPolicyResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1355,7 +1382,14 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPolicyChangeResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1366,8 +1400,15 @@
           "AgentAdministrationEndpoints"
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedEnrollmentTokenResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1377,7 +1418,17 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EnrollmentTokenResponse"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1400,7 +1451,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentTokenStatusResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1435,7 +1493,9 @@
           {
             "name": "connectivity",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "includeRevoked",
@@ -1447,7 +1507,17 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentResponse"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1482,7 +1552,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1590,7 +1667,9 @@
           {
             "name": "engine",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "includeMissing",
@@ -1830,7 +1909,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -1847,17 +1928,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2109,7 +2196,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -2126,17 +2215,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2232,17 +2327,23 @@
           {
             "name": "connectivity",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "status",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -2259,17 +2360,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2320,7 +2427,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -2337,17 +2446,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2540,7 +2655,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -2557,17 +2674,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2653,7 +2776,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -2670,17 +2795,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2893,7 +3024,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -2910,17 +3043,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3300,17 +3439,23 @@
           {
             "name": "quotaState",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "subscriptionStatus",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -3327,17 +3472,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3767,12 +3918,16 @@
           {
             "name": "ownership",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "providerType",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "tenantId",
@@ -3792,7 +3947,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -3809,17 +3966,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4462,22 +4625,30 @@
           {
             "name": "status",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "kind",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "eventType",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -4494,17 +4665,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4558,7 +4735,9 @@
             "name": "key",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -4586,7 +4765,9 @@
             "name": "key",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4605,7 +4786,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -4622,17 +4805,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4707,7 +4896,9 @@
             "name": "route",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4725,7 +4916,9 @@
             "name": "route",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4827,7 +5020,9 @@
           {
             "name": "timeZone",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5139,12 +5334,16 @@
           {
             "name": "status",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "trigger",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "from",
@@ -5165,7 +5364,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -5182,17 +5383,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5227,12 +5434,16 @@
           {
             "name": "status",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "trigger",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "from",
@@ -5253,7 +5464,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -5270,17 +5483,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5465,7 +5684,9 @@
           {
             "name": "state",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "from",
@@ -5486,7 +5707,9 @@
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -5503,17 +5726,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6086,12 +6315,16 @@
           {
             "name": "result",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -6108,17 +6341,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6165,7 +6404,9 @@
           {
             "name": "status",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6239,12 +6480,16 @@
           {
             "name": "result",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -6261,17 +6506,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7332,7 +7583,9 @@
           {
             "name": "status",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "artifactId",
@@ -7353,12 +7606,16 @@
           {
             "name": "purpose",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Page",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "PageSize",
@@ -7375,17 +7632,23 @@
           {
             "name": "Search",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Sort",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "Dir",
             "in": "query",
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8599,7 +8862,9 @@
             "name": "platform",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8617,7 +8882,9 @@
             "name": "platform",
             "in": "path",
             "required": true,
-            "schema": { }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8634,7 +8901,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDistributionStatusResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -8645,20 +8919,61 @@
       "AgentCapabilityReport": {
         "type": "object",
         "properties": {
-          "identifier": { },
-          "support": { },
+          "identifier": {
+            "type": "string"
+          },
+          "support": {
+            "type": "string"
+          },
           "metadata": {
             "type": [
               "null",
               "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AgentCapabilityResponse": {
+        "required": [
+          "identifier",
+          "support",
+          "version",
+          "metadata"
+        ],
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "support": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
             ]
+          },
+          "metadata": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
       "AgentCapabilitySyncRequest": {
         "type": "object",
         "properties": {
-          "revision": { },
+          "revision": {
+            "type": "string"
+          },
           "capabilities": {
             "type": "array",
             "items": {
@@ -8667,27 +8982,60 @@
           }
         }
       },
+      "AgentConnectivityState": {
+        "enum": [
+          "unknown",
+          "online",
+          "offline"
+        ]
+      },
       "AgentDiscoveredDatabase": {
         "type": "object",
         "properties": {
-          "name": { },
+          "name": {
+            "type": "string"
+          },
           "isSystem": {
             "type": "boolean"
           },
-          "state": { },
-          "fullBackup": { },
-          "fullBackupReasonCode": { }
+          "state": {
+            "type": "string"
+          },
+          "fullBackup": {
+            "type": "string"
+          },
+          "fullBackupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "AgentDiscoveredInstance": {
         "type": "object",
         "properties": {
-          "instanceKey": { },
-          "engine": { },
-          "source": { },
-          "displayName": { },
-          "instanceName": { },
-          "host": { },
+          "instanceKey": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "instanceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
           "port": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -8697,16 +9045,57 @@
             ],
             "format": "int32"
           },
-          "version": { },
-          "edition": { },
-          "hostPlatform": { },
-          "containerName": { },
-          "containerImage": { },
-          "reachability": { },
-          "access": { },
-          "accessReasonCode": { },
-          "fullBackup": { },
-          "fullBackupReasonCode": { },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "edition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hostPlatform": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "containerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "containerImage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reachability": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string"
+          },
+          "accessReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fullBackup": {
+            "type": "string"
+          },
+          "fullBackupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "databases": {
             "type": [
               "null",
@@ -8721,8 +9110,15 @@
       "AgentDiscoveryReport": {
         "type": "object",
         "properties": {
-          "outcome": { },
-          "failureCode": { },
+          "outcome": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "sources": {
             "type": "array",
             "items": {
@@ -8740,23 +9136,63 @@
       "AgentDiscoverySourceStatus": {
         "type": "object",
         "properties": {
-          "source": { },
-          "status": { },
-          "reasonCode": { }
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AgentDistributionStatusResponse": {
+        "required": [
+          "serverUrl",
+          "packages"
+        ],
+        "type": "object",
+        "properties": {
+          "serverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "packages": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "AgentEnrollmentRequest": {
         "type": "object",
         "properties": {
-          "enrollmentToken": { },
+          "enrollmentToken": {
+            "type": "string"
+          },
           "installationId": {
             "type": "string",
             "format": "uuid"
           },
-          "agentVersion": { },
-          "protocolVersion": { },
-          "platform": { },
-          "hostName": { },
+          "agentVersion": {
+            "type": "string"
+          },
+          "protocolVersion": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "hostName": {
+            "type": "string"
+          },
           "capabilities": {
             "type": "array"
           }
@@ -8765,9 +9201,18 @@
       "AgentHeartbeatRequest": {
         "type": "object",
         "properties": {
-          "agentVersion": { },
-          "platform": { },
-          "capabilityRevision": { },
+          "agentVersion": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "capabilityRevision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "runtime": {
             "oneOf": [
               {
@@ -8798,7 +9243,9 @@
             "type": "string",
             "format": "date-time"
           },
-          "code": { },
+          "code": {
+            "type": "string"
+          },
           "jobId": {
             "type": [
               "null",
@@ -8821,17 +9268,162 @@
             ],
             "format": "int64"
           },
-          "message": { },
-          "level": { },
-          "component": { },
-          "error": { }
+          "message": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AgentResponse": {
+        "required": [
+          "agentId",
+          "hostName",
+          "status",
+          "connectivity",
+          "operationalStatus",
+          "lastSeenAt",
+          "lastHeartbeatAt",
+          "lastConnectedAt",
+          "platform",
+          "agentVersion",
+          "protocolVersion",
+          "capabilityRevision",
+          "osDescription",
+          "runtimeVersion",
+          "enrolledAt",
+          "capabilitiesRevision",
+          "capabilitiesReportedAt",
+          "capabilities"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "connectivity": {
+            "$ref": "#/components/schemas/AgentConnectivityState"
+          },
+          "operationalStatus": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastHeartbeatAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastConnectedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "agentVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "protocolVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilityRevision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "osDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "runtimeVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "enrolledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "capabilitiesRevision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "capabilitiesReportedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentCapabilityResponse"
+            }
+          }
         }
       },
       "AgentRuntimeInfo": {
         "type": "object",
         "properties": {
-          "osDescription": { },
-          "runtimeVersion": { }
+          "osDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "runtimeVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "AssertionResponse": {
@@ -9035,7 +9627,12 @@
         ],
         "type": "object",
         "properties": {
-          "id": { },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "rawId": {
             "format": "byte"
           },
@@ -9070,7 +9667,12 @@
         ],
         "type": "object",
         "properties": {
-          "id": { },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "rawId": {
             "format": "byte"
           },
@@ -9119,7 +9721,9 @@
       "BackupDestinationContract": {
         "type": "object",
         "properties": {
-          "storageProvider": { },
+          "storageProvider": {
+            "type": "string"
+          },
           "storageConnectionId": {
             "type": [
               "null",
@@ -9127,16 +9731,36 @@
             ],
             "format": "uuid"
           },
-          "storageTarget": { },
-          "storageExecutionLocation": { },
+          "storageTarget": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storageExecutionLocation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "isPrimary": {
             "type": "boolean"
           },
           "direct": {
             "type": "boolean"
           },
-          "mediaClass": { },
-          "site": { },
+          "mediaClass": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "site": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "offsiteVerified": {
             "type": "boolean"
           }
@@ -9145,9 +9769,15 @@
       "BackupExecutionConfiguration": {
         "type": "object",
         "properties": {
-          "engine": { },
-          "database": { },
-          "host": { },
+          "engine": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
           "port": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9160,7 +9790,12 @@
           "integratedSecurity": {
             "type": "boolean"
           },
-          "databaseCredentialReference": { },
+          "databaseCredentialReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "databaseLogin": {
             "oneOf": [
               {
@@ -9177,13 +9812,21 @@
           "trustServerCertificate": {
             "type": "boolean"
           },
-          "stagingReference": { },
-          "storagePrefix": { },
+          "stagingReference": {
+            "type": "string"
+          },
+          "storagePrefix": {
+            "type": "string"
+          },
           "copyOnly": {
             "type": "boolean"
           },
-          "checksumPolicy": { },
-          "compressionPolicy": { },
+          "checksumPolicy": {
+            "type": "string"
+          },
+          "compressionPolicy": {
+            "type": "string"
+          },
           "destinations": {
             "type": "array",
             "items": {
@@ -9201,7 +9844,12 @@
           "enforceThreeTwoOne": {
             "type": "boolean"
           },
-          "sourceSite": { },
+          "sourceSite": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "files": {
             "oneOf": [
               {
@@ -9212,7 +9860,9 @@
               }
             ]
           },
-          "encryptionPolicy": { }
+          "encryptionPolicy": {
+            "type": "string"
+          }
         }
       },
       "BackupFileSelection": {
@@ -9227,7 +9877,9 @@
           "excludes": {
             "type": "array"
           },
-          "symlinkPolicy": { }
+          "symlinkPolicy": {
+            "type": "string"
+          }
         }
       },
       "BackupQuotaReservationRequest": {
@@ -9306,7 +9958,12 @@
             ],
             "format": "double"
           },
-          "backoff": { },
+          "backoff": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "jitter": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
@@ -9327,8 +9984,18 @@
               "boolean"
             ]
           },
-          "cronExpression": { },
-          "timeZone": { },
+          "cronExpression": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "missedRunGraceSeconds": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
@@ -9338,7 +10005,12 @@
             ],
             "format": "double"
           },
-          "overlapPolicy": { }
+          "overlapPolicy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "BackupTaskArtifact": {
@@ -9352,23 +10024,40 @@
             ],
             "format": "int64"
           },
-          "sourceChecksum": { },
-          "artifactChecksum": { },
-          "checksumAlgorithm": { },
+          "sourceChecksum": {
+            "type": "string"
+          },
+          "artifactChecksum": {
+            "type": "string"
+          },
+          "checksumAlgorithm": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
           },
-          "sourceMetadataJson": { },
-          "appliedOptionsJson": { },
+          "sourceMetadataJson": {
+            "type": "string"
+          },
+          "appliedOptionsJson": {
+            "type": "string"
+          },
           "replicas": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BackupTaskReplica"
             }
           },
-          "format": { },
-          "encryptionKeyId": { },
+          "format": {
+            "type": "string"
+          },
+          "encryptionKeyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "encryptionKeyVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9378,7 +10067,12 @@
             ],
             "format": "int32"
           },
-          "encryptionWrappedDekBase64": { },
+          "encryptionWrappedDekBase64": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "encryptionRecipients": {
             "type": "array",
             "items": {
@@ -9390,8 +10084,12 @@
       "BackupTaskArtifactRecipient": {
         "type": "object",
         "properties": {
-          "type": { },
-          "keyId": { },
+          "type": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string"
+          },
           "keyVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9409,8 +10107,15 @@
             "type": "string",
             "format": "uuid"
           },
-          "status": { },
-          "failureCode": { },
+          "status": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "stagingNeededBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9450,7 +10155,9 @@
       "BackupTaskDestinationResult": {
         "type": "object",
         "properties": {
-          "storageProvider": { },
+          "storageProvider": {
+            "type": "string"
+          },
           "storageConnectionId": {
             "type": [
               "null",
@@ -9458,11 +10165,27 @@
             ],
             "format": "uuid"
           },
-          "state": { },
-          "upload": { },
-          "verification": { },
-          "failureCode": { },
-          "key": { },
+          "state": {
+            "type": "string"
+          },
+          "upload": {
+            "type": "string"
+          },
+          "verification": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "objectMayRemain": {
             "type": "boolean"
           },
@@ -9492,7 +10215,9 @@
             "type": "string",
             "format": "uuid"
           },
-          "stage": { },
+          "stage": {
+            "type": "string"
+          },
           "percent": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
@@ -9517,8 +10242,12 @@
       "BackupTaskReplica": {
         "type": "object",
         "properties": {
-          "storageProvider": { },
-          "storageTarget": { },
+          "storageProvider": {
+            "type": "string"
+          },
+          "storageTarget": {
+            "type": "string"
+          },
           "storageConnectionId": {
             "type": [
               "null",
@@ -9526,7 +10255,9 @@
             ],
             "format": "uuid"
           },
-          "key": { },
+          "key": {
+            "type": "string"
+          },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9535,10 +10266,18 @@
             ],
             "format": "int64"
           },
-          "checksum": { },
-          "checksumAlgorithm": { },
-          "verificationState": { },
-          "verificationMethod": { },
+          "checksum": {
+            "type": "string"
+          },
+          "checksumAlgorithm": {
+            "type": "string"
+          },
+          "verificationState": {
+            "type": "string"
+          },
+          "verificationMethod": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -9559,9 +10298,15 @@
             "type": "string",
             "format": "uuid"
           },
-          "softwareVersion": { },
-          "protocolVersion": { },
-          "platform": { }
+          "softwareVersion": {
+            "type": "string"
+          },
+          "protocolVersion": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
         }
       },
       "BandwidthProfileAssignmentRequest": {
@@ -9632,8 +10377,18 @@
             ],
             "format": "int64"
           },
-          "errorCode": { },
-          "errorMessage": { }
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "CertificateEnrollmentRequest": {
@@ -9642,7 +10397,9 @@
         ],
         "type": "object",
         "properties": {
-          "signingRequestPem": { }
+          "signingRequestPem": {
+            "type": "string"
+          }
         }
       },
       "ChangePasswordRequest": {
@@ -9652,8 +10409,18 @@
         ],
         "type": "object",
         "properties": {
-          "currentPassword": { },
-          "newPassword": { }
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "newPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "CreateBackupJobRequest": {
@@ -9664,7 +10431,9 @@
         ],
         "type": "object",
         "properties": {
-          "name": { },
+          "name": {
+            "type": "string"
+          },
           "agentId": {
             "type": "string",
             "format": "uuid"
@@ -9682,7 +10451,12 @@
               }
             ]
           },
-          "overlapPolicy": { },
+          "overlapPolicy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "schedule": {
             "oneOf": [
               {
@@ -9737,17 +10511,68 @@
               "string"
             ]
           },
-          "reason": { }
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CreatedEnrollmentTokenResponse": {
+        "required": [
+          "tokenId",
+          "token",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tokenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "CreateNotificationChannelRequest": {
         "type": "object",
         "properties": {
-          "kind": { },
-          "name": { },
-          "target": { },
-          "authentication": { },
-          "secret": { }
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "CreatePlatformBackupShareRequest": {
@@ -9781,27 +10606,58 @@
               "string"
             ]
           },
-          "reason": { }
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "CreateStorageConnectionRequest": {
         "type": "object",
         "properties": {
-          "providerType": { },
-          "name": { },
-          "ownership": { },
-          "quotaScope": { },
+          "providerType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownership": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quotaScope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "configuration": {
             "type": [
               "null",
               "object"
-            ]
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "secret": {
             "type": [
               "null",
               "object"
-            ]
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -9811,7 +10667,12 @@
           "rk": {
             "type": "boolean"
           },
-          "authenticatorDisplayName": { }
+          "authenticatorDisplayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "CredentialProtectionPolicy": {
@@ -9825,7 +10686,9 @@
       "DatabaseCredentialRequest": {
         "type": "object",
         "properties": {
-          "reference": { }
+          "reference": {
+            "type": "string"
+          }
         }
       },
       "DatabaseLoginInput": {
@@ -9835,8 +10698,12 @@
         ],
         "type": "object",
         "properties": {
-          "userName": { },
-          "password": { }
+          "userName": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
         }
       },
       "DayOfWeek": {
@@ -9856,7 +10723,12 @@
           "absenceVerified": {
             "type": "boolean"
           },
-          "failureCode": { }
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "DeleteReplicaLeaseRequest": {
@@ -9889,7 +10761,12 @@
         ],
         "type": "object",
         "properties": {
-          "reason": { }
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "DiscoveryCredentialRequest": {
@@ -9899,7 +10776,12 @@
         ],
         "type": "object",
         "properties": {
-          "credentialReference": { },
+          "credentialReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "integratedSecurity": {
             "type": "boolean"
           },
@@ -9954,7 +10836,12 @@
             "type": "string",
             "format": "uuid"
           },
-          "sdp": { }
+          "sdp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "DownloadTaskCompletionRequest": {
@@ -9964,8 +10851,15 @@
             "type": "string",
             "format": "uuid"
           },
-          "status": { },
-          "failureCode": { },
+          "status": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "transferredBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9974,7 +10868,12 @@
             ],
             "format": "int64"
           },
-          "checksum": { }
+          "checksum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "EmailTransportRequest": {
@@ -9986,7 +10885,12 @@
               "boolean"
             ]
           },
-          "host": { },
+          "host": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "port": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -9996,10 +10900,30 @@
             ],
             "format": "int32"
           },
-          "security": { },
-          "username": { },
-          "fromAddress": { },
-          "fromName": { }
+          "security": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "EmailVerificationConfirmationRequest": {
@@ -10008,15 +10932,134 @@
         ],
         "type": "object",
         "properties": {
-          "token": { }
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EnrollmentPolicyChangeResponse": {
+        "required": [
+          "tenantId",
+          "enabled",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EnrollmentPolicyResponse": {
+        "required": [
+          "tenantId",
+          "enabled",
+          "changedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "changedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "EnrollmentTokenResponse": {
+        "required": [
+          "tokenId",
+          "createdAt",
+          "expiresAt",
+          "createdBy"
+        ],
+        "type": "object",
+        "properties": {
+          "tokenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "EnrollmentTokenState": {
+        "enum": [
+          "Active",
+          "Expired",
+          "Consumed",
+          "Revoked"
+        ]
+      },
+      "EnrollmentTokenStatusResponse": {
+        "required": [
+          "tokenId",
+          "expiresAt",
+          "state",
+          "agentId"
+        ],
+        "type": "object",
+        "properties": {
+          "tokenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EnrollmentTokenState"
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
         }
       },
       "EnrollTotpRequest": {
         "type": "object",
         "properties": {
-          "setupToken": { },
-          "code": { },
-          "currentPassword": { }
+          "setupToken": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "currentPassword": {
+            "type": "string"
+          }
         }
       },
       "ExtendBackupShareRequest": {
@@ -10067,8 +11110,12 @@
       "LoginRequest": {
         "type": "object",
         "properties": {
-          "loginIdentifier": { },
-          "password": { },
+          "loginIdentifier": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
           "rememberMe": {
             "type": "boolean"
           }
@@ -10103,7 +11150,12 @@
               "array"
             ]
           },
-          "minimumSeverity": { },
+          "minimumSeverity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "channelKinds": {
             "type": [
               "null",
@@ -10157,13 +11209,23 @@
       "NotificationSecretRequest": {
         "type": "object",
         "properties": {
-          "value": { }
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "PasskeyLoginOptionsRequest": {
         "type": "object",
         "properties": {
-          "loginIdentifier": { }
+          "loginIdentifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "PasskeyLoginRequest": {
@@ -10188,8 +11250,18 @@
         ],
         "type": "object",
         "properties": {
-          "token": { },
-          "newPassword": { }
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "newPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "PasswordResetRequest": {
@@ -10198,7 +11270,12 @@
         ],
         "type": "object",
         "properties": {
-          "loginIdentifier": { }
+          "loginIdentifier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "PlanEnabledRequest": {
@@ -10215,7 +11292,12 @@
       "PlanRequest": {
         "type": "object",
         "properties": {
-          "name": { },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "storageLimitBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -10231,7 +11313,12 @@
               "boolean"
             ]
           },
-          "quotaPolicyReference": { },
+          "quotaPolicyReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "enabled": {
             "type": [
               "null",
@@ -10252,17 +11339,47 @@
       "PlatformTenantRequest": {
         "type": "object",
         "properties": {
-          "name": { }
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "PlatformUserRequest": {
         "type": "object",
         "properties": {
-          "username": { },
-          "email": { },
-          "displayName": { },
-          "password": { },
-          "role": { },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "role": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "tenantIds": {
             "type": [
               "null",
@@ -10308,9 +11425,24 @@
       "QuotaPolicyRequest": {
         "type": "object",
         "properties": {
-          "key": { },
-          "name": { },
-          "accountingMode": { },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountingMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "includedStorageScopes": {
             "type": [
               "null",
@@ -10320,7 +11452,12 @@
               "$ref": "#/components/schemas/QuotaScopeSelectorBody"
             }
           },
-          "enforcementMode": { },
+          "enforcementMode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "warningThresholdPercent": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -10350,7 +11487,12 @@
       "QuotaScopeSelectorBody": {
         "type": "object",
         "properties": {
-          "kind": { },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "values": {
             "type": [
               "null",
@@ -10362,14 +11504,26 @@
       "RecoveryCodeVerificationRequest": {
         "type": "object",
         "properties": {
-          "recoveryCode": { }
+          "recoveryCode": {
+            "type": "string"
+          }
         }
       },
       "RegenerateRecoveryCodesRequest": {
         "type": "object",
         "properties": {
-          "currentPassword": { },
-          "code": { }
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "RegisterPasskeyRequest": {
@@ -10379,11 +11533,18 @@
             "type": "string",
             "format": "uuid"
           },
-          "name": { },
+          "name": {
+            "type": "string"
+          },
           "response": {
             "$ref": "#/components/schemas/AuthenticatorAttestationRawResponse"
           },
-          "currentPassword": { },
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "verificationChallengeId": {
             "type": [
               "null",
@@ -10406,7 +11567,12 @@
       "RemovePasskeyRequest": {
         "type": "object",
         "properties": {
-          "currentPassword": { },
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "verificationChallengeId": {
             "type": [
               "null",
@@ -10429,8 +11595,18 @@
       "RemoveTotpRequest": {
         "type": "object",
         "properties": {
-          "currentPassword": { },
-          "code": { }
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "ReplicaRepairCleanupRequest": {
@@ -10440,7 +11616,9 @@
             "type": "string",
             "format": "uuid"
           },
-          "targetKey": { }
+          "targetKey": {
+            "type": "string"
+          }
         }
       },
       "ReplicaRepairCompletionRequest": {
@@ -10450,10 +11628,27 @@
             "type": "string",
             "format": "uuid"
           },
-          "outcome": { },
-          "failureCode": { },
-          "reason": { },
-          "verificationMethod": { },
+          "outcome": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "verificationMethod": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "driveRecord": {
             "oneOf": [
               {
@@ -10464,7 +11659,12 @@
               }
             ]
           },
-          "orphanKey": { },
+          "orphanKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "orphanQuarantine": {
             "type": "boolean"
           }
@@ -10490,7 +11690,9 @@
             "type": "string",
             "format": "uuid"
           },
-          "targetKey": { }
+          "targetKey": {
+            "type": "string"
+          }
         }
       },
       "ReplicaRepairProgressRequest": {
@@ -10517,14 +11719,26 @@
             "type": "string",
             "format": "uuid"
           },
-          "outcome": { },
-          "failureCode": { }
+          "outcome": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "RestoreCleanupRequest": {
         "type": "object",
         "properties": {
-          "confirmDatabaseName": { },
+          "confirmDatabaseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "shareId": {
             "$ref": "#/components/schemas/JsonElement"
           }
@@ -10538,11 +11752,15 @@
         ],
         "type": "object",
         "properties": {
-          "name": { },
+          "name": {
+            "type": "string"
+          },
           "isSystem": {
             "type": "boolean"
           },
-          "availability": { }
+          "availability": {
+            "type": "string"
+          }
         }
       },
       "RestoreDiscoveredInstance": {
@@ -10552,12 +11770,36 @@
         ],
         "type": "object",
         "properties": {
-          "engine": { },
-          "serverName": { },
-          "instanceName": { },
-          "version": { },
-          "edition": { },
-          "hostPlatform": { }
+          "engine": {
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "instanceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "edition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hostPlatform": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "RestoreDiscoveryResult": {
@@ -10580,11 +11822,30 @@
       "RestoreFileMappingResult": {
         "type": "object",
         "properties": {
-          "logicalName": { },
-          "fileType": { },
-          "fileGroupName": { },
-          "sourcePhysicalName": { },
-          "targetPhysicalName": { },
+          "logicalName": {
+            "type": "string"
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "fileGroupName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourcePhysicalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetPhysicalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -10605,6 +11866,7 @@
             ]
           },
           "relativeDirectory": {
+            "type": "string",
             "default": ""
           }
         }
@@ -10651,19 +11913,41 @@
         ],
         "type": "object",
         "properties": {
-          "checkId": { },
-          "status": { },
-          "reasonCode": { },
-          "message": { }
+          "checkId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
         }
       },
       "RestoreSourceBackupSummary": {
         "type": "object",
         "properties": {
-          "databaseName": { },
-          "backupType": { },
-          "sourceServerName": { },
-          "sourceServerVersion": { },
+          "databaseName": {
+            "type": "string"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "sourceServerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sourceServerVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "backupStartedAt": {
             "type": [
               "null",
@@ -10703,7 +11987,12 @@
             ],
             "format": "int32"
           },
-          "collation": { },
+          "collation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "isCopyOnly": {
             "type": "boolean"
           },
@@ -10721,7 +12010,9 @@
         ],
         "type": "object",
         "properties": {
-          "host": { },
+          "host": {
+            "type": "string"
+          },
           "port": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -10735,7 +12026,12 @@
             "type": "boolean",
             "default": false
           },
-          "databaseCredentialReference": { },
+          "databaseCredentialReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "encrypt": {
             "type": "boolean",
             "default": true
@@ -10749,11 +12045,36 @@
       "RestoreTargetServerSummary": {
         "type": "object",
         "properties": {
-          "serverName": { },
-          "instanceName": { },
-          "version": { },
-          "edition": { },
-          "hostPlatform": { }
+          "serverName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instanceName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "edition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hostPlatform": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "RestoreTaskCompletionRequest": {
@@ -10763,9 +12084,18 @@
             "type": "string",
             "format": "uuid"
           },
-          "status": { },
-          "failureCode": { },
-          "targetState": { },
+          "status": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetState": {
+            "type": "string"
+          },
           "result": {
             "oneOf": [
               {
@@ -10863,8 +12193,18 @@
           "backupVerified": {
             "type": "boolean"
           },
-          "databaseState": { },
-          "targetStateNote": { },
+          "databaseState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetStateNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "verification": {
             "oneOf": [
               {
@@ -10875,7 +12215,12 @@
               }
             ]
           },
-          "retainedDatabaseName": { }
+          "retainedDatabaseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "RestoreVerificationResult": {
@@ -10905,8 +12250,15 @@
             ],
             "format": "int32"
           },
-          "cleanup": { },
-          "cleanupReasonCode": { }
+          "cleanup": {
+            "type": "string"
+          },
+          "cleanupReasonCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "RestoreWarningResult": {
@@ -10916,14 +12268,23 @@
         ],
         "type": "object",
         "properties": {
-          "code": { },
-          "message": { }
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
         }
       },
       "RevokeBackupShareRequest": {
         "type": "object",
         "properties": {
-          "reason": { }
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "SaveBandwidthProfileRequest": {
@@ -10934,8 +12295,12 @@
         ],
         "type": "object",
         "properties": {
-          "name": { },
-          "timeZoneId": { },
+          "name": {
+            "type": "string"
+          },
+          "timeZoneId": {
+            "type": "string"
+          },
           "windows": {
             "type": "array",
             "items": {
@@ -10974,7 +12339,12 @@
             ],
             "format": "uuid"
           },
-          "storageProvider": { }
+          "storageProvider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "StartRestoreDiscoveryRequest": {
@@ -11018,7 +12388,9 @@
           "target": {
             "$ref": "#/components/schemas/RestoreTargetRequest"
           },
-          "databaseName": { },
+          "databaseName": {
+            "type": "string"
+          },
           "replicaId": {
             "type": [
               "null",
@@ -11026,7 +12398,12 @@
             ],
             "format": "uuid"
           },
-          "mode": { },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "options": {
             "oneOf": [
               {
@@ -11057,7 +12434,9 @@
           "target": {
             "$ref": "#/components/schemas/RestoreTargetRequest"
           },
-          "databaseName": { },
+          "databaseName": {
+            "type": "string"
+          },
           "replicaId": {
             "type": [
               "null",
@@ -11065,8 +12444,18 @@
             ],
             "format": "uuid"
           },
-          "mode": { },
-          "confirmOverwrite": { },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmOverwrite": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "options": {
             "oneOf": [
               {
@@ -11128,7 +12517,12 @@
       "StorageLimitOverrideRequest": {
         "type": "object",
         "properties": {
-          "kind": { },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "bytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -11147,7 +12541,10 @@
             "type": [
               "null",
               "object"
-            ]
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -11162,9 +12559,15 @@
         ],
         "type": "object",
         "properties": {
-          "fileId": { },
-          "parentFolderId": { },
-          "fileName": { },
+          "fileId": {
+            "type": "string"
+          },
+          "parentFolderId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -11173,8 +12576,18 @@
             ],
             "format": "int64"
           },
-          "checksum": { },
-          "md5Checksum": { }
+          "checksum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "md5Checksum": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "TaskStorageCatalogSaveRequest": {
@@ -11184,7 +12597,9 @@
         ],
         "type": "object",
         "properties": {
-          "storageKey": { },
+          "storageKey": {
+            "type": "string"
+          },
           "record": {
             "$ref": "#/components/schemas/TaskStorageCatalogRecord"
           }
@@ -11205,7 +12620,9 @@
             ],
             "format": "int64"
           },
-          "checksum": { }
+          "checksum": {
+            "type": "string"
+          }
         }
       },
       "TemporaryPasswordRequest": {
@@ -11214,31 +12631,50 @@
         ],
         "type": "object",
         "properties": {
-          "temporaryPassword": { }
+          "temporaryPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "TenantDeletionRequest": {
         "type": "object",
         "properties": {
-          "confirmation": { }
+          "confirmation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "TenantRecoveryKeyRequest": {
         "type": "object",
         "properties": {
-          "publicKeyPem": { }
+          "publicKeyPem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "TotpVerificationRequest": {
         "type": "object",
         "properties": {
-          "code": { }
+          "code": {
+            "type": "string"
+          }
         }
       },
       "TransferCheckpointContract": {
         "type": "object",
         "properties": {
-          "storageProvider": { },
+          "storageProvider": {
+            "type": "string"
+          },
           "destinationId": {
             "type": "string",
             "format": "uuid"
@@ -11251,7 +12687,12 @@
             ],
             "format": "int64"
           },
-          "providerState": { }
+          "providerState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "TransferScheduleWindowDto": {
@@ -11309,7 +12750,9 @@
         ],
         "type": "object",
         "properties": {
-          "name": { },
+          "name": {
+            "type": "string"
+          },
           "agentId": {
             "type": "string",
             "format": "uuid"
@@ -11327,7 +12770,12 @@
               }
             ]
           },
-          "overlapPolicy": { },
+          "overlapPolicy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "schedule": {
             "oneOf": [
               {
@@ -11363,15 +12811,35 @@
       "UpdateNotificationChannelRequest": {
         "type": "object",
         "properties": {
-          "name": { },
-          "target": { },
-          "authentication": { }
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authentication": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
         }
       },
       "UpdatePlatformAgentSettingsRequest": {
         "type": "object",
         "properties": {
-          "serverUrl": { },
+          "serverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "enrollmentTokenLifetimeMinutes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -11385,13 +12853,26 @@
       "UpdateStorageConnectionRequest": {
         "type": "object",
         "properties": {
-          "name": { },
-          "quotaScope": { },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quotaScope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "configuration": {
             "type": [
               "null",
               "object"
-            ]
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },

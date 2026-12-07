@@ -17,7 +17,7 @@ vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 
 vi.mock('@/features/agents/api')
 
 function makeAgent(id: string, name: string, day: number, patch: Partial<Agent> = {}): Agent {
-  return { agentId: id, hostName: name, status: 'Active', connectivity: 'online', operationalStatus: 'Online', lastSeenAt: `2026-11-${String(day).padStart(2, '0')}T08:00:00Z`, lastHeartbeatAt: null, lastConnectedAt: null, platform: 'Windows', agentVersion: '1', protocolVersion: '1', capabilityRevision: null, capabilities: [], enrolledAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, ...patch }
+  return { agentId: id, hostName: name, status: 'Active', connectivity: 'online', operationalStatus: 'Online', lastSeenAt: `2026-11-${String(day).padStart(2, '0')}T08:00:00Z`, lastHeartbeatAt: null, lastConnectedAt: null, platform: 'Windows', agentVersion: '1', protocolVersion: '1', capabilityRevision: null, osDescription: null, runtimeVersion: null, capabilitiesRevision: null, capabilitiesReportedAt: null, capabilities: [], enrolledAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, ...patch }
 }
 
 beforeEach(() => {

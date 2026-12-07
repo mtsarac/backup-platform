@@ -14,7 +14,7 @@ import * as api from './api'
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', () => ({ getAgentDistribution: vi.fn(), getAgents: vi.fn(), getAgent: vi.fn(), createEnrollmentToken: vi.fn(), getEnrollmentTokenStatus: vi.fn(), revokeEnrollmentToken: vi.fn() }))
-const detail: AgentDetail = { agentId: 'agent-a', hostName: 'Backup host', platform: 'Windows', osDescription: 'Windows Server', agentVersion: '1.2', protocolVersion: '1', runtimeVersion: '.NET', status: 'Active', connectivity: 'offline', operationalStatus: 'Offline', lastSeenAt: null, lastHeartbeatAt: null, lastConnectedAt: null, capabilityRevision: null, capabilities: [], enrolledAt: null }
+const detail: AgentDetail = { agentId: 'agent-a', hostName: 'Backup host', platform: 'Windows', osDescription: 'Windows Server', agentVersion: '1.2', protocolVersion: '1', runtimeVersion: '.NET', status: 'Active', connectivity: 'offline', operationalStatus: 'Offline', lastSeenAt: null, lastHeartbeatAt: null, lastConnectedAt: null, capabilityRevision: null, capabilities: [], enrolledAt: null, capabilitiesRevision: null, capabilitiesReportedAt: null }
 let expiresAt: string
 beforeEach(() => {
   vi.resetAllMocks(); vi.useFakeTimers()
