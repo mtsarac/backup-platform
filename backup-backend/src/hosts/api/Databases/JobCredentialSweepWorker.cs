@@ -3,8 +3,8 @@ using BackupPlatform.Application.Backups;
 namespace BackupPlatform.Api.Databases;
 
 /// <summary>
-/// Removes credentials of job creations that crashed after storing the login and before saving the job, once no retry came within <see cref="Grace"/>.
-/// A credential some job references is never touched. Housekeeping: a failed pass is logged by exception type only and tried again next minute.
+/// Removes credentials stored for a job creation that crashed before saving the job, or for a restore form never submitted, once no retry came within <see cref="Grace"/>.
+/// A credential some job, restore or discovered instance references is never touched. Housekeeping: a failed pass is logged by exception type only and tried again next minute.
 /// </summary>
 public sealed class JobCredentialSweepWorker(IJobCredentialClaims claims, DatabaseCredentialVault vault, TimeProvider time, ILogger<JobCredentialSweepWorker> logger) : BackgroundService
 {

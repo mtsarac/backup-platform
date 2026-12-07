@@ -78,6 +78,18 @@ public sealed class DatabaseCredentialVault(ISecretStore secrets, BackupPlatform
         return existed;
     }
 
+    /// <summary>
+    /// Removes a login a job update replaced, unless some other job, restore or discovered instance still names it. The update is already committed, so an
+    /// unavailable secret store is not an error: the claim stays and the sweep removes the login once the grace period has passed.
+    /// </summary>
+    public async Task DeleteReplacedAsync(string reference, CancellationToken cancellationToken)
+    {
+        if (await claims.IsReferencedAsync(reference, cancellationToken)) return;
+        await claims.ClaimAsync(reference, time.GetUtcNow(), cancellationToken);
+        try { await DeleteAsync(reference, cancellationToken); }
+        catch (SecretUnavailableException) { }
+    }
+
     /// <summary>Deletes the secret only. For the sweep, which holds the claim row locked and removes it itself.</summary>
     public Task DeleteStoredAsync(string reference, CancellationToken cancellationToken) => secrets.DeleteAsync(new SecretReference(reference), cancellationToken);
 

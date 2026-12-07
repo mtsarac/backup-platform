@@ -26,12 +26,12 @@ public static class DatabaseCredentialEndpoints
         return endpoints;
     }
 
-    /// <summary>For forms that submit later (restore targets): the login is encrypted now and the form keeps only the returned reference, so a retried submit stays idempotent.</summary>
+    /// <summary>For forms that submit later (restore targets): the login is encrypted now and the form keeps only the returned reference, so a retried submit stays idempotent. The reference is claimed, so a login no restore ever names is swept.</summary>
     private static async Task<IResult> StoreAsync(Guid agentId, DatabaseLoginInput? login, ITenantContext tenant, AgentConnectivityQueryService agents, DatabaseCredentialVault vault, CancellationToken cancellationToken)
     {
         if (await agents.GetAsync(tenant.TenantId!, new AgentId(agentId), cancellationToken) is null) return Results.NotFound();
         if (login is null) return Results.BadRequest(new { error = "invalid_request", field = "databaseLogin", code = "invalid_value" });
-        try { return Results.Ok(new { reference = await vault.StoreAsync(agentId, login, cancellationToken) }); }
+        try { return Results.Ok(new { reference = await vault.StoreAsync(agentId, login, cancellationToken, Guid.NewGuid().ToString("N")) }); }
         catch (DatabaseLoginRejectedException) { return Results.BadRequest(new { error = "invalid_request", field = "databaseLogin", code = "invalid_value" }); }
     }
 

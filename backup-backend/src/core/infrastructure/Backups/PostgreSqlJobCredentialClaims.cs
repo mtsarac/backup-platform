@@ -21,6 +21,19 @@ public sealed class PostgreSqlJobCredentialClaims(DbContextOptions<Persistence.P
             """, cancellationToken);
     }
 
+    public async Task<bool> IsReferencedAsync(string reference, CancellationToken cancellationToken)
+    {
+        await using var context = Persistence.PlatformOperationsDbContext.Create(options);
+        return await IsReferencedAsync(context, reference, cancellationToken);
+    }
+
+    private static Task<bool> IsReferencedAsync(Persistence.PlatformDbContext context, string reference, CancellationToken cancellationToken) =>
+        context.Database.SqlQuery<bool>($"""
+            SELECT (EXISTS (SELECT 1 FROM backup_jobs WHERE "Configuration"->>'DatabaseCredentialReference' = {reference})
+                 OR EXISTS (SELECT 1 FROM restore_operations WHERE "TargetCredentialReference" = {reference})
+                 OR EXISTS (SELECT 1 FROM discovery_instances WHERE "CredentialReference" = {reference})) AS "Value"
+            """).SingleAsync(cancellationToken);
+
     public async Task ReleaseAsync(string reference, CancellationToken cancellationToken)
     {
         await using var context = Persistence.PlatformOperationsDbContext.Create(options);
@@ -39,11 +52,8 @@ public sealed class PostgreSqlJobCredentialClaims(DbContextOptions<Persistence.P
         var removed = 0;
         foreach (var reference in stale)
         {
-            // A job that references the credential makes the claim moot: the creation did finish.
-            var referenced = await context.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM backup_jobs WHERE "Configuration"->>'DatabaseCredentialReference' = {reference}) AS "Value"
-                """).SingleAsync(cancellationToken);
-            if (!referenced)
+            // A job, restore or discovered instance that references the credential makes the claim moot: the creation did finish.
+            if (!await IsReferencedAsync(context, reference, cancellationToken))
             {
                 await deleteCredential(reference, cancellationToken);
                 removed++;
