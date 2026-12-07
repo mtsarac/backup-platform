@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/../../../openapi</OpenApiDocumentsDirectory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +24,8 @@
     <ProjectReference Include="..\..\providers\storage\s3\BackupPlatform.StorageProviders.S3.csproj" />
     <ProjectReference Include="..\..\providers\storage\smb\BackupPlatform.StorageProviders.Smb.csproj" />
     <PackageReference Include="QRCoder" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../../deploy/windows/install.ps1" LogicalName="BackupPlatform.AgentInstallers.install.ps1" />

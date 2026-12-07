@@ -24,26 +24,41 @@ public interface IRestoreRequestPayload
 }
 
 public sealed record StartRestoreRequest(Guid AgentId, RestoreTargetRequest Target, string DatabaseName, Guid? ReplicaId = null, string? Mode = null,
-    string? ConfirmOverwrite = null, RestoreOptionsRequest? Options = null, Guid? PrecheckId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] System.Text.Json.JsonElement ShareId = default) : IRestoreRequestPayload;
+    string? ConfirmOverwrite = null, RestoreOptionsRequest? Options = null, Guid? PrecheckId = null) : IRestoreRequestPayload
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public System.Text.Json.JsonElement ShareId { get; init; }
+}
 
 public sealed record StartRestorePrecheckRequest(Guid AgentId, RestoreTargetRequest Target, string DatabaseName, Guid? ReplicaId = null, string? Mode = null,
-    RestoreOptionsRequest? Options = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] System.Text.Json.JsonElement ShareId = default) : IRestoreRequestPayload;
+    RestoreOptionsRequest? Options = null) : IRestoreRequestPayload
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public System.Text.Json.JsonElement ShareId { get; init; }
+}
 
 /// <summary>
 /// Restores one artifact into a disposable database on the target, proves it is usable and drops it. The backend names the database; the caller never supplies a name,
 /// an overwrite mode or a confirmation, because a verification can only ever create a new, platform-named database.
 /// </summary>
-public sealed record StartRestoreVerificationRequest(Guid AgentId, RestoreTargetRequest Target, Guid? ReplicaId = null, RestoreOptionsRequest? Options = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] System.Text.Json.JsonElement ShareId = default) : IRestoreRequestPayload;
+public sealed record StartRestoreVerificationRequest(Guid AgentId, RestoreTargetRequest Target, Guid? ReplicaId = null, RestoreOptionsRequest? Options = null) : IRestoreRequestPayload
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public System.Text.Json.JsonElement ShareId { get; init; }
+}
 
 /// <summary>An operator's explicit removal request for a retained rollback copy: the database name must be repeated exactly.</summary>
-public sealed record RestoreCleanupRequest(string? ConfirmDatabaseName = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] System.Text.Json.JsonElement ShareId = default) : IRestoreRequestPayload;
+public sealed record RestoreCleanupRequest(string? ConfirmDatabaseName = null) : IRestoreRequestPayload
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public System.Text.Json.JsonElement ShareId { get; init; }
+}
 
-public sealed record StartRestoreDiscoveryRequest(Guid AgentId, RestoreTargetRequest Target, Guid? ReplicaId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] System.Text.Json.JsonElement ShareId = default) : IRestoreRequestPayload;
+public sealed record StartRestoreDiscoveryRequest(Guid AgentId, RestoreTargetRequest Target, Guid? ReplicaId = null) : IRestoreRequestPayload
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public System.Text.Json.JsonElement ShareId { get; init; }
+}
 
 /// <summary>A request field is invalid. Carries the field and a stable code, never the offending value or a parser message.</summary>
 public sealed class InvalidRestoreRequestException(string field, string code = "invalid_value") : ArgumentException("The restore request field is invalid.")

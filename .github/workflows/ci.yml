@@ -62,6 +62,11 @@ jobs:
         run: dotnet restore BackupPlatform.sln --locked-mode
       - name: Release build (warnings as errors)
         run: dotnet build BackupPlatform.sln -c Release --no-restore -p:ContinuousIntegrationBuild=true -warnaserror
+      - name: OpenAPI document is up to date
+        working-directory: .
+        run: |
+          git add -N backup-backend/openapi
+          git diff --exit-code -- backup-backend/openapi || { echo '::error::backup-backend/openapi is out of date. Run dotnet build src/hosts/api in backup-backend and commit the result.'; exit 1; }
       - name: Unit tests
         run: dotnet test tests/unit-tests -c Release --no-build
       - name: Architecture tests
