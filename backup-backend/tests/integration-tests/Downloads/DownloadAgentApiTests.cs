@@ -11,7 +11,7 @@ namespace BackupPlatform.IntegrationTests;
 
 public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    internal const string Sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=fingerprint:sha-256 AA:BB\r\n";
+    internal const string Sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:1 1 udp 1 10.0.0.1 9 typ host\r\na=fingerprint:sha-256 AA:BB\r\n";
 
     internal static async Task MakeOnlineAsync(DownloadApiScenario scenario)
     {
