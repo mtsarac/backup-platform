@@ -1,30 +1,18 @@
 import type { EncryptionPolicy } from '@/features/artifact-encryption/types'
+import type { components } from '@/lib/api/generated'
 export type OptionPolicy = 'Disabled' | 'Preferred' | 'Required'
-export interface BackupDestination {
-  storageProvider: string
-  storageConnectionId?: string | null
-  storageExecutionLocation: 'Agent' | 'Backend'
-  isPrimary: boolean
-}
-export interface DatabaseLogin { userName: string; password: string }
-export interface FileBackupPolicy { paths: string[]; includes: string[]; excludes: string[]; symlinkPolicy: 'Skip' | 'Preserve' }
-export interface BackupConfiguration {
-  engine: 'mssql' | 'postgres' | 'file-system'; database: string; host: string; port: number | null
-  integratedSecurity: boolean; databaseCredentialReference: string | null
-  databaseLogin?: DatabaseLogin | null
-  encrypt: boolean; trustServerCertificate: boolean; stagingReference: string
-  storagePrefix: string
-  destinations: BackupDestination[]
-  requiredVerifiedReplicaCount: number
-  enforceThreeTwoOne?: boolean
-  sourceSite?: string | null
-  files?: FileBackupPolicy | null
-  copyOnly: boolean; checksumPolicy: OptionPolicy; compressionPolicy: OptionPolicy
-  encryptionPolicy: EncryptionPolicy
-}
-export interface RetryPolicy { maxAttempts: number; initialDelaySeconds: number; maxDelaySeconds: number; backoff: string; jitter: number }
-export interface RetentionPolicy { enabled: boolean; keepForSeconds: number; deleteGracePeriodSeconds: number }
-export interface BackupJob extends BackupJobInput { id: string; enabled: boolean; backupType: string; createdAt: string; archivedAt?: string | null; agentName?: string | null; agentRevoked: boolean; nextOccurrenceAt?: string | null; lastRun?: { id: string; status: string; createdAt: string; startedAt: string | null; completedAt: string | null; reasonCode: string | null } | null }
-export interface BackupJobInput { name: string; agentId: string; configuration: BackupConfiguration; retryPolicy: RetryPolicy; overlapPolicy: 'Skip' | 'Queue'; schedule: Schedule | null; retention?: RetentionPolicy; enabled?: boolean }
-export interface Schedule { enabled: boolean; cronExpression: string; timeZone: string; missedRunGraceSeconds: number; overlapPolicy: 'Skip' | 'Queue'; effectiveFrom?: string; nextOccurrenceAt?: string | null }
-export interface Occurrence { id: string; scheduledAt: string; outcome: string; reason: string; runId: string | null; decidedAt: string; delaySeconds: number }
+type Schemas = components['schemas']
+type Execution = Schemas['BackupExecutionConfiguration']
+export type BackupDestination = Required<Pick<Schemas['BackupDestinationContract'], 'storageProvider' | 'isPrimary'>> & Pick<Schemas['BackupDestinationContract'], 'storageConnectionId'> & { storageExecutionLocation: 'Agent' | 'Backend' }
+export type DatabaseLogin = Schemas['DatabaseLoginInput']
+export type FileBackupPolicy = Omit<Required<Schemas['BackupFileSelection']>, 'symlinkPolicy'> & { symlinkPolicy: 'Skip' | 'Preserve' }
+export type BackupConfiguration =
+  Required<Omit<Execution, 'engine' | 'checksumPolicy' | 'compressionPolicy' | 'encryptionPolicy' | 'destinations' | 'files' | 'databaseLogin' | 'enforceThreeTwoOne' | 'sourceSite'>>
+  & Pick<Execution, 'databaseLogin' | 'enforceThreeTwoOne' | 'sourceSite'>
+  & { engine: 'mssql' | 'postgres' | 'file-system'; checksumPolicy: OptionPolicy; compressionPolicy: OptionPolicy; encryptionPolicy: EncryptionPolicy; destinations: BackupDestination[]; files?: FileBackupPolicy | null }
+export type RetryPolicy = components['schemas']['BackupRetryPolicyView']
+export type RetentionPolicy = components['schemas']['BackupRetentionPolicyView']
+export type BackupJob = Omit<components['schemas']['BackupJobView'], 'configuration'> & { configuration: BackupConfiguration }
+export type BackupJobInput = Omit<Schemas['CreateBackupJobRequest'], 'configuration' | 'retryPolicy' | 'overlapPolicy' | 'schedule' | 'retention'> & { configuration: BackupConfiguration; retryPolicy: RetryPolicy; overlapPolicy: 'Skip' | 'Queue'; schedule: Schedule | null; retention?: RetentionPolicy | null }
+export type Schedule = Omit<Schemas['BackupScheduleView'], 'overlapPolicy' | 'effectiveFrom' | 'nextOccurrenceAt'> & { overlapPolicy: 'Skip' | 'Queue'; effectiveFrom?: string; nextOccurrenceAt?: string | null }
+export type Occurrence = components['schemas']['BackupOccurrenceView']

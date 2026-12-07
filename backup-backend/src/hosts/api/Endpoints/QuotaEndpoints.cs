@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
@@ -28,6 +29,20 @@ public sealed class QuotaPolicyRequest
     public bool? Enabled { get; init; }
 }
 
+public sealed record QuotaPlanResponse(string Name, bool IsSystem, string? SystemKey, DateTimeOffset? SubscriptionEndsAt);
+
+public sealed record QuotaScopeSelectorResponse(string Kind, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Values = null);
+
+public sealed record TenantQuotaResponse(
+    long? LimitBytes, bool Unlimited, long UsedBytes, long ReservedBytes, long? RemainingBytes,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaState>))] QuotaState State,
+    int WarningThreshold, int CriticalThreshold,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaAccountingMode>))] QuotaAccountingMode AccountingMode,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<EntitlementStatus>))] EntitlementStatus SubscriptionStatus,
+    bool NewBackupsAllowed, string? DenialCode,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaEnforcementMode>))] QuotaEnforcementMode EnforcementMode,
+    QuotaPlanResponse? Plan, IReadOnlyList<QuotaScopeSelectorResponse> IncludedStorageScopes, DateTimeOffset CalculatedAt);
+
 /// <summary>
 /// Quota: PlatformAdmin-only policy and usage administration (never tenant-scoped, so a tenant Owner/Admin membership grants nothing there) and
 /// one read-only tenant route that gives the tenant's own storage standing to any member of that tenant.
@@ -47,7 +62,7 @@ public static class QuotaEndpoints
         platform.MapGet("/storage-usage", ListStorageUsageAsync).WithListQuery();
 
         var tenant = endpoints.MapTenantGroup();
-        tenant.MapGet("/storage-quota", GetTenantQuotaAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/storage-quota", GetTenantQuotaAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<TenantQuotaResponse>();
         return endpoints;
     }
 
@@ -214,25 +229,15 @@ public static class QuotaEndpoints
         reservationsReleased = result.ReservationsReleased
     };
 
-    private static object ToTenantResponse(TenantQuotaStatus status) => new
-    {
-        limitBytes = status.LimitBytes,
-        unlimited = status.IsUnlimited,
-        usedBytes = status.UsedBytes,
-        reservedBytes = status.ReservedBytes,
-        remainingBytes = status.RemainingBytes,
-        state = status.State.ToString(),
-        warningThreshold = status.WarningThresholdPercent,
-        criticalThreshold = status.CriticalThresholdPercent,
-        accountingMode = status.AccountingMode.ToString(),
-        subscriptionStatus = status.EntitlementStatus.ToString(),
-        newBackupsAllowed = status.NewBackupsAllowed,
-        denialCode = status.DenialCode,
-        enforcementMode = status.EnforcementMode.ToString(),
-        plan = PlanResponse(status.Plan),
-        includedStorageScopes = ScopesResponse(status.IncludedStorageScopes),
-        calculatedAt = status.UsageCalculatedAt
-    };
+    private static TenantQuotaResponse ToTenantResponse(TenantQuotaStatus status) => new(
+        status.LimitBytes, status.IsUnlimited, status.UsedBytes, status.ReservedBytes, status.RemainingBytes, status.State,
+        status.WarningThresholdPercent, status.CriticalThresholdPercent, status.AccountingMode, status.EntitlementStatus,
+        status.NewBackupsAllowed, status.DenialCode, status.EnforcementMode,
+        status.Plan is null ? null : new QuotaPlanResponse(status.Plan.Name, status.Plan.IsSystem, status.Plan.SystemKey, status.Plan.SubscriptionEndsAt),
+        status.IncludedStorageScopes.Selectors.Select(selector => selector.Kind == QuotaScopeKind.All
+            ? new QuotaScopeSelectorResponse(QuotaScopeRule.KindName(selector.Kind))
+            : new QuotaScopeSelectorResponse(QuotaScopeRule.KindName(selector.Kind), selector.Values)).ToList(),
+        status.UsageCalculatedAt);
 
     private static object ToPlatformResponse(TenantQuotaStatus status) => new
     {

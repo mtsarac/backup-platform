@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Domain.Tenancy;
@@ -12,6 +13,36 @@ using QRCoder;
 using AuthenticationService = BackupPlatform.Identity.AuthenticationService;
 
 namespace BackupPlatform.Api.Endpoints;
+
+public sealed record SessionResponse(
+    bool Authenticated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Restricted,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserProfileResponse? User);
+
+public sealed record AntiforgeryTokenResponse(string RequestToken, string HeaderName);
+
+public sealed record LoginChallengeResponse(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SecondFactorRequired = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RequiresSecondFactor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PasswordChangeRequired = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RequiresPasswordChange = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Methods = null);
+
+public sealed record AccountSessionResponse(Guid Id, string Device, string IpAddress, DateTimeOffset LastActivityAt, bool IsCurrent);
+
+public sealed record EmailRecoveryResponse(bool Available);
+
+public sealed record SecurityStatusResponse(bool HasTotp, bool HasPasskeys, int RemainingRecoveryCodes, bool HasEmail, bool EmailVerified);
+
+public sealed record TotpSetupResponse(string SetupToken, string ManualEntryKey, string QrUri, string QrSvg);
+
+public sealed record RecoveryCodesResponse(IReadOnlyList<string> RecoveryCodes);
+
+public sealed record PasskeyResponse(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt);
+
+public sealed record PasskeyOptionsResponse(object Options, Guid ChallengeId);
+
+public sealed record RegisteredPasskeyResponse(Guid Id, string Name, DateTimeOffset CreatedAt, IReadOnlyList<string> RecoveryCodes);
 
 public sealed class LoginRequest
 {
@@ -89,11 +120,11 @@ public static class AuthenticationEndpoints
     public static IEndpointRouteBuilder MapAuthenticationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var auth = endpoints.MapGroup("/api/auth");
-        auth.MapGet("/antiforgery", GetAntiforgeryToken).AllowAnonymous().WithMetadata(new RestrictedSessionAllowed());
-        auth.MapGet("/session", GetSessionAsync).AllowAnonymous().WithMetadata(new RestrictedSessionAllowed());
-        auth.MapPost("/login", LoginAsync).AllowAnonymous();
+        auth.MapGet("/antiforgery", GetAntiforgeryToken).AllowAnonymous().WithMetadata(new RestrictedSessionAllowed()).Produces<AntiforgeryTokenResponse>();
+        auth.MapGet("/session", GetSessionAsync).AllowAnonymous().WithMetadata(new RestrictedSessionAllowed()).Produces<SessionResponse>();
+        auth.MapPost("/login", LoginAsync).AllowAnonymous().Produces<LoginChallengeResponse>();
         auth.MapPost("/logout", LogoutAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
-        auth.MapGet("/sessions", ListSessionsAsync).RequireAuthorization();
+        auth.MapGet("/sessions", ListSessionsAsync).RequireAuthorization().Produces<AccountSessionResponse[]>();
         auth.MapDelete("/sessions/{id:guid}", EndSessionAsync).RequireAuthorization();
         auth.MapDelete("/sessions", EndAllSessionsAsync).RequireAuthorization();
 
@@ -102,22 +133,22 @@ public static class AuthenticationEndpoints
         auth.MapPost("/second-factor/recovery-code", VerifyRecoveryCodeSecondFactorAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
 
         // Security settings & factor management (FullyAuthenticated)
-        auth.MapGet("/security", GetSecurityStatusAsync).RequireAuthorization();
-        auth.MapPost("/security/totp/setup", SetupTotpAsync).RequireAuthorization();
-        auth.MapPost("/security/totp/enroll", EnrollTotpAsync).RequireAuthorization();
+        auth.MapGet("/security", GetSecurityStatusAsync).RequireAuthorization().Produces<SecurityStatusResponse>();
+        auth.MapPost("/security/totp/setup", SetupTotpAsync).RequireAuthorization().Produces<TotpSetupResponse>();
+        auth.MapPost("/security/totp/enroll", EnrollTotpAsync).RequireAuthorization().Produces<RecoveryCodesResponse>();
         auth.MapPost("/security/totp/remove", RemoveTotpAsync).RequireAuthorization();
-        auth.MapPost("/security/recovery-codes/regenerate", RegenerateRecoveryCodesAsync).RequireAuthorization();
+        auth.MapPost("/security/recovery-codes/regenerate", RegenerateRecoveryCodesAsync).RequireAuthorization().Produces<RecoveryCodesResponse>();
         // Passkey endpoints
-        auth.MapGet("/passkeys", ListPasskeysAsync).RequireAuthorization();
-        auth.MapPost("/passkeys/register/options", CreatePasskeyRegistrationOptionsAsync).RequireAuthorization();
-        auth.MapPost("/passkeys/register", RegisterPasskeyAsync).RequireAuthorization();
+        auth.MapGet("/passkeys", ListPasskeysAsync).RequireAuthorization().Produces<PasskeyResponse[]>();
+        auth.MapPost("/passkeys/register/options", CreatePasskeyRegistrationOptionsAsync).RequireAuthorization().Produces<PasskeyOptionsResponse>();
+        auth.MapPost("/passkeys/register", RegisterPasskeyAsync).RequireAuthorization().Produces<RegisteredPasskeyResponse>(StatusCodes.Status201Created);
         auth.MapDelete("/passkeys/{id:guid}", RemovePasskeyAsync).RequireAuthorization();
-        auth.MapPost("/passkeys/login/options", CreatePasskeyLoginOptionsAsync).AllowAnonymous().RequireRateLimiting(AgentRateLimitOptions.Policies.PasskeyLoginOptions);
+        auth.MapPost("/passkeys/login/options", CreatePasskeyLoginOptionsAsync).AllowAnonymous().RequireRateLimiting(AgentRateLimitOptions.Policies.PasskeyLoginOptions).Produces<PasskeyOptionsResponse>();
         auth.MapPost("/passkeys/login", PasskeyLoginAsync).AllowAnonymous();
-        auth.MapPost("/passkeys/second-factor/options", CreateSecondFactorOptionsAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
+        auth.MapPost("/passkeys/second-factor/options", CreateSecondFactorOptionsAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed()).Produces<PasskeyOptionsResponse>();
         auth.MapPost("/passkeys/second-factor", VerifySecondFactorAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
-        auth.MapPost("/change-password", ChangePasswordAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
-        auth.MapGet("/email-recovery", GetEmailRecoveryAsync).AllowAnonymous();
+        auth.MapPost("/change-password", ChangePasswordAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed()).Produces<LoginChallengeResponse>();
+        auth.MapGet("/email-recovery", GetEmailRecoveryAsync).AllowAnonymous().Produces<EmailRecoveryResponse>();
         auth.MapPost("/password-reset/request", RequestPasswordResetAsync).AllowAnonymous();
         auth.MapPost("/password-reset/complete", CompletePasswordResetAsync).AllowAnonymous();
         auth.MapPost("/email-verification/request", RequestEmailVerificationAsync).RequireAuthorization();
@@ -127,35 +158,25 @@ public static class AuthenticationEndpoints
     private static IResult GetAntiforgeryToken(HttpContext context, IAntiforgery antiforgery)
     {
         var tokens = antiforgery.GetAndStoreTokens(context);
-        return Results.Ok(new { requestToken = tokens.RequestToken, headerName = "X-CSRF-TOKEN" });
+        return Results.Ok(new AntiforgeryTokenResponse(tokens.RequestToken!, "X-CSRF-TOKEN"));
     }
 
     private static async Task<IResult> GetSessionAsync(HttpContext context, ICurrentUser currentUser, IUserAccessStore userAccessStore, CancellationToken cancellationToken)
     {
         if (context.Features.Get<BrowserSessionState>() is { Value: not SessionAuthenticationState.FullyAuthenticated })
         {
-            return Results.Ok(new { authenticated = false, restricted = true });
+            return Results.Ok(new SessionResponse(false, true, null));
         }
         if (currentUser.UserId is not { } userId)
         {
-            return Results.Ok(new { authenticated = false });
+            return Results.Ok(new SessionResponse(false, null, null));
         }
         var profile = await userAccessStore.GetUserAsync(userId, cancellationToken);
         if (profile is null)
         {
-            return Results.Ok(new { authenticated = false });
+            return Results.Ok(new SessionResponse(false, null, null));
         }
-        return Results.Ok(new
-        {
-            authenticated = true,
-            user = new
-            {
-                userId = profile.UserId.Value,
-                displayName = profile.DisplayName,
-                role = profile.Role.ToString(),
-                isPlatformAdmin = profile.Role == UserRole.PlatformAdmin
-            }
-        });
+        return Results.Ok(new SessionResponse(true, null, UserProfileResponse.From(profile)));
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, AuthenticationService authenticationService, IIdentityStore identityStore, ILoginThrottle throttle, TimeProvider clock)
@@ -202,12 +223,12 @@ public static class AuthenticationEndpoints
         });
         if (session.PasswordChangeRequired)
         {
-            return Results.Ok(new { passwordChangeRequired = true, requiresPasswordChange = true });
+            return Results.Ok(new LoginChallengeResponse(PasswordChangeRequired: true, RequiresPasswordChange: true));
         }
         if (session.SecondFactorRequired)
         {
             var methods = await GetSecondFactorMethodsAsync(identityStore, session.UserId, context.RequestAborted);
-            return Results.Ok(new { secondFactorRequired = true, requiresSecondFactor = true, methods });
+            return Results.Ok(new LoginChallengeResponse(SecondFactorRequired: true, RequiresSecondFactor: true, Methods: methods));
         }
         return Results.NoContent();
     }
@@ -238,7 +259,7 @@ public static class AuthenticationEndpoints
     {
         if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out var current)) return Results.Unauthorized();
         var sessions = await store.ListSessionsAsync(userId!, clock.GetUtcNow(), context.RequestAborted);
-        return Results.Ok(sessions.Select(session => new { session.Id, session.Device, session.IpAddress, session.LastActivityAt, isCurrent = session.Id == current }));
+        return Results.Ok(sessions.Select(session => new AccountSessionResponse(session.Id, session.Device, session.IpAddress, session.LastActivityAt, session.Id == current)));
     }
 
     private static async Task<IResult> EndSessionAsync(Guid id, HttpContext context, IIdentityStore store, TimeProvider clock)
@@ -366,7 +387,7 @@ public static class AuthenticationEndpoints
     private static readonly IResult EmailRecoveryUnavailable = Results.Json(new { error = "email_recovery_unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<IResult> GetEmailRecoveryAsync(AccountEmailService service, CancellationToken cancellationToken) =>
-        Results.Ok(new { available = await service.IsAvailableAsync(cancellationToken) });
+        Results.Ok(new EmailRecoveryResponse(await service.IsAvailableAsync(cancellationToken)));
 
     /// <summary>Answers the same way for known, unverified and unknown accounts; every request counts against the account and IP limits.</summary>
     private static async Task<IResult> RequestPasswordResetAsync(PasswordResetRequest? request, HttpContext context, AccountEmailService service, ILoginThrottle throttle)
@@ -456,7 +477,7 @@ public static class AuthenticationEndpoints
         var hasSecondFactor = methods.Length > 0;
         var nextState = hasSecondFactor ? SessionAuthenticationState.SecondFactorPending : SessionAuthenticationState.FullyAuthenticated;
         await identityStore.SetSessionStateAsync(sessionId, userId!, nextState, context.RequestAborted);
-        return Results.Ok(new { requiresSecondFactor = hasSecondFactor, secondFactorRequired = hasSecondFactor, methods });
+        return Results.Ok(new LoginChallengeResponse(SecondFactorRequired: hasSecondFactor, RequiresSecondFactor: hasSecondFactor, Methods: methods));
     }
     private static async Task<IResult> GetSecurityStatusAsync(
         HttpContext context,
@@ -469,7 +490,7 @@ public static class AuthenticationEndpoints
         var hasPasskeys = await identityStore.HasPasskeysAsync(userId!, context.RequestAborted);
         var recoveryCodesCount = await identityStore.GetRemainingRecoveryCodesCountAsync(userId!, context.RequestAborted);
         var credential = await identityStore.FindCredentialByUserIdAsync(userId!, context.RequestAborted);
-        return Results.Ok(new { hasTotp, hasPasskeys, remainingRecoveryCodes = recoveryCodesCount, hasEmail = credential?.Email is not null, emailVerified = credential?.EmailVerifiedAt is not null });
+        return Results.Ok(new SecurityStatusResponse(hasTotp, hasPasskeys, recoveryCodesCount, credential?.Email is not null, credential?.EmailVerifiedAt is not null));
     }
 
     private static async Task<IResult> SetupTotpAsync(
@@ -498,13 +519,7 @@ public static class AuthenticationEndpoints
         var payload = $"{userId!.Value:D}|{secretBase32}|{expiresAt}";
         var setupToken = setupProtector.Protect(payload);
 
-        return Results.Ok(new
-        {
-            setupToken,
-            manualEntryKey = secretBase32,
-            qrUri,
-            qrSvg
-        });
+        return Results.Ok(new TotpSetupResponse(setupToken, secretBase32, qrUri, qrSvg));
     }
 
     private static async Task<IResult> EnrollTotpAsync(
@@ -601,7 +616,7 @@ public static class AuthenticationEndpoints
             recoveryCodes = [];
         }
 
-        return Results.Ok(new { recoveryCodes });
+        return Results.Ok(new RecoveryCodesResponse(recoveryCodes));
     }
 
     private static async Task<IResult> RemoveTotpAsync(
@@ -760,7 +775,7 @@ public static class AuthenticationEndpoints
         var hashes = recoveryCodes.Select(code => Totp.HashRecoveryCode(userId!, code));
         await identityStore.SaveRecoveryCodesAsync(userId!, hashes, now, context.RequestAborted);
 
-        return Results.Ok(new { recoveryCodes });
+        return Results.Ok(new RecoveryCodesResponse(recoveryCodes));
     }
     private static IResult PasskeysNotConfigured => Results.Json(new { error = "passkeys_not_configured" }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
@@ -768,13 +783,7 @@ public static class AuthenticationEndpoints
     {
         if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out _)) return Results.Unauthorized();
         var passkeys = await store.ListPasskeysAsync(userId!, context.RequestAborted);
-        return Results.Ok(passkeys.Select(p => new
-        {
-            id = p.Id,
-            name = p.Name,
-            createdAt = p.CreatedAt,
-            lastUsedAt = p.LastUsedAt
-        }));
+        return Results.Ok(passkeys.Select(p => new PasskeyResponse(p.Id, p.Name, p.CreatedAt, p.LastUsedAt)));
     }
 
     private static async Task<IResult> CreatePasskeyRegistrationOptionsAsync(HttpContext context, PasskeyService passkeyService)
@@ -783,7 +792,7 @@ public static class AuthenticationEndpoints
         try
         {
             var (options, challengeId) = await passkeyService.CreateRegistrationOptionsAsync(userId!, context, context.RequestAborted);
-            return Results.Ok(new { options, challengeId });
+            return Results.Ok(new PasskeyOptionsResponse(options, challengeId));
         }
         catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
     }
@@ -807,7 +816,7 @@ public static class AuthenticationEndpoints
             return result.Status switch
             {
                 PasskeyManagementStatus.Succeeded when result.Credential is { } credential =>
-                    Results.Json(new { id = credential.Id, name = credential.Name, createdAt = credential.CreatedAt, recoveryCodes = result.RecoveryCodes ?? [] }, statusCode: StatusCodes.Status201Created),
+                    Results.Json(new RegisteredPasskeyResponse(credential.Id, credential.Name, credential.CreatedAt, result.RecoveryCodes ?? []), statusCode: StatusCodes.Status201Created),
                 PasskeyManagementStatus.InvalidPassword =>
                     Results.BadRequest(new { error = "invalid_password", message = "Current password is incorrect." }),
                 PasskeyManagementStatus.Throttled =>
@@ -843,7 +852,7 @@ public static class AuthenticationEndpoints
         try
         {
             var (options, challengeId) = await passkeyService.CreateLoginOptionsAsync(request?.LoginIdentifier, context, context.RequestAborted);
-            return Results.Ok(new { options, challengeId });
+            return Results.Ok(new PasskeyOptionsResponse(options, challengeId));
         }
         catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
     }
@@ -880,7 +889,7 @@ public static class AuthenticationEndpoints
         try
         {
             var (options, challengeId) = await passkeyService.CreateSecondFactorOptionsAsync(userId!, sessionId, context, context.RequestAborted);
-            return Results.Ok(new { options, challengeId });
+            return Results.Ok(new PasskeyOptionsResponse(options, challengeId));
         }
         catch (PasskeysNotConfiguredException) { return PasskeysNotConfigured; }
         catch (PasskeyNotEnrolledException ex) { return Results.BadRequest(new { error = "passkey_not_enrolled", message = ex.Message }); }

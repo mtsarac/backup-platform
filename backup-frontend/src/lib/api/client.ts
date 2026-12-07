@@ -1,5 +1,6 @@
 import { currentLocale, tx } from '@/lib/i18n'
 import ky from 'ky'
+import type { components } from './generated'
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
 const http = ky.create({ credentials: 'include', retry: 0, timeout: 30_000, throwHttpErrors: false, headers: { Accept: 'application/json' }, hooks: { beforeRequest: [({ request }) => { request.headers.set('Accept-Language', currentLocale()) }] } })
@@ -54,7 +55,7 @@ async function getAntiforgery() {
     csrfRequest = (async () => {
       const response = await http(`${API_BASE_URL}/auth/antiforgery`)
       if (!response.ok) throw new ApiError(response.status)
-      const token = await response.json<{ requestToken: string; headerName: string }>()
+      const token = await response.json<components['schemas']['AntiforgeryTokenResponse']>()
       if (generation === csrfGeneration) csrf = token
       return token
     })().finally(() => { if (generation === csrfGeneration) csrfRequest = undefined })

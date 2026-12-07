@@ -31,7 +31,7 @@ const withReasons = (state: BackupJobHealth['state'], ...reasons: string[]): Bac
     replication: { ...healthyJobHealth.factors.replication, score: reasons[1] ? 0 : 30, reason: reasons[1] ?? 'replicas_verified' },
   },
 })
-const runningJob = { ...job, lastRun: { id: 'run-r', status: 'Running', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } as BackupJob
+const runningJob = { ...job, lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } as BackupJob
 const schedule = { ...job.schedule!, enabled: true }
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
@@ -55,10 +55,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getBackupJobs).mockResolvedValue([job, other])
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
-  vi.mocked(getHealthTimeline).mockResolvedValue({ jobs: [] })
+  vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue(agent('online'))
   vi.mocked(getBackups).mockResolvedValue({ items: [], totalCount: 1, page: 1, pageSize: 1 })
-  vi.mocked(startJobRun).mockResolvedValue({ id: 'run-a' })
+  vi.mocked(startJobRun).mockResolvedValue(makeRun({ id: 'run-a' }))
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
 })
@@ -94,12 +94,12 @@ it.each([
   ['first backup failed', { total: 0, health: withReasons('Critical', 'backup_missing'), failedDay: true }, 'Dikkat gerekiyor'],
   ['manual with a real problem', { jobs: [{ ...job, schedule: null }, other], health: withReasons('Degraded', 'schedule_unavailable', 'no_verified_replica') }, 'Dikkat gerekiyor'],
   ['paused schedule', { jobs: [{ ...job, schedule: { ...schedule, enabled: false } }, other], health: critical }, 'Durduruldu'],
-  ['running', { jobs: [{ ...job, lastRun: { id: 'run-r', status: 'Running', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } }, other] }, 'Çalışıyor %35'],
+  ['running', { jobs: [{ ...job, lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } }, other] }, 'Çalışıyor %35'],
 ])('says one sentence for the status: %s', async (_name, setup: { health?: BackupJobHealth; connectivity?: Agent['connectivity']; jobs?: BackupJob[]; total?: number; failedDay?: boolean }, label) => {
   if (setup.health) vi.mocked(getBackupJobHealth).mockResolvedValue(setup.health)
   if (setup.connectivity) vi.mocked(getAgents).mockResolvedValue(agent(setup.connectivity))
   if (setup.jobs) vi.mocked(getBackupJobs).mockResolvedValue(setup.jobs)
-  if (setup.failedDay) vi.mocked(getHealthTimeline).mockResolvedValue({ jobs: [{ jobId: 'job-a', days: [{ date: '2026-11-18', status: 'Failed', attemptCount: 1 }] }] })
+  if (setup.failedDay) vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [{ jobId: 'job-a', jobName: 'Günlük', days: [{ date: '2026-11-18', status: 'Failed', attemptCount: 1 }] }] })
   if (setup.total !== undefined) vi.mocked(getBackups).mockResolvedValue({ items: [], totalCount: setup.total, page: 1, pageSize: 1 })
   vi.mocked(getBackup).mockResolvedValue(makeRun({ id: 'run-r' }))
   mount()
@@ -274,7 +274,7 @@ it('answers a second start while one runs with a calm notice, not a failure', as
 it('follows a started run to its end without a reload', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   try {
-    const finished = { ...job, lastRun: { id: 'run-r', status: 'Succeeded', createdAt: '', startedAt: null, completedAt: '2026-11-19T10:00:00Z', reasonCode: null } } as BackupJob
+    const finished = { ...job, lastRun: { id: 'run-r', status: 'Succeeded' as const, createdAt: '', startedAt: null, completedAt: '2026-11-19T10:00:00Z', reasonCode: null } } as BackupJob
     vi.mocked(getBackupJobs).mockResolvedValue([job, other])
     vi.mocked(getBackup).mockResolvedValue(makeRun({ id: 'run-r' }))
     mount()

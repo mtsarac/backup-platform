@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, type QueryKey } from '@tanstack/react-query'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
-import type { DownloadStatus, PreparedDownload } from './api'
+import type { DownloadStatus, PreparedDownload } from './types'
 import { nativeDownloadUrl } from './native-download-url'
 
 const FINAL: readonly DownloadStatus['state'][] = ['Completed', 'Failed', 'Cancelled']

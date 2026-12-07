@@ -10,12 +10,13 @@ import { TextInput } from '@/components/ui/text-input'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { useAuth } from '@/features/auth/use-auth'
 import { ROUTES } from '@/lib/routes'
+import type { LoginChallengeResult } from '@/features/auth/types'
 import { apiRequest, ApiError } from '@/lib/api/client'
 import { type ErrorDescription, describeError, describePasskeyError } from '@/lib/api/failure-messages'
 import { AuthLayout } from '@/components/layout/auth-layout'
 import { usePageTitle } from '@/hooks/use-page-title'
 
-function initialFactorMode(result: { secondFactorRequired?: boolean; requiresSecondFactor?: boolean; methods?: readonly string[] }): 'totp' | 'recovery' | 'passkey' {
+function initialFactorMode(result: LoginChallengeResult): 'totp' | 'recovery' | 'passkey' {
   if (Array.isArray(result.methods)) {
     if (result.methods.includes('totp')) return 'totp'
     if (result.methods.includes('passkey')) return 'passkey'
@@ -39,7 +40,7 @@ export function LoginPage() {
   const [newPassword, setNewPassword] = useState('')
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('')
   const [factorMode, setFactorMode] = useState<'totp' | 'recovery' | 'passkey'>('totp')
-  const [methods, setMethods] = useState<readonly string[] | undefined>()
+  const [methods, setMethods] = useState<readonly string[] | null | undefined>()
   const has = (method: string) => !methods || methods.includes(method)
   const [totpCode, setTotpCode] = useState('')
   const [recoveryCode, setRecoveryCode] = useState('')
@@ -119,7 +120,7 @@ export function LoginPage() {
     }
     setLoading(true)
     try {
-      const changeResult = await apiRequest<{ secondFactorRequired?: boolean; requiresSecondFactor?: boolean; methods?: string[] }>('auth/change-password', {
+      const changeResult = await apiRequest<LoginChallengeResult>('auth/change-password', {
         method: 'POST',
         json: { currentPassword: currentPasswordForChange, newPassword }
       })

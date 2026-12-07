@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Notice } from '@/components/ui/notice'
+import type { EmailRecovery } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 
@@ -11,7 +12,7 @@ export function EmailVerificationCard({ emailVerified }: { emailVerified: boolea
   const cache = useQueryClient()
   const availability = useQuery({
     queryKey: ['auth', 'email-recovery'],
-    queryFn: ({ signal }) => apiRequest<{ available: boolean }>('auth/email-recovery', { signal }),
+    queryFn: ({ signal }) => apiRequest<EmailRecovery>('auth/email-recovery', { signal }),
   })
   const [pending, setPending] = useState(false)
   const [sent, setSent] = useState(false)

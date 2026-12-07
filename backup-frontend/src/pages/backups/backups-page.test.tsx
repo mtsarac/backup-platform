@@ -65,7 +65,7 @@ describe('run history filters and pagination', () => {
     const run = makeRun({ status: 'Succeeded' })
     run.attempts[0].artifacts = [{
       id: 'artifact-id', sizeBytes: 2_000_000_000, sourceChecksum: '', artifactChecksum: '', checksumAlgorithm: '',
-      createdAt: '2026-10-06T10:00:00Z', replicas: [], state: stateName, acceptedAt: null,
+      createdAt: '2026-10-06T10:00:00Z', replicas: [], backupType: 'Full', cancelDeleteAllowed: false, state: stateName, acceptedAt: null,
       retentionExpiresAt: '2026-12-01T12:00:00Z', retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
       runId: run.id, jobId: run.jobId, attemptId: run.attempts[0].id,
       replication: { requiredVerifiedReplicas: 1, verifiedReplicas: 2, destinationCount: 2, status: 'Healthy', policySatisfied: true, destinations: [] },

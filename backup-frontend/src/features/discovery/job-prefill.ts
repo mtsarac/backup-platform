@@ -11,7 +11,7 @@ export function discoveredConfiguration(base: BackupConfiguration, instance: Dis
   const { credential } = instance
   const integratedSecurity = instance.engine === 'mssql' && credential.integratedSecurity
   return {
-    ...base, ...engineDefaults[instance.engine], engine: instance.engine, host: instance.host, port: instance.port,
+    ...base, ...(instance.engine === 'mssql' ? engineDefaults.mssql : engineDefaults.postgres), engine: instance.engine === 'mssql' ? 'mssql' : 'postgres', host: instance.host, port: instance.port,
     database: databases[0] ?? '', integratedSecurity, databaseCredentialReference: integratedSecurity ? null : credential.credentialReference,
     encrypt: credential.encrypt, trustServerCertificate: credential.trustServerCertificate,
   }

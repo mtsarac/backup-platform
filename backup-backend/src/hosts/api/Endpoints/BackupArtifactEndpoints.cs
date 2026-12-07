@@ -3,6 +3,7 @@ using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 
@@ -17,18 +18,18 @@ public static class BackupArtifactEndpoints
     public static IEndpointRouteBuilder MapBackupArtifactEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var tenant = endpoints.MapTenantGroup();
-        tenant.MapGet("/backup-artifacts", ListAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery();
-        tenant.MapGet("/backup-artifacts/{artifactId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/retry-delete", RetryDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/backup-artifacts", ListAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<PagedResult<BackupArtifactView>>();
+        tenant.MapGet("/backup-artifacts/{artifactId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
+        tenant.MapDelete("/backup-artifacts/{artifactId:guid}", DeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>(StatusCodes.Status202Accepted);
+        tenant.MapPost("/backup-artifacts/{artifactId:guid}/cancel-delete", CancelDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
+        tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/abandon-delete", AbandonDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
+        tenant.MapPost("/backup-artifacts/{artifactId:guid}/replicas/{replicaId:guid}/retry-delete", RetryDeleteAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupArtifactView>();
         if (endpoints.IsFeatureEnabled(Features.ReplicaRepair))
         {
-            tenant.MapPost("/backup-artifacts/{artifactId:guid}/repairs", StartRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-            tenant.MapGet("/backup-artifacts/{artifactId:guid}/repairs/{repairId:guid}", GetRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-            tenant.MapPost("/backup-artifacts/{artifactId:guid}/repairs/{repairId:guid}/cancel", CancelRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-            tenant.MapGet("/backup-artifacts/{artifactId:guid}/repairs", ListRepairsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            tenant.MapPost("/backup-artifacts/{artifactId:guid}/repairs", StartRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<ReplicaRepairOperationView>(StatusCodes.Status202Accepted);
+            tenant.MapGet("/backup-artifacts/{artifactId:guid}/repairs/{repairId:guid}", GetRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<ReplicaRepairOperationView>();
+            tenant.MapPost("/backup-artifacts/{artifactId:guid}/repairs/{repairId:guid}/cancel", CancelRepairAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<ReplicaRepairOperationView>();
+            tenant.MapGet("/backup-artifacts/{artifactId:guid}/repairs", ListRepairsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<ReplicaRepairOperationView[]>();
         }
         return endpoints;
     }

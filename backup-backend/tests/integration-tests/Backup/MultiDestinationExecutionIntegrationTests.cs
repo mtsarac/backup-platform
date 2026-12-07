@@ -231,7 +231,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.All(attempt.DestinationOutcomes.Where(o => o.IsVerified), o => Assert.Contains(artifact.Replicas, r => r.Id == o.ReplicaId));
 
         var view = BackupOrchestrator.ToView(run);
-        Assert.Equal("Succeeded", view.Status);
+        Assert.Equal(BackupRunViewStatus.Succeeded, view.Status);
         var replication = view.Replication!;
         Assert.Equal(("Degraded", true, 2, 2, 3), (replication.Status, replication.PolicySatisfied, replication.VerifiedReplicas, replication.RequiredVerifiedReplicas, replication.DestinationCount));
         Assert.Equal(3, replication.Destinations.Count);

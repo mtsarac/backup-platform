@@ -95,7 +95,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UserProfileResponse"];
+                    };
                 };
             };
         };
@@ -128,7 +130,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TenantMembershipResponse"][];
+                    };
                 };
             };
         };
@@ -188,7 +192,7 @@ export interface paths {
             parameters: {
                 query?: {
                     after?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -475,7 +479,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AntiforgeryTokenResponse"];
+                    };
                 };
             };
         };
@@ -508,7 +514,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["SessionResponse"];
+                    };
                 };
             };
         };
@@ -547,7 +555,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoginChallengeResponse"];
+                    };
                 };
             };
         };
@@ -611,7 +621,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AccountSessionResponse"][];
+                    };
                 };
             };
         };
@@ -770,7 +782,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["SecurityStatusResponse"];
+                    };
                 };
             };
         };
@@ -805,7 +819,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TotpSetupResponse"];
+                    };
                 };
             };
         };
@@ -842,7 +858,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
                 };
             };
         };
@@ -916,7 +934,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesResponse"];
+                    };
                 };
             };
         };
@@ -947,7 +967,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PasskeyResponse"][];
+                    };
                 };
             };
         };
@@ -982,7 +1004,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PasskeyOptionsResponse"];
+                    };
                 };
             };
         };
@@ -1014,12 +1038,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RegisteredPasskeyResponse"];
+                    };
                 };
             };
         };
@@ -1095,7 +1121,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PasskeyOptionsResponse"];
+                    };
                 };
             };
         };
@@ -1165,7 +1193,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PasskeyOptionsResponse"];
+                    };
                 };
             };
         };
@@ -1239,7 +1269,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LoginChallengeResponse"];
+                    };
                 };
             };
         };
@@ -1270,7 +1302,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["EmailRecoveryResponse"];
+                    };
                 };
             };
         };
@@ -1447,7 +1481,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TenantMembershipResponse"];
+                    };
                 };
             };
         };
@@ -2576,7 +2612,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryAgentListResponse"];
+                    };
                 };
             };
         };
@@ -2613,7 +2651,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryInstanceListResponse"];
+                    };
                 };
             };
         };
@@ -2648,7 +2688,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryInstanceDetailResponse"];
+                    };
                 };
             };
         };
@@ -2680,12 +2722,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryAgentStatus"];
+                    };
                 };
             };
         };
@@ -2715,12 +2759,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryAgentStatus"];
+                    };
                 };
             };
         };
@@ -2758,7 +2804,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryInstanceSummary"];
+                    };
                 };
             };
         };
@@ -2797,7 +2845,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DiscoveryAgentStatus"];
+                    };
                 };
             };
         };
@@ -2874,7 +2924,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DatabaseLoginReferenceResponse"];
+                    };
                 };
             };
         };
@@ -2928,7 +2980,7 @@ export interface paths {
             parameters: {
                 query?: {
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -3182,7 +3234,7 @@ export interface paths {
             parameters: {
                 query?: {
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -3285,7 +3337,7 @@ export interface paths {
                     connectivity?: string;
                     status?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -3360,7 +3412,7 @@ export interface paths {
             parameters: {
                 query?: {
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -3573,7 +3625,7 @@ export interface paths {
                 query?: {
                     tenantId?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -3636,12 +3688,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DemoRequestCreatedResponse"];
+                    };
                 };
             };
         };
@@ -3717,7 +3771,7 @@ export interface paths {
                 query?: {
                     enabled?: boolean;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -3932,7 +3986,7 @@ export interface paths {
             parameters: {
                 query?: {
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -4476,7 +4530,7 @@ export interface paths {
                     quotaState?: string;
                     subscriptionStatus?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -4525,7 +4579,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TenantQuotaResponse"];
+                    };
                 };
             };
         };
@@ -4558,7 +4614,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageProvidersResponse"];
+                    };
                 };
             };
         };
@@ -4591,7 +4649,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionsResponse"];
+                    };
                 };
             };
         };
@@ -4609,12 +4669,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4647,7 +4709,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4671,7 +4735,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4729,7 +4795,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4750,7 +4818,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4784,7 +4854,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionTestResponse"];
+                    };
                 };
             };
         };
@@ -4817,7 +4889,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageCapacityResponse"];
+                    };
                 };
             };
         };
@@ -4854,7 +4928,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageCapacityResponse"];
+                    };
                 };
             };
         };
@@ -4889,7 +4965,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4924,7 +5002,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -4959,7 +5039,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["GoogleDriveAuthorizeUrlResponse"];
+                    };
                 };
             };
         };
@@ -4994,7 +5076,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["GoogleDriveDisconnectResponse"];
+                    };
                 };
             };
         };
@@ -5093,7 +5177,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageProvidersResponse"];
+                    };
                 };
             };
         };
@@ -5120,7 +5206,7 @@ export interface paths {
                     tenantId?: string;
                     enabled?: boolean;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -5136,7 +5222,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionPageResponse"];
+                    };
                 };
             };
         };
@@ -5171,7 +5259,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionsResponse"];
+                    };
                 };
             };
         };
@@ -5191,12 +5281,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5229,7 +5321,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5253,7 +5347,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5311,7 +5407,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5332,7 +5430,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5366,7 +5466,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionTestResponse"];
+                    };
                 };
             };
         };
@@ -5399,7 +5501,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageCapacityResponse"];
+                    };
                 };
             };
         };
@@ -5436,7 +5540,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageCapacityResponse"];
+                    };
                 };
             };
         };
@@ -5471,7 +5577,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5506,7 +5614,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StorageConnectionResponse"];
+                    };
                 };
             };
         };
@@ -5607,7 +5717,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationPolicyResponse"];
+                    };
                 };
             };
         };
@@ -5629,7 +5741,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationPolicyResponse"];
+                    };
                 };
             };
         };
@@ -5661,7 +5775,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelListResponse"];
+                    };
                 };
             };
         };
@@ -5679,12 +5795,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5717,7 +5835,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5741,7 +5861,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5799,7 +5921,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5820,7 +5944,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5854,7 +5980,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5889,7 +6017,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationChannelView"];
+                    };
                 };
             };
         };
@@ -5919,12 +6049,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["NotificationTestResponse"];
+                    };
                 };
             };
         };
@@ -5948,7 +6080,7 @@ export interface paths {
                     kind?: string;
                     eventType?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -5964,7 +6096,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfNotificationDeliveryView"];
+                    };
                 };
             };
         };
@@ -6115,7 +6249,7 @@ export interface paths {
             parameters: {
                 query?: {
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -6307,7 +6441,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["InAppNotificationMessage"][];
+                    };
                 };
             };
         };
@@ -6378,7 +6514,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"][];
+                    };
                 };
             };
         };
@@ -6396,12 +6534,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6434,7 +6574,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupHealthTimelineView"];
+                    };
                 };
             };
         };
@@ -6469,7 +6611,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6493,7 +6637,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6544,7 +6690,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DashboardResponse"];
+                    };
                 };
             };
         };
@@ -6584,7 +6732,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6605,7 +6755,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6624,7 +6776,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -6639,7 +6791,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupOccurrenceView"][];
+                    };
                 };
             };
         };
@@ -6679,7 +6833,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6715,7 +6871,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6750,7 +6908,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobView"];
+                    };
                 };
             };
         };
@@ -6776,7 +6936,7 @@ export interface paths {
                     from?: string;
                     to?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -6794,7 +6954,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupRunPage"];
+                    };
                 };
             };
         };
@@ -6815,7 +6977,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupRunView"];
+                    };
                 };
             };
         };
@@ -6842,7 +7006,7 @@ export interface paths {
                     from?: string;
                     to?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -6858,7 +7022,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupRunPage"];
+                    };
                 };
             };
         };
@@ -6893,7 +7059,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupRunView"];
+                    };
                 };
             };
         };
@@ -6930,7 +7098,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupRunView"];
+                    };
                 };
             };
         };
@@ -6965,7 +7135,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupRunView"];
+                    };
                 };
             };
         };
@@ -7068,7 +7240,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupJobHealth"];
+                    };
                 };
             };
         };
@@ -7101,7 +7275,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupHealthSummary"];
+                    };
                 };
             };
         };
@@ -7129,7 +7305,7 @@ export interface paths {
                     from?: string;
                     to?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -7145,7 +7321,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfBackupArtifactView"];
+                    };
                 };
             };
         };
@@ -7180,7 +7358,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupArtifactView"];
+                    };
                 };
             };
         };
@@ -7197,12 +7377,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupArtifactView"];
+                    };
                 };
             };
         };
@@ -7236,7 +7418,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupArtifactView"];
+                    };
                 };
             };
         };
@@ -7272,7 +7456,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupArtifactView"];
+                    };
                 };
             };
         };
@@ -7308,7 +7494,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupArtifactView"];
+                    };
                 };
             };
         };
@@ -7341,7 +7529,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ReplicaRepairOperationView"][];
+                    };
                 };
             };
         };
@@ -7361,12 +7551,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ReplicaRepairOperationView"];
+                    };
                 };
             };
         };
@@ -7400,7 +7592,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ReplicaRepairOperationView"];
+                    };
                 };
             };
         };
@@ -7438,7 +7632,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["ReplicaRepairOperationView"];
+                    };
                 };
             };
         };
@@ -7471,7 +7667,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"][];
+                    };
                 };
             };
         };
@@ -7491,12 +7689,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7529,7 +7729,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"][];
+                    };
                 };
             };
         };
@@ -7547,12 +7749,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7585,7 +7789,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7626,7 +7832,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7665,7 +7873,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7705,7 +7915,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7745,7 +7957,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7770,7 +7984,7 @@ export interface paths {
                     userId?: string;
                     result?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -7786,7 +8000,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfDownloadAttemptView"];
+                    };
                 };
             };
         };
@@ -7822,7 +8038,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"][];
+                    };
                 };
             };
         };
@@ -7840,12 +8058,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7878,7 +8098,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BackupShareView"];
+                    };
                 };
             };
         };
@@ -7906,7 +8128,7 @@ export interface paths {
                     userId?: string;
                     result?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -7922,7 +8144,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PagedResultOfDownloadAttemptView"];
+                    };
                 };
             };
         };
@@ -7955,7 +8179,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AuditRetentionSettingsView"];
+                    };
                 };
             };
         };
@@ -7977,7 +8203,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AuditRetentionSettingsView"];
+                    };
                 };
             };
         };
@@ -8656,7 +8884,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthResponse"];
+                    };
                 };
             };
         };
@@ -8694,7 +8924,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthLimitResponse"];
+                    };
                 };
             };
         };
@@ -8733,7 +8965,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthLimitResponse"];
+                    };
                 };
             };
         };
@@ -8772,7 +9006,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthLimitResponse"];
+                    };
                 };
             };
         };
@@ -8809,7 +9045,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthAssignmentResponse"];
+                    };
                 };
             };
         };
@@ -8848,7 +9086,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthAssignmentResponse"];
+                    };
                 };
             };
         };
@@ -8887,7 +9127,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["UploadBandwidthAssignmentResponse"];
+                    };
                 };
             };
         };
@@ -8919,7 +9161,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BandwidthProfileView"][];
+                    };
                 };
             };
         };
@@ -8942,7 +9186,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BandwidthProfileView"];
+                    };
                 };
             };
         };
@@ -8975,7 +9221,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BandwidthProfileView"];
+                    };
                 };
             };
         };
@@ -8999,7 +9247,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BandwidthProfileView"];
+                    };
                 };
             };
         };
@@ -9097,7 +9347,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9136,7 +9397,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9175,7 +9447,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9214,7 +9497,18 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9247,7 +9541,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreTargets"];
+                    };
                 };
             };
         };
@@ -9274,7 +9570,7 @@ export interface paths {
                     agentId?: string;
                     purpose?: string;
                     Page?: string;
-                    PageSize?: number | string;
+                    PageSize?: number;
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
@@ -9290,7 +9586,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestorePageView"];
+                    };
                 };
             };
         };
@@ -9325,7 +9623,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9362,7 +9662,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9392,12 +9694,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9431,12 +9735,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Accepted */
+                202: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["RestoreView"];
+                    };
                 };
             };
         };
@@ -9664,7 +9970,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DownloadAvailability"];
+                    };
                 };
             };
         };
@@ -9705,7 +10013,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PreparedDownload"];
+                    };
                 };
             };
         };
@@ -9739,7 +10049,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DownloadStatus"];
+                    };
                 };
             };
         };
@@ -9775,7 +10087,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DownloadSignal"];
+                    };
                 };
             };
         };
@@ -9797,7 +10111,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["DownloadSignal"];
+                    };
                 };
             };
         };
@@ -9934,7 +10250,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TenantEncryptionResponse"];
+                    };
                 };
             };
         };
@@ -9972,7 +10290,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["TenantEncryptionResponse"];
+                    };
                 };
             };
         };
@@ -11118,6 +11438,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountSessionResponse: {
+            /** Format: uuid */
+            id: string;
+            device: string;
+            ipAddress: string;
+            /** Format: date-time */
+            lastActivityAt: string;
+            isCurrent: boolean;
+        };
         AgentCapabilityReport: {
             identifier?: string;
             support?: string;
@@ -11154,7 +11483,7 @@ export interface components {
             instanceName?: null | string;
             host?: string;
             /** Format: int32 */
-            port?: null | number | string;
+            port?: null | number;
             version?: null | string;
             edition?: null | string;
             hostPlatform?: null | string;
@@ -11192,7 +11521,7 @@ export interface components {
             protocolVersion?: string;
             platform?: string;
             hostName?: string;
-            capabilities?: unknown[];
+            capabilities?: string[];
         };
         AgentHeartbeatRequest: {
             agentVersion?: string;
@@ -11211,7 +11540,7 @@ export interface components {
             /** Format: uuid */
             runId: null | string;
             /** Format: int64 */
-            droppedCount?: number | string;
+            droppedCount?: number;
             message?: string;
             level?: string;
             component?: string;
@@ -11247,6 +11576,23 @@ export interface components {
             osDescription?: null | string;
             runtimeVersion?: null | string;
         };
+        AntiforgeryTokenResponse: {
+            requestToken: string;
+            headerName: string;
+        };
+        ArtifactEncryptionView: {
+            format: string;
+            keyId: string;
+            /** Format: int32 */
+            keyVersion: number;
+            recipients: components["schemas"]["ArtifactRecipientView"][];
+        };
+        ArtifactRecipientView: {
+            type: string;
+            keyId: string;
+            /** Format: int32 */
+            keyVersion: number;
+        };
         AssertionResponse: {
             /** Format: byte */
             authenticatorData: unknown;
@@ -11271,11 +11617,34 @@ export interface components {
             clientDataJSON: unknown;
             transports: null | components["schemas"]["AuthenticatorTransport"][];
         };
+        AuditRetentionSettingsView: {
+            /** Format: int32 */
+            retentionDays: number;
+            /**
+             * Format: int32
+             * @default 365
+             */
+            defaultRetentionDays: number;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            minRetentionDays: number;
+            /**
+             * Format: int32
+             * @default 36500
+             */
+            maxRetentionDays: number;
+            /** Format: date-time */
+            updatedAtUtc?: null | string;
+            /** Format: uuid */
+            updatedByUserId?: null | string;
+        };
         AuthenticationExtensionsClientOutputs: {
             "example.extension.bool"?: null | boolean;
             appid?: boolean;
             exts?: null | unknown[];
-            uvm?: null | (number | string)[][];
+            uvm?: null | number[][];
             credProps?: null | components["schemas"]["CredentialPropertiesOutput"];
             prf?: null | components["schemas"]["AuthenticationExtensionsPRFOutputs"];
             largeBlob?: null | components["schemas"]["AuthenticationExtensionsLargeBlobOutputs"];
@@ -11317,6 +11686,95 @@ export interface components {
         };
         /** @enum {unknown} */
         AuthenticatorTransport: "usb" | "nfc" | "ble" | "smart-card" | "hybrid" | "internal";
+        BackupAppliedOptionsView: {
+            copyOnly: null | boolean;
+            checksum: null | boolean;
+            compression: null | boolean;
+        };
+        BackupArtifactView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sourceChecksum: string;
+            artifactChecksum: string;
+            checksumAlgorithm: string;
+            /** Format: date-time */
+            createdAt: string;
+            replicas: components["schemas"]["BackupReplicaView"][];
+            /** @default Available */
+            state: string;
+            /** Format: date-time */
+            acceptedAt?: null | string;
+            /** Format: date-time */
+            retentionExpiresAt?: null | string;
+            /** Format: date-time */
+            retentionPinnedAt?: null | string;
+            /** Format: date-time */
+            deleteAfter?: null | string;
+            deleteReason?: null | string;
+            /** Format: uuid */
+            runId?: null | string;
+            /** Format: uuid */
+            jobId?: null | string;
+            /** Format: uuid */
+            attemptId?: null | string;
+            jobName?: null | string;
+            databaseName?: null | string;
+            agentName?: null | string;
+            /** @default false */
+            cancelDeleteAllowed: boolean;
+            /** Format: uuid */
+            agentId?: null | string;
+            /** @default Full */
+            backupType: string;
+            backupMetadata?: null | components["schemas"]["BackupMetadataView"];
+            replication?: null | components["schemas"]["BackupReplicationView"];
+            encryption?: null | components["schemas"]["ArtifactEncryptionView"];
+            sourcePaths?: null | string[];
+        };
+        BackupAttemptView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            status: components["schemas"]["BackupRunViewStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            reasonCode: null | string;
+            reason: null | string;
+            retryable: null | boolean;
+            progressStage: null | string;
+            /** Format: double */
+            progressPercent: null | number;
+            /** Format: date-time */
+            progressAt: null | string;
+            artifacts: components["schemas"]["BackupArtifactView"][];
+            trigger?: null | components["schemas"]["BackupTriggerView"];
+            replication?: null | components["schemas"]["BackupReplicationView"];
+            /** Format: int64 */
+            stagingNeededBytes?: null | number;
+            /** Format: int64 */
+            stagingAvailableBytes?: null | number;
+        };
+        BackupCapacityRisk: {
+            /** Format: uuid */
+            connectionId: string;
+            connectionName: string;
+            status: string;
+            /** Format: int64 */
+            totalBytes: null | number;
+            /** Format: int64 */
+            usedBytes: null | number;
+            /** Format: int64 */
+            freeBytes: null | number;
+            /** Format: date-time */
+            reportedAt: string;
+        };
         BackupDeletionPauseRequest: {
             paused?: null | boolean;
         };
@@ -11332,12 +11790,25 @@ export interface components {
             site?: null | string;
             offsiteVerified?: boolean;
         };
+        BackupDestinationHealthView: {
+            storageProvider: string;
+            /** Format: uuid */
+            storageConnectionId: null | string;
+            isPrimary: boolean;
+            state: string;
+            failureCode: null | string;
+            failureReason: null | string;
+            objectMayRemain: boolean;
+            /** Format: uuid */
+            replicaId: null | string;
+            replicaStatus: null | string;
+        };
         BackupExecutionConfiguration: {
             engine?: string;
             database?: string;
             host?: string;
             /** Format: int32 */
-            port?: null | number | string;
+            port?: null | number;
             integratedSecurity?: boolean;
             databaseCredentialReference?: null | string;
             databaseLogin?: null | components["schemas"]["DatabaseLoginInput"];
@@ -11350,53 +11821,392 @@ export interface components {
             compressionPolicy?: string;
             destinations?: components["schemas"]["BackupDestinationContract"][];
             /** Format: int32 */
-            requiredVerifiedReplicaCount?: number | string;
+            requiredVerifiedReplicaCount?: number;
             enforceThreeTwoOne?: boolean;
             sourceSite?: null | string;
             files?: null | components["schemas"]["BackupFileSelection"];
             encryptionPolicy?: string;
         };
         BackupFileSelection: {
-            paths?: unknown[];
-            includes?: unknown[];
-            excludes?: unknown[];
+            paths?: string[];
+            includes?: string[];
+            excludes?: string[];
             symlinkPolicy?: string;
+        };
+        BackupHealthFactor: {
+            /** Format: int32 */
+            score: number;
+            /** Format: int32 */
+            maxScore: number;
+            status: string;
+            reason: string;
+        };
+        BackupHealthFactors: {
+            freshness: components["schemas"]["BackupHealthFactor"];
+            replication: components["schemas"]["BackupHealthFactor"];
+            restoreVerification: components["schemas"]["BackupHealthFactor"];
+            storageCapacity: components["schemas"]["BackupHealthFactor"];
+        };
+        /** @enum {unknown} */
+        BackupHealthState: "Healthy" | "Degraded" | "Critical";
+        BackupHealthSummary: {
+            /** Format: date-time */
+            evaluatedAt: string;
+            /** Format: int32 */
+            totalJobs: number;
+            /** Format: double */
+            averageScore: null | number;
+            state: null | components["schemas"]["BackupHealthState"];
+            /** Format: int32 */
+            healthy: number;
+            /** Format: int32 */
+            degraded: number;
+            /** Format: int32 */
+            critical: number;
+            jobs: components["schemas"]["BackupJobHealth"][];
+            capacityRisks: components["schemas"]["BackupCapacityRisk"][];
+            recentSizeAnomalies: components["schemas"]["BackupRecentSizeAnomaly"][];
+            /** Format: int32 */
+            recentSizeAnomaliesTotal: number;
+        };
+        BackupHealthTimelineView: {
+            timeZone: string;
+            jobs: components["schemas"]["HealthTimelineJob"][];
+        };
+        BackupInstanceMetadataView: {
+            serverName: null | string;
+            instanceName: null | string;
+            version: null | string;
+            edition: null | string;
+            hostPlatform: null | string;
+        };
+        BackupJobHealth: {
+            /** Format: uuid */
+            jobId: string;
+            jobName: string;
+            /** Format: int32 */
+            score: number;
+            state: components["schemas"]["BackupHealthState"];
+            /** Format: date-time */
+            evaluatedAt: string;
+            factors: components["schemas"]["BackupHealthFactors"];
+        };
+        BackupJobView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            name: string;
+            backupType: string;
+            overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
+            retryPolicy: components["schemas"]["BackupRetryPolicyView"];
+            enabled: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            configuration: components["schemas"]["BackupExecutionConfiguration"];
+            schedule?: null | components["schemas"]["BackupScheduleView"];
+            retention?: null | components["schemas"]["BackupRetentionPolicyView"];
+            lastRun?: null | components["schemas"]["BackupLastRunView"];
+            agentName?: null | string;
+            /** Format: date-time */
+            nextOccurrenceAt?: null | string;
+            /** Format: date-time */
+            archivedAt?: null | string;
+            /** @default false */
+            agentRevoked: boolean;
+        };
+        BackupLastRunView: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["BackupRunViewStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            reasonCode: null | string;
+        };
+        BackupMetadataView: {
+            engine: null | string;
+            databaseName: null | string;
+            backupType: null | string;
+            /** Format: date-time */
+            backupStartedAt: null | string;
+            /** Format: date-time */
+            backupFinishedAt: null | string;
+            instance: null | components["schemas"]["BackupInstanceMetadataView"];
+            sqlDetails: null | components["schemas"]["BackupSqlDetailsView"];
+            verification: null | components["schemas"]["BackupVerificationView"];
+            appliedOptions: null | components["schemas"]["BackupAppliedOptionsView"];
+            postgreSqlDetails?: null | components["schemas"]["BackupPostgreSqlDetailsView"];
+        };
+        BackupOccurrenceView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            scheduledAt: string;
+            outcome: string;
+            reason: string;
+            /** Format: uuid */
+            runId: null | string;
+            /** Format: date-time */
+            decidedAt: string;
+            /** Format: double */
+            delaySeconds: number;
+        };
+        /** @enum {unknown} */
+        BackupOverlapPolicy: "Skip" | "Queue";
+        /** @enum {unknown} */
+        BackupPauseReasonView: "Operator" | "TimeRule" | "PausedByNetworkError" | null;
+        BackupPostgreSqlDetailsView: {
+            archiveFormat: null | string;
+            clientVersion: null | string;
+            encoding: null | string;
+            collation: null | string;
+            dataChecksums: null | string;
+            databaseSizeBytes: null | string;
+            extensions: null | string;
         };
         BackupQuotaReservationRequest: {
             /** Format: uuid */
             leaseToken?: string;
             /** Format: int64 */
-            sizeBytes?: number | string;
+            sizeBytes?: number;
+        };
+        BackupRecentSizeAnomaly: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            jobId: string;
+            jobName: string;
+            /** Format: date-time */
+            completedAt: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int64 */
+            baselineMeanBytes: number;
+            /** Format: double */
+            deviationRatio: number;
+        };
+        BackupReplicationView: {
+            /** Format: int32 */
+            requiredVerifiedReplicas: number;
+            /** Format: int32 */
+            verifiedReplicas: number;
+            /** Format: int32 */
+            destinationCount: number;
+            status: string;
+            policySatisfied: boolean;
+            destinations: components["schemas"]["BackupDestinationHealthView"][];
+        };
+        BackupReplicaView: {
+            /** Format: uuid */
+            id: string;
+            storageProvider: string;
+            storageTarget: string;
+            key: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            checksum: string;
+            checksumAlgorithm: string;
+            verificationState: string;
+            verificationMethod: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            verifiedAt: null | string;
+            /** @default Available */
+            status: string;
+            /** @default true */
+            usable: boolean;
+            /** Format: date-time */
+            deleteRequestedAt?: null | string;
+            /** Format: date-time */
+            deleteAfter?: null | string;
+            deleteReason?: null | string;
+            /** Format: date-time */
+            deletedAt?: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            deleteAttempts: number;
+            deleteFailureCode?: null | string;
+            /** Format: date-time */
+            deleteNextAttemptAt?: null | string;
+            /** @default Backend */
+            deletionExecutor: string;
+            /** @default false */
+            waitingForAgent: boolean;
+            /** Format: uuid */
+            storageConnectionId?: null | string;
+            /** Format: date-time */
+            deleteAbandonedAt?: null | string;
         };
         BackupRetentionPolicyRequest: {
             enabled?: null | boolean;
             /** Format: double */
-            keepForSeconds?: null | number | string;
+            keepForSeconds?: null | number;
             /** Format: double */
-            deleteGracePeriodSeconds?: null | number | string;
+            deleteGracePeriodSeconds?: null | number;
+        };
+        BackupRetentionPolicyView: {
+            enabled: boolean;
+            /** Format: double */
+            keepForSeconds: number;
+            /** Format: double */
+            deleteGracePeriodSeconds: number;
         };
         BackupRetryPolicyRequest: {
             /** Format: int32 */
-            maxAttempts?: null | number | string;
+            maxAttempts?: null | number;
             /** Format: double */
-            initialDelaySeconds?: null | number | string;
+            initialDelaySeconds?: null | number;
             /** Format: double */
-            maxDelaySeconds?: null | number | string;
+            maxDelaySeconds?: null | number;
             backoff?: null | string;
             /** Format: double */
-            jitter?: null | number | string;
+            jitter?: null | number;
         };
+        BackupRetryPolicyView: {
+            /** Format: int32 */
+            maxAttempts: number;
+            /** Format: double */
+            initialDelaySeconds: number;
+            /** Format: double */
+            maxDelaySeconds: number;
+            backoff: string;
+            /** Format: double */
+            jitter: number;
+        };
+        BackupRetryView: {
+            /** Format: int32 */
+            maxAttempts: number;
+            /** Format: int32 */
+            attemptsUsed: number;
+            state: string;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
+            lastFailureCode: null | string;
+            lastFailureReason: null | string;
+            lastFailureRetryable: null | boolean;
+            overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
+            policy: components["schemas"]["BackupRetryPolicyView"];
+        };
+        BackupRunPage: {
+            items: components["schemas"]["BackupRunView"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        BackupRunView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            jobId: string;
+            /** Format: uuid */
+            agentId: string;
+            status: components["schemas"]["BackupRunViewStatus"];
+            backupType: string;
+            triggerType: components["schemas"]["BackupTriggerView"];
+            configuration: components["schemas"]["BackupExecutionConfiguration"];
+            /** Format: int32 */
+            currentAttemptNumber: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: date-time */
+            cancellationRequestedAt: null | string;
+            reasonCode: null | string;
+            reason: null | string;
+            retry: components["schemas"]["BackupRetryView"];
+            attempts: components["schemas"]["BackupAttemptView"][];
+            /** Format: date-time */
+            scheduledFor?: null | string;
+            /** Format: double */
+            scheduleDelaySeconds?: null | number;
+            /** Format: date-time */
+            claimDeadline?: null | string;
+            retention?: null | components["schemas"]["BackupRetentionPolicyView"];
+            jobName?: null | string;
+            agentName?: null | string;
+            replication?: null | components["schemas"]["BackupReplicationView"];
+            sizeAnomalyStatus?: null | components["schemas"]["BackupSizeAnomalyView"];
+            /** Format: double */
+            sizeAnomalyDeviationRatio?: null | number;
+            /** Format: int64 */
+            sizeAnomalyBaselineBytes?: null | number;
+            isSizeAnomaly?: boolean;
+            pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
+            pauseRequested?: boolean;
+        };
+        /** @enum {unknown} */
+        BackupRunViewStatus: "Pending" | "Leased" | "Running" | "Paused" | "RetryPending" | "CancellationRequested" | "Succeeded" | "Failed" | "Cancelled" | "AgentLost";
         BackupScheduleRequest: {
             enabled?: null | boolean;
             cronExpression?: null | string;
             timeZone?: null | string;
             /** Format: double */
-            missedRunGraceSeconds?: null | number | string;
+            missedRunGraceSeconds?: null | number;
             overlapPolicy?: null | string;
         };
+        BackupScheduleView: {
+            enabled: boolean;
+            cronExpression: string;
+            timeZone: string;
+            /** Format: double */
+            missedRunGraceSeconds: number;
+            overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
+            /** Format: date-time */
+            effectiveFrom: string;
+            /** Format: date-time */
+            nextOccurrenceAt: null | string;
+        };
+        BackupShareView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            artifactId: string;
+            /** Format: uuid */
+            createdByUserId: string;
+            createdByRole: string;
+            reason: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            /** Format: date-time */
+            revokedAtUtc: null | string;
+            /** Format: uuid */
+            revokedByUserId: null | string;
+            status: string;
+            artifactName?: null | string;
+            createdByDisplayName?: null | string;
+            tenantName?: null | string;
+        };
+        /** @enum {unknown} */
+        BackupSizeAnomalyView: "BaselinePending" | "Normal" | "SizeAnomalyWarning" | null;
+        BackupSqlDetailsView: {
+            recoveryModel: null | string;
+            /** Format: int32 */
+            compatibilityLevel: null | number;
+            transparentDataEncryption: null | string;
+            userAccess: null | string;
+        };
+        /** @enum {unknown} */
+        BackupStorageExecutionLocation: "Backend" | "Agent" | null;
         BackupTaskArtifact: {
             /** Format: int64 */
-            sizeBytes?: number | string;
+            sizeBytes?: number;
             sourceChecksum?: string;
             artifactChecksum?: string;
             checksumAlgorithm?: string;
@@ -11408,7 +12218,7 @@ export interface components {
             format?: string;
             encryptionKeyId?: null | string;
             /** Format: int32 */
-            encryptionKeyVersion?: null | number | string;
+            encryptionKeyVersion?: null | number;
             encryptionWrappedDekBase64?: null | string;
             encryptionRecipients?: components["schemas"]["BackupTaskArtifactRecipient"][];
         };
@@ -11416,7 +12226,7 @@ export interface components {
             type?: string;
             keyId?: string;
             /** Format: int32 */
-            keyVersion?: number | string;
+            keyVersion?: number;
         };
         BackupTaskCompletionRequest: {
             /** Format: uuid */
@@ -11424,9 +12234,9 @@ export interface components {
             status?: string;
             failureCode?: null | string;
             /** Format: int64 */
-            stagingNeededBytes?: null | number | string;
+            stagingNeededBytes?: null | number;
             /** Format: int64 */
-            stagingAvailableBytes?: null | number | string;
+            stagingAvailableBytes?: null | number;
             artifact?: null | components["schemas"]["BackupTaskArtifact"];
             destinations?: components["schemas"]["BackupTaskDestinationResult"][];
         };
@@ -11454,7 +12264,7 @@ export interface components {
             leaseToken?: string;
             stage?: string;
             /** Format: double */
-            percent?: null | number | string;
+            percent?: null | number;
             checkpoint?: null | components["schemas"]["TransferCheckpointContract"];
         };
         BackupTaskReplica: {
@@ -11464,7 +12274,7 @@ export interface components {
             storageConnectionId?: null | string;
             key?: string;
             /** Format: int64 */
-            sizeBytes?: number | string;
+            sizeBytes?: number;
             checksum?: string;
             checksumAlgorithm?: string;
             verificationState?: string;
@@ -11481,9 +12291,26 @@ export interface components {
             protocolVersion?: string;
             platform?: string;
         };
+        /** @enum {unknown} */
+        BackupTriggerView: "Manual" | "Scheduled" | "Retry" | "ManualRetry" | "AutomaticRetry";
+        BackupVerificationView: {
+            state: null | string;
+            method: null | string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            finishedAt: null | string;
+        };
         BandwidthProfileAssignmentRequest: {
             /** Format: uuid */
             profileId: null | string;
+        };
+        BandwidthProfileView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            timeZoneId: string;
+            windows: components["schemas"]["TransferScheduleWindowDto"][];
         };
         CapacityProbeCompletionRequest: {
             /** Format: uuid */
@@ -11497,11 +12324,11 @@ export interface components {
             connectionId?: string;
             succeeded?: boolean;
             /** Format: int64 */
-            totalBytes?: null | number | string;
+            totalBytes?: null | number;
             /** Format: int64 */
-            usedBytes?: null | number | string;
+            usedBytes?: null | number;
             /** Format: int64 */
-            freeBytes?: null | number | string;
+            freeBytes?: null | number;
             errorCode?: null | string;
             errorMessage?: null | string;
         };
@@ -11527,7 +12354,7 @@ export interface components {
             /** Format: uuid */
             artifactId?: null | string;
             /** Format: int32 */
-            durationHours?: null | number | string;
+            durationHours?: null | number;
             duration?: null | string;
             reason?: null | string;
         };
@@ -11551,7 +12378,7 @@ export interface components {
             /** Format: uuid */
             artifactId: string;
             /** Format: int32 */
-            durationHours?: null | number | string;
+            durationHours?: null | number;
             duration?: null | string;
             reason?: null | string;
         };
@@ -11573,12 +12400,76 @@ export interface components {
         };
         /** @enum {unknown} */
         CredentialProtectionPolicy: "userVerificationOptional" | "userVerificationOptionalWithCredentialIDList" | "userVerificationRequired" | null;
+        DashboardAgentCountsResponse: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            online: number;
+            /** Format: int32 */
+            offline: number;
+            /** Format: int32 */
+            unknown: number;
+            /** Format: int32 */
+            disabled: number;
+            /** Format: int32 */
+            revoked: number;
+        };
+        DashboardArtifactCounts: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int32 */
+            deletePending: number;
+            /** Format: int32 */
+            deleteFailed: number;
+        };
+        DashboardJobCounts: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            enabled: number;
+            /** Format: int32 */
+            scheduled: number;
+        };
+        DashboardResponse: {
+            jobs: components["schemas"]["DashboardJobCounts"];
+            agents: components["schemas"]["DashboardAgentCountsResponse"];
+            runs: components["schemas"]["DashboardRunCounts"];
+            artifacts: components["schemas"]["DashboardArtifactCounts"];
+            recentRuns: components["schemas"]["BackupRunView"][];
+            upcomingJobs: components["schemas"]["BackupJobView"][];
+        };
+        DashboardRunCounts: {
+            /** Format: int32 */
+            active: number;
+            /** Format: int32 */
+            failedLast24Hours: number;
+            /** Format: int32 */
+            succeededLast24Hours: number;
+            /** Format: int32 */
+            running: number;
+            /** Format: int32 */
+            retryPending: number;
+            /** Format: int32 */
+            cancellationRequested: number;
+            /** Format: int32 */
+            storageFailedLast24Hours: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            replicationInsufficientLast24Hours: number;
+        };
         DatabaseCredentialRequest: {
             reference?: string;
         };
         DatabaseLoginInput: {
             userName: string;
             password: string;
+        };
+        DatabaseLoginReferenceResponse: {
+            reference: string;
         };
         DayOfWeek: number;
         DeleteReplicaCompletionRequest: {
@@ -11595,11 +12486,39 @@ export interface components {
             /** Format: uuid */
             leaseToken?: string;
         };
+        DemoRequestCreatedResponse: {
+            /** Format: uuid */
+            id: string;
+        };
         DemoRequestNotificationPreference: {
             enabled?: null | boolean;
         };
         DisableUserRequest: {
             reason: null | string;
+        };
+        DiscoveryAgentListResponse: {
+            items: components["schemas"]["DiscoveryAgentStatus"][];
+        };
+        DiscoveryAgentStatus: {
+            /** Format: uuid */
+            agentId: string;
+            enabled: boolean;
+            /** Format: int32 */
+            scanIntervalMinutes: number;
+            includeDocker: boolean;
+            scanState: string;
+            scanReason: null | string;
+            /** Format: date-time */
+            lastScanAt: null | string;
+            /** Format: date-time */
+            lastSuccessfulScanAt: null | string;
+            lastOutcome: null | string;
+            lastFailureCode: null | string;
+            /** Format: date-time */
+            nextScanDueAt: null | string;
+            /** Format: int32 */
+            instanceCount: number;
+            sources: components["schemas"]["DiscoverySourceView"][];
         };
         DiscoveryCredentialRequest: {
             credentialReference: null | string;
@@ -11610,16 +12529,177 @@ export interface components {
             trustServerCertificate: boolean;
             databaseLogin?: null | components["schemas"]["DatabaseLoginInput"];
         };
+        DiscoveryCredentialView: {
+            bound: boolean;
+            credentialReference: null | string;
+            integratedSecurity: boolean;
+            encrypt: boolean;
+            trustServerCertificate: boolean;
+        };
+        DiscoveryDatabaseCounts: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            user: number;
+            /** Format: int32 */
+            backupEligible: number;
+        };
+        DiscoveryDatabaseView: {
+            name: string;
+            isSystem: boolean;
+            state: string;
+            fullBackup: string;
+            fullBackupReasonCode: null | string;
+            presence: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            jobs: components["schemas"]["DiscoveryJobReference"][];
+        };
+        DiscoveryInstanceDetailResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            instanceKey: string;
+            engine: string;
+            source: string;
+            displayName: string;
+            instanceName: null | string;
+            host: string;
+            /** Format: int32 */
+            port: null | number;
+            version: null | string;
+            edition: null | string;
+            hostPlatform: null | string;
+            containerName: null | string;
+            containerImage: null | string;
+            presence: string;
+            reachability: string;
+            access: string;
+            accessReasonCode: null | string;
+            fullBackup: string;
+            fullBackupReasonCode: null | string;
+            credential: components["schemas"]["DiscoveryCredentialView"];
+            /** Format: date-time */
+            firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            lastChange: null | components["schemas"]["DiscoveryLastChangeView"];
+            /** Format: date-time */
+            databasesCheckedAt: null | string;
+            databaseCounts: components["schemas"]["DiscoveryDatabaseCounts"];
+            databases: components["schemas"]["DiscoveryDatabaseView"][];
+        };
+        DiscoveryInstanceListResponse: {
+            items: components["schemas"]["DiscoveryInstanceSummary"][];
+        };
+        DiscoveryInstanceSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            instanceKey: string;
+            engine: string;
+            source: string;
+            displayName: string;
+            instanceName: null | string;
+            host: string;
+            /** Format: int32 */
+            port: null | number;
+            version: null | string;
+            edition: null | string;
+            hostPlatform: null | string;
+            containerName: null | string;
+            containerImage: null | string;
+            presence: string;
+            reachability: string;
+            access: string;
+            accessReasonCode: null | string;
+            fullBackup: string;
+            fullBackupReasonCode: null | string;
+            credential: components["schemas"]["DiscoveryCredentialView"];
+            /** Format: date-time */
+            firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            lastChange: null | components["schemas"]["DiscoveryLastChangeView"];
+            /** Format: date-time */
+            databasesCheckedAt: null | string;
+            databaseCounts: components["schemas"]["DiscoveryDatabaseCounts"];
+        };
+        DiscoveryJobReference: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            enabled: boolean;
+        };
+        DiscoveryLastChangeView: {
+            kind: string;
+            /** Format: date-time */
+            at: string;
+        };
         DiscoverySettingsRequest: {
             enabled: boolean;
             /** Format: int32 */
-            scanIntervalMinutes: number | string;
+            scanIntervalMinutes: number;
             includeDocker: boolean;
+        };
+        DiscoverySourceView: {
+            source: string;
+            status: string;
+            reasonCode: null | string;
+        };
+        DownloadAttemptView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            shareId: null | string;
+            /** Format: uuid */
+            tenantId: string;
+            tenantName: null | string;
+            /** Format: uuid */
+            artifactId: string;
+            artifactName: null | string;
+            /** Format: uuid */
+            initiatingUserId: string;
+            initiatingUserDisplayName: null | string;
+            /** Format: date-time */
+            startedAtUtc: string;
+            /** Format: date-time */
+            endedAtUtc: null | string;
+            result: string;
+            /** Format: int64 */
+            bytesTransferred: number;
+            failureReason: null | string;
+            decrypted: boolean;
+        };
+        DownloadAvailability: {
+            available: boolean;
+            reason: null | string;
+            replicas: components["schemas"]["ReplicaDownloadAvailability"][];
+            checksum: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** @default mssql */
+            engine: null | string;
+            /** @default v1-plain */
+            format: string;
+        };
+        DownloadSignal: {
+            sdp: null | string;
         };
         DownloadSignalRequest: {
             /** Format: uuid */
             leaseToken?: string;
             sdp?: null | string;
+        };
+        DownloadStatus: {
+            /** Format: uuid */
+            sessionId: string;
+            state: string;
+            failureCode: null | string;
+            /** Format: int64 */
+            transferredBytes: number;
         };
         DownloadTaskCompletionRequest: {
             /** Format: uuid */
@@ -11627,14 +12707,17 @@ export interface components {
             status?: string;
             failureCode?: null | string;
             /** Format: int64 */
-            transferredBytes?: number | string;
+            transferredBytes?: number;
             checksum?: null | string;
+        };
+        EmailRecoveryResponse: {
+            available: boolean;
         };
         EmailTransportRequest: {
             enabled?: null | boolean;
             host?: null | string;
             /** Format: int32 */
-            port?: null | number | string;
+            port?: null | number;
             security?: null | string;
             username?: null | string;
             fromAddress?: null | string;
@@ -11682,43 +12765,195 @@ export interface components {
             code?: string;
             currentPassword?: string;
         };
+        /** @enum {unknown} */
+        EntitlementStatus: "NoSubscription" | "Active" | "Suspended" | "Expired";
         ExtendBackupShareRequest: {
             /** Format: date-time */
             expiresAtUtc?: null | string;
             /** Format: int32 */
-            durationHours?: null | number | string;
+            durationHours?: null | number;
             /** Format: int32 */
-            additionalHours?: null | number | string;
+            additionalHours?: null | number;
             duration?: null | string;
             extension?: null | string;
         };
+        GoogleDriveAuthorizeUrlResponse: {
+            authorizationUrl: string;
+        };
+        GoogleDriveDisconnectResponse: {
+            disconnected: boolean;
+        };
+        HealthTimelineDay: {
+            /** Format: date */
+            date: string;
+            status: string;
+            /** Format: int32 */
+            attemptCount: number;
+        };
+        HealthTimelineJob: {
+            /** Format: uuid */
+            jobId: string;
+            jobName: string;
+            days: components["schemas"]["HealthTimelineDay"][];
+        };
+        InAppNotificationMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            eventId: string;
+            type: string;
+            subjectName: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: date-time */
+            readAt: null | string;
+            /** Format: uuid */
+            tenantId?: null | string;
+            subjectKind?: null | string;
+            /** Format: uuid */
+            subjectId?: null | string;
+        };
         JsonElement: unknown;
+        LastDeliveryView: {
+            status: string;
+            /** Format: date-time */
+            at: string;
+            errorCode: null | string;
+        };
+        LoginChallengeResponse: {
+            secondFactorRequired?: null | boolean;
+            requiresSecondFactor?: null | boolean;
+            passwordChangeRequired?: null | boolean;
+            requiresPasswordChange?: null | boolean;
+            methods?: null | string[];
+        };
         LoginRequest: {
             loginIdentifier?: string;
             password?: string;
             rememberMe?: boolean;
         };
+        NotificationChannelListResponse: {
+            items: components["schemas"]["NotificationChannelView"][];
+        };
+        NotificationChannelView: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            name: string;
+            targetDisplay: string;
+            enabled: boolean;
+            recipientVerified: null | boolean;
+            authentication: string;
+            hasSecret: boolean;
+            /** Format: date-time */
+            secretUpdatedAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            lastDelivery: null | components["schemas"]["LastDeliveryView"];
+        };
+        NotificationDeliveryView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            eventId: string;
+            eventType: string;
+            phase: string;
+            severity: string;
+            subjectKind: string;
+            subjectName: string;
+            channelKind: string;
+            channelName: string;
+            targetDisplay: string;
+            status: string;
+            /** Format: int32 */
+            attempts: number;
+            errorCode: null | string;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
+            /** Format: date-time */
+            sentAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         NotificationHistoryRetentionRequest: {
             /** Format: int32 */
-            retentionDays?: null | number | string;
+            retentionDays?: null | number;
         };
         NotificationPolicyRequest: {
             enabled?: null | boolean;
-            eventTypes?: null | unknown[];
+            eventTypes?: null | string[];
             minimumSeverity?: null | string;
-            channelKinds?: null | unknown[];
+            channelKinds?: null | string[];
             recoveryNotifications?: null | boolean;
             /** Format: int32 */
-            staleAfterHours?: null | number | string;
+            staleAfterHours?: null | number;
             /** Format: int32 */
-            agentOfflineAfterMinutes?: null | number | string;
+            agentOfflineAfterMinutes?: null | number;
             /** Format: int32 */
-            reminderIntervalHours?: null | number | string;
+            reminderIntervalHours?: null | number;
             /** Format: int32 */
-            maxNotificationsPerHour?: null | number | string;
+            maxNotificationsPerHour?: null | number;
+        };
+        NotificationPolicyResponse: {
+            enabled: boolean;
+            eventTypes: string[];
+            minimumSeverity: string;
+            channelKinds: string[];
+            recoveryNotifications: boolean;
+            /** Format: int32 */
+            staleAfterHours: number;
+            /** Format: int32 */
+            agentOfflineAfterMinutes: number;
+            /** Format: int32 */
+            reminderIntervalHours: number;
+            /** Format: int32 */
+            maxNotificationsPerHour: number;
+            /** Format: date-time */
+            updatedAt: null | string;
+            transports: components["schemas"]["NotificationTransportsAvailability"];
         };
         NotificationSecretRequest: {
             value?: null | string;
+        };
+        NotificationTestResponse: {
+            /** Format: uuid */
+            deliveryId: string;
+        };
+        NotificationTransportAvailability: {
+            available: boolean;
+        };
+        NotificationTransportsAvailability: {
+            email: components["schemas"]["NotificationTransportAvailability"];
+            sms: components["schemas"]["NotificationTransportAvailability"];
+        };
+        PagedResultOfBackupArtifactView: {
+            items: components["schemas"]["BackupArtifactView"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedResultOfDownloadAttemptView: {
+            items: components["schemas"]["DownloadAttemptView"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedResultOfNotificationDeliveryView: {
+            items: components["schemas"]["NotificationDeliveryView"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
         };
         PasskeyLoginOptionsRequest: {
             loginIdentifier?: null | string;
@@ -11728,6 +12963,20 @@ export interface components {
             challengeId?: string;
             response?: components["schemas"]["AuthenticatorAssertionRawResponse"];
             rememberMe?: boolean;
+        };
+        PasskeyOptionsResponse: {
+            options: unknown;
+            /** Format: uuid */
+            challengeId: string;
+        };
+        PasskeyResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt: null | string;
         };
         PasswordResetCompletionRequest: {
             token: null | string;
@@ -11742,7 +12991,7 @@ export interface components {
         PlanRequest: {
             name?: null | string;
             /** Format: int64 */
-            storageLimitBytes?: null | number | string;
+            storageLimitBytes?: null | number;
             unlimited?: null | boolean;
             quotaPolicyReference?: null | string;
             enabled?: null | boolean;
@@ -11750,6 +12999,12 @@ export interface components {
         PlatformMembershipRequest: {
             /** Format: uuid */
             userId?: string;
+        };
+        PlatformRecoveryResponse: {
+            configured: boolean;
+            keyId: null | string;
+            /** Format: int32 */
+            keyVersion: null | number;
         };
         PlatformTenantRequest: {
             name?: null | string;
@@ -11762,6 +13017,19 @@ export interface components {
             role?: null | string;
             tenantIds?: null | string[];
         };
+        PreparedDownload: {
+            /** Format: uuid */
+            sessionId: string;
+            downloadUrl: string;
+            filename: string;
+            checksum: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** @default false */
+            decrypted: boolean;
+            /** @default false */
+            direct: boolean;
+        };
         PrepareDownloadRequest: {
             /** Format: uuid */
             replicaId?: null | string;
@@ -11772,6 +13040,17 @@ export interface components {
         };
         /** @enum {unknown} */
         PublicKeyCredentialType: "public-key" | "invalid" | null;
+        /** @enum {unknown} */
+        QuotaAccountingMode: "LogicalArtifactBytes" | "PhysicalReplicaBytes";
+        /** @enum {unknown} */
+        QuotaEnforcementMode: "BlockNewBackups" | "WarnOnly" | "None";
+        QuotaPlanResponse: {
+            name: string;
+            isSystem: boolean;
+            systemKey: null | string;
+            /** Format: date-time */
+            subscriptionEndsAt: null | string;
+        };
         QuotaPolicyRequest: {
             key?: null | string;
             name?: null | string;
@@ -11779,14 +13058,23 @@ export interface components {
             includedStorageScopes?: null | components["schemas"]["QuotaScopeSelectorBody"][];
             enforcementMode?: null | string;
             /** Format: int32 */
-            warningThresholdPercent?: null | number | string;
+            warningThresholdPercent?: null | number;
             /** Format: int32 */
-            criticalThresholdPercent?: null | number | string;
+            criticalThresholdPercent?: null | number;
             enabled?: null | boolean;
         };
         QuotaScopeSelectorBody: {
             kind?: null | string;
-            values?: null | unknown[];
+            values?: null | string[];
+        };
+        QuotaScopeSelectorResponse: {
+            kind: string;
+            values?: null | string[];
+        };
+        /** @enum {unknown} */
+        QuotaState: "Unlimited" | "Normal" | "Warning" | "Critical" | "OverQuota";
+        RecoveryCodesResponse: {
+            recoveryCodes: string[];
         };
         RecoveryCodeVerificationRequest: {
             recoveryCode?: string;
@@ -11794,6 +13082,14 @@ export interface components {
         RegenerateRecoveryCodesRequest: {
             currentPassword?: null | string;
             code?: null | string;
+        };
+        RegisteredPasskeyResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            recoveryCodes: string[];
         };
         RegisterPasskeyRequest: {
             /** Format: uuid */
@@ -11815,6 +13111,14 @@ export interface components {
             currentPassword?: null | string;
             code?: null | string;
         };
+        ReplicaDownloadAvailability: {
+            /** Format: uuid */
+            replicaId: string;
+            storageProvider: string;
+            storageTarget: string;
+            available: boolean;
+            reason: null | string;
+        };
         ReplicaRepairCleanupRequest: {
             /** Format: uuid */
             leaseToken?: string;
@@ -11835,6 +13139,54 @@ export interface components {
             /** Format: uuid */
             leaseToken?: string;
         };
+        ReplicaRepairOperationView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            artifactId: string;
+            /** Format: uuid */
+            storageConnectionId: string;
+            storageProvider: string;
+            /** Format: uuid */
+            sourceReplicaId: null | string;
+            /** Format: uuid */
+            targetReplicaId: null | string;
+            targetKey: null | string;
+            status: string;
+            failureCode: null | string;
+            failureReason: null | string;
+            /** Format: int64 */
+            transferredBytes: number;
+            /** Format: int64 */
+            totalBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: date-time */
+            cancellationRequestedAt: null | string;
+            /** Format: uuid */
+            requestedByUserId: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            attemptCount: number;
+            /**
+             * Format: int32
+             * @default 5
+             */
+            maxAttempts: number;
+            /** Format: date-time */
+            nextRetryAt?: null | string;
+            /** Format: date-time */
+            lastAttemptAt?: null | string;
+            lastFailureCode?: null | string;
+            /** @default false */
+            isExhausted: boolean;
+        };
         ReplicaRepairPinRequest: {
             /** Format: uuid */
             leaseToken?: string;
@@ -11846,7 +13198,30 @@ export interface components {
             /** Format: uuid */
             leaseToken?: string;
             /** Format: int64 */
-            transferredBytes?: number | string;
+            transferredBytes?: number;
+        };
+        RestoreAttemptView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            status: components["schemas"]["RestoreStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            leasedAt: null | string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            failureCode: null | string;
+            reason: null | string;
+            targetState: null | components["schemas"]["RestoreTargetState"];
+            progressStage: null | string;
+            /** Format: double */
+            progressPercent: null | number;
+            /** Format: date-time */
+            progressAt: null | string;
         };
         RestoreCleanupCompletionRequest: {
             /** Format: uuid */
@@ -11854,9 +13229,28 @@ export interface components {
             outcome?: string;
             failureCode?: null | string;
         };
+        /** @enum {unknown} */
+        RestoreCleanupKind: "None" | "VerificationDatabase" | "RollbackCopy";
         RestoreCleanupRequest: {
             confirmDatabaseName?: null | string;
             shareId?: components["schemas"]["JsonElement"];
+        };
+        /** @enum {unknown} */
+        RestoreCleanupState: "Idle" | "Retained" | "Pending" | "Completed";
+        RestoreCleanupView: {
+            kind: components["schemas"]["RestoreCleanupKind"];
+            state: components["schemas"]["RestoreCleanupState"];
+            databaseName: null | string;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
+            lastFailureCode: null | string;
+            reason: null | string;
+            needsAttention: boolean;
+            canRequest: boolean;
+            /** Format: date-time */
+            retainedUntil: null | string;
         };
         RestoreDiscoveredDatabase: {
             name: string;
@@ -11882,18 +13276,37 @@ export interface components {
             sourcePhysicalName?: null | string;
             targetPhysicalName?: null | string;
             /** Format: int64 */
-            sizeBytes?: number | string;
+            sizeBytes?: number;
         };
         RestoreFileSelection: {
-            paths?: null | unknown[];
+            paths?: null | string[];
             /** @default  */
             relativeDirectory: string;
         };
+        /** @enum {unknown} */
+        RestoreMode: "NewDatabase" | "ReplaceExistingDatabase";
         RestoreOptionsRequest: {
             terminateActiveConnections?: null | boolean;
             verifyChecksum?: null | boolean;
             verifyBackup?: null | boolean;
             files?: null | components["schemas"]["RestoreFileSelection"];
+        };
+        RestoreOptionsView: {
+            terminateActiveConnections: boolean;
+            verifyChecksum: boolean;
+            verifyBackup: boolean;
+            files?: null | components["schemas"]["RestoreFileSelection"];
+        };
+        /** @enum {unknown} */
+        RestoreOverwritePolicy: "Forbidden" | "ReplaceExisting";
+        RestorePageView: {
+            items: components["schemas"]["RestoreView"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
         };
         RestorePreCheckItemResult: {
             checkId: string;
@@ -11901,6 +13314,20 @@ export interface components {
             reasonCode: string;
             message: string;
         };
+        RestoreProgressView: {
+            stage: null | string;
+            /** Format: double */
+            percent: null | number;
+            /** Format: date-time */
+            at: null | string;
+        };
+        /**
+         * @default 1
+         * @enum {unknown}
+         */
+        RestorePurpose: "Execution" | "Precheck" | "Discovery" | "Verification";
+        /** @enum {unknown} */
+        RestoreSourceAccess: "AgentLocal" | "CentralStorage" | "BackendRelayed" | "AgentDirect";
         RestoreSourceBackupSummary: {
             databaseName?: string;
             backupType?: string;
@@ -11911,20 +13338,47 @@ export interface components {
             /** Format: date-time */
             backupFinishedAt?: null | string;
             /** Format: int32 */
-            position?: number | string;
+            position?: number;
             /** Format: int64 */
-            backupSizeBytes?: number | string;
+            backupSizeBytes?: number;
             /** Format: int32 */
-            compatibilityLevel?: null | number | string;
+            compatibilityLevel?: null | number;
             collation?: null | string;
             isCopyOnly?: boolean;
             hasChecksums?: boolean;
             isCompressed?: boolean;
         };
+        /** @enum {unknown} */
+        RestoreStatus: "Pending" | "Leased" | "Running" | "Succeeded" | "Failed" | "Cancelled" | "AgentLost";
+        RestoreTargetAgent: {
+            /** Format: uuid */
+            agentId: string;
+            hostName: null | string;
+            status: string;
+            connectivity: string;
+            canRestore: boolean;
+            canPrecheck: boolean;
+            canDiscover: boolean;
+            sourceEligible: boolean;
+            sourceAccess: null | string;
+            rejectionCode: null | string;
+            rejectionMessage: null | string;
+            /** @default false */
+            canVerify: boolean;
+        };
+        RestoreTargetJob: {
+            /** Format: uuid */
+            jobId: string;
+            jobName: string;
+            /** Format: uuid */
+            agentId: string;
+            database: string;
+            target: components["schemas"]["RestoreTargetView"];
+        };
         RestoreTargetRequest: {
             host: string;
             /** Format: int32 */
-            port?: null | number | string;
+            port?: null | number;
             /** @default false */
             integratedSecurity: boolean;
             databaseCredentialReference?: null | string;
@@ -11933,12 +13387,35 @@ export interface components {
             /** @default false */
             trustServerCertificate: boolean;
         };
+        RestoreTargets: {
+            /** Format: uuid */
+            artifactId: string;
+            sourceDatabase: string;
+            backupType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            agents: components["schemas"]["RestoreTargetAgent"][];
+            targets: components["schemas"]["RestoreTargetJob"][];
+            /** @default mssql */
+            engine: string;
+        };
         RestoreTargetServerSummary: {
             serverName?: null | string;
             instanceName?: null | string;
             version?: null | string;
             edition?: null | string;
             hostPlatform?: null | string;
+        };
+        /** @enum {unknown} */
+        RestoreTargetState: "NotModified" | "Online" | "PartiallyRestored" | "Unknown" | null;
+        RestoreTargetView: {
+            host: string;
+            /** Format: int32 */
+            port: null | number;
+            integratedSecurity: boolean;
+            databaseCredentialReference: null | string;
+            encrypt: boolean;
+            trustServerCertificate: boolean;
         };
         RestoreTaskCompletionRequest: {
             /** Format: uuid */
@@ -11973,11 +13450,49 @@ export interface components {
         RestoreVerificationResult: {
             checks?: components["schemas"]["RestorePreCheckItemResult"][];
             /** Format: int32 */
-            userTableCount?: null | number | string;
+            userTableCount?: null | number;
             /** Format: int32 */
-            readableTableCount?: null | number | string;
+            readableTableCount?: null | number;
             cleanup?: string;
             cleanupReasonCode?: null | string;
+        };
+        RestoreView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            artifactId: string;
+            /** Format: uuid */
+            replicaId: string;
+            /** Format: uuid */
+            agentId: string;
+            status: components["schemas"]["RestoreStatus"];
+            mode: components["schemas"]["RestoreMode"];
+            overwritePolicy: components["schemas"]["RestoreOverwritePolicy"];
+            sourceAccess: components["schemas"]["RestoreSourceAccess"];
+            databaseName: string;
+            target: components["schemas"]["RestoreTargetView"];
+            options: components["schemas"]["RestoreOptionsView"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: date-time */
+            cancellationRequestedAt: null | string;
+            failureCode: null | string;
+            reason: null | string;
+            targetState: null | components["schemas"]["RestoreTargetState"];
+            targetStateSummary: null | string;
+            progress: components["schemas"]["RestoreProgressView"];
+            replicaPinned: boolean;
+            result: null | components["schemas"]["RestoreTaskResult"];
+            attempts: components["schemas"]["RestoreAttemptView"][];
+            purpose?: components["schemas"]["RestorePurpose"];
+            /** Format: uuid */
+            precheckId?: null | string;
+            cleanup?: null | components["schemas"]["RestoreCleanupView"];
+            verificationOutcome?: null | string;
         };
         RestoreWarningResult: {
             code: string;
@@ -11995,6 +13510,19 @@ export interface components {
             /** Format: uuid */
             challengeId?: string;
             response?: components["schemas"]["AuthenticatorAssertionRawResponse"];
+        };
+        SecurityStatusResponse: {
+            hasTotp: boolean;
+            hasPasskeys: boolean;
+            /** Format: int32 */
+            remainingRecoveryCodes: number;
+            hasEmail: boolean;
+            emailVerified: boolean;
+        };
+        SessionResponse: {
+            authenticated: boolean;
+            restricted: null | boolean;
+            user: null | components["schemas"]["UserProfileResponse"];
         };
         SetAgentEnrollmentRequest: {
             enabled?: boolean;
@@ -12046,22 +13574,173 @@ export interface components {
             options?: null | components["schemas"]["RestoreOptionsRequest"];
             shareId?: components["schemas"]["JsonElement"];
         };
+        StorageCapacityHistoryEntry: {
+            /** Format: date-time */
+            reportedAt: string;
+            /** Format: int64 */
+            totalBytes: null | number;
+            /** Format: int64 */
+            usedBytes: null | number;
+            /** Format: int64 */
+            freeBytes: null | number;
+            status: string;
+        };
+        StorageCapacityResponse: {
+            /** Format: int32 */
+            historyLimit?: number;
+            history?: components["schemas"]["StorageCapacityHistoryEntry"][];
+            /** Format: uuid */
+            connectionId?: string;
+            /** Format: uuid */
+            taskId?: null | string;
+            /** Format: int64 */
+            totalBytes?: null | number;
+            /** Format: int64 */
+            usedBytes?: null | number;
+            /** Format: int64 */
+            freeBytes?: null | number;
+            status?: string;
+            /** Format: date-time */
+            reportedAt?: string;
+            errorMessage?: null | string;
+        };
+        StorageConfigFieldResponse: {
+            name: string;
+            label: string;
+            kind: components["schemas"]["StorageFieldKind"];
+            required: boolean;
+            /** Format: int32 */
+            maxLength: number;
+        };
+        StorageConnectionPageResponse: {
+            items: components["schemas"]["StorageConnectionResponse"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        StorageConnectionPermissionsResponse: {
+            canEdit: boolean;
+            canSetQuotaScope: boolean;
+            canToggle: boolean;
+            canDelete: boolean;
+            canManageSecret: boolean;
+            canTest: boolean;
+        };
+        StorageConnectionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenantId: string;
+            tenantName: null | string;
+            name: string;
+            providerType: string;
+            providerDisplayName: string;
+            availability: components["schemas"]["StorageProviderAvailability"];
+            ownership: components["schemas"]["StorageOwnership"];
+            quotaScope: string;
+            enabled: boolean;
+            isDefault: boolean;
+            administrativelyDisabled: boolean;
+            effectiveEnabled: boolean;
+            capabilities: string[];
+            configuration: {
+                [key: string]: string;
+            };
+            hasSecret: boolean;
+            secretFieldNames: string[];
+            /** Format: date-time */
+            secretUpdatedAt: null | string;
+            lastTest: null | components["schemas"]["StorageTestSummaryResponse"];
+            /** Format: int32 */
+            replicaCount: number;
+            /** Format: int64 */
+            storedBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            stateChangedAt: null | string;
+            permissions: components["schemas"]["StorageConnectionPermissionsResponse"];
+        };
+        StorageConnectionsResponse: {
+            items: components["schemas"]["StorageConnectionResponse"][];
+        };
+        StorageConnectionTestResponse: {
+            connection: components["schemas"]["StorageConnectionResponse"];
+            test: components["schemas"]["StorageTestRunResponse"];
+        };
+        /** @enum {unknown} */
+        StorageFieldKind: "Text" | "Number" | "Boolean";
         StorageLimitOverrideRequest: {
             kind?: null | string;
             /** Format: int64 */
-            bytes?: null | number | string;
+            bytes?: null | number;
+        };
+        /** @enum {unknown} */
+        StorageOwnership: "PlatformManaged" | "TenantManaged";
+        /** @enum {unknown} */
+        StorageProviderAvailability: "Available" | "Planned";
+        StorageProviderResponse: {
+            providerType: string;
+            displayName: string;
+            availability: components["schemas"]["StorageProviderAvailability"];
+            topology: null | components["schemas"]["StorageTopology"];
+            executionLocation: null | components["schemas"]["BackupStorageExecutionLocation"];
+            capabilities: string[];
+            supportedOwnerships: components["schemas"]["StorageOwnership"][];
+            tenantCreatable: boolean;
+            platformCreatable: boolean;
+            /** Format: int32 */
+            maxConnectionsPerTenant: null | number;
+            configFields: components["schemas"]["StorageConfigFieldResponse"][];
+            secretFields: components["schemas"]["StorageSecretFieldResponse"][];
+            testMode: components["schemas"]["StorageTestMode"];
+        };
+        StorageProvidersResponse: {
+            items: components["schemas"]["StorageProviderResponse"][];
+        };
+        StorageSecretFieldResponse: {
+            name: string;
+            label: string;
+            required: boolean;
         };
         StorageSecretRequest: {
             values?: null | {
                 [key: string]: string;
             };
         };
+        /** @enum {unknown} */
+        StorageTestMode: "None" | "BackendRoundTrip" | "AgentSide" | "BackendReadAccess";
+        StorageTestRunResponse: {
+            status: components["schemas"]["StorageTestStatus"];
+            code: null | string;
+            message: string;
+            /** Format: date-time */
+            testedAt: string;
+            /** Format: double */
+            durationMs: number;
+        };
+        /** @enum {unknown} */
+        StorageTestStatus: "Succeeded" | "Failed" | "NotTestable";
+        StorageTestSummaryResponse: {
+            status: components["schemas"]["StorageTestStatus"];
+            code: null | string;
+            message: string;
+            /** Format: date-time */
+            testedAt: string;
+        };
+        /** @enum {unknown} */
+        StorageTopology: "AgentDirect" | "BackendRelayed" | null;
         TaskStorageCatalogRecord: {
             fileId: string;
             parentFolderId: string;
             fileName: string;
             /** Format: int64 */
-            sizeBytes: number | string;
+            sizeBytes: number;
             checksum: null | string;
             md5Checksum: null | string;
         };
@@ -12071,17 +13750,73 @@ export interface components {
         };
         TaskStorageVerifyRequest: {
             /** Format: int64 */
-            sizeBytes: number | string;
+            sizeBytes: number;
             checksum: string;
         };
         TemporaryPasswordRequest: {
             temporaryPassword: null | string;
         };
+        TenantActiveWrapKeyResponse: {
+            /** Format: int32 */
+            version: number;
+            keyId: string;
+            state: components["schemas"]["TenantWrapKeyState"];
+        };
         TenantDeletionRequest: {
             confirmation?: null | string;
         };
+        TenantEncryptionResponse: {
+            platformRecovery: components["schemas"]["PlatformRecoveryResponse"];
+            tenantRecovery: null | components["schemas"]["TenantRecoveryKeyResponse"];
+            wrapKey: null | components["schemas"]["TenantActiveWrapKeyResponse"];
+        };
+        TenantMembershipResponse: {
+            /** Format: uuid */
+            tenantId: string;
+            name: string;
+        };
+        TenantQuotaResponse: {
+            /** Format: int64 */
+            limitBytes: null | number;
+            unlimited: boolean;
+            /** Format: int64 */
+            usedBytes: number;
+            /** Format: int64 */
+            reservedBytes: number;
+            /** Format: int64 */
+            remainingBytes: null | number;
+            state: components["schemas"]["QuotaState"];
+            /** Format: int32 */
+            warningThreshold: number;
+            /** Format: int32 */
+            criticalThreshold: number;
+            accountingMode: components["schemas"]["QuotaAccountingMode"];
+            subscriptionStatus: components["schemas"]["EntitlementStatus"];
+            newBackupsAllowed: boolean;
+            denialCode: null | string;
+            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
+            plan: null | components["schemas"]["QuotaPlanResponse"];
+            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
+            /** Format: date-time */
+            calculatedAt: string;
+        };
         TenantRecoveryKeyRequest: {
             publicKeyPem?: null | string;
+        };
+        TenantRecoveryKeyResponse: {
+            keyId: string;
+            /** Format: int32 */
+            keyVersion: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        TenantWrapKeyState: "Active" | "DecryptOnly" | "Retired";
+        TotpSetupResponse: {
+            setupToken: string;
+            manualEntryKey: string;
+            qrUri: string;
+            qrSvg: string;
         };
         TotpVerificationRequest: {
             code?: string;
@@ -12091,7 +13826,7 @@ export interface components {
             /** Format: uuid */
             destinationId?: string;
             /** Format: int64 */
-            verifiedByteOffset?: number | string;
+            verifiedByteOffset?: number;
             providerState?: null | string;
         };
         TransferScheduleWindowDto: {
@@ -12101,11 +13836,11 @@ export interface components {
             /** Format: time */
             endTime: string;
             /** Format: int64 */
-            bytesPerSecond: number | string;
+            bytesPerSecond: number;
         };
         UpdateAuditRetentionRequest: {
             /** Format: int32 */
-            retentionDays: null | number | string;
+            retentionDays: null | number;
         };
         UpdateBackupJobRequest: {
             name: string;
@@ -12128,7 +13863,7 @@ export interface components {
         UpdatePlatformAgentSettingsRequest: {
             serverUrl?: null | string;
             /** Format: int32 */
-            enrollmentTokenLifetimeMinutes?: number | string;
+            enrollmentTokenLifetimeMinutes?: number;
         };
         UpdateStorageConnectionRequest: {
             name?: null | string;
@@ -12137,9 +13872,54 @@ export interface components {
                 [key: string]: string;
             };
         };
+        UploadBandwidthAgentResponse: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: int64 */
+            bytesPerSecond: null | number;
+            /** Format: uuid */
+            profileId: null | string;
+        };
+        UploadBandwidthAssignmentResponse: {
+            scope: string;
+            /** Format: uuid */
+            scopeId: string;
+            /** Format: uuid */
+            profileId: null | string;
+        };
+        UploadBandwidthJobResponse: {
+            /** Format: uuid */
+            jobId: string;
+            /** Format: int64 */
+            bytesPerSecond: null | number;
+            /** Format: uuid */
+            profileId: null | string;
+        };
         UploadBandwidthLimitRequest: {
             /** Format: int64 */
-            bytesPerSecond: null | number | string;
+            bytesPerSecond: null | number;
+        };
+        UploadBandwidthLimitResponse: {
+            scope: string;
+            /** Format: uuid */
+            scopeId: string;
+            /** Format: int64 */
+            bytesPerSecond: null | number;
+        };
+        UploadBandwidthResponse: {
+            /** Format: int64 */
+            minimumBytesPerSecond: number;
+            /** Format: int64 */
+            maximumBytesPerSecond: number;
+            tenant: components["schemas"]["UploadBandwidthTenantResponse"];
+            agents: components["schemas"]["UploadBandwidthAgentResponse"][];
+            jobs: components["schemas"]["UploadBandwidthJobResponse"][];
+        };
+        UploadBandwidthTenantResponse: {
+            /** Format: int64 */
+            bytesPerSecond: null | number;
+            /** Format: uuid */
+            profileId: null | string;
         };
         UploadPolicyRequest: {
             /** Format: uuid */
@@ -12149,6 +13929,15 @@ export interface components {
             /** Format: uuid */
             uploadId?: string;
         };
+        UserProfileResponse: {
+            /** Format: uuid */
+            userId: string;
+            displayName: string;
+            role: components["schemas"]["UserRole"];
+            isPlatformAdmin: boolean;
+        };
+        /** @enum {unknown} */
+        UserRole: "PlatformAdmin" | "UserAdmin";
     };
     responses: never;
     parameters: never;

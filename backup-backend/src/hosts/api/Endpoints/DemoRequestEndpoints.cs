@@ -14,6 +14,8 @@ public sealed class DemoRequestBody
     public string? Message { get; init; }
 }
 
+public sealed record DemoRequestCreatedResponse(Guid Id);
+
 public sealed class DemoRequestNotificationPreference
 {
     public bool? Enabled { get; init; }
@@ -26,7 +28,7 @@ public static class DemoRequestEndpoints
     public static IEndpointRouteBuilder MapDemoRequestEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/demo-requests");
-        group.MapPost("", CreateAsync).AllowAnonymous().RequireRateLimiting(AgentRateLimitOptions.Policies.DemoRequests);
+        group.MapPost("", CreateAsync).AllowAnonymous().RequireRateLimiting(AgentRateLimitOptions.Policies.DemoRequests).Produces<DemoRequestCreatedResponse>(StatusCodes.Status201Created);
         group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         group.MapGet("/notification-preference", GetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         group.MapPut("/notification-preference", SetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
@@ -51,7 +53,7 @@ public static class DemoRequestEndpoints
         {
             var request = new DemoRequest(Guid.NewGuid(), body?.Name, body?.Company, body?.Email, body?.Message, time.GetUtcNow());
             await store.AddAsync(request, cancellationToken);
-            return Results.Json(new { id = request.Id }, statusCode: StatusCodes.Status201Created);
+            return Results.Json(new DemoRequestCreatedResponse(request.Id), statusCode: StatusCodes.Status201Created);
         }
         catch (InvalidDemoRequestException exception)
         {

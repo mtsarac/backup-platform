@@ -9,6 +9,7 @@ import { Field } from '@/components/ui/field'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { TextInput } from '@/components/ui/text-input'
 import { usePageTitle } from '@/hooks/use-page-title'
+import type { EmailRecovery } from '@/features/auth/types'
 import { apiRequest, ApiError } from '@/lib/api/client'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -18,7 +19,7 @@ export function ForgotPasswordPage() {
   usePageTitle(tx('Şifremi unuttum'))
   const availability = useQuery({
     queryKey: ['auth', 'email-recovery'],
-    queryFn: ({ signal }) => apiRequest<{ available: boolean }>('auth/email-recovery', { signal }),
+    queryFn: ({ signal }) => apiRequest<EmailRecovery>('auth/email-recovery', { signal }),
   })
   const [identifier, setIdentifier] = useState('')
   const [sent, setSent] = useState(false)

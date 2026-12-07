@@ -9,6 +9,7 @@ import { ErrorNotice } from '@/components/ui/notice'
 import { describePasskeyError, type ErrorDescription } from '@/lib/api/failure-messages'
 import { PageHeader } from '@/components/ui/page-header'
 import { usePageTitle } from '@/hooks/use-page-title'
+import type { Passkey, PasskeyAssertionOptions, PasskeyCreationOptions, RecoveryCodes } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -18,20 +19,13 @@ import { Key, Plus, Trash2 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/empty-state'
 import { actionName } from '@/lib/accessible-name'
 
-export type PasskeyItem = {
-  id: string
-  name: string
-  createdAt: string
-  lastUsedAt: string | null
-}
-
 export function PasskeysPage() {
   useLanguage()
   usePageTitle(tx('Geçiş anahtarları'))
   const cache = useQueryClient()
   const passkeys = useQuery({
     queryKey: ['auth', 'passkeys'],
-    queryFn: ({ signal }) => apiRequest<PasskeyItem[]>('auth/passkeys', { signal })
+    queryFn: ({ signal }) => apiRequest<Passkey[]>('auth/passkeys', { signal })
   })
 
   const [addOpen, setAddOpen] = useState(false)
@@ -44,13 +38,13 @@ export function PasskeysPage() {
   const hasPasskeys = (passkeys.data?.length ?? 0) > 0
   const verifyWithPasskey = usePasskeyVerification && hasPasskeys
 
-  const [deleteTarget, setDeleteTarget] = useState<PasskeyItem | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Passkey | null>(null)
   const [deletePassword, setDeletePassword] = useState('')
   const [deletePending, setDeletePending] = useState(false)
   const [deleteError, setDeleteError] = useState<ErrorDescription | null>(null)
 
   async function managementVerification() {
-    const { options, challengeId } = await apiRequest<{ options: Parameters<typeof getAssertion>[0]; challengeId: string }>(
+    const { options, challengeId } = await apiRequest<PasskeyAssertionOptions>(
       'auth/passkeys/second-factor/options', { method: 'POST' },
     )
     return { verificationChallengeId: challengeId, verificationResponse: await getAssertion(options) }
@@ -63,14 +57,11 @@ export function PasskeysPage() {
     setAddError(null)
     try {
       const verification = verifyWithPasskey ? await managementVerification() : { currentPassword: addPassword }
-      const { options, challengeId } = await apiRequest<{
-        options: Parameters<typeof createCredential>[0]
-        challengeId: string
-      }>('auth/passkeys/register/options', { method: 'POST' })
+      const { options, challengeId } = await apiRequest<PasskeyCreationOptions>('auth/passkeys/register/options', { method: 'POST' })
 
       const credentialResponse = await createCredential(options)
 
-      const result = await apiRequest<{ recoveryCodes: string[] }>('auth/passkeys/register', {
+      const result = await apiRequest<RecoveryCodes>('auth/passkeys/register', {
         method: 'POST',
         json: {
           challengeId,

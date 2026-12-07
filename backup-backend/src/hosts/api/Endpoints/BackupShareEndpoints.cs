@@ -3,6 +3,7 @@ using BackupPlatform.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Identity;
+using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
@@ -16,39 +17,49 @@ public static class BackupShareEndpoints
         var tenant = endpoints.MapTenantGroup();
 
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares", CreateShareForArtifactAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>(StatusCodes.Status201Created);
         tenant.MapPost("/backup-shares", CreateShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>(StatusCodes.Status201Created);
         tenant.MapGet("/backup-shares", ListSharesAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView[]>();
         tenant.MapGet("/backup-artifacts/{artifactId:guid}/shares", ListSharesForArtifactAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView[]>();
         tenant.MapGet("/backup-shares/{shareId:guid}", GetShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>();
         tenant.MapPost("/backup-shares/{shareId:guid}/extend", ExtendShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>();
         tenant.MapPost("/backup-shares/{shareId:guid}/revoke", RevokeShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>();
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares/{shareId:guid}/extend", ExtendShareForArtifactAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>();
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares/{shareId:guid}/revoke", RevokeShareForArtifactAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .Produces<BackupShareView>();
         tenant.MapGet("/backup-shares/download-attempts", ListTenantDownloadAttemptsAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .WithListQuery();
+            .WithListQuery()
+            .Produces<PagedResult<DownloadAttemptView>>();
 
         var platform = endpoints.MapGroup("/api/platform/backup-shares")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
 
-        platform.MapPost("", CreatePlatformShareAsync);
-        platform.MapGet("", ListPlatformSharesAsync);
-        platform.MapGet("/{shareId:guid}", GetPlatformShareAsync);
+        platform.MapPost("", CreatePlatformShareAsync).Produces<BackupShareView>(StatusCodes.Status201Created);
+        platform.MapGet("", ListPlatformSharesAsync).Produces<BackupShareView[]>();
+        platform.MapGet("/{shareId:guid}", GetPlatformShareAsync).Produces<BackupShareView>();
 
         var platformRoot = endpoints.MapGroup("/api/platform")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platformRoot.MapGet("/download-attempts", ListPlatformDownloadAttemptsAsync).WithListQuery();
-        platformRoot.MapGet("/settings/audit-retention", GetAuditRetentionAsync);
-        platformRoot.MapPut("/settings/audit-retention", UpdateAuditRetentionAsync);
+        platformRoot.MapGet("/download-attempts", ListPlatformDownloadAttemptsAsync).WithListQuery().Produces<PagedResult<DownloadAttemptView>>();
+        platformRoot.MapGet("/settings/audit-retention", GetAuditRetentionAsync).Produces<AuditRetentionSettingsView>();
+        platformRoot.MapPut("/settings/audit-retention", UpdateAuditRetentionAsync).Produces<AuditRetentionSettingsView>();
 
         return endpoints;
     }

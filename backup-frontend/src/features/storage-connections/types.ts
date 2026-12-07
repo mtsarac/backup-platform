@@ -1,143 +1,39 @@
+import type { components } from '@/lib/api/generated'
 import type { ListQueryParams } from '@/features/platform/types'
-export type ProviderAvailability = 'Available' | 'Planned'
-export type ProviderTopology = 'AgentDirect' | 'BackendRelayed'
-export type ExecutionLocation = 'Agent' | 'Backend'
-export type ConnectionOwnership = 'PlatformManaged' | 'TenantManaged'
-export type ConfigFieldKind = 'Text' | 'Number' | 'Boolean'
-export type TestMode = 'BackendRoundTrip' | 'BackendReadAccess' | 'AgentSide' | 'None'
-export type TestStatus = 'Succeeded' | 'Failed' | 'NotTestable'
+
+type Schemas = components['schemas']
+
+export type ProviderAvailability = Schemas['StorageProviderAvailability']
+export type ProviderTopology = NonNullable<Schemas['StorageTopology']>
+export type ExecutionLocation = NonNullable<Schemas['BackupStorageExecutionLocation']>
+export type ConnectionOwnership = Schemas['StorageOwnership']
+export type ConfigFieldKind = Schemas['StorageFieldKind']
+export type TestMode = Schemas['StorageTestMode']
+export type TestStatus = Schemas['StorageTestStatus']
 
 export const connectionOwnerships: readonly ConnectionOwnership[] = ['PlatformManaged', 'TenantManaged']
 
-export interface ConfigField {
-  name: string
-  label: string
-  kind: ConfigFieldKind
-  required: boolean
-  maxLength?: number | null
-}
+export type ConfigField = Schemas['StorageConfigFieldResponse']
+export type SecretField = Schemas['StorageSecretFieldResponse']
+export type ProviderDescriptor = Schemas['StorageProviderResponse']
+export type ConnectionTest = Schemas['StorageTestSummaryResponse']
+export type ConnectionPermissions = Schemas['StorageConnectionPermissionsResponse']
+export type ConnectionView = Schemas['StorageConnectionResponse']
+export type ConnectionTestResponse = Schemas['StorageConnectionTestResponse']
+export type StorageCapacityHistoryEntry = Schemas['StorageCapacityHistoryEntry']
+export type StorageCapacitySnapshot = Schemas['StorageCapacityResponse']
 
-export interface SecretField {
-  name: string
-  label: string
-  required: boolean
-}
-
-export interface ProviderDescriptor {
-  providerType: string
-  displayName: string
-  availability: ProviderAvailability
-  topology: ProviderTopology | null
-  executionLocation: ExecutionLocation | null
-  capabilities: string[]
-  supportedOwnerships: ConnectionOwnership[]
-  tenantCreatable: boolean
-  platformCreatable: boolean
-  maxConnectionsPerTenant: number | null
-  configFields: ConfigField[]
-  secretFields: SecretField[]
-  testMode: TestMode
-}
-
-export type ConfigurationValue = string
-export type ConnectionConfiguration = Record<string, ConfigurationValue>
-
-export interface ConnectionTest {
-  status: TestStatus
-  code: string | null
-  message: string
-  testedAt: string
-}
-
-export interface ConnectionPermissions {
-  canEdit: boolean
-  canSetQuotaScope: boolean
-  canToggle: boolean
-  canDelete: boolean
-  canManageSecret: boolean
-  canTest: boolean
-}
-
-export interface ConnectionView {
-  id: string
-  tenantId: string
-  tenantName: string | null
-  name: string
-  providerType: string
-  providerDisplayName: string
-  availability: ProviderAvailability
-  ownership: ConnectionOwnership
-  quotaScope: string
-  enabled: boolean
-  administrativelyDisabled: boolean
-  effectiveEnabled: boolean
-  isDefault: boolean
-  capabilities: string[]
-  configuration: ConnectionConfiguration
-  hasSecret: boolean
-  secretFieldNames: string[]
-  secretUpdatedAt: string | null
-  lastTest: ConnectionTest | null
-  replicaCount: number
-  storedBytes: number
-  createdAt: string
-  updatedAt: string
-  stateChangedAt: string | null
-  permissions: ConnectionPermissions
-}
-
-export interface ConnectionTestResponse {
-  connection: ConnectionView
-  test: ConnectionTest & { durationMs: number }
-}
-
+export type ConnectionConfiguration = ConnectionView['configuration']
 export type SecretValues = Record<string, string>
 
-export interface TenantCreateConnectionInput {
-  providerType: string
-  name: string
-  configuration?: ConnectionConfiguration
-  secret?: SecretValues
-}
-
-export interface TenantUpdateConnectionInput {
-  name?: string
-  configuration?: ConnectionConfiguration
-}
-
-export interface PlatformCreateConnectionInput extends TenantCreateConnectionInput {
-  ownership?: ConnectionOwnership
-  quotaScope?: string
-}
-
-export interface PlatformUpdateConnectionInput extends TenantUpdateConnectionInput {
-  quotaScope?: string
-}
+export type TenantCreateConnectionInput = Pick<Schemas['CreateStorageConnectionRequest'], 'providerType' | 'name' | 'configuration' | 'secret'>
+export type TenantUpdateConnectionInput = Pick<Schemas['UpdateStorageConnectionRequest'], 'name' | 'configuration'>
+export type PlatformCreateConnectionInput = Schemas['CreateStorageConnectionRequest']
+export type PlatformUpdateConnectionInput = Schemas['UpdateStorageConnectionRequest']
 
 export interface PlatformConnectionFilters extends ListQueryParams {
   ownership?: ConnectionOwnership
   providerType?: string
   tenantId?: string
   enabled?: boolean
-}
-
-export type StorageCapacityStatus = 'Available' | 'Warning' | 'Critical' | 'CapacityUnavailable' | 'NotMeasurable' | 'Pending'
-
-export interface StorageCapacitySnapshot {
-  connectionId: string
-  taskId?: string | null
-  historyLimit?: number
-  history?: Array<{
-    reportedAt: string
-    totalBytes: number | null
-    usedBytes: number | null
-    freeBytes: number | null
-    status: Exclude<StorageCapacityStatus, 'Pending'>
-  }>
-  totalBytes: number | null
-  usedBytes: number | null
-  freeBytes: number | null
-  status: StorageCapacityStatus
-  reportedAt: string
-  errorMessage?: string | null
 }

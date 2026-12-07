@@ -9,12 +9,12 @@ import { errorMessage } from '@/lib/api/failure-messages'
 
 describe('SFTP frontend contracts and behaviors', () => {
   const configFields: ConfigField[] = [
-    { name: 'host', label: 'Host', kind: 'Text', required: true },
-    { name: 'port', label: 'Port', kind: 'Number', required: true },
-    { name: 'username', label: 'Kullanıcı adı', kind: 'Text', required: true },
-    { name: 'authenticationType', label: 'Kimlik doğrulama yöntemi', kind: 'Text', required: true },
-    { name: 'remoteBaseDirectory', label: 'Uzak dizin', kind: 'Text', required: true },
-    { name: 'hostKeyFingerprint', label: 'Sunucu parmak izi', kind: 'Text', required: true },
+    { name: 'host', label: 'Host', kind: 'Text', required: true, maxLength: 128 },
+    { name: 'port', label: 'Port', kind: 'Number', required: true, maxLength: 128 },
+    { name: 'username', label: 'Kullanıcı adı', kind: 'Text', required: true, maxLength: 128 },
+    { name: 'authenticationType', label: 'Kimlik doğrulama yöntemi', kind: 'Text', required: true, maxLength: 128 },
+    { name: 'remoteBaseDirectory', label: 'Uzak dizin', kind: 'Text', required: true, maxLength: 128 },
+    { name: 'hostKeyFingerprint', label: 'Sunucu parmak izi', kind: 'Text', required: true, maxLength: 128 },
   ]
   const secretFields: SecretField[] = [
     { name: 'password', label: 'Parola', required: true },

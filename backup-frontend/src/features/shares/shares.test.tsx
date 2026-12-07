@@ -54,6 +54,8 @@ const testArtifact: BackupArtifact = {
   attemptId: 'attempt-1',
   jobName: 'Daily Backup',
   databaseName: 'ProductionDb',
+  backupType: 'Differential',
+  cancelDeleteAllowed: true,
   replicas: [
     {
       id: 'replica-1',

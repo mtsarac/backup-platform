@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, type QueryKey } from '@tanstack/react-query'
-import type { DownloadStatus, PreparedDownload } from './api'
+import type { DownloadStatus, PreparedDownload } from './types'
 import { useDownloadFlow } from './use-download-flow'
 
 export function useArtifactDownload<Availability extends { replicas: readonly { replicaId: string; available: boolean }[] }>({ enabled, availabilityKey, fetchAvailability, refetchInterval, prepare, fetchStatus, statusKey }: {

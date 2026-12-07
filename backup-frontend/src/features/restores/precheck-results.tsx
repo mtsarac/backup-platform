@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { AlertTriangle, CheckCircle2, MinusCircle, RotateCcw, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, MinusCircle, RotateCcw, XCircle, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DataList } from '@/components/data/data-list'
 import type { Column } from '@/components/data/data-list'
@@ -10,18 +10,18 @@ import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts } from '@/components/ui/section'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { dedupeChecks, precheckLabel, precheckWarningText, technicalChecks } from './presentation'
-import type { RestoreResult, RestoreView } from './types'
+import type { RestorePreCheckItem, RestoreView } from './types'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { actionLabel, describeFailure, failureMessage } from '@/lib/api/failure-messages'
 
-type PrecheckItem = RestoreResult['preCheck'][number]
+type PrecheckItem = RestorePreCheckItem
 
-const checkStatus = {
+const checkStatus: Record<string, { label: string; icon: LucideIcon; className: string }> = {
   Passed: { get label() { return tx("Geçti") }, icon: CheckCircle2, className: 'text-success' },
   Warning: { get label() { return tx("Uyarı") }, icon: AlertTriangle, className: 'text-warning' },
   Failed: { get label() { return tx("Başarısız") }, icon: XCircle, className: 'text-error' },
   Skipped: { get label() { return tx("Atlandı") }, icon: MinusCircle, className: 'text-muted-foreground' },
-} as const
+}
 
 const columns: Column<PrecheckItem>[] = [
   { key: 'check', get header() { return tx("Kontrol") }, wrap: true, render: (item) => <span className="text-foreground">{precheckLabel(item.checkId)}</span> },

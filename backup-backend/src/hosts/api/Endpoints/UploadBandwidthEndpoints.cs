@@ -14,36 +14,45 @@ public sealed record UploadBandwidthLimitRequest(long? BytesPerSecond);
 public sealed record BandwidthProfileAssignmentRequest(Guid? ProfileId);
 public sealed record SaveBandwidthProfileRequest(string Name, string TimeZoneId, List<TransferScheduleWindowDto> Windows);
 
+public sealed record UploadBandwidthTenantResponse(long? BytesPerSecond, Guid? ProfileId);
+public sealed record UploadBandwidthAgentResponse(Guid AgentId, long? BytesPerSecond, Guid? ProfileId);
+public sealed record UploadBandwidthJobResponse(Guid JobId, long? BytesPerSecond, Guid? ProfileId);
+public sealed record UploadBandwidthResponse(
+    long MinimumBytesPerSecond, long MaximumBytesPerSecond, UploadBandwidthTenantResponse Tenant,
+    IReadOnlyList<UploadBandwidthAgentResponse> Agents, IReadOnlyList<UploadBandwidthJobResponse> Jobs);
+public sealed record UploadBandwidthLimitResponse(string Scope, Guid ScopeId, long? BytesPerSecond);
+public sealed record UploadBandwidthAssignmentResponse(string Scope, Guid ScopeId, Guid? ProfileId);
+
 /// <summary>Tenant-facing management of upload bandwidth limits, and the lease-fenced call an agent makes to learn the limits it must obey.</summary>
 public static class UploadBandwidthEndpoints
 {
     public static IEndpointRouteBuilder MapUploadBandwidthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var limits = endpoints.MapTenantGroup("/upload-bandwidth");
-        limits.MapGet("", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        limits.MapGet("", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthResponse>();
         limits.MapPut("/tenant", (UploadBandwidthLimitRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            SetAsync(UploadBandwidthScope.Tenant, tenant.TenantId!.Value, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            SetAsync(UploadBandwidthScope.Tenant, tenant.TenantId!.Value, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>();
         limits.MapPut("/agents/{agentId:guid}", (Guid agentId, UploadBandwidthLimitRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            SetAsync(UploadBandwidthScope.Agent, agentId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            SetAsync(UploadBandwidthScope.Agent, agentId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>();
         limits.MapPut("/jobs/{jobId:guid}", (Guid jobId, UploadBandwidthLimitRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            SetAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            SetAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>();
 
         // Profile assignments
         limits.MapPut("/tenant/profile", (BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            AssignProfileAsync(UploadBandwidthScope.Tenant, tenant.TenantId!.Value, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            AssignProfileAsync(UploadBandwidthScope.Tenant, tenant.TenantId!.Value, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
         limits.MapPut("/agents/{agentId:guid}/profile", (Guid agentId, BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            AssignProfileAsync(UploadBandwidthScope.Agent, agentId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            AssignProfileAsync(UploadBandwidthScope.Agent, agentId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
         limits.MapPut("/jobs/{jobId:guid}/profile", (Guid jobId, BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            AssignProfileAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            AssignProfileAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
 
         // Bandwidth profiles CRUD
         var profiles = endpoints.MapTenantGroup("/bandwidth-profiles");
-        profiles.MapGet("", ListProfilesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        profiles.MapGet("/{profileId:guid}", GetProfileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        profiles.MapGet("", ListProfilesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView[]>();
+        profiles.MapGet("/{profileId:guid}", GetProfileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView>();
         profiles.MapPost("", (SaveBandwidthProfileRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            SaveProfileAsync(null, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            SaveProfileAsync(null, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView>();
         profiles.MapPut("/{profileId:guid}", (Guid profileId, SaveBandwidthProfileRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
-            SaveProfileAsync(profileId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+            SaveProfileAsync(profileId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView>();
         profiles.MapDelete("/{profileId:guid}", DeleteProfileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
 
         endpoints.MapGroup("/api/agent/tasks/{attemptId:guid}")
@@ -56,16 +65,13 @@ public static class UploadBandwidthEndpoints
     private static async Task<IResult> GetAsync(ITenantContext tenant, UploadBandwidthService service, CancellationToken cancellationToken)
     {
         var settings = await service.GetAsync(tenant.TenantId!, cancellationToken);
-        return Results.Ok(new
-        {
-            minimumBytesPerSecond = UploadBandwidth.MinimumBytesPerSecond,
-            maximumBytesPerSecond = UploadBandwidth.MaximumBytesPerSecond,
-            tenant = new { bytesPerSecond = settings.Tenant, profileId = settings.TenantProfileId },
-            agents = settings.Agents.Keys.Union(settings.AgentProfiles?.Keys ?? []).Select(id =>
-                new { agentId = id, bytesPerSecond = settings.Agents.TryGetValue(id, out var rate) ? (long?)rate : null, profileId = settings.AgentProfiles?.GetValueOrDefault(id) }),
-            jobs = settings.Jobs.Keys.Union(settings.JobProfiles?.Keys ?? []).Select(id =>
-                new { jobId = id, bytesPerSecond = settings.Jobs.TryGetValue(id, out var rate) ? (long?)rate : null, profileId = settings.JobProfiles?.GetValueOrDefault(id) })
-        });
+        return Results.Ok(new UploadBandwidthResponse(
+            UploadBandwidth.MinimumBytesPerSecond, UploadBandwidth.MaximumBytesPerSecond,
+            new UploadBandwidthTenantResponse(settings.Tenant, settings.TenantProfileId),
+            settings.Agents.Keys.Union(settings.AgentProfiles?.Keys ?? []).Select(id =>
+                new UploadBandwidthAgentResponse(id, settings.Agents.TryGetValue(id, out var rate) ? rate : null, settings.AgentProfiles?.GetValueOrDefault(id))).ToList(),
+            settings.Jobs.Keys.Union(settings.JobProfiles?.Keys ?? []).Select(id =>
+                new UploadBandwidthJobResponse(id, settings.Jobs.TryGetValue(id, out var rate) ? rate : null, settings.JobProfiles?.GetValueOrDefault(id))).ToList()));
     }
 
     private static async Task<IResult> ListProfilesAsync(ITenantContext tenant, UploadBandwidthService service, CancellationToken cancellationToken) =>
@@ -102,7 +108,7 @@ public static class UploadBandwidthEndpoints
         ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken)
     {
         return await service.AssignProfileAsync(tenant.TenantId!, scope, scopeId, request.ProfileId, user.UserId!, cancellationToken)
-            ? Results.Ok(new { scope = scope.ToString().ToLowerInvariant(), scopeId, profileId = request.ProfileId })
+            ? Results.Ok(new UploadBandwidthAssignmentResponse(scope.ToString().ToLowerInvariant(), scopeId, request.ProfileId))
             : Results.NotFound();
     }
 
@@ -112,7 +118,7 @@ public static class UploadBandwidthEndpoints
         try
         {
             return await service.SetAsync(tenant.TenantId!, scope, scopeId, request.BytesPerSecond, user.UserId!, cancellationToken)
-                ? Results.Ok(new { scope = scope.ToString().ToLowerInvariant(), scopeId, bytesPerSecond = request.BytesPerSecond })
+                ? Results.Ok(new UploadBandwidthLimitResponse(scope.ToString().ToLowerInvariant(), scopeId, request.BytesPerSecond))
                 : Results.NotFound();
         }
         catch (ArgumentOutOfRangeException)

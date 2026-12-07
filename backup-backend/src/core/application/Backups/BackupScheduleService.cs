@@ -6,7 +6,7 @@ namespace BackupPlatform.Application.Backups;
 
 /// <summary>Schedule settings as they cross the API. Omitted members take the platform default; <see cref="Enabled"/> defaults to true.</summary>
 public sealed record BackupScheduleRequest(bool? Enabled = null, string? CronExpression = null, string? TimeZone = null, double? MissedRunGraceSeconds = null, string? OverlapPolicy = null);
-public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, string OverlapPolicy, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
+public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, [property: System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BackupPlatform.Domain.Backups.BackupOverlapPolicy>))] BackupPlatform.Domain.Backups.BackupOverlapPolicy OverlapPolicy, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
 public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
 
 /// <summary>The outcome of one sweep. Errors are collected per item so one bad job never stops the rest; the host logs them.</summary>

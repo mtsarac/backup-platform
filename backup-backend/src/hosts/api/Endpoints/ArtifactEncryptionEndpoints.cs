@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Identity;
@@ -11,6 +12,15 @@ public sealed class TenantRecoveryKeyRequest
 {
     public string? PublicKeyPem { get; init; }
 }
+
+public sealed record PlatformRecoveryResponse(bool Configured, string? KeyId, int? KeyVersion);
+
+public sealed record TenantRecoveryKeyResponse(string KeyId, int KeyVersion, DateTimeOffset CreatedAt);
+
+public sealed record TenantActiveWrapKeyResponse(
+    int Version, string KeyId, [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.Backups.TenantWrapKeyState>))] Domain.Backups.TenantWrapKeyState State);
+
+public sealed record TenantEncryptionResponse(PlatformRecoveryResponse PlatformRecovery, TenantRecoveryKeyResponse? TenantRecovery, TenantActiveWrapKeyResponse? WrapKey);
 
 /// <summary>
 /// Artifact encryption key administration. Wrap key rotation and retirement are PlatformAdmin-only (the tenant never handles its wrap key); the tenant's own
@@ -28,8 +38,8 @@ public static class ArtifactEncryptionEndpoints
         platform.MapPost("/{version:int}/retire", RetireWrapKeyAsync);
 
         var tenant = endpoints.MapTenantGroup("/encryption");
-        tenant.MapGet("", GetTenantEncryptionAsync);
-        tenant.MapPut("/recovery-key", SetRecoveryKeyAsync);
+        tenant.MapGet("", GetTenantEncryptionAsync).Produces<TenantEncryptionResponse>();
+        tenant.MapPut("/recovery-key", SetRecoveryKeyAsync).Produces<TenantEncryptionResponse>();
         tenant.MapDelete("/recovery-key", RemoveRecoveryKeyAsync);
         return endpoints;
     }
@@ -91,15 +101,13 @@ public static class ArtifactEncryptionEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<object> ViewAsync(TenantId tenantId, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery, ArtifactRecoveryOptions platform, CancellationToken cancellationToken)
+    private static async Task<TenantEncryptionResponse> ViewAsync(TenantId tenantId, ITenantWrapKeyStore keys, ITenantRecoveryKeyStore recovery, ArtifactRecoveryOptions platform, CancellationToken cancellationToken)
     {
         var tenantKey = await recovery.GetAsync(tenantId, cancellationToken);
         var active = (await keys.ListAsync(tenantId, cancellationToken)).FirstOrDefault(key => key.State == Domain.Backups.TenantWrapKeyState.Active);
-        return new
-        {
-            platformRecovery = new { configured = platform.PlatformRecovery is not null, keyId = platform.PlatformRecovery?.KeyId, keyVersion = platform.PlatformRecovery?.Version },
-            tenantRecovery = tenantKey is null ? null : new { keyId = tenantKey.KeyId, keyVersion = tenantKey.Version, createdAt = tenantKey.CreatedAt },
-            wrapKey = active is null ? null : new { version = active.Version, keyId = active.KeyId, state = active.State.ToString() }
-        };
+        return new TenantEncryptionResponse(
+            new PlatformRecoveryResponse(platform.PlatformRecovery is not null, platform.PlatformRecovery?.KeyId, platform.PlatformRecovery?.Version),
+            tenantKey is null ? null : new TenantRecoveryKeyResponse(tenantKey.KeyId, tenantKey.Version, tenantKey.CreatedAt),
+            active is null ? null : new TenantActiveWrapKeyResponse(active.Version, active.KeyId, active.State));
     }
 }

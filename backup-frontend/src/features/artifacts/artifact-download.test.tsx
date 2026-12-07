@@ -4,10 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ArtifactDownload } from './artifact-download'
 import { getDownloadAvailability, getDownloadStatus, prepareDownload } from './api'
-import type { DownloadAvailability } from './api'
+import type { DownloadAvailability } from './types'
 
 vi.mock('./api', () => ({ getDownloadAvailability: vi.fn(), getDownloadStatus: vi.fn(), prepareDownload: vi.fn() }))
-const availability: DownloadAvailability = { available: true, reason: null, checksum: 'expected-sha256', sizeBytes: 4096, format: 'v1-plain', replicas: [
+const availability: DownloadAvailability = { available: true, reason: null, engine: null, checksum: 'expected-sha256', sizeBytes: 4096, format: 'v1-plain', replicas: [
   { replicaId: 'central', storageProvider: 'Central', storageTarget: 'Managed storage', available: true, reason: null },
   { replicaId: 'local', storageProvider: 'Local', storageTarget: 'Agent storage', available: false, reason: 'agent_unavailable' },
 ] }
@@ -18,8 +18,8 @@ function mount(tenantId = 'tenant-a', eligible = true) {
 }
 beforeEach(() => {
   vi.mocked(getDownloadAvailability).mockResolvedValue(availability)
-  vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: '/api/tenants/tenant-a/backup-artifacts/artifact-a/downloads/session-a/content', filename: 'backup.bak', checksum: availability.checksum, sizeBytes: 4096, decrypted: false })
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', transferredBytes: 0 })
+  vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: '/api/tenants/tenant-a/backup-artifacts/artifact-a/downloads/session-a/content', filename: 'backup.bak', checksum: availability.checksum, sizeBytes: 4096, decrypted: false, direct: false })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', failureCode: null, transferredBytes: 0 })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 describe('secure Backup download', () => {
@@ -65,7 +65,7 @@ describe('secure Backup download', () => {
     expect(click).not.toHaveBeenCalled()
   })
   it('keeps Preparing explicit and displays safe terminal integrity failure', async () => {
-    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Preparing', transferredBytes: 0 })
+    vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Preparing', failureCode: null, transferredBytes: 0 })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     const { client } = mount()
     fireEvent.click(await screen.findByRole('button', { name: "Yedeklemeyi indir" }))

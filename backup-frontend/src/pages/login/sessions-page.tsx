@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { PageHeader } from '@/components/ui/page-header'
 import { useAuth } from '@/features/auth/use-auth'
 import { usePageTitle } from '@/hooks/use-page-title'
+import type { AccountSession } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -15,15 +16,14 @@ import { TechnicalDetails } from '@/components/ui/technical-details'
 import { deviceName } from './device-name'
 import { actionName } from '@/lib/accessible-name'
 
-type Session = { id: string; device: string | null; ipAddress: string | null; lastActivityAt: string; isCurrent: boolean }
 
 export function SessionsPage() {
   useLanguage()
   usePageTitle(tx('Oturumlarım'))
   const { clearAuth } = useAuth()
   const cache = useQueryClient()
-  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<Session[]>('auth/sessions', { signal }) })
-  const [selected, setSelected] = useState<Session | 'all' | null>(null)
+  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<AccountSession[]>('auth/sessions', { signal }) })
+  const [selected, setSelected] = useState<AccountSession | 'all' | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<unknown>(null)
   async function revoke() {

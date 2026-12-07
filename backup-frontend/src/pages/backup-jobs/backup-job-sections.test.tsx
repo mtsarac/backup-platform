@@ -36,7 +36,7 @@ const sentBody = () => vi.mocked(saveBackupJob).mock.calls.at(-1)![1]
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
-  vi.mocked(getHealthTimeline).mockResolvedValue({ jobs: [] })
+  vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online' }] as never)
   vi.mocked(getBackups).mockResolvedValue({ items: [], totalCount: 1, page: 1, pageSize: 1 })
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })

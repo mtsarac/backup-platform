@@ -4,10 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ArtifactDownload } from './artifact-download'
 import { getDownloadAvailability, getDownloadStatus, prepareDownload } from './api'
-import type { DownloadAvailability } from './api'
+import type { DownloadAvailability } from './types'
 
 vi.mock('./api', () => ({ getDownloadAvailability: vi.fn(), getDownloadStatus: vi.fn(), prepareDownload: vi.fn() }))
-const availability: DownloadAvailability = { available: true, reason: null, checksum: 'cipher-sha256', sizeBytes: 4096, format: 'v2-bpe', replicas: [
+const availability: DownloadAvailability = { available: true, reason: null, engine: null, checksum: 'cipher-sha256', sizeBytes: 4096, format: 'v2-bpe', replicas: [
   { replicaId: 'central', storageProvider: 'Central', storageTarget: 'Managed storage', available: true, reason: null },
 ] }
 const url = '/api/tenants/tenant-a/backup-artifacts/artifact-a/downloads/session-a/content'
@@ -17,14 +17,14 @@ function mount() {
 }
 beforeEach(() => {
   vi.mocked(getDownloadAvailability).mockResolvedValue(availability)
-  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', transferredBytes: 0 })
+  vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Ready', failureCode: null, transferredBytes: 0 })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
 describe('download of an encrypted Backup', () => {
   it('defaults to the stored .bpe file and never sends the decrypt flag', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: url, filename: 'backup-1.bak.bpe', checksum: 'cipher-sha256', sizeBytes: 4096, decrypted: false })
+    vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: url, filename: 'backup-1.bak.bpe', checksum: 'cipher-sha256', sizeBytes: 4096, decrypted: false, direct: false })
     mount()
     expect(await screen.findByRole('radio', { name: /Şifreli dosya \(\.bpe\)/ })).toBeChecked()
     expect(screen.getByText('Şifreli dosyanın SHA256 sağlama toplamı')).toBeInTheDocument()
@@ -36,7 +36,7 @@ describe('download of an encrypted Backup', () => {
 
   it('requests a decrypted download on explicit choice and shows the plaintext checksum', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: url, filename: 'backup-1.bak', checksum: 'plain-sha256', sizeBytes: 4096, decrypted: true })
+    vi.mocked(prepareDownload).mockResolvedValue({ sessionId: 'session-a', downloadUrl: url, filename: 'backup-1.bak', checksum: 'plain-sha256', sizeBytes: 4096, decrypted: true, direct: false })
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /Çözülmüş dosya/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Çözülmüş dosyayı indir' }))

@@ -1,5 +1,5 @@
 import { apiRequest, tenantPath } from '@/lib/api/client'
-import type { RestoreFilters, RestorePage, RestoreTargetsResponse, RestoreView, StartRestoreDiscoveryRequest, StartRestorePrecheckRequest, StartRestoreRequest, StartRestoreVerificationRequest } from './types'
+import type { DatabaseLoginReference, RestoreFilters, RestorePage, RestoreTargetsResponse, RestoreView, StartRestoreDiscoveryRequest, StartRestorePrecheckRequest, StartRestoreRequest, StartRestoreVerificationRequest } from './types'
 
 export function getRestores(tenantId: string, filters: RestoreFilters = {}, signal?: AbortSignal) {
   const search = new URLSearchParams({ page: String(filters.page ?? 1), pageSize: String(filters.pageSize ?? 25) })
@@ -49,4 +49,4 @@ export function removeRollbackCopy(tenantId: string, id: string, confirmDatabase
 }
 
 export const storeDatabaseLogin = (tenantId: string, agentId: string, login: { userName: string; password: string }) =>
-  apiRequest<{ reference: string }>(tenantPath(tenantId, `agents/${encodeURIComponent(agentId)}/database-logins`), { method: 'POST', json: login })
+  apiRequest<DatabaseLoginReference>(tenantPath(tenantId, `agents/${encodeURIComponent(agentId)}/database-logins`), { method: 'POST', json: login })

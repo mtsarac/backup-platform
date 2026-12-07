@@ -59,7 +59,7 @@ export function useTrustJobCertificate() {
   const invalidate = useInvalidateJobs()
   return useMutation({ mutationFn: async (id: string) => {
     const { name, agentId, configuration, retryPolicy, overlapPolicy, schedule, retention } = await getBackupJob(tenantId, id)
-    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, schedule, retention }, id)
+    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, schedule: schedule ?? null, retention }, id)
     return startJobRun(tenantId, id, crypto.randomUUID())
   }, retry: false, onSettled: invalidate })
 }

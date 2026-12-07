@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
 import { apiRequest } from '@/lib/api/client'
 import * as clientModule from '@/lib/api/client'
-import { InAppNotifications, type InAppNotification } from './in-app'
+import { InAppNotifications } from './in-app'
+import type { InAppNotification } from './types'
 
 const hub = vi.hoisted(() => ({
   received: undefined as ((notification: InAppNotification) => void) | undefined,

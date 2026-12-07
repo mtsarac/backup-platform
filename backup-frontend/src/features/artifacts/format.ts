@@ -26,7 +26,7 @@ export function canCancelDeletion(artifact: BackupArtifact): boolean {
       && !['Deleting', 'DeleteFailed', 'Deleted'].includes(replica.status))
 }
 
-export function deletionReason(reason: string | null): string {
+export function deletionReason(reason?: string | null): string {
   if (reason === 'Manual') return tx('Yönetici tarafından istendi')
   if (reason === 'RetentionExpired') return tx('Saklama süresi doldu')
   return '-'

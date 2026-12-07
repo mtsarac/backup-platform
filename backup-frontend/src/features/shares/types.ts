@@ -1,77 +1,22 @@
 import type { ServerListQuery } from '@/features/lists/server-list-query'
+import type { components } from '@/lib/api/generated'
+
+type Schemas = components['schemas']
 
 export type ShareStatus = 'Active' | 'Expired' | 'Revoked'
 
-export interface BackupShareView {
-  id: string
-  tenantId: string
-  artifactId: string
-  createdByUserId: string
-  createdByRole: string
-  reason: string | null
-  createdAtUtc: string
-  expiresAtUtc: string
-  revokedAtUtc: string | null
-  revokedByUserId: string | null
-  status: ShareStatus
-  artifactName?: string | null
-  createdByDisplayName?: string | null
-  tenantName?: string | null
-}
-
-export interface CreatePlatformShareRequest {
-  tenantId: string
-  artifactId: string
-  durationHours?: number
-  reason?: string
-}
-
-export interface CreateShareRequest {
-  durationHours?: number
-  reason?: string
-}
-
-export interface ExtendShareRequest {
-  durationHours?: number
-  additionalHours?: number
-  expiresAtUtc?: string
-}
-
-export interface RevokeShareRequest {
-  reason?: string
-}
-
-export type DownloadAttemptResult = 'Completed' | 'Failed' | 'Cancelled' | 'Refused' | 'Streaming' | 'Ready' | 'Preparing'
-
-export interface DownloadAttemptView {
-  id: string
-  shareId: string | null
-  tenantId: string
-  tenantName?: string | null
-  artifactId: string
-  artifactName?: string | null
-  initiatingUserId: string
-  initiatingUserDisplayName?: string | null
-  startedAtUtc: string
-  endedAtUtc: string | null
-  result: DownloadAttemptResult
-  bytesTransferred: number
-  failureReason: string | null
-  decrypted: boolean
-}
+export type BackupShareView = Schemas['BackupShareView']
+export type CreatePlatformShareRequest = Schemas['CreatePlatformBackupShareRequest']
+export type CreateShareRequest = Schemas['CreateBackupShareRequest']
+export type ExtendShareRequest = Schemas['ExtendBackupShareRequest']
+export type RevokeShareRequest = Schemas['RevokeBackupShareRequest']
+export type DownloadAttemptView = Schemas['DownloadAttemptView']
 
 export type DownloadAttemptQuery = ServerListQuery<Record<never, never>>
 
 export type DownloadAttemptScope = { route: 'tenant'; tenantId: string } | { route: 'platform'; tenantId?: string }
 
-export interface AuditRetentionSettings {
-  retentionDays: number
-  defaultRetentionDays: number
-  minRetentionDays: number
-  maxRetentionDays: number
-  updatedAtUtc?: string | null
-  updatedByUserId?: string | null
-}
+export type AuditRetentionSettings = Schemas['AuditRetentionSettingsView']
 
 export function canManageShare(share: BackupShareView, role?: string): boolean {
   if (share.status !== 'Active') return false

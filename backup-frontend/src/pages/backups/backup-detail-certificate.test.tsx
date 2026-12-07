@@ -34,7 +34,7 @@ beforeEach(() => {
   state.run = makeRun({ status: 'Failed', reasonCode: 'ServerCertificateUntrusted' })
   vi.mocked(getBackupJob).mockResolvedValue({ ...savedJob, id: 'job-id' })
   vi.mocked(saveBackupJob).mockResolvedValue({} as never)
-  vi.mocked(startJobRun).mockResolvedValue({ id: 'run-2' })
+  vi.mocked(startJobRun).mockResolvedValue(makeRun({ id: 'run-2' }))
 })
 
 describe('trusting the server certificate from a failed backup', () => {

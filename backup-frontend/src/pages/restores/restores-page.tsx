@@ -43,7 +43,6 @@ function SourceBackup({ restore, tenantId }: { restore: RestoreView; tenantId: s
   const { name, createdAt } = useSourceDatabaseName(restore)
   return <div className="space-y-1">
     <ArtifactRunLink className={linkClass} tenantId={tenantId} artifactId={restore.artifactId}>{sourceBackupLabel(name, createdAt)}</ArtifactRunLink>
-    {restore.sourceJobName && <p className="text-xs text-muted-foreground">{restore.sourceJobName}</p>}
   </div>
 }
 

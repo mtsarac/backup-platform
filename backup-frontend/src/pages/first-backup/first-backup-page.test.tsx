@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance()] })
   vi.mocked(getDiscoveryInstance).mockResolvedValue(detail)
   vi.mocked(saveBackupJob).mockImplementation(async (_tenant, input) => ({ id: `job-${input.configuration.database}` }) as never)
-  vi.mocked(startJobRun).mockImplementation(async (_tenant, id) => ({ id: `run-${id}` }))
+  vi.mocked(startJobRun).mockImplementation(async (_tenant, id) => makeRun({ id: `run-${id}` }))
   vi.mocked(getBackup).mockImplementation(async (_tenant, id) => makeRun({ id }))
   vi.mocked(getRestores).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 10 })
 })
@@ -507,7 +507,7 @@ describe('first backup flow', () => {
 
     it('skipping the trial restore confirms the choice without starting a restore', async () => {
       vi.mocked(getBackup).mockImplementation(async (_tenant, id) => succeeded(id))
-      vi.mocked(getRestoreTargets).mockResolvedValue({ artifactId: 'artifact-1', sourceDatabase: 'Muhasebe', backupType: 'Full', sizeBytes: 1, agents: [], targets: [] })
+      vi.mocked(getRestoreTargets).mockResolvedValue({ artifactId: 'artifact-1', sourceDatabase: 'Muhasebe', backupType: 'Full', sizeBytes: 1, engine: 'mssql', agents: [], targets: [] })
       const user = userEvent.setup()
       mount()
       await start(user)

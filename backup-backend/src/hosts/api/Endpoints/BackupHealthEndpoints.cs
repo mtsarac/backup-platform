@@ -12,8 +12,8 @@ public static class BackupHealthEndpoints
     public static IEndpointRouteBuilder MapBackupHealthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var tenant = endpoints.MapTenantGroup();
-        tenant.MapGet("/backup-jobs/{jobId:guid}/health", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/observability/health-summary", GetSummaryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/backup-jobs/{jobId:guid}/health", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobHealth>();
+        tenant.MapGet("/observability/health-summary", GetSummaryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupHealthSummary>();
         endpoints.MapGet("/api/v1/backups/jobs/{id:guid}/health", GetJobV1Async).RequireAuthorization();
         endpoints.MapGet("/api/v1/observability/health-summary", GetSummaryV1Async).RequireAuthorization();
         return endpoints;

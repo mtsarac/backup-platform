@@ -20,6 +20,7 @@ import { ApiError } from '@/lib/api/client'
 import type { Agent } from '@/features/agents/types'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import type { BackupJobHealth } from '@/features/backup-jobs/health'
+import { makeHealthSummary } from '@/features/dashboard/test-data'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backup-jobs/api')
@@ -46,8 +47,8 @@ beforeEach(() => {
   succeeded = {}
   neverSucceeded = []
   vi.mocked(getBackupJobs).mockResolvedValue([makeJob('job-a', 'Muhasebe', 1), makeJob('job-b', 'Satış', 2), makeJob('job-c', 'Depo', 3)])
-  vi.mocked(getHealthSummary).mockImplementation(async () => ({ totalJobs: health.length, state: 'Healthy', jobs: health }))
-  vi.mocked(getHealthTimeline).mockResolvedValue({ jobs: [] })
+  vi.mocked(getHealthSummary).mockImplementation(async () => (makeHealthSummary({ totalJobs: health.length, state: 'Healthy', jobs: health })))
+  vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
   vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', connectivity: 'online' }] as Agent[])
   vi.mocked(getBackups).mockImplementation(async (_tenant, filters) => {
     const id = filters?.jobId ?? ''

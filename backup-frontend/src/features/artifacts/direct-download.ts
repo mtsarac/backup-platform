@@ -1,7 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { apiRequest } from '@/lib/api/client'
-import type { PreparedDownload } from './api'
+import type { DownloadSignal, PreparedDownload } from './types'
 
 export interface DownloadFile { createWritable(): Promise<FileSystemWritableFileStream> }
 type PickerWindow = Window & { showSaveFilePicker?: (options: { suggestedName: string }) => Promise<DownloadFile> }
@@ -71,7 +71,7 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
     const until = Date.now() + 45_000
     let answer: string | null = null
     while (!answer && Date.now() < until) {
-      const response = await apiRequest<{ sdp: string | null }>(path, { signal })
+      const response = await apiRequest<DownloadSignal>(path, { signal })
       answer = response.sdp
       if (!answer) {
         const delay = Promise.withResolvers<void>()

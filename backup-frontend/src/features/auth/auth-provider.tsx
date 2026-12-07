@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest, resetAntiforgery, subscribeSessionExpired } from '@/lib/api/client'
 import { pendingKeys } from '@/lib/idempotency-key'
-import { AuthContext, type LoginChallengeResult } from './auth-context'
-import type { TenantMembership, UserProfile } from './types'
+import { AuthContext } from './auth-context'
+import type { LoginChallengeResult, PasskeyAssertionOptions, SessionStatus, TenantMembership, UserProfile } from './types'
 import { getAssertion } from './webauthn'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -11,7 +11,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false)
   const [loggedOut, setLoggedOut] = useState(false)
   const me = useQuery({ queryKey: ['auth', 'me'], queryFn: async ({ signal }) => {
-    const session = await apiRequest<{ authenticated: boolean; restricted?: boolean; user?: UserProfile }>('auth/session', { signal })
+    const session = await apiRequest<SessionStatus>('auth/session', { signal })
     if (session.restricted) {
       await apiRequest<void>('auth/logout', { method: 'POST' }).catch(() => undefined)
       resetAntiforgery()
@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { secondFactorRequired: false, requiresSecondFactor: false }
   }
   async function loginWithPasskey(rememberMe: boolean, loginIdentifier?: string) {
-    const { options, challengeId } = await apiRequest<{ options: Parameters<typeof getAssertion>[0]; challengeId: string }>('auth/passkeys/login/options', {
+    const { options, challengeId } = await apiRequest<PasskeyAssertionOptions>('auth/passkeys/login/options', {
       method: 'POST',
       json: { loginIdentifier: loginIdentifier || undefined }
     })
@@ -74,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await establishSession()
   }
   async function verifySecondFactor() {
-    const { options, challengeId } = await apiRequest<{ options: Parameters<typeof getAssertion>[0]; challengeId: string }>('auth/passkeys/second-factor/options', {
+    const { options, challengeId } = await apiRequest<PasskeyAssertionOptions>('auth/passkeys/second-factor/options', {
       method: 'POST'
     })
     const assertion = await getAssertion(options)

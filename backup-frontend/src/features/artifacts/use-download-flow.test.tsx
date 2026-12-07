@@ -2,13 +2,13 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DownloadStatus, PreparedDownload } from './api'
+import type { DownloadStatus, PreparedDownload } from './types'
 import { DownloadFlowStatus } from './download-flow-status'
 import { useDownloadFlow } from './use-download-flow'
 
 const TOKEN = 'tok-9f3a'
 const url = `/api/tenants/t/backup-artifacts/a/downloads/s1/${TOKEN}/content`
-const prepared: PreparedDownload = { sessionId: 's1', downloadUrl: url, filename: 'backup.bak', checksum: 'sha', sizeBytes: 10, decrypted: false }
+const prepared: PreparedDownload = { sessionId: 's1', downloadUrl: url, filename: 'backup.bak', checksum: 'sha', sizeBytes: 10, decrypted: false, direct: false }
 const prepare = vi.fn<() => Promise<PreparedDownload>>()
 const fetchStatus = vi.fn<(sessionId: string, signal: AbortSignal) => Promise<DownloadStatus>>()
 let client: QueryClient
@@ -27,7 +27,7 @@ function mount(active = true) {
 }
 beforeEach(() => {
   prepare.mockResolvedValue(prepared)
-  fetchStatus.mockResolvedValue({ sessionId: 's1', state: 'Ready', transferredBytes: 0 })
+  fetchStatus.mockResolvedValue({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0 })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
@@ -80,7 +80,7 @@ describe('download flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'başlat' }))
     await waitFor(() => expect(fetchStatus).toHaveBeenCalled())
     view.rerender(<QueryClientProvider client={client}><Harness active={false} /></QueryClientProvider>)
-    gate.resolve({ sessionId: 's1', state: 'Ready', transferredBytes: 0 })
+    gate.resolve({ sessionId: 's1', state: 'Ready', failureCode: null, transferredBytes: 0 })
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(click).not.toHaveBeenCalled()
   })

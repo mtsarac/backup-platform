@@ -25,6 +25,14 @@ builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, con
         schema.Type = context.JsonPropertyInfo is { IsGetNullable: true } ? JsonSchemaType.String | JsonSchemaType.Null : JsonSchemaType.String;
     if (context.JsonTypeInfo.Kind == JsonTypeInfoKind.Dictionary && context.JsonTypeInfo.Type.GetGenericArguments() is [_, var value] && value == typeof(string))
         schema.AdditionalProperties = new OpenApiSchema { Type = JsonSchemaType.String };
+    if (schema.Type is { } type && (type & (JsonSchemaType.Integer | JsonSchemaType.Number)) != 0 && (type & JsonSchemaType.String) != 0)
+    {
+        schema.Type = type & ~JsonSchemaType.String;
+        schema.Pattern = null;
+    }
+    if (schema.Type is { } arrayType && (arrayType & JsonSchemaType.Array) != 0 && schema.Items is null
+        && context.JsonTypeInfo.Type.GetGenericArguments() is [var element] && element == typeof(string))
+        schema.Items = new OpenApiSchema { Type = JsonSchemaType.String };
     return Task.CompletedTask;
 }));
 builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment);

@@ -35,7 +35,7 @@ vi.mock('@/features/artifacts/hooks', () => ({
       error: null,
       mutate: (req: StartReplicaRepairRequest, opts?: { onSuccess?: (op: ReplicaRepairOperation) => void }) => {
         state.startRepairFn(req)
-        opts?.onSuccess?.(state.repairOp ?? { id: 'repair-1', artifactId: 'artifact-1', storageConnectionId: 'sftp-conn', storageProvider: 'sftp', sourceReplicaId: 'rep-1', targetReplicaId: null, status: 'InProgress', failureCode: null, failureReason: null, transferredBytes: 0, totalBytes: 1048576, createdAt: '2026-10-11T12:00:00Z', startedAt: null, completedAt: null, cancellationRequestedAt: null, requestedByUserId: null })
+        opts?.onSuccess?.(state.repairOp ?? { id: 'repair-1', artifactId: 'artifact-1', storageConnectionId: 'sftp-conn', storageProvider: 'sftp', sourceReplicaId: 'rep-1', targetReplicaId: null, status: 'InProgress', failureCode: null, failureReason: null, transferredBytes: 0, totalBytes: 1048576, createdAt: '2026-10-11T12:00:00Z', startedAt: null, completedAt: null, cancellationRequestedAt: null, requestedByUserId: null, targetKey: null, attemptCount: 0, maxAttempts: 5, isExhausted: false })
       },
     },
     cancelRepair: {
@@ -61,7 +61,6 @@ vi.mock('@/features/artifacts/hooks', () => ({
 
 const sampleArtifact = (destState = 'Failed', hasVerifiedReplica = true): BackupArtifact => ({
   id: 'artifact-1',
-  tenantId: 'tenant-1',
   backupType: 'Full',
   sizeBytes: 1048576,
   sourceChecksum: 'a'.repeat(64),
@@ -183,7 +182,7 @@ describe('Manual replica repair frontend flow', () => {
   it('shows replication on a phone without repair or cancel buttons', () => {
     setViewport(false)
     state.artifact = sampleArtifact('Failed', true)
-    state.repairOp = { id: 'repair-1', artifactId: 'artifact-1', storageConnectionId: 'sftp-conn', storageProvider: 'sftp', sourceReplicaId: 'rep-1', targetReplicaId: null, status: 'InProgress', failureCode: null, failureReason: null, transferredBytes: 0, totalBytes: 1048576, createdAt: '2026-10-11T12:00:00Z', startedAt: null, completedAt: null, cancellationRequestedAt: null, requestedByUserId: null }
+    state.repairOp = { id: 'repair-1', artifactId: 'artifact-1', storageConnectionId: 'sftp-conn', storageProvider: 'sftp', sourceReplicaId: 'rep-1', targetReplicaId: null, status: 'InProgress', failureCode: null, failureReason: null, transferredBytes: 0, totalBytes: 1048576, createdAt: '2026-10-11T12:00:00Z', startedAt: null, completedAt: null, cancellationRequestedAt: null, requestedByUserId: null, targetKey: null, attemptCount: 0, maxAttempts: 5, isExhausted: false }
     renderPage()
     openDetails()
     expect(within(screen.getByRole('region', { name: 'Çoğaltma' })).getByText('1 / 2 doğrulanmış kopya gerekli · 2 hedef')).toBeVisible()
@@ -243,6 +242,10 @@ describe('Manual replica repair frontend flow', () => {
       completedAt: null,
       cancellationRequestedAt: null,
       requestedByUserId: null,
+      targetKey: null,
+      attemptCount: 0,
+      maxAttempts: 5,
+      isExhausted: false,
     }
 
     renderPage()
@@ -283,6 +286,7 @@ describe('Manual replica repair frontend flow', () => {
       completedAt: null,
       cancellationRequestedAt: null,
       requestedByUserId: null,
+      targetKey: null,
       attemptCount: 2,
       maxAttempts: 5,
       nextRetryAt: '2026-10-11T12:05:00Z',
@@ -317,6 +321,7 @@ describe('Manual replica repair frontend flow', () => {
       completedAt: '2026-10-11T12:30:00Z',
       cancellationRequestedAt: null,
       requestedByUserId: null,
+      targetKey: null,
       attemptCount: 5,
       maxAttempts: 5,
       nextRetryAt: null,

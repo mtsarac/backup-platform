@@ -10,23 +10,9 @@ import { PageHeader } from '@/components/ui/page-header'
 import { EmailVerificationCard } from './email-verification-card'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { usePageTitle } from '@/hooks/use-page-title'
+import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
-
-type SecurityStatus = {
-  hasTotp: boolean
-  hasPasskeys: boolean
-  remainingRecoveryCodes: number
-  hasEmail: boolean
-  emailVerified: boolean
-}
-
-type SetupData = {
-  setupToken: string
-  manualEntryKey: string
-  qrUri: string
-  qrSvg: string
-}
 
 export function SecurityPage() {
   useLanguage()
@@ -38,7 +24,7 @@ export function SecurityPage() {
   })
 
   const [setupOpen, setSetupOpen] = useState(false)
-  const [setupData, setSetupData] = useState<SetupData | null>(null)
+  const [setupData, setSetupData] = useState<TotpSetup | null>(null)
   const [setupPassword, setSetupPassword] = useState('')
   const [setupCode, setSetupCode] = useState('')
   const [setupPending, setSetupPending] = useState(false)
@@ -65,7 +51,7 @@ export function SecurityPage() {
     setSetupCode('')
     setSetupPending(true)
     try {
-      const data = await apiRequest<SetupData>('auth/security/totp/setup', { method: 'POST' })
+      const data = await apiRequest<TotpSetup>('auth/security/totp/setup', { method: 'POST' })
       setSetupData(data)
       setSetupOpen(true)
     } catch (err) {
@@ -80,7 +66,7 @@ export function SecurityPage() {
     setSetupPending(true)
     setSetupError(null)
     try {
-      const res = await apiRequest<{ recoveryCodes: string[] }>('auth/security/totp/enroll', {
+      const res = await apiRequest<RecoveryCodes>('auth/security/totp/enroll', {
         method: 'POST',
         json: {
           setupToken: setupData.setupToken,
@@ -128,7 +114,7 @@ export function SecurityPage() {
     setRegenPending(true)
     setRegenError(null)
     try {
-      const res = await apiRequest<{ recoveryCodes: string[] }>('auth/security/recovery-codes/regenerate', {
+      const res = await apiRequest<RecoveryCodes>('auth/security/recovery-codes/regenerate', {
         method: 'POST',
         json: {
           currentPassword: regenPassword || undefined,
