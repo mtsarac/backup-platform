@@ -305,7 +305,7 @@ public sealed class AuthenticationEndpointsTests
         public Task<PasswordCredential?> FindCredentialByUserIdAsync(UserId userId, CancellationToken cancellationToken) =>
             Task.FromResult(credential.UserId == userId ? credential : null);
         public Task UpdatePasswordHashAsync(UserId userId, string passwordHash, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<bool> ChangePasswordAsync(UserId userId, string newPasswordHash, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ChangePasswordAsync(UserId userId, string newPasswordHash, Guid keepSessionId, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task RecordLoginFailureAsync(UserId? userId, DateTimeOffset failedAt, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task RecordRepeatedLoginFailuresAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task CreateSessionAsync(UserSession session, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;

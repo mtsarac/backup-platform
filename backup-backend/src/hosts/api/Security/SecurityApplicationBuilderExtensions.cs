@@ -13,6 +13,9 @@ public static class SecurityApplicationBuilderExtensions
         proto.KnownIPNetworks.Clear();
         proto.KnownProxies.Clear();
         foreach (var proxy in forwarded.KnownProxies) proto.KnownProxies.Add(proxy);
+        foreach (var network in forwarded.KnownIPNetworks) proto.KnownIPNetworks.Add(network);
+        app.Logger.LogInformation("Trusted forwarding proxies: {Proxies}; networks: {Networks}",
+            string.Join(", ", forwarded.KnownProxies.Where(proxy => !proxy.Equals(System.Net.IPAddress.None))), string.Join(", ", forwarded.KnownIPNetworks));
         app.UseForwardedHeaders(proto);
         app.UseForwardedHeaders(forwarded);
         app.Use(async (context, next) =>

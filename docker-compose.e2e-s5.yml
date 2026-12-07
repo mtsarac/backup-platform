@@ -9,7 +9,7 @@ services:
   api:
     container_name: bps5-api
     environment:
-      Authentication__TrustedProxies__0: 172.35.0.10
+      Authentication__TrustedProxies: 172.35.0.10
       SSL_CERT_FILE: /etc/ssl/s5-minio.crt
       Backups__S3__AllowedPrivateNetworks__0: 172.35.0.0/24
       Features__replicaRepair: "true"

@@ -412,11 +412,15 @@ public static class AuthenticationEndpoints
     public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
     private static async Task<IResult> ChangePasswordAsync(
-        ChangePasswordRequest request, HttpContext context, IIdentityStore identityStore, PasswordHashService passwordHasher, TimeProvider clock)
+        ChangePasswordRequest request, HttpContext context, IIdentityStore identityStore, PasswordHashService passwordHasher, ILoginThrottle throttle, TimeProvider clock)
     {
         if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out var sessionId))
         {
             return Results.Unauthorized();
+        }
+        if (context.Features.Get<BrowserSessionState>() is { Value: SessionAuthenticationState.SecondFactorPending })
+        {
+            return Results.Json(new { error = "second_factor_required" }, statusCode: StatusCodes.Status403Forbidden);
         }
         if (string.IsNullOrWhiteSpace(request?.CurrentPassword) || string.IsNullOrWhiteSpace(request?.NewPassword))
         {
@@ -424,10 +428,19 @@ public static class AuthenticationEndpoints
         }
         var credential = await identityStore.FindCredentialByUserIdAsync(userId!, context.RequestAborted);
         if (credential is null) return Results.Unauthorized();
-        if (passwordHasher.Verify(userId!, credential.PasswordHash, request.CurrentPassword) != Microsoft.AspNetCore.Identity.PasswordVerificationResult.Success)
+        var account = credential.NormalizedLoginIdentifier;
+        var ip = context.Connection.RemoteIpAddress?.ToString();
+        if (await throttle.RetryAfterAsync("login", account, ip, context.RequestAborted) is { } wait)
         {
+            context.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
+        }
+        if (passwordHasher.Verify(userId!, credential.PasswordHash, request.CurrentPassword) == Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed)
+        {
+            await throttle.FailedAsync("login", account, ip, context.RequestAborted);
             return Results.BadRequest(new { error = "invalid_password", message = "Current password is incorrect." });
         }
+        await throttle.SucceededAsync("login", account, ip, context.RequestAborted);
         if (string.Equals(request.CurrentPassword.Trim(), request.NewPassword.Trim(), StringComparison.Ordinal))
         {
             return Results.BadRequest(new { error = "password_same_as_current", message = "The new password cannot equal the current password." });
@@ -438,7 +451,7 @@ public static class AuthenticationEndpoints
         }
         var newHash = passwordHasher.Hash(userId!, request.NewPassword);
         var now = clock.GetUtcNow();
-        await identityStore.ChangePasswordAsync(userId!, newHash, now, context.RequestAborted);
+        await identityStore.ChangePasswordAsync(userId!, newHash, sessionId, now, context.RequestAborted);
         var methods = await GetSecondFactorMethodsAsync(identityStore, userId!, context.RequestAborted);
         var hasSecondFactor = methods.Length > 0;
         var nextState = hasSecondFactor ? SessionAuthenticationState.SecondFactorPending : SessionAuthenticationState.FullyAuthenticated;

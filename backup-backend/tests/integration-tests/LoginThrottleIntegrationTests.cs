@@ -120,7 +120,7 @@ public sealed class LoginThrottleIntegrationTests(PostgreSqlFixture fixture) : I
 
         await using var db = fixture.CreatePlatformContext();
         var entries = await db.LoginThrottleEntries.Where(entry => entry.Kind == Kind &&
-            (entry.Identifier == account.ToUpperInvariant() || entry.Identifier == IPAddress.Parse(ip).MapToIPv6().ToString())).ToListAsync();
+            (entry.Identifier == account.ToUpperInvariant() || entry.Identifier == AgentClientKey.From(IPAddress.Parse(ip)))).ToListAsync();
         Assert.Equal(2, entries.Count);
         Assert.All(entries, entry => Assert.Equal(12, entry.Failures));
         foreach (var instance in instances) Assert.NotNull(await instance.RetryAfterAsync(Kind, account, ip, default));

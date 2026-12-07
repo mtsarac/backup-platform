@@ -26,8 +26,9 @@ public static class ProxyClientCertificate
             var header = context.Request.Headers[headerName].ToString();
             context.Request.Headers.Remove(headerName);
             var peer = context.Connection.RemoteIpAddress;
-            var trusted = peer is not null && context.RequestServices.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value
-                .KnownProxies.Contains(peer.IsIPv4MappedToIPv6 ? peer.MapToIPv4() : peer);
+            var options = context.RequestServices.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
+            var address = peer?.IsIPv4MappedToIPv6 == true ? peer.MapToIPv4() : peer;
+            var trusted = address is not null && (options.KnownProxies.Contains(address) || options.KnownIPNetworks.Any(network => network.Contains(address)));
             if (trusted && header.Length is > 0 and <= 16384)
             {
                 try

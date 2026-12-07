@@ -26,13 +26,14 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
         await context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<bool> ChangePasswordAsync(UserId userId, string newPasswordHash, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<bool> ChangePasswordAsync(UserId userId, string newPasswordHash, Guid keepSessionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var credential = await context.PasswordCredentials.SingleOrDefaultAsync(row => row.UserId == userId, cancellationToken);
         if (credential is null) return false;
         credential.MarkPasswordChanged(newPasswordHash);
+        await context.UserSessions.Where(row => row.UserId == userId && row.Id != keepSessionId).ExecuteDeleteAsync(cancellationToken);
         context.RecordAudit(AuditEvent.Record(now, userId, AuditActorKind.User, "user.password_changed", null,
             "user", userId.Value.ToString("D"), new Dictionary<string, object?> { ["userId"] = userId.Value.ToString("D") }));
         await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecurityPasswordChanged, now, cancellationToken);

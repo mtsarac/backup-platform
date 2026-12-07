@@ -4,6 +4,8 @@ Agent packages use the same `0.minor.patch` version scheme. Agents on the earlie
 
 ## Changes since the quota and central-storage work began
 
+- `Authentication:TrustedProxies` is one comma-separated list of proxy IP addresses and CIDR ranges that works behind nginx, Traefik and Caddy. `docker-compose.traefik.yml` takes `TRUSTED_PROXIES` instead of `TRAEFIK_IP`.
+- Changing the password ends the account's other sessions, counts wrong current passwords against the sign-in limit, and is refused while a session still waits for its second factor. The IP sign-in limit covers a client's whole IPv6 /64 prefix.
 - Standard storage packages provide decimal 1, 2, 5, 20 and 50 GB limits. Platform administrators can assign, change or remove a package; finite limits apply across all backup destinations.
 - New jobs default to Managed Storage. Agents upload central backups over HTTPS; the platform verifies the stored size and SHA-256 before accepting the backup, and restores read through the platform. A shared mount remains an opt-in option for trusted internal networks.
 - Central uploads support resumable transfers and recovery of abandoned partial uploads and reservations. The platform reports central capacity and stops uploads before the configured free-space reserve is consumed.

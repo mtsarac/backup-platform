@@ -214,7 +214,7 @@ public sealed class IdentityTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangePasswordAsync(UserId userId, string newPasswordHash, DateTimeOffset now, CancellationToken cancellationToken)
+        public Task<bool> ChangePasswordAsync(UserId userId, string newPasswordHash, Guid keepSessionId, DateTimeOffset now, CancellationToken cancellationToken)
         {
             if (userId != Credential.UserId) return Task.FromResult(false);
             Credential.MarkPasswordChanged(newPasswordHash);

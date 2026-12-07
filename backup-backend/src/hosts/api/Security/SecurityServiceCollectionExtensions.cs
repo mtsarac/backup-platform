@@ -68,11 +68,17 @@ public static class SecurityServiceCollectionExtensions
             options.KnownProxies.Clear();
             // An empty known-proxy list trusts every source; the broadcast address cannot be a TCP peer.
             options.KnownProxies.Add(System.Net.IPAddress.None);
-            foreach (var value in configuration.GetSection("Authentication:TrustedProxies").Get<string[]>() ?? [])
+            var configured = configuration.GetSection("Authentication:TrustedProxies");
+            var entries = configured.GetChildren().Select(child => child.Value).Prepend(configured.Value)
+                .SelectMany(value => (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            foreach (var value in entries)
             {
-                if (!System.Net.IPAddress.TryParse(value, out var address))
-                    throw new InvalidOperationException("Authentication:TrustedProxies must contain IP addresses.");
-                options.KnownProxies.Add(address);
+                if (System.Net.IPAddress.TryParse(value, out var address))
+                    options.KnownProxies.Add(address);
+                else if (System.Net.IPNetwork.TryParse(value, out var network))
+                    options.KnownIPNetworks.Add(network);
+                else
+                    throw new InvalidOperationException($"Authentication:TrustedProxies must contain IP addresses or CIDRs; invalid entry: {value}");
             }
         });
         services.AddOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>()

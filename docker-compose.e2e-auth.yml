@@ -9,7 +9,7 @@ services:
   api:
     container_name: bps1-api
     environment:
-      Authentication__TrustedProxies__0: 172.30.0.10
+      Authentication__TrustedProxies: 172.30.0.10
       # WebAuthn rejects IP addresses as relying-party id; localhost is the one hostname Chromium's virtual authenticator accepts without DNS.
       Authentication__Passkeys__RelyingPartyId: localhost
       Authentication__Passkeys__Origins__0: https://localhost:6273
