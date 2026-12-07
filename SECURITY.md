@@ -29,6 +29,7 @@ Restore is a tenant management operation available to tenant members and platfor
 - Restoring to a target writes the plaintext to that target. Whoever controls the target can read it, so a restore to a controlled target exposes plaintext.
 - This exposure is **not** covered by BackupShare: no share is required, and revoking a share does not stop a restore.
 - Every restore is audited with the acting user and the target.
+- A database restore stages the backup, and the decrypted copy of an encrypted one, in the agent's staging directory as owner read/write and group read, in the group of that directory. Whoever is in that group can read the plaintext, so the operator grants it only to the agent and the database service. Both copies are deleted when the restore ends, whether it succeeded, failed or was cancelled.
 
 Treat the right to restore as the right to read the data.
 

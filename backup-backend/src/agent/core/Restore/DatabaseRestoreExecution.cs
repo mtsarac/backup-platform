@@ -344,9 +344,7 @@ internal sealed class DatabaseRestoreExecution
             try
             {
                 // CreateNew: a staged file is never appended to or silently replaced.
-                target = new FileStream(_staging.FilePath(name), FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1,
-                    FileOptions.Asynchronous | FileOptions.SequentialScan);
-                ShareWithEngineService(target);
+                target = StagedFile.CreateNew(_staging.FilePath(name));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -357,14 +355,6 @@ internal sealed class DatabaseRestoreExecution
             {
                 await CopyAsync(source, target, stage, cancellationToken).ConfigureAwait(false);
             }
-        }
-    }
-
-    private static void ShareWithEngineService(FileStream file)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(file.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
         }
     }
 
@@ -506,9 +496,7 @@ internal sealed class DatabaseRestoreExecution
         {
             await using var ciphertext = new FileStream(_staging.FilePath(ciphertextName), FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
-            await using var plaintext = new FileStream(_staging.FilePath(plaintextName), FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            ShareWithEngineService(plaintext);
+            await using var plaintext = StagedFile.CreateNew(_staging.FilePath(plaintextName));
             await BpeDecryptor.DecryptAsync(ciphertext, plaintext, async (recipients, token) =>
             {
                 // The backend unwraps the key it stored for this artifact; a header without a tenant-wrap recipient cannot be that artifact.
