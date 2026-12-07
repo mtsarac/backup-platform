@@ -78,6 +78,7 @@ public class PlatformDbContext : DbContext
     }
 
     internal TenantId? CurrentTenantId => _tenantId;
+    private Guid CurrentTenantGuid => _tenantId?.Value ?? Guid.Empty;
     internal bool IsPlatformOperations => _platformOperations;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
@@ -215,6 +216,8 @@ public class PlatformDbContext : DbContext
         modelBuilder.Entity<NotificationEvent>().HasQueryFilter(notification =>
             IsPlatformOperations || (CurrentTenantId != null && notification.TenantId == CurrentTenantId));
         modelBuilder.Entity<UserNotification>().HasQueryFilter(_ => IsPlatformOperations);
+        modelBuilder.Entity<BackupDeletionRecord>().HasQueryFilter(record =>
+            IsPlatformOperations || (CurrentTenantId != null && record.TenantId == CurrentTenantGuid));
         var configureFilter = typeof(PlatformDbContext).GetMethod(nameof(ConfigureTenantFilter), BindingFlags.Instance | BindingFlags.NonPublic)!;
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
