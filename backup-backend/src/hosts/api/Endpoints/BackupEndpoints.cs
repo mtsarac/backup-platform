@@ -160,11 +160,12 @@ public static class BackupEndpoints
             var exchanged = await ExchangeLoginAsync(vault, request.AgentId, request.Configuration, cancellationToken);
             if (request.Configuration?.DatabaseLogin is not null) minted = exchanged.DatabaseCredentialReference;
             request = request with { Configuration = exchanged };
-            var job = await service.UpdateJobAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
-            if (job is null) return Results.NotFound();
+            var updated = await service.UpdateJobAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
+            if (updated is null) return Results.NotFound();
             minted = null;
+            if (updated.ReplacedCredentialReference is { } replaced) await vault.DeleteReplacedAsync(replaced, CancellationToken.None);
             await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
-            return Results.Ok(job);
+            return Results.Ok(updated.Job);
         }
         catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
         catch (InvalidBackupJobException exception) { return InvalidJob(exception); }

@@ -163,6 +163,32 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task A_login_stored_for_a_restore_form_is_swept_when_no_restore_names_it_and_kept_when_one_does()
+    {
+        await ClearClaimsAsync();
+        await using var scenario = await RestoreApiScenario.CreateAsync(fixture);
+        var accepted = await scenario.AcceptBackupAsync();
+        var agent = scenario.Agent.AgentId;
+        async Task<string> StoreAsync(string user)
+        {
+            using var response = await scenario.Admin.SendAsync(HttpMethod.Post, $"{scenario.Root}/agents/{agent}/database-logins", new { userName = user, password = Password });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return AgentWorld.ReadJson(response).GetProperty("reference").GetString()!;
+        }
+        var abandoned = await StoreAsync("abandoned");
+        var used = await StoreAsync("used");
+        await scenario.StartAsync(accepted.ArtifactId, RestoreApiScenario.Body(agent, target: new { host = "sql-target", port = 1433, integratedSecurity = false, databaseCredentialReference = used, encrypt = true, trustServerCertificate = false }));
+        Assert.Equal(2, await ClaimsAsync());
+
+        scenario.Clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
+        Assert.Equal(1, await scenario.World.Factory.Services.GetRequiredService<JobCredentialSweepWorker>().SweepAsync(default));
+
+        var secrets = scenario.World.Factory.Services.GetRequiredService<ISecretStore>();
+        Assert.False(await secrets.ExistsAsync(new SecretReference(abandoned), default));
+        Assert.True(await secrets.ExistsAsync(new SecretReference(used), default));
+    }
+
+    [Fact]
     public async Task The_fingerprint_key_is_created_once_and_every_node_and_restart_gets_the_same_bytes()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);

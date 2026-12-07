@@ -20,6 +20,8 @@ public sealed record CreateBackupJobRequest(string Name, Guid AgentId, BackupExe
 /// </summary>
 public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null,
     BackupScheduleRequest? Schedule = null, bool RemoveSchedule = false, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
+/// <summary>The updated job and the database login reference its configuration no longer names (null when it kept or never had one), read under the same lock as the update.</summary>
+public sealed record BackupJobUpdated(BackupJobView Job, string? ReplacedCredentialReference);
 public sealed record BackupLastRunView(Guid Id, string Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
 public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, string BackupType, string OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupScheduleView? Schedule = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false);
 /// <summary>A run. <see cref="ScheduledFor"/> and <see cref="ScheduleDelaySeconds"/> are set for scheduled runs only: the instant the schedule asked for, and how long after it the run was actually created.</summary>
@@ -110,7 +112,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     /// Validates everything first, then applies general fields, schedule, retention and enabled state to the job loaded under the agent lock, in one
     /// transaction. Any invalid part (or a retention change the caller may not make) leaves the job untouched.
     /// </summary>
-    public async Task<BackupJobView?> UpdateJobAsync(TenantId tenantId, Guid jobId, UpdateBackupJobRequest request, CancellationToken cancellationToken, UserId? actor = null)
+    public async Task<BackupJobUpdated?> UpdateJobAsync(TenantId tenantId, Guid jobId, UpdateBackupJobRequest request, CancellationToken cancellationToken, UserId? actor = null)
     {
         var validation = new CreateBackupJobRequest(request.Name, request.AgentId, request.Configuration, request.RetryPolicy, request.OverlapPolicy, request.Schedule, request.Retention);
         BackupInputValidation.Validate(validation);
@@ -119,6 +121,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         var schedulingOptions = scheduling ?? new BackupSchedulingOptions();
         var retentionOptions = retention ?? new BackupRetentionOptions();
         var scheduleOverlap = request.Schedule?.OverlapPolicy is null ? (BackupOverlapPolicy?)null : ToDomain(request.Schedule.OverlapPolicy);
+        string? previousReference = null;
         void ApplyRest(BackupJob target)
         {
             if (request.RemoveSchedule) target.ChangeSchedule(null);
@@ -133,9 +136,10 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         }
         var command = new BackupJobUpdate(request.Name, new AgentId(request.AgentId), ToDomain(request.Configuration),
             request.RetryPolicy is null ? null : ToDomain(request.RetryPolicy),
-            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ApplyRest);
+            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ApplyRest, previous => previousReference = previous.Configuration.DatabaseCredentialReference);
         var job = await store.UpdateJobAsync(tenantId, jobId, command, cancellationToken, actor, now);
-        return job is null ? null : ToView(job, now);
+        if (job is null) return null;
+        return new BackupJobUpdated(ToView(job, now), previousReference is not null && previousReference != job.Configuration.DatabaseCredentialReference ? previousReference : null);
     }
 
     private static BackupConfiguration ToDomain(BackupExecutionConfiguration c)

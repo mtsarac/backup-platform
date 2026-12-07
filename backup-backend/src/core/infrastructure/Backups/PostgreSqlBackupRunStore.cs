@@ -92,6 +92,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         // Omitted policies keep the values committed so far, read under the lock rather than from an earlier snapshot.
         await StorageTargetGate.EnsureJobTargetAsync(context, tenantId, update.Configuration, cancellationToken);
         var before = BackupAudit.Capture(job);
+        update.ObserveBeforeUpdate?.Invoke(job);
         job.Update(update.Name, update.AgentId, update.Configuration, update.RetryPolicy ?? job.RetryPolicy, update.OverlapPolicy ?? job.OverlapPolicy);
         update.ApplyUnderLock?.Invoke(job);
         BackupAudit.RecordJobChanges(context, job, before, actor, now);

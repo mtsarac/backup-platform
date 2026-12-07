@@ -71,7 +71,7 @@ public sealed record BackupRetryStarted(Guid RunId, AgentId AgentId);
 /// the general fields or not at all: any exception it throws abandons the whole edit.
 /// </summary>
 public sealed record BackupJobUpdate(string Name, AgentId AgentId, BackupConfiguration Configuration, BackupRetryPolicy? RetryPolicy, BackupOverlapPolicy? OverlapPolicy,
-    Action<BackupJob>? ApplyUnderLock = null);
+    Action<BackupJob>? ApplyUnderLock = null, Action<BackupJob>? ObserveBeforeUpdate = null);
 
 /// <summary>
 /// The run and job operations of the request's tenant. The implementation runs on the filtered tenant context, so a tenant never reaches another's rows.
