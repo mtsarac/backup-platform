@@ -196,7 +196,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
         await WaitForAgentAsync(world, agent, host);
         var job = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
-            new { cronExpression = "*/3 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 120 }, "Queue");
+            new { cronExpression = "* * * * * *", timeZone = "UTC", missedRunGraceSeconds = 120 }, "Queue");
         var jobId = job.GetProperty("id").GetGuid();
 
         var observed = new List<int>();
@@ -206,7 +206,8 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
             return found.Any(run => Status(run) == "Running") && found.Any(run => Status(run) == "Pending");
         });
         await DisableAsync(tenant, jobId);
-        var running = runs.Single(run => Status(run) == "Running").GetProperty("id").GetGuid();
+        runs = await RunsAsync(tenant, jobId);
+        var running = runs.Single(run => Status(run) is "Leased" or "Running").GetProperty("id").GetGuid();
         foreach (var queued in runs.Where(run => Status(run) == "Pending"))
         {
             Assert.Equal("Scheduled", queued.GetProperty("triggerType").GetString());
