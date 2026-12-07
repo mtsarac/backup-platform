@@ -346,6 +346,7 @@ internal sealed class DatabaseRestoreExecution
                 // CreateNew: a staged file is never appended to or silently replaced.
                 target = new FileStream(_staging.FilePath(name), FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1,
                     FileOptions.Asynchronous | FileOptions.SequentialScan);
+                ShareWithEngineService(target);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -356,6 +357,14 @@ internal sealed class DatabaseRestoreExecution
             {
                 await CopyAsync(source, target, stage, cancellationToken).ConfigureAwait(false);
             }
+        }
+    }
+
+    private static void ShareWithEngineService(FileStream file)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(file.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
         }
     }
 
@@ -499,6 +508,7 @@ internal sealed class DatabaseRestoreExecution
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
             await using var plaintext = new FileStream(_staging.FilePath(plaintextName), FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
+            ShareWithEngineService(plaintext);
             await BpeDecryptor.DecryptAsync(ciphertext, plaintext, async (recipients, token) =>
             {
                 // The backend unwraps the key it stored for this artifact; a header without a tenant-wrap recipient cannot be that artifact.

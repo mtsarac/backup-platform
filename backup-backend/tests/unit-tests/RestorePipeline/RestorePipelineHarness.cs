@@ -188,6 +188,8 @@ internal sealed class FakeRestoreProvider(RestorePipelineHarness harness) : IDat
     /// <summary>What the staging directory held when the engine was asked to inspect the file: the staged copy, byte for byte.</summary>
     public (string Name, byte[] Bytes, bool Held)[] StagedAtInspect { get; private set; } = [];
 
+    public UnixFileMode[] StagedModesAtInspect { get; private set; } = [];
+
     public Task<BackupPreCheckReport> PreCheckRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePreCheckRequest request, CancellationToken cancellationToken)
     {
         PreChecks.Add(request);
@@ -201,6 +203,7 @@ internal sealed class FakeRestoreProvider(RestorePipelineHarness harness) : IDat
         StagedAtInspect = Directory.GetFiles(harness.StagingDirectory)
             .Select(path => (Path.GetFileName(path), File.ReadAllBytes(path), harness.Usage.IsHeld(Path.GetFileName(path))))
             .ToArray();
+        StagedModesAtInspect = Directory.GetFiles(harness.StagingDirectory).Select(path => OperatingSystem.IsWindows() ? UnixFileMode.None : File.GetUnixFileMode(path)).ToArray();
         if (Inspect is { } custom)
         {
             return await custom(request, cancellationToken).ConfigureAwait(false);
