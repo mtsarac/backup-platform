@@ -2,6 +2,12 @@
 
 <!-- One or two sentences. Link the issue if there is one. -->
 
+## Local integration
+
+- **Command:** `<scripts/integration/run-integration.sh ...>`
+- **Result:** `<passed=N failed=0>`
+- **Duration:** `<Ns>`
+
 ## Checklist
 
 - [ ] **Build and tests**: `dotnet build BackupPlatform.sln -c Release -p:ContinuousIntegrationBuild=true -warnaserror` and the affected test projects pass; frontend changes pass `bun run typecheck`, `lint`, `test` and `build`

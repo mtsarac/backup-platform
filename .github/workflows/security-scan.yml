@@ -3,13 +3,6 @@ name: Dependency scan
 on:
   schedule:
     - cron: '17 5 * * 1'
-  pull_request:
-    paths:
-      - 'backup-frontend/package.json'
-      - 'backup-frontend/bun.lock'
-      - 'backup-backend/Directory.Packages.props'
-      - 'backup-backend/**/packages.lock.json'
-      - '.github/workflows/security-scan.yml'
   workflow_dispatch:
 
 permissions:

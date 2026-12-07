@@ -80,7 +80,7 @@ External stores receive **Data Protection ciphertext**, not plaintext credential
 
 ## Full-system e2e (`scripts/e2e`)
 
-GitHub Fast CI runs the integration project and E2E typecheck/lint on pull requests.
+GitHub Fast CI runs fast backend, frontend, E2E static, advisory and image-guard checks on pull requests; Nightly CI runs the full CI including the integration project nightly and on manual dispatch.
 The Playwright E2E workflow runs S1, S2 (default and sinks) and S5 nightly and on manual dispatch.
 S2 uses separate default and real-sink stacks, keeping their feature flags and
 mail transport isolated; S3 and S4 still require the lab VMs.
@@ -217,6 +217,7 @@ scripts/dev/sample-databases.sh list|drop [--target ...]
 ## Test entry points
 
 ```bash
+scripts/integration/run-integration.sh                           # affected integration slices by changed paths (--full for entire suite)
 scripts/integration/run-backend-tests.sh                         # default fast development feedback; no PostgreSQL
 scripts/integration/run-backend-tests.sh --project unit --filter 'FullyQualifiedName~Retention'
 scripts/integration/run-backend-tests.sh --project agent --filter 'FullyQualifiedName~DeleteReplica'

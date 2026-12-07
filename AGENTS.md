@@ -7,6 +7,7 @@ Navigation pointers only. Read the linked file instead of guessing.
 - Domain language and decisions: `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 - Web UI design language: `backup-frontend/DESIGN.md`.
 - Review standards: `CODING_STANDARDS.md`.
+- Local integration tests: `scripts/integration/run-integration.sh` (affected slices by changed paths; `--full` for the full suite).
 
 ## Status
 
