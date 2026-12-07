@@ -1,56 +1,13 @@
-export interface AgentCapability {
-  identifier: string
-  support: string
-  metadata?: Record<string, string> | null
-  version?: string | null
-}
+import type { components } from '@/lib/api/generated'
 
-export interface Agent {
-  agentId: string
-  hostName: string | null
-  status: string
-  connectivity: 'online' | 'offline' | 'unknown'
-  operationalStatus: string
-  lastSeenAt: string | null
-  lastHeartbeatAt: string | null
-  lastConnectedAt: string | null
-  platform: string
-  agentVersion: string | null
-  protocolVersion: string | null
-  capabilityRevision: string | null
-  capabilitiesRevision?: string | null
-  capabilitiesReportedAt?: string | null
-  capabilities: AgentCapability[]
-  enrolledAt?: string | null
-}
+type Schemas = components['schemas']
 
-export interface AgentDetail extends Agent {
-  osDescription: string | null
-  runtimeVersion: string | null
-}
-
-export interface EnrollmentPolicy {
-  tenantId: string
-  enabled: boolean
-  changedAt?: string
-}
-
-export interface EnrollmentToken {
-  tokenId: string
-  createdAt: string
-  expiresAt: string
-  createdBy: string
-}
-
-export interface CreatedEnrollmentToken {
-  tokenId: string
-  token: string
-  expiresAt: string
-}
-
-export interface EnrollmentTokenStatus {
-  tokenId: string
-  expiresAt: string
-  state: 'Active' | 'Expired' | 'Consumed' | 'Revoked'
-  agentId: string | null
-}
+export type Agent = Schemas['AgentResponse']
+export type AgentDetail = Schemas['AgentResponse']
+export type AgentCapability = Schemas['AgentCapabilityResponse']
+export type EnrollmentPolicy = Schemas['EnrollmentPolicyResponse']
+export type EnrollmentPolicyChange = Schemas['EnrollmentPolicyChangeResponse']
+export type EnrollmentToken = Schemas['EnrollmentTokenResponse']
+export type CreatedEnrollmentToken = Schemas['CreatedEnrollmentTokenResponse']
+export type EnrollmentTokenStatus = Schemas['EnrollmentTokenStatusResponse']
+export type AgentDistribution = Schemas['AgentDistributionStatusResponse']

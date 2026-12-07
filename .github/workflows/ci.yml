@@ -146,6 +146,11 @@ jobs:
           restore-keys: bun-${{ runner.os }}-
       - name: Install (frozen lockfile)
         run: bun install --frozen-lockfile
+      - name: API types are up to date
+        run: |
+          bun run generate:api
+          git add -N src/lib/api
+          git diff --exit-code -- src/lib/api || { echo '::error::src/lib/api/generated.ts is out of date. Run bun run generate:api in backup-frontend and commit the result.'; exit 1; }
       - name: Typecheck
         run: bun run typecheck
       - name: Lint

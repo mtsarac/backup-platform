@@ -109,7 +109,7 @@ describe('iş formu', () => {
     vi.mocked(getAgents).mockResolvedValueOnce([{
       agentId: 'agent-a', hostName: 'SQL Agent', status: 'Active', connectivity: 'online', operationalStatus: 'VersionMismatch',
       lastSeenAt: null, lastHeartbeatAt: null, lastConnectedAt: null, platform: 'Windows',
-      agentVersion: '1', protocolVersion: '0', capabilityRevision: null, capabilities: [],
+      agentVersion: '1', protocolVersion: '0', capabilityRevision: null, osDescription: null, runtimeVersion: null, enrolledAt: null, capabilitiesRevision: null, capabilitiesReportedAt: null, capabilities: [],
     }])
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))

@@ -14,7 +14,7 @@ const path = '/platform/tenants/tenant-a/agents/agent-a'
 const threeHoursAgo = () => new Date(Date.now() - 3 * 3_600_000).toISOString()
 
 function detail(overrides: Partial<PlatformAgentDetail> = {}): PlatformAgentDetail {
-  return { ...makePlatformAgent(), lastHeartbeatAt: '2026-10-06T11:59:00Z', lastConnectedAt: '2026-10-06T09:00:00Z', runtimeVersion: '.NET 10', capabilities: [{ identifier: 'vendor.custom-feature', support: 'Supported' }, { identifier: 'vendor.other', support: 'Unsupported' }], ...overrides }
+  return { ...makePlatformAgent(), lastHeartbeatAt: '2026-10-06T11:59:00Z', lastConnectedAt: '2026-10-06T09:00:00Z', runtimeVersion: '.NET 10', capabilities: [{ identifier: 'vendor.custom-feature', support: 'Supported', version: null, metadata: null }, { identifier: 'vendor.other', support: 'Unsupported', version: null, metadata: null }], ...overrides }
 }
 
 beforeEach(() => {

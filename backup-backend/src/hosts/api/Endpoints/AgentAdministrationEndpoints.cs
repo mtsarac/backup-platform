@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Agents.Connectivity;
 using BackupPlatform.Agents.Enrollment;
@@ -25,6 +27,28 @@ public sealed class SetAgentEnrollmentRequest
     public bool Enabled { get; init; }
 }
 
+public sealed record EnrollmentPolicyResponse(Guid TenantId, bool Enabled, DateTimeOffset? ChangedAt);
+
+public sealed record EnrollmentPolicyChangeResponse(Guid TenantId, bool Enabled, bool Changed);
+
+public sealed record EnrollmentTokenResponse(Guid TokenId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, Guid CreatedBy);
+
+public sealed record CreatedEnrollmentTokenResponse(Guid TokenId, string Token, DateTimeOffset ExpiresAt);
+
+public sealed class AgentConnectivityJsonConverter() : JsonStringEnumConverter<AgentConnectivityState>(JsonNamingPolicy.CamelCase);
+
+public sealed record EnrollmentTokenStatusResponse(
+    Guid TokenId, DateTimeOffset ExpiresAt, [property: JsonConverter(typeof(JsonStringEnumConverter<EnrollmentTokenState>))] EnrollmentTokenState State, Guid? AgentId);
+
+public sealed record AgentCapabilityResponse(string Identifier, string Support, string? Version, IReadOnlyDictionary<string, string>? Metadata);
+
+public sealed record AgentResponse(
+    Guid AgentId, string? HostName, string Status, [property: JsonConverter(typeof(AgentConnectivityJsonConverter))] AgentConnectivityState Connectivity, string OperationalStatus,
+    DateTimeOffset? LastSeenAt, DateTimeOffset? LastHeartbeatAt, DateTimeOffset? LastConnectedAt,
+    string Platform, string? AgentVersion, string? ProtocolVersion, string? CapabilityRevision,
+    string? OsDescription, string? RuntimeVersion, DateTimeOffset? EnrolledAt,
+    string? CapabilitiesRevision, DateTimeOffset? CapabilitiesReportedAt, IReadOnlyList<AgentCapabilityResponse> Capabilities);
+
 /// <summary>
 /// Platform enrollment operations require PlatformAdmin. Tenant agent operations require tenant access.
 /// </summary>
@@ -43,15 +67,15 @@ public static class AgentAdministrationEndpoints
         settings.MapPut("", UpdateAgentSettingsAsync);
 
         var tenant = endpoints.MapTenantGroup();
-        tenant.MapGet("/agent-enrollment", GetPolicyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPut("/agent-enrollment", SetTenantPolicyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapPost("/agent-enrollment-tokens", CreateTokenAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/agent-enrollment-tokens", ListTokensAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/agent-enrollment-tokens/{tokenId:guid}", GetTokenStatusAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/agent-enrollment", GetPolicyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<EnrollmentPolicyResponse>();
+        tenant.MapPut("/agent-enrollment", SetTenantPolicyAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<EnrollmentPolicyChangeResponse>();
+        tenant.MapPost("/agent-enrollment-tokens", CreateTokenAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<CreatedEnrollmentTokenResponse>(StatusCodes.Status201Created);
+        tenant.MapGet("/agent-enrollment-tokens", ListTokensAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<EnrollmentTokenResponse[]>();
+        tenant.MapGet("/agent-enrollment-tokens/{tokenId:guid}", GetTokenStatusAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<EnrollmentTokenStatusResponse>();
         tenant.MapDelete("/agent-enrollment-tokens/{tokenId:guid}", RevokeTokenAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/agents", ListAgentsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/agents", ListAgentsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<AgentResponse[]>();
         tenant.MapGet("/agents/connectivity-summary", GetConnectivitySummaryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/agents/{agentId:guid}", GetAgentAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
+        tenant.MapGet("/agents/{agentId:guid}", GetAgentAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<AgentResponse>();
         tenant.MapPost("/agents/{agentId:guid}/revoke", RevokeAgentAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         return endpoints;
     }
@@ -61,7 +85,7 @@ public static class AgentAdministrationEndpoints
         var policy = await service.GetPolicyAsync(new TenantId(tenantId), cancellationToken);
         return policy is null
             ? Results.NotFound()
-            : Results.Ok(new { tenantId = policy.TenantId.Value, enabled = policy.IsEnabled, changedAt = policy.ChangedAt });
+            : Results.Ok(new EnrollmentPolicyResponse(policy.TenantId.Value, policy.IsEnabled, policy.ChangedAt));
     }
 
     private static Task<IResult> SetPlatformPolicyAsync(
@@ -79,7 +103,7 @@ public static class AgentAdministrationEndpoints
         var change = await service.SetEnrollmentEnabledAsync(new TenantId(tenantId), request.Enabled, currentUser.UserId!, actorKind, cancellationToken);
         return change is null
             ? Results.NotFound()
-            : Results.Ok(new { tenantId = change.TenantId.Value, enabled = change.IsEnabled, changed = change.Changed });
+            : Results.Ok(new EnrollmentPolicyChangeResponse(change.TenantId.Value, change.IsEnabled, change.Changed));
     }
 
     private static async Task<IResult> CreateTokenAsync(
@@ -89,12 +113,8 @@ public static class AgentAdministrationEndpoints
         var result = await service.CreateTokenAsync(tenantContext.TenantId!, currentUser.UserId!, cancellationToken);
         return result.Status switch
         {
-            CreateEnrollmentTokenStatus.Created => Results.Json(new
-            {
-                tokenId = result.Issued!.Token.Id,
-                token = result.Issued.Plaintext,
-                expiresAt = result.Issued.Token.ExpiresAt
-            }, statusCode: StatusCodes.Status201Created),
+            CreateEnrollmentTokenStatus.Created => Results.Json(
+                new CreatedEnrollmentTokenResponse(result.Issued!.Token.Id, result.Issued.Plaintext, result.Issued.Token.ExpiresAt), statusCode: StatusCodes.Status201Created),
             CreateEnrollmentTokenStatus.EnrollmentDisabled => Results.Json(
                 new { error = "enrollment_disabled", message = "Agent enrollment is not enabled for this tenant." }, statusCode: StatusCodes.Status403Forbidden),
             _ => Results.BadRequest()
@@ -139,26 +159,14 @@ public static class AgentAdministrationEndpoints
     private static async Task<IResult> ListTokensAsync(ITenantContext tenantContext, EnrollmentAdministrationService service, CancellationToken cancellationToken)
     {
         var tokens = await service.ListActiveTokensAsync(tenantContext.TenantId!, cancellationToken);
-        return Results.Ok(tokens.Select(token => new
-        {
-            tokenId = token.Id,
-            createdAt = token.CreatedAt,
-            expiresAt = token.ExpiresAt,
-            createdBy = token.CreatedBy.Value
-        }));
+        return Results.Ok(tokens.Select(token => new EnrollmentTokenResponse(token.Id, token.CreatedAt, token.ExpiresAt, token.CreatedBy.Value)));
     }
 
     private static async Task<IResult> GetTokenStatusAsync(
         Guid tokenId, ITenantContext tenantContext, EnrollmentAdministrationService service, CancellationToken cancellationToken)
     {
         var status = await service.GetTokenStatusAsync(tenantContext.TenantId!, tokenId, cancellationToken);
-        return status is null ? Results.NotFound() : Results.Ok(new
-        {
-            tokenId = status.TokenId,
-            expiresAt = status.ExpiresAt,
-            state = status.State.ToString(),
-            agentId = status.AgentId?.Value
-        });
+        return status is null ? Results.NotFound() : Results.Ok(new EnrollmentTokenStatusResponse(status.TokenId, status.ExpiresAt, status.State, status.AgentId?.Value));
     }
 
     private static async Task<IResult> RevokeTokenAsync(
@@ -187,33 +195,14 @@ public static class AgentAdministrationEndpoints
         return agent is null ? Results.NotFound() : Results.Ok(ToAgentResponse(agent));
     }
 
-    private static object ToAgentResponse(AgentStatusView view) => new
-    {
-        agentId = view.Agent.Id.Value,
-        hostName = view.Agent.HostName,
-        status = view.Agent.Status.ToString(),
-        connectivity = view.Connectivity.ToString().ToLowerInvariant(),
-        operationalStatus = view.Status.ToString(),
-        lastSeenAt = view.LastSeenAt,
-        lastHeartbeatAt = view.LastHeartbeatAt,
-        lastConnectedAt = view.LastConnectedAt,
-        platform = view.Agent.Software.Platform.ToString(),
-        agentVersion = view.ReportedAgentVersion,
-        protocolVersion = view.ReportedProtocolVersion,
-        capabilityRevision = view.CapabilityRevision,
-        osDescription = view.OsDescription,
-        runtimeVersion = view.RuntimeVersion,
-        enrolledAt = view.EnrolledAt,
-        capabilitiesRevision = view.Capabilities?.Revision,
-        capabilitiesReportedAt = view.Capabilities?.ReportedAt,
-        capabilities = (view.Capabilities?.Capabilities ?? []).Select(capability => new
-        {
-            identifier = capability.Identifier,
-            support = capability.Support.ToString(),
-            version = (string?)null,
-            metadata = capability.Metadata
-        })
-    };
+    private static AgentResponse ToAgentResponse(AgentStatusView view) => new(
+        view.Agent.Id.Value, view.Agent.HostName, view.Agent.Status.ToString(), view.Connectivity, view.Status.ToString(),
+        view.LastSeenAt, view.LastHeartbeatAt, view.LastConnectedAt,
+        view.Agent.Software.Platform.ToString(), view.ReportedAgentVersion, view.ReportedProtocolVersion, view.CapabilityRevision,
+        view.OsDescription, view.RuntimeVersion, view.EnrolledAt,
+        view.Capabilities?.Revision, view.Capabilities?.ReportedAt,
+        (view.Capabilities?.Capabilities ?? []).Select(capability => new AgentCapabilityResponse(
+            capability.Identifier, capability.Support.ToString(), null, capability.Metadata)).ToList());
 
     private static async Task<IResult> GetConnectivitySummaryAsync(
         ITenantContext tenantContext, AgentConnectivityQueryService service, CancellationToken cancellationToken)

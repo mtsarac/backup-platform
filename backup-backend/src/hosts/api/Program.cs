@@ -6,6 +6,8 @@ using BackupPlatform.Api.Push;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
+using System.Text.Json.Serialization.Metadata;
 
 var isBootstrap = args.Contains("--bootstrap-user", StringComparer.Ordinal);
 var isDocumentGeneration = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
@@ -17,7 +19,14 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 // Hosting's request-start messages include the query string: OAuth callback credentials and the one-click unsubscribe token (NotificationRecipientApiIntegrationTests pins this).
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 if (isDocumentGeneration) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Platform"] = "Host=openapi-generation" });
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, context, _) =>
+{
+    if (context.JsonTypeInfo.Type == typeof(string) && schema.Type is null)
+        schema.Type = context.JsonPropertyInfo is { IsGetNullable: true } ? JsonSchemaType.String | JsonSchemaType.Null : JsonSchemaType.String;
+    if (context.JsonTypeInfo.Kind == JsonTypeInfoKind.Dictionary && context.JsonTypeInfo.Type.GetGenericArguments() is [_, var value] && value == typeof(string))
+        schema.AdditionalProperties = new OpenApiSchema { Type = JsonSchemaType.String };
+    return Task.CompletedTask;
+}));
 builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment);
 builder.Services.AddHostedService<AgentLogRetentionWorker>();
 var featureFlags = new FeatureFlags(key => builder.Configuration.GetValue<bool?>($"Features:{key}"));

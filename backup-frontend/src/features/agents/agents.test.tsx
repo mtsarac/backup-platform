@@ -29,8 +29,9 @@ const agent: AgentDetail = {
   agentId: 'agent-a', hostName: 'SQL-01', platform: 'Windows', status: 'Active',
   connectivity: 'online', operationalStatus: 'Online', agentVersion: '1.2.0', protocolVersion: '1.0',
   lastSeenAt: '2026-10-06T12:00:00Z', lastHeartbeatAt: null, lastConnectedAt: null,
-  capabilityRevision: '2', capabilities: [{ identifier: 'backup.mssql', support: 'Supported', version: '1.0' }],
+  capabilityRevision: '2', capabilities: [{ identifier: 'backup.mssql', support: 'Supported', version: '1.0', metadata: null }],
   runtimeVersion: '.NET 10', osDescription: 'Windows Server', enrolledAt: '2026-10-01T10:00:00Z',
+  capabilitiesRevision: null, capabilitiesReportedAt: null,
 }
 
 function mount(content: ReactNode, path = '/tenants/tenant-a/agents') {
@@ -48,14 +49,14 @@ beforeEach(() => {
   vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [] })
   vi.mocked(api.getAgents).mockResolvedValue([agent])
   vi.mocked(api.getAgent).mockResolvedValue(agent)
-  vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: true })
+  vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: true, changedAt: null })
   vi.mocked(api.getEnrollmentTokens).mockResolvedValue([{ tokenId: 'token-a', createdAt: '2026-10-06T10:00:00Z', expiresAt: '2026-10-07T10:00:00Z', createdBy: 'internal-user-id' }])
   const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString()
   vi.mocked(api.createEnrollmentToken).mockResolvedValue({ tokenId: 'token-b', token: 'secret-once-only', expiresAt })
   vi.mocked(api.getEnrollmentTokenStatus).mockResolvedValue({ tokenId: 'token-b', expiresAt, state: 'Active', agentId: null })
   vi.mocked(api.revokeAgent).mockResolvedValue(undefined)
   vi.mocked(api.revokeEnrollmentToken).mockResolvedValue(undefined)
-  vi.mocked(api.setEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: false })
+  vi.mocked(api.setEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: false, changed: true })
 })
 
 describe('Backup computers list', () => {
@@ -199,10 +200,10 @@ describe('Backup computer page', () => {
 
   it('lists reported capabilities under technical details with separate supported, unsupported and unknown states', async () => {
     const capabilities = [
-      { identifier: 'mssql.backup.full', support: 'Supported', metadata: { scope: 'agent' } },
-      { identifier: 'mssql.backup.checksum', support: 'Supported' },
-      { identifier: 'mssql.backup.differential', support: 'Unsupported' },
-      { identifier: 'vendor.custom-feature', support: 'Unknown' },
+      { identifier: 'mssql.backup.full', support: 'Supported', version: null, metadata: { scope: 'agent' } },
+      { identifier: 'mssql.backup.checksum', support: 'Supported', version: null, metadata: null },
+      { identifier: 'mssql.backup.differential', support: 'Unsupported', version: null, metadata: null },
+      { identifier: 'vendor.custom-feature', support: 'Unknown', version: null, metadata: null },
     ]
     vi.mocked(api.getAgent).mockResolvedValue({ ...agent, capabilities, capabilitiesRevision: 'c1-abc', capabilitiesReportedAt: '2026-10-06T12:00:00Z' })
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
@@ -254,7 +255,7 @@ describe('Backup computer page', () => {
 
   it('links each job to its details and lists the discovered databases only for a computer that can scan', async () => {
     vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null }] as never)
-    vi.mocked(api.getAgent).mockResolvedValue({ ...agent, capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported' }] })
+    vi.mocked(api.getAgent).mockResolvedValue({ ...agent, capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported', version: null, metadata: null }] })
     const view = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     expect(await screen.findByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
     expect(screen.queryByRole('link', { name: 'Bulunan veritabanı sunucuları' })).not.toBeInTheDocument()
@@ -335,7 +336,7 @@ describe('Backup computer page', () => {
 })
 describe('Adding a computer from the new-computer page', () => {
   it('shows policy off and disables token creation, while admin may enable enrollment', async () => {
-    vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: false })
+    vi.mocked(api.getEnrollmentPolicy).mockResolvedValue({ tenantId: 'tenant-a', enabled: false, changedAt: null })
     mount(<AgentRegisterPage />)
     const toggle = await screen.findByRole('switch', { name: "Yeni bilgisayar kayıtlarına izin ver" })
     expect(toggle).toHaveAttribute('aria-checked', 'false')

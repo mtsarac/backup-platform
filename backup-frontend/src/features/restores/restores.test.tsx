@@ -242,6 +242,11 @@ beforeEach(() => {
       agentVersion: '1.0',
       protocolVersion: '1.0',
       capabilityRevision: null,
+      osDescription: null,
+      runtimeVersion: null,
+      enrolledAt: null,
+      capabilitiesRevision: null,
+      capabilitiesReportedAt: null,
       capabilities: [],
     },
   ])

@@ -5,6 +5,8 @@ using BackupPlatform.Agents.Enrollment;
 
 namespace BackupPlatform.Api.Endpoints;
 
+public sealed record AgentDistributionStatusResponse(string? ServerUrl, IReadOnlyDictionary<string, bool> Packages);
+
 public static class AgentDistributionEndpoints
 {
     // The Windows setup wizard is one pipeline-built file for every deployment. The server address is stamped after the executable
@@ -19,17 +21,16 @@ public static class AgentDistributionEndpoints
         dist.MapMethods("/install-agent.sh", ["GET", "HEAD"], () => Installer("install-agent.sh"));
         dist.MapMethods("/SHA256SUMS.txt", ["GET", "HEAD"], GetChecksums);
         dist.MapMethods("/packages/{platform}", ["GET", "HEAD"], GetPackage);
-        dist.MapGet("/status", async (IConfiguration configuration, PlatformAgentSettingsService settings, CancellationToken cancellationToken) => Results.Ok(new
-        {
-            serverUrl = await settings.GetServerUrlAsync(cancellationToken) ?? PublicBaseUrl(configuration),
-            packages = new Dictionary<string, bool>
+        dist.MapGet("/status", async (IConfiguration configuration, PlatformAgentSettingsService settings, CancellationToken cancellationToken) => Results.Ok(new AgentDistributionStatusResponse(
+            await settings.GetServerUrlAsync(cancellationToken) ?? PublicBaseUrl(configuration),
+            new Dictionary<string, bool>
             {
                 ["win-x64"] = PackagePath("win-x64", configuration) is not null,
                 ["linux-x64"] = PackagePath("linux-x64", configuration) is not null,
                 ["linux-arm64"] = PackagePath("linux-arm64", configuration) is not null,
                 ["win-x64-setup"] = PackagePath("win-x64-setup", configuration) is not null
-            }
-        }));
+            })))
+            .Produces<AgentDistributionStatusResponse>();
         return endpoints;
     }
 

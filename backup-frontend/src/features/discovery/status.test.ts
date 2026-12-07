@@ -41,8 +41,8 @@ describe('scan polling predicate', () => {
 })
 describe('supportsDiscovery', () => {
   it('reads the discovery capability', () => {
-    expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Supported' }])).toBe(true)
-    expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Unsupported' }])).toBe(false)
+    expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Supported', version: null, metadata: null }])).toBe(true)
+    expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Unsupported', version: null, metadata: null }])).toBe(false)
     expect(supportsDiscovery([])).toBe(false)
   })
 })
