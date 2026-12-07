@@ -30,7 +30,7 @@ services:
       BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=postgres;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD};Maximum Pool Size=20;Minimum Pool Size=0;Connection Idle Lifetime=30
       AgentDistribution__PackagesDirectory: /app/agent-dist
       AgentDistribution__PublicBaseUrl: https://${PUBLIC_HOST:?set PUBLIC_HOST}
-      Authentication__TrustedProxies__0: ${TRAEFIK_IP:?set TRAEFIK_IP}
+      Authentication__TrustedProxies: ${TRUSTED_PROXIES:?set TRUSTED_PROXIES}
       Authentication__ClientCertificateHeader__Name: X-Forwarded-Tls-Client-Cert
       Authentication__ClientCertificateHeader__Format: Traefik
       AgentSecurity__Mtls__Enabled: "true"

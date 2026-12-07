@@ -79,7 +79,7 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
             Assert.True(await store.RemovePasskeyAsync(passkeyId, account.UserId, now, default));
             Assert.True(await store.RemoveTotpCredentialAsync(account.UserId, now, default));
             Assert.False(await store.RemoveTotpCredentialAsync(account.UserId, now, default));
-            Assert.True(await store.ChangePasswordAsync(account.UserId, "new-hash", now, default));
+            Assert.True(await store.ChangePasswordAsync(account.UserId, "new-hash", Guid.Empty, now, default));
         });
 
         Assert.Equal(
@@ -185,7 +185,7 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
         var worker = world.Factory.Services.GetRequiredService<SecurityNotificationMailWorker>();
         var now = world.Clock.GetUtcNow();
 
-        async Task ChangeAsync(Account account) => await WithStoreAsync(world, store => store.ChangePasswordAsync(account.UserId, "hash-" + Guid.NewGuid().ToString("N"), now, default));
+        async Task ChangeAsync(Account account) => await WithStoreAsync(world, store => store.ChangePasswordAsync(account.UserId, "hash-" + Guid.NewGuid().ToString("N"), Guid.Empty, now, default));
         async Task DrainAsync() { while (await worker.ProcessAsync(default) > 0 && await PendingAsync() > 0 && mailer.Result is not null) { } }
         async Task<int> PendingAsync()
         {
@@ -229,7 +229,7 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
 
         // A disabled tenant policy does not touch the category either.
         var now = world.Clock.GetUtcNow();
-        await WithStoreAsync(world, store => store.ChangePasswordAsync(setup.Account.UserId, "another-hash", now, default));
+        await WithStoreAsync(world, store => store.ChangePasswordAsync(setup.Account.UserId, "another-hash", Guid.Empty, now, default));
         Assert.Contains(NotificationEventTypes.SecurityPasswordChanged, await TypesForAsync(setup.Account.UserId));
     }
 }

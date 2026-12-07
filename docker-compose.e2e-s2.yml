@@ -20,7 +20,7 @@ services:
       - GoogleDrive__RedirectUri=${GOOGLE_REDIRECT_URI:-}
       - GoogleDrive__FrontendOrigin=${GOOGLE_FRONTEND_ORIGIN:-}
       - GoogleDrive__StagingDirectory=/app/gdrive-staging
-      - Authentication__TrustedProxies__0=172.36.0.10
+      - Authentication__TrustedProxies=172.36.0.10
       - SSL_CERT_FILE=/etc/ssl/s2-ca.crt
       - Backups__S3__AllowedPrivateNetworks__0=172.36.0.0/24
       - Backups__S3__AllowedPrivateNetworks__1=192.168.122.0/24
