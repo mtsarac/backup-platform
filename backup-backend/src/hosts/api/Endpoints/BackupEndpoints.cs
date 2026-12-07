@@ -7,6 +7,7 @@ using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -43,7 +44,7 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> CreateJobAsync(CreateBackupJobRequest request, HttpContext context, ITenantContext tenant,
-        BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, IIdempotencyFingerprintKey fingerprintKey, ICurrentUser currentUser, CancellationToken cancellationToken)
+        BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, IIdempotencyFingerprintKey fingerprintKey, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         // Exactly one valid key: a missing, repeated or malformed header is refused before anything is read or written.
         var keys = context.Request.Headers["Idempotency-Key"];
@@ -55,6 +56,7 @@ public static class BackupEndpoints
         {
             // The replay answer comes BEFORE any side effect: no credential is exchanged, nothing is audited, no schedule is touched for a repeat.
             if (await service.FindReplayAsync(tenant.TenantId!, idempotency, cancellationToken) is { } replay) return ReplayResult(replay);
+            if (!await MayStoreLoginAsync(agents, tenant, request.AgentId, request.Configuration, cancellationToken)) return Results.NotFound();
             var exchanged = await ExchangeLoginAsync(vault, request.AgentId, request.Configuration, cancellationToken, idempotency.Fingerprint);
             if (request.Configuration.DatabaseLogin is not null) minted = exchanged.DatabaseCredentialReference;
             request = request with { Configuration = exchanged };
@@ -88,6 +90,10 @@ public static class BackupEndpoints
         : Results.Conflict(new { error = "idempotency_conflict", message = "This Idempotency-Key was already used for a different backup job request." });
 
     private static Task DropMintedAsync(DatabaseCredentialVault vault, string? reference) => reference is null ? Task.CompletedTask : vault.DeleteAsync(reference, CancellationToken.None);
+
+    /// <summary>A typed login is only ever stored under an agent of the caller's own tenant.</summary>
+    private static async Task<bool> MayStoreLoginAsync(AgentConnectivityQueryService agents, ITenantContext tenant, Guid agentId, BackupExecutionConfiguration? configuration, CancellationToken cancellationToken) =>
+        configuration?.DatabaseLogin is null || await agents.GetAsync(tenant.TenantId!, new AgentId(agentId), cancellationToken) is not null;
 
     /// <summary>Turns a typed login into a platform-minted reference (and drops the typed value); a reference must already belong to the job's agent.</summary>
     private static async Task<BackupExecutionConfiguration> ExchangeLoginAsync(DatabaseCredentialVault vault, Guid agentId, BackupExecutionConfiguration? configuration, CancellationToken cancellationToken, string? referenceSeed = null)
@@ -146,19 +152,28 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> UpdateJobAsync(Guid jobId, UpdateBackupJobRequest request, HttpContext context, ITenantContext tenant,
-        BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, ICurrentUser currentUser, CancellationToken cancellationToken)
+        BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
+        string? minted = null;
         try
         {
-            request = request with { Configuration = await ExchangeLoginAsync(vault, request.AgentId, request.Configuration, cancellationToken) };
+            if (!await MayStoreLoginAsync(agents, tenant, request.AgentId, request.Configuration, cancellationToken)) return Results.NotFound();
+            var exchanged = await ExchangeLoginAsync(vault, request.AgentId, request.Configuration, cancellationToken);
+            if (request.Configuration?.DatabaseLogin is not null) minted = exchanged.DatabaseCredentialReference;
+            request = request with { Configuration = exchanged };
             var job = await service.UpdateJobAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
-            if (job is null) return Results.NotFound();
+            if (job is null)
+            {
+                await DropMintedAsync(vault, minted);
+                return Results.NotFound();
+            }
             await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
             return Results.Ok(job);
         }
-        catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
-        catch (InvalidBackupJobException exception) { return InvalidJob(exception); }
-        catch (ArgumentException) { return Invalid("Invalid backup job configuration."); }
+        catch (InvalidBackupScheduleException exception) { await DropMintedAsync(vault, minted); return InvalidSchedule(exception); }
+        catch (InvalidBackupJobException exception) { await DropMintedAsync(vault, minted); return InvalidJob(exception); }
+        catch (ArgumentException) { await DropMintedAsync(vault, minted); return Invalid("Invalid backup job configuration."); }
+        catch (BackupJobArchivedException) { await DropMintedAsync(vault, minted); throw; }
     }
 
     private static async Task<IResult> GetDashboardAsync(ITenantContext tenant, IBackupUiStore store,
