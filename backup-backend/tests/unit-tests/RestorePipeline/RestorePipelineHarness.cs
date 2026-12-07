@@ -190,6 +190,16 @@ internal sealed class FakeRestoreProvider(RestorePipelineHarness harness) : IDat
 
     public UnixFileMode[] StagedModesAtInspect { get; private set; } = [];
 
+    private static string GroupOf(string path)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("stat", ["-c", "%g", path]) { RedirectStandardOutput = true })!;
+        var output = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        return output;
+    }
+
+    public string[] StagedGroupsAtInspect { get; private set; } = [];
+
     public Task<BackupPreCheckReport> PreCheckRestoreAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestorePreCheckRequest request, CancellationToken cancellationToken)
     {
         PreChecks.Add(request);
@@ -204,6 +214,7 @@ internal sealed class FakeRestoreProvider(RestorePipelineHarness harness) : IDat
             .Select(path => (Path.GetFileName(path), File.ReadAllBytes(path), harness.Usage.IsHeld(Path.GetFileName(path))))
             .ToArray();
         StagedModesAtInspect = Directory.GetFiles(harness.StagingDirectory).Select(path => OperatingSystem.IsWindows() ? UnixFileMode.None : File.GetUnixFileMode(path)).ToArray();
+        StagedGroupsAtInspect = OperatingSystem.IsWindows() ? [] : Directory.GetFiles(harness.StagingDirectory).Select(path => GroupOf(path)).ToArray();
         if (Inspect is { } custom)
         {
             return await custom(request, cancellationToken).ConfigureAwait(false);

@@ -19,6 +19,15 @@ public sealed class StagedFileModeTests : IDisposable
     [DllImport("libc", EntryPoint = "umask")]
     private static extern uint Umask(uint mask);
 
+    [DllImport("libc", EntryPoint = "chown", SetLastError = true)]
+    private static extern int Chown(string path, uint owner, uint group);
+
+    [DllImport("libc", EntryPoint = "getegid")]
+    private static extern uint GetEffectiveGroup();
+
+    [DllImport("libc", EntryPoint = "getgroups", SetLastError = true)]
+    private static extern int GetGroups(int size, uint[] list);
+
     private static async Task<UnixFileMode[]> StagedModesUnderUmaskAsync(RestorePipelineHarness harness, Func<Task<DatabaseRestorePipelineResult>> run)
     {
         var previous = Umask(0x3F);
@@ -61,5 +70,23 @@ public sealed class StagedFileModeTests : IDisposable
         {
             encrypted.Dispose();
         }
+    }
+
+    [LinuxFact]
+    public async Task TheStagedCopyBelongsToTheGroupOfTheStagingDirectoryNotToTheGroupOfTheAgentProcess()
+    {
+        var own = GetEffectiveGroup();
+        var groups = new uint[GetGroups(0, [])];
+        GetGroups(groups.Length, groups);
+        var other = groups.Cast<uint?>().FirstOrDefault(group => group != own);
+        if (other is not { } directoryGroup || Chown(_h.StagingDirectory, uint.MaxValue, directoryGroup) != 0)
+        {
+            return;
+        }
+
+        var result = await _h.RunAsync();
+
+        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.Equal(directoryGroup.ToString(), _h.Provider.StagedGroupsAtInspect.Single());
     }
 }
