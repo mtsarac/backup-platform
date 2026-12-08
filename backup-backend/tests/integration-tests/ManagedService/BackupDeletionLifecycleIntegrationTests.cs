@@ -134,6 +134,31 @@ public sealed class BackupDeletionLifecycleIntegrationTests
     }
 
     [Fact]
+    public async Task AssigningASmallerPackageRestoresOnlyTheNewestBackupsThatFitAndLeavesTheRestPending()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var newest = new List<Guid>();
+        var older = new List<Guid> { s.ArtifactId };
+        foreach (var day in new[] { 1, 2, 3 })
+        {
+            var (_, id) = await s.World.PublishAsync(s.World.RunStore(), s.Agent, s.Job, 2 * QuotaWorld.Gb, [ReplicaSpec.Central], QuotaWorld.T0.AddDays(day));
+            (day >= 2 ? newest : older).Add(id);
+        }
+        var deadline = s.End.AddDays(90);
+        Assert.Equal(4, (await s.Service.RunOnceAsync(deadline, default)).ArtifactsRequested);
+
+        var reassigned = await s.Store.AssignPlanAsync(s.Agent.TenantId, s.Plan, StorageLimitOverride.None, null, s.Actor, deadline.AddMinutes(1), default);
+
+        Assert.Equal(ManagedServiceOutcome.Changed, reassigned.Outcome);
+        await using var read = s.Db.CreatePlatformContext();
+        var statuses = await read.BackupReplicas.AsNoTracking().ToDictionaryAsync(replica => replica.ArtifactId, replica => replica.Status);
+        Assert.All(newest, id => Assert.Equal(BackupReplicaStatus.Available, statuses[id]));
+        Assert.All(older, id => Assert.Equal(BackupReplicaStatus.DeletePending, statuses[id]));
+        await s.World.AssertUsedAsync(s.Agent.TenantId, 4 * QuotaWorld.Gb);
+        await s.World.AssertNoDriftAsync(s.Agent.TenantId);
+    }
+
+    [Fact]
     public async Task AssigningAPackageBeforeAnyDeletionBeginsClearsTheDeadlineAndTakesPendingDeletionsBack()
     {
         await using var s = await ArrangeAsync(TimeSpan.FromDays(90));

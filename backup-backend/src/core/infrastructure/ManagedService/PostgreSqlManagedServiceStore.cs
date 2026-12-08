@@ -286,8 +286,8 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         var subscription = TenantSubscription.Start(tenantId, planId, limitOverride, now, endsAt, actor);
         var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
         tenant.ScheduleBackupDeletion(subscription.EndsAt, deletionOptions.GracePeriod);
-        // A package assigned before any physical delete began takes the pending deletions back; one already running is not stopped.
-        await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken);
+        // A package assigned before any physical delete began takes pending deletions back, newest first, while the package limit holds; one already running is not stopped.
+        await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken, EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, subscription.Override));
         context.TenantSubscriptions.Add(subscription);
         var details = new Dictionary<string, object?>
         {
@@ -368,12 +368,33 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .ToListAsync(cancellationToken);
     }
 
-    private static async Task<int> CancelPendingExpiryDeletionsAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<int> CancelPendingExpiryDeletionsAsync(
+        PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken, EffectiveStorageLimit? limit = null)
     {
         var artifacts = await context.BackupArtifacts.Include(a => a.Replicas)
             .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.DeletePending && r.DeleteReason == BackupDeleteReason.PlanExpired))
-            .AsSplitQuery().ToListAsync(cancellationToken);
-        return artifacts.Count(a => a.CancelDelete(now, BackupDeleteReason.PlanExpired) > 0);
+            .AsSplitQuery().OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).ToListAsync(cancellationToken);
+        if (artifacts.Count == 0) return 0;
+        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
+        if (limit is not { IsUnlimited: false, Bytes: { } cap } || policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups)
+            return artifacts.Count(a => a.CancelDelete(now, BackupDeleteReason.PlanExpired) > 0);
+        var connections = await TenantUsageEngine.LoadConnectionFactsAsync(context, tenantId, cancellationToken);
+        var used = QuotaStateResolver.Committed(
+            await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken),
+            await TenantUsageEngine.ComputeReservedAsync(context, tenantId, cancellationToken));
+        var restored = 0;
+        foreach (var artifact in artifacts)
+        {
+            ReplicaFact Fact(BackupReplica replica, bool restore) => new(artifact.Id, artifact.SizeBytes, replica.SizeBytes, connections[replica.StorageConnectionId],
+                restore && replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteReason == BackupDeleteReason.PlanExpired ? BackupReplicaStatus.Available : replica.Status,
+                replica.VerificationState == "Verified");
+            var added = QuotaAccounting.Contribution(policy, artifact.Replicas.Select(replica => Fact(replica, true)))
+                - QuotaAccounting.Contribution(policy, artifact.Replicas.Select(replica => Fact(replica, false)));
+            if (added > 0 && (used > cap || added > cap - used)) break;
+            used += added;
+            if (artifact.CancelDelete(now, BackupDeleteReason.PlanExpired) > 0) restored++;
+        }
+        return restored;
     }
 
     private static BackupDeletionState DeletionState(BackupPlatform.Domain.Tenancy.Tenant tenant, DateTimeOffset now) =>
