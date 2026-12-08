@@ -218,6 +218,27 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
+    public async Task TransientMailFailure_LeavesNothingHandledSoTheWorkerDoesNotSpinOnTheSameBatch()
+    {
+        var (world, mailer) = await CreateWorldAsync();
+        await using var _1 = world;
+        var verified = await world.SeedUserAsync(email: $"{Guid.NewGuid():N}@example.com", emailVerified: true);
+        var worker = world.Factory.Services.GetRequiredService<SecurityNotificationMailWorker>();
+        mailer.Available = false;
+        while (await worker.ProcessAsync(default) > 0) { }
+        mailer.Available = true;
+        mailer.Result = null;
+        mailer.Notices.Clear();
+        for (var index = 0; index < 20; index++)
+            await WithStoreAsync(world, store => store.ChangePasswordAsync(verified.UserId, "hash-" + Guid.NewGuid().ToString("N"), Guid.Empty, world.Clock.GetUtcNow(), default));
+
+        var handled = await worker.ProcessAsync(default);
+
+        Assert.Equal(20, mailer.Notices.Count);
+        Assert.Equal(0, handled);
+    }
+
+    [Fact]
     public async Task SecurityCategory_CannotBeSelectedOrDisabledInATenantPolicy()
     {
         var (world, _) = await CreateWorldAsync();

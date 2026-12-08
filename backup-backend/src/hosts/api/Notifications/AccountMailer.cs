@@ -71,8 +71,10 @@ public sealed class AccountMailer(IServiceScopeFactory scopes, NotificationOptio
     {
         var tr = language == NotificationLanguage.Turkish;
         return (tr ? "Yeni demo talebi" : "New demo request",
-            $"{(tr ? "Ad" : "Name")}: {notice.Name}\n{(tr ? "Şirket" : "Company")}: {notice.Company}\n{(tr ? "E-posta" : "Email")}: {notice.Email}\n{(tr ? "Zaman (UTC)" : "Time (UTC)")}: {notice.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm}\n\n{notice.Message}");
+            $"{(tr ? "Ad" : "Name")}: {OneLine(notice.Name)}\n{(tr ? "Şirket" : "Company")}: {OneLine(notice.Company)}\n{(tr ? "E-posta" : "Email")}: {OneLine(notice.Email)}\n{(tr ? "Zaman (UTC)" : "Time (UTC)")}: {notice.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm}\n\n{notice.Message}");
     }
+
+    private static string OneLine(string value) => string.Concat(value.Select(character => char.IsControl(character) ? ' ' : character));
 
     public static (string Page, string Subject, string Text) RenderAccountMail(AccountMailKind kind, NotificationLanguage language)
     {

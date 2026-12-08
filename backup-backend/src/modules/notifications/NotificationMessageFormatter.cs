@@ -78,7 +78,7 @@ public static class NotificationMessageFormatter
             ? $"{detail}\n\nÖnem derecesi: {severityWord}\nZaman (UTC): {e.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n\nBu ileti {Product} tarafından otomatik olarak gönderilmiştir. Bildirimleri web konsolunda Bildirimler bölümünden yönetebilirsiniz."
             : $"{detail}\n\nSeverity: {severityWord}\nTime (UTC): {e.OccurredAt.UtcDateTime:yyyy-MM-dd HH:mm:ss}\n\nThis is an automated message from {Product}. Manage notifications under Notifications in the web console.";
         var shortText = $"[{Product}] {label.ToUpper(Culture(tr))}: {title}";
-        return new RenderedMessage($"[{Product}] {title}", text, shortText.Length <= ShortLimit ? shortText : shortText[..(ShortLimit - 1)] + "…");
+        return new RenderedMessage($"[{Product}] {title}", text, shortText.Length <= ShortLimit ? shortText : Truncate(shortText, ShortLimit - 1) + "…");
     }
 
     /// <summary>The footer lines of an email: how to confirm a recipient address, and how to stop receiving mail.</summary>
@@ -188,6 +188,12 @@ public static class NotificationMessageFormatter
     {
         var chars = value.Select(character => char.IsControl(character) ? ' ' : character).ToArray();
         var text = new string(chars).Trim();
-        return text.Length <= 100 ? text : text[..100];
+        return Truncate(text, 100);
+    }
+
+    private static string Truncate(string text, int length)
+    {
+        if (text.Length <= length) return text;
+        return char.IsHighSurrogate(text[length - 1]) ? text[..(length - 1)] : text[..length];
     }
 }

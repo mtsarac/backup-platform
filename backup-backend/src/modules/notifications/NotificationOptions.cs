@@ -93,6 +93,8 @@ public sealed class NotificationOptions
         if (MaxAttempts is < 1 or > 20) problems.Add("MaxAttempts must be between 1 and 20.");
         if (BackoffBase < TimeSpan.FromSeconds(1) || BackoffMax < BackoffBase) problems.Add("BackoffBase must be at least one second and not exceed BackoffMax.");
         if (SendTimeout < TimeSpan.FromSeconds(1) || LeaseDuration < SendTimeout * 3) problems.Add("LeaseDuration must be at least three times SendTimeout.");
+        else if (DeliveryBatchSize >= 1 && MaxConcurrentDeliveries >= 1 && LeaseDuration <= SendTimeout * Math.Ceiling(DeliveryBatchSize / (double)MaxConcurrentDeliveries))
+            problems.Add("LeaseDuration must exceed SendTimeout times the number of sends a worker runs one after another (DeliveryBatchSize divided by MaxConcurrentDeliveries, rounded up), or a claimed delivery is taken over before its turn.");
         if (FlapCooldown < TimeSpan.Zero) problems.Add("FlapCooldown must not be negative.");
         if (MaxChannelsPerTenant < 1) problems.Add("MaxChannelsPerTenant must be at least 1.");
         if (TestNotificationsPerChannelPerHour < 1) problems.Add("TestNotificationsPerChannelPerHour must be at least 1.");
