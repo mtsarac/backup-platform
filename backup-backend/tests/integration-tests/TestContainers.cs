@@ -47,40 +47,18 @@ internal static class TestContainers
     public static SftpServer SftpServer => Sftp.Value;
 
     // Blocking is deliberate: Lazy needs a synchronous factory and a failed start must fail every test that asks, loudly.
-    private static T Start<T>(T container) where T : IContainer
-    {
-        container.StartAsync().GetAwaiter().GetResult();
-        return container;
-    }
+    private static T Start<T>(Func<T> create) where T : IContainer => ContainerStartup.StartWithRetry(create, container => container.StartAsync());
 
-    private static PostgreSqlContainer StartPostgres()
-    {
-        const int maxAttempts = 5;
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            var container = new PostgreSqlBuilder(PostgresImage)
-                .WithNetwork(Network)
-                // Docker's bridge is not container localhost; physical replication needs its own HBA rule.
-                // Tune connections and disable synchronous fsync for parallel test performance.
-                .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(
-                    "#!/bin/sh\n" +
-                    "printf '\\nhost replication all samenet scram-sha-256\\n' >> \"$PGDATA/pg_hba.conf\"\n" +
-                    "printf '\\nmax_connections = 500\\nfsync = off\\nsynchronous_commit = off\\nfull_page_writes = off\\n' >> \"$PGDATA/postgresql.conf\"\n"),
-                    DotNet.Testcontainers.Builders.FilePath.Of("/docker-entrypoint-initdb.d/init-config.sh"))
-                .Build();
-
-            try
-            {
-                return Start(container);
-            }
-            catch (Exception) when (attempt < maxAttempts)
-            {
-                try { container.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
-                Thread.Sleep(500);
-            }
-        }
-        throw new InvalidOperationException("Failed to start PostgreSQL testcontainer after retries.");
-    }
+    private static PostgreSqlContainer StartPostgres() => Start(() => new PostgreSqlBuilder(PostgresImage)
+        .WithNetwork(Network)
+        // Docker's bridge is not container localhost; physical replication needs its own HBA rule.
+        // Tune connections and disable synchronous fsync for parallel test performance.
+        .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(
+            "#!/bin/sh\n" +
+            "printf '\\nhost replication all samenet scram-sha-256\\n' >> \"$PGDATA/pg_hba.conf\"\n" +
+            "printf '\\nmax_connections = 500\\nfsync = off\\nsynchronous_commit = off\\nfull_page_writes = off\\n' >> \"$PGDATA/postgresql.conf\"\n"),
+            DotNet.Testcontainers.Builders.FilePath.Of("/docker-entrypoint-initdb.d/init-config.sh"))
+        .Build());
 
     [System.Runtime.InteropServices.DllImport("libc")]
     private static extern uint getgid();
@@ -119,37 +97,22 @@ internal static class TestContainers
             builder = builder.WithCreateParameterModifier(parameters => (parameters.HostConfig ??= new()).GroupAdd = [getgid().ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         }
 
-        const int maxAttempts = 5;
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            var container = builder.Build();
-            try
-            {
-                Start(container);
-                return new MsSqlServer(container.Hostname, container.GetMappedPublicPort(1433), MsSqlBuilder.DefaultUsername, MsSqlBuilder.DefaultPassword, serverStaging, stagingDirectory);
-            }
-            catch (Exception) when (attempt < maxAttempts)
-            {
-                try { container.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }
-                Thread.Sleep(500);
-            }
-        }
-        throw new InvalidOperationException("Failed to start MSSQL testcontainer after retries.");
+        var container = Start(builder.Build);
+        return new MsSqlServer(container.Hostname, container.GetMappedPublicPort(1433), MsSqlBuilder.DefaultUsername, MsSqlBuilder.DefaultPassword, serverStaging, stagingDirectory);
     }
 
     // atmoz/sftp: OpenSSH internal-sftp chrooted to /home/testuser, with a writable "upload" directory (the base directory the tests use).
     // OpenSSH penalises a source address after failed logins (the authentication-failure tests make some) by dropping its next connections.
     private static SftpServer StartSftp()
     {
-        var container = new ContainerBuilder(SftpImage)
+        var container = Start(() => new ContainerBuilder(SftpImage)
             .WithNetwork(Network)
             .WithPortBinding(22, assignRandomHostPort: true)
             .WithCommand($"{SftpUser}:{SftpPassword}:::upload")
             .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes("#!/bin/sh\necho 'PerSourcePenalties no' >> /etc/ssh/sshd_config\n"), FilePath.Of("/etc/sftp.d/10-no-penalties.sh"),
                 fileMode: UnixFileModes.UserRead | UnixFileModes.UserWrite | UnixFileModes.UserExecute | UnixFileModes.GroupRead | UnixFileModes.OtherRead) // the entrypoint only runs executable scripts
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Server listening on"))
-            .Build();
-        Start(container);
+            .Build());
         var port = container.GetMappedPublicPort(22);
         return new SftpServer(container.Hostname, port, SftpUser, SftpPassword, HostKeyFingerprint(container.Hostname, port), "/upload");
     }

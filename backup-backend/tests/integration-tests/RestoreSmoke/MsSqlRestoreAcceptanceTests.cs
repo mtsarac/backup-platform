@@ -215,17 +215,17 @@ internal sealed class RestoreSmokeSql : IAsyncDisposable
         command.CommandTimeout = 120;
         return command;
     }
-    public async Task ExecuteAsync(string text)
+    public Task ExecuteAsync(string text) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var command = await CommandAsync(text);
         await command.ExecuteNonQueryAsync();
-    }
-    public async Task DropAsync(string name)
+    });
+    public Task DropAsync(string name) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var command = await CommandAsync($"IF DB_ID(@name) IS NOT NULL BEGIN ALTER DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(name)}; END;");
         command.Parameters.AddWithValue("@name", name);
         await command.ExecuteNonQueryAsync();
-    }
+    });
     public async Task<int> DatabaseCountAsync(string name)
     {
         await using var command = await CommandAsync("SELECT COUNT(*) FROM sys.databases WHERE name=@name");
