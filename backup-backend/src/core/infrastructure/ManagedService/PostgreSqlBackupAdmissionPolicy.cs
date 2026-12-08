@@ -249,6 +249,16 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         return (true, true);
     }
 
+    internal static async Task<bool> FitsHardLimitAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
+        if (entitlement.StorageLimit is not { IsUnlimited: false, Bytes: { } limit }) return true;
+        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
+        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups) return true;
+        var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
+        return QuotaStateResolver.Committed(usage.UsedBytes, usage.ReservedBytes) <= limit;
+    }
+
     public async Task ReleaseAsync(TenantId tenantId, Guid runId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

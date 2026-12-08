@@ -14,7 +14,6 @@ using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Infrastructure.ManagedService;
-using BackupPlatform.ManagedService.Quota;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
@@ -57,7 +56,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
     public async Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null)
     {
         var result = await MutateArtifactAsync(tenantId, artifactId, artifact => artifact.CancelDelete(now), cancellationToken,
-            admit: (context, restored) => restored == 0 ? Task.FromResult(true) : FitsHardQuotaAsync(context, tenantId, now, cancellationToken),
+            admit: (context, restored) => restored == 0 ? Task.FromResult(true) : PostgreSqlBackupAdmissionPolicy.FitsHardLimitAsync(context, tenantId, now, cancellationToken),
             onCommit: (context, artifact, restored) =>
             {
                 if (restored == 0) return;
@@ -195,16 +194,6 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
     }
 
     private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord? Record, bool Refused = false);
-
-    private static async Task<bool> FitsHardQuotaAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
-        if (entitlement.StorageLimit is not { IsUnlimited: false, Bytes: { } limit }) return true;
-        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
-        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups) return true;
-        var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
-        return QuotaStateResolver.Committed(usage.UsedBytes, usage.ReservedBytes) <= limit;
-    }
 
     /// <summary>
     /// Runs <paramref name="mutate"/> on the artifact under its row lock. A <see cref="DbUpdateConcurrencyException"/> means a delete worker
