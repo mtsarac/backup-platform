@@ -1,5 +1,6 @@
 import { apiRequest } from '@/lib/api/client'
 import { query } from '../api'
+import type { components } from '@/lib/api/generated'
 import type {
   CreateQuotaPolicyInput, PlatformTenantQuota, QuotaPolicy, QuotaPolicyInput, QuotaPolicyUpdateResult, StorageUsageFilters,
   StorageUsageResult, UsageReconciliation,
@@ -24,7 +25,7 @@ export function rebuildUsage(tenantId: string) {
 }
 
 export function getQuotaPolicies(signal?: AbortSignal) {
-  return apiRequest<{ items: QuotaPolicy[] }>('platform/quota-policies', { signal })
+  return apiRequest<Omit<components['schemas']['QuotaPolicyListResponse'], 'items'> & { items: QuotaPolicy[] }>('platform/quota-policies', { signal })
 }
 
 export function createQuotaPolicy(input: CreateQuotaPolicyInput) {

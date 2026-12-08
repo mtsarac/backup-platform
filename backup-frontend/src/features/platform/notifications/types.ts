@@ -16,7 +16,7 @@ export type SmsTransportInput = Omit<Complete<SmsBody>, 'provider' | 'authentica
 
 export type SmsTransport = Omit<Schemas['SmsTransportResponse'], 'provider' | 'authentication'> & { provider: 'generic-http'; authentication: SmsAuthentication }
 
-export interface NotificationTransports { email: EmailTransport; sms?: SmsTransport | null }
+export type NotificationTransports = Omit<Schemas['NotificationTransportsResponse'], 'email' | 'sms'> & { email: EmailTransport; sms?: SmsTransport | null }
 
 export type FailedDelivery = Schemas['FailedDeliveryResponse']
 
