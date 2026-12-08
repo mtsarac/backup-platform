@@ -21,6 +21,7 @@ const messages: Record<string, string> = {
   get DatabaseNotFound() { return tx("Database bulunamadı. Kaynak yapılandırmasını kontrol edin.") },
   get not_cancellable() { return tx("Silme iptal edilemez; fiziksel silme başlamış veya bekleyen bir istek yok.") },
   get already_deleted() { return tx("Bu backup dosyalarının tüm replikaları zaten silindi.") },
+  get restore_exceeds_quota() { return tx("Silme iptal edilirse depolama kotası aşılır; yedek geri alınamadı. Önce yer açın.") },
   get agent_unavailable() { return tx("Agent kullanılamıyor. Agent'ın tekrar bağlanması bekleniyor.") },
   get storage_unavailable() { return tx("Storage geçici olarak kullanılamıyor.") },
   get access_denied() { return tx("Storage erişim izni reddedildi.") },

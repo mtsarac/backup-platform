@@ -43,6 +43,7 @@ describe('platform failure messages', () => {
     [400, { error: 'invalid_request', field: 'name', code: 'invalid_characters' }, 'Girilen değer geçersiz karakterler içeriyor.'],
     [400, { error: 'invalid_request', field: 'endsAt', code: 'invalid_value' }, 'Girilen değer geçersiz.'],
     [409, { error: 'admission_denied', code: 'quota_exceeded' }, 'Bu yedek, depolama kotasında kalan alana sığmıyor; yeni yedekleme başlatılmadı. Mevcut yedekler silinmedi ve geri yüklenebilir.'],
+    [409, { error: 'restore_exceeds_quota' }, 'Silme iptal edilirse depolama kotası aşılır; yedek geri alınamadı. Önce yer açın.'],
     [409, { error: 'admission_denied', code: 'quota_size_unknown' }, 'Yedek boyutu henüz bilinmediği için kesin depolama kotasında güvenli alan ayrılamadı; yeni yedekleme başlatılmadı. Boyut tahmininin belirlenmesi için yöneticiye başvurun.'],
     [422, { error: 'storage_error', code: 'QuotaExceeded' }, 'Gerçek yedek boyutu kesin depolama kotasında kullanılabilir alanı aşıyor; hedefe yükleme reddedildi.'],
     [409, { error: 'admission_denied', code: 'quota_bounded_upload_unsupported' }, 'Yedekleme bilgisayarı, yükleme öncesinde kesin depolama kotasını uygulamayı desteklemiyor; yedekleme bilgisayarını güncelleyin. Yeni yedekleme başlatılmadı.'],

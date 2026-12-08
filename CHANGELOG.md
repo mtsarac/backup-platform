@@ -20,5 +20,7 @@ Agent packages use the same `0.minor.patch` version scheme. Agents on the earlie
 - Ordinary retention preserves the newest successful backup per job that has an available verified replica. Manual deletion and subscription expiry remain independent.
 - Agent-direct downloads work with default Edge and Chrome settings: for a browser offer that hides its address behind a `.local` name, the platform adds a candidate at the address the browser connected from.
 - A direct upload that loses the backend while it registers or resolves its storage access now retries and pauses with its checkpoint kept instead of failing the backup. A bandwidth profile holds at most 200 schedule windows.
+- Cancelling a pending backup deletion answers `409` with `restore_exceeds_quota` when restoring its bytes would push a tenant on a finite package past its limit.
+- The newest successful backup of a job stays repairable (manual repair and automatic discovery) after its retention period passed, like it stays protected from retention.
 - Editing a backup job's database login deletes the login it replaces unless another job, restore or discovered instance still uses it, and a login stored for a restore form that is never submitted is removed after an hour.
 
