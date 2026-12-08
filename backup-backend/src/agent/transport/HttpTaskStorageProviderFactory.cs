@@ -579,10 +579,20 @@ public sealed class HttpTaskStorageProviderFactory(
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
-            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-                throw new StorageException(StorageFailureKind.AccessDenied, "The backend refused the direct upload intent.");
+            HttpResponseMessage response;
+            try { response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The backend is unreachable.", exception); }
+            using (response)
+            {
+                if (!response.IsSuccessStatusCode)
+                    throw new StorageException(RefusalKind(response.StatusCode), "The backend refused the direct upload intent.");
+            }
         }
+
+        private static StorageFailureKind RefusalKind(HttpStatusCode status) =>
+            status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError
+                ? StorageFailureKind.NetworkUnavailable : StorageFailureKind.AccessDenied;
 
         private async Task<TaskStorageAccessResponse> FetchAccessAsync(CancellationToken cancellationToken)
         {
@@ -607,7 +617,7 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
-                    throw new StorageException(StorageFailureKind.AccessDenied, "Failed to resolve direct storage access.");
+                    throw new StorageException(RefusalKind(response.StatusCode), "Failed to resolve direct storage access.");
                 var access = await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>(options: JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false)
                     ?? throw new StorageException(StorageFailureKind.Io, "Invalid direct storage access response.");
                 if (access.AccessToken is not null)
