@@ -16,7 +16,7 @@ export function PlatformNotificationTransportsPage() {
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
       {query.data && <>
         <EmailTransportCard transport={query.data.email} />
-        {isFeatureEnabled('sms') && <SmsTransportCard transport={query.data.sms} />}
+        {isFeatureEnabled('sms') && query.data.sms && <SmsTransportCard transport={query.data.sms} />}
       </>}
     </QueryState>
     <NotificationAdministration />

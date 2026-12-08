@@ -18,8 +18,7 @@ import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { failedDeliveryKeys, useFailedDeliveries } from './hooks'
-
-interface Retention { retentionDays: number }
+import type { NotificationHistoryRetention as Retention } from './types'
 
 const listConfig = {
   search: true,

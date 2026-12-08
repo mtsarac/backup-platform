@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
-import { paged, renderPlatform } from '@/features/platform/test-utils'
+import { usagePage, renderPlatform } from '@/features/platform/test-utils'
 import type { QuotaState, StorageUsageRow } from '@/features/storage/types'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { DashboardQuotaAttention } from './dashboard-quota-attention'
@@ -26,7 +26,7 @@ const byState: Partial<Record<QuotaState, StorageUsageRow[]>> = {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => paged(byState[filters.quotaState as QuotaState] ?? []))
+  vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => usagePage(byState[filters.quotaState as QuotaState] ?? []))
 })
 afterEach(() => changeLanguage('tr'))
 
@@ -49,7 +49,7 @@ describe('platform quota attention overview', () => {
     vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => {
       const items = filters.quotaState === 'Warning' ? warningRows : []
       const page = filters.page ?? 1
-      return paged(items.slice((page - 1) * 5, page * 5), { page, pageSize: 5, totalCount: items.length })
+      return usagePage(items.slice((page - 1) * 5, page * 5), { page, pageSize: 5, totalCount: items.length })
     })
     renderPlatform(<DashboardQuotaAttention />)
     expect(await screen.findByText('Warning 5')).toBeInTheDocument()
@@ -59,7 +59,7 @@ describe('platform quota attention overview', () => {
   })
 
   it('says so in plain words when nobody is near a limit', async () => {
-    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(paged([]))
+    vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
     renderPlatform(<DashboardQuotaAttention />)
     expect(await screen.findByText('Limite yaklaşan veya limiti aşan tenant yok.')).toBeInTheDocument()
   })

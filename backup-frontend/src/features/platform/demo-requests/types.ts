@@ -1,10 +1,5 @@
-export interface DemoRequest {
-  id: string
-  name: string
-  company: string
-  email: string
-  message: string
-  createdAt: string
-}
+import type { components } from '@/lib/api/generated'
 
-export interface DemoNotificationPreference { enabled: boolean }
+export type DemoRequest = components['schemas']['DemoRequestResponse']
+
+export type DemoNotificationPreference = components['schemas']['DemoRequestNotificationPreferenceResponse']

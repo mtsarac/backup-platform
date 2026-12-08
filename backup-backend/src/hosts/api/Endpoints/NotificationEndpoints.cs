@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BackupPlatform.Api.Flags;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Api.Security;
@@ -86,6 +87,22 @@ public sealed record NotificationPolicyResponse(
 
 public sealed record NotificationTestResponse(Guid DeliveryId);
 
+public sealed record EmailTransportResponse(
+    bool Enabled, bool Configured, string? Host, int? Port, string Security, string? Username, string? FromAddress, string? FromName,
+    bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt);
+
+public sealed record SmsTransportResponse(
+    bool Enabled, bool Configured, string Provider, string? Endpoint, string Authentication, string? Username, string? HeaderName, string? Sender,
+    bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt);
+
+public sealed record NotificationTransportsResponse(EmailTransportResponse Email, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SmsTransportResponse? Sms = null);
+
+public sealed record FailedDeliveryResponse(
+    Guid Id, Guid TenantId, Guid EventId, string EventType, string Phase, string Severity, string? SubjectKind, string? SubjectName,
+    string ChannelKind, string ChannelName, string TargetDisplay, int Attempts, string? ErrorCode, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+
+public sealed record NotificationHistoryRetentionResponse(int RetentionDays);
+
 /// <summary>
 /// Notification administration. Tenant routes are tenant-administrator only and bind every lookup to the member's own tenant, so another tenant's id is
 /// not found; platform routes (the SMTP relay and the SMS gateway) are PlatformAdmin only. A response never contains a secret value or a full target:
@@ -123,16 +140,20 @@ public static class NotificationEndpoints
         tenant.MapGet("/deliveries", ListDeliveriesAsync).WithListQuery().Produces<PagedResult<NotificationDeliveryView>>();
 
         var platform = endpoints.MapGroup("/api/platform/notification-transports").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.MapGet("", ListTransportsAsync);
-        platform.MapPut("/email", PutEmailTransportAsync);
-        if (endpoints.IsFeatureEnabled(Features.Sms)) platform.MapPut("/sms", PutSmsTransportAsync);
-        platform.MapPut("/{key}/secret", SetTransportSecretAsync);
-        platform.MapDelete("/{key}/secret", ClearTransportSecretAsync);
+        platform.MapGet("", ListTransportsAsync).Produces<NotificationTransportsResponse>();
+        platform.MapPut("/email", PutEmailTransportAsync).Produces<EmailTransportResponse>();
+        if (endpoints.IsFeatureEnabled(Features.Sms)) platform.MapPut("/sms", PutSmsTransportAsync).Produces<SmsTransportResponse>();
+        platform.MapPut("/email/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Email, r, f, u, s, c)).Produces<EmailTransportResponse>();
+        platform.MapDelete("/email/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Email, f, u, s, c)).Produces<EmailTransportResponse>();
+        platform.MapPut("/sms/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Sms, r, f, u, s, c)).Produces<SmsTransportResponse>();
+        platform.MapDelete("/sms/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Sms, f, u, s, c)).Produces<SmsTransportResponse>();
+        platform.MapPut("/{key}/secret", SetTransportSecretAsync).ExcludeFromDescription();
+        platform.MapDelete("/{key}/secret", ClearTransportSecretAsync).ExcludeFromDescription();
         var administration = endpoints.MapGroup("/api/platform/notifications").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        administration.MapGet("/deliveries/failed", ListFailedDeliveriesAsync).WithListQuery();
+        administration.MapGet("/deliveries/failed", ListFailedDeliveriesAsync).WithListQuery().Produces<PagedResult<FailedDeliveryResponse>>();
         administration.MapPost("/deliveries/{id:guid}/retry", RetryDeliveryAsync);
-        administration.MapGet("/history-retention", GetHistoryRetentionAsync);
-        administration.MapPut("/history-retention", PutHistoryRetentionAsync);
+        administration.MapGet("/history-retention", GetHistoryRetentionAsync).Produces<NotificationHistoryRetentionResponse>();
+        administration.MapPut("/history-retention", PutHistoryRetentionAsync).Produces<NotificationHistoryRetentionResponse>();
         return endpoints;
     }
 
@@ -264,18 +285,14 @@ public static class NotificationEndpoints
         GuardAsync(async () =>
         {
             var result = await store.ListFailedDeliveriesAsync(list.ToQuery(), cancellationToken);
-            return Results.Ok(new
-            {
-                items = result.Items.Select(row => new
-                {
-                    id = row.Delivery.Id, tenantId = row.Delivery.TenantId.Value, eventId = row.Delivery.EventId, eventType = row.EventType,
-                    phase = row.Phase.ToString().ToLowerInvariant(), severity = row.Severity.ToString().ToLowerInvariant(),
-                    subjectKind = row.SubjectKind, subjectName = row.SubjectName, channelKind = row.Delivery.ChannelKind.ToString().ToLowerInvariant(),
-                    channelName = row.Delivery.ChannelName, targetDisplay = row.Delivery.TargetDisplay, attempts = row.Delivery.AttemptCount,
-                    errorCode = row.Delivery.ErrorCode, createdAt = row.Delivery.CreatedAt, completedAt = row.Delivery.CompletedAt
-                }).ToList(),
-                totalCount = result.TotalCount, page = result.Page, pageSize = result.PageSize
-            });
+            return Results.Ok(new PagedResult<FailedDeliveryResponse>(
+                result.Items.Select(row => new FailedDeliveryResponse(
+                    row.Delivery.Id, row.Delivery.TenantId.Value, row.Delivery.EventId, row.EventType,
+                    row.Phase.ToString().ToLowerInvariant(), row.Severity.ToString().ToLowerInvariant(),
+                    row.SubjectKind, row.SubjectName, row.Delivery.ChannelKind.ToString().ToLowerInvariant(),
+                    row.Delivery.ChannelName, row.Delivery.TargetDisplay, row.Delivery.AttemptCount,
+                    row.Delivery.ErrorCode, row.Delivery.CreatedAt, row.Delivery.CompletedAt)).ToList(),
+                result.TotalCount, result.Page, result.PageSize));
         });
 
     private static async Task<IResult> RetryDeliveryAsync(Guid id, ICurrentUser user, INotificationStore store, CancellationToken cancellationToken) =>
@@ -283,7 +300,7 @@ public static class NotificationEndpoints
             ? Results.NoContent() : Results.Conflict(new { error = "delivery_not_failed" });
 
     private static async Task<IResult> GetHistoryRetentionAsync(INotificationStore store, CancellationToken cancellationToken) =>
-        Results.Ok(new { retentionDays = await store.GetHistoryRetentionDaysAsync(cancellationToken) });
+        Results.Ok(new NotificationHistoryRetentionResponse(await store.GetHistoryRetentionDaysAsync(cancellationToken)));
 
     private static Task<IResult> PutHistoryRetentionAsync(NotificationHistoryRetentionRequest request, ICurrentUser user, INotificationStore store, CancellationToken cancellationToken) =>
         GuardAsync(async () =>
@@ -291,7 +308,7 @@ public static class NotificationEndpoints
             var days = request.RetentionDays ?? throw new InvalidNotificationException("retentionDays", "required");
             if (days is < 1 or > 36500) throw new InvalidNotificationException("retentionDays", "invalid_value");
             await store.SetHistoryRetentionDaysAsync(days, PlatformActor(user), cancellationToken);
-            return Results.Ok(new { retentionDays = days });
+            return Results.Ok(new NotificationHistoryRetentionResponse(days));
         });
 
     // ---- platform transports ------------------------------------------------------------------------------------------------------------
@@ -299,7 +316,7 @@ public static class NotificationEndpoints
     private static async Task<IResult> ListTransportsAsync(FeatureFlags flags, NotificationTransportService service, CancellationToken cancellationToken)
     {
         var transports = await service.ListAsync(cancellationToken);
-        return flags.IsEnabled(Features.Sms) ? Results.Ok(new { email = ToEmailResponse(transports[0]), sms = ToSmsResponse(transports[1]) }) : Results.Ok(new { email = ToEmailResponse(transports[0]) });
+        return Results.Ok(new NotificationTransportsResponse(ToEmailResponse(transports[0]), flags.IsEnabled(Features.Sms) ? ToSmsResponse(transports[1]) : null));
     }
 
     private static Task<IResult> PutEmailTransportAsync(EmailTransportRequest request, ICurrentUser user, NotificationTransportService service, CancellationToken cancellationToken) =>
@@ -335,25 +352,19 @@ public static class NotificationEndpoints
     private static IResult RespondTransport(NotificationResult<NotificationTransportView> result) =>
         !result.Succeeded ? Failure(result.Outcome) : Results.Ok(result.Value!.Key == NotificationTransports.Email ? ToEmailResponse(result.Value) : ToSmsResponse(result.Value));
 
-    private static object ToEmailResponse(NotificationTransportView view)
+    private static EmailTransportResponse ToEmailResponse(NotificationTransportView view)
     {
         string? Value(string key) => view.Configuration.TryGetValue(key, out var value) ? value : null;
-        return new
-        {
-            enabled = view.Enabled, configured = view.Configured, host = Value("host"), port = int.TryParse(Value("port"), out var port) ? port : (int?)null,
-            security = Value("security") ?? "starttls", username = Value("username"), fromAddress = Value("fromAddress"), fromName = Value("fromName"),
-            hasSecret = view.HasSecret, secretUpdatedAt = view.SecretUpdatedAt, updatedAt = view.UpdatedAt
-        };
+        return new EmailTransportResponse(
+            view.Enabled, view.Configured, Value("host"), int.TryParse(Value("port"), out var port) ? port : null, Value("security") ?? "starttls",
+            Value("username"), Value("fromAddress"), Value("fromName"), view.HasSecret, view.SecretUpdatedAt, view.UpdatedAt);
     }
 
-    private static object ToSmsResponse(NotificationTransportView view)
+    private static SmsTransportResponse ToSmsResponse(NotificationTransportView view)
     {
         string? Value(string key) => view.Configuration.TryGetValue(key, out var value) ? value : null;
-        return new
-        {
-            enabled = view.Enabled, configured = view.Configured, provider = Value("provider") ?? NotificationTransportRules.GenericHttpProvider, endpoint = Value("endpoint"),
-            authentication = Value("authentication") ?? "none", username = Value("username"), headerName = Value("headerName"), sender = Value("sender"),
-            hasSecret = view.HasSecret, secretUpdatedAt = view.SecretUpdatedAt, updatedAt = view.UpdatedAt
-        };
+        return new SmsTransportResponse(
+            view.Enabled, view.Configured, Value("provider") ?? NotificationTransportRules.GenericHttpProvider, Value("endpoint"), Value("authentication") ?? "none",
+            Value("username"), Value("headerName"), Value("sender"), view.HasSecret, view.SecretUpdatedAt, view.UpdatedAt);
     }
 }

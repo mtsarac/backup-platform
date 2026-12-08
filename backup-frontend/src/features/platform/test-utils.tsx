@@ -7,6 +7,7 @@ import { vi } from 'vitest'
 import { AuthContext } from '@/features/auth/auth-context'
 import type { TenantMembership, UserProfile } from '@/features/auth/types'
 import { LocationProbe } from './location-probe'
+import type { StorageUsageResult, StorageUsageRow } from '@/features/storage/types'
 import type { PagedResult, PlatformAgent } from './types'
 
 export const platformAdmin: UserProfile = { userId: 'admin-id', get displayName() { return tx("Platform Operatörü") }, role: 'PlatformAdmin', isPlatformAdmin: true }
@@ -14,6 +15,14 @@ export const tenantOwner: UserProfile = { userId: 'owner-id', get displayName() 
 
 export function paged<T>(items: T[], overrides: Partial<PagedResult<T>> = {}): PagedResult<T> {
   return { items, totalCount: items.length, page: 1, pageSize: 25, ...overrides }
+}
+
+export function usagePage(items: StorageUsageRow[], overrides: Partial<StorageUsageResult> = {}): StorageUsageResult {
+  return {
+    items, totalCount: items.length, page: 1, pageSize: 25, soldBytes: 0,
+    centralCapacity: { configured: false, status: 'CapacityUnavailable', totalBytes: null, usedBytes: null, freeBytes: null, reservedFreeBytes: null, uploadsAccepted: true, reportedAt: '2026-10-06T12:00:00Z' },
+    ...overrides,
+  }
 }
 
 export function makePlatformAgent(overrides: Partial<PlatformAgent> = {}): PlatformAgent {

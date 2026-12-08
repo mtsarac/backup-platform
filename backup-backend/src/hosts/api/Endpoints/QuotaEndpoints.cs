@@ -43,6 +43,39 @@ public sealed record TenantQuotaResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaEnforcementMode>))] QuotaEnforcementMode EnforcementMode,
     QuotaPlanResponse? Plan, IReadOnlyList<QuotaScopeSelectorResponse> IncludedStorageScopes, DateTimeOffset CalculatedAt);
 
+public sealed record QuotaPolicyResponse(
+    Guid PolicyId, string Key, string Name, int Version, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaAccountingMode>))] QuotaAccountingMode AccountingMode, IReadOnlyList<QuotaScopeSelectorResponse> IncludedStorageScopes,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaEnforcementMode>))] QuotaEnforcementMode EnforcementMode, string FinitePackageBehavior, int WarningThresholdPercent, int CriticalThresholdPercent, bool Enabled, bool IsDefault,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+public sealed record QuotaPolicyListResponse(IReadOnlyList<QuotaPolicyResponse> Items);
+
+public sealed record QuotaPolicyUpdateResponse(QuotaPolicyResponse Policy, int TenantsRecalculated);
+
+public sealed record QuotaPolicyReferenceResponse(Guid PolicyId, string Key, int Version);
+
+public sealed record TenantStorageUsageResponse(
+    Guid TenantId, long UsedBytes, long ReservedBytes, DateTimeOffset CalculatedAt, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaAccountingMode>))] QuotaAccountingMode AccountingMode, Guid PolicyId, string PolicyKey, int PolicyVersion, long Revision);
+
+public sealed record UsageReconciliationResponse(
+    Guid TenantId, bool Drifted, long? PreviousUsedBytes, long? PreviousReservedBytes, int? PreviousPolicyVersion,
+    long UsedBytes, long ReservedBytes, Guid PolicyId, int PolicyVersion, int ReservationsReleased);
+
+public sealed record PlatformTenantQuotaResponse(
+    Guid TenantId, long? LimitBytes, bool Unlimited, long UsedBytes, long ReservedBytes, long? RemainingBytes, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaState>))] QuotaState State,
+    int WarningThreshold, int CriticalThreshold, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaAccountingMode>))] QuotaAccountingMode AccountingMode, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaEnforcementMode>))] QuotaEnforcementMode EnforcementMode, [property: JsonConverter(typeof(JsonStringEnumConverter<EntitlementStatus>))] EntitlementStatus SubscriptionStatus,
+    bool NewBackupsAllowed, string? DenialCode, QuotaPolicyReferenceResponse Policy, QuotaPlanResponse? Plan,
+    IReadOnlyList<QuotaScopeSelectorResponse> IncludedStorageScopes, DateTimeOffset CalculatedAt);
+
+public sealed record StorageUsageRowResponse(
+    Guid TenantId, string TenantName, QuotaPlanResponse? Plan, [property: JsonConverter(typeof(JsonStringEnumConverter<EntitlementStatus>))] EntitlementStatus SubscriptionStatus, long? LimitBytes, bool Unlimited,
+    long? UsedBytes, long? ReservedBytes, long? RemainingBytes, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaState>))] QuotaState? State, int WarningThreshold, int CriticalThreshold,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaAccountingMode>))] QuotaAccountingMode AccountingMode, [property: JsonConverter(typeof(JsonStringEnumConverter<QuotaEnforcementMode>))] QuotaEnforcementMode EnforcementMode, bool NewBackupsAllowed, string? DenialCode, QuotaPolicyReferenceResponse Policy,
+    bool HasUsage, bool UsageCurrent, DateTimeOffset? CalculatedAt);
+
+public sealed record StorageUsageListResponse(
+    IReadOnlyList<StorageUsageRowResponse> Items, long TotalCount, int Page, int PageSize, long SoldBytes, CentralVolumeCapacity CentralCapacity);
+
 /// <summary>
 /// Quota: PlatformAdmin-only policy and usage administration (never tenant-scoped, so a tenant Owner/Admin membership grants nothing there) and
 /// one read-only tenant route that gives the tenant's own storage standing to any member of that tenant.
@@ -52,14 +85,14 @@ public static class QuotaEndpoints
     public static IEndpointRouteBuilder MapQuotaEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var platform = endpoints.MapGroup("/api/platform").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.MapGet("/quota-policies", ListPoliciesAsync);
-        platform.MapPost("/quota-policies", CreatePolicyAsync);
-        platform.MapPut("/quota-policies/{policyId:guid}", UpdatePolicyAsync);
-        platform.MapGet("/tenants/{tenantId:guid}/storage-usage", GetUsageAsync);
-        platform.MapGet("/tenants/{tenantId:guid}/quota", GetPlatformQuotaAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/storage-usage/reconcile", ReconcileAsync);
-        platform.MapPost("/tenants/{tenantId:guid}/storage-usage/rebuild", RebuildAsync);
-        platform.MapGet("/storage-usage", ListStorageUsageAsync).WithListQuery();
+        platform.MapGet("/quota-policies", ListPoliciesAsync).Produces<QuotaPolicyListResponse>();
+        platform.MapPost("/quota-policies", CreatePolicyAsync).Produces<QuotaPolicyResponse>(StatusCodes.Status201Created);
+        platform.MapPut("/quota-policies/{policyId:guid}", UpdatePolicyAsync).Produces<QuotaPolicyUpdateResponse>();
+        platform.MapGet("/tenants/{tenantId:guid}/storage-usage", GetUsageAsync).Produces<TenantStorageUsageResponse>();
+        platform.MapGet("/tenants/{tenantId:guid}/quota", GetPlatformQuotaAsync).Produces<PlatformTenantQuotaResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/storage-usage/reconcile", ReconcileAsync).Produces<UsageReconciliationResponse>();
+        platform.MapPost("/tenants/{tenantId:guid}/storage-usage/rebuild", RebuildAsync).Produces<UsageReconciliationResponse>();
+        platform.MapGet("/storage-usage", ListStorageUsageAsync).WithListQuery().Produces<StorageUsageListResponse>();
 
         var tenant = endpoints.MapTenantGroup();
         tenant.MapGet("/storage-quota", GetTenantQuotaAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<TenantQuotaResponse>();
@@ -67,7 +100,7 @@ public static class QuotaEndpoints
     }
 
     private static async Task<IResult> ListPoliciesAsync(QuotaPolicyAdministrationService service, CancellationToken cancellationToken) =>
-        Results.Ok(new { items = (await service.ListAsync(cancellationToken)).Select(ToResponse).ToList() });
+        Results.Ok(new QuotaPolicyListResponse((await service.ListAsync(cancellationToken)).Select(ToResponse).ToList()));
 
     private static Task<IResult> CreatePolicyAsync(
         QuotaPolicyRequest? request, ICurrentUser currentUser, QuotaPolicyAdministrationService service, CancellationToken cancellationToken) =>
@@ -89,7 +122,7 @@ public static class QuotaEndpoints
                 new QuotaPolicyId(policyId), request?.Name, request?.AccountingMode, Scopes(request), request?.EnforcementMode, request?.WarningThresholdPercent,
                 request?.CriticalThresholdPercent, request?.Enabled, currentUser.UserId!, cancellationToken);
             return change.Outcome is ManagedServiceOutcome.Changed or ManagedServiceOutcome.Unchanged
-                ? Results.Ok(new { policy = ToResponse(change.Value!.Policy), tenantsRecalculated = change.Value.TenantsRecalculated })
+                ? Results.Ok(new QuotaPolicyUpdateResponse(ToResponse(change.Value!.Policy), change.Value.TenantsRecalculated))
                 : Failure(change.Outcome, change.Code);
         });
 
@@ -113,25 +146,8 @@ public static class QuotaEndpoints
         }
         var result = await usage.ListStorageUsageAsync(new StorageUsageFilter(state, status), list.ToQuery(), time.GetUtcNow(), cancellationToken);
         var central = centralCapacity.ProbeVolume();
-        return Results.Ok(new
-        {
-            items = result.Items.Select(ToListItemResponse).ToList(),
-            totalCount = result.TotalCount,
-            page = result.Page,
-            pageSize = result.PageSize,
-            soldBytes = result.SoldBytes,
-            centralCapacity = new
-            {
-                configured = central.Configured,
-                status = central.Status,
-                totalBytes = central.TotalBytes,
-                usedBytes = central.UsedBytes,
-                freeBytes = central.FreeBytes,
-                reservedFreeBytes = central.ReservedFreeBytes,
-                uploadsAccepted = central.UploadsAccepted,
-                reportedAt = central.ReportedAt
-            }
-        });
+        return Results.Ok(new StorageUsageListResponse(
+            result.Items.Select(ToListItemResponse).ToList(), result.TotalCount, result.Page, result.PageSize, result.SoldBytes, central));
     }
 
     private static async Task<IResult> GetPlatformQuotaAsync(Guid tenantId, IStorageUsageService usage, TimeProvider time, CancellationToken cancellationToken)
@@ -184,50 +200,16 @@ public static class QuotaEndpoints
         _ => Results.Problem(statusCode: StatusCodes.Status500InternalServerError)
     };
 
-    private static object ToResponse(QuotaPolicyView policy) => new
-    {
-        policyId = policy.Id.Value,
-        key = policy.Key,
-        name = policy.Name,
-        version = policy.Version,
-        accountingMode = policy.AccountingMode.ToString(),
-        includedStorageScopes = ScopesResponse(policy.IncludedStorageScopes),
-        enforcementMode = policy.EnforcementMode.ToString(),
-        finitePackageBehavior = "AllDestinationsHardLimit",
-        warningThresholdPercent = policy.WarningThresholdPercent,
-        criticalThresholdPercent = policy.CriticalThresholdPercent,
-        enabled = policy.Enabled,
-        isDefault = policy.IsDefault,
-        createdAt = policy.CreatedAt,
-        updatedAt = policy.UpdatedAt
-    };
+    private static QuotaPolicyResponse ToResponse(QuotaPolicyView policy) => new(
+        policy.Id.Value, policy.Key, policy.Name, policy.Version, policy.AccountingMode, ScopesResponse(policy.IncludedStorageScopes), policy.EnforcementMode,
+        "AllDestinationsHardLimit", policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.Enabled, policy.IsDefault, policy.CreatedAt, policy.UpdatedAt);
 
-    private static object ToResponse(TenantStorageUsageView usage) => new
-    {
-        tenantId = usage.TenantId.Value,
-        usedBytes = usage.UsedBytes,
-        reservedBytes = usage.ReservedBytes,
-        calculatedAt = usage.CalculatedAt,
-        accountingMode = usage.AccountingMode.ToString(),
-        policyId = usage.PolicyId.Value,
-        policyKey = usage.PolicyKey,
-        policyVersion = usage.PolicyVersion,
-        revision = usage.Revision
-    };
+    private static TenantStorageUsageResponse ToResponse(TenantStorageUsageView usage) => new(
+        usage.TenantId.Value, usage.UsedBytes, usage.ReservedBytes, usage.CalculatedAt, usage.AccountingMode, usage.PolicyId.Value, usage.PolicyKey, usage.PolicyVersion, usage.Revision);
 
-    private static object ToResponse(UsageReconciliation result) => new
-    {
-        tenantId = result.TenantId.Value,
-        drifted = result.Drifted,
-        previousUsedBytes = result.PreviousUsedBytes,
-        previousReservedBytes = result.PreviousReservedBytes,
-        previousPolicyVersion = result.PreviousPolicyVersion,
-        usedBytes = result.UsedBytes,
-        reservedBytes = result.ReservedBytes,
-        policyId = result.PolicyId.Value,
-        policyVersion = result.PolicyVersion,
-        reservationsReleased = result.ReservationsReleased
-    };
+    private static UsageReconciliationResponse ToResponse(UsageReconciliation result) => new(
+        result.TenantId.Value, result.Drifted, result.PreviousUsedBytes, result.PreviousReservedBytes, result.PreviousPolicyVersion,
+        result.UsedBytes, result.ReservedBytes, result.PolicyId.Value, result.PolicyVersion, result.ReservationsReleased);
 
     private static TenantQuotaResponse ToTenantResponse(TenantQuotaStatus status) => new(
         status.LimitBytes, status.IsUnlimited, status.UsedBytes, status.ReservedBytes, status.RemainingBytes, status.State,
@@ -239,60 +221,27 @@ public static class QuotaEndpoints
             : new QuotaScopeSelectorResponse(QuotaScopeRule.KindName(selector.Kind), selector.Values)).ToList(),
         status.UsageCalculatedAt);
 
-    private static object ToPlatformResponse(TenantQuotaStatus status) => new
-    {
-        tenantId = status.TenantId.Value,
-        limitBytes = status.LimitBytes,
-        unlimited = status.IsUnlimited,
-        usedBytes = status.UsedBytes,
-        reservedBytes = status.ReservedBytes,
-        remainingBytes = status.RemainingBytes,
-        state = status.State.ToString(),
-        warningThreshold = status.WarningThresholdPercent,
-        criticalThreshold = status.CriticalThresholdPercent,
-        accountingMode = status.AccountingMode.ToString(),
-        enforcementMode = status.EnforcementMode.ToString(),
-        subscriptionStatus = status.EntitlementStatus.ToString(),
-        newBackupsAllowed = status.NewBackupsAllowed,
-        denialCode = status.DenialCode,
-        policy = new { policyId = status.PolicyId.Value, key = status.PolicyKey, version = status.PolicyVersion },
-        plan = PlanResponse(status.Plan),
-        includedStorageScopes = ScopesResponse(status.IncludedStorageScopes),
-        calculatedAt = status.UsageCalculatedAt
-    };
+    private static PlatformTenantQuotaResponse ToPlatformResponse(TenantQuotaStatus status) => new(
+        status.TenantId.Value, status.LimitBytes, status.IsUnlimited, status.UsedBytes, status.ReservedBytes, status.RemainingBytes, status.State,
+        status.WarningThresholdPercent, status.CriticalThresholdPercent, status.AccountingMode, status.EnforcementMode, status.EntitlementStatus,
+        status.NewBackupsAllowed, status.DenialCode, new QuotaPolicyReferenceResponse(status.PolicyId.Value, status.PolicyKey, status.PolicyVersion),
+        PlanResponse(status.Plan), ScopesResponse(status.IncludedStorageScopes), status.UsageCalculatedAt);
 
-    private static object ToListItemResponse(TenantStorageUsageListItem item) => new
-    {
-        tenantId = item.TenantId.Value,
-        tenantName = item.TenantName,
-        plan = PlanResponse(item.Quota.Plan),
-        subscriptionStatus = item.Quota.EntitlementStatus.ToString(),
-        limitBytes = item.Quota.LimitBytes,
-        unlimited = item.Quota.IsUnlimited,
-        // No stored projection: the figures and the state do not exist yet, and are reported as absent rather than as a computed zero.
-        usedBytes = item.HasUsage ? item.Quota.UsedBytes : (long?)null,
-        reservedBytes = item.HasUsage ? item.Quota.ReservedBytes : (long?)null,
-        remainingBytes = item.HasUsage ? item.Quota.RemainingBytes : null,
-        state = item.HasUsage ? item.Quota.State.ToString() : null,
-        warningThreshold = item.Quota.WarningThresholdPercent,
-        criticalThreshold = item.Quota.CriticalThresholdPercent,
-        accountingMode = item.Quota.AccountingMode.ToString(),
-        enforcementMode = item.Quota.EnforcementMode.ToString(),
-        newBackupsAllowed = item.Quota.NewBackupsAllowed,
-        denialCode = item.Quota.DenialCode,
-        policy = new { policyId = item.Quota.PolicyId.Value, key = item.Quota.PolicyKey, version = item.Quota.PolicyVersion },
-        hasUsage = item.HasUsage,
-        usageCurrent = item.UsageCurrent,
-        calculatedAt = item.CalculatedAt
-    };
+    private static StorageUsageRowResponse ToListItemResponse(TenantStorageUsageListItem item) => new(
+        item.TenantId.Value, item.TenantName, PlanResponse(item.Quota.Plan), item.Quota.EntitlementStatus, item.Quota.LimitBytes, item.Quota.IsUnlimited,
+        item.HasUsage ? item.Quota.UsedBytes : null, item.HasUsage ? item.Quota.ReservedBytes : null, item.HasUsage ? item.Quota.RemainingBytes : null,
+        item.HasUsage ? item.Quota.State : null, item.Quota.WarningThresholdPercent, item.Quota.CriticalThresholdPercent,
+        item.Quota.AccountingMode, item.Quota.EnforcementMode, item.Quota.NewBackupsAllowed, item.Quota.DenialCode,
+        new QuotaPolicyReferenceResponse(item.Quota.PolicyId.Value, item.Quota.PolicyKey, item.Quota.PolicyVersion),
+        item.HasUsage, item.UsageCurrent, item.CalculatedAt);
 
-    private static object? PlanResponse(TenantPlanSummary? plan) => plan is null
+    private static QuotaPlanResponse? PlanResponse(TenantPlanSummary? plan) => plan is null
         ? null
-        : new { name = plan.Name, isSystem = plan.IsSystem, systemKey = plan.SystemKey, subscriptionEndsAt = plan.SubscriptionEndsAt };
+        : new QuotaPlanResponse(plan.Name, plan.IsSystem, plan.SystemKey, plan.SubscriptionEndsAt);
 
-    private static object ScopesResponse(QuotaScopeRule scopes) => scopes.Selectors.Select(selector => selector.Kind == QuotaScopeKind.All
-        ? (object)new { kind = QuotaScopeRule.KindName(selector.Kind) }
-        : new { kind = QuotaScopeRule.KindName(selector.Kind), values = selector.Values }).ToList();
+    private static IReadOnlyList<QuotaScopeSelectorResponse> ScopesResponse(QuotaScopeRule scopes) => scopes.Selectors.Select(selector => selector.Kind == QuotaScopeKind.All
+        ? new QuotaScopeSelectorResponse(QuotaScopeRule.KindName(selector.Kind))
+        : new QuotaScopeSelectorResponse(QuotaScopeRule.KindName(selector.Kind), selector.Values)).ToList();
 
     private static bool TryEnum<T>(string? text, out T? value) where T : struct, Enum
     {

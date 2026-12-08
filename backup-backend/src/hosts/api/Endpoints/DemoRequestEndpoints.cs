@@ -16,6 +16,10 @@ public sealed class DemoRequestBody
 
 public sealed record DemoRequestCreatedResponse(Guid Id);
 
+public sealed record DemoRequestResponse(Guid Id, string Name, string Company, string Email, string Message, DateTimeOffset CreatedAt);
+
+public sealed record DemoRequestNotificationPreferenceResponse(bool Enabled);
+
 public sealed class DemoRequestNotificationPreference
 {
     public bool? Enabled { get; init; }
@@ -29,9 +33,9 @@ public static class DemoRequestEndpoints
     {
         var group = endpoints.MapGroup("/api/demo-requests");
         group.MapPost("", CreateAsync).AllowAnonymous().RequireRateLimiting(AgentRateLimitOptions.Policies.DemoRequests).Produces<DemoRequestCreatedResponse>(StatusCodes.Status201Created);
-        group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        group.MapGet("/notification-preference", GetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        group.MapPut("/notification-preference", SetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
+        group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<DemoRequestResponse[]>();
+        group.MapGet("/notification-preference", GetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<DemoRequestNotificationPreferenceResponse>();
+        group.MapPut("/notification-preference", SetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<DemoRequestNotificationPreferenceResponse>();
         return endpoints;
     }
 
@@ -62,13 +66,11 @@ public static class DemoRequestEndpoints
     }
 
     private static async Task<IResult> ListAsync(IDemoRequestStore store, CancellationToken cancellationToken) =>
-        Results.Ok((await store.ListAsync(cancellationToken)).Select(request => new
-        {
-            id = request.Id, name = request.Name, company = request.Company, email = request.Email, message = request.Message, createdAt = request.CreatedAt
-        }));
+        Results.Ok((await store.ListAsync(cancellationToken)).Select(request =>
+            new DemoRequestResponse(request.Id, request.Name, request.Company, request.Email, request.Message, request.CreatedAt)));
 
     private static async Task<IResult> GetPreferenceAsync(ICurrentUser currentUser, IDemoRequestStore store, CancellationToken cancellationToken) =>
-        Results.Ok(new { enabled = await store.GetEmailOptInAsync(currentUser.UserId!, cancellationToken) });
+        Results.Ok(new DemoRequestNotificationPreferenceResponse(await store.GetEmailOptInAsync(currentUser.UserId!, cancellationToken)));
 
     private static async Task<IResult> SetPreferenceAsync(
         DemoRequestNotificationPreference? body, ICurrentUser currentUser, IDemoRequestStore store, TimeProvider time, CancellationToken cancellationToken)
@@ -76,6 +78,6 @@ public static class DemoRequestEndpoints
         if (body?.Enabled is not { } enabled)
             return Results.BadRequest(new { error = "invalid_request", field = "enabled", code = "required" });
         await store.SetEmailOptInAsync(currentUser.UserId!, enabled, time.GetUtcNow(), cancellationToken);
-        return Results.Ok(new { enabled });
+        return Results.Ok(new DemoRequestNotificationPreferenceResponse(enabled));
     }
 }
