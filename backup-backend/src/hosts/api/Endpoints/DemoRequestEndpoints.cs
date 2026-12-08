@@ -33,7 +33,7 @@ public static class DemoRequestEndpoints
     {
         var group = endpoints.MapGroup("/api/demo-requests");
         group.MapPost("", CreateAsync).AllowAnonymous().RequireRateLimiting(AgentRateLimitOptions.Policies.DemoRequests).Produces<DemoRequestCreatedResponse>(StatusCodes.Status201Created);
-        group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<DemoRequestResponse[]>();
+        group.MapGet("", ListAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).WithListQuery().Produces<PagedResult<DemoRequestResponse>>();
         group.MapGet("/notification-preference", GetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<DemoRequestNotificationPreferenceResponse>();
         group.MapPut("/notification-preference", SetPreferenceAsync).RequireAuthorization(AuthorizationPolicies.PlatformAdmin).Produces<DemoRequestNotificationPreferenceResponse>();
         return endpoints;
@@ -65,9 +65,13 @@ public static class DemoRequestEndpoints
         }
     }
 
-    private static async Task<IResult> ListAsync(IDemoRequestStore store, CancellationToken cancellationToken) =>
-        Results.Ok((await store.ListAsync(cancellationToken)).Select(request =>
-            new DemoRequestResponse(request.Id, request.Name, request.Company, request.Email, request.Message, request.CreatedAt)));
+    private static async Task<IResult> ListAsync([AsParameters] ListParams list, IDemoRequestStore store, CancellationToken cancellationToken)
+    {
+        var page = await store.ListAsync(list.ToQuery(), cancellationToken);
+        return Results.Ok(new PagedResult<DemoRequestResponse>(
+            [.. page.Items.Select(request => new DemoRequestResponse(request.Id, request.Name, request.Company, request.Email, request.Message, request.CreatedAt))],
+            page.TotalCount, page.Page, page.PageSize));
+    }
 
     private static async Task<IResult> GetPreferenceAsync(ICurrentUser currentUser, IDemoRequestStore store, CancellationToken cancellationToken) =>
         Results.Ok(new DemoRequestNotificationPreferenceResponse(await store.GetEmailOptInAsync(currentUser.UserId!, cancellationToken)));

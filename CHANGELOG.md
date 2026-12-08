@@ -23,4 +23,4 @@ Agent packages use the same `0.minor.patch` version scheme. Agents on the earlie
 - Cancelling a pending backup deletion answers `409` with `restore_exceeds_quota` when restoring its bytes would push a tenant on a finite package past its limit.
 - The newest successful backup of a job stays repairable (manual repair and automatic discovery) after its retention period passed, like it stays protected from retention.
 - Editing a backup job's database login deletes the login it replaces unless another job, restore or discovered instance still uses it, and a login stored for a restore form that is never submitted is removed after an hour.
-
+- The platform demo request list is paged, searchable and sortable on the server, newest first by default. `GET /api/demo-requests` answers `{ items, totalCount, page, pageSize }` like the other platform lists.

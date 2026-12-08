@@ -3712,7 +3712,13 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    Page?: string;
+                    PageSize?: number;
+                    Search?: string;
+                    Sort?: string;
+                    Dir?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3725,7 +3731,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["DemoRequestResponse"][];
+                        "application/json": components["schemas"]["PagedResultOfDemoRequestResponse"];
                     };
                 };
             };
@@ -13314,6 +13320,15 @@ export interface components {
         };
         PagedResultOfBackupArtifactView: {
             items: components["schemas"]["BackupArtifactView"][];
+            /** Format: int64 */
+            totalCount: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedResultOfDemoRequestResponse: {
+            items: components["schemas"]["DemoRequestResponse"][];
             /** Format: int64 */
             totalCount: number;
             /** Format: int32 */

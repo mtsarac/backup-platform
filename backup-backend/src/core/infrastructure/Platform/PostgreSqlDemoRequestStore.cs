@@ -1,6 +1,8 @@
+using BackupPlatform.Application.Lists;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Notifications;
+using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Notifications;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -23,10 +25,19 @@ public sealed class PostgreSqlDemoRequestStore(DbContextOptions<PlatformDbContex
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<DemoRequest>> ListAsync(CancellationToken cancellationToken)
+    private static readonly SortMap<DemoRequest> Sorts = SortMap<DemoRequest>.Create()
+        .Text("name", request => request.Name)
+        .Text("company", request => request.Company)
+        .Text("email", request => request.Email)
+        .Date("createdAt", request => request.CreatedAt);
+
+    public async Task<PagedResult<DemoRequest>> ListAsync(ListQuery query, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.DemoRequests.AsNoTracking().OrderByDescending(request => request.CreatedAt).ThenBy(request => request.Id).ToListAsync(cancellationToken);
+        return await context.DemoRequests.AsNoTracking()
+            .ApplySearch(query, request => request.Name, request => request.Company, request => request.Email, request => request.Message)
+            .ApplySort(Sorts, query, "createdAt", request => request.Id)
+            .ToPagedResultAsync(query, cancellationToken);
     }
 
     public async Task<bool> GetEmailOptInAsync(UserId userId, CancellationToken cancellationToken)

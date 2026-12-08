@@ -1,11 +1,15 @@
+import { AccessDenied } from '@/components/auth/access-denied'
 import { DataTable } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
-import { compareDate, compareText } from '@/features/lists/compare'
+import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListToolbar } from '@/features/lists/list-toolbar'
-import { useClientList } from '@/features/lists/use-client-list'
+import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
+import { isForbidden } from '@/lib/api/client'
+import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { tx, useLanguage } from '@/lib/i18n'
 import { formatDateTime } from '@/lib/format'
+import { useDemoRequests } from './hooks'
 import type { DemoRequest } from './types'
 
 const listConfig = {
@@ -13,22 +17,11 @@ const listConfig = {
   sort: { first: { name: 'asc', company: 'asc', email: 'asc', createdAt: 'desc' }, default: { key: 'createdAt', dir: 'desc' } },
 } as const
 
-const comparators = {
-  name: (a: DemoRequest, b: DemoRequest) => compareText(a.name, b.name),
-  company: (a: DemoRequest, b: DemoRequest) => compareText(a.company, b.company),
-  email: (a: DemoRequest, b: DemoRequest) => compareText(a.email, b.email),
-  createdAt: (a: DemoRequest, b: DemoRequest) => compareDate(a.createdAt, b.createdAt),
-}
-
-export function DemoRequestsTable({ rows, isPending, error, onRetry }: { rows: readonly DemoRequest[]; isPending: boolean; error: unknown; onRetry: () => void }) {
+export function DemoRequestsTable() {
   useLanguage()
   const state = useListState(listConfig)
-  const list = useClientList(rows, state, {
-    searchText: (row) => `${row.name} ${row.company} ${row.email} ${row.message}`,
-    comparators,
-    tieBreak: (a, b) => compareText(a.id, b.id),
-    pageSize: state.pageSize,
-  })
+  const query = useDemoRequests(toServerQuery(state))
+  const data = query.data
   const columns: Column<DemoRequest>[] = [
     { key: 'name', card: 'title', header: tx('Ad'), sortable: true, wrap: true, render: (row) => <span className="font-medium">{row.name}</span> },
     { key: 'company', header: tx('Şirket'), sortable: true, wrap: true, render: (row) => row.company },
@@ -36,21 +29,22 @@ export function DemoRequestsTable({ rows, isPending, error, onRetry }: { rows: r
     { key: 'message', header: tx('Mesaj'), wrap: true, render: (row) => row.message },
     { key: 'createdAt', header: tx('Talep zamanı'), sortable: true, render: (row) => formatDateTime(row.createdAt) },
   ]
-  const empty = !isPending && !error && rows.length === 0
+  if (isForbidden(query.error)) return <AccessDenied what={platformOnlyMessage()} />
+  const empty = data !== undefined && data.totalCount === 0 && !state.filtering
   return <div className="space-y-4">
-    {!empty && <ListToolbar state={state} label={tx('Demo talebi filtreleri')} total={list.total} search={{ label: tx('Ara'), placeholder: tx('Ad, şirket, e-posta veya mesaj') }} />}
+    {!empty && <ListToolbar state={state} label={tx('Demo talebi filtreleri')} total={data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('Ad, şirket, e-posta veya mesaj') }} />}
     <DataTable
-      rows={list.rows}
+      rows={data?.items ?? []}
       columns={columns}
       keyExtractor={(row) => row.id}
       caption={tx('Demo talepleri')}
       sort={sortProps(state)}
-      isPending={isPending}
-      error={error}
-      onRetry={onRetry}
-      emptyMessage={empty ? tx('Henüz demo talebi yok.') : tx('Filtrelere uygun demo talebi bulunamadı.')}
+      isPending={query.isPending}
+      error={query.error}
+      onRetry={() => void query.refetch()}
+      emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : empty ? tx('Henüz demo talebi yok.') : tx('Filtrelere uygun demo talebi bulunamadı.')}
       onClearFilters={state.filtering ? state.clear : undefined}
-      pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }}
+      pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }}
     />
   </div>
 }
