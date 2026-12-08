@@ -34,17 +34,18 @@ public sealed class PostgreSqlTenantPurgeService(DbContextOptions<PlatformDbCont
             return TenantPurgeOutcome.ReplicasPending;
 
         var references = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var sql in new[] { "storage_connections", "notification_channels", "tenant_wrap_keys" })
+        foreach (var sql in new[] { "storage_connections", "notification_channels" })
         {
-            references.UnionWith(await context.Database.SqlQueryRaw<string>(
-                $"SELECT \"SecretReference\" AS \"Value\" FROM {sql} WHERE \"TenantId\" = {{0}} AND \"SecretReference\" IS NOT NULL", tenantId.Value).ToListAsync(cancellationToken));
+            references.UnionWith(await SecretReferencesAsync(context, sql, tenantId, cancellationToken));
         }
+        var wrapKeyReferences = await SecretReferencesAsync(context, "tenant_wrap_keys", tenantId, cancellationToken);
         foreach (var agentId in await context.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM agents WHERE \"TenantId\" = {tenantId.Value}").ToListAsync(cancellationToken))
         {
             try { references.UnionWith(await secretNames.ListAsync($"dbc-{agentId:N}-", cancellationToken)); }
             catch (Exception exception) when (exception is not OperationCanceledException) { return TenantPurgeOutcome.SecretsUnverifiable; }
         }
 
+        foreach (var reference in wrapKeyReferences) await secrets.DestroyAsync(new SecretReference(reference), cancellationToken);
         foreach (var reference in references) await secrets.DeleteAsync(new SecretReference(reference), cancellationToken);
 
         var users = await context.Database.SqlQuery<Guid>($"""
@@ -87,11 +88,15 @@ public sealed class PostgreSqlTenantPurgeService(DbContextOptions<PlatformDbCont
 
         await context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM tenants WHERE \"Id\" = {tenantId.Value}", cancellationToken);
         context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "tenant.deleted", tenantId, "tenant", tenantId.Value.ToString("D"),
-            new Dictionary<string, object?> { ["name"] = tenant.Name, ["forced"] = force, ["secretsRemoved"] = references.Count, ["accountsRemoved"] = users.Count }));
+            new Dictionary<string, object?> { ["name"] = tenant.Name, ["forced"] = force, ["secretsRemoved"] = references.Count + wrapKeyReferences.Count, ["accountsRemoved"] = users.Count }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return TenantPurgeOutcome.Completed;
     }
+
+    private static async Task<List<string>> SecretReferencesAsync(PlatformDbContext context, string table, TenantId tenantId, CancellationToken cancellationToken) =>
+        await context.Database.SqlQueryRaw<string>(
+            $"SELECT \"SecretReference\" AS \"Value\" FROM {table} WHERE \"TenantId\" = {{0}} AND \"SecretReference\" IS NOT NULL", tenantId.Value).ToListAsync(cancellationToken);
 
     private static async Task<HashSet<string>> Tables(PlatformDbContext context, string column, CancellationToken cancellationToken) =>
         [.. await context.Database.SqlQueryRaw<string>(

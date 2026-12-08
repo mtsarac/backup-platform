@@ -46,7 +46,7 @@ Treat the right to restore as the right to read the data.
 
 Secrets are stored through `ISecretStore` on the Database, Vault or AWS Secrets Manager provider. Owner decision (2026-12-07, #588): two removal operations with different guarantees.
 
-- `DestroyAsync` is irreversible on every provider and is used for retired tenant wrap keys. Vault removes the secret through the `metadata` endpoint (all versions and metadata, nothing to `undelete`), AWS calls `DeleteSecret` with `ForceDeleteWithoutRecovery` (no `RestoreSecret`), the Database provider deletes the row.
+- `DestroyAsync` is irreversible on every provider and is used for retired tenant wrap keys and for the wrap keys of a purged tenant. Vault removes the secret through the `metadata` endpoint (all versions and metadata, nothing to `undelete`), AWS calls `DeleteSecret` with `ForceDeleteWithoutRecovery` (no `RestoreSecret`), the Database provider deletes the row.
 - `DeleteAsync` keeps its recovery semantics and is used for database logins and all other secrets. Vault soft-deletes the latest version, AWS schedules deletion with a 7 day recovery window, and writing the same reference again restores it.
 
 ## Audit
