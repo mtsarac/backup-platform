@@ -89,9 +89,9 @@ public sealed class AgentUpdateManifestTests
         Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 1, 0), targetVersion, minSupported, out reason));
         Assert.Equal(AgentUpdateEligibility.CurrentIsNewer, reason);
 
-        // Below minimum supported version for update
-        Assert.False(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, minSupported, out reason));
-        Assert.Equal(AgentUpdateEligibility.BelowMinimumSupported, reason);
+        // Below the oldest supported version: it must be updated, not refused
+        Assert.True(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, minSupported, out reason));
+        Assert.Equal(AgentUpdateEligibility.Eligible, reason);
     }
 
     [Theory]

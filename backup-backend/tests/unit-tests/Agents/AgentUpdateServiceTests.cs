@@ -256,6 +256,20 @@ public sealed class AgentUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_release_already_staged_locally_is_not_downloaded_again()
+    {
+        var bytes = Tar();
+        var manifest = Sign(bytes, "linux-x64");
+        var package = Path.Combine(_root, "package");
+        var releases = Path.Combine(_root, "releases");
+        Assert.True(AgentUpdateService.NeedsDownload(releases, "2.0.0"));
+        await _updates.DownloadAsync(new BoundedReadStream(bytes), package, manifest, "linux-x64", Keys, default);
+        await _updates.StageAsync(package, releases, manifest, "linux-x64", Keys, default);
+        Assert.False(AgentUpdateService.NeedsDownload(releases, "2.0.0"));
+        Assert.True(AgentUpdateService.NeedsDownload(releases, "2.0.1"));
+    }
+
+    [Fact]
     public async Task Linux_activation_rolls_back_failed_start_but_keeps_acknowledged_release_and_preserves_state()
     {
         if (!OperatingSystem.IsLinux()) return;

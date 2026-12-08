@@ -89,7 +89,7 @@ internal sealed class AgentUpdateHostedService(IAgentUpdateClient client, IAgent
         var target = AgentUpdateService.ValidateManifest(manifest, platform, settings.TrustedKeys);
         if (!AgentUpdateService.CanonicalVersion(InstalledVersion(), out var current)
             || !AgentUpdatePolicy.IsEligible(current, target, Version.Parse(manifest.Payload.MinimumSupportedVersion), out _)) return false;
-        if (!gate.TryBeginUpdate()) return false;
+        if (!AgentUpdateService.NeedsDownload(Path.Combine(settings.Root, "releases"), manifest.Payload.Version) || !gate.TryBeginUpdate()) return false;
         var restart = false;
         try
         {

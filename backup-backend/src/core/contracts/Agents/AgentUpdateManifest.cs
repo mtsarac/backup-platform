@@ -36,21 +36,16 @@ public enum AgentUpdateEligibility
     Eligible,
     AlreadyUpToDate,
     CurrentIsNewer,
-    BelowMinimumSupported,
     RetiredVersionSeries
 }
 
 public static class AgentUpdatePolicy
 {
+    public static bool IsRetiredSeries(Version version) => version is { Major: 1, Minor: 0 };
+
     public static bool IsEligible(Version current, Version target, Version minSupported, out AgentUpdateEligibility reason)
     {
-        if (current < minSupported)
-        {
-            reason = AgentUpdateEligibility.BelowMinimumSupported;
-            return false;
-        }
-
-        if (target is { Major: 1, Minor: 0 })
+        if (IsRetiredSeries(target))
         {
             reason = AgentUpdateEligibility.RetiredVersionSeries;
             return false;

@@ -75,6 +75,20 @@ public sealed class FileAgentUpdateManifestStoreTests : IDisposable
         Assert.False(await restarted.SetRetiredAsync("linux-arm64", "3.0.0", true));
     }
 
+    [Fact]
+    public async Task The_retired_one_zero_series_never_shadows_the_newest_usable_release()
+    {
+        var bytes = "package"u8.ToArray();
+        var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var store = new FileAgentUpdateManifestStore(_root);
+        var usable = Manifest(bytes.Length, sha);
+        usable = usable with { Payload = usable.Payload with { Version = "0.4.0" } };
+        await store.SaveManifestAsync(usable, new MemoryStream(bytes));
+        var retiredSeries = usable with { Payload = usable.Payload with { Version = "1.0.5" } };
+        await store.SaveManifestAsync(retiredSeries, new MemoryStream(bytes));
+        Assert.Equal(usable, await store.GetLatestManifestAsync("linux-x64"));
+    }
+
     /// <summary>Deterministic bytes of a given length that are never held in memory; not seekable, so nothing can ask for its Length.</summary>
     private sealed class PatternStream(long length) : Stream
     {
