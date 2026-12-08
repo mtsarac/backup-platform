@@ -59,7 +59,7 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
         return Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private async Task ExecuteAsync(string sql)
+    private Task ExecuteAsync(string sql) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var connection = new SqlConnection(_connectionString);
         await connection.OpenAsync();
@@ -67,7 +67,7 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
         command.CommandText = sql;
         command.CommandTimeout = 180;
         await command.ExecuteNonQueryAsync();
-    }
+    });
 
     public async ValueTask DisposeAsync()
     {

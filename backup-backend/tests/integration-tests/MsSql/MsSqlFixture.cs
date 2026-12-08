@@ -150,14 +150,14 @@ public sealed class MsSqlFixture : IAsyncLifetime
     }
 
     /// <summary>Runs a statement as the administrative login, outside the provider, to arrange or independently verify server state.</summary>
-    public async Task ExecuteAsync(string sql)
+    public Task ExecuteAsync(string sql) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var connection = await OpenAdminAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.CommandTimeout = 300;
         await command.ExecuteNonQueryAsync();
-    }
+    });
 
     public async Task<IReadOnlyList<object?[]>> QueryAsync(string sql)
     {
