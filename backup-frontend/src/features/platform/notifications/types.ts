@@ -1,35 +1,22 @@
 import type { components } from '@/lib/api/generated'
+import type { Complete } from '@/lib/api/request-body'
 
 type Schemas = components['schemas']
 
 export type EmailSecurity = 'starttls' | 'implicit' | 'none'
 export type SmsAuthentication = 'none' | 'bearer' | 'basic' | 'header'
 
-export interface EmailTransportInput {
-  enabled: boolean
-  host: string
-  port: number
-  security: EmailSecurity
-  username: string | null
-  fromAddress: string
-  fromName: string | null
-}
+type EmailBody = Schemas['EmailTransportRequest']
+export type EmailTransportInput = Omit<Complete<EmailBody>, 'security' | 'username' | 'fromName'> & Pick<Required<EmailBody>, 'username' | 'fromName'> & { security: EmailSecurity }
 
 export type EmailTransport = Omit<Schemas['EmailTransportResponse'], 'security'> & { security: EmailSecurity }
 
-export interface SmsTransportInput {
-  enabled: boolean
-  provider: 'generic-http'
-  endpoint: string
-  authentication: SmsAuthentication
-  username: string | null
-  headerName: string | null
-  sender: string | null
-}
+type SmsBody = Schemas['SmsTransportRequest']
+export type SmsTransportInput = Omit<Complete<SmsBody>, 'provider' | 'authentication' | 'username' | 'headerName' | 'sender'> & Pick<Required<SmsBody>, 'username' | 'headerName' | 'sender'> & { provider: 'generic-http'; authentication: SmsAuthentication }
 
 export type SmsTransport = Omit<Schemas['SmsTransportResponse'], 'provider' | 'authentication'> & { provider: 'generic-http'; authentication: SmsAuthentication }
 
-export interface NotificationTransports { email: EmailTransport; sms?: SmsTransport | null }
+export type NotificationTransports = Omit<Schemas['NotificationTransportsResponse'], 'email' | 'sms'> & { email: EmailTransport; sms?: SmsTransport | null }
 
 export type FailedDelivery = Schemas['FailedDeliveryResponse']
 

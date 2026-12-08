@@ -1,5 +1,6 @@
 import type { ListQueryParams } from '@/features/platform/types'
 import type { components } from '@/lib/api/generated'
+import type { Complete } from '@/lib/api/request-body'
 export type QuotaState = components['schemas']['QuotaState']
 export type EntitlementStatus = components['schemas']['EntitlementStatus']
 export type AccountingMode = components['schemas']['QuotaAccountingMode']
@@ -36,19 +37,9 @@ export type StorageUsageResult = Omit<components['schemas']['StorageUsageListRes
 
 export type QuotaPolicy = Omit<components['schemas']['QuotaPolicyResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }
 
-export interface QuotaPolicyInput {
-  name: string
-  accountingMode: AccountingMode
-  includedStorageScopes: ScopeSelector[]
-  enforcementMode: EnforcementMode
-  warningThresholdPercent: number
-  criticalThresholdPercent: number
-  enabled: boolean
-}
-
-export interface CreateQuotaPolicyInput extends QuotaPolicyInput {
-  key: string
-}
+type QuotaPolicyBody = Complete<components['schemas']['QuotaPolicyRequest']>
+export type QuotaPolicyInput = Omit<QuotaPolicyBody, 'key' | 'accountingMode' | 'includedStorageScopes' | 'enforcementMode'> & { accountingMode: AccountingMode; includedStorageScopes: ScopeSelector[]; enforcementMode: EnforcementMode }
+export type CreateQuotaPolicyInput = QuotaPolicyInput & Pick<QuotaPolicyBody, 'key'>
 
 export type QuotaPolicyUpdateResult = Omit<components['schemas']['QuotaPolicyUpdateResponse'], 'policy'> & { policy: QuotaPolicy }
 

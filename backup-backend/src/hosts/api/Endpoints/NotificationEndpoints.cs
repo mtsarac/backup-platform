@@ -142,13 +142,13 @@ public static class NotificationEndpoints
         var platform = endpoints.MapGroup("/api/platform/notification-transports").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         platform.MapGet("", ListTransportsAsync).Produces<NotificationTransportsResponse>();
         platform.MapPut("/email", PutEmailTransportAsync).Produces<EmailTransportResponse>();
-        if (endpoints.IsFeatureEnabled(Features.Sms)) platform.MapPut("/sms", PutSmsTransportAsync).Produces<SmsTransportResponse>();
+        platform.MapPut("/sms", PutSmsTransportAsync).Produces<SmsTransportResponse>();
         platform.MapPut("/email/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Email, r, f, u, s, c)).Produces<EmailTransportResponse>();
         platform.MapDelete("/email/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Email, f, u, s, c)).Produces<EmailTransportResponse>();
         platform.MapPut("/sms/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Sms, r, f, u, s, c)).Produces<SmsTransportResponse>();
         platform.MapDelete("/sms/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Sms, f, u, s, c)).Produces<SmsTransportResponse>();
-        platform.MapPut("/{key}/secret", SetTransportSecretAsync).ExcludeFromDescription();
-        platform.MapDelete("/{key}/secret", ClearTransportSecretAsync).ExcludeFromDescription();
+        platform.MapPut("/{key}/secret", SetTransportSecretAsync).Produces(StatusCodes.Status400BadRequest);
+        platform.MapDelete("/{key}/secret", ClearTransportSecretAsync).Produces(StatusCodes.Status400BadRequest);
         var administration = endpoints.MapGroup("/api/platform/notifications").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         administration.MapGet("/deliveries/failed", ListFailedDeliveriesAsync).WithListQuery().Produces<PagedResult<FailedDeliveryResponse>>();
         administration.MapPost("/deliveries/{id:guid}/retry", RetryDeliveryAsync);

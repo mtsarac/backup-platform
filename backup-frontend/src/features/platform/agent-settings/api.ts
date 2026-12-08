@@ -3,7 +3,7 @@ import type { components } from '@/lib/api/generated'
 
 export type AgentSettings = components['schemas']['AgentSettingsResponse']
 
-export interface AgentSettingsInput { serverUrl: string | null; enrollmentTokenLifetimeMinutes: number }
+export type AgentSettingsInput = Required<components['schemas']['UpdatePlatformAgentSettingsRequest']>
 
 const path = 'platform/agent-settings'
 

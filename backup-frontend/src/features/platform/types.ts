@@ -1,4 +1,5 @@
 import type { components } from '@/lib/api/generated'
+import type { Complete } from '@/lib/api/request-body'
 
 type Schemas = components['schemas']
 
@@ -23,17 +24,9 @@ export type PlatformMembership = Schemas['PlatformMembershipResponse']
 export type AccountRole = Schemas['UserRole']
 export type PlatformUser = Schemas['PlatformUserResponse']
 
-export interface UpdateUserInput {
-  displayName: string
-  username: string
-  email: string
-  role: AccountRole
-}
-
-export interface CreateUserInput extends UpdateUserInput {
-  password: string
-  tenantIds: string[]
-}
+type UserBody = Complete<Schemas['PlatformUserRequest']>
+export type UpdateUserInput = Pick<UserBody, 'displayName' | 'username' | 'email'> & { role: AccountRole }
+export type CreateUserInput = UpdateUserInput & Pick<UserBody, 'password' | 'tenantIds'>
 
 export type AgentConnectivity = Schemas['AgentConnectivityState']
 export type PlatformAgent = Schemas['PlatformAgentResponse']
