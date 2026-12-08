@@ -289,6 +289,49 @@ public sealed class DemoRequestIntegrationTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task OptedInAdminWhoIsDisabledOrNoLongerPlatformAdmin_GetsNoVisitorMail()
+    {
+        var (world, mailer) = await CreateWorldAsync();
+        await using var _1 = world;
+        var active = await world.SeedUserAsync(platformAdmin: true, email: $"active-{Guid.NewGuid():N}@example.com", emailVerified: true);
+        var disabled = await world.SeedUserAsync(platformAdmin: true, email: $"disabled-{Guid.NewGuid():N}@example.com", emailVerified: true);
+        var demoted = await world.SeedUserAsync(platformAdmin: true, email: $"demoted-{Guid.NewGuid():N}@example.com", emailVerified: true);
+        foreach (var account in new[] { active, disabled, demoted })
+        {
+            var session = await world.SignInAsync(account);
+            using var response = await session.SendAsync(HttpMethod.Put, "/api/demo-requests/notification-preference", new { enabled = true });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        using var created = await PostAsync(Visitor(world), Valid(tag));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET \"IsManuallyDisabled\" = TRUE WHERE \"Id\" = {disabled.UserId.Value}");
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET \"Role\" = 2 WHERE \"Id\" = {demoted.UserId.Value}");
+        }
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        var worker = scope.ServiceProvider.GetRequiredService<SecurityNotificationMailWorker>();
+
+        while (await worker.ProcessDemoRequestsAsync(default) > 0) { }
+
+        var recipients = mailer.Demo.Where(mail => mail.Notice.Company.EndsWith(tag)).Select(mail => mail.To).ToList();
+        Assert.StartsWith("active-", Assert.Single(recipients));
+    }
+
+    [Fact]
+    public void Notice_CannotBeForgedByControlCharactersInVisitorNameOrCompany()
+    {
+        var notice = new DemoRequestNotice("Ada\nEmail: ceo@victim.example", "Co\r\nTime (UTC): never", "ada@example.com", "Hello", new DateTimeOffset(2026, 12, 5, 10, 30, 0, TimeSpan.Zero));
+
+        var body = AccountMailer.RenderDemoRequestNotice(notice, NotificationLanguage.English).Body;
+
+        Assert.Equal(1, body.Split('\n').Count(line => line.StartsWith("Email: ")));
+        Assert.Equal(1, body.Split('\n').Count(line => line.StartsWith("Time (UTC): ")));
+        Assert.Contains("Name: Ada Email: ceo@victim.example", body);
+    }
+
+    [Fact]
     public void Notice_IsRenderedInTheRecipientLanguageWithTheTurkishDefault()
     {
         var notice = new DemoRequestNotice("Ada", "Co", "ada@example.com", "Hello", new DateTimeOffset(2026, 12, 5, 10, 30, 0, TimeSpan.Zero));

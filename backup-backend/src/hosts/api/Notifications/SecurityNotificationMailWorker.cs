@@ -62,7 +62,7 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
         }
         await context.UserNotifications.Where(row => handled.Contains(row.Id)).ExecuteUpdateAsync(set => set.SetProperty(row => row.EmailHandledAt, now), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return pending.Count;
+        return handled.Count;
     }
 
     private sealed record PendingDemo(Guid Id, string Name, string Company, string RequestEmail, string Message, DateTimeOffset OccurredAt, string? Email, DateTimeOffset? EmailVerifiedAt, bool OptedIn);
@@ -78,6 +78,8 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
             JOIN demo_requests r ON r."Id" = e."SubjectId"
             LEFT JOIN password_credentials c ON c."UserId" = n."UserId"
             LEFT JOIN demo_request_email_optins o ON o."UserId" = n."UserId"
+              AND EXISTS (SELECT 1 FROM users u WHERE u."Id" = n."UserId" AND u."Role" = 1
+                          AND NOT u."IsManuallyDisabled" AND NOT u."IsSecurityDisabled" AND NOT u."IsNoMembershipDisabled")
             WHERE n."EmailHandledAt" IS NULL
             ORDER BY e."OccurredAt"
             LIMIT {BatchSize}
