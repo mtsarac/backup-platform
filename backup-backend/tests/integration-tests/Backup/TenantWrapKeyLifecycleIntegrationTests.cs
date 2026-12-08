@@ -102,6 +102,7 @@ public sealed class TenantWrapKeyLifecycleIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(TenantWrapKeyRetireOutcome.Retired, retired.Outcome);
         Assert.Equal(TenantWrapKeyState.Retired, retired.Key!.State);
         Assert.DoesNotContain(oldSecret, _secrets.Names);
+        Assert.Contains(oldSecret, _secrets.Destroyed);
         await Assert.ThrowsAsync<TenantWrapKeyUnavailableException>(() => store.UnwrapDekAsync(tenant, "restore_attempt", Guid.NewGuid(), first.KeyId, wrapped, default));
         Assert.False(await store.OwnsKeyAsync(tenant, first.KeyId, 1, default));
         // The active key is untouched.

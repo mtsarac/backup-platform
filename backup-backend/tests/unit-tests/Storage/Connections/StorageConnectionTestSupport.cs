@@ -45,6 +45,8 @@ internal sealed class InMemorySecretStore(EventLog? log = null) : ISecretStore
         return Task.CompletedTask;
     }
 
+    public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(reference.Name));
+
     public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken)
     {
         if (ThrowOnDelete) throw new InvalidOperationException("delete failed");

@@ -77,6 +77,21 @@ public sealed class VaultCiphertextRepository : ISecretCiphertextRepository
         return true;
     }
 
+    public async Task<bool> DestroyAsync(string name, CancellationToken cancellationToken)
+    {
+        var existed = await GetAsync(name, cancellationToken).ConfigureAwait(false) is not null;
+        using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(endpoint, metadataPrefix + Segment(name)));
+        var credential = token();
+        if (string.IsNullOrWhiteSpace(credential)) throw new SecretUnavailableException();
+        request.Headers.Add("X-Vault-Token", credential);
+        HttpResponseMessage result;
+        try { result = await http.SendAsync(request, cancellationToken).ConfigureAwait(false); }
+        catch (HttpRequestException) { throw new SecretUnavailableException(); }
+        using var response = result;
+        if (response.StatusCode != HttpStatusCode.NotFound) Ensure(response);
+        return existed;
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string name, object? body, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, new Uri(endpoint, prefix + Segment(name)));

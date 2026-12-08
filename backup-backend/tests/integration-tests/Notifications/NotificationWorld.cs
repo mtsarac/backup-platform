@@ -23,6 +23,18 @@ internal sealed class InMemorySecretStore : ISecretStore
     public IReadOnlyCollection<string> Names { get { lock (_values) return _values.Keys.ToList(); } }
     public IReadOnlyCollection<string> Values { get { lock (_values) return _values.Values.ToList(); } }
 
+    private readonly List<string> _destroyed = [];
+    public IReadOnlyCollection<string> Destroyed { get { lock (_values) return _destroyed.ToList(); } }
+
+    public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken)
+    {
+        lock (_values)
+        {
+            _destroyed.Add(reference.Name);
+            return Task.FromResult(_values.Remove(reference.Name));
+        }
+    }
+
     public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken)
     {
         lock (_values) _values[reference.Name] = value.Reveal();

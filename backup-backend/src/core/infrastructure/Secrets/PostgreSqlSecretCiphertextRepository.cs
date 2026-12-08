@@ -49,6 +49,8 @@ public sealed class PostgreSqlSecretCiphertextRepository(DbContextOptions<Platfo
             """, cancellationToken);
     }
 
+    public Task<bool> DestroyAsync(string name, CancellationToken cancellationToken) => DeleteAsync(name, cancellationToken);
+
     public async Task<bool> DeleteAsync(string name, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

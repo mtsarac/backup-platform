@@ -107,6 +107,40 @@ public sealed class ExternalSecretsTests
         Assert.Equal(new[] { "GetSecretValue", "DescribeSecret", "CreateSecret", "DescribeSecret", "RestoreSecret", "PutSecretValue" }, actions);
     }
 
+    [Fact]
+    public async Task VaultDestroyRemovesEveryVersionThroughTheMetadataEndpointEvenWhenTheLatestVersionIsSoftDeleted()
+    {
+        var calls = new List<string>();
+        var handler = new Handler(request =>
+        {
+            calls.Add(request.Method + " " + request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(request.Method == HttpMethod.Get ? HttpStatusCode.NotFound : HttpStatusCode.NoContent));
+        });
+        var repository = new VaultCiphertextRepository(new HttpClient(handler), new Uri("https://vault.example/"), "secret", "backup", () => "token");
+        await repository.DestroyAsync("reference", default);
+        Assert.Contains("DELETE /v1/secret/metadata/backup/reference", calls);
+        Assert.DoesNotContain("DELETE /v1/secret/data/backup/reference", calls);
+    }
+
+    [Fact]
+    public async Task AwsDestroyForceDeletesWithoutARecoveryWindowEvenWhenTheSecretIsScheduledForDeletion()
+    {
+        var bodies = new List<string>();
+        var handler = new Handler(async request =>
+        {
+            var action = request.Headers.GetValues("X-Amz-Target").Single().Split('.').Last();
+            if (action == "DeleteSecret") bodies.Add(await request.Content!.ReadAsStringAsync());
+            return action == "GetSecretValue"
+                ? new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("""{"__type":"InvalidRequestException"}""") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(action == "DescribeSecret" ? """{"DeletedDate":1760000000}""" : "{}") };
+        });
+        var repository = new AwsSecretsCiphertextRepository(new HttpClient(handler), "eu-west-1", "backup/", () => new AwsSecretCredentials("access", "secret"));
+        await repository.DestroyAsync("reference", default);
+        var body = Assert.Single(bodies);
+        Assert.Contains("\"ForceDeleteWithoutRecovery\":true", body);
+        Assert.DoesNotContain("RecoveryWindowInDays", body);
+    }
+
     private sealed class Handler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => respond(request);

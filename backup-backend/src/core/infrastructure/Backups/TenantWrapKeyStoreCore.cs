@@ -105,7 +105,7 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
         if (key.State == TenantWrapKeyState.Retired)
         {
             // A retirement interrupted after the commit (before the secret was removed) is finished here; deleting an absent secret is not an error.
-            await secrets.DeleteAsync(new SecretReference(key.SecretReference), cancellationToken);
+            await secrets.DestroyAsync(new SecretReference(key.SecretReference), cancellationToken);
             return new(TenantWrapKeyRetireOutcome.AlreadyRetired);
         }
         key.Retire();
@@ -115,7 +115,7 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         // Retired is committed first, so a failure here leaves a key that already opens nothing; the private half is destroyed so it cannot be revived.
-        await secrets.DeleteAsync(new SecretReference(key.SecretReference), cancellationToken);
+        await secrets.DestroyAsync(new SecretReference(key.SecretReference), cancellationToken);
         return new(TenantWrapKeyRetireOutcome.Retired, (await ViewsAsync(context, tenantId, cancellationToken)).Single(view => view.Version == version));
     }
 

@@ -23,6 +23,7 @@ public sealed class DataProtectionSecretStoreTests
         }
 
         public Task<bool> DeleteAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Rows.Remove(name));
+        public Task<bool> DestroyAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Rows.Remove(name));
     }
 
     private readonly InMemoryCiphertextRepository _repository = new();
