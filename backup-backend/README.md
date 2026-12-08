@@ -230,6 +230,8 @@ week boundary. Both occurrences of a repeated DST hour are evaluated, and a
 skipped hour changes the limit at the actual clock jump. Agent upload-policy
 refreshes are shortened to the next effective transition.
 
+A profile holds at most 200 windows; a request with more is refused with 400.
+
 A window's `bytesPerSecond: 0` explicitly pauses transfers; positive rates must
 still meet the normal minimum, and zero is not valid for static ceilings.
 The agent cancels active direct uploads when their policy enters a pause window;
