@@ -436,6 +436,8 @@ Signed self-update is supported for `linux-x64`, `linux-arm64`, and `win-x64` us
 
 Agent packages use plain `0.minor.patch` versions, the same scheme as the app; the agents the server builds into its image are `0.0.0` and take the newest published release after enrollment. An agent only moves to a strictly higher version, and it never accepts a release numbered `1.0.x`: that series was used before the switch and is retired, so its old signed packages cannot be replayed to a `0.x` agent. Agents still on `1.0.x` do not move to `0.x` by themselves; reinstall them.
 
+`MinimumSupportedVersion` is the oldest agent version the platform supports. An agent below it is not refused: it updates to the latest eligible release like any other agent.
+
 Updates are deferred whenever active work is queued or executing (backup, restore, download, cleanup, deletion, or probe); active jobs are never interrupted.
 
 Release CI and the API image build require the repository variable `AGENT_UPDATE_TRUSTED_KEYS`, a JSON object mapping key IDs to independently verified ECDSA P-256 public PEM keys. They embed these public keys in each agent and its installer, including the packages the server offers at `/api/agent-dist`; never place a private key in this variable. A nonempty `TrustedKeys` setting overrides the embedded keys and is preserved on reinstall. Existing installations with no embedded or configured key must have the verified public key provisioned before they can accept an update. An empty key list is not a trust-all setting.

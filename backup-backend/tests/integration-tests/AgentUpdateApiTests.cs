@@ -44,7 +44,7 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var changed = AgentUpdateManifestSigner.Sign(payload with { PublishedAt = payload.PublishedAt.AddSeconds(1) }, key, "release-key");
             using var conflict = await PublishAsync(administrator, changed, bytes);
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-            var wrongHash = payload with { Version = "2.0.1", PackageSha256 = new string('a', 64) };
+            var wrongHash = payload with { Version = "2.0.1", DownloadUrl = "/api/agent/updates/packages/linux-x64/2.0.1", PackageSha256 = new string('a', 64) };
             using var wrongPackage = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(wrongHash, key, "release-key"), bytes);
             Assert.Equal(HttpStatusCode.BadRequest, wrongPackage.StatusCode);
             Assert.Equal("package_hash_mismatch", AgentWorld.ReadJson(wrongPackage).GetProperty("error").GetString());
@@ -63,6 +63,40 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var actions = AgentWorld.ReadJson(auditAfter).GetProperty("items").EnumerateArray().Select(entry => entry.GetProperty("action").GetString()).ToArray();
             Assert.Contains("agent_update.retired", actions);
             Assert.Contains("agent_update.restored", actions);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Releases_that_no_agent_could_install_are_refused_at_publication_and_a_malformed_trusted_key_is_a_server_fault()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-update-test-" + Guid.NewGuid().ToString("N"));
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        try
+        {
+            await using var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+            {
+                ["AgentUpdates:PackagesDirectory"] = root,
+                ["AgentUpdates:TrustedKeys:release-key"] = key.ExportSubjectPublicKeyInfoPem(),
+                ["AgentUpdates:TrustedKeys:broken-key"] = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----"
+            });
+            var administrator = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+            var bytes = "release package bytes"u8.ToArray();
+            AgentUpdateManifestPayload Payload(string version, string? url = null) => new()
+            {
+                Version = version, MinimumSupportedVersion = "0.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
+                PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PublishedAt = world.Clock.GetUtcNow(),
+                DownloadUrl = url ?? $"/api/agent/updates/packages/linux-x64/{version}"
+            };
+            using var retiredSeries = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("1.0.5"), key, "release-key"), bytes);
+            Assert.Equal(HttpStatusCode.BadRequest, retiredSeries.StatusCode);
+            Assert.Equal("invalid_manifest", AgentWorld.ReadJson(retiredSeries).GetProperty("error").GetString());
+            using var foreignUrl = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("0.4.0", "https://elsewhere.example/package"), key, "release-key"), bytes);
+            Assert.Equal(HttpStatusCode.BadRequest, foreignUrl.StatusCode);
+            Assert.Equal("invalid_manifest", AgentWorld.ReadJson(foreignUrl).GetProperty("error").GetString());
+            Assert.Null(await new FileAgentUpdateManifestStore(root).GetLatestManifestAsync("linux-x64"));
+            using var broken = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("0.4.0"), key, "broken-key"), bytes);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, broken.StatusCode);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

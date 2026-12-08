@@ -30,6 +30,8 @@ public sealed class AgentUpdateService
         return target;
     }
 
+    public static bool NeedsDownload(string releases, string version) => !Directory.Exists(Path.Combine(releases, version)) && !File.Exists(Path.Combine(releases, version));
+
     public static bool CanonicalVersion(string? value, out Version version)
     {
         if (Version.TryParse(value, out var parsed) && parsed.ToString() == value)

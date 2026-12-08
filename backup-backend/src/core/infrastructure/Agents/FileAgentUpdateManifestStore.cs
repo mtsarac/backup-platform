@@ -72,7 +72,7 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
         var path = Path.Combine(Root, platform);
         if (!Directory.Exists(path)) return null;
         foreach (var version in Directory.EnumerateDirectories(path).Select(Path.GetFileName)
-                     .Where(name => Version.TryParse(name, out _)).OrderByDescending(name => Version.Parse(name!)))
+                     .Where(name => Version.TryParse(name, out var parsed) && !AgentUpdatePolicy.IsRetiredSeries(parsed)).OrderByDescending(name => Version.Parse(name!)))
         {
             var manifestPath = Path.Combine(path, version!, "manifest.json");
             if (File.Exists(Path.Combine(path, version!, "retired"))) continue;

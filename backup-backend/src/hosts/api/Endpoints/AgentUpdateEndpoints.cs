@@ -55,7 +55,8 @@ public static class AgentUpdateEndpoints
         if (manifest?.Payload is not { PackageSize: > 0 and <= 256L * 1024 * 1024 } payload
             || string.IsNullOrWhiteSpace(manifest.KeyId)
             || !Version.TryParse(payload.Version, out var version) || version.ToString() != payload.Version
-            || !Version.TryParse(payload.MinimumSupportedVersion, out var minimum) || minimum > version
+            || !Version.TryParse(payload.MinimumSupportedVersion, out var minimum) || minimum > version || AgentUpdatePolicy.IsRetiredSeries(version)
+            || payload.DownloadUrl?.EndsWith($"/api/agent/updates/packages/{payload.Platform}/{payload.Version}", StringComparison.Ordinal) != true
             || payload.Platform is not ("linux-x64" or "linux-arm64" or "win-x64")
             || (request.ContentLength is { } length && length != payload.PackageSize))
             return Results.BadRequest(new { error = "invalid_manifest" });
@@ -63,7 +64,7 @@ public static class AgentUpdateEndpoints
         if (string.IsNullOrWhiteSpace(trustedPem)) return Results.BadRequest(new { error = "untrusted_signing_key" });
         using var publicKey = System.Security.Cryptography.ECDsa.Create();
         try { publicKey.ImportFromPem(trustedPem); }
-        catch (ArgumentException) { return Results.Problem("The configured update verification key is invalid.", statusCode: 503); }
+        catch (Exception exception) when (exception is ArgumentException or System.Security.Cryptography.CryptographicException) { return Results.Problem("The configured update verification key is invalid.", statusCode: 503); }
         if (!AgentUpdateManifestVerifier.Verify(manifest, publicKey.ExportSubjectPublicKeyInfo()))
             return Results.BadRequest(new { error = "invalid_manifest_signature" });
 
