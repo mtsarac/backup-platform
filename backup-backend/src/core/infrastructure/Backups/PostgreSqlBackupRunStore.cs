@@ -96,6 +96,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         job.Update(update.Name, update.AgentId, update.Configuration, update.RetryPolicy ?? job.RetryPolicy, update.OverlapPolicy ?? job.OverlapPolicy);
         update.ApplyUnderLock?.Invoke(job);
         BackupAudit.RecordJobChanges(context, job, before, actor, now);
+        await BackupAudit.CancelWaitingRunsOfDisabledJobAsync(context, job, before.Enabled, actor, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (job, false);
@@ -234,6 +235,8 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         if (run is null) return new BackupRetryResult(BackupRetryOutcome.NotFound, null);
         if (!await BackupRunQueries.LockUnarchivedJobAsync(context, tenantId, run.JobId, cancellationToken))
             return new BackupRetryResult(BackupRetryOutcome.JobArchived, run);
+        if (!await context.BackupJobs.AsNoTracking().AnyAsync(job => job.TenantId == tenantId && job.Id == run.JobId && job.Enabled, cancellationToken))
+            return new BackupRetryResult(BackupRetryOutcome.JobDisabled, run);
         var reopens = run.IsTerminal && run.OverlapPolicy == BackupOverlapPolicy.Skip
             && await BackupRunQueries.ActiveRunIdAsync(context, tenantId, run.JobId, run.Id, cancellationToken) is not null;
         var decision = run.RequestManualRetry(Guid.NewGuid(), now);
