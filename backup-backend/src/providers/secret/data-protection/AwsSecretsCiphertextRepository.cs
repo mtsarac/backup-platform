@@ -101,6 +101,14 @@ public sealed class AwsSecretsCiphertextRepository : ISecretCiphertextRepository
         return true;
     }
 
+    public async Task<bool> DestroyAsync(string name, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync("DeleteSecret", new { SecretId = Name(name), ForceDeleteWithoutRecovery = true }, cancellationToken).ConfigureAwait(false);
+        if (await IsErrorAsync(response, "ResourceNotFoundException", cancellationToken).ConfigureAwait(false)) return false;
+        Ensure(response);
+        return true;
+    }
+
     private async Task<bool> IsScheduledForDeletionAsync(string name, CancellationToken token)
     {
         using var response = await SendAsync("DescribeSecret", new { SecretId = Name(name) }, token).ConfigureAwait(false);

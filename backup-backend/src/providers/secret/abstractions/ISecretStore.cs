@@ -19,6 +19,9 @@ public interface ISecretStore : ISecretProvider
     /// <summary>True when something was stored under the reference and is now gone. Deleting an unknown reference is not an error.</summary>
     Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken);
 
+    /// <summary>Removes the secret with no way back through the provider (no soft delete, no recovery window, no earlier version). True when something was stored under the reference.</summary>
+    Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken);
+
     Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken);
 }
 
@@ -33,6 +36,8 @@ public interface ISecretCiphertextRepository
     Task SetAsync(string name, string ciphertext, CancellationToken cancellationToken);
 
     Task<bool> DeleteAsync(string name, CancellationToken cancellationToken);
+
+    Task<bool> DestroyAsync(string name, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken);
 }

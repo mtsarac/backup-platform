@@ -178,10 +178,12 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         public ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken) => ValueTask.FromResult(new SecretValue(Values[reference.Name]));
         public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken) { Values[reference.Name] = value.Reveal(); return Task.CompletedTask; }
         public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(reference.Name));
+        public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(reference.Name));
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.ContainsKey(reference.Name));
         public Task<string?> GetAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.GetValueOrDefault(name));
         public Task SetAsync(string name, string ciphertext, CancellationToken cancellationToken) { Values[name] = ciphertext; return Task.CompletedTask; }
         public Task<bool> DeleteAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(name));
+        public Task<bool> DestroyAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(name));
         public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken) =>
             FailListing ? throw new SecretUnavailableException() : Task.FromResult<IReadOnlyList<string>>(Values.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToArray());
     }

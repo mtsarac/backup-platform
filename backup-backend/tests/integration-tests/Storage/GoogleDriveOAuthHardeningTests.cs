@@ -478,6 +478,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
             return Task.CompletedTask;
         }
         public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.TryRemove(reference.Name, out _));
+        public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.TryRemove(reference.Name, out _));
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.ContainsKey(reference.Name));
     }
     private sealed class EphemeralStagingStore : IGoogleDriveStagingStore

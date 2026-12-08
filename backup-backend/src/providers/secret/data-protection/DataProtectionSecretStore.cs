@@ -41,6 +41,12 @@ public sealed class DataProtectionSecretStore(IDataProtectionProvider protection
         return repository.DeleteAsync(reference.Name, cancellationToken);
     }
 
+    public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        return repository.DestroyAsync(reference.Name, cancellationToken);
+    }
+
     public async Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reference);

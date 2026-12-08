@@ -42,6 +42,13 @@ Treat the right to restore as the right to read the data.
 - Email verification is optional. Self-service password reset works only for a verified address and only when the platform SMTP relay and `Notifications:PublicBaseUrl` are configured; otherwise a PlatformAdmin assigns a temporary password. Reset and verification tokens are single-use, short-lived and stored hashed, and the reset request answers identically for known and unknown accounts.
 - Security events on an account (password or email changes, temporary password, disable and enable, second factor and recovery code changes, suspicious sign-in) always create an in-app notification for the affected user, and an email when the address is verified. This category cannot be switched off.
 
+## Secret store deletion
+
+Secrets are stored through `ISecretStore` on the Database, Vault or AWS Secrets Manager provider. Owner decision (2026-12-07, #588): two removal operations with different guarantees.
+
+- `DestroyAsync` is irreversible on every provider and is used for retired tenant wrap keys. Vault removes the secret through the `metadata` endpoint (all versions and metadata, nothing to `undelete`), AWS calls `DeleteSecret` with `ForceDeleteWithoutRecovery` (no `RestoreSecret`), the Database provider deletes the row.
+- `DeleteAsync` keeps its recovery semantics and is used for database logins and all other secrets. Vault soft-deletes the latest version, AWS schedules deletion with a 7 day recovery window, and writing the same reference again restores it.
+
 ## Audit
 
 Sensitive operations write an audit event with the acting user. Passwords, keys, tokens and backup plaintext are never written to audit details or logs. Audit events can be sealed with an ECDSA signature (`Audit:SigningKeyId`); the signed payload keeps the historical field name `SupportSessionId` so that existing seals stay verifiable.

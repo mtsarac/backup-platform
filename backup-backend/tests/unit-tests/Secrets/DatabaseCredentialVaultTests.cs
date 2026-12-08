@@ -116,6 +116,7 @@ public sealed class DatabaseCredentialVaultTests
             _values.TryGetValue(reference.Name, out var value) ? ValueTask.FromResult(value) : throw new SecretUnavailableException();
         public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken) { _values[reference.Name] = value; return Task.CompletedTask; }
         public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => FailDelete ? throw new SecretUnavailableException() : Task.FromResult(_values.Remove(reference.Name));
+        public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.Remove(reference.Name));
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.ContainsKey(reference.Name));
     }
 }
