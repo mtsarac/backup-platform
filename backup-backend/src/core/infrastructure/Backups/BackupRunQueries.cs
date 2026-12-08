@@ -30,6 +30,9 @@ internal static class BackupRunQueries
     internal static async Task<bool> LockUnarchivedJobAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, CancellationToken cancellationToken) =>
         (await context.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM backup_jobs WHERE \"TenantId\" = {tenantId.Value} AND \"Id\" = {jobId} AND \"ArchivedAt\" IS NULL FOR UPDATE")
             .ToListAsync(cancellationToken)).Count != 0;
+    internal static async Task<bool> LockEnabledJobAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, CancellationToken cancellationToken) =>
+        (await context.Database.SqlQuery<Guid>($"SELECT \"Id\" AS \"Value\" FROM backup_jobs WHERE \"TenantId\" = {tenantId.Value} AND \"Id\" = {jobId} AND \"Enabled\" AND \"ArchivedAt\" IS NULL FOR UPDATE")
+            .ToListAsync(cancellationToken)).Count != 0;
     internal static async Task<Guid?> ActiveRunIdAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, Guid? exceptRunId, CancellationToken cancellationToken)
     {
         var id = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == tenantId && run.JobId == jobId && ActiveStatuses.Contains(run.Status) && run.Id != exceptRunId)

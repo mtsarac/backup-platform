@@ -4,6 +4,7 @@ Agent packages use the same `0.minor.patch` version scheme. Agents on the earlie
 
 ## Changes since the quota and central-storage work began
 
+- Disabling a backup job cancels its queued and retry-pending runs and stops retries of its failed runs (a manual retry answers `409` with `reason: job_disabled`). A run already executing finishes.
 - `Authentication:TrustedProxies` is one comma-separated list of proxy IP addresses and CIDR ranges that works behind nginx, Traefik and Caddy. `docker-compose.traefik.yml` takes `TRUSTED_PROXIES` instead of `TRAEFIK_IP`.
 - Changing the password ends the account's other sessions, counts wrong current passwords against the sign-in limit, and is refused while a session still waits for its second factor. The IP sign-in limit covers a client's whole IPv6 /64 prefix.
 - Standard storage packages provide decimal 1, 2, 5, 20 and 50 GB limits. Platform administrators can assign, change or remove a package; finite limits apply across all backup destinations.

@@ -96,7 +96,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         var candidateIds = await (from attempt in context.BackupRunAttempts
                                   join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                                   join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
-                                  where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.ArchivedAt == null
+                                  where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
                                      // A scheduled run's first attempt that missed its grace period never starts; the unclaimed-run sweep ends it.
                                      && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
                                   orderby attempt.EligibleAt, run.CreatedAt, run.Id
@@ -109,7 +109,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         foreach (var candidateId in candidateIds)
         {
             var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
-            if (!await BackupRunQueries.LockUnarchivedJobAsync(context, tenantId, candidate.JobId, cancellationToken)) continue;
+            if (!await BackupRunQueries.LockEnabledJobAsync(context, tenantId, candidate.JobId, cancellationToken)) continue;
             if (candidate.Configuration.Engine is DatabaseEngines.PostgreSql or DatabaseEngines.FileSystem && !await context.AgentCapabilities.AsNoTracking().AnyAsync(
                 capability => capability.TenantId == tenantId && capability.AgentId == agentId &&
                     capability.Identifier == candidate.Configuration.Engine + ".backup.full" && capability.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken)) continue;
@@ -367,7 +367,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
     {
         await using var scan = PlatformOperationsDbContext.Create(options);
         var due = await scan.BackupRuns.AsNoTracking().Where(run => run.Status == BackupStatus.RetryPending && run.NextAttemptAt <= now
-            && scan.BackupJobs.Any(job => job.TenantId == run.TenantId && job.Id == run.JobId && job.ArchivedAt == null))
+            && scan.BackupJobs.Any(job => job.TenantId == run.TenantId && job.Id == run.JobId && job.Enabled && job.ArchivedAt == null))
             .OrderBy(run => run.NextAttemptAt).ThenBy(run => run.Id).Take(Math.Clamp(limit, 1, 500))
             .Select(run => new { run.TenantId, run.AgentId, run.Id }).ToListAsync(cancellationToken);
         var started = new List<BackupRetryStarted>();
@@ -378,7 +378,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             if (!await BackupRunQueries.LockAgentAsync(context, candidate.TenantId, candidate.AgentId, cancellationToken)) continue;
             // Re-read under the lock: a concurrent worker, a manual retry or a cancellation may already have moved the run on.
             var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == candidate.TenantId && run.Id == candidate.Id && run.AgentId == candidate.AgentId, cancellationToken);
-            if (run is null || !await BackupRunQueries.LockUnarchivedJobAsync(context, run.TenantId, run.JobId, cancellationToken) || !run.StartScheduledRetry(Guid.NewGuid(), now)) continue;
+            if (run is null || !await BackupRunQueries.LockEnabledJobAsync(context, run.TenantId, run.JobId, cancellationToken) || !run.StartScheduledRetry(Guid.NewGuid(), now)) continue;
             context.RecordAudit(AuditEvent.Record(
                 now, UserId.System, AuditActorKind.System, AuditActions.BackupRunRetryRequested, run.TenantId,
                 "backup_run", run.Id.ToString("D"),
@@ -439,9 +439,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         catch (InvalidOperationException) { return BackupMutationResult.Conflict; }
         catch (ArgumentException) { return BackupMutationResult.Conflict; }
         // The attempt ended (failed, lost) after its job was archived: the run it would have retried or resumed is cancelled instead.
-        if (!run.IsTerminal && run.Status is BackupStatus.RetryPending or BackupStatus.Paused
-            && await context.BackupJobs.AsNoTracking().AnyAsync(job => job.TenantId == run.TenantId && job.Id == run.JobId && job.ArchivedAt != null, cancellationToken))
-            BackupAudit.CancelRunOfArchivedJob(context, run, null, command.Now);
+        if (!run.IsTerminal && run.Status is BackupStatus.RetryPending or BackupStatus.Paused)
+        {
+            var job = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == run.TenantId && job.Id == run.JobId).Select(job => new { job.Enabled, job.ArchivedAt }).SingleOrDefaultAsync(cancellationToken);
+            if (job?.ArchivedAt != null) BackupAudit.CancelRunOfInactiveJob(context, run, null, command.Now);
+            else if (job?.Enabled == false && run.Status == BackupStatus.RetryPending) BackupAudit.CancelRunOfInactiveJob(context, run, null, command.Now, "job_disabled");
+        }
         BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, command.Now);
         // No flags (a store built by hand) means no gate; the API always registers them.
         if (!wasTerminal && run.Status == BackupStatus.Succeeded && (flags?.IsEnabled(Features.SizeAnomaly) ?? true)) await EvaluateSizeAnomalyAsync(context, transaction, run, command.Now, cancellationToken);

@@ -145,12 +145,12 @@ public sealed class PostgreSqlAgentRegistryStore(DbContextOptions<PlatformDbCont
             credential.Revoke(AgentCredentialRevocationReason.AgentRevoked, now);
         }
         state.Agent.Revoke();
-        // Schedules stop with the computer; runs already queued are left as they are (disabling never cancelled runs).
         var jobs = await context.BackupJobs.Where(job => job.TenantId == tenantId && job.AgentId == agentId && job.Enabled).ToListAsync(cancellationToken);
         foreach (var job in jobs)
         {
             job.Disable();
             BackupAudit.AddJobEvent(context, job, actor, now, AuditActions.BackupJobDisabled);
+            await BackupAudit.CancelWaitingRunsOfDisabledJobAsync(context, job, true, actor, now, cancellationToken);
         }
         context.RecordAudit(AuditEvent.Record(
             now, actor ?? UserId.System, actor is null ? AuditActorKind.System : AuditActorKind.UserAdmin,

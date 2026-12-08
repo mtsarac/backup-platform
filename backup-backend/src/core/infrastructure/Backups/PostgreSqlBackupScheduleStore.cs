@@ -40,6 +40,7 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
             var before = BackupAudit.Capture(job);
             change(job);
             BackupAudit.RecordJobChanges(context, job, before, actor, at);
+            await BackupAudit.CancelWaitingRunsOfDisabledJobAsync(context, job, before.Enabled, actor, at, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return job;
@@ -67,7 +68,7 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
             foreach (var run in waiting)
             {
                 var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
-                BackupAudit.CancelRunOfArchivedJob(context, run, actor, now);
+                BackupAudit.CancelRunOfInactiveJob(context, run, actor, now);
                 BackupAudit.RecordCompletion(context, run, false, attemptWasTerminal, now);
             }
             await context.SaveChangesAsync(cancellationToken);

@@ -52,6 +52,7 @@ public enum BackupRetryOutcome
     Started,
     NotFound,
     JobArchived,
+    JobDisabled,
     Succeeded,
     Cancelled,
     /// <summary>An attempt is already queued or running.</summary>

@@ -2,6 +2,7 @@ using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
@@ -48,15 +49,28 @@ internal static class BackupAudit
     /// A run of an archived job that is queued, waiting for a retry or paused never runs again, so it ends Cancelled (its earlier attempts stay as they were).
     /// Leased and running attempts are left alone; the run is cancelled when such an attempt ends without succeeding. The caller records the completion audit.
     /// </summary>
-    internal static void CancelRunOfArchivedJob(PlatformDbContext context, BackupRun run, UserId? actor, DateTimeOffset now)
+    internal static void CancelRunOfInactiveJob(PlatformDbContext context, BackupRun run, UserId? actor, DateTimeOffset now, string reason = "job_archived")
     {
         if (run.IsTerminal || run.Status is not (BackupStatus.Pending or BackupStatus.RetryPending or BackupStatus.Paused)) return;
         run.RequestCancellation(now);
         context.RecordAudit(AuditEvent.Record(now, actor ?? UserId.System, ActorKind(actor), AuditActions.BackupRunCancelRequested, run.TenantId,
             "backup_run", run.Id.ToString("D"), new Dictionary<string, object?>
             {
-                ["jobId"] = run.JobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["attemptId"] = run.CurrentAttempt.Id.ToString("D"), ["result"] = "requested", ["reason"] = "job_archived"
+                ["jobId"] = run.JobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["attemptId"] = run.CurrentAttempt.Id.ToString("D"), ["result"] = "requested", ["reason"] = reason
             }));
+    }
+
+    internal static async Task CancelWaitingRunsOfDisabledJobAsync(PlatformDbContext context, BackupJob job, bool wasEnabled, UserId? actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!wasEnabled || job.Enabled || job.IsArchived) return;
+        var waiting = await BackupRunQueries.Runs(context).Where(run => run.TenantId == job.TenantId && run.JobId == job.Id &&
+            (run.Status == BackupStatus.Pending || run.Status == BackupStatus.RetryPending)).ToListAsync(cancellationToken);
+        foreach (var run in waiting)
+        {
+            var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
+            CancelRunOfInactiveJob(context, run, actor, now, "job_disabled");
+            RecordCompletion(context, run, false, attemptWasTerminal, now);
+        }
     }
 
     internal static void RecordCompletion(PlatformDbContext context, BackupRun run, bool wasTerminal, bool attemptWasTerminal, DateTimeOffset now)
