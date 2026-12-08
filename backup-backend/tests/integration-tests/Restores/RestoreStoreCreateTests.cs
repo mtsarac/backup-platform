@@ -519,4 +519,23 @@ public sealed class RestoreStoreCreateTests(PostgreSqlFixture fixture) : IClassF
         Assert.Equal(3, beyond.TotalCount);
         Assert.All(all.Items, item => Assert.Single(item.Attempts));
     }
+
+    [Theory]
+    [InlineData("mssql", "sql-target", true, "options.files")]
+    [InlineData("file-system", "other-host", false, "target")]
+    public async Task OptionsAndTargetsThatDoNotFitTheEngineAreAnInvalidRequestNotAnInternalError(string engine, string host, bool withFiles, string field)
+    {
+        var seed = await _world.SeedCentralAsync(sourceMetadataJson: System.Text.Json.JsonSerializer.Serialize(new { engine }));
+        if (engine != "mssql")
+        {
+            await using var context = fixture.CreatePlatformContext();
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId, RestoreAgentCapability.ForPurpose(RestorePurpose.Execution, engine),
+                CapabilitySupport.Supported, null, "engine-test", Now));
+            await context.SaveChangesAsync();
+        }
+        var options = withFiles ? new RestoreOptions { Files = new FileRestorePolicy { Paths = ["a.txt"] } } : RestoreOptions.Default;
+        var command = Command(seed) with { Target = new RestoreTarget(host, null, true, null, true, false), Options = options };
+        var exception = await Assert.ThrowsAsync<InvalidRestoreRequestException>(() => _world.Store().CreateAsync(command, default));
+        Assert.Equal(field, exception.Field);
+    }
 }
