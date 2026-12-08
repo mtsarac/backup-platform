@@ -65,13 +65,42 @@ public sealed class DemoRequestIntegrationTests(PostgreSqlFixture fixture) : ICl
 
         using var list = await admin.GetAsync("/api/demo-requests");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        var item = AgentWorld.ReadJson(list).EnumerateArray().Single(entry => entry.GetProperty("company").GetString()!.EndsWith(tag));
+        var item = AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray().Single(entry => entry.GetProperty("company").GetString()!.EndsWith(tag));
         Assert.Equal(id, item.GetProperty("id").GetGuid());
         Assert.Equal("Ada Lovelace", item.GetProperty("name").GetString());
         Assert.Equal($"Analytical Engines {tag}", item.GetProperty("company").GetString());
         Assert.Equal($"ada-{tag}@example.com", item.GetProperty("email").GetString());
         Assert.Equal("We would like a demo of the backup platform.", item.GetProperty("message").GetString());
         Assert.True(item.GetProperty("createdAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-5));
+    }
+
+    [Fact]
+    public async Task List_IsPagedNewestFirstWithTheTotalCount()
+    {
+        var (world, _) = await CreateWorldAsync();
+        await using var _1 = world;
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        var visitor = Visitor(world);
+        foreach (var index in new[] { 1, 2, 3 })
+        {
+            using var response = await PostAsync(visitor, new { name = "N", company = $"Row{index} {tag}", email = "n@example.com", message = "m" });
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            world.Clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20);
+        }
+
+        using var first = await admin.GetAsync($"/api/demo-requests?search={tag}&pageSize=2");
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var firstPage = AgentWorld.ReadJson(first);
+        Assert.Equal(3, firstPage.GetProperty("totalCount").GetInt32());
+        Assert.Equal([$"Row3 {tag}", $"Row2 {tag}"], firstPage.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("company").GetString()!).ToArray());
+
+        using var second = await admin.GetAsync($"/api/demo-requests?search={tag}&pageSize=2&page=2");
+        Assert.Equal([$"Row1 {tag}"], AgentWorld.ReadJson(second).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("company").GetString()!).ToArray());
+
+        using var invalid = await admin.GetAsync("/api/demo-requests?pageSize=101");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
     [Fact]
@@ -91,7 +120,7 @@ public sealed class DemoRequestIntegrationTests(PostgreSqlFixture fixture) : ICl
         }
 
         using var list = await admin.GetAsync("/api/demo-requests");
-        var companies = AgentWorld.ReadJson(list).EnumerateArray().Select(item => item.GetProperty("company").GetString()!).Where(company => company.EndsWith(tag)).ToArray();
+        var companies = AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("company").GetString()!).Where(company => company.EndsWith(tag)).ToArray();
         Assert.Equal([$"Second {tag}", $"First {tag}"], companies);
 
         var tenantUser = await world.SignInAsync(await world.SeedUserAsync());
