@@ -69,6 +69,11 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var engine = BackupArtifactEngine.Read(source.SourceMetadataJson);
         if (engine is null) return new RestoreCreateResult(RestoreCreateOutcome.SourceRejected, Rejection: RestoreSourceRejection.BackupTypeUnsupported);
         if (engine == "postgres" && command.Target.IntegratedSecurity) throw new InvalidRestoreRequestException("target.databaseCredentialReference");
+        if (engine == DatabaseEngines.FileSystem
+            && (command.Target.Host != "localhost" || command.Target.Port is not null || !command.Target.IntegratedSecurity || command.Target.DatabaseCredentialReference is not null))
+            throw new InvalidRestoreRequestException("target");
+        if (engine == DatabaseEngines.FileSystem && command.Options.TerminateActiveConnections) throw new InvalidRestoreRequestException("options.terminateActiveConnections");
+        if (engine != DatabaseEngines.FileSystem && command.Options.Files is not null) throw new InvalidRestoreRequestException("options.files");
         if (command.Purpose != RestorePurpose.Discovery)
         {
             try { RestoreOperation.ValidateDatabaseName(command.DatabaseName, engine, verification: command.Purpose == RestorePurpose.Verification); }
@@ -767,6 +772,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var details = new Dictionary<string, object?>
         {
             ["artifactId"] = operation.ArtifactId, ["replicaId"] = operation.ReplicaId, ["agentId"] = operation.AgentId.Value,
+            ["target"] = new { host = operation.Target.Host, port = operation.Target.Port }, ["databaseName"] = operation.DatabaseName,
             ["purpose"] = operation.Purpose.ToString(), ["mode"] = operation.Mode.ToString(), ["precheckId"] = operation.PrecheckId,
             ["result"] = action == "restore.replica_fallback" ? "changed" : "accepted",
             ["actor"] = actorId?.ToString(),

@@ -56,4 +56,19 @@ public sealed class RestoreAuditIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(failed ? "Failed" : "Succeeded", details.RootElement.GetProperty("result").GetString());
         Assert.DoesNotContain("sql-target", audit.DetailsJson);
     }
+
+    [Fact]
+    public async Task TheRequestAuditNamesTheTargetTheDataIsWrittenTo()
+    {
+        var world = new RestoreWorld(fixture);
+        var seed = await world.SeedCentralAsync();
+        var operation = await world.CreateAsync(seed, world.Store(), databaseName: "Payroll");
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.AsNoTracking().SingleAsync(row => row.Action == "restore.requested" && row.TargetId == operation.Id.ToString("D"));
+        using var details = JsonDocument.Parse(audit.DetailsJson);
+        var target = details.RootElement.GetProperty("target");
+        Assert.Equal("sql-target", target.GetProperty("host").GetString());
+        Assert.Equal(1433, target.GetProperty("port").GetInt32());
+        Assert.Equal("Payroll", details.RootElement.GetProperty("databaseName").GetString());
+    }
 }
