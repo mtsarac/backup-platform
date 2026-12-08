@@ -76,6 +76,8 @@ public static class BackupArtifactEndpoints
             BackupArtifactCancelKind.Restored => Results.Ok(response.Artifact),
             BackupArtifactCancelKind.NothingToCancel =>
                 Results.Conflict(new { error = "not_cancellable", message = "The backup has no pending deletion to cancel, or its physical deletion has already started." }),
+            BackupArtifactCancelKind.QuotaExceeded =>
+                Results.Conflict(new { error = "restore_exceeds_quota", message = "Restoring the backup would exceed the storage quota. Free space first." }),
             _ => Results.NotFound()
         };
     }

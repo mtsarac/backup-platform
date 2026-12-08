@@ -26,7 +26,7 @@ public sealed record ClaimedReplicaDeletion(
 public enum BackupArtifactDeleteKind { NotFound = 1, Requested, AlreadyInProgress, AlreadyDeleted }
 public sealed record BackupArtifactDeleteResult(BackupArtifactDeleteKind Kind, BackupArtifactRecord? Artifact);
 
-public enum BackupArtifactCancelKind { NotFound = 1, Restored, NothingToCancel }
+public enum BackupArtifactCancelKind { NotFound = 1, Restored, NothingToCancel, QuotaExceeded }
 public sealed record BackupArtifactCancelResult(BackupArtifactCancelKind Kind, BackupArtifactRecord? Artifact);
 
 public enum BackupReplicaAbandonKind { NotFound = 1, Abandoned, NotEligible }

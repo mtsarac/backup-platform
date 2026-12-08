@@ -13,6 +13,7 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Application.Tenancy;
+using BackupPlatform.Infrastructure.ManagedService;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
@@ -55,7 +56,8 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
     public async Task<BackupArtifactCancelResult> CancelDeleteAsync(TenantId tenantId, Guid artifactId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null)
     {
         var result = await MutateArtifactAsync(tenantId, artifactId, artifact => artifact.CancelDelete(now), cancellationToken,
-            (context, artifact, restored) =>
+            admit: (context, restored) => restored == 0 ? Task.FromResult(true) : PostgreSqlBackupAdmissionPolicy.FitsHardLimitAsync(context, tenantId, now, cancellationToken),
+            onCommit: (context, artifact, restored) =>
             {
                 if (restored == 0) return;
                 var actorId = requestedByUserId.HasValue ? new UserId(requestedByUserId.Value) : UserId.System;
@@ -66,6 +68,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                     new Dictionary<string, object?> { ["result"] = "restored", ["replicasRestored"] = restored }));
             });
         if (result is null) return new BackupArtifactCancelResult(BackupArtifactCancelKind.NotFound, null);
+        if (result.Refused) return new BackupArtifactCancelResult(BackupArtifactCancelKind.QuotaExceeded, null);
         return new BackupArtifactCancelResult(result.Outcome > 0 ? BackupArtifactCancelKind.Restored : BackupArtifactCancelKind.NothingToCancel, result.Record);
     }
 
@@ -190,14 +193,15 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         return new([.. ids.Select(id => RetentionArtifacts.ToRecord(loaded[id], owners))], page.TotalCount, page.Page, page.PageSize);
     }
 
-    private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord Record);
+    private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord? Record, bool Refused = false);
 
     /// <summary>
     /// Runs <paramref name="mutate"/> on the artifact under its row lock. A <see cref="DbUpdateConcurrencyException"/> means a delete worker
     /// claimed a replica between the read and the write; the transaction is rolled back and re-run from a fresh read so the outcome reflects what
     /// committed (a cancel then finds nothing left to cancel). Null: no such artifact in this tenant.
     /// </summary>
-    private async Task<Mutation<TOutcome>?> MutateArtifactAsync<TOutcome>(TenantId tenantId, Guid artifactId, Func<BackupArtifact, TOutcome> mutate, CancellationToken cancellationToken, Action<PlatformDbContext, BackupArtifact, TOutcome>? onCommit = null)
+    private async Task<Mutation<TOutcome>?> MutateArtifactAsync<TOutcome>(TenantId tenantId, Guid artifactId, Func<BackupArtifact, TOutcome> mutate, CancellationToken cancellationToken, Action<PlatformDbContext, BackupArtifact, TOutcome>? onCommit = null,
+        Func<PlatformDbContext, TOutcome, Task<bool>>? admit = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -217,6 +221,11 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             catch (DbUpdateConcurrencyException) when (attempt < MutationAttempts)
             {
                 continue;
+            }
+            if (admit is not null && !await admit(context, outcome))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new Mutation<TOutcome>(outcome, null, Refused: true);
             }
             await transaction.CommitAsync(cancellationToken);
             var owners = await RetentionArtifacts.ResolveOwnersAsync(context, tenantId, [artifact.AttemptId], cancellationToken);

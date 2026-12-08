@@ -66,9 +66,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         if (artifact.State == BackupArtifactState.Deleted)
             return new(false, "artifact_deleted", "Artifact has already been deleted.");
 
-        if (artifact.RetentionExpiresAt is { } expires && expires <= now && artifact.RetentionPinnedAt is null)
-            return new(false, ReplicaRepairFailureCodes.ArtifactExpired, "Artifact has expired and cannot be repaired.");
-
         var attempt = await context.BackupRunAttempts
             .AsNoTracking()
             .SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Id == artifact.AttemptId, cancellationToken);
@@ -82,6 +79,10 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
 
         if (run is null)
             return new(false, "run_not_found", "Backup run not found.");
+
+        if (artifact.RetentionExpiresAt is { } expires && expires <= now && artifact.RetentionPinnedAt is null
+            && !await IsNewestSuccessfulAsync(context, tenantId, run.JobId, artifact.Id, cancellationToken))
+            return new(false, ReplicaRepairFailureCodes.ArtifactExpired, "Artifact has expired and cannot be repaired.");
 
         var snapshotDestinations = run.Configuration.Destinations;
 
@@ -859,6 +860,15 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
                 ["reason"] = reason
             }));
 
+    private static async Task<bool> IsNewestSuccessfulAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, Guid artifactId, CancellationToken cancellationToken) =>
+        artifactId == await (from candidate in context.BackupArtifacts.AsNoTracking()
+                             join attempt in context.BackupRunAttempts.AsNoTracking() on new { candidate.AttemptId, candidate.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                             join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                             where run.TenantId == tenantId && run.JobId == jobId && attempt.Status == BackupStatus.Succeeded
+                                && candidate.Replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified")
+                             orderby (candidate.AcceptedAt ?? candidate.CreatedAt) descending, candidate.Id descending
+                             select candidate.Id).FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<ReplicaRepairOperation>> DiscoverEligibleRepairsAsync(
         DateTimeOffset now,
         int maxBatch,
@@ -885,7 +895,16 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
                 JOIN backup_runs run ON run."TenantId" = attempt."TenantId" AND run."Id" = attempt."RunId"
                 WHERE ({scopeId} = '00000000-0000-0000-0000-000000000000'::uuid OR artifact."TenantId" = {scopeId})
                     AND artifact."AcceptedAt" IS NOT NULL
-                    AND (artifact."RetentionExpiresAt" IS NULL OR artifact."RetentionExpiresAt" > {now} OR artifact."RetentionPinnedAt" IS NOT NULL)
+                    AND (artifact."RetentionExpiresAt" IS NULL OR artifact."RetentionExpiresAt" > {now} OR artifact."RetentionPinnedAt" IS NOT NULL
+                        OR artifact."Id" = (
+                            SELECT newest."Id" FROM backup_artifacts newest
+                            JOIN backup_run_attempts newest_attempt ON newest_attempt."Id" = newest."AttemptId" AND newest_attempt."TenantId" = newest."TenantId"
+                            JOIN backup_runs newest_run ON newest_run."Id" = newest_attempt."RunId" AND newest_run."TenantId" = newest_attempt."TenantId"
+                            WHERE newest."TenantId" = run."TenantId" AND newest_run."JobId" = run."JobId" AND newest_attempt."Status" = 4
+                                AND EXISTS (SELECT 1 FROM backup_replicas available WHERE available."TenantId" = newest."TenantId" AND available."ArtifactId" = newest."Id"
+                                    AND available."Status" = 'Available' AND available."VerificationState" = 'Verified')
+                            ORDER BY COALESCE(newest."AcceptedAt", newest."CreatedAt") DESC, newest."Id" DESC
+                            LIMIT 1))
                     AND attempt."Status" IN (4, 5, 6, 7)
                     AND (NOT {hasCursor} OR (artifact."CreatedAt", artifact."Id") < ({cursorTime}, {cursorId}))
                     AND EXISTS (
