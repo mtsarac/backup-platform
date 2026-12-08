@@ -147,6 +147,8 @@ public static class NotificationEndpoints
         platform.MapDelete("/email/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Email, f, u, s, c)).Produces<EmailTransportResponse>();
         platform.MapPut("/sms/secret", (NotificationSecretRequest r, FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => SetTransportSecretAsync(NotificationTransports.Sms, r, f, u, s, c)).Produces<SmsTransportResponse>();
         platform.MapDelete("/sms/secret", (FeatureFlags f, ICurrentUser u, NotificationTransportService s, CancellationToken c) => ClearTransportSecretAsync(NotificationTransports.Sms, f, u, s, c)).Produces<SmsTransportResponse>();
+        platform.MapPut("/{key}/secret", SetTransportSecretAsync).ExcludeFromDescription();
+        platform.MapDelete("/{key}/secret", ClearTransportSecretAsync).ExcludeFromDescription();
         var administration = endpoints.MapGroup("/api/platform/notifications").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         administration.MapGet("/deliveries/failed", ListFailedDeliveriesAsync).WithListQuery().Produces<PagedResult<FailedDeliveryResponse>>();
         administration.MapPost("/deliveries/{id:guid}/retry", RetryDeliveryAsync);
