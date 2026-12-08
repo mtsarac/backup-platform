@@ -112,4 +112,20 @@ public sealed class BandwidthProfileDomainTests
         var (_, next26) = profile.Evaluate(oct26Utc);
         Assert.Equal(new DateTimeOffset(2026, 10, 26, 9, 0, 0, TimeSpan.Zero), next26!.Value);
     }
+
+    private static IEnumerable<TransferScheduleWindow> MinuteWindows(Guid profileId, int count) =>
+        Enumerable.Range(0, count).Select(i => new TransferScheduleWindow(Guid.NewGuid(), profileId, (DayOfWeek)(i / 1440 % 7),
+            new TimeOnly(i % 1440 / 60, i % 60), new TimeOnly(i % 1440 / 60, i % 60).AddMinutes(1), 500_000));
+
+    [Fact]
+    public void A_profile_holds_a_bounded_number_of_windows()
+    {
+        var profile = new BandwidthProfile(Guid.NewGuid(), _tenant, "Many", "UTC", DateTimeOffset.UtcNow);
+
+        profile.SetWindows(MinuteWindows(profile.Id, 200));
+        Assert.Equal(200, profile.Windows.Count);
+
+        Assert.Throws<ArgumentException>(() => profile.SetWindows(MinuteWindows(profile.Id, 201)));
+        Assert.Equal(200, profile.Windows.Count);
+    }
 }

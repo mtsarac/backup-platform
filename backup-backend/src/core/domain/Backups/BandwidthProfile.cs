@@ -13,6 +13,8 @@ public sealed class BandwidthProfile : ITenantOwned
 {
     private static readonly Regex ZoneShape = new(@"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly ConcurrentDictionary<string, TimeZoneInfo> Zones = new(StringComparer.Ordinal);
+    public const int MaxWindows = 200;
+
     private readonly List<TransferScheduleWindow> _windows = [];
 
     private BandwidthProfile()
@@ -58,6 +60,7 @@ public sealed class BandwidthProfile : ITenantOwned
     {
         ArgumentNullException.ThrowIfNull(windows);
         var list = windows.ToList();
+        if (list.Count > MaxWindows) throw new ArgumentException($"A profile holds at most {MaxWindows} windows.", nameof(windows));
         var week = TimeSpan.TicksPerDay * 7;
         for (var i = 0; i < list.Count; i++)
         {
