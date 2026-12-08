@@ -174,16 +174,21 @@ public sealed class BackupDeletionLifecycleIntegrationTests
     private sealed class MemorySecrets : ISecretStore, ISecretCiphertextRepository
     {
         public Dictionary<string, string> Values { get; } = [];
+        public Dictionary<string, string> Recoverable { get; } = [];
         public bool FailListing { get; set; }
         public ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken) => ValueTask.FromResult(new SecretValue(Values[reference.Name]));
         public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken) { Values[reference.Name] = value.Reveal(); return Task.CompletedTask; }
-        public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(reference.Name));
-        public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(reference.Name));
+        public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => DeleteAsync(reference.Name, cancellationToken);
+        public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => DestroyAsync(reference.Name, cancellationToken);
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.ContainsKey(reference.Name));
         public Task<string?> GetAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.GetValueOrDefault(name));
         public Task SetAsync(string name, string ciphertext, CancellationToken cancellationToken) { Values[name] = ciphertext; return Task.CompletedTask; }
-        public Task<bool> DeleteAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(name));
-        public Task<bool> DestroyAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(name));
+        public Task<bool> DeleteAsync(string name, CancellationToken cancellationToken)
+        {
+            if (Values.Remove(name, out var value)) Recoverable[name] = value;
+            return Task.FromResult(value is not null);
+        }
+        public Task<bool> DestroyAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Values.Remove(name) | Recoverable.Remove(name));
         public Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken) =>
             FailListing ? throw new SecretUnavailableException() : Task.FromResult<IReadOnlyList<string>>(Values.Keys.Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).ToArray());
     }
@@ -238,6 +243,25 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         var claim = Assert.Single(await retention.ClaimDueDeletionsAsync("test", due, TimeSpan.FromMinutes(5), 10, default));
         Assert.True(await retention.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, due, default));
         return name;
+    }
+
+    [Fact]
+    public async Task CompletingTenantDeletionDestroysWrapKeysIrreversiblyAndOnlySoftDeletesOtherSecrets()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var secrets = new MemorySecrets();
+        await new TenantWrapKeyStoreFacade(s.World.Options(), secrets, TimeProvider.System).EnsureActiveAsync(s.Agent.TenantId, default);
+        var wrapKeyReference = Assert.Single(secrets.Values.Keys);
+        var agentSecret = $"dbc-{s.Agent.AgentId.Value:N}-aaaaaaaaaaaa";
+        secrets.Values[agentSecret] = "x";
+        var purge = new PostgreSqlTenantPurgeService(s.World.Options(), secrets, secrets);
+        var name = await RequestAndDeleteReplicasAsync(s);
+
+        Assert.Equal(TenantPurgeOutcome.Completed, await purge.CompleteAsync(s.Agent.TenantId, name, false, s.Actor, DateTimeOffset.UtcNow, default));
+
+        Assert.DoesNotContain(wrapKeyReference, secrets.Values.Keys);
+        Assert.DoesNotContain(wrapKeyReference, secrets.Recoverable.Keys);
+        Assert.Contains(agentSecret, secrets.Recoverable.Keys);
     }
 
     [Fact]
