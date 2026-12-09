@@ -1,6 +1,7 @@
-# Production: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d`.
+name: backup-platform
+# Production: `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod up -d`.
 # Required in .env.prod: IMAGE_TAG (a commit SHA built by the Images workflow; images are pulled, never built), POSTGRES_PASSWORD, PUBLIC_HOST (the public DNS name), TLS_CERT_FILE and TLS_KEY_FILE (host paths of a certificate chain and key for PUBLIC_HOST; the stack never generates one).
-# First administrator (once): `docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm bootstrap` with BOOTSTRAP_ADMIN_LOGIN and BOOTSTRAP_ADMIN_PASSWORD set.
+# First administrator (once): `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod run --rm bootstrap` with BOOTSTRAP_ADMIN_LOGIN and BOOTSTRAP_ADMIN_PASSWORD set.
 # Everything (UI, API, agent paths, agent hub, OAuth callback) is served on https://PUBLIC_HOST:443 by nginx. PostgreSQL and the API are not published on the host.
 services:
   postgres:

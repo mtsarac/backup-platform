@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isolated S5 stack (compose project bps5, see docker-compose.e2e-s5.yml): backend + its own MinIO, for specs that need real artifact bytes.
+# Isolated S5 stack (compose project bps5, see e2e/compose/docker-compose.e2e-s5.yml): backend + its own MinIO, for specs that need real artifact bytes.
 # Run them:  E2E_STATE_FILE=.state-s5.json E2E_BASE_URL=https://localhost:7273 E2E_API_URL=https://localhost:7273 PUBLIC_HOST=localhost bun run test tests/s5-real
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ mkdir -p e2e/.s5-certs
   chmod 644 e2e/.s5-certs/private.key
 }
 export PUBLIC_HOST=localhost FRONTEND_PORT=7273 FRONTEND_HTTP_PORT=7274 POSTGRES_PORT=5435 POSTGRES_PASSWORD=postgres
-DC="docker compose -p bps5 -f docker-compose.yml -f docker-compose.e2e-s5.yml"
+DC="docker compose -p bps5 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s5.yml"
 $DC up -d --build
 echo "waiting for API ..."
 for _ in $(seq 1 90); do

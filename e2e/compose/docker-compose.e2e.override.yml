@@ -24,7 +24,7 @@ services:
       # Central (platform-managed) storage: the share is also mounted on the Fedora agent (configure-agents.py), so agent and backend see one tree.
       - Backups__Storage__Central__RootDirectory=/central-share/central
       - Backups__Storage__Central__TenantScopes__${E2E_TENANT_A:-00000000000000000000000000000001}=e2e-a
-      # Internal https endpoint on 5001, not published: only the second-node and isolated lab helpers (api-replica.py, docker-compose.e2e-isolated.yml) publish it. Agents reach the API only through nginx on the single HTTPS port.
+      # Internal https endpoint on 5001, not published: only the second-node and isolated lab helpers (api-replica.py, e2e/compose/docker-compose.e2e-isolated.yml) publish it. Agents reach the API only through nginx on the single HTTPS port.
       - ASPNETCORE_URLS=http://+:5000;https://+:5001
       - ASPNETCORE_Kestrel__Certificates__Default__Path=/etc/e2e-tls/cert.pem
       - ASPNETCORE_Kestrel__Certificates__Default__KeyPath=/etc/e2e-tls/key.pem
