@@ -1,11 +1,11 @@
 """Feature flags: every flagged feature answers 404 / is absent while its flag is off and works once the operator turns it on.
 sms, smb, sizeAnomaly, replicaRepair (default ON) and externalSecrets are API flags: bp-api is recreated with Features__<key> flipped
-(docker-compose.e2e.override.yml reads E2E_FEATURE_<KEY>) and always put back to the product defaults. windowsVss and linuxSnapshots are agent flags: the
+(e2e/compose/docker-compose.e2e.override.yml reads E2E_FEATURE_<KEY>) and always put back to the product defaults. windowsVss and linuxSnapshots are agent flags: the
 agent host refuses to start with a file source configured for that snapshot kind. Run: python3 flags.py [filter]"""
 import os, subprocess, sys, time, uuid, requests, api, lib
 from lib import scenario
 
-COMPOSE = ["docker", "compose", "-p", "bpe2e", "--env-file", ".env.e2e", "-f", "docker-compose.yml", "-f", "docker-compose.e2e.override.yml"]
+COMPOSE = ["docker", "compose", "-p", "bpe2e", "--env-file", ".env.e2e", "-f", "docker-compose.yml", "-f", "e2e/compose/docker-compose.e2e.override.yml"]
 GATEWAY = {"enabled": True, "endpoint": "https://sms.e2e.test/send", "authentication": "none"}
 PHONE = "+905551230000"
 DEFAULTS = {"sms": False, "smb": False, "sizeAnomaly": False, "externalSecrets": False, "replicaRepair": True}

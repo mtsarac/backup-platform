@@ -96,7 +96,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 |---|---|---|
 | List/create wizard | `/storage`, `/storage/connections/new` per provider: local (agent disk), central, SFTP, S3, SMB (flag), Google Drive (OAuth, human) | create, test, capacity, enable/disable, secret rotation, delete |
 | Connection detail | `/storage/connections/:id` | |
-| SFTP/S3 targets | need a target container (lab: `docker-compose.e2e-targets.yml` MinIO/Samba; `atmoz/sftp`) | UI + target |
+| SFTP/S3 targets | need a target container (lab: `e2e/compose/docker-compose.e2e-targets.yml` MinIO/Samba; `atmoz/sftp`) | UI + target |
 | Quota view | `/storage` usage, hard quota refusal `quota_size_unknown` | UI |
 
 ### E. Backup jobs and runs (VM)
@@ -159,7 +159,7 @@ Each slice has its own `e2e/tests/<slice>/` directory and unique object names (`
 
 ### S2. Tenant settings, storage connections, notifications
 - **Scope:** flows D and H: storage wizard and detail per provider (local, central, SFTP, S3, SMB behind flag, Google Drive up to the consent URL), test/capacity/enable/disable/secret rotation/delete, quota view; platform storage and notification transports; notification channels (email, webhook, sms behind flag), policy, test send, deliveries and retry; in-app notifications; recovery key; upload bandwidth; audit/history retention.
-- **Environment:** docker + target containers (`atmoz/sftp`, MinIO and Samba from `docker-compose.e2e-targets.yml`, mailpit, a webhook sink).
+- **Environment:** docker + target containers (`atmoz/sftp`, MinIO and Samba from `e2e/compose/docker-compose.e2e-targets.yml`, mailpit, a webhook sink).
 - **Depends on:** harness; S1 only for shared seed.
 - **Acceptance:** each provider creates, tests, edits and deletes through the UI against a real target; notification test sends arrive at the sinks; validation and error states per form; checklist covered for `/storage*`, `/settings*`, `/platform/storage*`, `/platform/notification-transports`.
 

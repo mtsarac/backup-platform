@@ -1,4 +1,4 @@
-# DEVELOPMENT ONLY: default credentials, Development environment, self-signed TLS and Postgres published on the host. Deploy with docker-compose.prod.yml.
+# DEVELOPMENT ONLY: default credentials, Development environment, self-signed TLS and Postgres published on the host. Deploy with deploy/docker-compose.prod.yml.
 services:
   postgres:
     image: postgres:18-alpine

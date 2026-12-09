@@ -14,7 +14,7 @@ services:
       - "${PUBLIC_HOST:-192.168.122.1}:9001:9001"
     volumes:
       - minio_data:/bitnami/minio/data
-      - ./docs/test-environment/certs/minio:/certs:ro
+      - ../../docs/test-environment/certs/minio:/certs:ro
 
   # Creates the bucket the S3 scenarios use; a fresh minio_data volume has none. --insecure: self-signed cert.
   minio-init:

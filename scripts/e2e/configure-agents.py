@@ -10,7 +10,7 @@ linux = {
     "Agent__Backup__LocalStorage__RootDirectory": "/var/lib/backup-platform-agent/local-store",
     "Agent__Backup__LocalStorage__Volumes__vol2": "/srv/e2e/volume2",
     "Agent__Backup__FileSources__e2efiles__RootDirectory": "/srv/e2e/files",
-    # Central storage: the Samba share is mounted below; the backend sees the same tree at /central-share (docker-compose.e2e.override.yml).
+    # Central storage: the Samba share is mounted below; the backend sees the same tree at /central-share (e2e/compose/docker-compose.e2e.override.yml).
     "Agent__Backup__CentralStorage__RootDirectory": "/mnt/e2e-share/central",
     "Agent__Backup__CentralStorage__TenantScope": "e2e-a",
     # Snapshot source: dedicated 2 GiB LV /dev/fedora/e2esnap (mounted at /srv/e2e-snap, tree/ is the file source); the agent runs lvcreate/mount itself, hence the capabilities below.

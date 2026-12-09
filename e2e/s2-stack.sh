@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isolated S2 stack (compose project bps2, see docker-compose.e2e-s2.yml): real S3/SFTP/Central round-trips, Mailpit SMTP, HTTPS webhook/SMS sink, sms+smb flags.
+# Isolated S2 stack (compose project bps2, see e2e/compose/docker-compose.e2e-s2.yml): real S3/SFTP/Central round-trips, Mailpit SMTP, HTTPS webhook/SMS sink, sms+smb flags.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p e2e/.s2-certs
@@ -15,7 +15,7 @@ docker rm -f e2e-s2-sftp e2e-s2-minio 2>/dev/null || true
 export PUBLIC_HOST=localhost FRONTEND_PORT=7473 FRONTEND_HTTP_PORT=7474 POSTGRES_PORT=5436 POSTGRES_PASSWORD=postgres
 BUILD_ARG=""
 docker image inspect bpe2e-api:latest >/dev/null 2>&1 || BUILD_ARG="--build"
-DC="docker compose -p bps2 -f docker-compose.yml -f docker-compose.e2e-s2.yml"
+DC="docker compose -p bps2 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s2.yml"
 $DC up -d $BUILD_ARG
 
 echo "waiting for bps2 API at https://localhost:7473 ..."

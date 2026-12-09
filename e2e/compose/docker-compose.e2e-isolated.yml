@@ -1,5 +1,5 @@
 # A second, disposable backend next to the lab one, for scenarios that need an empty agent release store (Windows self-update, scripts/e2e/selfupdate.py --windows).
-# Layer it last, under its own project name: `docker compose -p bpe2e-iso --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.override.yml -f docker-compose.e2e-isolated.yml up -d --build`.
+# Layer it last, under its own project name: `docker compose -p bpe2e-iso --env-file .env.e2e -f docker-compose.yml -f e2e/compose/docker-compose.e2e.override.yml -f e2e/compose/docker-compose.e2e-isolated.yml up -d --build`.
 # Own containers, host ports, database and volumes (the Central share is not mounted); the lab override's certificate and mTLS wiring is reused.
 services:
   postgres:
