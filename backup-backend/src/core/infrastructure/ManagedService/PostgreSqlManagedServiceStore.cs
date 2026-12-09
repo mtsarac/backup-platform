@@ -368,16 +368,16 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .ToListAsync(cancellationToken);
     }
 
-    private static async Task<EffectiveStorageLimit?> PackageLimitAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
+    private static async Task<EffectiveStorageLimit> PackageLimitAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
     {
         var subscription = await LoadOpenAsync(context, tenantId, cancellationToken);
-        if (subscription is null) return null;
+        if (subscription is null) return new(false, 0, EffectiveStorageLimitSource.Plan);
         var plan = await context.Plans.AsNoTracking().SingleAsync(row => row.Id == subscription.PlanId, cancellationToken);
         return EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, subscription.Override);
     }
 
     private static async Task<int> CancelPendingExpiryDeletionsAsync(
-        PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken, EffectiveStorageLimit? limit = null)
+        PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken, EffectiveStorageLimit limit)
     {
         var artifacts = await context.BackupArtifacts.Include(a => a.Replicas)
             .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.DeletePending && r.DeleteReason == BackupDeleteReason.PlanExpired))

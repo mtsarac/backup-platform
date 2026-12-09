@@ -183,6 +183,20 @@ public sealed class BackupDeletionLifecycleIntegrationTests
     }
 
     [Fact]
+    public async Task PausingDeletionAfterThePackageWasRemovedRestoresNothing()
+    {
+        await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
+        var removedAt = s.End.AddMinutes(-30);
+        Assert.Equal(ManagedServiceOutcome.Changed, (await s.Store.RemoveAsync(s.Agent.TenantId, s.Actor, removedAt, default)).Outcome);
+        var deadline = removedAt.AddDays(90);
+        Assert.Equal(1, (await s.Service.RunOnceAsync(deadline, default)).ArtifactsRequested);
+
+        await s.Store.SetBackupDeletionPausedAsync(s.Agent.TenantId, true, s.Actor, deadline.AddMinutes(1), default);
+
+        Assert.Equal(BackupReplicaStatus.DeletePending, (await ReplicaAsync(s)).Status);
+    }
+
+    [Fact]
     public async Task AssigningAPackageBeforeAnyDeletionBeginsClearsTheDeadlineAndTakesPendingDeletionsBack()
     {
         await using var s = await ArrangeAsync(TimeSpan.FromDays(90));
