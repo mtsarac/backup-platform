@@ -91,8 +91,6 @@ Central storage (Managed Storage) lives on the API host. Agents upload each cent
 
 Sharing the central filesystem with agents through a mount is an option only for a trusted internal network the platform operator runs itself (`Features__mountedCentral=true` on the API, `Agent__Backup__CentralUpload=false` and `Agent__Backup__CentralStorage__*` on those agents). Its limits and the mount guard are described in [CENTRAL-STORAGE-MOUNT.md](backup-backend/CENTRAL-STORAGE-MOUNT.md).
 
-The nexus-pi test deployment uses a fully allocated 50 GiB ext4 loopback image, mounted persistently through `/etc/fstab`, with a Fedora SSHFS automount using `_netdev` and `reconnect`. Docker's existing service requires the central mount before startup. A dedicated non-root SFTP account matches the API container UID/GID; its root-owned authorized key is restricted by source address, `restrict` and `command="internal-sftp"`. Fedora keeps the private key locally and pins the host key. Monitor host free space separately: the image reserves disk, while other host workloads can still consume the remaining space. Reboot recovery was not tested.
-
 ## Roles, tenancy and security
 
 `UserAdmin` operates within its tenant. `PlatformAdmin` has platform-wide administrative access, including access to tenant operations; this is audited, not a tenant-isolation boundary against the platform operator. Tenant isolation and audited platform access were tested. Audit integrity was tested without signing configured.
