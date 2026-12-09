@@ -79,3 +79,9 @@ CLAUDE.local.md
 
 # Agent direct-download companion build output
 backup-backend/src/hosts/agent/direct/
+
+# Generated results and evidence, produced by local runs
+backup-backend/src/agent/direct-download/direct-download
+backup-frontend/scripts/a11y/results/
+backup-frontend/scripts/download-security/results/
+scripts/e2e/evidence/
