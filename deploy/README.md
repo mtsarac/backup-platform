@@ -19,22 +19,22 @@ Both proxies must remove client-supplied certificate headers before forwarding t
 
 ## Deploying images
 
-Never run `docker build` (or `compose up --build`) on nexus-pi. A build there froze the whole Raspberry Pi 5. The [Images workflow](../.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` on the Pi with a token that has only `read:packages`.
+Never build images on a small deploy host: a build on a Raspberry Pi 5 froze the whole machine. The [Images workflow](../.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` on the host with a token that has only `read:packages`.
 
-For the Traefik deployment on nexus-pi, use the compose project in `~/homelab/server/backup-platform` and retain its central storage override. Install the reviewed `deploy/docker-compose.traefik.yml` and `backup-frontend/nginx.traefik.conf` for the target revision in `/srv/backup-platform/source` before deploying. Set `NEW` to the full commit SHA of a successful Images run:
+To update a Traefik deployment, set `NEW` to the full commit SHA of a successful Images run and `ENVFILE` to your private environment file. The compose file and `backup-frontend/nginx.traefik.conf` of the target revision must be the ones in the checkout you run from. Host paths below are examples; use your `DATA_DIR` and backup directory:
 
 ```bash
-cd ~/homelab/server/backup-platform
 set -eu
 umask 077
-sudo docker compose exec -T postgres pg_dump -U postgres -Fc backup_platform > "/srv/backup-platform/backups/pre-$NEW.dump"
-test -s "/srv/backup-platform/backups/pre-$NEW.dump"
-sudo docker compose exec -T postgres pg_restore -l < "/srv/backup-platform/backups/pre-$NEW.dump" > /dev/null
-for s in api frontend; do sudo docker tag "$(sudo docker compose images -q "$s")" "backup-platform-$s:rollback-pre-$NEW"; done
-# Record the previous IMAGE_TAG and set IMAGE_TAG to $NEW in /srv/backup-platform/.env.
-sudo docker compose pull api frontend
-sudo docker compose up -d --no-build --no-deps --wait api frontend
-sudo docker inspect backup-platform-api-1 backup-platform-frontend-1 --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Image}}'
+DC="docker compose -f deploy/docker-compose.traefik.yml --env-file $ENVFILE"
+$DC exec -T postgres pg_dump -U postgres -Fc backup_platform > "$BACKUP_DIR/pre-$NEW.dump"
+test -s "$BACKUP_DIR/pre-$NEW.dump"
+$DC exec -T postgres pg_restore -l < "$BACKUP_DIR/pre-$NEW.dump" > /dev/null
+for s in api frontend; do docker tag "$($DC images -q "$s")" "backup-platform-$s:rollback-pre-$NEW"; done
+# Record the previous IMAGE_TAG and set IMAGE_TAG to $NEW in $ENVFILE.
+$DC pull api frontend
+$DC up -d --no-build --no-deps --wait api frontend
+docker inspect backup-platform-api-1 backup-platform-frontend-1 --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Image}}'
 ```
 
-Both revision labels must equal `$NEW`. To roll back, retag each saved rollback image as `ghcr.io/mtsarac/backup-platform-<service>:rollback`, set `IMAGE_TAG=rollback`, and run `sudo docker compose up -d --no-build --no-deps api frontend`. Image rollback does not reverse database migrations; retain the dump.
+Both revision labels must equal `$NEW`. To roll back, retag each saved rollback image as `ghcr.io/mtsarac/backup-platform-<service>:rollback`, set `IMAGE_TAG=rollback`, and run `$DC up -d --no-build --no-deps api frontend`. Image rollback does not reverse database migrations; retain the dump.
