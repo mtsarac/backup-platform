@@ -341,8 +341,8 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
             if (tenant.BackupDeletionPaused == paused) return DeletionState(tenant, now);
             tenant.SetBackupDeletionPaused(paused);
-            // Pausing also takes back deletions still waiting out their grace period; resuming lets the next worker pass request them again.
-            var cancelled = paused ? await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken) : 0;
+            // Pausing also takes back deletions still waiting out their grace period, newest first while the package limit holds; resuming lets the next worker pass request them again.
+            var cancelled = paused ? await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken, await PackageLimitAsync(context, tenantId, cancellationToken)) : 0;
             context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin,
                 paused ? "backup_deletion.paused" : "backup_deletion.resumed", tenantId,
                 "tenant", tenantId.Value.ToString("D"), new Dictionary<string, object?> { ["paused"] = paused, ["artifactsRestored"] = cancelled }));
@@ -366,6 +366,14 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .OrderByDescending(record => record.DeletedAt).ThenBy(record => record.ArtifactId).Take(Math.Clamp(limit, 1, 200))
             .Select(record => new BackupDeletionRecordView(record.ArtifactId, record.JobId, record.SizeBytes, record.CreatedAt, record.DeletedAt, record.Reason))
             .ToListAsync(cancellationToken);
+    }
+
+    private static async Task<EffectiveStorageLimit?> PackageLimitAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
+    {
+        var subscription = await LoadOpenAsync(context, tenantId, cancellationToken);
+        if (subscription is null) return null;
+        var plan = await context.Plans.AsNoTracking().SingleAsync(row => row.Id == subscription.PlanId, cancellationToken);
+        return EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, subscription.Override);
     }
 
     private static async Task<int> CancelPendingExpiryDeletionsAsync(
