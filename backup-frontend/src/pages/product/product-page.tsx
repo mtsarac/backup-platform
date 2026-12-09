@@ -11,6 +11,7 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { Card } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { LanguageSwitcher } from '@/components/layout/language-switcher'
+import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { PageHeader } from '@/components/ui/page-header'
 import { ROUTES } from '@/lib/routes'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -69,6 +70,7 @@ export function ProductPage() {
         <BrandMark size="sm" />
         <nav aria-label={tx("Ana gezinme")} className="flex flex-wrap items-center gap-2">
           <LanguageSwitcher />
+          <ThemeToggle />
           <Link className={buttonVariants({ variant: 'ghost', className: 'min-h-11' })} to={ROUTES.LOGIN}>{tx("Giriş yap")}</Link>
           <a className={buttonVariants({ className: 'min-h-11' })} href="#demo">{tx("Demo talep et")}</a>
         </nav>

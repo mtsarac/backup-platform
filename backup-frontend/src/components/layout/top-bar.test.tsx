@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event'
-import { screen, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from '@/components/theme-provider'
 import { platformAdmin, renderPlatform } from '@/features/platform/test-utils'
@@ -17,23 +17,17 @@ describe('Top bar', () => {
     document.documentElement.className = ''
   })
 
-  it('offers system, light and dark and persists the explicit choice from the keyboard', async () => {
+  it('has one theme button that cycles and persists the choice from the keyboard', async () => {
     renderBar()
-    const group = screen.getByRole('group', { name: 'Tema' })
-    const system = within(group).getByRole('button', { name: 'Sistem teması' })
-    expect(system).toHaveAttribute('aria-pressed', 'true')
-    const dark = within(group).getByRole('button', { name: 'Koyu tema' })
-    dark.focus()
-    await userEvent.setup().keyboard('{Enter}')
+    expect(screen.queryByRole('group', { name: 'Tema' })).not.toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Tema: Sistem. Açık temaya geç' })
+    button.focus()
+    const user = userEvent.setup()
+    await user.keyboard('{Enter}')
+    expect(localStorage.getItem('backup-theme')).toBe('light')
+    await user.keyboard('{Enter}')
     expect(document.documentElement).toHaveClass('dark')
     expect(localStorage.getItem('backup-theme')).toBe('dark')
-    expect(dark).toHaveAttribute('aria-pressed', 'true')
-    expect(system).toHaveAttribute('aria-pressed', 'false')
-    await userEvent.click(within(group).getByRole('button', { name: 'Açık tema' }))
-    expect(document.documentElement).not.toHaveClass('dark')
-    expect(localStorage.getItem('backup-theme')).toBe('light')
-    await userEvent.click(system)
-    expect(localStorage.getItem('backup-theme')).toBe('system')
   })
 
   it('opens with the normal text size and theme when display preferences were saved earlier', () => {
@@ -42,7 +36,7 @@ describe('Top bar', () => {
     renderBar()
     expect(document.documentElement).not.toHaveClass('hc')
     expect(document.documentElement.style.fontSize).toBe('')
-    expect(screen.getByRole('button', { name: 'Sistem teması' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Tema: Sistem. Açık temaya geç' })).toBeInTheDocument()
   })
 
   it('shows the workspace name without a picker, keeps notification, language and theme controls but no account links, name or sign-out', () => {
@@ -50,7 +44,7 @@ describe('Top bar', () => {
     expect(screen.getByText('Acme')).toBeInTheDocument()
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Bildirimler' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Tema' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Tema: Sistem/ })).toBeInTheDocument()
     expect(screen.getByText('Platform yöneticisi')).toBeInTheDocument()
     for (const name of ['Oturumlarım', 'Güvenlik', 'Geçiş anahtarları']) expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Çıkış' })).not.toBeInTheDocument()

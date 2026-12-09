@@ -84,7 +84,7 @@ describe('PlatformAdminRoute guard', () => {
     expect(screen.getAllByText("Platform yönetimi").length).toBeGreaterThan(0)
     expect(within(nav.closest('aside')!).getByText("Platform yöneticisi")).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Platform Operatörü/ })).toHaveAttribute('href', '/account')
-    expect(screen.getByRole('group', { name: "Tema" })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Tema: / })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Çıkış' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText("Çalışma alanı")).not.toBeInTheDocument()
     expect(api.getSummary).toHaveBeenCalled()
