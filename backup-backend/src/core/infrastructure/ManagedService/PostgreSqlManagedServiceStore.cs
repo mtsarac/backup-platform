@@ -341,8 +341,8 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
             if (tenant.BackupDeletionPaused == paused) return DeletionState(tenant, now);
             tenant.SetBackupDeletionPaused(paused);
-            // Pausing also takes back deletions still waiting out their grace period; resuming lets the next worker pass request them again.
-            var cancelled = paused ? await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken) : 0;
+            // Pausing also takes back deletions still waiting out their grace period, newest first while the package limit holds; resuming lets the next worker pass request them again.
+            var cancelled = paused ? await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken, await PackageLimitAsync(context, tenantId, cancellationToken)) : 0;
             context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin,
                 paused ? "backup_deletion.paused" : "backup_deletion.resumed", tenantId,
                 "tenant", tenantId.Value.ToString("D"), new Dictionary<string, object?> { ["paused"] = paused, ["artifactsRestored"] = cancelled }));
@@ -368,8 +368,16 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .ToListAsync(cancellationToken);
     }
 
+    private static async Task<EffectiveStorageLimit> PackageLimitAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
+    {
+        var subscription = await LoadOpenAsync(context, tenantId, cancellationToken);
+        if (subscription is null) return new(false, 0, EffectiveStorageLimitSource.Plan);
+        var plan = await context.Plans.AsNoTracking().SingleAsync(row => row.Id == subscription.PlanId, cancellationToken);
+        return EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, subscription.Override);
+    }
+
     private static async Task<int> CancelPendingExpiryDeletionsAsync(
-        PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken, EffectiveStorageLimit? limit = null)
+        PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken, EffectiveStorageLimit limit)
     {
         var artifacts = await context.BackupArtifacts.Include(a => a.Replicas)
             .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.DeletePending && r.DeleteReason == BackupDeleteReason.PlanExpired))
