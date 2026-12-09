@@ -64,7 +64,8 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
 
     private static BackupHealthFactor Capacity(IReadOnlyList<StorageCapacitySnapshot?> snapshots, DateTimeOffset now)
     {
-        if (snapshots.Count == 0 || snapshots.Any(snapshot => snapshot is null || !HasKnownCapacity(snapshot, now)))
+        if (snapshots.Count == 0) return new(10, 10, "Available", "capacity_available");
+        if (snapshots.Any(snapshot => snapshot is null || !HasKnownCapacity(snapshot, now)))
             return new(0, 10, "Unavailable", "capacity_unavailable");
         var warning = false;
         foreach (var snapshot in snapshots)

@@ -447,7 +447,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task CentralProbe_MeasuresConfiguredTenantScopeDirectly_AndHistoryIsBoundedAndTenantIsolated()
+    public async Task CentralCapacity_IsHiddenFromTenantRoutes_AndKeptOnPlatformRoutes()
     {
         var root = Path.Combine(Path.GetTempPath(), "bp-capacity-" + Guid.NewGuid().ToString("N"));
         var target = Path.Combine(root, "tenants", "capacity-test");
@@ -457,22 +457,33 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await using var world = await AgentWorld.CreateAsync(fixture);
             var setup = await world.CreateTenantAsync();
             var foreign = await world.CreateTenantAsync();
+            var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
             var options = world.Factory.Services.GetRequiredService<BackupStorageOptions>();
             options.Central = new BackupCentralStorageSettings
             {
                 RootDirectory = root, TenantScopes = new() { [setup.Tenant.Id.Value.ToString()] = "capacity-test" }
             };
             var id = await AddConnectionAsync(world, setup, "central", new());
-            using var probed = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{id}/probe");
-            Assert.Equal(HttpStatusCode.OK, probed.StatusCode);
-            Assert.True(AgentWorld.ReadJson(probed).GetProperty("totalBytes").GetInt64() > 0);
+            foreach (var path in new[] { $"/api/v1/storage/connections/{id}/probe", $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe" })
+            {
+                using var probed = await setup.Admin.SendAsync(HttpMethod.Post, path);
+                Assert.Equal(HttpStatusCode.OK, probed.StatusCode);
+                AssertNoCentralNumbers(AgentWorld.ReadJson(probed));
+            }
+            using var platformProbe = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{id}/probe");
+            Assert.True(AgentWorld.ReadJson(platformProbe).GetProperty("totalBytes").GetInt64() > 0);
             await using (var db = fixture.CreatePlatformContext())
             {
                 for (var index = 1; index <= 35; index++)
                     db.StorageCapacitySnapshots.Add(StorageCapacitySnapshot.AvailableResult(setup.Tenant.Id, id, 100, index, 100 - index, world.Clock.GetUtcNow().AddSeconds(index)));
                 await db.SaveChangesAsync();
             }
-            using var history = await setup.Admin.GetAsync($"/api/v1/storage/connections/{id}/capacity");
+            foreach (var path in new[] { $"/api/v1/storage/connections/{id}/capacity", $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/capacity" })
+            {
+                using var tenantView = await setup.Admin.GetAsync(path);
+                AssertNoCentralNumbers(AgentWorld.ReadJson(tenantView));
+            }
+            using var history = await platform.GetAsync($"/api/platform/storage-connections/{id}/capacity");
             var json = AgentWorld.ReadJson(history);
             Assert.Equal(30, json.GetProperty("historyLimit").GetInt32());
             var entries = json.GetProperty("history").EnumerateArray().ToArray();
@@ -481,11 +492,15 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(6, entries[^1].GetProperty("usedBytes").GetInt64());
             using var denied = await foreign.Admin.GetAsync($"/api/v1/storage/connections/{id}/capacity");
             Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-            var unauthorized = await AddConnectionAsync(world, foreign, "central", new());
-            using var unavailable = await foreign.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{unauthorized}/probe");
-            Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(unavailable).GetProperty("status").GetString());
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static void AssertNoCentralNumbers(JsonElement json)
+    {
+        foreach (var field in new[] { "totalBytes", "usedBytes", "freeBytes" })
+            Assert.True(!json.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null, field);
+        Assert.True(!json.TryGetProperty("history", out var history) || history.GetArrayLength() == 0);
     }
 
     [Fact]

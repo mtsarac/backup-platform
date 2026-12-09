@@ -102,6 +102,20 @@ describe('Storage connections list and detail', () => {
     expect(local.getAllByText(/kilit kalkana kadar yeni yedeklemeler için kullanılamaz/)).toHaveLength(1)
   })
 
+  it('never asks for or shows capacity of the central storage', async () => {
+    vi.mocked(api.getTenantConnectionCapacity).mockResolvedValue({ connectionId: 'conn-central', totalBytes: 900_000_000_000, usedBytes: 100_000_000_000, freeBytes: 800_000_000_000, status: 'Available', reportedAt: '2026-10-21T10:00:00Z' })
+    serve([makeManaged()])
+    const list = mount()
+    await waitForRow('Merkezi depolama')
+    expect(screen.queryByText('800 GB')).not.toBeInTheDocument()
+    list.unmount()
+    mount(detail('conn-central'))
+    await screen.findByRole('heading', { level: 1, name: 'Merkezi depolama' })
+    expect(screen.queryByRole('heading', { name: 'Depolama alanı' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kapasiteyi sorgula' })).not.toBeInTheDocument()
+    expect(api.getTenantConnectionCapacity).not.toHaveBeenCalled()
+  })
+
   it('offers the add connection action on an empty list', async () => {
     serve([])
     mount()

@@ -162,6 +162,29 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
     }
 
     [Fact]
+    public async Task CentralStorageCapacityNeverReachesTenantHealth()
+    {
+        await using var scenario = await CreateScenarioAsync();
+        var central = await Storage.Connections.StorageCapacityProbeIntegrationTests.AddConnectionAsync(scenario.World, scenario.Setup, "central", new());
+        using var created = await scenario.CreateJobRawAsync(new
+        {
+            name = "Central job", agentId = scenario.Agent.AgentId,
+            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central(central)] }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var job = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.StorageCapacitySnapshots.Add(new(Guid.NewGuid(), scenario.Setup.Tenant.Id, central, 100, 95, 5, StorageCapacityStatus.Critical, scenario.Clock.GetUtcNow()));
+            await db.SaveChangesAsync();
+        }
+        Assert.Empty((await SummaryAsync(scenario)).GetProperty("capacityRisks").EnumerateArray());
+        var factor = (await HealthAsync(scenario, job)).GetProperty("factors").GetProperty("storageCapacity");
+        Assert.Equal(10, factor.GetProperty("score").GetInt32());
+        Assert.Equal("capacity_available", factor.GetProperty("reason").GetString());
+    }
+
+    [Fact]
     public async Task VersionedHealthAllowsMembersAndPlatformSupport()
     {
         await using var scenario = await CreateScenarioAsync();
