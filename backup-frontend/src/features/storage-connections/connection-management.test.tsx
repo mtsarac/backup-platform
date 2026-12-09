@@ -13,6 +13,7 @@ import { ConnectionList } from './connection-list'
 import { ConnectionDetail } from './connection-detail'
 import { ConnectionWizard } from './connection-wizard'
 import type { ConnectionView } from './types'
+import { axeViolations } from '@/test/axe'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
@@ -107,10 +108,12 @@ describe('Storage connections list and detail', () => {
     serve([makeManaged()])
     const list = mount()
     await waitForRow('Merkezi depolama')
+    expect(await axeViolations(list.container)).toEqual([])
     expect(screen.queryByText('800 GB')).not.toBeInTheDocument()
     list.unmount()
     mount(detail('conn-central'))
     await screen.findByRole('heading', { level: 1, name: 'Merkezi depolama' })
+    expect(await axeViolations(document.body)).toEqual([])
     expect(screen.queryByRole('heading', { name: 'Depolama alanı' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Kapasiteyi sorgula' })).not.toBeInTheDocument()
     expect(api.getTenantConnectionCapacity).not.toHaveBeenCalled()

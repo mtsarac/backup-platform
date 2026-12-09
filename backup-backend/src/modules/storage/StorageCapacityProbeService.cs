@@ -28,8 +28,7 @@ public sealed class StorageCapacityProbeService(
             : await ProbeAsync(tenantId, connectionId, cancellationToken).ConfigureAwait(false);
 
     private async Task<bool> IsCentralAsync(TenantId tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        (await connectionStore.FindAsync(connectionId, tenantId, cancellationToken).ConfigureAwait(false))?.Connection.ProviderType is { } type
-        && string.Equals(type, StorageProviderTypes.Central, StringComparison.OrdinalIgnoreCase);
+        (await connectionStore.FindAsync(connectionId, tenantId, cancellationToken).ConfigureAwait(false))?.Connection.ProviderType == StorageProviderTypes.Central;
 
     public async Task<StorageCapacityResponse?> GetCapacityAsync(TenantId tenantId, Guid connectionId, CancellationToken cancellationToken)
     {

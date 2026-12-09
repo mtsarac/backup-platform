@@ -215,7 +215,7 @@ public sealed class PostgreSqlNotificationObservationSource(
     internal static async Task<IReadOnlyList<NotificationObservation>> CollectStorageCapacityAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
     {
         var connections = await context.StorageConnections.AsNoTracking()
-            .Where(c => c.TenantId == tenantId && c.Enabled && !c.AdministrativelyDisabled)
+            .Where(c => c.TenantId == tenantId && c.Enabled && !c.AdministrativelyDisabled && c.ProviderType != Domain.Storage.StorageProviderTypes.Central)
             .Select(c => new { c.Id, c.Name })
             .ToListAsync(cancellationToken);
         if (connections.Count == 0) return [];
