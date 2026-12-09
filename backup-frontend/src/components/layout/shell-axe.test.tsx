@@ -18,13 +18,13 @@ async function violations(container: HTMLElement) {
 describe('Shell accessibility', () => {
   it('has no axe violations in the tenant shell', async () => {
     const { container } = renderPlatform(<ThemeProvider><AppShell><h1>Ana sayfa</h1></AppShell></ThemeProvider>, { path: '/tenants/tenant-a', user: tenantOwner, tenants: [{ tenantId: 'tenant-a', name: 'Acme' } as never] })
-    await screen.findByRole('group', { name: 'Tema' })
+    await screen.findByRole('button', { name: /^Tema: Sistem/ })
     expect(await violations(container)).toEqual([])
   })
 
   it('has no axe violations in the platform shell', async () => {
     const { container } = renderPlatform(null, { routes: <Route element={<ThemeProvider><PlatformShell /></ThemeProvider>}><Route path="*" element={<h1>Platform özeti</h1>} /></Route>, user: platformAdmin })
-    await screen.findByRole('group', { name: 'Tema' })
+    await screen.findByRole('button', { name: /^Tema: Sistem/ })
     expect(await violations(container)).toEqual([])
   })
 })

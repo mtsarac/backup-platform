@@ -36,6 +36,7 @@ describe('Product page', () => {
   it('offers sign in and request demo in the top banner', () => {
     show()
     const banner = screen.getByRole('navigation', { name: 'Ana gezinme' })
+    expect(within(banner).getByRole('button', { name: /^Tema: Sistem/ })).toBeInTheDocument()
     expect(within(banner).getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/login')
     expect(within(banner).getByRole('link', { name: 'Demo talep et' })).toHaveAttribute('href', '#demo')
     const hero = screen.getByRole('main').querySelector('header')!

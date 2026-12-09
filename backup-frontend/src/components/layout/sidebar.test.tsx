@@ -14,7 +14,7 @@ vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ ...access,
 vi.mock('@/features/auth/use-auth', () => ({ useAuth: () => ({ user: { role: access.isPlatformAdmin ? 'PlatformAdmin' : 'UserAdmin', displayName: 'Ada' }, tenants: [{ tenantId: 'tenant-a', name: 'Acme' }], logout: vi.fn() }) }))
 
 vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: vi.fn().mockResolvedValue([]) }))
-vi.mock('@/hooks/use-theme', () => ({ useTheme: () => ({ resolvedTheme: 'light', toggleTheme: vi.fn() }) }))
+vi.mock('@/hooks/use-theme', () => ({ useTheme: () => ({ theme: 'system', resolvedTheme: 'light', setTheme: vi.fn(), toggleTheme: vi.fn() }) }))
 
 beforeEach(() => { access.isPlatformAdmin = false })
 
