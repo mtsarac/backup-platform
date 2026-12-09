@@ -13,6 +13,7 @@ import { ConnectionList } from './connection-list'
 import { ConnectionDetail } from './connection-detail'
 import { ConnectionWizard } from './connection-wizard'
 import type { ConnectionView } from './types'
+import { axeViolations } from '@/test/axe'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
@@ -100,6 +101,22 @@ describe('Storage connections list and detail', () => {
     expect(await local.findByText('200 GB')).toBeVisible()
     expect(local.queryByText('Platform kilidi')).not.toBeInTheDocument()
     expect(local.getAllByText(/kilit kalkana kadar yeni yedeklemeler için kullanılamaz/)).toHaveLength(1)
+  })
+
+  it('never asks for or shows capacity of the central storage', async () => {
+    vi.mocked(api.getTenantConnectionCapacity).mockResolvedValue({ connectionId: 'conn-central', totalBytes: 900_000_000_000, usedBytes: 100_000_000_000, freeBytes: 800_000_000_000, status: 'Available', reportedAt: '2026-10-21T10:00:00Z' })
+    serve([makeManaged()])
+    const list = mount()
+    await waitForRow('Merkezi depolama')
+    expect(await axeViolations(list.container)).toEqual([])
+    expect(screen.queryByText('800 GB')).not.toBeInTheDocument()
+    list.unmount()
+    mount(detail('conn-central'))
+    await screen.findByRole('heading', { level: 1, name: 'Merkezi depolama' })
+    expect(await axeViolations(document.body)).toEqual([])
+    expect(screen.queryByRole('heading', { name: 'Depolama alanı' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kapasiteyi sorgula' })).not.toBeInTheDocument()
+    expect(api.getTenantConnectionCapacity).not.toHaveBeenCalled()
   })
 
   it('offers the add connection action on an empty list', async () => {

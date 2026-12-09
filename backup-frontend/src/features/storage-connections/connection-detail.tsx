@@ -134,7 +134,7 @@ function CapacitySection({ connection }: { connection: ConnectionView }) {
 
 function OverviewTechnical({ connection, total }: { connection: ConnectionView; total: number }) {
   useLanguage()
-  const { data: capacity } = useTenantConnectionCapacity(connection.id)
+  const { data: capacity } = useTenantConnectionCapacity(connection.id, connection.providerType !== 'central')
   const measured = capacity && capacity.status !== 'Pending' && capacity.totalBytes != null
   const history = capacity?.history ?? []
   const items = [
@@ -168,7 +168,7 @@ function Overview({ connection, total, ops }: { connection: ConnectionView; tota
     <HealthNotice connection={connection} oauth={oauth} />
     {Boolean(oauth.connect.error) && <p role="alert" className="text-sm text-error">{errorMessage(oauth.connect.error, 'storageConnection')}</p>}
     <GoogleOAuthNotice outcome={oauth.outcome} />
-    <CapacitySection connection={connection} />
+    {connection.providerType !== 'central' && <CapacitySection connection={connection} />}
     <OverviewTechnical connection={connection} total={total} />
   </div>
 }

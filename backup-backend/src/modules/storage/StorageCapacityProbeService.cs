@@ -17,6 +17,19 @@ public sealed class StorageCapacityProbeService(
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
+    public async Task<StorageCapacityResponse?> GetTenantCapacityAsync(TenantId tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        await IsCentralAsync(tenantId, connectionId, cancellationToken).ConfigureAwait(false)
+            ? NotMeasurable(connectionId)
+            : await GetCapacityAsync(tenantId, connectionId, cancellationToken).ConfigureAwait(false);
+
+    public async Task<StorageCapacityResponse?> ProbeForTenantAsync(TenantId tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        await IsCentralAsync(tenantId, connectionId, cancellationToken).ConfigureAwait(false)
+            ? NotMeasurable(connectionId)
+            : await ProbeAsync(tenantId, connectionId, cancellationToken).ConfigureAwait(false);
+
+    private async Task<bool> IsCentralAsync(TenantId tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        (await connectionStore.FindAsync(connectionId, tenantId, cancellationToken).ConfigureAwait(false))?.Connection.ProviderType == StorageProviderTypes.Central;
+
     public async Task<StorageCapacityResponse?> GetCapacityAsync(TenantId tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenantId);

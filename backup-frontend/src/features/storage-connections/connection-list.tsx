@@ -24,6 +24,10 @@ import { formatBytes } from '@/lib/format'
 import { actionName } from '@/lib/accessible-name'
 
 function CapacityCell({ connection }: { connection: ConnectionView }) {
+  return connection.providerType === 'central' ? '-' : <MeasuredCapacity connection={connection} />
+}
+
+function MeasuredCapacity({ connection }: { connection: ConnectionView }) {
   useLanguage()
   const { data: capacity } = useTenantConnectionCapacity(connection.id)
   if (!capacity) return '-'

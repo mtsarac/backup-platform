@@ -56,7 +56,7 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
         return rows.Select(row =>
         {
             var verified = row.LastSuccess is null ? 0 : verifiedByAttempt.GetValueOrDefault(row.LastSuccess.AttemptId);
-            var capacity = row.Job.Configuration.Destinations.Select(destination =>
+            var capacity = row.Job.Configuration.Destinations.Where(destination => destination.StorageProvider != StorageProviderTypes.Central).Select(destination =>
             {
                 var connectionId = destination.StorageConnectionId ?? connections.FirstOrDefault(connection => connection.IsDefault && connection.ProviderType == destination.StorageProvider)?.Id;
                 return connectionId is { } id ? snapshots.GetValueOrDefault(id) : null;
@@ -69,7 +69,7 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
     {
         await using var db = open(tenantId);
         var snapshots = await LatestSnapshotsAsync(db, tenantId, now, cancellationToken);
-        var connections = await db.StorageConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId)
+        var connections = await db.StorageConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId && connection.ProviderType != StorageProviderTypes.Central)
             .Select(connection => new { connection.Id, connection.Name }).ToListAsync(cancellationToken);
         return connections.Where(connection => snapshots.TryGetValue(connection.Id, out var snapshot) && BackupHealthEvaluator.HasKnownCapacity(snapshot, now))
             .Select(connection =>

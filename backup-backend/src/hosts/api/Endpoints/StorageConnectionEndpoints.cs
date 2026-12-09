@@ -430,7 +430,7 @@ public static class StorageConnectionEndpoints
         Guid id, ITenantContext tenant, IStorageConnectionStore store, StorageCapacityProbeService service, CancellationToken cancellationToken)
     {
         if (await store.FindAsync(id, tenant.TenantId!, cancellationToken) is null) return Results.NotFound(new { error = "storage_connection_not_found" });
-        var capacity = await service.GetCapacityAsync(tenant.TenantId!, id, cancellationToken);
+        var capacity = await service.GetTenantCapacityAsync(tenant.TenantId!, id, cancellationToken);
         // No measurement yet is an expected state, not an error: 204 keeps the browser console clean.
         return capacity is null ? Results.NoContent() : Results.Ok(capacity);
     }
@@ -438,7 +438,7 @@ public static class StorageConnectionEndpoints
     private static async Task<IResult> ProbeForTenantAsync(
         Guid id, ITenantContext tenant, StorageCapacityProbeService service, CancellationToken cancellationToken)
     {
-        var capacity = await service.ProbeAsync(tenant.TenantId!, id, cancellationToken);
+        var capacity = await service.ProbeForTenantAsync(tenant.TenantId!, id, cancellationToken);
         return capacity is null ? Results.NotFound(new { error = "storage_connection_not_found" })
             : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
     }
@@ -476,7 +476,7 @@ public static class StorageConnectionEndpoints
         }
         if (SmbOff(flags, record.Connection.ProviderType)) return FeatureDisabled;
 
-        var capacity = await service.GetCapacityAsync(record.Connection.TenantId, id, cancellationToken);
+        var capacity = await service.GetTenantCapacityAsync(record.Connection.TenantId, id, cancellationToken);
         return capacity is null ? Results.NoContent() : Results.Ok(capacity);
     }
 
@@ -494,7 +494,7 @@ public static class StorageConnectionEndpoints
         }
         if (SmbOff(flags, record.Connection.ProviderType)) return FeatureDisabled;
 
-        var capacity = await service.ProbeAsync(record.Connection.TenantId, id, cancellationToken);
+        var capacity = await service.ProbeForTenantAsync(record.Connection.TenantId, id, cancellationToken);
         return capacity is null ? Results.NotFound(new { error = "storage_connection_not_found" })
             : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
     }

@@ -56,12 +56,12 @@ export function useTenantConnections() {
   return useQuery({ queryKey: storageConnectionKeys.tenantList(tenantId), queryFn: ({ signal }) => getTenantConnections(tenantId, signal) })
 }
 
-export function useTenantConnectionCapacity(connectionId: string) {
+export function useTenantConnectionCapacity(connectionId: string, enabled = true) {
   const { tenantId } = useTenant()
   return useQuery({
     queryKey: storageConnectionKeys.tenantCapacity(tenantId, connectionId),
     queryFn: ({ signal }) => getTenantConnectionCapacity(tenantId, connectionId, signal),
-    enabled: Boolean(tenantId && connectionId),
+    enabled: enabled && Boolean(tenantId && connectionId),
     refetchInterval: (query) => query.state.data?.status === 'Pending' ? 2_000 : false,
   })
 }

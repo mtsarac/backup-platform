@@ -197,6 +197,34 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
     }
 
 
+    private sealed class CriticalPlatformCapacityClient : IPlatformStorageCapacityClient
+    {
+        public Task<(long? TotalBytes, long? UsedBytes, long? FreeBytes)> QueryCapacityAsync(StorageConnection connection, CancellationToken cancellationToken) =>
+            Task.FromResult<(long?, long?, long?)>((100, 95, 5));
+    }
+
+    [Fact]
+    public async Task CentralStorageCritical_NeverNotifiesTenant()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
+        {
+            services.RemoveAll<IPlatformStorageCapacityClient>();
+            services.AddSingleton<IPlatformStorageCapacityClient>(new CriticalPlatformCapacityClient());
+        });
+        var setup = await world.CreateTenantAsync();
+        var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var central = await StorageCapacityProbeIntegrationTests.AddConnectionAsync(world, setup, "central", new());
+        var notifications = new NotificationWorld(fixture);
+        await notifications.EnableAsync(setup.Tenant.Id, eventTypes: [NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifications.AddWebhookAsync(setup.Tenant.Id, "https://webhook.example.com/alerts", "Webhook Channel");
+
+        using var probe = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{central}/probe");
+        Assert.Equal("Critical", AgentWorld.ReadJson(probe).GetProperty("status").GetString());
+
+        await using var context = fixture.CreatePlatformContext();
+        Assert.Empty(await context.NotificationEvents.Where(e => e.TenantId == setup.Tenant.Id && e.Type == NotificationEventTypes.StorageCapacityCritical).ToListAsync());
+    }
+
     [Fact]
     public async Task PeriodicProbeWorker_ProbesStaleConnections_AndSkipsRecent()
     {
