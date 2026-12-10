@@ -3372,7 +3372,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Değişiklikler kaydedilmedi": {"tr":"Değişiklikler kaydedilmedi","en":"Changes not saved"},
   "Saklama ve şifreleme": {"tr":"Saklama ve şifreleme","en":"Retention and encryption"},
   "Veri türü": {"tr":"Veri türü","en":"Data type"},
-  "Kurulduktan sonra değiştirilemez; farklı bir veri için yeni bir korunan veri oluşturun.": {"tr":"Kurulduktan sonra değiştirilemez; farklı bir veri için yeni bir korunan veri oluşturun.","en":"Cannot be changed after setup; create a new protected item for different data."},
   "Bu işte standart dışı gelişmiş ayarlar var; korunuyor.": {"tr":"Bu işte standart dışı gelişmiş ayarlar var; korunuyor.","en":"This job has non-standard advanced settings; they are kept."},
   "Özel zamanlama (mevcut)": {"tr":"Özel zamanlama (mevcut)","en":"Custom schedule (current)"},
   "{0} (mevcut)": {"tr":"{0} (mevcut)","en":"{0} (current)"},

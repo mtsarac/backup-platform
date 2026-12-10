@@ -7,10 +7,10 @@ import { Fact, Facts, Section } from '@/components/ui/section'
 import { DiscardDialog, UnsavedChangesGuard } from '@/features/backup-jobs/discard-changes-link'
 import { fieldKit } from '@/features/backup-jobs/job-field-kit'
 import { FormGrid } from '@/features/backup-jobs/job-form-fields'
-import { FilePathList } from '@/features/backup-jobs/file-path-list'
-import { defaultFiles, hasNonStandardSettings, initialValues } from '@/features/backup-jobs/job-form-values'
+import { hasNonStandardSettings, initialValues } from '@/features/backup-jobs/job-form-values'
 import { summaryInput, summaryRows } from '@/features/backup-jobs/job-summary-rows'
 import { editSections, validateEdit, type EditSection } from '@/features/backup-jobs/job-wizard-model'
+import { DatabaseSourceGroup, FileSourceGroup } from '@/features/backup-jobs/steps/source-step'
 import { ProtectionStep } from '@/features/backup-jobs/steps/protection-step'
 import { RetentionQuestion, ScheduleQuestion } from '@/features/backup-jobs/steps/schedule-step'
 import { StorageStep } from '@/features/backup-jobs/steps/storage-step'
@@ -31,24 +31,25 @@ function SourceFields({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, set, setConfiguration, agent, job } = form
   const { configuration } = values
-  const { text } = fieldKit(errors)
-  const files = configuration.files ?? defaultFiles
-  const pathError = Object.entries(errors).find(([key]) => key.startsWith('configuration.files'))?.[1]
+  const { text, number } = fieldKit(errors)
+  const group = { configuration, errors, onChange: setConfiguration }
   return <div className="space-y-4">
     <FormGrid>{text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}</FormGrid>
-    {configuration.engine === 'file-system' && <FilePathList id="configuration.files.paths" label={tx('Yedeklenecek dosya ve klasörler')} paths={files.paths} error={pathError} onChange={paths => setConfiguration({ ...configuration, files: { ...files, paths } })} />}
     <Facts>
       <Fact label={tx('Yedekleme bilgisayarı')}>{agent?.hostName ?? job?.agentName ?? tx('Adsız bilgisayar')}</Fact>
       <Fact label={tx('Veri türü')}>{configuration.engine === 'file-system' ? tx('Dosya / Klasör') : configuration.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'}</Fact>
-      <Fact label={tx('Veritabanı')} hint={tx('Kurulduktan sonra değiştirilemez; farklı bir veri için yeni bir korunan veri oluşturun.')}>{configuration.database}</Fact>
     </Facts>
+    {configuration.engine === 'file-system' ? <FileSourceGroup {...group} /> : <>
+      <DatabaseSourceGroup {...group} />
+      <FormGrid>{number('configuration.port', tx('Port'), configuration.port, port => setConfiguration({ ...configuration, port }))}</FormGrid>
+    </>}
   </div>
 }
 
-export function JobSections({ job }: { job: BackupJob }) {
+export function JobSections({ job, initialEdit }: { job: BackupJob; initialEdit?: EditSection | null }) {
   useLanguage()
   const large = useLargeScreen()
-  const [editing, setEditing] = useState<EditSection | null>(null)
+  const [editing, setEditing] = useState<EditSection | null>(() => large && initialEdit ? initialEdit : null)
   const [asked, setAsked] = useState<EditSection | null>(null)
   const form = useJobForm({ job, onSaved: () => setEditing(null) })
   const input = summaryInput(form)

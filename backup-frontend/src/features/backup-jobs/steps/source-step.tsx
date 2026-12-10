@@ -26,7 +26,7 @@ function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: 
   </div>
 }
 
-function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
+export function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
   useLanguage()
   const { text } = fieldKit(errors)
   const files = configuration.files ?? defaultFiles
@@ -39,7 +39,7 @@ function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
   </FormGrid>
 }
 
-function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
+export function DatabaseSourceGroup({ configuration, errors, onChange }: GroupProps) {
   useLanguage()
   const { text, check } = fieldKit(errors)
   const isPg = configuration.engine === 'postgres'

@@ -234,6 +234,32 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(1, persistedRun.Configuration.RequiredVerifiedReplicaCount);
     }
     [Fact]
+    public async Task JobSourceFieldsCanBeChangedAfterCreationAndInvalidOnesLeaveTheJobUntouched()
+    {
+        var seed = await SeedAsync();
+        var store = Store();
+        var changed = Configuration() with { Host = "sql02", Database = "ERP2", Port = 1500, IntegratedSecurity = false, DatabaseCredentialReference = "sql-credential" };
+        var updated = (await store.UpdateJobAsync(seed.TenantId, seed.JobId, new BackupJobUpdate("Database", seed.AgentId, changed, BackupRetryPolicy.Default, BackupOverlapPolicy.Queue), default))!;
+        Assert.Equal("sql02", updated.Configuration.Host);
+        Assert.Equal("ERP2", updated.Configuration.Database);
+        Assert.Equal(1500, updated.Configuration.Port);
+        Assert.False(updated.Configuration.IntegratedSecurity);
+        Assert.Equal("sql-credential", updated.Configuration.DatabaseCredentialReference);
+        await Assert.ThrowsAsync<ArgumentException>(() => store.UpdateJobAsync(seed.TenantId, seed.JobId,
+            new BackupJobUpdate("Database", seed.AgentId, changed with { Host = " " }, BackupRetryPolicy.Default, BackupOverlapPolicy.Queue), default));
+        var persisted = (await store.GetJobAsync(seed.TenantId, seed.JobId, default))!;
+        Assert.Equal("sql02", persisted.Configuration.Host);
+        var files = Configuration() with
+        {
+            Engine = "file-system", Database = "customerfiles", Host = "localhost", Port = null, IntegratedSecurity = true,
+            DatabaseCredentialReference = null, CopyOnly = true, ChecksumPolicy = "Required",
+            Files = new FileBackupPolicy { Paths = ["docs"], Includes = ["**"], Excludes = [], SymlinkPolicy = "Skip" }
+        };
+        var fileJob = (await store.UpdateJobAsync(seed.TenantId, seed.JobId, new BackupJobUpdate("Files", seed.AgentId, files, BackupRetryPolicy.Default, BackupOverlapPolicy.Queue), default))!;
+        Assert.Equal("file-system", fileJob.Configuration.Engine);
+        Assert.Equal("customerfiles", fileJob.Configuration.Database);
+    }
+    [Fact]
     public async Task MultiDestinationJobIsAdmittedOnlyForAnAgentThatDeclaresMultiDestinationExecution()
     {
         var seed = await SeedAsync(declareMultiDestination: false);

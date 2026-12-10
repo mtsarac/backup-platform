@@ -13,6 +13,7 @@ import { getTenantConnections, getTenantProviders } from '@/features/storage-con
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
 import { engineLabels } from '@/features/discovery/status'
 import type { BackupJob } from '@/features/backup-jobs/types'
+import { setViewport } from '@/test/viewport'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backup-jobs/api')
@@ -24,9 +25,9 @@ const job = savedJob
 const other = { ...job, id: 'job-b', name: 'Satış' } as BackupJob
 const withConfiguration = (patch: Partial<BackupJob['configuration']>, rest: Partial<BackupJob> = {}) => ({ ...job, ...rest, configuration: { ...job.configuration, ...patch } }) as BackupJob
 
-function mount(jobs: BackupJob[] = [job, other]) {
+function mount(jobs: BackupJob[] = [job, other], entry = '/tenants/tenant-a/backup-jobs/job-a') {
   vi.mocked(getBackupJobs).mockResolvedValue(jobs)
-  const router = createMemoryRouter([{ path: '/tenants/:tenantId/backup-jobs/:id', element: <BackupJobDetailPage /> }, { path: '/tenants/:tenantId/backup-jobs', element: <p>jobs list</p> }], { initialEntries: ['/tenants/tenant-a/backup-jobs/job-a'] })
+  const router = createMemoryRouter([{ path: '/tenants/:tenantId/backup-jobs/:id', element: <BackupJobDetailPage /> }, { path: '/tenants/:tenantId/backup-jobs', element: <p>jobs list</p> }], { initialEntries: [entry] })
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
   return router
 }
@@ -116,16 +117,45 @@ describe('editing a section in place', () => {
     expect(sentBody().configuration.copyOnly).toBe(true)
   })
 
-  it('shows the computer, data type and database read-only, with no control to change them', async () => {
+  it('shows the computer and data type read-only and edits host, database, port and auth type', async () => {
     mount()
     await change('Kaynak')
     const form = within(screen.getByRole('form', { name: 'Kaynak' }))
     expect(form.getByText('Ofis')).toBeInTheDocument()
-    expect(form.getByText('ERP')).toBeInTheDocument()
     expect(form.getByText('Veri türü')).toBeInTheDocument()
     expect(form.queryByRole('combobox')).not.toBeInTheDocument()
-    expect(form.queryByRole('radio')).not.toBeInTheDocument()
-    expect(form.getAllByRole('textbox')).toHaveLength(1)
+    fireEvent.change(form.getByLabelText(/^SQL Server ana/), { target: { value: 'sql02' } })
+    fireEvent.change(form.getByLabelText('Veritabanı'), { target: { value: 'ERP2' } })
+    fireEvent.change(form.getByLabelText('Bağlantı noktası'), { target: { value: '1500' } })
+    fireEvent.click(form.getByLabelText(/Windows hesabıyla giriş yap/))
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(sentBody().configuration).toMatchObject({ host: 'sql02', database: 'ERP2', port: 1500, integratedSecurity: true })
+  })
+
+  it('rejects an empty host and a missing login instead of saving', async () => {
+    mount()
+    await change('Kaynak')
+    const form = within(screen.getByRole('form', { name: 'Kaynak' }))
+    fireEvent.change(form.getByLabelText(/^SQL Server ana/), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    expect(await screen.findByText('Veritabanı sunucusunun ana bilgisayar adını girin.')).toBeInTheDocument()
+    expect(saveBackupJob).not.toHaveBeenCalled()
+  })
+
+  it('opens the source editor directly when the job page carries edit=source', async () => {
+    mount([job], '/tenants/tenant-a/backup-jobs/job-a?edit=source')
+    expect(await screen.findByRole('form', { name: 'Kaynak' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Veritabanı')).toHaveValue('ERP')
+  })
+
+  it('does not open the source editor from the link on a phone', async () => {
+    setViewport(false)
+    try {
+      mount([job], '/tenants/tenant-a/backup-jobs/job-a?edit=source')
+      await screen.findByRole('heading', { name: 'Kaynak' })
+      expect(screen.queryByRole('form', { name: 'Kaynak' })).not.toBeInTheDocument()
+    } finally { setViewport(true) }
   })
 
   it('edits the paths of a file source and rejects an empty list', async () => {
@@ -140,6 +170,20 @@ describe('editing a section in place', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration.files).toEqual({ paths: ['b', 'c'], includes: ['**'], excludes: ['*.tmp'], symlinkPolicy: 'Skip' })
+  })
+
+  it('edits the file source reference and rejects an invalid one', async () => {
+    mount([withConfiguration({ engine: 'file-system', database: 'docs', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' } })])
+    await change('Kaynak')
+    const reference = screen.getByLabelText('Dosya kaynağı referansı')
+    fireEvent.change(reference, { target: { value: 'bad ref!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    expect(await screen.findByText('Geçerli bir dosya kaynağı referansı girin.')).toBeInTheDocument()
+    expect(saveBackupJob).not.toHaveBeenCalled()
+    fireEvent.change(reference, { target: { value: 'customerfiles' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(sentBody().configuration.database).toBe('customerfiles')
   })
 })
 
