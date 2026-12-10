@@ -101,6 +101,21 @@ Delete the plaintext and any temporary directory when the restore is verified. I
 one private key for a tool that needs a PEM, `bp-recovery combine --out key.pem --share ...` writes it once, warns
 on stderr, and the file must be shredded afterwards.
 
+## When the database and its dump are both gone
+
+The platform rows (tenants, jobs, storage settings, history) cannot be rebuilt, but the customer data can: the
+artifacts in storage plus the shares are enough.
+
+1. Collect the artifacts from every storage target, keeping their relative paths: the central storage root
+   (`<root>/tenants/<scope>/...`) or the SFTP, S3 or SMB replica.
+2. Each `.bpe` artifact describes itself well enough to restore without the platform. Its header lists the
+   recipient key ids, and the recovery key must be one of them (`bp-decrypt` names every recipient when the
+   supplied key does not match). After decryption the engine archive carries its own header, for example the
+   PostgreSQL custom-format header with the source database name.
+3. For each artifact, run `bp-decrypt` with the shares, then restore the plaintext with the engine tool as above.
+4. Rebuild the platform empty (bootstrap a PlatformAdmin), recreate tenants, enroll agents and re-add storage
+   connections, then start new backups. The old history, shares and job definitions are lost with the database.
+
 ## What this does not cover
 
 - The recovery key does not recover user passwords, sessions or API keys: those live in the platform database.
