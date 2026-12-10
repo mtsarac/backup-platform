@@ -208,6 +208,18 @@ describe('run detail controls and attention', () => {
     expect(state.retry.mutateAsync).toHaveBeenCalledTimes(1)
   })
 
+  it('sends Fix the details to the job source editor', async () => {
+    state.query.data = makeRun({ status: 'Failed', reasonCode: 'PermissionDenied' })
+    const router = createMemoryRouter([
+      { path: '/tenants/:tenantId/backup-runs/:id', element: <BackupDetailPage /> },
+      { path: '/tenants/:tenantId/backup-jobs/:id', element: <p>job editor</p> },
+    ], { initialEntries: ['/tenants/tenant-a/backup-runs/run-id'] })
+    render(<RouterProvider router={router} />, { wrapper: queryWrapper })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bilgileri düzelt' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tenants/tenant-a/backup-jobs/job-id'))
+    expect(router.state.location.search).toBe('?edit=source')
+  })
+
   it('hides manual retry once the retry policy has used every attempt', () => {
     const exhausted = makeRun({ status: 'Failed' })
     exhausted.currentAttemptNumber = exhausted.retry.maxAttempts

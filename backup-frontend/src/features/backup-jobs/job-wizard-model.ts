@@ -60,7 +60,7 @@ export function stepOfField(field: string): EditSection | undefined {
 export function validateEdit(section: EditSection, values: JobValues): StepErrors {
   if (section === 'schedule' || section === 'protection') return {}
   const errors = validateStep(section, values)
-  return section === 'storage' ? errors : Object.fromEntries(Object.entries(errors).filter(([key]) => key === 'name' || key.startsWith('configuration.files')))
+  return section === 'storage' ? errors : Object.fromEntries(Object.entries(errors).filter(([key]) => key !== 'agentId' && key !== 'source'))
 }
 
 export type StepErrors = Record<string, string>

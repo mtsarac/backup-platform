@@ -136,7 +136,7 @@ function BackupDetail({ id }: { id: string }) {
     title: tx("Yedekleme denemesi başarısız oldu"), ...failure,
     onAction: failure.actionKind && failure.actionKind !== 'retry' && (failure.actionKind !== 'backupNow' || (large && retryable(run))) ? () => {
       if (failure.actionKind === 'checkComputer') navigate(`/tenants/${tenantId}/agents/${run.agentId}`)
-      else if (failure.actionKind === 'fixCredentials') navigate(`/tenants/${tenantId}/backup-jobs/${run.jobId}`)
+      else if (failure.actionKind === 'fixCredentials') navigate(`/tenants/${tenantId}/backup-jobs/${run.jobId}?edit=source`)
       else if (failure.actionKind === 'manageStorage') navigate(`/tenants/${tenantId}/storage`)
       else if (failure.actionKind === 'backupNow' && retryable(run)) void perform('retry')
     } : undefined,

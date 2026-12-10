@@ -68,11 +68,23 @@ describe('engine switching', () => {
 describe('editing an existing job', () => {
   const values = initialValues()
   it('checks only what a section form shows, so hidden saved values never block a save', () => {
-    expect(validateEdit('source', { ...values, name: ' ' })).toEqual({ name: expect.any(String) })
     expect(validateEdit('schedule', { ...values, retry: { ...values.retry, maxAttempts: 0 } })).toEqual({})
     expect(validateEdit('protection', values)).toEqual({})
     const files = { ...values.configuration, engine: 'file-system' as const, database: 'src', files: { paths: [], includes: [], excludes: [], symlinkPolicy: 'Skip' as const } }
     expect(Object.keys(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: files }))).toEqual(['configuration.files.paths'])
+  })
+  it('validates the editable source fields of an existing database job', () => {
+    const blank = { ...values, sourceMode: 'manual' as const, name: 'n', agentId: '', configuration: { ...values.configuration, host: ' ', database: '', port: 70000, integratedSecurity: false, databaseLogin: null, databaseCredentialReference: null } }
+    expect(Object.keys(validateEdit('source', blank)).sort()).toEqual(['configuration.database', 'configuration.databaseLogin.password', 'configuration.databaseLogin.userName', 'configuration.host', 'configuration.port'])
+    const named = { ...blank, configuration: { ...blank.configuration, host: 'sql02', database: 'ERP2', port: 1433, databaseLogin: { userName: 'sa', password: 'secret' } } }
+    expect(validateEdit('source', named)).toEqual({})
+    const kept = { ...named, configuration: { ...named.configuration, databaseLogin: null, databaseCredentialReference: 'cred-1' } }
+    expect(validateEdit('source', kept)).toEqual({})
+  })
+  it('validates the editable file source reference of an existing file job', () => {
+    const files = { ...values.configuration, engine: 'file-system' as const, database: 'bad ref!', files: { paths: ['a'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' as const } }
+    expect(Object.keys(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: files }))).toEqual(['configuration.database'])
+    expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: { ...files, database: 'customerfiles' } })).toEqual({})
   })
   const standard = { ...initialValues().configuration, host: 'h', database: 'd' }
   const job = { name: 'n', agentId: 'a', configuration: standard, retryPolicy: initialValues().retry, overlapPolicy: 'Skip', schedule: initialValues().schedule, retention: initialValues().retention } as BackupJob

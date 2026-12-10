@@ -17,6 +17,7 @@ import { archiveBackupJob, getBackupJobHealth, getHealthTimeline } from '@/featu
 import { useBackupJobs, useRunBackupJob, useToggleBackupJob } from '@/features/backup-jobs/hooks'
 import { jobStatus, jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
 import { JobSections } from '@/features/backup-jobs/job-sections'
+import { editSections, type EditSection } from '@/features/backup-jobs/job-wizard-model'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import { useBackup, useBackups } from '@/features/backups/hooks'
 import { isActiveRun } from '@/features/backups/presentation'
@@ -28,7 +29,10 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 function JobDetail({ job }: { job: BackupJob }) {
   const large = useLargeScreen()
   const { tenantId } = useTenant()
-  const listSearch = (useLocation().state as { listSearch?: string } | null)?.listSearch ?? ''
+  const location = useLocation()
+  const listSearch = (location.state as { listSearch?: string } | null)?.listSearch ?? ''
+  const requestedEdit = new URLSearchParams(location.search).get('edit')
+  const initialEdit = (editSections as readonly string[]).includes(requestedEdit ?? '') ? requestedEdit as EditSection : null
   const navigate = useNavigate()
   const client = useQueryClient()
   const base = `/tenants/${tenantId}`
@@ -86,7 +90,7 @@ function JobDetail({ job }: { job: BackupJob }) {
       {offline && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/agents/${job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
       {!offline && reasons.includes('capacity_critical') && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
     </div>
-    <JobSections job={job} />
+    <JobSections job={job} initialEdit={initialEdit} />
     <AgentLogs tenantId={tenantId} jobId={job.id} />
     <Link className={`inline-block text-sm ${linkClass}`} to={`${base}/backup-runs?jobId=${encodeURIComponent(job.id)}`}>{tx('Tüm denemeler')}</Link>
     <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} title={tx('Korunan veriyi kaldır…')} name={job.name} pending={archive.isPending} error={archive.error} confirmLabel={tx('Korunan veriyi kaldır')} onConfirm={() => archive.mutate()} consequence={{ what: tx('Yedekleriniz silinmez; bu iş artık çalışmaz ve listede görünmez.'), who: job.name, reversible: tx('Bu işlem geri alınamaz.') }} />
