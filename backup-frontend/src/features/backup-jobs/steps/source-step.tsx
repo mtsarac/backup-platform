@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorNotice } from '@/components/ui/notice'
 import { DiscoverySourcePicker } from '@/features/backup-jobs/discovery-source-picker'
-import { engineLabels } from '@/features/discovery/status'
+import { engineLabels, instanceEndpoint } from '@/features/discovery/status'
 import { FilePathList } from '@/features/backup-jobs/file-path-list'
 import { defaultFiles, type Engine } from '@/features/backup-jobs/job-form-values'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
@@ -71,7 +71,7 @@ function DiscoveredSource({ form }: { form: JobFormState }) {
   const computer = agents.isPending ? tx('Yükleniyor…') : agents.data?.find(item => item.agentId === discovered.agentId)?.hostName ?? tx('Adsız bilgisayar')
   const rows: readonly (readonly [string, string])[] = [
     [tx('Yedekleme bilgisayarı'), computer],
-    [tx('Veritabanı sunucusu'), `${discovered.displayName} · ${engineLabels[discovered.engine]} · ${discovered.host}:${discovered.port}`],
+    [tx('Veritabanı sunucusu'), discovered.displayName + ' · ' + engineLabels[discovered.engine] + ' · ' + instanceEndpoint(discovered)],
     [tx('Veritabanı'), values.selected.join(', ')],
   ]
   return <Card tone="subtle" className="space-y-3">

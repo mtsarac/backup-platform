@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCreateJob, databaseAvailability, databaseSelectable, isScanActive, plainReasonText, supportsDiscovery } from './status'
+import { canCreateJob, databaseAvailability, databaseSelectable, instanceEndpoint, instanceUnusableReason, isScanActive, plainReasonText, supportsDiscovery } from './status'
 import { makeDatabase, makeInstance } from './test-fixtures'
 
 describe('canCreateJob', () => {
@@ -10,6 +10,14 @@ describe('canCreateJob', () => {
     expect(canCreateJob(makeInstance({ access: 'AuthenticationFailed' }))).toBe(false)
     expect(canCreateJob(makeInstance({ port: null }))).toBe(false)
     expect(canCreateJob(makeInstance({ host: '' }))).toBe(false)
+  })
+  it('accepts a named SQL Server instance without a port, but no other engine without one', () => {
+    expect(canCreateJob(makeInstance({ port: null, instanceName: 'MSSQLSERVER25' }))).toBe(true)
+    expect(canCreateJob(makeInstance({ engine: 'postgres', port: null, instanceName: 'MSSQLSERVER25' }))).toBe(false)
+    expect(canCreateJob(makeInstance({ port: null, instanceName: null }))).toBe(false)
+  })
+  it('rejects a named SQL Server instance that is not authenticated', () => {
+    expect(canCreateJob(makeInstance({ port: null, instanceName: 'MSSQLSERVER25', access: 'CredentialsRequired' }))).toBe(false)
   })
 })
 describe('databaseSelectable', () => {
@@ -44,6 +52,20 @@ describe('supportsDiscovery', () => {
     expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Supported', version: null, metadata: null }])).toBe(true)
     expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Unsupported', version: null, metadata: null }])).toBe(false)
     expect(supportsDiscovery([])).toBe(false)
+  })
+})
+describe('instance endpoint and unusable reason', () => {
+  it('shows a named instance as host\\instance and a ported instance as host:port', () => {
+    expect(instanceEndpoint(makeInstance({ port: null, instanceName: 'MSSQLSERVER25' }))).toBe('localhost\\MSSQLSERVER25')
+    expect(instanceEndpoint(makeInstance())).toBe('localhost:1433')
+    expect(instanceEndpoint(makeInstance({ port: null }))).toBe('localhost')
+  })
+  it('gives a plain reason for an unusable instance and none for a usable one', () => {
+    expect(instanceUnusableReason(makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'credentials_required' }))).toMatch(/Kimlik bilgisi gerekli/)
+    expect(instanceUnusableReason(makeInstance({ access: 'AuthenticationFailed', accessReasonCode: 'authentication_failed' }))).toMatch(/Kimlik doğrulaması başarısız/)
+    expect(instanceUnusableReason(makeInstance({ port: null }))).toMatch(/Bağlanılacak adres bulunamadı/)
+    expect(instanceUnusableReason(makeInstance({ access: 'CredentialsRequired', accessReasonCode: 'weird_new_code' }))).not.toContain('weird_new_code')
+    expect(instanceUnusableReason(makeInstance())).toBeNull()
   })
 })
 describe('databaseAvailability', () => {

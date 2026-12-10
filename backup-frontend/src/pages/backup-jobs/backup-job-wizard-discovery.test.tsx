@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import axe from 'axe-core'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
@@ -172,6 +173,40 @@ describe('discovery-first source step', () => {
     expect(await screen.findByText('Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Bulunan veritabanları sayfasına gidin' })).toHaveAttribute('href', '/tenants/tenant-a/agents/databases')
     expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
+  })
+  it('offers a discovered named SQL Server instance without a port and prefills host\\instance', async () => {
+    const named = makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)' })
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [named] })
+    vi.mocked(getDiscoveryInstance).mockResolvedValue(makeDetail({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)' }))
+    mount()
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
+    fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
+    fireEvent.click(await screen.findByLabelText('ERP seç'))
+    fireEvent.click(screen.getByRole('button', { name: 'Seçimi uygula (1)' }))
+    const summary = (await screen.findByRole('heading', { name: 'Seçilen kaynak' })).closest('div')!.parentElement!
+    expect(summary).toHaveTextContent('localhost\\MSSQLSERVER25')
+    expect(summary).not.toHaveTextContent('null')
+    next(3)
+    fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(saveBackupJob).mock.calls[0][1]).toMatchObject({ configuration: { engine: 'mssql', host: 'localhost\\MSSQLSERVER25', port: null, database: 'ERP', databaseCredentialReference: 'sql-main' } })
+  })
+  it('shows a discovered but unusable instance with its reason instead of hiding it', async () => {
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)', access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    mount()
+    const select = await screen.findByLabelText('Veritabanı Sunucusu')
+    const option = screen.getByRole('option', { name: /SQL Server \(MSSQLSERVER25\)/ })
+    expect(option).toBeDisabled()
+    expect(select).toHaveValue('')
+    expect((await screen.findAllByText(/Kimlik bilgisi gerekli/)).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
+  })
+  it('has no axe violations when a discovered instance is not usable', async () => {
+    vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)', access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
+    mount()
+    await screen.findByLabelText('Veritabanı Sunucusu')
+    const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations).toEqual([])
   })
   it('opens the choice on the linked computer and instance when none of the linked databases can be picked any more', async () => {
     mount('/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=Covered')
