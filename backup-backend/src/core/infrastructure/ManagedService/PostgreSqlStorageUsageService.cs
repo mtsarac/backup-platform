@@ -85,7 +85,12 @@ public sealed class PostgreSqlStorageUsageService(
         let usage = context.TenantStorageUsages.Where(row => row.TenantId == tenant.Id).FirstOrDefault()
         let policy = context.QuotaPolicies.Where(row => row.Enabled && (row.IsDefault || (plan != null && row.Key == plan.QuotaPolicyReference)))
             .OrderBy(row => plan != null && row.Key == plan.QuotaPolicyReference ? 0 : 1).First()
-        let limit = sub == null ? null
+        let status = sub == null ? EntitlementStatus.NoSubscription
+            : sub.Status == SubscriptionStatus.Active ? (sub.EndsAt != null && sub.EndsAt <= now ? EntitlementStatus.Expired : EntitlementStatus.Active)
+            : sub.Status == SubscriptionStatus.Suspended ? (sub.EndsAt != null && sub.EndsAt <= now ? EntitlementStatus.Expired : EntitlementStatus.Suspended)
+            : EntitlementStatus.Expired
+        let limit = status == EntitlementStatus.Expired ? (long?)0
+            : sub == null ? null
             : sub.StorageLimitOverrideKind == StorageLimitOverrideKind.Limited ? sub.StorageLimitOverrideBytes
             : sub.StorageLimitOverrideKind == StorageLimitOverrideKind.Unlimited ? null
             : plan!.StorageLimitBytes
@@ -102,10 +107,7 @@ public sealed class PostgreSqlStorageUsageService(
                 : committed * 100 >= limit * policy.CriticalThresholdPercent ? QuotaState.Critical
                 : committed * 100 >= limit * policy.WarningThresholdPercent ? QuotaState.Warning
                 : QuotaState.Normal,
-            Status = sub == null ? EntitlementStatus.NoSubscription
-                : sub.Status == SubscriptionStatus.Active ? (sub.EndsAt != null && sub.EndsAt <= now ? EntitlementStatus.Expired : EntitlementStatus.Active)
-                : sub.Status == SubscriptionStatus.Suspended ? (sub.EndsAt != null && sub.EndsAt <= now ? EntitlementStatus.Expired : EntitlementStatus.Suspended)
-                : EntitlementStatus.Expired
+            Status = status
         };
 
     public async Task<StorageUsageListResult> ListStorageUsageAsync(

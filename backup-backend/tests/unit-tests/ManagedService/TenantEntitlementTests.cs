@@ -43,6 +43,16 @@ public sealed class TenantEntitlementTests
     public void StatusFollowsTheEffectiveSubscriptionState(string state, EntitlementStatus expected) =>
         Assert.Equal(expected, Entitlement(state, PlanOf(5_000_000_000)).Status);
 
+    [Theory]
+    [InlineData("expired-stored")]
+    [InlineData("expired-by-date")]
+    public void ARemovedOrEndedSubscriptionGrantsNoStorageAllowance(string state)
+    {
+        var entitlement = Entitlement(state, PlanOf(5_000_000_000));
+        Assert.Equal(EntitlementStatus.Expired, entitlement.Status);
+        Assert.Equal((false, (long?)0), (entitlement.StorageLimit!.Value.IsUnlimited, entitlement.StorageLimit.Value.Bytes));
+    }
+
     public static TheoryData<string> NonActiveStates => ["none", "suspended", "expired-stored", "expired-by-date"];
 
     [Theory]

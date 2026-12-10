@@ -321,6 +321,21 @@ public sealed class TenantQuotaStatusTests
     }
 
     [Fact]
+    public void ARemovedSubscriptionReportsZeroQuotaAndBlocksNewBackups()
+    {
+        var plan = new Plan(PlanId.New(), "Plan", Limit, null, true, Now);
+        var subscription = TenantSubscription.Start(Tenant, plan.Id, StorageLimitOverride.None, Now, null, UserId.New());
+        subscription.Expire(Now.AddDays(1));
+        var status = TenantQuotaStatus.Resolve(TenantEntitlement.Resolve(Tenant, subscription, plan, Now.AddDays(2)), Policy(), 0, 0, Now);
+        Assert.Equal(EntitlementStatus.Expired, status.EntitlementStatus);
+        Assert.Equal(((long?)0, false), (status.LimitBytes, status.IsUnlimited));
+        Assert.Equal(0L, status.RemainingBytes);
+        Assert.Equal(QuotaState.OverQuota, status.State);
+        Assert.False(status.NewBackupsAllowed);
+        Assert.Equal("subscription_required", status.DenialCode);
+    }
+
+    [Fact]
     public void RemainingDoesNotOverflowOnSaturatedUsage()
     {
         var status = TenantQuotaStatus.Resolve(Active(Limit), Policy(), long.MaxValue, long.MaxValue, Now);
