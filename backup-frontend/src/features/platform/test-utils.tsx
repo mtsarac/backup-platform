@@ -20,7 +20,7 @@ export function paged<T>(items: T[], overrides: Partial<PagedResult<T>> = {}): P
 export function usagePage(items: StorageUsageRow[], overrides: Partial<StorageUsageResult> = {}): StorageUsageResult {
   return {
     items, totalCount: items.length, page: 1, pageSize: 25, soldBytes: 0,
-    centralCapacity: { configured: false, status: 'CapacityUnavailable', totalBytes: null, usedBytes: null, freeBytes: null, reservedFreeBytes: null, uploadsAccepted: true, reportedAt: '2026-10-06T12:00:00Z' },
+    centralCapacity: { configured: false, status: 'CapacityUnavailable', totalBytes: null, usedBytes: null, backupBytes: 0, freeBytes: null, reservedFreeBytes: null, uploadsAccepted: true, reportedAt: '2026-10-06T12:00:00Z' },
     ...overrides,
   }
 }

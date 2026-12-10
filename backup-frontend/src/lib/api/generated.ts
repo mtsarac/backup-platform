@@ -12653,6 +12653,11 @@ export interface components {
             uploadsAccepted: boolean;
             /** Format: date-time */
             reportedAt: string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            backupBytes: number;
         };
         CertificateEnrollmentRequest: {
             signingRequestPem: string;
