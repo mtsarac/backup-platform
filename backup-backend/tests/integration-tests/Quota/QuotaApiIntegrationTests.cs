@@ -641,6 +641,41 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     }
 
     [Fact]
+    public async Task RemovingThePackageReportsZeroQuotaAndBlocksNewBackups()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var platform = await PlatformAdminAsync(world);
+        var setup = await world.CreateTenantAsync();
+        var tenantId = setup.Tenant.Id;
+        var tag = Guid.NewGuid().ToString("N");
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE tenants SET \"Name\" = {$"removed {tag}"} WHERE \"Id\" = {tenantId.Value}");
+        }
+        await _quota.AssignAsync(tenantId, await _quota.PlanAsync(5 * Gb));
+
+        var removed = await CallAsync(platform, HttpMethod.Delete, SubscriptionPath(tenantId.Value));
+        Assert.Equal(HttpStatusCode.OK, removed.Status);
+        Assert.Equal("Expired", removed.Json.GetProperty("status").GetString());
+
+        foreach (var json in new[]
+        {
+            (await CallAsync(platform, HttpMethod.Get, Quota(tenantId.Value))).Json,
+            AgentWorld.ReadJson(await setup.Admin.GetAsync($"/api/tenants/{tenantId.Value}/storage-quota"))
+        })
+        {
+            Assert.Equal((0L, false, 0L), (json.GetProperty("limitBytes").GetInt64(), json.GetProperty("unlimited").GetBoolean(), json.GetProperty("remainingBytes").GetInt64()));
+            Assert.Equal(("OverQuota", false, "subscription_required"),
+                (json.GetProperty("state").GetString(), json.GetProperty("newBackupsAllowed").GetBoolean(), json.GetProperty("denialCode").GetString()));
+        }
+
+        var list = await CallAsync(platform, HttpMethod.Get, $"/api/platform/storage-usage?search={tag}");
+        var row = Assert.Single(list.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal((tenantId.Value, 0L, "OverQuota", "Expired"),
+            (row.GetProperty("tenantId").GetGuid(), row.GetProperty("limitBytes").GetInt64(), row.GetProperty("state").GetString(), row.GetProperty("subscriptionStatus").GetString()));
+    }
+
+    [Fact]
     public async Task AMemberOfAnotherTenantCannotReadAndSeesOnlyItsOwnStanding()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);

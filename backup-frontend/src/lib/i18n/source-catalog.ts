@@ -807,6 +807,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kullanılan": {"tr":"Kullanılan","en":"Used"},
   "Henüz hesaplanmadı": {"tr":"Henüz hesaplanmadı","en":"Not yet calculated"},
   "Limit tanımlı değil": {"tr":"Limit tanımlı değil","en":"No limit defined"},
+  "Kota 0; yeni yedekleme başlatılamaz.": {"tr":"Kota 0; yeni yedekleme başlatılamaz.","en":"Quota 0; new backups cannot start."},
   "Kota durumu": {"tr":"Kota durumu","en":"Quota status"},
   "Depolama kullanımı": {"tr":"Depolama kullanımı","en":"Storage usage"},
   "Kullanılan ve rezerve alan, etkin limit ve kota durumu.": {"tr":"Kullanılan ve ayrılmış alan, geçerli limit ve kota durumu.","en":"Used and reserved space, effective limit, and quota status."},

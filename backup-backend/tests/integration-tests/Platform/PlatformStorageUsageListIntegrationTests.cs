@@ -98,7 +98,7 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         var rows = page.GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("tenantName").GetString()![..^(tag.Length + 1)]);
         string? State(string label) => rows[label].GetProperty("state").GetString();
         string Status(string label) => rows[label].GetProperty("subscriptionStatus").GetString()!;
-        Assert.Equal(new string?[] { "Normal", "OverQuota", "Unlimited", null, "Warning", "Critical", "Normal", "Normal", "Normal", "Normal", "Critical", "Normal" },
+        Assert.Equal(new string?[] { "Normal", "OverQuota", "Unlimited", null, "Warning", "Critical", "OverQuota", "Normal", "Normal", "Normal", "Critical", "Normal" },
             new[] { "aa", "bb", "cc", "dd", "ee", "ff", "gg", "hh", "ii", "jj", "kk", "ll" }.Select(State));
         Assert.Equal(["Expired", "Suspended", "NoSubscription"], [Status("gg"), Status("ii"), Status("dd")]);
         Assert.Equal(2 * Gb, rows["jj"].GetProperty("limitBytes").GetInt64());
@@ -200,9 +200,8 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
 
         var normalLabels = Labels(normal, tag);
         Assert.Equal(["ii", "jj"], normalLabels[..2]);
-        Assert.Equal(["aa", "gg", "hh"], normalLabels[2..5].Order());
-        Assert.Equal("ll", normalLabels[5]);
-        Assert.Equal(6, normal.GetProperty("totalCount").GetInt64());
+        Assert.Equal(["aa", "hh", "ll"], normalLabels[2..5].Order());
+        Assert.Equal(5, normal.GetProperty("totalCount").GetInt64());
         Assert.Equal([ids["gg"]], expired.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
         Assert.Equal([ids["ii"]], suspended.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
         Assert.Equal(0, none.GetProperty("totalCount").GetInt64());   // a tenant without a record has no state to match

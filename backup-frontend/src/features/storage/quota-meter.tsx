@@ -13,8 +13,10 @@ export function QuotaMeter({ usedBytes, reservedBytes, limitBytes, state, label 
 }) {
   useLanguage()
   const percent = allocatedPercent(usedBytes, reservedBytes, limitBytes)
-  if (limitBytes === null || limitBytes <= 0 || percent === null) {
-    return <p className="text-sm text-muted-foreground">{tx("Limit tanımlı değil; kullanım izleniyor ancak doluluk oranı hesaplanamaz.")}</p>
+  if (limitBytes === null || percent === null) {
+    return <p className="text-sm text-muted-foreground">{limitBytes === 0
+      ? tx("Kota 0; yeni yedekleme başlatılamaz.")
+      : tx("Limit tanımlı değil; kullanım izleniyor ancak doluluk oranı hesaplanamaz.")}</p>
   }
   const committed = Math.max(0, usedBytes) + Math.max(0, reservedBytes)
   const scale = Math.max(limitBytes, committed)

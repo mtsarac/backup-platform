@@ -61,8 +61,10 @@ public sealed record TenantEntitlement(
             SubscriptionStatus.Suspended => EntitlementStatus.Suspended,
             _ => EntitlementStatus.Expired
         };
-        return new TenantEntitlement(
-            tenantId, status, current.Id, current.PlanId, EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, current.Override));
+        var limit = status == EntitlementStatus.Expired
+            ? new EffectiveStorageLimit(false, 0, EffectiveStorageLimitSource.Plan)
+            : EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, current.Override);
+        return new TenantEntitlement(tenantId, status, current.Id, current.PlanId, limit);
     }
 
     public bool Permits(EntitlementOperation operation) =>
