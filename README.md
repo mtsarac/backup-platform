@@ -95,7 +95,7 @@ Sharing the central filesystem with agents through a mount is an option only for
 
 `UserAdmin` operates within its tenant. `PlatformAdmin` has platform-wide administrative access, including access to tenant operations; this is audited, not a tenant-isolation boundary against the platform operator. Tenant isolation and audited platform access were tested. Audit integrity was tested without signing configured.
 
-The system supports passwords, TOTP and recovery codes, passkeys, session management and email-based password recovery. Agent identities use client certificates when mTLS is configured; enrollment keys are single-use. Backups can be encrypted before storage, and tenant recovery keys were tested offline. Protect proxy trust, signing keys, database backups, certificates, data-protection keys and provider credentials as production secrets. See [SECURITY.md](SECURITY.md).
+The system supports passwords, TOTP and recovery codes, passkeys, session management and email-based password recovery. Agent identities use client certificates when mTLS is configured; enrollment keys are single-use. Backups can be encrypted before storage, and tenant recovery keys were tested offline. Protect proxy trust, signing keys, database backups, certificates, data-protection keys and provider credentials as production secrets. See [SECURITY.md](SECURITY.md). Rebuilding a lost server or opening backups with the offline recovery key is covered in [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
 
 ## Notifications and languages
 
