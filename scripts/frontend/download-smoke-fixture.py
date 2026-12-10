@@ -44,8 +44,7 @@ def setup(options):
     platform.call('PUT', f'/api/platform/tenants/{tenant_id}/subscription',
                   {'planId': plan['planId'], 'storageLimitOverride': {'kind': 'unlimited'}})
     owner = {'login': 'download.owner.' + suffix, 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
-    _, user = platform.call('POST', '/api/platform/users', {'loginIdentifier': owner['login'], 'password': owner['password'], 'displayName': 'Download Smoke Owner'})
-    platform.call('POST', f'/api/platform/tenants/{tenant_id}/memberships', {'userId': user['userId'], 'role': 'Owner'})
+    _, owner['password'] = shared.create_tenant_user(platform, options.server, options.certificate, tenant_id, owner['login'], owner['password'], 'Download Smoke Owner')
     platform.call('PUT', f'/api/platform/tenants/{tenant_id}/agent-enrollment', {'enabled': True})
     api = Api(options.server, options.certificate)
     api.login(owner['login'], owner['password'])

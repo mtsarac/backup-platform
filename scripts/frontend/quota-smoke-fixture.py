@@ -80,7 +80,7 @@ class Api:
             status, body = error.code, error.read()
         document = json.loads(body) if body else None
         if status not in expect:
-            code = f"{document.get('error')}: {document.get('code')}" if isinstance(document, dict) else None
+            code = f"{document.get('error')}: {document.get('code')}" + (f" field={document['field']}" if document.get('field') else '') if isinstance(document, dict) else None
             raise FixtureFailure(f'{method} {path.split("?")[0]} failed with HTTP {status}' + (f' ({code})' if code else ''))
         return status, document
 
@@ -93,6 +93,18 @@ class Api:
     def login(self, login, password):
         self.call('POST', '/api/auth/login', {'loginIdentifier': login, 'password': password})
         self.csrf = None
+
+
+def create_tenant_user(platform, server, certificate, tenant_id, login, password, display_name):
+    email = f'{login}@example.test'
+    _, user = platform.call('POST', '/api/platform/users', {'username': login, 'email': email, 'displayName': display_name, 'password': password, 'role': 'UserAdmin', 'tenantIds': [tenant_id]})
+    session = Api(server, certificate)
+    _, outcome = session.call('POST', '/api/auth/login', {'loginIdentifier': login, 'password': password})
+    if outcome and outcome.get('passwordChangeRequired'):
+        session.csrf = None
+        password = password + 'z9'
+        session.call('POST', '/api/auth/change-password', {'currentPassword': password[:-2], 'newPassword': password})
+    return user, password
 
 
 def agent_headers(agent):
@@ -112,8 +124,7 @@ def setup(options):
     tenant_id = tenant['tenantId']
     login = f'quota.smoke.{suffix}'
     password = f'Smoke-{uuid.uuid4().hex[:16]}!'
-    _, user = platform.call('POST', '/api/platform/users', {'loginIdentifier': login, 'displayName': 'Quota Smoke Admin', 'password': password})
-    platform.call('POST', f'/api/platform/tenants/{tenant_id}/memberships', {'userId': user['userId'], 'role': 'Admin'})
+    _, password = create_tenant_user(platform, options.server, options.certificate, tenant_id, login, password, 'Quota Smoke Admin')
     platform.call('PUT', f'/api/platform/tenants/{tenant_id}/agent-enrollment', {'enabled': True})
 
     tenant_admin = Api(options.server, options.certificate)
@@ -121,16 +132,16 @@ def setup(options):
     _, token = tenant_admin.call('POST', f'/api/tenants/{tenant_id}/agent-enrollment-tokens', {})
     _, enrolled = Api(options.server, options.certificate).call('POST', '/api/agent/enroll', {
         'enrollmentToken': token['token'], 'installationId': str(uuid.uuid4()), 'agentVersion': '1.2.3', 'protocolVersion': '1.0',
-        'platform': 'linux', 'hostName': 'quota-smoke-host', 'capabilities': ['backup.file-system', 'backup.quota-bounded-upload', 'backup.multi-destination']})
+        'platform': 'linux', 'hostName': 'quota-smoke-host', 'capabilities': ['backup.file-system', 'backup.quota-bounded-upload', 'backup.multi-destination', 'mssql.backup.full']})
     agent = {'agentId': enrolled['agentId'], 'credentialId': enrolled['credential']['credentialId'], 'secret': enrolled['credential']['secret']}
-    reports = [{'identifier': key, 'support': 'Supported'} for key in ('backup.file-system', 'backup.multi-destination', 'backup.quota-bounded-upload')]
+    reports = [{'identifier': key, 'support': 'Supported'} for key in ('backup.file-system', 'backup.multi-destination', 'backup.quota-bounded-upload', 'mssql.backup.full')]
     canonical = ''.join(f'{len(report["identifier"])}:{report["identifier"]};9:Supported;0;\n' for report in reports)
     tenant_admin.call('PUT', '/api/agent/capabilities',
                       {'revision': 'c1-' + hashlib.sha256(canonical.encode()).hexdigest()[:48], 'capabilities': reports}, agent_headers(agent))
     _, job = tenant_admin.call('POST', f'/api/tenants/{tenant_id}/backup-jobs', {
         'name': 'Quota smoke backup', 'agentId': agent['agentId'], 'overlapPolicy': 'Queue',
         'configuration': {'engine': 'mssql', 'database': 'master', 'host': 'sql-server', 'integratedSecurity': True, 'requiredVerifiedReplicaCount': 1,
-                          'destinations': [{'storageProvider': 'local', 'storageConnectionId': None, 'storageExecutionLocation': 'Backend', 'isPrimary': True}]}})
+                          'destinations': [{'storageProvider': 'local', 'storageConnectionId': None, 'storageExecutionLocation': 'Backend', 'isPrimary': True}]}}, headers={'Idempotency-Key': str(uuid.uuid4())})
     state = {'tenantId': tenant_id, 'tenantName': tenant['name'], 'tenantAdmin': {'login': login, 'password': password}, 'agent': agent, 'jobId': job['id']}
     write_private(options.state, state)
     print(json.dumps({'tenantId': tenant_id, 'tenantName': tenant['name'], 'tenantAdminLogin': login, 'jobId': job['id'], 'state': options.state}))
@@ -161,7 +172,9 @@ def publish(options):
             'appliedOptionsJson': json.dumps({'copyOnly': True, 'checksum': True, 'compression': True}),
             'replicas': [{'storageProvider': 'local', 'storageTarget': 'default', 'key': f'{attempt.replace("-", "")}/backup.bak', 'sizeBytes': options.bytes,
                           'checksum': checksum, 'checksumAlgorithm': 'sha256', 'verificationState': 'Verified', 'verificationMethod': 'ReadBack',
-                          'createdAt': created, 'verifiedAt': created}]}},
+                          'createdAt': created, 'verifiedAt': created}]},
+        'destinations': [{'storageProvider': 'local', 'storageConnectionId': None, 'state': 'Verified', 'upload': 'Succeeded', 'verification': 'Verified',
+                          'failureCode': None, 'key': f'{attempt.replace("-", "")}/backup.bak', 'objectMayRemain': False, 'startedAt': created, 'completedAt': created}]},
         agent_headers(agent))
     print(json.dumps({'runId': backup['runId'], 'sizeBytes': options.bytes}))
 

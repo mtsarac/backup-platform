@@ -1,7 +1,3 @@
-// Colour maths shared by contrast-audit.mjs and audit.mjs. One file, two loaders:
-//   Node/Bun: require('./color.cjs')            (validation of results, unit tests)
-//   Chromium: page.addScriptTag({ path })       (defines window.__a11yColor, measures computed styles)
-//
 // Every function throws on a value outside the valid range instead of returning it, so an impossible number
 // (channel above 255, ratio above 21:1) can never reach a results file.
 // Root cause of the invalid values the first version produced: canvas getImageData() returns NON-premultiplied

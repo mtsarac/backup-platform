@@ -34,6 +34,7 @@ require_command bun
 require_command openssl
 require_command python3
 [[ -n "${BACKUP_PLATFORM_TEST_CONNECTION_STRING:-}" ]] || fail 'Set BACKUP_PLATFORM_TEST_CONNECTION_STRING.'
+export ASPNETCORE_ENVIRONMENT=Development
 # Only the owned disposable stack opts into a short deletion grace period.
 export Backups__Retention__Enabled=$retention
 if [[ $retention == true ]]; then
@@ -111,7 +112,8 @@ run_redacted dotnet ef database update --context PlatformDbContext --project src
 printf 'Smoke database migrated\n'
 
 BACKUP_PLATFORM_BOOTSTRAP_LOGIN=$login BACKUP_PLATFORM_BOOTSTRAP_PASSWORD=$password \
-    BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Smoke PlatformAdmin' run_redacted dotnet "$api_dll" --bootstrap-user >/dev/null
+    BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Smoke PlatformAdmin' BACKUP_PLATFORM_BOOTSTRAP_EMAIL=smoke.admin@example.test \
+    run_redacted dotnet "$api_dll" --bootstrap-user >/dev/null
 printf 'Smoke PlatformAdmin bootstrapped\n'
 
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work_dir/key.pem" -out "$work_dir/cert.pem" -days 1 \

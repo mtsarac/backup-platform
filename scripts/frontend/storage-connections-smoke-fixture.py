@@ -102,8 +102,7 @@ def checks(options):
     suffix = uuid.uuid4().hex[:12]
     _, foreign_tenant = platform.call('POST', '/api/platform/tenants', {'name': 'Connections isolation ' + suffix})
     account = {'login': 'conn.foreign.' + suffix, 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
-    _, user = platform.call('POST', '/api/platform/users', {'loginIdentifier': account['login'], 'password': account['password'], 'displayName': 'Foreign Owner'})
-    platform.call('POST', f'/api/platform/tenants/{foreign_tenant["tenantId"]}/memberships', {'userId': user['userId'], 'role': 'Owner'})
+    _, account['password'] = shared.shared.create_tenant_user(platform, options.server, options.certificate, foreign_tenant['tenantId'], account['login'], account['password'], 'Foreign Owner')
     foreign = Api(options.server, options.certificate)
     foreign.login(account['login'], account['password'])
     foreign_path = f'/api/tenants/{foreign_tenant["tenantId"]}'

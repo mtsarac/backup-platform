@@ -25,9 +25,7 @@ axe reports `color-contrast` as `incomplete` when it cannot determine the backgr
 
 ## Colour maths
 
-`lib/color.cjs` holds the shared parser, alpha compositing and WCAG ratio (loaded into the page by both scripts, `require`d by Node for validation; unit tests in `lib/color.test.ts`). Every channel must be 0..255 and every ratio 1..21: the helpers throw otherwise, and both scripts run `validateDeep()` over the finished results and exit 1 without writing the JSON if any value is out of range. Ratios are truncated to two decimals (never rounded up), like axe-core.
-
-`contrast-audit.mjs` (language switcher only) measures default, mouse-hover and keyboard-focus (Tab) states in six conditions and both languages: text 4.5:1 for label, separator and active label, and the focus outline against the background it is drawn on, 3:1. Under forced-colors axe's contrast result is recorded but not trusted; the verdict comes from the computed styles.
+`lib/color.cjs` holds the shared parser, alpha compositing and WCAG ratio (loaded into the page by the audit, `require`d by Node for validation; unit tests in `lib/color.test.ts`). Every channel must be 0..255 and every ratio 1..21: the helpers throw otherwise, and the audit runs `validateDeep()` over the finished results and exits 1 without writing the JSON if any value is out of range. Ratios are truncated to two decimals (never rounded up), like axe-core.
 
 ## Run
 
@@ -63,5 +61,5 @@ A checkbox/radio counts with its associated label box, because the label activat
 ## Limits
 
 - Other `incomplete` axe results are recorded but are not failures. `color-contrast` incompletes are resolved, see below.
-- Forced-colors visibility is a heuristic on computed styles (see above), not a pixel check; the screenshots are the visual evidence. The switcher's forced-colors contrast is also measured by `contrast-audit.mjs`.
+- Forced-colors visibility is a heuristic on computed styles (see above), not a pixel check; the screenshots are the visual evidence.
 - `heading-order` (moderate) in the mobile card lists is reported, not gated.
