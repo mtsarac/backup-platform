@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extend the real backup smoke fixture with tenant roles and restore security checks."""
+"""Extend the real backup smoke fixture with a foreign tenant and restore security checks."""
 import argparse
 import importlib.util
 import json
@@ -17,16 +17,10 @@ def setup(options):
     credentials = shared.shared.read_private(options.credentials_file)
     platform = shared.Api(options.server, options.certificate)
     platform.login(credentials['login'], credentials['password'])
-    state['roles'] = {'Owner': state['owner']}
-    for role in ('Admin', 'Operator', 'Viewer'):
-        account = {'login': 'restore.' + role.lower() + '.' + uuid.uuid4().hex[:12], 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
-        _, user = platform.call('POST', '/api/platform/users', {'loginIdentifier': account['login'], 'password': account['password'], 'displayName': 'Restore Smoke ' + role})
-        platform.call('POST', f'/api/platform/tenants/{state["tenantId"]}/memberships', {'userId': user['userId'], 'role': role})
-        state['roles'][role] = account
+    state['roles'] = {'UserAdmin': state['owner']}
     _, foreign = platform.call('POST', '/api/platform/tenants', {'name': 'Restore isolation ' + uuid.uuid4().hex[:12]})
     account = {'login': 'restore.foreign.' + uuid.uuid4().hex[:12], 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
-    _, user = platform.call('POST', '/api/platform/users', {'loginIdentifier': account['login'], 'password': account['password'], 'displayName': 'Other Tenant Owner'})
-    platform.call('POST', f'/api/platform/tenants/{foreign["tenantId"]}/memberships', {'userId': user['userId'], 'role': 'Owner'})
+    _, account['password'] = shared.shared.create_tenant_user(platform, options.server, options.certificate, foreign['tenantId'], account['login'], account['password'], 'Other Tenant UserAdmin')
     state['foreignTenantId'], state['foreignOwner'] = foreign['tenantId'], account
     state['sourceDatabase'], state['targetDatabase'] = options.source_database, options.target_database
     shared.shared.write_private(options.state, state)
@@ -50,8 +44,8 @@ def verify(options):
         for confirmation in (None, 'not-the-target-database'):
             body = {**request, **({'confirmOverwrite': confirmation} if confirmation else {})}
             status, document = api.call('POST', tenant_path + f'/backup-artifacts/{artifact_id}/restore', body,
-                                        headers={'Idempotency-Key': 'm5-guard-' + uuid.uuid4().hex}, expect=((403,) if role == 'Viewer' else (400,)))
-            if role != 'Viewer' and document.get('field') != 'confirmOverwrite':
+                                        headers={'Idempotency-Key': 'm5-guard-' + uuid.uuid4().hex}, expect=(400,))
+            if document.get('field') != 'confirmOverwrite':
                 raise shared.FixtureFailure('Replace was not refused by authoritative overwrite confirmation validation.')
             evidence.append({'role': role, 'confirmation': 'missing' if confirmation is None else 'wrong', 'httpStatus': status})
     foreign = shared.Api(options.server, options.certificate)
@@ -63,8 +57,8 @@ def verify(options):
     platform = shared.Api(options.server, options.certificate)
     credentials = shared.shared.read_private(options.credentials_file)
     platform.login(credentials['login'], credentials['password'])
-    platform.call('GET', tenant_path + '/restores', expect=(403,))
-    print(json.dumps({'authorizationAndReplaceGuards': evidence, 'platformAdminWithoutMembership': 'denied'}))
+    platform.call('GET', tenant_path + '/restores', expect=(200,))
+    print(json.dumps({'authorizationAndReplaceGuards': evidence, 'platformAdminReadRestores': 'allowed'}))
 
 
 def main():

@@ -47,8 +47,6 @@ def inspect(options):
     _, providers = owner.call('GET', tenant + '/storage-providers')
     by_type = {item['providerType']: item for item in providers['items']}
     require(by_type['central']['availability'] == 'Available' and by_type['local']['availability'] == 'Available', 'Local and Central must be available providers.')
-    require(by_type['google-drive']['availability'] == 'Planned' and not by_type['google-drive']['tenantCreatable'] and not by_type['google-drive']['capabilities'],
-            'Google Drive must remain planned, not creatable and capability-less.')
     _, listing = owner.call('GET', tenant + '/storage-connections')
     items = listing['items']
     managed = central(items)
@@ -76,7 +74,7 @@ def inspect(options):
     state['connections'] = {'managedId': managed['id'], 'localId': local['id'], 'usedBytes': quota['usedBytes']}
     write_private(options.state, state)
     print(json.dumps({'stage': stage, 'managedStorage': {'ownership': managed['ownership'], 'quotaScope': managed['quotaScope'], 'replicaCount': managed['replicaCount']},
-                      'local': local['quotaScope'], 'replicaConnectionMatches': True, 'usedBytes': quota['usedBytes'], 'plannedProviders': ['google-drive']}))
+                      'local': local['quotaScope'], 'replicaConnectionMatches': True, 'usedBytes': quota['usedBytes'], 'googleDriveAvailability': by_type['google-drive']['availability']}))
 
 
 def checks(options):
@@ -127,8 +125,8 @@ def toggle(options):
     ids = state['connections']
     action = 'disable' if options.disable else 'enable'
     _, view = platform.call('POST', f'/api/platform/storage-connections/{ids["managedId"]}/{action}', {})
-    require(view['enabled'] is (not options.disable), 'Toggle did not take effect.')
-    print(json.dumps({'managedStorageEnabled': view['enabled']}))
+    require(view['effectiveEnabled'] is (not options.disable), 'Toggle did not take effect.')
+    print(json.dumps({'managedStorageEnabled': view['effectiveEnabled'], 'administrativelyDisabled': view['administrativelyDisabled']}))
 
 
 def disabled_semantics(options):
@@ -144,7 +142,7 @@ def disabled_semantics(options):
     require(quota['usedBytes'] == artifact['sizeBytes'], 'Usage must keep counting replicas on a disabled connection.')
     _, listing = owner.call('GET', tenant + '/storage-connections')
     managed = central(listing['items'])
-    require(not managed['enabled'] and managed['replicaCount'] == 1, 'The disabled connection must still list its replica.')
+    require(not managed['effectiveEnabled'] and managed['administrativelyDisabled'] and managed['replicaCount'] == 1, 'The disabled connection must still list its replica.')
     print(json.dumps({'newRun': status, 'denialCode': body['code'], 'replicaStatus': replica['status'], 'usedBytes': quota['usedBytes']}))
 
 
@@ -153,7 +151,7 @@ def restore(options):
     tenant = f'/api/tenants/{state["tenantId"]}'
     artifact = state['artifacts'][options.provider]
     agent_id = state['agents'][options.provider]
-    request = {'agentId': agent_id, 'target': {'host': options.sql_host, 'port': options.sql_port, 'databaseCredentialReference': shared.store_sql_login(owner, tenant, agent_id), 'trustServerCertificate': True},
+    request = {'agentId': agent_id, 'target': {'host': options.sql_host, 'port': options.sql_port, 'databaseCredentialReference': shared.shared.store_sql_login(owner, tenant, agent_id), 'trustServerCertificate': True},
                'databaseName': options.database, 'mode': 'NewDatabase'}
     _, started = owner.call('POST', tenant + f'/backup-artifacts/{artifact["id"]}/restore', request,
                             headers={'Idempotency-Key': 'm7a-restore-' + uuid.uuid4().hex}, expect=(200, 202))

@@ -65,6 +65,7 @@ ssh-keygen -q -t rsa -b 2048 -N "$passphrase" -f "$work/client_key"
 unset passphrase
 cp "$work/client_key.pub" "$work/public-keys/client.pub"
 cat >"$work/sshd_config" <<'EOF'
+PerSourcePenalties no
 Port 22
 HostKey /etc/ssh/ssh_host_ed25519_key
 PasswordAuthentication yes

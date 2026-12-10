@@ -106,7 +106,7 @@ def backup(options):
         configuration['storagePrefix'] = ''
     configuration['destinations'] = [destination]
     _, job = api.call('POST', path + '/backup-jobs', {'name': 'Real download ' + options.provider, 'agentId': agent_id,
-                                                   'overlapPolicy': 'Skip', 'configuration': configuration})
+                                                   'overlapPolicy': 'Skip', 'configuration': configuration}, headers={'Idempotency-Key': str(uuid.uuid4())})
     if options.upload_limit:
         api.call('PUT', path + f'/upload-bandwidth/jobs/{job["id"]}', {'bytesPerSecond': options.upload_limit})
     started_at = time.monotonic()
