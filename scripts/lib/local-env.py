@@ -66,7 +66,7 @@ def configuration(sections):
     elif alias:
         values["WINDOWS_SSH_TARGET"] = alias
     else:
-        values["WINDOWS_SSH_TARGET"] = host
+        values["WINDOWS_SSH_TARGET"] = "virtual-win11"
     values["WINDOWS_SSH_PORT"] = "22"
     values["WINDOWS_SSH_CONNECT_TIMEOUT"] = "10"
     tools_dir = Path.home() / ".local/pg18/bin"

@@ -569,3 +569,34 @@ Focused PostgreSQL regression command (no MSSQL acceptance suite):
 ```bash
 scripts/integration/run-postgres-tests.sh --filter 'FullyQualifiedName~GoogleDrive|FullyQualifiedName~StorageRelay_RejectsAnotherAgentEvenWithTheCorrectRestoreLease|FullyQualifiedName~StorageConnectionApiIntegrationTests'
 ```
+
+## Proven lab script commands (ticket #602 audit)
+
+Each command below was actually run against disposable containers/stacks and passed, except where a limitation is noted. Disposable runners remove their containers and runtime files on exit.
+
+```bash
+bash scripts/ci/check-no-images.test.sh
+python3 scripts/integration/test-run-integration.py
+python3 scripts/integration/test-script-contracts.py
+python3 scripts/bpe-reference/test_vectors.py
+bash backup-frontend/scripts/nginx-smoke.sh
+bash scripts/database/with-disposable-databases.sh -- bash scripts/database/check-databases.sh
+bash scripts/integration/run-storage-connections-smoke.sh
+bash scripts/frontend/run-restore-smoke.sh
+bash scripts/frontend/run-r1-smoke.sh --acceptance-only
+bash scripts/integration/run-sftp-smoke.sh --provider-only
+bash scripts/windows/check-vm.sh
+bash scripts/windows/run-powershell.sh --command '$PSVersionTable.PSVersion'
+bash scripts/windows/copy-to-vm.sh local-file 'C:\Temp\remote-file'
+```
+
+Notes and limitations:
+
+- `run-restore-smoke.sh` and `run-download-smoke.sh` stay running after printing `*_SMOKE_READY` by design (the owned stack is kept for browser checks); stop them with SIGTERM so their traps clean up.
+- `run-r1-smoke.sh --acceptance-only` records per-scenario PASS/FAIL lines; in the last audit run 23 scenarios passed and the final crash-outage phase failed with `InsufficientDiskSpace`, so treat a green exit code as required, not the PASS lines alone.
+- `run-sftp-smoke.sh` without `--provider-only` additionally runs the full SFTP backup/restore smoke; its download verify step timed out in Preparing in the last audit run. Use `--provider-only` for the proven provider tests (7/7). The disposable SFTP image must be cached locally first.
+- `run-download-smoke.sh` needs a private `BP_CREDENTIAL_FILE` with working Windows SQL credentials for its Windows agent-local part; without it only the Central part is proven.
+- The quota, download and storage fixtures are subcommands of the runners above (`scripts/frontend/*-smoke-fixture.py`); there is no standalone quota runner.
+- `backup-frontend/scripts/a11y/audit.mjs` needs a lab state file with a tenant account and an enrolled agent; it was not proven in the audit (setup blocked before the audit ran).
+- `scripts/dev/` acceptance flows and the `scripts/e2e/` Python lab harness predate the current two-role user model; their unit tests pass (`python3 scripts/e2e/test_*.py`, compileall and `bash -n` clean) but a full lab run was not proven against the current API.
+- Deleted as non-working leftovers: `backup-frontend/scripts/a11y/contrast-audit.mjs` (selector timeout against the real stack), `backup-frontend/scripts/download-security/` (two-node lab with hardcoded artifact ids), `scripts/e2e/results-report.py` and `scripts/e2e/triage-run-20261105.json` (default input evidence directory no longer exists), `scripts/e2e/notify.py` (Greenmail service removed from the e2e compose targets).

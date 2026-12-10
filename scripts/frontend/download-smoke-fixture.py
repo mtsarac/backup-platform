@@ -44,8 +44,7 @@ def setup(options):
     platform.call('PUT', f'/api/platform/tenants/{tenant_id}/subscription',
                   {'planId': plan['planId'], 'storageLimitOverride': {'kind': 'unlimited'}})
     owner = {'login': 'download.owner.' + suffix, 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
-    _, user = platform.call('POST', '/api/platform/users', {'loginIdentifier': owner['login'], 'password': owner['password'], 'displayName': 'Download Smoke Owner'})
-    platform.call('POST', f'/api/platform/tenants/{tenant_id}/memberships', {'userId': user['userId'], 'role': 'Owner'})
+    _, owner['password'] = shared.create_tenant_user(platform, options.server, options.certificate, tenant_id, owner['login'], owner['password'], 'Download Smoke Owner')
     platform.call('PUT', f'/api/platform/tenants/{tenant_id}/agent-enrollment', {'enabled': True})
     api = Api(options.server, options.certificate)
     api.login(owner['login'], owner['password'])
@@ -107,7 +106,7 @@ def backup(options):
         configuration['storagePrefix'] = ''
     configuration['destinations'] = [destination]
     _, job = api.call('POST', path + '/backup-jobs', {'name': 'Real download ' + options.provider, 'agentId': agent_id,
-                                                   'overlapPolicy': 'Skip', 'configuration': configuration})
+                                                   'overlapPolicy': 'Skip', 'configuration': configuration}, headers={'Idempotency-Key': str(uuid.uuid4())})
     if options.upload_limit:
         api.call('PUT', path + f'/upload-bandwidth/jobs/{job["id"]}', {'bytesPerSecond': options.upload_limit})
     started_at = time.monotonic()

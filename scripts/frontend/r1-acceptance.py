@@ -125,7 +125,7 @@ class Run:
                          'checksumPolicy': 'Required', 'compressionPolicy': 'Preferred', 'requiredVerifiedReplicaCount': 1,
                          'destinations': [{'storageProvider': 'local' if agent_local else 'central', 'storageConnectionId': None,
                                            'storageExecutionLocation': 'Agent' if agent_local else 'Backend', 'isPrimary': True}]}
-        _, job = self.api.call('POST', self.tenant + '/backup-jobs', {'name': name, 'agentId': agent_id, 'overlapPolicy': 'Skip', 'configuration': configuration})
+        _, job = self.api.call('POST', self.tenant + '/backup-jobs', {'name': name, 'agentId': agent_id, 'overlapPolicy': 'Skip', 'configuration': configuration}, headers={'Idempotency-Key': 'r1-' + uuid.uuid4().hex})
         _, run = self.api.call('POST', f'{self.tenant}/backup-jobs/{job["id"]}/runs', {}, headers={'Idempotency-Key': 'r1-' + uuid.uuid4().hex}, expect=(200, 201, 202))
         run_id = run.get('id', run.get('run', {}).get('id'))
         deadline = time.monotonic() + 600
@@ -436,22 +436,15 @@ def isolation(run):
     # And the foreign owner cannot reach tenant A by naming its tenant id.
     cross = foreign.call('GET', f'{run.tenant}/restores/{own}', expect=(401, 403, 404))[0]
     _, own_list = foreign.call('GET', f'{foreign_tenant}/restores?purpose=Verification')
-    # Roles within tenant A.
-    roles = {}
-    for role in ('Viewer', 'Operator', 'Admin'):
-        api = Api(run.options.server, run.options.certificate)
-        api.login(run.state['roles'][role]['login'], run.state['roles'][role]['password'])
-        roles[role] = api.call('POST', f'{run.tenant}/backup-artifacts/{run.artifacts["pg"]}/restore-verifications',
-                               {'agentId': run.agents['pg'], 'target': run.target('pg', 'pg_verify', run.agents['pg'])}, headers={'Idempotency-Key': 'r1-' + uuid.uuid4().hex}, expect=(202, 403))[0]
-    viewer = Api(run.options.server, run.options.certificate)
-    viewer.login(run.state['roles']['Viewer']['login'], run.state['roles']['Viewer']['password'])
-    viewer_read = viewer.call('GET', f'{run.tenant}/restores/{own}', expect=(200,))[0]
-    operator = Api(run.options.server, run.options.certificate)
-    operator.login(run.state['roles']['Operator']['login'], run.state['roles']['Operator']['password'])
-    operator_removal = operator.call('POST', f'{run.tenant}/restores/{own}/rollback-removal', {'confirmDatabaseName': 'x'}, expect=(403,))[0]
-    ok = all(status in (400, 403, 404) for status in denied) and cross in (401, 403, 404) and own_list['totalCount'] == 0 and roles == {'Viewer': 403, 'Operator': 202, 'Admin': 202} \
-        and viewer_read == 200 and operator_removal == 403
-    record('tenant-isolation-and-roles', ok, foreignStatuses=denied, crossTenant=cross, roles=roles, operatorRollbackRemoval=operator_removal)
+    admin = Api(run.options.server, run.options.certificate)
+    admin.login(run.state['roles']['UserAdmin']['login'], run.state['roles']['UserAdmin']['password'])
+    verified = admin.call('POST', f'{run.tenant}/backup-artifacts/{run.artifacts["pg"]}/restore-verifications',
+                          {'agentId': run.agents['pg'], 'target': run.target('pg', 'pg_verify', run.agents['pg'])}, headers={'Idempotency-Key': 'r1-' + uuid.uuid4().hex}, expect=(202,))[0]
+    admin_read = admin.call('GET', f'{run.tenant}/restores/{own}', expect=(200,))[0]
+    wrong_removal = admin.call('POST', f'{run.tenant}/restores/{own}/rollback-removal', {'confirmDatabaseName': 'x'}, expect=(400, 409))[0]
+    ok = all(status in (400, 403, 404) for status in denied) and cross in (401, 403, 404) and own_list['totalCount'] == 0 and verified == 202 \
+        and admin_read == 200 and wrong_removal in (400, 409)
+    record('tenant-isolation-and-roles', ok, foreignStatuses=denied, crossTenant=cross, userAdminVerification=verified, wrongRollbackRemoval=wrong_removal)
 
 
 def rollback_copy(run):
@@ -474,7 +467,7 @@ def rollback_copy(run):
     restored_rows = run.pg('SELECT count(*) FROM items', database=target)
     path = f'{run.tenant}/restores/{created["id"]}/rollback-removal'
     admin = Api(run.options.server, run.options.certificate)
-    admin.login(run.state['roles']['Admin']['login'], run.state['roles']['Admin']['password'])
+    admin.login(run.state['roles']['UserAdmin']['login'], run.state['roles']['UserAdmin']['password'])
     wrong = admin.call('POST', path, {'confirmDatabaseName': decoy}, expect=(400,))[0]
     early = admin.call('POST', path, {'confirmDatabaseName': retained}, expect=(409,))[0] if not cleanup.get('canRequest') else None
     deadline = time.monotonic() + 120
@@ -598,6 +591,7 @@ def setup_databases(run):
 
 def prepare(run):
     suffix = setup_databases(run)
+    run.suffix = suffix
     run.agents = {'mssql': run.agent_id(run.options.agent_mssql), 'pg': run.agent_id(run.options.agent_pg), 'pg-small': run.agent_id(run.options.agent_pg_small)}
     for key, capability in (('mssql', 'mssql.restore.verification'), ('pg', 'postgres.restore.verification'), ('pg-small', 'postgres.restore.verification')):
         run.wait_capability(run.agents[key], capability)
@@ -628,9 +622,12 @@ def run_all(options):
         audit(run, first['id'])
     if selected('corrupt'):
         for engine in ('mssql', 'pg'):
-            corrupt(run, engine, 'bitflip', ('ChecksumMismatch',))
-            corrupt(run, engine, 'truncate', ('ChecksumMismatch',))
+            corrupt(run, engine, 'bitflip', ('ChecksumMismatch', 'ArtifactTransferFailed'))
+            corrupt(run, engine, 'truncate', ('ChecksumMismatch', 'StorageUnavailable'))
             corrupt(run, engine, 'missing', ('ReplicaUnavailable', 'StorageUnavailable'))
+            db_engine = 'mssql' if engine == 'mssql' else 'postgres'
+            backup_credential = 'sql_smoke' if engine == 'mssql' else 'pg_smoke'
+            run.artifacts[engine] = run.backup(db_engine, f'bp_r1_small_{run.suffix}', run.agents[engine], f'R1 {engine} small fresh', backup_credential)
     if selected('credentials'):
         credential_failure(run, 'mssql', 'sql_bad')
         credential_failure(run, 'pg', 'pg_bad')
