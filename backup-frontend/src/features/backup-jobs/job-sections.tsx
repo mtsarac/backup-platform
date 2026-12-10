@@ -75,7 +75,7 @@ export function JobSections({ job }: { job: BackupJob }) {
     {editSections.map(section => {
       const title = sectionTitle(section)
       const open = editing === section
-      return <Section key={section} headingLevel={3} title={title} actions={large && !open && <Button type="button" variant="outline" size="sm" aria-label={tx('Değiştir: {0}', { '0': title })} onClick={() => dirty ? setAsked(section) : begin(section)}>{tx('Değiştir')}</Button>}>
+      return <Section key={section} title={title} actions={large && !open && <Button type="button" variant="outline" size="sm" aria-label={tx('Değiştir: {0}', { '0': title })} onClick={() => dirty ? setAsked(section) : begin(section)}>{tx('Değiştir')}</Button>}>
         {open ? <form noValidate aria-label={title} className="space-y-4" onSubmit={submit}>
           {section === 'source' && <SourceFields form={form} />}
           {section === 'storage' && <StorageStep form={form} />}

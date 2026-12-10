@@ -1,3 +1,4 @@
+import axe from 'axe-core'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { setViewport } from '@/test/viewport'
 import { render } from '@/test/render'
@@ -73,6 +74,15 @@ it('shows the job on its own page, with the way back to the list in the breadcru
   expect(crumb).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs?sort=name&page=2')
   fireEvent.click(crumb)
   expect(await screen.findByText('jobs list')).toBeInTheDocument()
+})
+
+it('job detail headings do not skip a level', async () => {
+  const { container } = mount()
+  await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })
+  const levels = [...container.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(h => Number(h.tagName[1]))
+  levels.forEach((level, i) => { if (i > 0) expect(level - levels[i - 1]).toBeLessThanOrEqual(1) })
+  const result = await axe.run(container, { runOnly: ['heading-order'] })
+  expect(result.violations).toEqual([])
 })
 
 it('the breadcrumb leads to the plain list when the page was opened directly', async () => {
