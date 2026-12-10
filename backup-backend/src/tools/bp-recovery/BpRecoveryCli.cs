@@ -14,10 +14,10 @@ internal static class BpRecoveryCli
     private const string Usage =
         "usage:\n"
         + "  bp-recovery generate --out-dir <dir> [--threshold 3] [--shares 5] [--bits 4096]\n"
-        + "  bp-recovery verify --public <recovery-public.pem> --share <file> [--share <file> ...]\n"
+        + "  bp-recovery verify --public <recovery-public.pem> --share <file> [--share <file> ...] [--artifact <artifact.bpe>]\n"
         + "  bp-recovery combine --out <private-key.pem> --share <file> [--share <file> ...]";
 
-    private static readonly HashSet<string> Options = ["--out-dir", "--threshold", "--shares", "--bits", "--public", "--share", "--out"];
+    private static readonly HashSet<string> Options = ["--out-dir", "--threshold", "--shares", "--bits", "--public", "--share", "--out", "--artifact"];
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
     {
@@ -34,7 +34,7 @@ internal static class BpRecoveryCli
             return args[0] switch
             {
                 "generate" when parsed.Single("--out-dir") is { } dir => await GenerateAsync(dir, parsed, output),
-                "verify" when parsed.Single("--public") is { } publicPath && parsed.All("--share").Count > 0 => await VerifyAsync(publicPath, parsed.All("--share"), output),
+                "verify" when parsed.Single("--public") is { } publicPath && parsed.All("--share").Count > 0 && parsed.All("--artifact").Count <= 1 => await VerifyAsync(publicPath, parsed.All("--share"), parsed.Single("--artifact"), output),
                 "combine" when parsed.Single("--out") is { } outPath && parsed.All("--share").Count > 0 => await CombineAsync(outPath, parsed.All("--share"), output, error),
                 _ => await UsageAsync(error)
             };
@@ -83,7 +83,7 @@ internal static class BpRecoveryCli
         return 0;
     }
 
-    private static async Task<int> VerifyAsync(string publicPath, IReadOnlyList<string> sharePaths, TextWriter output)
+    private static async Task<int> VerifyAsync(string publicPath, IReadOnlyList<string> sharePaths, string? artifactPath, TextWriter output)
     {
         using var expected = RSA.Create();
         expected.ImportFromPem(await File.ReadAllTextAsync(publicPath));
@@ -94,7 +94,30 @@ internal static class BpRecoveryCli
             throw new BpeShareException($"The shares reconstruct key {actualId}, not the key {expectedId} in {publicPath}.");
         }
 
-        await output.WriteLineAsync($"OK: {sharePaths.Count} shares reconstruct recovery key {actualId}.");
+        if (artifactPath is null)
+        {
+            await output.WriteLineAsync($"OK: {sharePaths.Count} shares reconstruct recovery key {actualId}.");
+            return 0;
+        }
+
+        IReadOnlyList<BpeRecipientEntry> recipients;
+        await using (var header = File.OpenRead(artifactPath))
+        {
+            recipients = await BpeDecryptor.ReadRecipientsAsync(header);
+        }
+
+        if (!recipients.Any(recipient => recipient.KeyId == actualId))
+        {
+            throw new BpeShareException($"The reconstructed key {actualId} is not a recipient of {artifactPath}.");
+        }
+
+        // Proves the whole authenticated stream opens; the plaintext is discarded, never written.
+        await using (var input = File.OpenRead(artifactPath))
+        {
+            await BpeDecryptor.DecryptAsync(input, Stream.Null, reconstructed);
+        }
+
+        await output.WriteLineAsync($"OK: {sharePaths.Count} shares reconstruct recovery key {actualId} and open {artifactPath}.");
         return 0;
     }
 

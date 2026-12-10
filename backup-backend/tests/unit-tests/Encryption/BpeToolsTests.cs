@@ -194,6 +194,31 @@ public sealed class BpeToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task VerifyWithAnArtifactProvesTheSharesOpenItAndWritesNoPlaintext()
+    {
+        var (shares, publicPem, artifact, _, _) = await CeremonyAndArtifactAsync("rk");
+        var before = Directory.GetFiles(directory).Order().ToArray();
+
+        var result = await Recovery("verify", "--public", publicPem, "--share", shares[0], "--share", shares[2], "--share", shares[4], "--artifact", artifact);
+
+        Assert.Equal(0, result.Code);
+        Assert.Contains("and open", result.Out);
+        Assert.Equal(before, Directory.GetFiles(directory).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task VerifyWithAnArtifactSealedToAnotherKeyIsRefused()
+    {
+        var first = await CeremonyAndArtifactAsync("rk1");
+        var second = await CeremonyAndArtifactAsync("rk2");
+
+        var result = await Recovery("verify", "--public", first.PublicPem, "--share", first.Shares[0], "--share", first.Shares[1], "--share", first.Shares[2], "--artifact", second.ArtifactPath);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("not a recipient", result.Err);
+    }
+
+    [Fact]
     public async Task CombineWritesTheKeyOnceAndItDecryptsWithKeyFlag()
     {
         var (shares, _, artifact, plaintext, _) = await CeremonyAndArtifactAsync("rk");
