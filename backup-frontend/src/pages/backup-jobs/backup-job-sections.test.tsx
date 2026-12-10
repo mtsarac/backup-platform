@@ -57,6 +57,13 @@ describe('editing a section in place', () => {
     expect(saveBackupJob).not.toHaveBeenCalled()
   })
 
+  it('keeps heading levels in order while editing', async () => {
+    mount()
+    await change('Zamanlama')
+    expect(screen.getByRole('heading', { level: 2, name: 'Zamanlama' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Yedek ne zaman alınsın?' })).toBeInTheDocument()
+  })
+
   it('saves with one PUT and returns to reading', async () => {
     mount()
     await change('Zamanlama')
