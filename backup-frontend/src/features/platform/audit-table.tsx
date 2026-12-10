@@ -9,7 +9,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import type { PlatformAuditEntry } from './types'
 import { formatDateTime } from '@/lib/format'
 import { auditActionLabel } from '@/features/audit/action-labels'
-import { auditDetailItems } from '@/features/audit/audit-details'
+import { auditDetailItems, supportRequestSummary } from '@/features/audit/audit-details'
 
 const actorLabels: Record<PlatformAuditEntry['actorKind'], string> = {
   get PlatformAdmin() { return tx("Platform yöneticisi") },
@@ -23,7 +23,7 @@ export function AuditTable({ rows, emptyMessage, showTenant = true, className, s
   useLanguage()
   const columns: Column<PlatformAuditEntry>[] = [
     { key: 'at', header: tx('Zaman'), sortable: true, render: (entry) => <RelativeTime value={entry.at} /> },
-    { key: 'action', card: 'title', header: tx('İşlem'), sortable: true, wrap: true, render: (entry) => <span className="font-medium">{auditActionLabel(entry.action) ?? tx('Bilinmeyen işlem')}</span> },
+    { key: 'action', card: 'title', header: tx('İşlem'), sortable: true, wrap: true, render: (entry) => { const summary = entry.action === 'tenant.support_request' ? supportRequestSummary(entry.targetId, entry.details) : ''; return <span className="font-medium">{auditActionLabel(entry.action) ?? tx('Bilinmeyen işlem')}{summary ? <span className="block font-normal text-muted-foreground">{summary}</span> : null}</span> } },
     { key: 'actor', header: tx('Yapan'), sortable: true, wrap: true, render: (entry) => <div className="flex flex-wrap items-center gap-1.5"><span>{entry.actorDisplayName ?? tx('Bilinmeyen kullanıcı')}</span><Badge tone={entry.actorKind === 'System' || entry.actorKind === 'Anonymous' ? 'neutral' : 'accent'}>{actorLabels[entry.actorKind]}</Badge></div> },
     ...(showTenant ? [{ key: 'tenant', header: tx('Tenant'), sortable: true, wrap: true, render: (entry: PlatformAuditEntry) => entry.tenantId ? <Link className={`${linkClass} inline-flex min-h-6 items-center`} to={platformPaths.tenant(entry.tenantId)}>{entry.tenantName ?? tx('Tenant')}</Link> : <span className="text-muted-foreground">-</span> }] : []),
     { key: 'technical', card: 'actions', header: tx('Ayrıntılar'), wrap: true, render: (entry) => <TechnicalDetails items={[

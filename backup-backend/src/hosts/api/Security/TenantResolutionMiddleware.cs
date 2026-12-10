@@ -55,6 +55,7 @@ internal static class PlatformTenantAudit
 {
     internal static async Task RecordAsync(HttpContext context, TenantId tenantId)
     {
+        if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method) || HttpMethods.IsOptions(context.Request.Method) || HttpMethods.IsTrace(context.Request.Method)) return;
         var user = context.RequestServices.GetRequiredService<ICurrentUser>();
         var auth = context.RequestServices.GetRequiredService<ICentralAuthorizationService>();
         if (user.UserId is not { } actor || !await auth.IsPlatformAdminAsync(actor, context.RequestAborted)) return;

@@ -58,8 +58,7 @@ public sealed class CentralAuthorizationIntegrationTests(PostgreSqlFixture fixtu
         Assert.Empty(AgentWorld.ReadJson(tenants).EnumerateArray());
         await using var database = fixture.CreatePlatformContext();
         var events = await database.AuditEvents.Where(e => e.ActorUserId == platformUser.UserId && e.TenantId == tenantA.Tenant.Id && e.Action == "tenant.support_request").ToListAsync();
-        Assert.Contains(events, e => e.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin && e.TargetId.Contains("/context"));
-        Assert.Contains(events, e => e.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin && e.TargetId.Contains("/agents"));
+        Assert.Empty(events);
 
         using var downloadAvail = await platformSession.GetAsync($"/api/tenants/{aId}/backup-artifacts/{Guid.NewGuid()}/download-availability");
         Assert.Equal(HttpStatusCode.Forbidden, downloadAvail.StatusCode);
@@ -69,6 +68,27 @@ public sealed class CentralAuthorizationIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(HttpStatusCode.BadRequest, addMember.StatusCode);
         var errorJson = AgentWorld.ReadJson(addMember);
         Assert.Equal("platform_admin_membership_not_allowed", errorJson.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task PlatformAdminPlainNavigation_DoesNotWriteSupportRequestAuditRows()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var tenantA = await world.CreateTenantAsync();
+        var aId = tenantA.Tenant.Id.Value;
+        var platformUser = await world.SeedUserAsync(platformAdmin: true);
+        var platformSession = await world.SignInAsync(platformUser);
+
+        using var tenantContext = await platformSession.GetAsync($"/api/tenants/{aId}/context");
+        Assert.Equal(HttpStatusCode.OK, tenantContext.StatusCode);
+        using var tenantAgents = await platformSession.GetAsync($"/api/tenants/{aId}/agents");
+        Assert.Equal(HttpStatusCode.OK, tenantAgents.StatusCode);
+        using var tenantContextAgain = await platformSession.GetAsync($"/api/tenants/{aId}/context");
+        Assert.Equal(HttpStatusCode.OK, tenantContextAgain.StatusCode);
+
+        await using var database = fixture.CreatePlatformContext();
+        var events = await database.AuditEvents.Where(e => e.ActorUserId == platformUser.UserId && e.TenantId == tenantA.Tenant.Id && e.Action == "tenant.support_request").ToListAsync();
+        Assert.Empty(events);
     }
 
     [Fact]

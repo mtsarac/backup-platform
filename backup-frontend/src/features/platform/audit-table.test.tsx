@@ -54,6 +54,13 @@ describe('audit log rows', () => {
     expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText('made.up_code')).toBeVisible()
   })
 
+  it('shows what a platform admin changed in a tenant without opening technical details', async () => {
+    renderPlatform(<AuditTable rows={[entry('tenant.support_request', 1, { targetType: 'http_route', targetId: 'api/tenants/{tenantId:guid}/backup-jobs/{jobId:guid}/runs', details: { method: 'POST' } })]} emptyMessage="yok" />)
+    expect(screen.getByText('Destek işlemi')).toBeVisible()
+    expect(screen.getByText(/POST backup-jobs\/runs/)).toBeVisible()
+    expect(screen.queryByText('tenant.support_request')).toBeNull()
+  })
+
   it('drops the tenant column where the tenant is the page', () => {
     renderPlatform(<AuditTable rows={[entry('plan.created', 1, { tenantId: 'tenant-a', tenantName: 'Acme A.Ş.' })]} showTenant={false} emptyMessage="yok" />)
     expect(screen.queryByRole('link', { name: 'Acme A.Ş.' })).not.toBeInTheDocument()
