@@ -1,0 +1,109 @@
+# Disaster recovery
+
+How to bring the platform and customer backups back after a breach, a failed drive or the total loss of the server.
+Two independent things are needed:
+
+1. **The recovery kit** (offline key shares) opens encrypted backup artifacts without the running platform.
+2. **A platform database backup plus the Data Protection key ring** rebuilds the platform itself (accounts, tenants,
+   jobs, storage connections).
+
+Losing either one narrows what can be recovered, so keep both.
+
+## What the recovery key is
+
+`bp-recovery generate` creates an RSA-4096 key pair and splits the private key into Shamir shares (3 of 5 by default).
+Only the public key goes onto the platform, as `Encryption:PlatformRecoveryPublicKeyPem`. The private key never exists
+in one piece except while shares are combined on an isolated machine.
+
+Every encrypted artifact header names its recipients by key id. A backup can carry up to three:
+
+| Recipient | Opened by | Purpose |
+|---|---|---|
+| `tenant-wrap` | The platform's wrap key (online) | Normal restore and download |
+| `platform-recovery` | The offline recovery shares | Operator disaster recovery |
+| `tenant-recovery` | The tenant's own recovery key | The tenant, without the platform |
+
+The recovery key is a last resort. It opens artifacts, not the platform database, and it is not needed while the
+platform's own keys are available.
+
+## Keep in the recovery kit
+
+- [ ] Every share (`recovery-share-N-of-M.bpshare`) with a different custodian, offline, in separate places
+- [ ] `recovery-public.pem` and the threshold and share count
+- [ ] Regular `pg_dump` backups of the platform database
+- [ ] The Data Protection key ring (`Secrets__DataProtection__KeysDirectory`) and its certificate (`.pfx` and password)
+- [ ] Storage connection settings and provider credentials for every storage target
+- [ ] TLS certificate and key for the public host, and the agent mTLS issuer `pfx` and password if agents use mTLS
+- [ ] The deployment `.env` file and the release image tag that matches the database backup
+
+Without the Data Protection ring and certificate, stored storage credentials in the database stay unreadable, even
+when the database itself is restored.
+
+## Drill before you need it
+
+A drill proves that the shares in the kit open a real artifact. It writes no plaintext.
+
+```sh
+bp-recovery verify --public recovery-public.pem --share recovery-share-1-of-5.bpshare \
+  --share recovery-share-3-of-5.bpshare --share recovery-share-5-of-5.bpshare \
+  --artifact customer-backup.bpe
+```
+
+Expected output: `OK: 3 shares reconstruct recovery key <id> and open customer-backup.bpe.`
+
+Without `--artifact` the tool only checks that the shares reconstruct the configured public key. Run the drill
+after every custodian or share change, and at least once a year.
+
+## Rebuild the platform on a new server
+
+1. Install the same release on the new host (`IMAGE_TAG` from the kit) with a fresh PostgreSQL.
+2. Restore the platform database into a new, empty database:
+
+   ```sh
+   createdb -h <host> -U postgres backup_platform
+   pg_restore --no-owner --dbname backup_platform platform.dump
+   ```
+
+3. Put the Data Protection key ring back at `Secrets__DataProtection__KeysDirectory` and mount the same
+   certificate at `Secrets__DataProtection__CertificatePath`.
+4. Configure the recovery public key so new backups keep a platform recovery recipient:
+
+   ```sh
+   Encryption__PlatformRecoveryPublicKeyPem="$(cat recovery-public.pem)"
+   Encryption__PlatformRecoveryKeyVersion=1
+   ```
+
+5. Restore the TLS material and `.env`, point `BACKUP_PLATFORM_CONNECTION_STRING` at the restored database, and
+   start the stack.
+6. Sign in as a PlatformAdmin and check tenants, storage connections and backup history. Retry a storage
+   connection test before restoring anything.
+7. Restore customer backups from the UI, or use the offline path below when the platform keys are gone.
+
+If the platform's wrap key or Data Protection ring is lost, the platform cannot restore encrypted artifacts by
+itself. That is when the recovery shares take over.
+
+## Last resort: open backups offline with the recovery shares
+
+The `bp-decrypt` tool needs no backend, network or database, only the artifact and either a private key or the shares.
+
+```sh
+bp-decrypt --in customer-backup.bpe --out customer-backup.dump \
+  --share recovery-share-1-of-5.bpshare --share recovery-share-3-of-5.bpshare --share recovery-share-5-of-5.bpshare
+```
+
+Work on an isolated machine, then restore the plaintext with the engine's own tool:
+
+- PostgreSQL: `pg_restore --dbname <target> customer-backup.dump`
+- SQL Server: `RESTORE DATABASE <target> FROM DISK = 'customer-backup.bak'`
+- File backups: unpack the archive into the original root
+
+Delete the plaintext and any temporary directory when the restore is verified. If the shares must be combined into
+one private key for a tool that needs a PEM, `bp-recovery combine --out key.pem --share ...` writes it once, warns
+on stderr, and the file must be shredded afterwards.
+
+## What this does not cover
+
+- The recovery key does not recover user passwords, sessions or API keys: those live in the platform database.
+- A backup with no `platform-recovery` recipient cannot be opened with the shares. Older artifacts may predate the
+  key; check the recipient list with `bp-decrypt` (it names every recipient when the supplied key does not match).
+- Shares held by one person or one place are one compromise away from being lost together.
