@@ -60,14 +60,25 @@ export function reasonText(code: string | null | undefined) {
 export const supportsDiscovery = (capabilities: readonly AgentCapability[] | undefined) => Boolean(capabilities?.some(item => item.identifier === DISCOVERY_CAPABILITY && item.support === 'Supported'))
 export const isScanActive = (items: readonly Pick<DiscoveryAgentStatus, 'scanState'>[] | undefined) => Boolean(items?.some(item => item.scanState !== 'Idle'))
 
-export const canCreateJob = (instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port'>) =>
-  instance.presence === 'Present' && instance.access === 'Authenticated' && Boolean(instance.host) && instance.port != null
-export const databaseSelectable = (database: DiscoveryDatabase, instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port'>) =>
+type InstanceAddress = Pick<DiscoveryInstanceSummary, 'engine' | 'host' | 'port' | 'instanceName'>
+const namedInstance = (instance: InstanceAddress) => instance.engine === 'mssql' && Boolean(instance.instanceName)
+export const instanceEndpoint = (instance: InstanceAddress) =>
+  instance.port != null ? `${instance.host}:${instance.port}` : namedInstance(instance) ? `${instance.host}\\${instance.instanceName}` : instance.host
+export const canCreateJob = (instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port' | 'engine' | 'instanceName'>) =>
+  instance.presence === 'Present' && instance.access === 'Authenticated' && Boolean(instance.host) && (instance.port != null || namedInstance(instance))
+export function instanceUnusableReason(instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'accessReasonCode' | 'host' | 'port' | 'engine' | 'instanceName'>): string | null {
+  if (canCreateJob(instance)) return null
+  if (instance.presence !== 'Present') return tx('Son aramada bulunamadı.')
+  if (!instance.host || (instance.port == null && !namedInstance(instance))) return plainReasonText('no_endpoint')
+  const byAccess: Record<string, string> = { CredentialsRequired: 'credentials_required', AuthenticationFailed: 'authentication_failed', Unreachable: 'unreachable', Error: 'unexpected', Unknown: 'unexpected', Authenticated: 'unexpected' }
+  return plainReasonText(instance.accessReasonCode) ?? plainReasonText(byAccess[instance.access]) ?? plainReasonText('unexpected')
+}
+export const databaseSelectable = (database: DiscoveryDatabase, instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port' | 'engine' | 'instanceName'>) =>
   canCreateJob(instance) && !database.isSystem && database.presence === 'Present' && database.state === 'Online' && database.fullBackup !== 'Unsupported' && database.jobs.length === 0
 
 export type DatabaseAvailability = { kind: 'available' | 'covered' | 'unavailable'; reason: string | null }
 
-export function databaseAvailability(database: DiscoveryDatabase, instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port'>): DatabaseAvailability {
+export function databaseAvailability(database: DiscoveryDatabase, instance: Pick<DiscoveryInstanceSummary, 'presence' | 'access' | 'host' | 'port' | 'engine' | 'instanceName'>): DatabaseAvailability {
   if (databaseSelectable(database, instance)) return { kind: 'available', reason: null }
   if (!canCreateJob(instance)) return { kind: 'unavailable', reason: null }
   if (database.isSystem) return { kind: 'unavailable', reason: tx('Sistem veritabanı; yedeklenmez.') }

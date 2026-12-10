@@ -571,7 +571,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Agent seçin": {"tr":"Yedekleme bilgisayarı seçin","en":"Select a backup computer"},
   "Adsız Agent": {"tr":"Adsız yedekleme bilgisayarı","en":"Unnamed backup computer"},
   "Instance": {"tr":"Veritabanı Sunucusu","en":"Database Server"},
-  "Yalnızca kimlik doğrulanmış ve adresi bilinen Instance'lar listelenir.": {"tr":"Yalnızca kimliği doğrulanmış ve adresi bilinen Veritabanı Sunucuları listelenir.","en":"Only authenticated Database Instances with known addresses are listed."},
   "Instance seçin": {"tr":"Veritabanı Sunucusu seçin","en":"Select a Database Instance"},
   "Seçimi uygula": {"tr":"Seçimi uygula","en":"Apply selection"},
   "Kapalı": {"tr":"Kapalı","en":"Off"},
