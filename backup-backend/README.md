@@ -555,8 +555,14 @@ an access check never claims that backup bytes or retention have been verified.
 
 Configure agent-local roots, for example
 `Agent__Backup__FileSources__documents__RootDirectory=/srv/documents`.
-The job wizard selects the `documents` reference and root-relative paths, not an
-arbitrary host path. Include/exclude wildcards and symlink Skip/Preserve apply to
+The customer never types the `documents` reference: the wizard picker browses
+each configured root and stores the reference plus root-relative paths, never an
+arbitrary host path. The agent lists one directory level at a time (folders
+first, with file sizes), refuses traversal and absolute paths, and shows a
+symbolic link without ever entering it. An invalid entry (a bad name, a relative
+root, an unknown snapshot kind, or a snapshot whose feature is off) is logged
+and skipped at startup; it never stops the agent or its database backups.
+Include/exclude wildcards and symlink Skip/Preserve apply to
 that selection. Optional root settings are `SnapshotKind`, `SnapshotSource`,
 `SnapshotRelativePath`, and `LvmSize`; snapshot sources require the native tools
 and privileges described in [scripts/README.md](../scripts/README.md).

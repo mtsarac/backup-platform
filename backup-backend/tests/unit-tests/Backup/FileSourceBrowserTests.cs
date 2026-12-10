@@ -1,0 +1,112 @@
+using BackupPlatform.BackupProviders.FileSystem;
+
+namespace BackupPlatform.UnitTests.Backup;
+
+public sealed class FileSourceBrowserTests
+{
+    private static string NewRoot(out string outside)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-browser-" + Guid.NewGuid().ToString("N"));
+        outside = Path.Combine(Path.GetTempPath(), "bp-browser-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "docs"));
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(root, "notes.txt"), "hello");
+        File.WriteAllText(Path.Combine(root, "docs", "report.pdf"), "pdf");
+        return root;
+    }
+
+    private static FileSourceBrowser Browser(string root) =>
+        new(new Dictionary<string, FileSystemRoot> { ["files"] = new(root) });
+
+    [Fact]
+    public void Listing_a_root_shows_folders_first_with_names_sizes_and_relative_paths()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var listing = Browser(root).List("files", "", default);
+            Assert.Equal("", listing.RelativePath);
+            Assert.Equal(["docs", "notes.txt"], listing.Entries.Select(e => e.Name));
+            Assert.True(listing.Entries[0].IsDirectory);
+            Assert.Equal("docs", listing.Entries[0].RelativePath);
+            Assert.Null(listing.Entries[0].SizeBytes);
+            Assert.Equal(5, listing.Entries[1].SizeBytes);
+            Assert.Equal("notes.txt", listing.Entries[1].RelativePath);
+            Assert.False(listing.Truncated);
+
+            var nested = Browser(root).List("files", "docs", default);
+            var entry = Assert.Single(nested.Entries);
+            Assert.Equal("docs/report.pdf", entry.RelativePath);
+            Assert.Equal(3, entry.SizeBytes);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void Roots_are_listed_by_reference_and_folder_name_without_absolute_paths()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var info = Assert.Single(Browser(root).Roots);
+            Assert.Equal("files", info.Reference);
+            Assert.Equal(Path.GetFileName(root), info.DisplayName);
+            Assert.True(info.IsAvailable);
+            Assert.DoesNotContain(root, info.DisplayName);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("docs/../../outside")]
+    [InlineData("/etc")]
+    [InlineData("docs\\..\\outside")]
+    [InlineData("docs//report.pdf")]
+    [InlineData("./docs")]
+    public void Traversal_and_absolute_paths_are_refused(string relative)
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            Assert.Throws<ArgumentException>(() => Browser(root).List("files", relative, default));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void Unknown_reference_missing_root_and_file_as_directory_are_refused()
+    {
+        var root = NewRoot(out var outside);
+        var missing = Path.Combine(Path.GetTempPath(), "bp-browser-missing-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var browser = new FileSourceBrowser(new Dictionary<string, FileSystemRoot>
+            {
+                ["files"] = new(root),
+                ["gone"] = new(missing)
+            });
+            Assert.Throws<ArgumentException>(() => browser.List("nope", "", default));
+            Assert.Throws<ArgumentException>(() => browser.List("gone", "", default));
+            Assert.Throws<ArgumentException>(() => browser.List("files", "notes.txt", default));
+            Assert.False(browser.Roots.Single(r => r.Reference == "gone").IsAvailable);
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [LinuxFact]
+    public void A_symlinked_directory_is_shown_but_never_entered()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret");
+            Directory.CreateSymbolicLink(Path.Combine(root, "escape"), outside);
+            var browser = Browser(root);
+            var listing = browser.List("files", "", default);
+            Assert.True(listing.Entries.Single(e => e.Name == "escape").IsSymbolicLink);
+            Assert.ThrowsAny<Exception>(() => browser.List("files", "escape", default));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+}

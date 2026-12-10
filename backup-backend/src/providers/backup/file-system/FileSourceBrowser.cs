@@ -1,0 +1,97 @@
+namespace BackupPlatform.BackupProviders.FileSystem;
+
+public sealed record FileSourceRootInfo(string Reference, string DisplayName, bool IsAvailable);
+
+public sealed record FileSourceEntryInfo(string Name, string RelativePath, bool IsDirectory, bool IsSymbolicLink, long? SizeBytes);
+
+public sealed record FileSourceListing(string Reference, string RelativePath, IReadOnlyList<FileSourceEntryInfo> Entries, bool Truncated);
+
+public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot> roots)
+{
+    public const int MaximumEntriesPerDirectory = 1000;
+
+    private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    public IReadOnlyList<FileSourceRootInfo> Roots => roots
+        .Select(pair => new FileSourceRootInfo(pair.Key, DisplayNameOf(pair.Value.RootDirectory), IsUsableRoot(pair.Value.RootDirectory)))
+        .ToArray();
+
+    public FileSourceListing List(string reference, string relativePath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!roots.TryGetValue(reference, out var root) || !IsUsableRoot(root.RootDirectory))
+            throw new ArgumentException("Unknown or unavailable file source.", nameof(reference));
+        var normalized = Normalize(relativePath);
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
+        var directory = CheckedDirectory(fullRoot, normalized);
+        var entries = new List<FileSourceEntryInfo>();
+        var truncated = false;
+        foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
+            var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
+            var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
+            var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
+            long? size = null;
+            if (!isDirectory && !isLink)
+            {
+                try { size = new FileInfo(item.FullName).Length; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { size = null; }
+            }
+            entries.Add(new(item.Name, relative, isDirectory, isLink, size));
+        }
+        entries.Sort((a, b) =>
+        {
+            var byKind = b.IsDirectory.CompareTo(a.IsDirectory);
+            return byKind != 0 ? byKind : string.Compare(a.Name, b.Name, NameComparison);
+        });
+        return new(reference, normalized, entries, truncated);
+    }
+
+    private static string DisplayNameOf(string? rootDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(rootDirectory)) return "";
+        var trimmed = Path.TrimEndingDirectorySeparator(rootDirectory);
+        var name = Path.GetFileName(trimmed);
+        return name.Length > 0 ? name : trimmed;
+    }
+
+    private static bool IsUsableRoot(string? rootDirectory)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(rootDirectory) && Path.IsPathFullyQualified(rootDirectory)
+                && Directory.Exists(rootDirectory)
+                && (File.GetAttributes(rootDirectory) & FileAttributes.ReparsePoint) == 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static string CheckedDirectory(string root, string relative)
+    {
+        var result = root;
+        if (relative.Length == 0) return result;
+        foreach (var part in relative.Split('/'))
+        {
+            result = Path.Combine(result, part);
+            if ((File.GetAttributes(result) & FileAttributes.ReparsePoint) != 0)
+                throw new ArgumentException("A symbolic link or reparse point cannot be entered.", nameof(relative));
+        }
+        if (!Directory.Exists(result))
+            throw new ArgumentException("The directory does not exist inside the file source.", nameof(relative));
+        return result;
+    }
+
+    private static string Normalize(string path)
+    {
+        if (path is "" or ".") return "";
+        if (string.IsNullOrEmpty(path) || path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl) || Path.IsPathRooted(path)
+            || path.Split('/').Any(segment => segment is "" or "." or ".."))
+            throw new ArgumentException("A confined relative path is required.", nameof(path));
+        return path;
+    }
+}
