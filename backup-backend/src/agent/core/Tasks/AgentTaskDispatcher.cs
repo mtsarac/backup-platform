@@ -6,7 +6,7 @@ using BackupPlatform.Contracts.Downloads;
 namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed class AgentTaskDispatcher(BackupTaskWorker backups, RestoreTaskWorker restores, DeleteReplicaTaskWorker deletions, DownloadTaskWorker downloads,
-    RestoreCleanupWorker cleanups, CapacityProbeTaskWorker capacity, ReplicaRepairTaskWorker repairs) : IAgentTaskSink
+    RestoreCleanupWorker cleanups, CapacityProbeTaskWorker capacity, ReplicaRepairTaskWorker repairs, FileBrowseTaskWorker browses) : IAgentTaskSink
 {
     public bool TryPublish(AgentTaskEnvelope task) => task.Type switch
     {
@@ -17,6 +17,7 @@ public sealed class AgentTaskDispatcher(BackupTaskWorker backups, RestoreTaskWor
         ReplicaLifecycleProtocol.RepairTaskType => repairs.TryPublish(task),
         DownloadTaskTypes.BackupDownload => downloads.TryPublish(task),
         BackupPlatform.Contracts.Storage.CapacityProbeProtocol.TaskType => capacity.TryPublish(task),
+        BackupPlatform.Contracts.Files.FileBrowseProtocol.TaskType => browses.TryPublish(task),
         _ => false
     };
 }

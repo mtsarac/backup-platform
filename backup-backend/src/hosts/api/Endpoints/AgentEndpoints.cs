@@ -47,6 +47,9 @@ public static class AgentEndpoints
         agent.MapPost("/capacity-probes/{taskId:guid}/complete", CompleteCapacityAsync)
             .RequireAuthorization(AuthorizationPolicies.Agent).RequireRateLimiting(AgentRateLimitOptions.Policies.Poll)
             .WithMetadata(new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4096));
+        agent.MapPost("/file-browses/{taskId:guid}/complete", CompleteFileBrowseAsync)
+            .RequireAuthorization(AuthorizationPolicies.Agent).RequireRateLimiting(AgentRateLimitOptions.Policies.Poll)
+            .WithMetadata(new RequiresAgentProtocol(), new RequestSizeLimitAttribute(128 * 1024));
         agent.MapPost("/capacity-probes/{taskId:guid}/lease", AuthorizeCapacityAsync)
             .RequireAuthorization(AuthorizationPolicies.Agent).RequireRateLimiting(AgentRateLimitOptions.Policies.Poll)
             .WithMetadata(new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4096));
@@ -173,7 +176,7 @@ public static class AgentEndpoints
     private static async Task<IResult> PollAsync(
         string? cursor, ICurrentAgent currentAgent, AgentConnectivityService service, BackupOrchestrator backups,
         AgentReplicaDeletionService deletions, ReplicaRepairService repairs, RestoreService restores, AgentDownloadSource downloads, ILogger<AgentDownloadSource> logger,
-        BackupPlatform.Api.Backups.AgentCapacityProbeService capacity, HttpContext httpContext,
+        BackupPlatform.Api.Backups.AgentCapacityProbeService capacity, BackupPlatform.Api.Backups.FileBrowseStore browses, HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var poll = await service.PollAsync(currentAgent.Identity!, cursor, cancellationToken);
@@ -225,11 +228,13 @@ public static class AgentEndpoints
         if (download is not null) tasks.Add(new AgentTaskEnvelope { Id = download.SessionId.ToString(), Type = DownloadTaskTypes.BackupDownload, Download = download });
         var capacityTask = await capacity.ClaimAsync(currentAgent.Identity!, cancellationToken);
         if (capacityTask is not null) tasks.Add(new AgentTaskEnvelope { Id = capacityTask.TaskId.ToString(), Type = BackupPlatform.Contracts.Storage.CapacityProbeProtocol.TaskType, CapacityProbe = capacityTask });
+        var browseTask = browses.Claim(currentAgent.Identity!.TenantId.Value, currentAgent.Identity.AgentId.Value);
+        if (browseTask is not null) tasks.Add(new AgentTaskEnvelope { Id = browseTask.TaskId.ToString(), Type = BackupPlatform.Contracts.Files.FileBrowseProtocol.TaskType, FileBrowse = browseTask });
         return Results.Ok(new AgentPollResponse
         {
             Cursor = poll.Cursor,
             Tasks = tasks,
-            NextPollAfterSeconds = (int)poll.NextPollAfter.TotalSeconds
+            NextPollAfterSeconds = browseTask is not null ? 1 : (int)poll.NextPollAfter.TotalSeconds
         });
     }
 
@@ -248,6 +253,14 @@ public static class AgentEndpoints
     private static async Task<IResult> AuthorizeCapacityAsync(Guid taskId, BackupPlatform.Contracts.Storage.CapacityProbeCompletionRequest request,
         ICurrentAgent currentAgent, BackupPlatform.Storage.IStorageCapacityTaskQueue queue, TimeProvider time, CancellationToken cancellationToken) =>
         await queue.IsLiveAsync(currentAgent.Identity!, taskId, request.LeaseToken, time.GetUtcNow(), cancellationToken) ? Results.Ok() : Results.Conflict();
+
+    private static Task<IResult> CompleteFileBrowseAsync(Guid taskId, BackupPlatform.Contracts.Files.FileBrowseCompletion? completion,
+        ICurrentAgent currentAgent, BackupPlatform.Api.Backups.FileBrowseStore browses, CancellationToken cancellationToken)
+    {
+        if (completion is null) return Task.FromResult(Results.BadRequest());
+        var accepted = browses.Complete(currentAgent.Identity!.TenantId.Value, currentAgent.Identity.AgentId.Value, taskId, completion);
+        return Task.FromResult<IResult>(accepted ? Results.Ok() : Results.NotFound());
+    }
 
     private static IResult GetIdentity(ICurrentAgent currentAgent)
     {

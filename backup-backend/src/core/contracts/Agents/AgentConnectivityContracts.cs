@@ -82,6 +82,7 @@ public sealed record AgentTaskEnvelope
     public BackupPlatform.Contracts.Downloads.DownloadTaskSnapshot? Download { get; init; }
     public BackupPlatform.Contracts.Restores.RestoreCleanupSnapshot? RestoreCleanup { get; init; }
     public BackupPlatform.Contracts.Storage.CapacityProbeTaskRequest? CapacityProbe { get; init; }
+    public BackupPlatform.Contracts.Files.FileBrowseTaskRequest? FileBrowse { get; init; }
 }
 
 public sealed record AgentPollResponse

@@ -314,6 +314,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Storage.IStorageCapacitySnapshotStore, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacitySnapshotStore>();
         services.AddScoped<BackupPlatform.Storage.IStorageCapacityTaskQueue, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacityTaskQueue>();
         services.AddScoped<BackupPlatform.Api.Backups.AgentCapacityProbeService>();
+        services.AddSingleton<BackupPlatform.Api.Backups.FileBrowseStore>();
         services.TryAddSingleton<BackupPlatform.Api.Backups.CentralStorageCapacityClient>();
         services.AddScoped<BackupPlatform.Storage.IPlatformStorageCapacityClient>(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.CentralStorageCapacityClient>());
         services.AddScoped<BackupPlatform.Storage.IGoogleDriveCapacityClient>(provider =>

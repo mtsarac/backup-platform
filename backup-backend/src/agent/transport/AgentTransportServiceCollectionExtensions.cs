@@ -85,6 +85,13 @@ public static class AgentTransportServiceCollectionExtensions
             })
             .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
+        services.AddHttpClient<IFileBrowseTaskClient, HttpFileBrowseTaskClient>(client =>
+            {
+                client.Timeout = RequestTimeout;
+                client.MaxResponseContentBufferSize = 1024 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler(AgentMtlsTransport.CreateHandler)
+            .SetHandlerLifetime(TimeSpan.FromMinutes(2));
         services.AddHttpClient<IRestoreTaskClient, HttpRestoreTaskClient>(client =>
             {
                 client.Timeout = RequestTimeout;

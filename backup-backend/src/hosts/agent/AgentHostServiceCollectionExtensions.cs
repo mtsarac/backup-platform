@@ -90,6 +90,9 @@ public static class AgentHostServiceCollectionExtensions
         services.AddSingleton<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor, Storage.SftpCapacityProbeExecutor>();
         services.AddSingleton<CapacityProbeTaskWorker>();
         services.AddHostedService<AgentCapacityTaskHostedService>();
+        services.AddSingleton<IFileBrowseHandler, AgentFileBrowseHandler>();
+        services.AddSingleton<FileBrowseTaskWorker>();
+        services.AddHostedService<AgentFileBrowseTaskHostedService>();
         services.AddSingleton<IAgentTaskSink, AgentTaskDispatcher>();
         services.AddHostedService<AgentDeletionTaskHostedService>();
         services.AddHostedService<AgentRepairTaskHostedService>();
