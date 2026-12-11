@@ -37,6 +37,6 @@ export function Tabs<T extends string>({ label, value, onChange, items, idPrefix
   return <div role="tablist" aria-label={label} onKeyDown={onKeyDown} ref={scroller.ref} style={scroller.style} className="mb-4 flex overflow-x-auto border-b border-border [scrollbar-width:none]">
     {items.map((item) => <button key={item.value} ref={(node) => { if (node) refs.current.set(item.value, node); else refs.current.delete(item.value) }} type="button" role="tab" id={`${idPrefix}-tab-${item.value}`}
       disabled={item.disabled} aria-selected={item.value === value} aria-controls={`${idPrefix}-panel-${item.value}`} tabIndex={item.value === value && !item.disabled ? 0 : -1}
-      onClick={() => onChange(item.value)} className={cn(tabClass(item.value === value), 'disabled:cursor-not-allowed disabled:opacity-50')}>{tx(item.label)}</button>)}
+      onClick={() => onChange(item.value)} className={cn(tabClass(item.value === value), 'disabled:opacity-50')}>{tx(item.label)}</button>)}
   </div>
 }
