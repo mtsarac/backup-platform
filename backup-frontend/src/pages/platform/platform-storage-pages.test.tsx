@@ -540,6 +540,7 @@ describe('Platform central capacity summary', () => {
       status: 'Available',
       totalBytes: 50_000_000_000,
       usedBytes: 15_000_000_000,
+      backupBytes: 3_000_000_000,
       freeBytes: 35_000_000_000,
       reservedFreeBytes: 2_500_000_000,
       uploadsAccepted: true,
@@ -548,7 +549,7 @@ describe('Platform central capacity summary', () => {
     }
   }
 
-  it('shows sold, used and free physical space in Turkish and English, including when sold exceeds physical size', async () => {
+  it('shows sold and stored backup bytes in Turkish and English, including when sold exceeds physical size', async () => {
     changeLanguage('tr')
     try {
       vi.mocked(storageApi.getStorageUsage).mockResolvedValue({
@@ -561,19 +562,20 @@ describe('Platform central capacity summary', () => {
       const section = (await screen.findByRole('heading', { name: 'Merkezi depolama' })).closest('section')!
       expect(within(section).getByText('Satılan alan')).toBeInTheDocument()
       expect(within(section).getByText('80 GB')).toBeInTheDocument()
-      expect(within(section).getByText('Kullanılan alan')).toBeInTheDocument()
-      expect(within(section).getByText('15 GB')).toBeInTheDocument()
+      expect(within(section).getByText('Depolanan yedekler')).toBeInTheDocument()
+      expect(within(section).getByText('3 GB')).toBeInTheDocument()
+      expect(within(section).queryByText('Kullanılan alan')).not.toBeInTheDocument()
       expect(within(section).getByText('Boş alan')).toBeInTheDocument()
       expect(within(section).getByText('35 GB')).toBeInTheDocument()
       expect(within(section).getByText('Toplam fiziksel alan: 50 GB')).toBeInTheDocument()
       expect(within(section).getByText('Korunan güvenlik payı: 2,5 GB')).toBeInTheDocument()
-      expect(within(section).getByText('30%')).toBeInTheDocument()
+      expect(within(section).getByText('6%')).toBeInTheDocument()
       expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
 
       act(() => changeLanguage('en'))
       const enSection = screen.getByRole('heading', { name: 'Central storage' }).closest('section')!
       expect(within(enSection).getByText('Sold space')).toBeInTheDocument()
-      expect(within(enSection).getByText('Used space')).toBeInTheDocument()
+      expect(within(enSection).getByText('Stored backups')).toBeInTheDocument()
       expect(within(enSection).getByText('Free space')).toBeInTheDocument()
       expect(within(enSection).getByText('Total physical space: 50 GB')).toBeInTheDocument()
       expect(within(enSection).getByText('Reserved safety margin: 2.5 GB')).toBeInTheDocument()
@@ -591,8 +593,9 @@ describe('Platform central capacity summary', () => {
         centralCapacity: centralCapacity({
           status: 'Warning',
           totalBytes: 20_000_000,
-          usedBytes: 16_000_000,
-          freeBytes: 4_000_000,
+          usedBytes: 1_000_000,
+          backupBytes: 16_000_000,
+          freeBytes: 19_000_000,
           reservedFreeBytes: 1_000_000,
           uploadsAccepted: true,
         }),
@@ -604,7 +607,7 @@ describe('Platform central capacity summary', () => {
 
       act(() => changeLanguage('en'))
       expect(screen.getByText('Central storage is at or above 80 percent full')).toBeInTheDocument()
-      expect(screen.getByText(/Physical free space is running low/)).toBeInTheDocument()
+      expect(screen.getByText(/Stored backups exceed 80 percent/)).toBeInTheDocument()
     } finally {
       act(() => changeLanguage('tr'))
     }

@@ -14002,6 +14002,11 @@
           "reportedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "backupBytes": {
+            "type": "integer",
+            "format": "int64",
+            "default": 0
           }
         }
       },

@@ -43,7 +43,7 @@ const listConfig = {
 function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; central?: CentralVolumeCapacity }) {
   useLanguage()
   const hasPhysical = Boolean(central?.configured && central.status !== 'CapacityUnavailable' && central.totalBytes !== null && central.totalBytes > 0)
-  const percentUsed = hasPhysical && central ? (allocatedPercent(central.usedBytes ?? 0, 0, central.totalBytes) ?? 0) : 0
+  const percentUsed = hasPhysical && central ? (allocatedPercent(central.backupBytes ?? 0, 0, central.totalBytes) ?? 0) : 0
   const isCritical = central?.status === 'Critical'
   const isWarning = central?.status === 'Warning'
   const uploadsStopped = hasPhysical && central?.uploadsAccepted === false
@@ -51,7 +51,7 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
   return (
     <Section
       title={<span className="flex flex-wrap items-center gap-2"><span>{tx("Merkezi depolama")}</span><CapacityPill status={central?.status} /></span>}
-      description={tx("Satılan paket toplamı ve merkezi diskteki fiziksel alan. Fiziksel boyuttan fazla paket satılabilir.")}
+      description={tx("Satılan paket toplamı, depolanan yedekler ve merkezi diskteki fiziksel alan. Fiziksel boyuttan fazla paket satılabilir.")}
     >
       <div className="space-y-4">
         {uploadsStopped && (
@@ -62,7 +62,7 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
         )}
         {hasPhysical && !uploadsStopped && (isWarning || isCritical) && (
           <Notice tone="warning" title={tx("Merkezi depolama alanı yüzde 80 doluluğu aştı")}>
-            {tx("Fiziksel boş alan azalıyor; güvenlik payına ulaşıldığında yeni merkezi yüklemeler otomatik olarak durdurulur.")}
+            {tx("Depolanan yedekler toplam fiziksel alanın yüzde 80 doluluğunu aştı; boş alan güvenlik payına ulaştığında yeni merkezi yüklemeler otomatik olarak durdurulur.")}
           </Notice>
         )}
         {central && !hasPhysical && (
@@ -77,11 +77,11 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
             <span className="text-lg font-semibold tabular-nums text-foreground">{formatBytes(soldBytes)}</span>
           </Fact>
           <Fact
-            label={tx("Kullanılan alan")}
+            label={tx("Depolanan yedekler")}
             hint={hasPhysical && central?.totalBytes != null ? tx("Toplam fiziksel alan: {0}", { "0": formatBytes(central.totalBytes) }) : undefined}
           >
             <span className="text-lg font-semibold tabular-nums text-foreground">
-              {hasPhysical && central?.usedBytes != null ? formatBytes(central.usedBytes) : '-'}
+              {central?.backupBytes != null ? formatBytes(central.backupBytes) : '-'}
             </span>
           </Fact>
           <Fact

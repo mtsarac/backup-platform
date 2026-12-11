@@ -65,6 +65,12 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
     }
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 29 + 11)).ToArray();
+    private static string ExpectedCentralStatus(long totalBytes, long backupBytes)
+    {
+        var ratio = (double)backupBytes / totalBytes;
+        return ratio >= 0.90 ? "Critical" : ratio >= 0.80 ? "Warning" : "Available";
+    }
+
 
     private static long DirectoryUsedBytes(string root) =>
         Directory.Exists(root)
@@ -174,7 +180,9 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             Assert.Equal(28 * Gb, available.GetProperty("soldBytes").GetInt64() - baseline);
             var capAvailable = available.GetProperty("centralCapacity");
             Assert.True(capAvailable.GetProperty("configured").GetBoolean());
-            Assert.Equal("Available", capAvailable.GetProperty("status").GetString());
+            var backupBytes = capAvailable.GetProperty("backupBytes").GetInt64();
+            Assert.True(backupBytes >= 0);
+            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), capAvailable.GetProperty("status").GetString());
             Assert.Equal(10_000_000, capAvailable.GetProperty("totalBytes").GetInt64());
             Assert.Equal(7_999_999, capAvailable.GetProperty("usedBytes").GetInt64());
             Assert.Equal(2_000_001, capAvailable.GetProperty("freeBytes").GetInt64());
@@ -184,17 +192,19 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
 
             measured = (10_000_000, 8_000_000, 2_000_000);
             var warning = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal("Warning", warning.GetProperty("status").GetString());
+            Assert.Equal(backupBytes, warning.GetProperty("backupBytes").GetInt64());
+            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), warning.GetProperty("status").GetString());
             Assert.True(warning.GetProperty("uploadsAccepted").GetBoolean());
 
             measured = (10_000_000, 9_000_000, 1_000_000);
             var critical = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal("Critical", critical.GetProperty("status").GetString());
+            Assert.Equal(backupBytes, critical.GetProperty("backupBytes").GetInt64());
+            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), critical.GetProperty("status").GetString());
             Assert.True(critical.GetProperty("uploadsAccepted").GetBoolean());
 
             measured = (10_000_000, 9_500_000, 500_000);
             var stopped = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal("Critical", stopped.GetProperty("status").GetString());
+            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), stopped.GetProperty("status").GetString());
             Assert.False(stopped.GetProperty("uploadsAccepted").GetBoolean());
         }
         finally
@@ -264,7 +274,7 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             var firstClaim = await scenario.ClaimAsync();
             await scenario.StartAttemptAsync(firstClaim);
             var now = DateTimeOffset.UtcNow;
-            var firstBytes = Content((int)Math.Min(12 * MiB, eightyPercentTarget));
+            var firstBytes = Content((int)eightyPercentTarget);
             await AdmissionTestKit.InsertReservationAsync(fixture, scenario.Setup.Tenant.Id, firstRun, firstBytes.Length, now, now.AddHours(6));
             var firstKey = ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, centralJob, firstRun, firstClaim.AttemptId)
                 + "/" + ManagedBackupLayout.StagedFileName("master", DateTimeOffset.UtcNow, Guid.NewGuid());
@@ -279,14 +289,8 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
                 Assert.Equal(HttpStatusCode.NoContent, completedFirst.StatusCode);
             }
 
-            var currentUsed = (await CallAsync(platformAdmin, HttpMethod.Get, "/api/platform/storage-usage")).Json
-                .GetProperty("centralCapacity").GetProperty("usedBytes").GetInt64();
-            if (currentUsed < eightyPercentTarget)
-            {
-                await File.WriteAllBytesAsync(Path.Combine(root, "filler.bin"), new byte[eightyPercentTarget - currentUsed]);
-            }
-
             var atWarning = (await CallAsync(platformAdmin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
+            Assert.Equal(firstBytes.Length, atWarning.GetProperty("backupBytes").GetInt64());
             Assert.Equal("Warning", atWarning.GetProperty("status").GetString());
             var freeAtWarning = atWarning.GetProperty("freeBytes").GetInt64();
             var reservedBytes = atWarning.GetProperty("reservedFreeBytes").GetInt64();

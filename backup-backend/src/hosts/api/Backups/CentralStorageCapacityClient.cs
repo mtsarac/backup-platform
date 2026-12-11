@@ -22,7 +22,8 @@ public sealed record CentralVolumeCapacity(
     long? FreeBytes,
     long? ReservedFreeBytes,
     bool UploadsAccepted,
-    DateTimeOffset ReportedAt);
+    DateTimeOffset ReportedAt,
+    long BackupBytes = 0);
 
 public sealed class CentralStorageCapacityClient(
     BackupStorageOptions options,

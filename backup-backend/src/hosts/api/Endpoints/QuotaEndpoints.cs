@@ -4,6 +4,7 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.ManagedService;
 using BackupPlatform.ManagedService.Administration;
 using BackupPlatform.ManagedService.Entitlement;
@@ -145,7 +146,14 @@ public static class QuotaEndpoints
             return Results.BadRequest(new { error = "invalid_request", field = "subscriptionStatus", code = "invalid_value" });
         }
         var result = await usage.ListStorageUsageAsync(new StorageUsageFilter(state, status), list.ToQuery(), time.GetUtcNow(), cancellationToken);
-        var central = centralCapacity.ProbeVolume();
+        var probed = centralCapacity.ProbeVolume();
+        var central = probed.TotalBytes is > 0
+            ? probed with
+            {
+                BackupBytes = result.CentralBackupBytes,
+                Status = StorageCapacityStatus.Evaluate(probed.TotalBytes, result.CentralBackupBytes, null)
+            }
+            : probed with { BackupBytes = result.CentralBackupBytes };
         return Results.Ok(new StorageUsageListResponse(
             result.Items.Select(ToListItemResponse).ToList(), result.TotalCount, result.Page, result.PageSize, result.SoldBytes, central));
     }

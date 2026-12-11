@@ -3,6 +3,7 @@ using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Persistence;
@@ -119,13 +120,18 @@ public sealed class PostgreSqlStorageUsageService(
             .Where(row => (row.Status == EntitlementStatus.Active || row.Status == EntitlementStatus.Suspended) && row.Limit > 0)
             .SumAsync(row => (decimal?)row.Limit, cancellationToken) ?? 0m;
         var soldBytes = sold >= long.MaxValue ? long.MaxValue : (long)sold;
+        var occupying = BackupReplicaStorage.OccupyingStatuses.ToArray();
+        var centralBackup = await context.BackupReplicas.AsNoTracking()
+            .Where(replica => replica.StorageProvider == StorageProviderTypes.Central && occupying.Contains(replica.Status))
+            .SumAsync(replica => (decimal?)replica.SizeBytes, cancellationToken) ?? 0m;
+        var centralBackupBytes = centralBackup >= long.MaxValue ? long.MaxValue : (long)centralBackup;
         var rows = Standings(context, context.Tenants.AsNoTracking().ApplySearch(query, tenant => tenant.Name), now);
         if (filter.SubscriptionStatus is { } status) rows = rows.Where(row => row.Status == status);
         if (filter.State is { } state) rows = rows.Where(row => row.State == state);
         var slice = await rows.ApplySort(StandingSorts, query, "tenant", row => row.TenantId).ToPagedResultAsync(query, cancellationToken);
         var policies = await context.QuotaPolicies.AsNoTracking().Where(policy => policy.Enabled).ToListAsync(cancellationToken);
         var standings = await ResolveStandingsAsync(context, [.. slice.Items.Select(row => new TenantName(row.TenantId, row.Name))], policies, now, cancellationToken);
-        return new StorageUsageListResult(standings, slice.TotalCount, query.Page, query.PageSize, soldBytes);
+        return new StorageUsageListResult(standings, slice.TotalCount, query.Page, query.PageSize, soldBytes, centralBackupBytes);
     }
 
     private sealed record TenantName(TenantId Id, string Name);

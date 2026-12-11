@@ -44,7 +44,7 @@ public sealed record StorageUsageMaintenanceReport(
     int ReservationsExpired, int ProjectionsInitialized, int ProjectionsReconciled, int DriftCorrected, IReadOnlyList<Exception> Errors);
 
 public sealed record StorageUsageListResult(
-    IReadOnlyList<TenantStorageUsageListItem> Items, long TotalCount, int Page, int PageSize, long SoldBytes);
+    IReadOnlyList<TenantStorageUsageListItem> Items, long TotalCount, int Page, int PageSize, long SoldBytes, long CentralBackupBytes);
 
 /// <summary>
 /// Tenant storage usage: reads, and the operations that recompute it from the sources. Callers authorize first; implementations read and
