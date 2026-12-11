@@ -2,18 +2,13 @@ namespace BackupPlatform.Agent.Core.Connectivity;
 
 public sealed partial class AgentConnectivityService
 {
-    /// <summary>
-    /// Decides when to poll. Polls happen (1) on a schedule while the fallback is active, (2) once after every
-    /// (re)connect of the push channel and (3) after a poll hint. Every poll respects the minimum spacing, any
-    /// Retry-After / failure backoff, and the shared restriction.
-    /// </summary>
     private async Task PollLoopAsync(CancellationToken cancellationToken)
     {
         string? cursor = null;
         long? lastPollAt = null;
-        long? requestedAt = null;   // a catch-up or hint poll is wanted
-        long? scheduledAt = null;   // next poll of the polling fallback
-        long? notBefore = null;     // Retry-After / failure backoff for every kind of poll
+        long? requestedAt = null;
+        long? scheduledAt = null;
+        long? notBefore = null;
         var pollingActive = false;
         var pollFailures = 0;
         var serverPollAfter = TimeSpan.Zero;
@@ -91,7 +86,6 @@ public sealed partial class AgentConnectivityService
                 }
                 if (restriction is not null)
                 {
-                    // Like heartbeat and push, honour an already-observed retry window if a sibling rejects its probe first.
                     retryWindow ??= restriction;
                     dueAt = Math.Max(dueAt, restriction.RetryAt);
                 }
@@ -121,7 +115,6 @@ public sealed partial class AgentConnectivityService
 
     private readonly record struct PollOutcome(string? Cursor, int Failures, TimeSpan ServerPollAfter, TimeSpan NextDelay, TimeSpan? NotBefore);
 
-    /// <summary>The polling period: the configured interval, lengthened (never shortened) by the server's hint.</summary>
     private TimeSpan PollPeriod(TimeSpan serverPollAfter) =>
         TimeSpan.FromTicks(Math.Max(_options.PollInterval.Ticks, serverPollAfter.Ticks));
 

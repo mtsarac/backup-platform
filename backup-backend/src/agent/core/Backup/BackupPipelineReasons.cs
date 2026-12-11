@@ -1,6 +1,5 @@
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>Stable machine-readable reason codes the pipeline itself adds to <see cref="BackupPlatform.BackupProviders.Abstractions.Database.BackupFailure"/>; providers contribute their own.</summary>
 public static class BackupPipelineReasons
 {
     public const string EngineNotAvailable = "engine-not-available";

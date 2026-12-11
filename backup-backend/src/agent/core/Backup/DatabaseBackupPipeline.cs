@@ -4,13 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// The agent-side backup pipeline: pre-check, engine backup into staging, engine verification, source checksum, artifact
-/// preparation, artifact checksum, storage upload, replica verification and staging cleanup, in that order. It is the one place
-/// that knows the whole sequence and the only place that knows both sides of it: the engine provider and the storage provider
-/// know nothing of each other, and they are resolved by identifier from whatever the host composed, so this type depends on
-/// neither SqlClient nor any storage implementation.
-/// </summary>
 public sealed partial class DatabaseBackupPipeline : IDatabaseBackupPipeline
 {
     private readonly IReadOnlyDictionary<DatabaseEngineId, IDatabaseBackupProvider> _providers;

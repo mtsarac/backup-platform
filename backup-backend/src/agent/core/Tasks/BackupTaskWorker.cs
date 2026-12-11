@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>One active attempt, one waiting claim. Provider execution never occupies a connectivity loop.</summary>
 public sealed partial class BackupTaskWorker : IAgentTaskSink
 {
     private readonly Channel<AgentTaskEnvelope> _queue = Channel.CreateBounded<AgentTaskEnvelope>(new BoundedChannelOptions(1)
@@ -19,7 +18,6 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
         AllowSynchronousContinuations = false
     });
     private readonly object _gate = new();
-    // Keyed by lease token: a resumed attempt keeps its id but is claimed again under a new token and must not be mistaken for a redelivery.
     private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
     private readonly IBackupTaskClient _client;
     private readonly IAgentCredentialStore _identities;
@@ -116,7 +114,6 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
                 }
                 catch (Exception exception)
                 {
-                    // Type only: provider/credential diagnostics must not leak into task logs.
                     _logger.LogWarning(new EventId(901), "Backup attempt stopped ({ExceptionType}).", exception.GetType().Name);
                 }
                 finally

@@ -7,7 +7,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>Resolves only host-registered staging and local credential names; task input can never choose a staging path.</summary>
 public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver credentials, IEnumerable<StagingArea> stagingAreas,
     ITaskStorageProviderFactory? storageFactory = null, Func<BackupTaskSnapshot, IUploadBandwidth>? uploadBandwidth = null, LocalVolumes? volumes = null, TimeSpan? uploadStallTimeout = null,
     bool centralUpload = false)
@@ -68,11 +67,6 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
 
     private const int MinWrapKeyBits = 4096;
 
-    /// <summary>
-    /// Builds the recipients of an encrypted job. The task arrives over the enrollment-bound authenticated channel, and each key is still re-checked here: its id must be
-    /// SHA-256(SPKI)[..16] of the key as received, so a task whose key and id disagree (or one carrying a private key blob, which does not parse as SPKI) never wraps a DEK.
-    /// Exactly one tenant-wrap recipient is required; platform and tenant recovery recipients are optional, one of each at most.
-    /// </summary>
     private static ArtifactEncryption ToArtifactEncryption(BackupEncryptionInstruction instruction)
     {
         var recipients = new List<BpeRecipient>();
@@ -126,7 +120,6 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
         }
         catch (Exception)
         {
-            // Never retain resolver diagnostics: they can contain connection strings or secret values.
             throw new BackupTaskCredentialException();
         }
     }
@@ -160,7 +153,6 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
         {
             throw new ArgumentException("The destination set is invalid.");
         }
-        // An unsupported provider/location combination is refused here, explicitly: no destination is ever skipped silently.
         foreach (var destination in destinations)
         {
             if (destination.StorageProvider is not (AgentStorageProviders.Local or AgentStorageProviders.Central) && !AgentStorageProviders.External(destination.StorageProvider))
@@ -199,10 +191,6 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
             || path.Split('/').Any(part => part is "" or "." or "..")) throw new ArgumentException("File paths and filters must be confined relative forward-slash paths.");
     }
 
-    /// <summary>
-    /// The one rule for how a task authenticates, shared by every task that connects to a database: integrated security carries no credential
-    /// reference, anything else carries exactly one short name (letters, digits, '_' and '-') that the agent resolves locally.
-    /// </summary>
     internal static bool HasValidAuthentication(bool integratedSecurity, string? credentialReference) =>
         integratedSecurity
             ? credentialReference is null
@@ -219,14 +207,12 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
     };
 }
 
-/// <summary>A piece of agent set-up the task needs (default staging, a local storage volume, relayed storage) is absent; not a fault of the job.</summary>
 internal sealed class AgentNotConfiguredException : Exception;
 
 internal sealed class BackupTaskCredentialException : Exception
 {
 }
 
-/// <summary>The task's encryption instruction cannot be honoured; reported as invalid configuration so an encrypted job never silently produces a plaintext artifact.</summary>
 internal sealed class BackupTaskEncryptionException : Exception
 {
 }

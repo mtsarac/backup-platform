@@ -6,11 +6,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>
-/// <see cref="IAgentBackendClient"/> over HTTPS. Every request carries the credential of the identity passed in and the
-/// protocol header; secrets never reach exception messages, failure descriptions or logs. Network errors, timeouts and
-/// unreadable answers become failures; only cancellation throws.
-/// </summary>
 public sealed class HttpAgentBackendClient : IAgentBackendClient
 {
     private const string HeartbeatPath = "api/agent/heartbeat";

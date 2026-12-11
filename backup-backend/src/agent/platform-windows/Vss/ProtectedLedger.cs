@@ -4,10 +4,6 @@ using System.Security.Principal;
 
 namespace BackupPlatform.Agent.Platform.Windows.Vss;
 
-/// <summary>
-/// The ownership ledger decides which snapshots the agent may delete, so only the agent's own account, SYSTEM and Administrators may write it.
-/// It is created with exactly that protected ACL and verified (owner-independent) before every sweep; a link or a loosened ACL makes the sweep refuse.
-/// </summary>
 [SupportedOSPlatform("windows")]
 internal static class ProtectedLedger
 {
@@ -31,7 +27,6 @@ internal static class ProtectedLedger
         var info = new DirectoryInfo(directory);
         if ((info.Attributes & FileAttributes.ReparsePoint) != 0) throw new UnauthorizedAccessException("The VSS ownership ledger is a link.");
         var trusted = Trusted().Select(sid => sid.Value).ToHashSet(StringComparer.Ordinal);
-        // The owner can rewrite the ACL whatever it says, so a foreign owner makes the ACL meaningless.
         if (info.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !trusted.Contains(owner.Value))
             throw new UnauthorizedAccessException("The VSS ownership ledger is owned by an untrusted account.");
         foreach (FileSystemAccessRule rule in info.GetAccessControl(AccessControlSections.Access).GetAccessRules(true, true, typeof(SecurityIdentifier)))
@@ -39,7 +34,6 @@ internal static class ProtectedLedger
                 throw new UnauthorizedAccessException("The VSS ownership ledger is writable by an untrusted account.");
     }
 
-    /// <summary>An entry written by the agent starts with the marker; anything else in the directory is ignored.</summary>
     public static bool IsEntry(string path)
     {
         try { using var reader = new StreamReader(path); return reader.ReadLine() == Marker; }

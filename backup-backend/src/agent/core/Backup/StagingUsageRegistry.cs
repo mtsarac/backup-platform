@@ -1,20 +1,10 @@
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// The staged file names that backups running in this agent process use right now. The staging cleanup consults it so that it never
-/// removes a file a live attempt still needs, however old the file looks (a long backup writes for hours, and a file's last write time
-/// says nothing about whether somebody still depends on it). Names are compared ignoring case: a case-insensitive file system treats
-/// two spellings as one file, and wrongly protecting a file is harmless while wrongly deleting one is not.
-/// </summary>
 public sealed class StagingUsageRegistry
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, int> _holds = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Marks <paramref name="fileName"/> as used by a current attempt until the returned lease is disposed. Holds are counted: two
-    /// holds of one name need two releases. Disposing a lease more than once releases it once.
-    /// </summary>
     public IDisposable Hold(string fileName)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -26,7 +16,6 @@ public sealed class StagingUsageRegistry
         return new Lease(this, fileName);
     }
 
-    /// <summary>True when at least one attempt currently holds <paramref name="fileName"/>.</summary>
     public bool IsHeld(string fileName)
     {
         ArgumentNullException.ThrowIfNull(fileName);

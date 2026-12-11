@@ -118,21 +118,15 @@ internal sealed class BackupTaskLease : IDisposable
         _expiry = new CancellationTokenSource(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, time);
     }
 
-    /// <summary>How often a running task renews; a short remaining lease renews sooner (see <see cref="RenewalDelay"/>).</summary>
     public static readonly TimeSpan RenewalInterval = TimeSpan.FromSeconds(10);
 
     public CancellationToken Token => _expiry.Token;
 
-    /// <summary>A third of what is left of the lease, never longer than <see cref="RenewalInterval"/> and never zero.</summary>
     public static TimeSpan RenewalDelay(TimeSpan remaining) =>
         TimeSpan.FromTicks(Math.Clamp(remaining.Ticks / 3, TimeSpan.TicksPerMillisecond, RenewalInterval.Ticks));
 
     public static bool IsRetryable(AgentBackendFailure failure) => failure.Kind is AgentBackendFailureKind.Transient or AgentBackendFailureKind.RateLimited;
 
-    /// <summary>
-    /// Calls the task backend as the local identity. <paramref name="agentId"/> pins the task to that identity (a task claimed by another agent is refused);
-    /// an unreachable backend is a retryable <see cref="AgentBackendFailureKind.Transient"/>, never an exception.
-    /// </summary>
     public static async Task<AgentBackendResult<T>> CallAsync<T>(IAgentCredentialStore identities, Guid? agentId,
         Func<AgentLocalIdentity, Task<AgentBackendResult<T>>> call, CancellationToken cancellationToken)
     {

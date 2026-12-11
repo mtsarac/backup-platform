@@ -7,7 +7,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>One authentication, protocol and failure policy for connectivity and task requests.</summary>
 internal sealed class AgentHttpClient(HttpClient http, AgentBackendEndpoint endpoint, TimeProvider timeProvider)
 {
     public Task<AgentBackendResult<T>> SendAsync<T>(AgentLocalIdentity identity, HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
@@ -17,7 +16,6 @@ internal sealed class AgentHttpClient(HttpClient http, AgentBackendEndpoint endp
         Func<HttpResponseMessage, CancellationToken, Task<AgentBackendResult<T>>> readSuccess, CancellationToken cancellationToken) =>
         SendCoreAsync(identity, method, path, content, readSuccess, cancellationToken);
 
-    /// <summary>Like <see cref="SendAsync{T}"/>, but a 204 answer is a success without a value (the claim route had nothing to hand out).</summary>
     public Task<AgentBackendResult<T?>> SendOptionalAsync<T>(AgentLocalIdentity identity, HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
         where T : class => SendCoreAsync<T?>(identity, method, path, content, ReadOptionalSuccessAsync<T>, cancellationToken);
 

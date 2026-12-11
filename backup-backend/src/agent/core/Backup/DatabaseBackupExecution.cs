@@ -6,11 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// One run of the pipeline and everything it learns on the way. The stage methods either complete or throw
-/// <see cref="StageFailedException"/> with an already classified, user-safe failure; <see cref="RunAsync"/> is the only place that
-/// turns that (or cancellation, or anything unexpected) into a result, and the only place that cleans up.
-/// </summary>
 internal sealed class DatabaseBackupExecution
 {
     private readonly DatabaseBackupPipelineRequest _request;
@@ -61,7 +56,6 @@ internal sealed class DatabaseBackupExecution
 
     public async Task<DatabaseBackupPipelineResult> RunAsync(CancellationToken cancellationToken)
     {
-        // Holds outlive every cleanup below: until the very end of the run the staging sweeper must see these files as in use.
         try
         {
             return await RunCoreAsync(cancellationToken).ConfigureAwait(false);
@@ -130,7 +124,6 @@ internal sealed class DatabaseBackupExecution
             try { _retained = RetainedTransfer.Load(_staging, _request.AttemptId); }
             catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                // The transfer already finished, was cleaned up or never existed on this agent: there is nothing to continue, and saying so beats an "unexpected" failure.
                 throw Fail(BackupExecutionStage.Preparing, BackupPipelineReasons.StagedFileMissing,
                     "The retained transfer of this attempt is no longer on this agent, so it cannot be resumed.", exception, BackupFailureKind.PreCheckFailed);
             }
@@ -184,11 +177,9 @@ internal sealed class DatabaseBackupExecution
                 "No backup provider is registered for the requested database engine.");
         }
 
-        // Task-scoped providers win over host-registered ones. A destination this agent cannot reach is not skipped: it ends Failed below.
         var targets = _request.EffectiveDestinations
             .Select(destination => (destination, destination.StorageOverride ?? _storages.GetValueOrDefault(destination.Storage)))
             .ToArray();
-        // Refused BEFORE the engine runs: a backup that can never reach the required number of copies must not be taken.
         if (targets.Count(target => target.Item2 is not null) < Math.Max(1, _request.RequiredVerifiedReplicas))
         {
             throw Fail(BackupExecutionStage.Preparing, BackupPipelineReasons.StorageNotAvailable, targets.Length == 1
@@ -237,7 +228,6 @@ internal sealed class DatabaseBackupExecution
         FullBackupResult result;
         try
         {
-            // Held before the provider is called: the name must be protected before SQL Server creates the file.
             var stagedFileName = ManagedBackupLayout.StagedFileName(_request.DatabaseName, _startedAt, Guid.NewGuid());
             Hold(stagedFileName);
             backupRequest = new FullBackupRequest(
@@ -264,7 +254,6 @@ internal sealed class DatabaseBackupExecution
         _warnings.AddRange(result.Warnings);
         if (result.Status != FullBackupStatus.Succeeded)
         {
-            // The provider owns the partial file it created and has already dealt with it.
             _stagingCleanup = result.Cleanup;
             throw new StageFailedException(result.Failure!);
         }
@@ -323,11 +312,6 @@ internal sealed class DatabaseBackupExecution
         _artifact = new BackupArtifactInfo(prepared.FileName, size, checksum, prepared.IsSourceFile, prepared.Transforms, prepared.Seal);
     }
 
-    /// <summary>
-    /// Copies the one artifact to every destination, one after the other. Each destination ends with its OWN result: a destination that fails (or
-    /// times out) never touches another's copy, and a copy that was verified is never rolled back. The artifact file stays in staging until the last
-    /// destination is done; every destination opens its own read stream, so no destination can consume another's.
-    /// </summary>
     private async Task TransferAsync((BackupPipelineDestination Destination, IStorageProvider? Storage)[] targets, CancellationToken cancellationToken)
     {
         foreach (var (destination, storage) in targets)
@@ -355,7 +339,6 @@ internal sealed class DatabaseBackupExecution
                 throw Fail(BackupExecutionStage.VerifyingReplica, BackupPipelineReasons.StorageNotAvailable,
                     "The verified replicas do not satisfy the admitted 3-2-1 policy.", kind: BackupFailureKind.StorageWriteFailed,
                     cause: BackupFailureCause.StorageUnavailable);
-            // At least one verified copy exists: the artifact is real and is published with whatever else happened. Cancellation does not unmake it.
             return;
         }
 
@@ -418,7 +401,6 @@ internal sealed class DatabaseBackupExecution
         {
             objectMayRemain = !await RemoveUnverifiedReplicaAsync(storage, transfer.Key).ConfigureAwait(false);
         }
-        // A verified or aborted upload no longer needs the journal; one whose abort failed stays journaled so a later sweep aborts it.
         if (replica is not null || storage is null || transfer.Key is null || transfer.ProviderState is not { } abandoned
             || await AbortAbandonedUploadAsync(storage, transfer.Key, abandoned).ConfigureAwait(false))
             ForgetUpload(destination);
@@ -429,7 +411,6 @@ internal sealed class DatabaseBackupExecution
             replica, failure, transfer.Stored, transfer.Key, objectMayRemain, startedAt, _time.GetUtcNow());
     }
 
-    /// <summary>A failed or cancelled destination never resumes, so the remote parts of its checkpointed upload are aborted. False when it could not be proven aborted; that is reported, not swallowed.</summary>
     private async Task<bool> AbortAbandonedUploadAsync(IStorageProvider storage, StorageObjectKey key, string providerState)
     {
         try
@@ -446,7 +427,6 @@ internal sealed class DatabaseBackupExecution
         }
     }
 
-    /// <summary>Journals the newest checkpoint of a destination's upload BEFORE the server hears of it, so no remote upload id exists that the agent cannot abort later.</summary>
     private void JournalUpload(BackupPipelineDestination destination, StorageObjectKey? key, string providerState)
     {
         if (_retained is null || destination.ConnectionId is not { } destinationId || key is null) return;
@@ -458,7 +438,6 @@ internal sealed class DatabaseBackupExecution
     {
         if (_retained is null || destination.ConnectionId is not { } destinationId) return;
         _retained = _retained.Without(destination.Storage.Value, destinationId);
-        // A journal that cannot be rewritten keeps a stale entry; aborting a finished upload later is harmless.
         try { _retained.Save(_staging, _request.AttemptId); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
@@ -492,7 +471,6 @@ internal sealed class DatabaseBackupExecution
 
         await using (stream.ConfigureAwait(false))
         {
-            // The same staged file feeds every destination; one that changed since it was hashed must not be sent to any of them.
             if (stream.Length != artifact.SizeBytes)
             {
                 throw Fail(stage, BackupPipelineReasons.StagedFileChanged,
@@ -517,7 +495,6 @@ internal sealed class DatabaseBackupExecution
             {
                 if (pacing is not null)
                 {
-                    // A paced upload is slow on purpose: it must not run into the time allowed for an unpaced one.
                     destinationDeadline.CancelAfter((_request.DestinationTimeout ?? DatabaseBackupPipelineRequest.DefaultDestinationTimeout) + pacing.DeadlineAllowance(artifact.SizeBytes));
                 }
                 var progress = new CallbackProgress<long>(bytes => _tracker.Report(
@@ -541,7 +518,6 @@ internal sealed class DatabaseBackupExecution
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     stream.Position = 0;
-                    // A storage that accepts connections and never answers raises no error: every byte read or reported re-arms this timer, and it firing ends the attempt.
                     using var stall = new CancellationTokenSource(_request.UploadStallTimeout, _time);
                     using var guarded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stall.Token);
                     void Touch() => stall.CancelAfter(_request.UploadStallTimeout);
@@ -569,7 +545,6 @@ internal sealed class DatabaseBackupExecution
             }
             catch (StorageException exception) when (exception.Kind == StorageFailureKind.AlreadyExists && _request.ResumeTransfer)
             {
-                // A destination that finished before the pause still holds this attempt's object under its deterministic key: it is verified, not re-uploaded.
             }
             catch (StorageException exception)
             {
@@ -593,7 +568,6 @@ internal sealed class DatabaseBackupExecution
                     BackupFailureCause.StorageUnavailable);
             }
 
-            // From here on an object exists under the final key; if anything below fails it must not be left behind unverified.
             transfer.Stored = true;
             if (stored is not null && (stored.SizeBytes != artifact.SizeBytes || (stored.Checksum is { } checksum && checksum != artifact.Checksum)))
             {
@@ -657,12 +631,10 @@ internal sealed class DatabaseBackupExecution
             _time.GetUtcNow());
     }
 
-    /// <summary>What one destination has done so far: the key it targets and whether an object was written under it.</summary>
     private sealed class Transfer
     {
         public StorageObjectKey? Key { get; set; }
         public bool Stored { get; set; }
-        /// <summary>The newest resumable-upload state; remote parts exist for it until the upload is published or aborted.</summary>
         public string? ProviderState { get; set; }
     }
 
@@ -738,7 +710,6 @@ internal sealed class DatabaseBackupExecution
         _holds.Clear();
     }
 
-    /// <summary>The journal pins the staged files; it stays while a remote upload could not be aborted, so the cleaner can abort it once the attempt is terminal.</summary>
     private void ReleaseJournal()
     {
         if (_retained is { HasUploads: false }) _retained.Release(_staging, _request.AttemptId);
@@ -746,7 +717,6 @@ internal sealed class DatabaseBackupExecution
 
     private void CleanupAfterSuccess()
     {
-        // Reached only after the replica was verified: this is the earliest point at which staging may be released.
         ReleaseJournal();
         var failed = DeleteStaged(StagedNames());
         if (failed)
@@ -763,16 +733,13 @@ internal sealed class DatabaseBackupExecution
 
     private async Task CleanupAfterFailureAsync(bool cancelled, BackupFailure failure)
     {
-        // Destinations clean up their own unverified objects as they fail (TransferOneAsync); only staging is left.
         ReleaseJournal();
 
-        // A file handed over by the provider is ours to remove; a file the provider failed on was dealt with by the provider.
         if (_stagedFile is null)
         {
             return;
         }
 
-        // A quota refusal means the copy can never be uploaded, so keeping it would only fill the disk
         if (!cancelled && _request.StagingOnFailure == StagingFailurePolicy.Keep && failure.ReasonCode != BackupPipelineReasons.QuotaExceeded)
         {
             _stagingCleanup = new StagingCleanup(StagingCleanupStatus.Kept);
@@ -789,7 +756,6 @@ internal sealed class DatabaseBackupExecution
         _stagingCleanup = new StagingCleanup(StagingCleanupStatus.Deleted);
     }
 
-    /// <summary>Removes an object that was written but never verified. False when it could not be proven removed: the object may still exist.</summary>
     private async Task<bool> RemoveUnverifiedReplicaAsync(IStorageProvider storage, StorageObjectKey key)
     {
         var stage = _tracker.Current ?? BackupExecutionStage.Uploading;
@@ -802,7 +768,6 @@ internal sealed class DatabaseBackupExecution
 
         try
         {
-            // Bounded, and independent of the (possibly already expired or cancelled) token of the transfer that failed.
             using var bounded = new CancellationTokenSource(TimeSpan.FromMinutes(2));
             await storage.DeleteAsync(key, bounded.Token).ConfigureAwait(false);
             return true;
@@ -815,7 +780,6 @@ internal sealed class DatabaseBackupExecution
         }
     }
 
-    /// <summary>Deletes the staged files; true when at least one could not be removed. Never throws.</summary>
     private bool DeleteStaged(IEnumerable<string> fileNames)
     {
         var stage = _tracker.Current ?? BackupExecutionStage.Preparing;
@@ -944,13 +908,11 @@ internal sealed class DatabaseBackupExecution
     };
 }
 
-/// <summary>A stage ended in a classified failure. Carries the failure only; the exception that caused it was logged where it was classified.</summary>
 internal sealed class StageFailedException(BackupFailure failure) : Exception(failure.Message)
 {
     public BackupFailure Failure { get; } = failure;
 }
 
-/// <summary>Synchronous progress sink: unlike <see cref="Progress{T}"/> it does not post to the thread pool, so stage transitions keep their order.</summary>
 internal sealed class CallbackProgress<T>(Action<T> callback) : IProgress<T>
 {
     public void Report(T value) => callback(value);

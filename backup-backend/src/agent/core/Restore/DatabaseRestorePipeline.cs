@@ -5,14 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
-/// <summary>
-/// The agent-side restore pipeline: agent pre-checks and the engine's target pre-check, replica copy into staging, checksum verification,
-/// backup inspection and planning by the engine, the restore itself and staging cleanup, in that order. Like the backup pipeline it is the
-/// one place that knows the whole sequence and both sides of it: the engine provider and the storage provider know nothing of each other
-/// and are resolved by identifier from whatever the host composed, so this type depends on neither SqlClient nor any storage implementation.
-/// A host that registered no restore provider for an engine still composes: such a restore ends as a failed result with
-/// <see cref="RestoreAgentFailureCodes.UnsupportedCapability"/> before anything is read or changed.
-/// </summary>
 public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
 {
     private readonly IReadOnlyDictionary<DatabaseEngineId, IDatabaseRestoreProvider> _providers;

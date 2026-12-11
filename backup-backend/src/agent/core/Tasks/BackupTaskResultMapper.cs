@@ -57,10 +57,6 @@ internal static class BackupTaskResultMapper
         };
     }
 
-    /// <summary>
-    /// One entry per destination, whatever the run's status: this is how a Failed run still says which destinations failed and how. A destination only
-    /// counts as Verified when its replica provably matches the artifact; anything else is reported as the failure it is.
-    /// </summary>
     private static BackupTaskDestinationResult[] MapDestinations(DatabaseBackupPipelineResult result) => [.. result.Destinations.Select(destination =>
     {
         var sound = IsSound(destination, result.Artifact);

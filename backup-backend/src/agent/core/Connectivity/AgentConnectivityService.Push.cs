@@ -9,8 +9,6 @@ public sealed partial class AgentConnectivityService
 
     private async Task PushLoopAsync(CancellationToken cancellationToken)
     {
-        // Counts failed attempts and short-lived sessions; reset only after a connection proved stable, so two agents
-        // replacing each other's connection back off instead of ping-ponging.
         var attempt = 0;
         while (true)
         {
@@ -43,7 +41,7 @@ public sealed partial class AgentConnectivityService
 
             if (failure is null && session.EndedByNotice)
             {
-                continue; // the restriction set by the notice paces the next attempt
+                continue;
             }
 
             var failed = attempt + 1;

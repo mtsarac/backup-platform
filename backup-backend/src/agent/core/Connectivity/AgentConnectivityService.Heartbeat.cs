@@ -17,7 +17,6 @@ public sealed partial class AgentConnectivityService
             var sentAt = _time.GetTimestamp();
             var result = await GuardAsync("heartbeat", () => _client.SendHeartbeatAsync(identity, request, cancellationToken)).ConfigureAwait(false);
 
-            // Failures never shorten the period; they can only add to it (Retry-After) or leave it unchanged.
             TimeSpan delay;
             if (result.IsSuccess)
             {
@@ -71,11 +70,6 @@ public sealed partial class AgentConnectivityService
         }
     }
 
-    /// <summary>
-    /// Starts a capability sync in the background unless one is already running, so a slow or failing sync can never delay
-    /// the next heartbeat. A failure is only logged: the backend keeps asking on the following heartbeats until the
-    /// snapshot is stored.
-    /// </summary>
     private void StartCapabilitySync(AgentLocalIdentity identity, CancellationToken cancellationToken)
     {
         if (Interlocked.CompareExchange(ref _capabilitySyncRunning, 1, 0) != 0)
@@ -102,7 +96,6 @@ public sealed partial class AgentConnectivityService
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutting down; the next run asks again.
         }
         catch (Exception exception)
         {
@@ -115,10 +108,6 @@ public sealed partial class AgentConnectivityService
         }
     }
 
-    /// <summary>
-    /// The server's advertised interval is its recommended cadence (its offline timeout is a multiple of it), so the
-    /// effective period is the smaller of it and the configured interval, never below the minimum.
-    /// </summary>
     private void ApplyServerHeartbeatInterval(Guid agentId, AgentHeartbeatResponse response)
     {
         var effective = _options.HeartbeatInterval;

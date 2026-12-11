@@ -3,10 +3,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// A resumable upload that may hold remote parts. <see cref="StorageProvider"/>/<see cref="DestinationId"/> name the snapshot destination, <see cref="ProviderState"/> is the newest checkpoint state;
-/// it lives in the local journal because the server forgets its checkpoint rows once it expires a cancelled run.
-/// </summary>
 public sealed record RetainedUpload(string StorageProvider, Guid DestinationId, string Key, string ProviderState);
 
 internal sealed record RetainedTransfer(BackupArtifactInfo Artifact, BackupSourceFile SourceFile, DatabaseBackupSource? Source,

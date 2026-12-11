@@ -11,15 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>
-/// Runs claimed restore attempts with the same discipline as <see cref="BackupTaskWorker"/>: one active attempt, one waiting claim, a lease
-/// renewed every ten seconds, progress coalesced to one report every two seconds, and a completion that is retried until the backend
-/// answers. The backend never runs a restore in parallel with a backup of the same agent, so the two workers do not compete for the
-/// database server; each keeps its own slot so a stuck one cannot starve the other's bookkeeping.
-/// What differs is the outcome: a restore changes a database, so every terminal message states what the target was left as, and a
-/// cancelled restore still completes (as Cancelled, with that state) instead of vanishing. Only a lost or expired lease sends nothing: the
-/// backend then decides the outcome itself.
-/// </summary>
 public sealed partial class RestoreTaskWorker : IAgentTaskSink
 {
     private readonly Channel<AgentTaskEnvelope> _queue = Channel.CreateBounded<AgentTaskEnvelope>(new BoundedChannelOptions(1)
@@ -127,7 +118,6 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
                 }
                 catch (Exception exception)
                 {
-                    // Type only: provider/credential diagnostics must not leak into task logs.
                     _logger.LogWarning("Restore attempt {AttemptId} stopped ({ExceptionType}).", task.AttemptId, exception.GetType().Name);
                 }
                 finally
@@ -168,7 +158,6 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
         {
             return;
         }
-        // A cancellation the user asked for is not a lost lease: it stops the restore through the pipeline, which then reports what the target was left as.
         using var requestedCancel = new CancellationTokenSource();
         if (task.CancellationRequested || started.Value.CancellationRequested)
         {
@@ -202,11 +191,6 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
         }
     }
 
-    /// <summary>
-    /// Never throws: whatever happens becomes a terminal message. The request is built first, and nothing has touched the target until the
-    /// pipeline is called, so a refused snapshot is <see cref="DatabaseRestoreTargetState.NotModified"/>; a pipeline that breaks its contract
-    /// (it returns results, it does not throw) leaves the target <see cref="DatabaseRestoreTargetState.Unknown"/>.
-    /// </summary>
     private async Task<RestoreTaskCompletionRequest> ExecutePipelineAsync(RestoreTaskSnapshot task, TaskProgress progress, CancellationToken cancellationToken)
     {
         DatabaseRestorePipelineRequest? request = null;

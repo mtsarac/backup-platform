@@ -9,10 +9,6 @@ internal sealed record DockerContainer(string Name, string Image, IReadOnlyList<
 
 internal sealed record PostgreSqlCluster(string Version, string Name, int Port, string Status);
 
-/// <summary>
-/// Pure text parsers of everything discovery reads from tools, files and the wire. Kept free of I/O so each one is testable
-/// with the literal output of the tool it understands; anything they cannot understand yields null/empty, never an exception.
-/// </summary>
 internal static class DiscoveryParsers
 {
     public const int MssqlDefaultPort = 1433;
@@ -21,12 +17,7 @@ internal static class DiscoveryParsers
     public static int? ParsePort(string? text) =>
         int.TryParse(text?.Trim().Trim('\'', '"'), NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535 ? port : null;
 
-    // ---- docker -------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// The engine a container runs, from its image repository and the container port: an image name alone is not enough (a
-    /// metrics exporter is called <c>postgres-exporter</c>), so a published/exposed port must also be the engine's well-known port.
-    /// </summary>
     public static string? ClassifyDockerEngine(string image, int containerPort)
     {
         var engine = EngineOfImage(image);
@@ -38,7 +29,6 @@ internal static class DiscoveryParsers
         };
     }
 
-    /// <summary>The engine an image name suggests, ignoring registry, tag and digest; null for anything else.</summary>
     public static string? EngineOfImage(string image)
     {
         var repository = image.ToLowerInvariant();
@@ -61,17 +51,13 @@ internal static class DiscoveryParsers
             : null;
     }
 
-    // ---- TDS pre-login / PostgreSQL SSLRequest ------------------------------------------------------------------
 
-    /// <summary>The PostgreSQL <c>SSLRequest</c> startup message; every PostgreSQL server answers one byte, <c>S</c> or <c>N</c>.</summary>
     public static ReadOnlySpan<byte> PostgreSqlSslRequest => [0x00, 0x00, 0x00, 0x08, 0x04, 0xD2, 0x16, 0x2F];
 
     public static bool IsPostgreSqlSslAnswer(byte answer) => answer is (byte)'S' or (byte)'N';
 
-    /// <summary>A credential-free TDS PRELOGIN packet (47 bytes) asking for version, encryption, instance, thread and MARS options.</summary>
     public static byte[] BuildMsSqlPreLogin()
     {
-        // Option table: token, big-endian offset into the payload, length; terminated by 0xFF. Data starts after the 26 table bytes.
         byte[] payload =
         [
             0x00, 0x00, 26, 0x00, 6,
@@ -80,26 +66,22 @@ internal static class DiscoveryParsers
             0x03, 0x00, 34, 0x00, 4,
             0x04, 0x00, 38, 0x00, 1,
             0xFF,
-            0, 0, 0, 0, 0, 0, // client version
-            0x02,             // encryption: not supported by the client
-            0x00,             // instance name: empty
-            0, 0, 0, 0,       // thread id
-            0x00,             // MARS off
+            0, 0, 0, 0, 0, 0,
+            0x02,
+            0x00,
+            0, 0, 0, 0,
+            0x00,
         ];
         var packet = new byte[8 + payload.Length];
-        packet[0] = 0x12; // PRELOGIN
-        packet[1] = 0x01; // end of message
+        packet[0] = 0x12;
+        packet[1] = 0x01;
         packet[2] = (byte)(packet.Length >> 8);
         packet[3] = (byte)packet.Length;
-        packet[6] = 0x01; // packet id
+        packet[6] = 0x01;
         payload.CopyTo(packet, 8);
         return packet;
     }
 
-    /// <summary>
-    /// Recognises a TDS tabular-result packet (the PRELOGIN answer) and, when present, reads the server version from its VERSION option
-    /// as <c>major.minor.build</c>. <paramref name="version"/> is null when the answer carried none.
-    /// </summary>
     public static bool TryParsePreLoginResponse(ReadOnlySpan<byte> response, out string? version)
     {
         version = null;
@@ -125,9 +107,7 @@ internal static class DiscoveryParsers
         return true;
     }
 
-    // ---- configuration files and tools --------------------------------------------------------------------------
 
-    /// <summary>The effective <c>port</c> of a postgresql.conf: the last uncommented assignment wins, as in the server.</summary>
     public static int? ParsePostgreSqlConfPort(string text)
     {
         int? port = null;
@@ -144,7 +124,6 @@ internal static class DiscoveryParsers
                 continue;
             }
             var rest = line[4..];
-            // "portal = ..." or any other key sharing the prefix is not the port.
             if (rest.Length == 0 || (rest[0] != '=' && !char.IsWhiteSpace(rest[0])))
             {
                 continue;
@@ -154,7 +133,6 @@ internal static class DiscoveryParsers
         return port;
     }
 
-    /// <summary>The <c>tcpport</c> of the <c>[network]</c> section of mssql.conf; null when absent (the default 1433 applies).</summary>
     public static int? ParseMssqlConfTcpPort(string text)
     {
         var inNetwork = false;
@@ -175,17 +153,12 @@ internal static class DiscoveryParsers
         return null;
     }
 
-    /// <summary>One <c>pg_lsclusters --no-header</c> line: <c>Ver Cluster Port Status Owner Data-directory Log-file</c>.</summary>
     public static PostgreSqlCluster? ParsePgLsClustersLine(string line)
     {
         var columns = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return columns.Length >= 4 && ParsePort(columns[2]) is { } port ? new PostgreSqlCluster(columns[0], columns[1], port, columns[3]) : null;
     }
 
-    /// <summary>
-    /// Names (without <c>.service</c>) of the running SQL Server and PostgreSQL units in <c>systemctl list-units --no-legend --plain</c>
-    /// output. A template instance such as <c>postgresql@16-main</c> keeps its instance part.
-    /// </summary>
     public static IReadOnlyList<string> ParseSystemdUnits(string output)
     {
         var units = new List<string>();

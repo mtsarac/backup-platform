@@ -7,10 +7,6 @@ using BackupPlatform.StorageProviders.Abstractions.Transfer;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>
-/// Gets the upload policy of ONE attempt from the backend's API. An AgentDirect destination is paced here by an <see cref="UploadPacer"/> (the backend
-/// never sees those bytes); a relayed destination is paced by the backend, so the agent only reads the policy once to know how much to widen its deadline.
-/// </summary>
 public sealed class UploadBandwidthGovernor(IBackupTaskClient client, IAgentCredentialStore identities, Guid attemptId, Guid leaseToken, TimeProvider time)
     : IUploadBandwidth
 {
@@ -41,7 +37,6 @@ public sealed class UploadBandwidthGovernor(IBackupTaskClient client, IAgentCred
         }
     }
 
-    /// <summary>One paced upload: it holds its own slice of the tenant limit, whatever else the attempt uploads.</summary>
     private sealed class UploadSource(UploadBandwidthGovernor owner, Guid uploadId, CancellationTokenSource pause) : IUploadPolicySource
     {
         public async Task<UploadPacingPolicy> FetchAsync(bool release, CancellationToken cancellationToken)

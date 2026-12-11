@@ -72,7 +72,6 @@ public sealed partial class DownloadTaskWorker
             if (!process.Start()) return DownloadAgentFailureCodes.DirectPathUnavailable;
         }
         catch (System.ComponentModel.Win32Exception) { return DownloadAgentFailureCodes.DirectPathUnavailable; }
-        // Drain the small fixed diagnostic without logging SDP, keys or paths.
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
         {

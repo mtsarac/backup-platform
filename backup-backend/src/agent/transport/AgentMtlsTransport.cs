@@ -3,7 +3,6 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>Holds the active client certificate with reference-counted leases so renewals swap cleanly without dropping in-flight streams.</summary>
 public sealed class AgentClientCertificateProvider : IDisposable
 {
     private readonly object _gate = new();
@@ -114,7 +113,6 @@ public sealed class AgentClientCertificateProvider : IDisposable
     }
 }
 
-/// <summary>Loads a locally protected agent PFX for backend TLS. Default server certificate validation is never weakened.</summary>
 public static class AgentMtlsTransport
 {
     public static HttpMessageHandler CreateHandler(IServiceProvider services)
@@ -139,10 +137,8 @@ public static class AgentMtlsTransport
         return new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2), AllowAutoRedirect = false };
     }
 
-    /// <summary>Reads the file named by <c>AGENT_MTLS_CERTIFICATE_PASSWORD_FILE</c>. The Windows host replaces it with a DPAPI reader; Linux reads a root-owned file (for example a systemd credential).</summary>
     public static Func<string, string> ReadPasswordFile { get; set; } = path => File.ReadAllText(path).Trim();
 
-    /// <summary>The PFX password: the password file when configured, else the process environment. Null when neither is set.</summary>
     public static string? ResolvePassword()
     {
         var file = Environment.GetEnvironmentVariable("AGENT_MTLS_CERTIFICATE_PASSWORD_FILE");

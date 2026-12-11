@@ -8,25 +8,12 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Connectivity;
 
-/// <summary>
-/// Keeps the agent reachable: a heartbeat loop that runs independently of the channel, a push channel that is
-/// reconnected in the background, and polling that also finds durable tasks when push hints are lost.
-/// </summary>
-/// <remarks>
-/// Three loops cooperate through small shared state, each deciding from the same facts: the heartbeat loop
-/// (<c>Heartbeat</c>), the push connection loop (<c>Push</c>) and the poll scheduler (<c>Poll</c>). A shared
-/// <em>restriction</em> (credential rejected, protocol window violated) pauses all three until a slow retry time, after
-/// which each probes again, reloading the identity from the store first when the credential was rejected. The agent
-/// never reports itself online and never uses its clock for anything the server decides; it only measures local delays.
-/// </remarks>
 public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
 {
-    /// <summary>Upper bound for waiting on the channel to stop when shutting down.</summary>
     internal static readonly TimeSpan ShutdownGracePeriod = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan MaximumRetryAfter = TimeSpan.FromHours(1);
 
-    /// <summary>Clock offsets below this are normal network jitter and not worth a warning.</summary>
     private static readonly TimeSpan ClockSkewWarningThreshold = TimeSpan.FromSeconds(30);
 
     private readonly IAgentCredentialStore _store;
@@ -52,7 +39,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
     private AgentLocalIdentity? _identity;
     private string _backendHost;
 
-    // Shared between the loops; guarded by _gate.
     private bool _pushUp;
     private long _pushDownSince;
     private bool _catchUpRequested;
@@ -121,10 +107,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
 
     public event Action<AgentConnectivitySnapshot>? Changed;
 
-    /// <summary>
-    /// Runs until <paramref name="stoppingToken"/> is cancelled, then stops every loop, stops the push channel and returns
-    /// normally. Throws <see cref="AgentIdentityUnavailableException"/> at startup when no usable identity is stored.
-    /// </summary>
     public Task RunAsync(CancellationToken stoppingToken) =>
         _time is IAgentLoopObserver ? ObserveRunAsync(stoppingToken) : RunCoreAsync(stoppingToken);
 
@@ -239,7 +221,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         }
         catch (OperationCanceledException)
         {
-            // Bounded: the channel is released by its disposal if it does not stop in time.
         }
         catch (Exception exception)
         {
@@ -257,7 +238,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
             }
             catch (OperationCanceledException)
             {
-                // Bounded: the background run observes the cancelled loop token and ends on its own.
             }
         }
         lock (_gate)
@@ -269,7 +249,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         LogStopped(_identity?.AgentId ?? Guid.Empty);
     }
 
-    // ---- shared state ------------------------------------------------------------------------------------------
 
     private sealed record Restriction(AgentChannelState Kind, long RetryAt, long Sequence);
 
@@ -309,7 +288,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // The timeout elapsed.
         }
     }
 
@@ -340,7 +318,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         }
     }
 
-    /// <summary>Pauses heartbeat, push and poll attempts until the slow retry time; <paramref name="kind"/> is Unauthorized or ProtocolIncompatible.</summary>
     private void SetRestriction(AgentChannelState kind, string? action, string reason)
     {
         var delay = _backoff.AddJitter(_options.ReconnectMaxDelay);
@@ -374,12 +351,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         LogRecovered(_identity?.AgentId ?? Guid.Empty, cleared.Kind);
     }
 
-    /// <summary>
-    /// Waits until no restriction applies or the retry time of the restriction in force is reached, then refreshes the
-    /// identity if the credential was rejected. Admission and the attempt sequence are captured together: a success
-    /// admitted before a sibling's rejection must not clear that newer restriction. A captured retry window remains
-    /// valid if another probe rejects the credential while this loop is resuming.
-    /// </summary>
     private async Task<long> WaitForRestrictionAsync(string operation, CancellationToken cancellationToken)
     {
         Restriction? restriction;
@@ -433,7 +404,6 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         }
     }
 
-    /// <summary>Runs a backend call, turning anything but cancellation into a transient failure so a faulty transport cannot kill the loops.</summary>
     private async Task<AgentBackendResult<T>> GuardAsync<T>(string operation, Func<Task<AgentBackendResult<T>>> call)
     {
         try

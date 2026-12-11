@@ -5,35 +5,11 @@ using BackupPlatform.Agent.Core.Identity;
 
 namespace BackupPlatform.Agent.Platform.Windows.Identity;
 
-/// <summary>
-/// The agent's identity directory and the two questions that decide whether it may be used at all: is the path itself trustworthy
-/// (no component of it is a symbolic link, junction or other reparse point) and is the directory reachable only by the accounts the
-/// store trusts. Nothing here is silent: a directory is either verified, repaired by a rule that cannot widen access, or refused.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Trusted principals: the account the process runs as (the service identity), LocalSystem and the local Administrators group. DPAPI
-/// <c>CurrentUser</c> binds the blob to the service identity; it is not protection against a local administrator who can impersonate
-/// that identity. The directory ACL keeps ordinary accounts from replacing, deleting or even listing the file.
-/// </para>
-/// <para>
-/// A pre-existing directory is never assumed safe. Its owner must be trusted (the owner can always rewrite the ACL, so a directory owned
-/// by anyone else stays under that account's control whatever its ACL says). A trusted owner with a loose ACL is repaired to the same
-/// protected ACL a new directory gets, but only when the directory contains nothing except the store's own files: a store location
-/// pointed at a directory that holds other data is refused rather than having its permissions rewritten.
-/// </para>
-/// <para>
-/// Reparse points are checked for the directory and every ancestor, top-down, on each operation. This does not close the window between
-/// the check and the use (only a handle-based walk could), which matters only to an attacker who can already rename directories on the
-/// path; the ACL requirements above are what keep such an account out of the store directory itself.
-/// </para>
-/// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsStoreDirectory
 {
     internal const string IdentityFileName = "agent-identity.bin";
 
-    /// <summary>Prefix and suffix of the temp files the store writes next to the identity file before swapping them in.</summary>
     internal const string TemporaryPrefix = "." + IdentityFileName + ".";
     internal const string TemporarySuffix = ".tmp";
 
@@ -51,16 +27,10 @@ internal sealed class WindowsStoreDirectory
         Location = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
     }
 
-    /// <summary>The full, normalised directory path, without a trailing separator.</summary>
     public string Location { get; }
 
     public string FilePath => System.IO.Path.Combine(Location, IdentityFileName);
 
-    /// <summary>
-    /// Makes the directory usable and returns whether it exists. Without <paramref name="create"/> a missing directory is not an error
-    /// (nothing is stored yet); with it, the directory is created with the protected ACL. An existing directory is verified and, where
-    /// allowed (see the type remarks), repaired. Throws <see cref="AgentCredentialStoreException"/> when it cannot be trusted.
-    /// </summary>
     public bool Prepare(bool create)
     {
         VerifyPathHasNoReparsePoints();
@@ -81,7 +51,6 @@ internal sealed class WindowsStoreDirectory
         return true;
     }
 
-    /// <summary>Refuses a file that is a link or whose owner or ACL admits an account the store does not trust.</summary>
     public void VerifyIdentityFile(string path)
     {
         if (IsReparsePoint(path) is true)
@@ -103,7 +72,6 @@ internal sealed class WindowsStoreDirectory
         }
     }
 
-    /// <summary>True when <paramref name="path"/> is a reparse point itself (without following it), false when it is not, null when it does not exist.</summary>
     internal static bool? IsReparsePoint(string path)
     {
         try
@@ -128,8 +96,6 @@ internal sealed class WindowsStoreDirectory
             return StoreAclProblem.UntrustedOwner;
         }
 
-        // Allow rules decide who can reach the directory, whether set on it or inherited. Deny rules can only narrow access, so they
-        // do not make a directory unsafe.
         foreach (FileSystemAccessRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
         {
             if (rule.AccessControlType == AccessControlType.Allow
@@ -180,7 +146,6 @@ internal sealed class WindowsStoreDirectory
         }
     }
 
-    /// <summary>Walks the path top-down so that the first link on it is the one reported; components that do not exist yet are skipped.</summary>
     private void VerifyPathHasNoReparsePoints()
     {
         var root = System.IO.Path.GetPathRoot(Location) ?? string.Empty;
@@ -260,14 +225,11 @@ internal sealed class WindowsStoreDirectory
             StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>What is wrong with the permissions of a store location, if anything.</summary>
 internal enum StoreAclProblem
 {
     None = 0,
 
-    /// <summary>The owner is not the agent's account, LocalSystem or Administrators; an owner can always rewrite the ACL, so this cannot be repaired from here.</summary>
     UntrustedOwner,
 
-    /// <summary>An allow rule (set or inherited) admits an account the store does not trust.</summary>
     UntrustedAccess
 }

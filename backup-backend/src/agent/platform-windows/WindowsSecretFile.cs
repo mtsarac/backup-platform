@@ -4,10 +4,6 @@ using System.Text;
 
 namespace BackupPlatform.Agent.Platform.Windows;
 
-/// <summary>
-/// A secret kept as a machine-scope DPAPI blob: a copy of the file taken off this machine (backup, disk image) is useless, and
-/// the secret never lives in the service registry key, which any local user can read. Access to the file itself is the directory ACL.
-/// </summary>
 [SupportedOSPlatform("windows")]
 public static class WindowsSecretFile
 {

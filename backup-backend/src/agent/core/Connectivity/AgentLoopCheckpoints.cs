@@ -1,6 +1,5 @@
 namespace BackupPlatform.Agent.Core.Connectivity;
 
-/// <summary>Optional internal observation of real async suspension points; never schedules or orders the loops.</summary>
 internal interface IAgentLoopObserver
 {
     void Started(string operation);

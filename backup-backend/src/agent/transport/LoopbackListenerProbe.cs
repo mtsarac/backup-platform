@@ -5,11 +5,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>
-/// The credential-free handshake of an engine on <c>127.0.0.1</c> only (never another address, never a range): SQL Server answers a
-/// TDS PRELOGIN with its version, PostgreSQL answers an SSLRequest with <c>S</c> or <c>N</c>. No login is attempted, so the
-/// server's audit trail shows nothing but a connection.
-/// </summary>
 public sealed class LoopbackListenerProbe : IListenerProbe
 {
     private const int MaximumResponseBytes = 4096;

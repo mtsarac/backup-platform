@@ -4,10 +4,6 @@ using Microsoft.Win32;
 
 namespace BackupPlatform.Agent.Platform.Windows.Discovery;
 
-/// <summary>
-/// Finds the SQL Server instances registered on this machine from <c>HKLM\SOFTWARE\Microsoft\Microsoft SQL Server</c>: the instance names,
-/// each instance's TCP port (<c>IPAll</c>: <c>TcpPort</c>, otherwise the first <c>TcpDynamicPorts</c>) and its edition and patch level. Registry reads only.
-/// </summary>
 public sealed class WindowsSqlServerDetector : IInstanceDetector
 {
     private const string SqlServerPath = @"SOFTWARE\Microsoft\Microsoft SQL Server";
@@ -20,7 +16,6 @@ public sealed class WindowsSqlServerDetector : IInstanceDetector
     {
     }
 
-    /// <summary>Reads from another root (a test hive); the detector disposes what <paramref name="openRoot"/> returns.</summary>
     internal WindowsSqlServerDetector(Func<RegistryKey> openRoot) => _openRoot = openRoot;
 
     public string Source => DiscoverySources.Service;
@@ -37,7 +32,6 @@ public sealed class WindowsSqlServerDetector : IInstanceDetector
         using var names = root.OpenSubKey($@"{SqlServerPath}\Instance Names\SQL");
         foreach (var name in names?.GetValueNames() ?? [])
         {
-            // The value is the registry folder of the instance (MSSQL16.SQLEXPRESS); it is a path segment, so never accept a separator.
             if (WindowsRegistry.Text(names, name) is not { } folder || folder.Contains('\\', StringComparison.Ordinal) || name.Length == 0)
             {
                 continue;

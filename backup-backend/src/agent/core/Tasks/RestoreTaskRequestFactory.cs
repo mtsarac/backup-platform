@@ -6,11 +6,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>
-/// Turns a claimed restore snapshot into a pipeline request. Resolves only host-registered staging and local credential names: task input
-/// can never choose a staging path, and it carries no secret. A snapshot this agent cannot act on is refused here, before anything is read
-/// or changed, with the failure code the backend will show; nothing about the snapshot's content is retained in the exception.
-/// </summary>
 public sealed class RestoreTaskRequestFactory(
     IBackupTaskCredentialResolver credentials,
     IEnumerable<StagingArea> stagingAreas,
@@ -30,7 +25,6 @@ public sealed class RestoreTaskRequestFactory(
         }
         var staging = ValidateAndResolveStaging(task);
         var verification = task.Purpose == "Verification";
-        // A verification always creates a new, platform-named disposable database; the engine provider runs it with the least privilege it needs.
         if (verification && (task.Mode != "NewDatabase" || !RestoreDatabaseNames.IsVerificationName(task.DatabaseName)))
         {
             throw new RestoreTaskRequestException(RestoreAgentFailureCodes.InvalidConfiguration);
@@ -120,7 +114,6 @@ public sealed class RestoreTaskRequestFactory(
         return new RestoreDiscoveryRequest(new DatabaseEngineId(task.Engine), connection, credential);
     }
 
-    /// <summary>The connection and local credential for removing a platform-created database. Refuses a snapshot this agent cannot act on before any credential is resolved.</summary>
     internal async ValueTask<(DatabaseConnectionSettings Connection, DatabaseCredential Credential)> CreateCleanupTargetAsync(RestoreCleanupSnapshot task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -184,10 +177,6 @@ public sealed class RestoreTaskRequestFactory(
         return _staging ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured);
     }
 
-    /// <summary>
-    /// The replica must match its access path: local disk, mounted central storage, or backend-relayed SFTP.
-    /// Contradictory pairings and a relay without its provider factory are refused rather than guessed.
-    /// </summary>
     private bool HasValidSource(RestoreTaskSource source) =>
         source.SizeBytes > 0
         && source.Format is ArtifactFormats.Plain or ArtifactFormats.Bpe2
@@ -198,7 +187,6 @@ public sealed class RestoreTaskRequestFactory(
             && Guid.TryParse(source.StorageTarget, out var connectionId) && connectionId != Guid.Empty
             && storageFactory is not null);
 
-    /// <summary>A replica on a named agent volume is read through that volume; the default local storage needs no override.</summary>
     private IStorageProvider? LocalVolumeOverride(RestoreTaskSource source)
     {
         if (source.Access != "AgentLocal" || source.StorageTarget is not { Length: > 0 } target || target == LocalVolumes.DefaultName) return null;
@@ -225,13 +213,11 @@ public sealed class RestoreTaskRequestFactory(
         }
         catch (Exception)
         {
-            // Never retain resolver diagnostics: they can contain connection strings or secret values.
             throw new RestoreTaskRequestException(RestoreAgentFailureCodes.InvalidConfiguration);
         }
     }
 }
 
-/// <summary>A restore snapshot that cannot be turned into a request. <see cref="FailureCode"/> is the only information it carries, on purpose.</summary>
 internal sealed class RestoreTaskRequestException(string failureCode) : Exception("The restore task cannot be executed by this agent.")
 {
     public string FailureCode { get; } = failureCode;

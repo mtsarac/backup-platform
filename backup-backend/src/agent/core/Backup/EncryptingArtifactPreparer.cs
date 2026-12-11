@@ -3,11 +3,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// Encrypts the verified engine backup into a <c>bpe</c> v2 file in staging, so storage providers, relay and replicas only ever see ciphertext.
-/// Without an encryption instruction (or an optional one with no recipients) it behaves like <see cref="PassThroughArtifactPreparer"/>; a required
-/// one with no recipients fails instead of producing plaintext. The plaintext source file stays the pipeline's to remove.
-/// </summary>
 public sealed class EncryptingArtifactPreparer : IArtifactPreparer
 {
     public const string Algorithm = "bpe-v2/AES-256-GCM-STREAM";
@@ -27,7 +22,7 @@ public sealed class EncryptingArtifactPreparer : IArtifactPreparer
         }
 
         var staging = input.Staging;
-        var outputName = input.SourceFileName + ".bpe"; // stays inside ManagedBackupLayout's grammar so storage keys and staging cleanup still recognise it
+        var outputName = input.SourceFileName + ".bpe";
         var sourcePath = staging.FilePath(input.SourceFileName);
         var outputPath = staging.FilePath(outputName);
         ArtifactSeal? seal;
@@ -48,7 +43,6 @@ public sealed class EncryptingArtifactPreparer : IArtifactPreparer
         }
         catch
         {
-            // A half-written ciphertext must never be mistaken for an artifact.
             staging.TryDeleteFile(outputName);
             throw;
         }

@@ -10,10 +10,6 @@ using BackupPlatform.Contracts.Restores;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>
-/// Fetches the DEK of a restore attempt's artifact. Authenticated and fenced like the storage relay (lease and restore-operation headers); the request has no body
-/// and every failure surfaces as <see cref="ArtifactKeyUnavailableException"/> with a fixed message, so neither a response body nor a key can leak into an exception or log.
-/// </summary>
 public sealed class HttpArtifactKeyClient(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities) : IArtifactKeyClient
 {
     private const int DekLength = 32;

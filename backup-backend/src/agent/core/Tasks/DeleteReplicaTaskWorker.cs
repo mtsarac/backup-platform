@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>One independent deletion at a time; the backup worker retains its own single execution slot.</summary>
 public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
 {
     private readonly Channel<DeleteReplicaTaskSnapshot> _queue = Channel.CreateBounded<DeleteReplicaTaskSnapshot>(new BoundedChannelOptions(1)
@@ -89,7 +88,6 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
                 }
                 catch (OperationCanceledException)
                 {
-                    // Shutdown or loss of the claim: a fresh backend claim can verify an already-deleted object.
                 }
                 catch (Exception exception)
                 {
@@ -185,7 +183,6 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
         }
     }
 
-    /// <summary>An external replica is removed through the connection's own provider, opened with access the backend releases only to this live lease.</summary>
     private DeleteReplicaProviderResolution ResolveExternal(DeleteReplicaTaskSnapshot task) =>
         _external is not null && Guid.TryParse(task.StorageTarget, out var connectionId) && connectionId != Guid.Empty
             ? new(_external.CreateScoped(new DirectStorageScope($"api/agent/replica-deletions/{task.ReplicaId:D}/storage/access",

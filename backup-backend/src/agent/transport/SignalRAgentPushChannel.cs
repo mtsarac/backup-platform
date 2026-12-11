@@ -9,13 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>
-/// <see cref="IAgentPushChannel"/> over a SignalR hub, WebSockets only. The credential and protocol headers travel as
-/// connection HTTP headers (never in the query string). After a successful connect SignalR's own automatic reconnect
-/// handles connection loss with the core backoff; the channel gives up (reports closed) only when the backend rejects
-/// the credential or protocol, so the core can reload the identity and decide, and when the server's hello announces a
-/// different agent identity than the one connecting.
-/// </summary>
 public sealed class SignalRAgentPushChannel : IAgentPushChannel
 {
     private static readonly TimeSpan DefaultServerHelloTimeout = TimeSpan.FromSeconds(15);
@@ -139,7 +132,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
         }
         catch (OperationCanceledException)
         {
-            // Bounded: the connection is abandoned if it does not stop in time.
         }
     }
 
@@ -316,7 +308,7 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
             {
                 if (Volatile.Read(ref EstablishedFlag) && !_stopping)
                 {
-                    _hello = NewHelloSignal(); // every connection starts with its own hello
+                    _hello = NewHelloSignal();
                     Listener.OnReconnecting(AgentTransportFailures.FromException(exception));
                 }
                 return Task.CompletedTask;
@@ -336,7 +328,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
         public IAgentPushChannelListener Listener { get; }
         public long CertificateVersion { get; }
 
-        /// <summary>Connects and waits for a valid server hello. Returns null when connected, otherwise the failure.</summary>
         public async Task<AgentBackendFailure?> StartAsync(CancellationToken cancellationToken)
         {
             try
@@ -376,7 +367,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // Stopping a broken connection must not fail shutdown or reconnect.
             }
             finally
             {
@@ -404,7 +394,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
                 : new AgentBackendFailure(AgentBackendFailureKind.Rejected, "the server hello announced a different agent identity"));
         }
 
-        /// <summary>A reconnected connection only counts once its hello confirms the expected agent; otherwise the channel is closed.</summary>
         private async Task ReportReconnectedAsync(TaskCompletionSource<AgentBackendFailure?> hello)
         {
             AgentBackendFailure? failure;
@@ -446,7 +435,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
             return Task.CompletedTask;
         }
 
-        /// <summary>Gives up on an established connection: reports it closed once and stops it in the background.</summary>
         private void Abort(AgentBackendFailure failure)
         {
             _stopping = true;
@@ -459,7 +447,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
                 }
                 catch (Exception)
                 {
-                    // Already closing; the core stops and disposes the session anyway.
                 }
             });
         }

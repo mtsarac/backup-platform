@@ -4,7 +4,6 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>The backend the agent talks to. Always an absolute HTTPS URI: credentials only ever travel over TLS.</summary>
 public sealed class AgentBackendEndpoint
 {
     private readonly byte[]? _trustedLoopbackHash;
@@ -25,7 +24,6 @@ public sealed class AgentBackendEndpoint
         _trustedLoopbackHash = trustedLoopbackHash;
     }
 
-    /// <summary>The backend root, with a trailing slash so relative request paths append to it.</summary>
     public Uri BaseUri { get; }
 
     internal bool HasLoopbackServerTrust => _trustedLoopbackHash is not null;
@@ -38,10 +36,6 @@ public sealed class AgentBackendEndpoint
         return CryptographicOperations.FixedTimeEquals(loaded.GetCertHash(HashAlgorithmName.SHA256), _trustedLoopbackHash);
     }
 
-    /// <summary>
-    /// Test seam: allows a plain-HTTP loopback address or an explicit loopback server certificate so tests can run a real server.
-    /// Not reachable from other assemblies, so the production HTTPS and trust requirements stay intact.
-    /// </summary>
     internal static AgentBackendEndpoint ForLoopbackTesting(Uri baseUri, X509Certificate2? trustedServerCertificate = null)
     {
         ArgumentNullException.ThrowIfNull(baseUri);

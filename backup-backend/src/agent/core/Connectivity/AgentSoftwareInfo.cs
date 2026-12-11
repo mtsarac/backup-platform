@@ -4,15 +4,10 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Core.Connectivity;
 
-/// <summary>Static facts the heartbeat reports about this agent build and machine.</summary>
 public sealed record AgentSoftwareInfo(string Version, string Platform, string? OsDescription, string? RuntimeVersion)
 {
     private const int MaximumTextLength = 128;
 
-    /// <summary>
-    /// Reads the release version from the assembly's informational version (build metadata after <c>+</c> is dropped),
-    /// falling back to the assembly version, and the platform from the running operating system.
-    /// </summary>
     public static AgentSoftwareInfo Detect(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);

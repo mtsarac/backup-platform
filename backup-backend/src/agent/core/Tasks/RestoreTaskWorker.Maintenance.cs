@@ -79,7 +79,6 @@ public sealed partial class RestoreTaskWorker
         }
     }
 
-    /// <summary>Retries a transient failure until the backend answers or the lease is gone: a finished restore's outcome must reach the backend, and the backend ignores a repeat that agrees with what it recorded.</summary>
     private async Task CompleteAsync(Guid attemptId, RestoreTaskCompletionRequest completion, CancellationToken cancellationToken)
     {
         while (true)

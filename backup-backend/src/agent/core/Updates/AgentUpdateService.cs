@@ -7,7 +7,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.Agent.Core.Updates;
 
-/// <summary>Verifies pinned metadata before downloading, then extracts only verified bounded packages.</summary>
 public sealed class AgentUpdateService
 {
     public const long MaximumPackageBytes = 256L * 1024 * 1024;
@@ -43,7 +42,6 @@ public sealed class AgentUpdateService
         return false;
     }
 
-    /// <summary>Copies with constant memory; excess data, truncation and digest mismatches fail before extraction.</summary>
     public async Task DownloadAsync(Stream source, string destination, AgentUpdateManifest manifest, string platform,
         IReadOnlyDictionary<string, string> trustedKeys, CancellationToken cancellationToken)
     {
@@ -73,7 +71,6 @@ public sealed class AgentUpdateService
         catch { if (created) File.Delete(destination); throw; }
     }
 
-    /// <summary>Revalidates the file handle used for extraction and atomically publishes a new version directory.</summary>
     public async Task<string> StageAsync(string package, string releases, AgentUpdateManifest manifest, string platform,
         IReadOnlyDictionary<string, string> trustedKeys, CancellationToken cancellationToken)
     {
@@ -141,7 +138,6 @@ public sealed class AgentUpdateService
                 await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
             }
             if (actual != length) throw new InvalidDataException("Truncated archive entry.");
-            // The archive is signed and its modes are bounded (no setuid, no group/other write); keep the helper binaries it ships executable (backup-direct-download).
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(destination, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead
                 | (executable ? UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute : 0));
         }
@@ -157,7 +153,7 @@ public sealed class AgentUpdateService
                 var destination = Destination(entry.FullName, directory, (entry.ExternalAttributes >> 16) & 0xFFFF);
                 if (directory) { if (entry.Length != 0) throw new InvalidDataException("Directory entry has content."); continue; }
                 await using var content = entry.Open();
-                await Copy(content, destination, entry.Length, false).ConfigureAwait(false);  // the Windows package: Unix modes do not apply
+                await Copy(content, destination, entry.Length, false).ConfigureAwait(false);
             }
         }
         else
@@ -286,7 +282,6 @@ public sealed class AgentUpdateService
         private void ValidateHeader()
         {
             if (_header.All(value => value == 0)) { _zeroHeaders++; return; }
-            // Reject extension headers before TarReader can allocate their attacker-declared metadata.
             if (_zeroHeaders != 0 || ++_entries > MaximumEntries || _header[156] is not (0 or (byte)'0' or (byte)'5'))
                 throw new InvalidDataException("Only regular ustar files and directories are allowed.");
             long size = 0;

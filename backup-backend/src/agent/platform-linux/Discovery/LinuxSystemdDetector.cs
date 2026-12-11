@@ -4,11 +4,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.Agent.Platform.Linux.Discovery;
 
-/// <summary>
-/// Finds SQL Server (<c>mssql-server</c>) and PostgreSQL (<c>postgresql*</c> units, Debian clusters from <c>pg_lsclusters</c>) registered
-/// with systemd. Ports come from the configuration files when readable, otherwise the engine's default. Read-only: no unit is
-/// started, stopped or queried beyond the list of running ones.
-/// </summary>
 public sealed class LinuxSystemdDetector : IInstanceDetector
 {
     private const int MaximumOutputCharacters = 256 * 1024;
@@ -40,7 +35,6 @@ public sealed class LinuxSystemdDetector : IInstanceDetector
         {
             return DetectionResult.Failed("systemd_failed");
         }
-        // Without systemd the Debian cluster tool can still tell what runs; with neither there is nothing to scan.
         if (systemdUnavailable is not null && !lsClusters.Succeeded)
         {
             return DetectionResult.Unavailable(systemdUnavailable);
@@ -80,10 +74,6 @@ public sealed class LinuxSystemdDetector : IInstanceDetector
         return DetectionResult.Scanned([.. instances.Values]);
     }
 
-    /// <summary>
-    /// Identity and configuration location of a PostgreSQL unit: <c>postgresql@16-main</c> is the Debian cluster 16/main,
-    /// <c>postgresql-16</c> the Red Hat style versioned service, <c>postgresql</c> the unversioned one.
-    /// </summary>
     private static (string Key, string DisplayName, string? Version, string Configuration) DescribePostgreSqlUnit(string unit)
     {
         if (unit.StartsWith("postgresql@", StringComparison.Ordinal))
