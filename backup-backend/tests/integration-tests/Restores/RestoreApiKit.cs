@@ -87,7 +87,8 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
             {
                 Engine = engine, Database = database, Host = "sql-server", IntegratedSecurity = engine == "mssql",
                 DatabaseLogin = engine == "mssql" ? null : new("test-user", "test-password"),
-                CopyOnly = engine == "mssql", Destinations = [agentLocal || backendLocal ? BackupTestDestinations.Local(location: location) : BackupTestDestinations.Central()]
+                CopyOnly = engine == "mssql", Destinations = [agentLocal || backendLocal ? BackupTestDestinations.Local(location: location) : BackupTestDestinations.Central()],
+                EncryptionPolicy = "Off"
             }
         };
         using var created = await Backup.CreateJobRawAsync(body);

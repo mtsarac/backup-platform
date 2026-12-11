@@ -13,7 +13,8 @@ public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture
         name = "Boundary", agentId,
         configuration = new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", "Boundary-S3cret-pw"), Destinations = BackupTestDestinations.LocalBackend
+            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", "Boundary-S3cret-pw"), Destinations = BackupTestDestinations.LocalBackend,
+            EncryptionPolicy = "Off"
         }
     };
 
@@ -66,7 +67,8 @@ public sealed class JobCredentialAgentBoundaryIntegrationTests(PostgreSqlFixture
         name = "Boundary", agentId,
         configuration = new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseCredentialReference = reference, Destinations = BackupTestDestinations.LocalBackend
+            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseCredentialReference = reference, Destinations = BackupTestDestinations.LocalBackend,
+            EncryptionPolicy = "Off"
         }
     };
 

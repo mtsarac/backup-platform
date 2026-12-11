@@ -260,7 +260,8 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
                     Database = "master",
                     Host = "sql-server",
                     IntegratedSecurity = true,
-                    Destinations = [BackupTestDestinations.Central()]
+                    Destinations = [BackupTestDestinations.Central()],
+                    EncryptionPolicy = "Off"
                 }
             });
             Assert.Equal(HttpStatusCode.Created, createdJob.StatusCode);
@@ -327,7 +328,7 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
                 RunId = secondRun,
                 LeaseToken = secondClaim.LeaseToken,
                 LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
-                Configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [destination] }
+                Configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [destination], EncryptionPolicy = "Off" }
             };
             var agentProvider = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(address), new StaticCredentialStore(identity))
                 .CreateBackup(snapshot, destination);
@@ -414,7 +415,7 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             {
                 name = "Central concurrent 1",
                 agentId = scenario.Agent.AgentId,
-                configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()] }
+                configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()], EncryptionPolicy = "Off" }
             });
             var job1 = AgentWorld.ReadJson(job1Resp).GetProperty("id").GetGuid();
             var run1 = await scenario.StartRunAsync(job1);
@@ -425,7 +426,7 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             {
                 name = "Central concurrent 2",
                 agentId = secondAgent.AgentId,
-                configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()] }
+                configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()], EncryptionPolicy = "Off" }
             });
             Assert.Equal(HttpStatusCode.Created, job2Resp.StatusCode);
             var job2 = AgentWorld.ReadJson(job2Resp).GetProperty("id").GetGuid();

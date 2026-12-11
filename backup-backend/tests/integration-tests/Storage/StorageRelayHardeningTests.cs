@@ -82,7 +82,8 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [BackupTestDestinations.Relayed("google-drive", connectionId, primary: true)]
+                Destinations = [BackupTestDestinations.Relayed("google-drive", connectionId, primary: true)],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -141,7 +142,8 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [new BackupDestinationContract { StorageProvider = "google-drive", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true, Direct = true }]
+                Destinations = [new BackupDestinationContract { StorageProvider = "google-drive", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true, Direct = true }],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -185,7 +187,8 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [new BackupDestinationContract { StorageProvider = "sftp", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }]
+                Destinations = [new BackupDestinationContract { StorageProvider = "sftp", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -243,7 +246,8 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [new BackupDestinationContract { StorageProvider = "sftp", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }]
+                Destinations = [new BackupDestinationContract { StorageProvider = "sftp", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -293,7 +297,8 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [new BackupDestinationContract { StorageProvider = "google-drive", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }]
+                Destinations = [new BackupDestinationContract { StorageProvider = "google-drive", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);

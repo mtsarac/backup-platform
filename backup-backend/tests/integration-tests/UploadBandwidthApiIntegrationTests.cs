@@ -372,7 +372,8 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
                     Engine = database.Backup.Engine.Value, Database = source, Host = database.Settings.Endpoint.Host,
                     Port = database.Settings.Endpoint.Port, IntegratedSecurity = false, Encrypt = false, CompressionPolicy = "Disabled",
                     DatabaseLogin = new(database.Credential.UserName, database.Credential.Password.Reveal()),
-                    Destinations = BackupTestDestinations.LocalAgent
+                    Destinations = BackupTestDestinations.LocalAgent,
+                    EncryptionPolicy = "Off"
                 }
             });
             Assert.True(jobResponse.StatusCode == HttpStatusCode.Created, await jobResponse.Content.ReadAsStringAsync());

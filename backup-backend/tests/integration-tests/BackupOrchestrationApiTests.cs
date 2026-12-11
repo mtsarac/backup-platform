@@ -80,7 +80,8 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         var agent = await world.EnrollAsync(setup);
         var body = new CreateBackupJobRequestBody("No destinations", agent.AgentId, new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = true
+            Database = "master", Host = "sql-server", IntegratedSecurity = true,
+            EncryptionPolicy = "Off"
         });
 
         using var response = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/backup-jobs", body);
@@ -367,7 +368,8 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
 
     private static CreateBackupJobRequestBody Job(Guid agentId) => new("Manual full backup", agentId, new BackupExecutionConfiguration
     {
-        Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend
+        Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend,
+        EncryptionPolicy = "Off"
     });
     private sealed record CreateBackupJobRequestBody(string Name, Guid AgentId, BackupExecutionConfiguration Configuration);
     private static async Task<HttpResponseMessage> StartAsync(BrowserSession session, string root, Guid jobId, string key)

@@ -215,6 +215,12 @@ public sealed class ArtifactEncryptionPolicyTests
         Assert.Throws<ArgumentException>(() => (off with { EncryptionPolicy = "Always" }).Validate());
         Assert.Equal("Optional", BackupOrchestrator.ToWire(off with { EncryptionPolicy = "Optional" }).EncryptionPolicy);
     }
+    [Fact]
+    public void ApiConfigurationOmittingEncryptionPolicyDefaultsToRequired()
+    {
+        var configuration = System.Text.Json.JsonSerializer.Deserialize<BackupExecutionConfiguration>("{\"engine\":\"mssql\"}")!;
+        Assert.Equal("Required", configuration.EncryptionPolicy);
+    }
 
     [Fact]
     public void ConfigurationSavedBeforeEncryptionExistedDeserializesAsOff()

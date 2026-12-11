@@ -63,7 +63,8 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         agentId,
         configuration = new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend
+            Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend,
+            EncryptionPolicy = "Off"
         },
         retryPolicy,
         overlapPolicy

@@ -112,7 +112,7 @@ public sealed class MsSqlManualAgentSmokeTests(PostgreSqlFixture database, ITest
         Host = sql.Host, Port = sql.Port, Database = databaseName,
         DatabaseLogin = new(sql.User, sql.Password), TrustServerCertificate = true,
         StagingReference = "default", Destinations = BackupTestDestinations.LocalAgent, StoragePrefix = "manual",
-        CopyOnly = true, ChecksumPolicy = "Required", CompressionPolicy = "Preferred"
+        CopyOnly = true, ChecksumPolicy = "Required", CompressionPolicy = "Preferred", EncryptionPolicy = "Off"
     };
 
     private static async Task<Guid> CreateJobAsync(TenantSetup tenant, EnrolledAgent agent, BackupExecutionConfiguration configuration)

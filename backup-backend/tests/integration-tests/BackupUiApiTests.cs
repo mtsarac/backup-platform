@@ -16,7 +16,7 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var first = await scenario.StartRunAsync(job);
         var session = await scenario.SessionAsync();
         var body = new { name = "Updated job", agentId = scenario.Agent.AgentId,
-            configuration = new BackupExecutionConfiguration { Database = "updated-database", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent },
+            configuration = new BackupExecutionConfiguration { Database = "updated-database", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, EncryptionPolicy = "Off" },
             retryPolicy = new { maxAttempts = 5 }, overlapPolicy = "Queue" };
         using var edited = await session.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}", body);
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
@@ -88,7 +88,7 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var job = await scenario.CreateJobAsync();
         var hostile = "password-secret/../../outside";
         var body = new { name = "Invalid", agentId = scenario.Agent.AgentId,
-            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, StoragePrefix = hostile } };
+            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, StoragePrefix = hostile, EncryptionPolicy = "Off" } };
         using var response = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}", body);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("configuration.storagePrefix", AgentWorld.ReadJson(response).GetProperty("field").GetString());
@@ -187,7 +187,7 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
     {
         name,
         agentId,
-        configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend },
+        configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend, EncryptionPolicy = "Off" },
         schedule,
         removeSchedule,
         retention,
@@ -329,7 +329,7 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
             {
                 name,
                 agentId,
-                configuration = new BackupExecutionConfiguration { Database = name, Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent }
+                configuration = new BackupExecutionConfiguration { Database = name, Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, EncryptionPolicy = "Off" }
             });
             Assert.Equal(HttpStatusCode.Created, res.StatusCode);
             return AgentWorld.ReadJson(res).GetProperty("id").GetGuid();

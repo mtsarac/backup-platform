@@ -17,7 +17,8 @@ public sealed class BackupJobIdempotencyApiTests(PostgreSqlFixture fixture) : IC
         name, agentId,
         configuration = new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", password), Destinations = BackupTestDestinations.LocalBackend
+            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", password), Destinations = BackupTestDestinations.LocalBackend,
+            EncryptionPolicy = "Off"
         }
     };
 
@@ -145,7 +146,7 @@ public sealed class BackupJobIdempotencyApiTests(PostgreSqlFixture fixture) : IC
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var bad = new { name = "x", agentId = scenario.Agent.AgentId, configuration = new BackupExecutionConfiguration
-            { Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", Password), Destinations = BackupTestDestinations.LocalBackend },
+            { Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", Password), Destinations = BackupTestDestinations.LocalBackend, EncryptionPolicy = "Off" },
             retryPolicy = new { maxAttempts = 9999 } };
         using var rejected = await Post(scenario, bad, "key-7");
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);

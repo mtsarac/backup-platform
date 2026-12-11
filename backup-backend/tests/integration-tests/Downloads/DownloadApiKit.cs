@@ -47,7 +47,8 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
             configuration = new BackupPlatform.Contracts.Backups.BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [agentLocal ? BackupTestDestinations.Local() : BackupTestDestinations.Central()]
+                Destinations = [agentLocal ? BackupTestDestinations.Local() : BackupTestDestinations.Central()],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, jobResponse.StatusCode);

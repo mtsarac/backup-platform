@@ -16,7 +16,7 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
     {
         name = "Scheduled full backup",
         agentId,
-        configuration = new BackupPlatform.Contracts.Backups.BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend },
+        configuration = new BackupPlatform.Contracts.Backups.BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend, EncryptionPolicy = "Off" },
         overlapPolicy = overlap,
         schedule
     };
