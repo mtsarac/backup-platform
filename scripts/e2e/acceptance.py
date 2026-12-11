@@ -36,23 +36,26 @@ def enrollment():
     return {"agents": sorted(agents)}
 
 
-@scenario("accept/role-denied: a Viewer reads but cannot create jobs, start runs or restore")
+@scenario("accept/role-denied: a tenant admin reads only its own tenant and is denied another tenant and platform operations")
 def role_denied():
-    P = api.login(); login, pw = f"e2e-accept-viewer-{uuid.uuid4().hex[:6]}", secrets.token_urlsafe(18) + "Aa1!"
-    tid = lib.ST["a"]["tenantId"]
+    P = api.login(); tid_a, tid_b = lib.ST["a"]["tenantId"], lib.ST["b"]["tenantId"]
+    login, pw = f"e2e-accept-tenant-{uuid.uuid4().hex[:6]}", secrets.token_urlsafe(18) + "Aa1!"
     def plat(method, path, body=None): return P.request(method, BASE + path, json=body, headers={"Idempotency-Key": uuid.uuid4().hex})
-    u = plat("POST", "/api/platform/users", {"loginIdentifier": login, "displayName": "E2E accept viewer", "password": pw}); check(u.status_code == 201, f"create user {u.status_code}")
+    u = plat("POST", "/api/platform/users", {"username": login, "email": f"{login}@example.test", "displayName": "E2E accept tenant admin",
+                                            "password": pw, "role": "UserAdmin", "tenantIds": [tid_b]})
+    check(u.status_code == 201, f"create user {u.status_code} {u.text[:150]}")
     uid = u.json().get("userId") or u.json().get("id")
-    m = plat("POST", f"/api/platform/tenants/{tid}/memberships", {"userId": uid, "role": "Viewer"}); check(m.status_code == 201, f"membership {m.status_code}")
     try:
-        s = api.login(login, pw); base = f"{BASE}/api/tenants/{tid}"
-        go = lambda method, path, body=None: s.request(method, base + path, json=body, headers={"Idempotency-Key": uuid.uuid4().hex}).status_code
-        g = guid(); got = {"read jobs": go("GET", "/backup-jobs"), "create job": go("POST", "/backup-jobs", {}), "start run": go("POST", f"/backup-jobs/{g}/runs", {}),
-                           "restore": go("POST", f"/backup-artifacts/{g}/restore", {})}
-        want = {"read jobs": 200, "create job": 403, "start run": 403, "restore": 403}
-        check(got == want, f"viewer outcomes {got}, expected {want}")
+        s = api.login(login, pw)
+        changed = s.post(BASE + "/api/auth/change-password", json={"currentPassword": pw, "newPassword": pw + "z9"})
+        if changed.ok: pw += "z9"; s = api.login(login, pw)
+        got = {"own tenant": s.get(BASE + f"/api/tenants/{tid_b}/backup-jobs").status_code,
+               "other tenant": s.get(BASE + f"/api/tenants/{tid_a}/backup-jobs").status_code,
+               "platform users": s.get(BASE + "/api/platform/users").status_code}
+        want = {"own tenant": 200, "other tenant": 403, "platform users": 403}
+        check(got == want, f"tenant admin outcomes {got}, expected {want}")
     finally:
-        plat("DELETE", f"/api/platform/tenants/{tid}/memberships/{uid}")
+        plat("POST", f"/api/platform/users/{uid}/disable", {"reason": "e2e acceptance cleanup"})
     return got
 
 

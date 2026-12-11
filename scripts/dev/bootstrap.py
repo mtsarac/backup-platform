@@ -64,14 +64,33 @@ def find_by(items, key, value):
     return next((item for item in items if item[key] == value), None)
 
 
-def ensure_user(platform, accounts, prefix, display):
-    login = accounts[prefix + '_login']
-    status, user = platform.call('POST', '/api/platform/users',
-                                 {'loginIdentifier': login, 'password': accounts[prefix + '_password'], 'displayName': display}, expect=(201, 409))
-    if status == 201:
-        return user['userId']
-    _, page = platform.call('GET', '/api/platform/users?search=' + login + '&pageSize=100')
-    return find_by(page['items'], 'loginIdentifier', login)['userId']
+def update_account(path, key, value):
+    lines = Path(path).read_text().splitlines()
+    lines = [f'{key}: {json.dumps(value)}' if line.startswith(key + ':') else line for line in lines]
+    fd = os.open(path + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as handle:
+        handle.write('\n'.join(lines) + '\n')
+    os.replace(path + '.tmp', path)
+
+
+def ensure_tenant_admin(platform, session, options, tenant_id, prefix, display):
+    accounts = read_accounts(options.accounts_file)
+    login, password = accounts[prefix + '_login'], accounts[prefix + '_password']
+    payload = {'username': login, 'email': f'{login}@example.test', 'displayName': display,
+               'password': password, 'role': 'UserAdmin', 'tenantIds': [tenant_id]}
+    status, user = platform.call('POST', '/api/platform/users', payload, expect=(201, 409))
+    if status == 409:
+        _, page = platform.call('GET', '/api/platform/users?search=' + login + '&pageSize=100')
+        user = find_by(page['items'], 'username', login)
+        if user is None:
+            raise FixtureFailure('The existing account could not be found by its login identifier.')
+    _, outcome = session.call('POST', '/api/auth/login', {'loginIdentifier': login, 'password': password})
+    if outcome and outcome.get('passwordChangeRequired'):
+        changed = password + 'z9'
+        session.csrf = None
+        session.call('POST', '/api/auth/change-password', {'currentPassword': password, 'newPassword': changed})
+        update_account(options.accounts_file, prefix + '_password', changed)
+    return user['userId']
 
 
 def seed(options):
@@ -85,9 +104,8 @@ def seed(options):
         _, tenant = platform.call('POST', '/api/platform/tenants', {'name': TENANT_NAME})
     tenant_id = tenant['tenantId']
 
-    for prefix, display, role in (('tenant_owner', 'Local Owner', 'Owner'), ('tenant_operator', 'Local Operator', 'Operator')):
-        user_id = ensure_user(platform, accounts, prefix, display)
-        platform.call('POST', f'/api/platform/tenants/{tenant_id}/memberships', {'userId': user_id, 'role': role}, expect=(201, 409))
+    for prefix, display in (('tenant_owner', 'Local Owner'), ('tenant_operator', 'Local Operator')):
+        ensure_tenant_admin(platform, Api(options.server, options.certificate), options, tenant_id, prefix, display)
 
     _, plans = platform.call('GET', '/api/platform/plans?pageSize=100')
     plan = find_by(plans['items'], 'name', PLAN_NAME)

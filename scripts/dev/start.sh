@@ -78,6 +78,7 @@ if [[ ! -f $BP_DEV_ACCOUNTS_FILE ]] || ! grep -q '^platform_admin_login:' "$BP_D
         --mssql-port "$BP_DEV_MSSQL_PORT" --sql-reference "$BP_DEV_SQL_CREDENTIAL_REFERENCE"
     BACKUP_PLATFORM_BOOTSTRAP_LOGIN=$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$BP_DEV_ACCOUNTS_FILE" platform_admin_login) \
     BACKUP_PLATFORM_BOOTSTRAP_PASSWORD=$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$BP_DEV_ACCOUNTS_FILE" platform_admin_password) \
+    BACKUP_PLATFORM_BOOTSTRAP_EMAIL="$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$BP_DEV_ACCOUNTS_FILE" platform_admin_login)@example.test" \
     BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Local PlatformAdmin' \
         run_redacted dotnet "$BP_DEV_API_DLL" --bootstrap-user >/dev/null
     printf 'PlatformAdmin bootstrapped\n'
