@@ -53,12 +53,10 @@ def one(name, e):
         job, rid, art, _ = flows.run_backup(t, e["agent"], f"dedupe57 {name}", flows.db_job_config(e["engine"], e["cfg"], [flows.local_dest()], encrypt=e["encrypt"]), timeout=600)
         ev["artifact"] = art["id"]; a = art["id"]
         sql(e["create"].format(EXIST)); sql(e["marker"], EXIST)
-        # NewDatabase onto a free name: pre-check, then the real restore (the plan re-emits the pre-check checks).
         req, d = run_precheck(t, e, a, NEW, "NewDatabase"); assert d["status"] == "Succeeded", d["status"]; seen("precheck NewDatabase", d)
         s = t.call("POST", f"/backup-artifacts/{a}/restore", req); d = t.wait(f"/restores/{s.get('id', s.get('restoreId'))}", timeout=900)
         assert d["status"] == "Succeeded", f"restore {d['status']}: {json.dumps(d)[:500]}"; seen("restore NewDatabase", d)
         _, d = run_precheck(t, e, a, EXIST, "ReplaceExistingDatabase"); assert d["status"] == "Succeeded", d["status"]; seen("precheck ReplaceExistingDatabase", d)
-        # Failure paths: the failed check is present once and the real restore is stopped with the same reason, target untouched.
         for label, db, mode, code in (("NewDatabase onto existing", EXIST, "NewDatabase", "TargetDatabaseExists"), ("ReplaceExistingDatabase onto missing", MISSING, "ReplaceExistingDatabase", "TargetDatabaseNotFound")):
             req, d = run_precheck(t, e, a, db, mode); seen("precheck " + label, d)
             assert d["status"] == "Failed" and d["failureCode"] == code, f"{label}: {d['status']} {d.get('failureCode')}"

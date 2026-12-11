@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Random sample databases (bpsample_*) with real rows on the four backup targets, for exercising backup/restore by hand:
-#   laptop Docker SQL Server (container mssql) and PostgreSQL (container postgres), Windows VM SQL Server MSSQLSERVER25 and PostgreSQL.
-#   sample-databases.sh create [--target local-mssql|local-pg|vm-mssql|vm-pg|all] [--count N]   N databases per target (default 3, sizes ~5/25/70 MB, cycling)
-#   sample-databases.sh list   [--target ...]
-#   sample-databases.sh drop   [--target ...]   drops only databases named bpsample_*; nothing else is ever touched
-# Credentials come from docs/test-cred.yaml at runtime and are handed to the client containers by environment, never printed.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -27,7 +21,7 @@ local_mssql_password=$BACKUP_PLATFORM_TEST_MSSQL_PASSWORD
 local_mssql_user=$BACKUP_PLATFORM_TEST_MSSQL_USER
 local_pg_password=$BACKUP_PLATFORM_TEST_POSTGRES_PASSWORD
 vm_host=${WINDOWS_SSH_HOST:-192.168.122.218}
-unset BACKUP_PLATFORM_TEST_MSSQL_HOST BACKUP_PLATFORM_TEST_MSSQL_PORT BACKUP_PLATFORM_TEST_MSSQL_USER BACKUP_PLATFORM_TEST_MSSQL_PASSWORD  # explicit environment wins in local-env.py
+unset BACKUP_PLATFORM_TEST_MSSQL_HOST BACKUP_PLATFORM_TEST_MSSQL_PORT BACKUP_PLATFORM_TEST_MSSQL_USER BACKUP_PLATFORM_TEST_MSSQL_PASSWORD
 BP_MSSQL_PROFILE=windows load_local_env
 vm_mssql_password=$BACKUP_PLATFORM_TEST_MSSQL_PASSWORD
 vm_mssql_user=$BACKUP_PLATFORM_TEST_MSSQL_USER
@@ -37,16 +31,14 @@ vm_pg_user=$BACKUP_PLATFORM_TEST_WINDOWS_POSTGRES_USER
 
 words_a=(amber brisk cobalt dusty ember fuzzy golden hazel indigo jolly keen lunar mellow nimble opal plush quartz rustic sunny tidal umber vivid witty zesty)
 words_b=(anchor bridge canyon delta engine forest garden harbor island jungle kernel lagoon meadow nebula orchard pebble quarry river summit tunnel valley willow)
-scales=(1 5 15)   # orders = 10000 x scale, customers = 2000 x scale
+scales=(1 5 15)
 rand_name() { printf 'bpsample_%s_%s_%s' "${words_a[RANDOM % ${#words_a[@]}]}" "${words_b[RANDOM % ${#words_b[@]}]}" "$(openssl rand -hex 2)"; }
 
-# Local servers: clients run inside the owned Docker containers. The VM SQL Server is reached over the libvirt bridge; the VM PostgreSQL accepts only
-# local connections (pg_hba.conf is left untouched), so psql runs on the VM through the owned SSH helper with a disposable script that streams via stdin.
-mssql() { # host user password
+mssql() {
     docker exec -i -e SQLCMDPASSWORD="$3" mssql /opt/mssql-tools18/bin/sqlcmd -S "$1" -U "$2" -C -b -h -1 -W
 }
 ps_quote() { printf "'%s'" "${1//\'/\'\'}"; }
-vm_psql() { # user password [psql args]; SQL on stdin
+vm_psql() {
     local user=$1 password=$2 sql='' arg args='' script
     shift 2
     [[ " $* " == *" -c "* ]] || sql=$(cat)
@@ -60,13 +52,13 @@ vm_psql() { # user password [psql args]; SQL on stdin
     rm -f -- "$script"
     return "$status"
 }
-pg() { # host user password [psql args]
+pg() {
     local host=$1 user=$2 password=$3; shift 3
     if [[ $host == "$vm_host" ]]; then vm_psql "$user" "$password" "$@"; return; fi
     docker exec -i -e PGPASSWORD="$password" postgres psql -h "$host" -U "$user" -v ON_ERROR_STOP=1 -q -At "$@"
 }
 
-mssql_create() { # host user password name scale
+mssql_create() {
     local name=$4 scale=$5 customers=$((2000 * $5)) orders=$((10000 * $5))
     mssql "$1" "$2" "$3" <<SQL
 SET NOCOUNT ON;
@@ -91,7 +83,7 @@ GO
 SQL
 }
 
-pg_create() { # host user password name scale
+pg_create() {
     local name=$4 customers=$((2000 * $5)) orders=$((10000 * $5))
     pg "$1" "$2" "$3" -d postgres -c "CREATE DATABASE $name"
     pg "$1" "$2" "$3" -d "$name" <<SQL
@@ -118,7 +110,7 @@ SQL
 }
 pg_list() { pg "$1" "$2" "$3" -d postgres -c "SELECT datname, pg_database_size(datname) / 1048576 FROM pg_database WHERE datname LIKE 'bpsample\_%' ORDER BY 1"; }
 
-mssql_drop() { # host user password
+mssql_drop() {
     local db
     while read -r db _; do
         [[ $db == bpsample_* ]] || continue
@@ -140,7 +132,7 @@ pg_drop() {
     done < <(pg_list "$1" "$2" "$3")
 }
 
-run() { # label kind host user password
+run() {
     local label=$1 kind=$2; shift 2
     printf '%s\n' "== $label"
     case $action in

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Isolated stack for the Database Auto Discovery acceptance: its own PostgreSQL (platform database), SQL Server and PostgreSQL target containers
-# (all named bp-disc-*), API, Vite and a Linux Agent. Touches nothing of the persistent dev stack (no shared container, database, port or state directory).
-#   discovery-stack.sh up | down | status | restart-api | stop-agent | start-agent | kill-agent
-# State and secrets live in $BP_DISC_HOME (default /tmp/bp-discovery-acceptance, 0700); secrets are never printed.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -11,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../lib" && pwd)/common.sh"
 H=${BP_DISC_HOME:-/tmp/bp-discovery-acceptance}
 API_PORT=${BP_DISC_API_PORT:-7391} WEB_PORT=${BP_DISC_WEB_PORT:-5391}
 PG_PORT=55431 MSSQL_PORT=55433 TARGET_PG_PORT=55435
-PUBLIC_HOST=${BP_DISC_PUBLIC_HOST:-192.168.122.1}   # libvirt bridge: lets the Windows VM reach this API
+PUBLIC_HOST=${BP_DISC_PUBLIC_HOST:-192.168.122.1}
 API_DLL="$REPO_ROOT/backup-backend/src/hosts/api/bin/Release/net10.0/BackupPlatform.Api.dll"
 AGENT_DIR="$H/agent-bin"
 
@@ -45,7 +41,7 @@ start_agent() {
     pid_alive agent || { tail -n 20 "$H/log/agent.log" >&2; fail 'Agent exited during startup.'; }
 }
 
-container() { # name image port internal-port env... ; idempotent, owned names only
+container() {
     local name=$1 image=$2 port=$3 internal=$4; shift 4
     docker container inspect "$name" >/dev/null 2>&1 && { docker start "$name" >/dev/null; return 0; }
     docker run --detach --name "$name" --publish "127.0.0.1:$port:$internal" "$@" "$image" >/dev/null
@@ -72,7 +68,6 @@ up)
     done
     for _ in $(seq 1 90); do docker logs bp-disc-mssql 2>&1 | grep -q 'SQL Server is now ready for client connections' && break; sleep 2; done
     for db in DiscSales DiscHr; do
-        # The first logins right after "ready" can still fail while the instance finishes initialising.
         for attempt in $(seq 1 30); do
             docker exec -e SQLCMDPASSWORD="$MSSQL_PASSWORD" bp-disc-mssql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "IF DB_ID('$db') IS NULL CREATE DATABASE [$db]" >/dev/null 2>&1 && break
             (( attempt < 30 )) || fail 'SQL Server did not accept the SA login.'

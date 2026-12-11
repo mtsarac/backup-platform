@@ -18,7 +18,7 @@ lab = importlib.import_module("lab-selfupdate")
 KEY_ID, RID, OLD, NEW, RETIRED = "e2e", "linux-x64", "0.0.0", "0.0.1", "1.0.10"
 SERVER = api.BASE
 ROOT, STATE, ETC, UNIT = "/opt/backup-platform-agent", "/var/lib/backup-platform-agent", "/etc/backup-platform-agent", "backup-platform-agent"
-STORE = "/app/agent-updates"  # the api container's release store (AgentUpdates:PackagesDirectory default)
+STORE = "/app/agent-updates"
 RELEASES = f"{STORE}/{RID}"
 BUILDS = api.ROOT / "docs/test-environment/agent-builds"
 DEPLOY = api.ROOT / "backup-backend/deploy/linux"
@@ -62,7 +62,6 @@ def sign(version, pkg, key, key_id=KEY_ID, rid=RID):
 
 
 def publish(admin, manifest, pkg):
-    # The package is the raw request body, the signed manifest a base64 JSON header: the API streams the body to disk.
     return admin.post(f"{api.BASE}/api/platform/agent-updates", data=pkg, timeout=300,
                       headers={"Idempotency-Key": uuid.uuid4().hex, "Content-Type": "application/octet-stream", "X-Agent-Update-Manifest": base64.b64encode(json.dumps(manifest).encode()).decode()})
 
@@ -121,10 +120,9 @@ def self_update(t):
     key, pem = lab.signing_key(), lab.public_pem()
     admin = api.login(); name = f"selfupdate-e2e-{uuid.uuid4().hex[:4]}"
     pkg = package(build(NEW))
-    api_sh(f"rm -rf {RELEASES}")  # a previous run's release would be published over (and an agent would update at once)
+    api_sh(f"rm -rf {RELEASES}")
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="e2e-manifest-"))
 
-    # 1. the api refuses a manifest altered after signing and one signed by a key it does not trust (the signature is checked before the package, so a stub package is enough)
     forged = sign(NEW, pkg, key); forged["payload"]["packageSha256"] = hashlib.sha256(b"another package").hexdigest()
     r = publish(admin, forged, b"stub"); check((r.status_code, r.json().get("error")) == (400, "invalid_manifest_signature"), f"altered manifest published: {r.status_code} {r.text[:150]}")
     r = publish(admin, sign(NEW, pkg, key, key_id="unknownkey"), b"stub"); check((r.status_code, r.json().get("error")) == (400, "untrusted_signing_key"), f"untrusted key id: {r.status_code} {r.text[:150]}")
@@ -136,11 +134,10 @@ def self_update(t):
         before = wait_agent(t, name, OLD)
         check(vm(f"readlink {ROOT}/current") == f"releases/{OLD}", f"the new agent is not on the installed {OLD} release")
 
-        # 2. a signed release is published, then its stored manifest is tampered with on the api's volume: the agent must reject it on its own
         r = publish(admin, sign(NEW, pkg, key), pkg); check(r.status_code == 201, f"publish of the signed release: {r.status_code} {r.text[:200]}")
         manifest_path = f"{RELEASES}/{NEW}/manifest.json"
         subprocess.run(["docker", "cp", f"bp-api:{manifest_path}", str(tmp / "good.json")], check=True, capture_output=True)
-        bad = json.loads((tmp / "good.json").read_text()); bad["Payload"]["PublishedAt"] = "2027-01-01T00:00:00+00:00"  # nothing but the signature covers this field, so only a signature check can refuse the manifest
+        bad = json.loads((tmp / "good.json").read_text()); bad["Payload"]["PublishedAt"] = "2027-01-01T00:00:00+00:00"
         (tmp / "bad.json").write_text(json.dumps(bad))
         subprocess.run(["docker", "cp", str(tmp / "bad.json"), f"bp-api:{manifest_path}"], check=True, capture_output=True)
         since = vm("date +%s")
@@ -153,7 +150,6 @@ def self_update(t):
         state = vm(f"readlink {ROOT}/current; ls -A {ROOT}/releases; sudo ls -A {STATE}/updates; test ! -e {ROOT}/.pending && echo no-pending")
         check(state.splitlines() == [f"releases/{OLD}", OLD, "no-pending"], f"after the rejection the agent has staged or activated something: {state!r}")
 
-        # 3. the genuine manifest is back: the agent updates itself and comes back online with a new version and the same identity
         subprocess.run(["docker", "cp", str(tmp / "good.json"), f"bp-api:{manifest_path}"], check=True, capture_output=True)
         vm(f"sudo systemctl restart {UNIT}")
         after = wait_agent(t, name, NEW)
@@ -162,7 +158,6 @@ def self_update(t):
         while time.time() < end and vm(f"test -e {ROOT}/.pending && echo pending") == "pending": time.sleep(2)
         state = vm(f"readlink {ROOT}/current; readlink {ROOT}/.previous; ls -A {ROOT}/releases; test ! -e {ROOT}/.pending && echo acknowledged; systemctl is-active {UNIT}; pgrep -af {ROOT}/releases/{NEW}/BackupPlatform.Agent.Host | wc -l")
         check(state.splitlines() == [f"releases/{NEW}", f"releases/{OLD}", OLD, NEW, "acknowledged", "active", "1"], f"after the update: {state!r}")
-        # The WebRTC download helper ships in the release; an update that drops its execute bit silently ends agent-direct downloads on that agent.
         helper = f"{ROOT}/releases/{NEW}/backup-direct-download"
         check(vm(f"sudo test -x {helper} && echo yes") == "yes", "the updated release's backup-direct-download is not executable: " + vm(f"sudo ls -l {helper} {ROOT}/releases/{OLD}/backup-direct-download"))
 
@@ -198,8 +193,6 @@ def windows_build(version):
 
 
 def windows_ps(host, script, secrets=()):
-    # Read from stdin, PowerShell holds a trailing try/catch back until a blank line follows it (without one the script silently never runs), and `-Command -` exits 0 after a parse error:
-    # success therefore needs the sentinel printed as the script's last statement.
     done = uuid.uuid4().hex
     r = subprocess.run(["ssh", host, "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command -"],
                        input="$ErrorActionPreference='Stop'\ntry {\n" + script + f"\nWrite-Output '{done}'\n}} catch {{ Write-Error $_; exit 1 }}\n\n",
@@ -221,7 +214,7 @@ def windows_self_update(t):
     check(lab.KEY.exists(), "Missing e2e signing key; configure the backend to trust it before running.")
     key = lab.signing_key(); pem = lab.public_pem()
     admin = api.login()
-    rc, output = api_sh(f"test ! -e {STORE}/win-x64")  # the agent would update at its first check if a release were already published
+    rc, output = api_sh(f"test ! -e {STORE}/win-x64")
     check(rc == 0, f"Windows release store must be absent on the isolated backend: {output}")
     windows_ps(host, """
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'SSH PowerShell must run elevated.' }
@@ -309,7 +302,7 @@ if (Test-Path "$root\\.e2e-owned") {{
 Remove-Item -LiteralPath (Join-Path $HOME '{remote_zip}') -Force -ErrorAction SilentlyContinue
 """)
                 finally:
-                    api_sh(f"rm -rf {STORE}/win-x64")  # leave the isolated store empty so the scenario can run again
+                    api_sh(f"rm -rf {STORE}/win-x64")
 
 
 if __name__ == "__main__":

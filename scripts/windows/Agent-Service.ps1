@@ -35,7 +35,6 @@ try {
             $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
         }
         'logs' {
-            # No entries is distinct from an inaccessible/missing event source.
             if (-not [Diagnostics.EventLog]::SourceExists($serviceName)) {
                 throw 'The BackupAgent Application event source is missing.'
             }
@@ -114,7 +113,6 @@ try {
                 $response = $_.Exception.Response
                 Write-Output ('Backend HTTPS reachable; HTTP status: ' + [int] $response.StatusCode)
             } else {
-                # Avoid echoing BaseUri, credentials, or query strings in exception messages.
                 throw ('Backend HTTPS reachability failed: ' + $_.Exception.Status)
             }
         } finally { if ($response) { $response.Close() } }

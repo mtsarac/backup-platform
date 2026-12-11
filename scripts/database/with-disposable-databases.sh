@@ -18,7 +18,6 @@ require_command python3
 load_local_env
 export POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:18}"
 export MSSQL_IMAGE="${MSSQL_IMAGE:-mcr.microsoft.com/mssql/server:2025-latest}"
-# Do not silently pull multi-GB images on a slow local connection.
 required_images=("$POSTGRES_IMAGE")
 (( postgres_only )) || required_images+=("$MSSQL_IMAGE")
 for image in "${required_images[@]}"; do
@@ -30,7 +29,6 @@ suffix=${work_dir##*/}
 export POSTGRES_CONTAINER="bp-local-pg-${suffix}"
 export MSSQL_CONTAINER="bp-local-sql-${suffix}"
 export MSSQL_WORK_DIR="${work_dir}/mssql"
-# Docker chooses and binds loopback ports atomically instead of probing and releasing them first.
 export BACKUP_PLATFORM_TEST_POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 export POSTGRES_PASSWORD="$BACKUP_PLATFORM_TEST_POSTGRES_PASSWORD"
 BP_CLEANUP_CONTAINERS+=("$POSTGRES_CONTAINER")

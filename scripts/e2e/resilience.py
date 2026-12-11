@@ -67,7 +67,7 @@ def storage_outage(t):
     assert d["status"] == "Paused" and d.get("pauseReason") == "PausedByNetworkError", (d["status"], d.get("pauseReason"))
     t.call("POST", f"/backup-runs/{rid}/resume", {})
     d2 = t.wait(f"/backup-runs/{rid}", timeout=400, stop_on=lib.TERMINAL + ("Paused",))
-    if d2["status"] == "Paused":  # a first resume can stall (see ops/pause-resume-and-cancel)
+    if d2["status"] == "Paused":
         t.call("POST", f"/backup-runs/{rid}/resume", {}); d2 = t.wait(f"/backup-runs/{rid}", timeout=400, stop_on=lib.TERMINAL + ("Paused",))
     assert d2["status"] == "Succeeded", f"after resume: {d2['status']}"
     return {"pauseReason": d["pauseReason"], "afterResume": d2["status"]}
@@ -84,7 +84,7 @@ def storage_hang(t):
     finally:
         subprocess.run(["docker", "unpause", "bpe2e-minio"], capture_output=True)
     state = d["status"]
-    for _ in range(3):  # leave nothing half-done behind
+    for _ in range(3):
         d = t.wait(f"/backup-runs/{rid}", timeout=300, stop_on=lib.TERMINAL + ("Paused",))
         if d["status"] == "Paused": t.call("POST", f"/backup-runs/{rid}/resume", {})
         else: break

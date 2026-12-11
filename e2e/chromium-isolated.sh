@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Runs Chromium in its own user+network namespace (pasta) so host link/address/route events
-# (docker, libvirt, WARP, NetBird) never reach Chromium's NetworkChangeNotifier (#306, ERR_NETWORK_CHANGED).
-# pasta cannot wrap the command itself: it closes fds 3/4, which Playwright uses as the CDP pipe.
-# So create the namespaces first, attach pasta to them, then let Chromium start inside.
-# Falls back to plain Chromium when pasta is missing or E2E_NETNS=0.
-# Every launch gets its own NetLog (<path>.<pid>) and, when isolated, a timestamped log of the events inside the namespace (<path>.<pid>.ns.log).
 chromium="${CHROMIUM_REAL_PATH:-/usr/bin/chromium}"
 args=()
 for a in "$@"; do

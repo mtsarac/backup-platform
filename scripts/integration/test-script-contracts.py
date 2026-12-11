@@ -325,7 +325,6 @@ class WindowsTransport(unittest.TestCase):
         self.assertIn('Expected transport contract failure.', result.stdout + result.stderr)
 
     def test_file_payload_completes_without_waiting_for_stdin_eof(self):
-        # A read-only existing script: no install, database edits or disposable account.
         result = self.invoke('--file', str(REPO / 'scripts/windows/Agent-Service.ps1'), '--', '-Action', 'status')
         self.assertEqual(result.returncode, 0)
 

@@ -8,7 +8,6 @@ from lib import ST, scenario
 PFX = "gap-sp-"
 DIR = pathlib.Path("/tmp/gap-sp"); STATE = DIR / "state.json"
 PKG = os.path.expanduser("~/.local/share/bpe2e-host-agent/pkg/backup-agent-linux-x64-1.0.0/bin")
-# the agent uploads to MinIO itself (TLS), so its trust file holds the app certificate AND the MinIO certificate
 CERT = "/tmp/gap-sp/ca.pem"
 MB = 1024 * 1024
 
@@ -91,7 +90,7 @@ def ensure_agent(key, name, sftp_allow=None, extra_env=None):
 
 
 def stop_agent(name): return sh("systemctl", "--user", "stop", f"{PFX}{name}-agent")
-def start_agent(name):  # a stopped transient unit is gone (--collect), so it is re-created by ensure_agent
+def start_agent(name):
     return None
 
 

@@ -109,7 +109,7 @@ def size_anomaly_flag(t):
 def repair_flag(t):
     artifact = t.call("GET", "/backup-artifacts?pageSize=1")["items"][0]["id"]
     listing = lambda: t.raw("GET", f"/backup-artifacts/{artifact}/repairs")
-    start = lambda: t.raw("POST", f"/backup-artifacts/{artifact}/repairs", {"storageConnectionId": str(uuid.uuid4())})  # a made-up connection: the handler refuses it, so no repair ever starts
+    start = lambda: t.raw("POST", f"/backup-artifacts/{artifact}/repairs", {"storageConnectionId": str(uuid.uuid4())})
     assert features()["replicaRepair"] is True, "replicaRepair must default to on"
     assert listing().status_code == 200, "repair routes are missing with the default flag"
     set_flags(replicaRepair=False)
@@ -146,8 +146,6 @@ def agent_start(host, kind):
     if host == "fedora":
         exports = " ".join(f"{k}='{v}'" for k, v in env.items())
         return lib.fedora(f"cd /opt/backup-platform-agent/current && sudo -u backup-agent env {exports} timeout 60 ./BackupPlatform.Agent.Host 2>&1 | head -40")[1]
-    # The service account is a virtual one and the agent refuses to read its identity as anyone else, so the service itself is restarted with the extra
-    # environment (put back in finally) and the refusal is read from the Application event log. The lab service has Features__windowsVss=true for the VSS tests, so that entry is left out while the flag-off case runs.
     extra = ",".join(f"'{k}={v}'" for k, v in env.items())
     return lib.win(f"""$k='HKLM:\\SYSTEM\\CurrentControlSet\\Services\\BackupAgent'; $orig=@((Get-ItemProperty $k).Environment); $since=Get-Date
 try {{

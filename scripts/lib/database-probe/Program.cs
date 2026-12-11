@@ -36,7 +36,6 @@ try
 }
 catch (Exception exception) when (exception is DbException or ArgumentException or InvalidOperationException or OperationCanceledException)
 {
-    // Provider messages may contain credentials or connection strings; only report safe diagnostic codes.
     var code = exception switch
     {
         SqlException sql => $"SQL error {sql.Number}",

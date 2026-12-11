@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stage the official release layout under the fixed installer download names.
 set -euo pipefail
 # shellcheck source=scripts/dev/common.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/common.sh"
@@ -7,7 +6,6 @@ dev_prepare_state
 dist_dir="$BP_DEV_HOME/agent-dist"
 mkdir -p "$dist_dir"
 make_runtime_dir
-# Enrollment currently accepts numeric System.Version values, not prerelease labels.
 version="${BP_AGENT_VERSION:-0.0.0}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'BP_AGENT_VERSION must be a numeric major.minor.patch version.'
 for platform in win-x64 linux-x64 linux-arm64; do

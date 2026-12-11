@@ -14,8 +14,6 @@ force=false
 if [[ ${1:-} == --force ]]; then force=true; shift; fi
 [[ $# == 2 && -f $1 && -r $1 ]] || fail 'Usage: copy-to-vm.sh [--force] LOCALFILE REMOTEFILE'
 local_file=$1
-# PowerShell Console.ReadLine cannot reliably receive large stdin payloads on Windows OpenSSH.
-# Native SFTP transfers bytes; PowerShell only validates and atomically commits the owned staging file.
 metadata=$(python3 - "$local_file" "$2" "$force" <<'PY'
 import base64, hashlib, json, sys, uuid
 with open(sys.argv[1], 'rb') as handle:

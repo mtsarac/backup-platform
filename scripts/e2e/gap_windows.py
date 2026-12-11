@@ -4,7 +4,7 @@ import datetime, hashlib, json, re, subprocess, sys, time, uuid
 import api, lib, flows
 from lib import CRED, scenario
 
-PGE = "post" + "gres"  # discovery engine id
+PGE = "post" + "gres"
 MS = CRED["windows11_vm"]["mssql"]
 WSQL = f"sqlcmd -S 127.0.0.1,{MS['port']} -U {MS['user']} -P '{MS['password']}' -C -h -1 -W"
 PREFIX = "gap-windows-"
@@ -46,7 +46,6 @@ def wait_rescan(t, agent_id, timeout=120):
     raise TimeoutError("discovery rescan did not finish")
 
 
-# ---- AGT-08 ----------------------------------------------------------------------------------------------------------------------------------
 @scenario("gap/AGT-08/windows-discovery-real-instances")
 def agt08(t):
     ag = win_agent(t); scan = wait_rescan(t, ag["agentId"])
@@ -54,7 +53,6 @@ def agt08(t):
     scanned_at = datetime.datetime.fromisoformat(scan["lastScanAt"].replace("Z", "+00:00"))
     insts = [i for i in all_insts if datetime.datetime.fromisoformat(i["lastSeenAt"].replace("Z", "+00:00")) >= scanned_at]
     keys = sorted((i["engine"], i["source"], i["instanceName"], i["port"], i["version"], i["edition"]) for i in insts)
-    # ground truth from the VM itself
     rc, gt = winx(r"""(Get-Service | ? { $_.Name -like 'MSSQL$*' -or $_.Name -eq 'MSSQLSERVER' -or $_.Name -like 'postgresql*' } | % { $_.Name + '=' + $_.Status }) -join ';'
 'psql=' + (& 'C:\Program Files\PostgreSQL\18\bin\postgres.exe' --version)
 'listen=' + ((Get-NetTCPConnection -State Listen | ? { $_.LocalPort -in 1433,5432,3306,27017,1521 } | % { $_.LocalPort } | sort -Unique) -join ',')
@@ -110,7 +108,6 @@ def agt08_verify(t):
 
 
 
-# ---- helpers: one-shot scheduled tasks under other principals, critical-change log ----------------------------------------------------------
 CRIT = api.ROOT / "docs/test-environment/run-20261105/CRITICAL-CHANGES.md"
 GAPDIR = r"C:\e2e\gap-win"
 
@@ -166,7 +163,6 @@ def entropy(b):
 @scenario("gap/AGT-02/windows-service-acl-dpapi")
 def agt02(t):
     ag = win_agent(t); out = {}
-    # service: runs as the virtual account, automatic start, restart-on-failure, sid type, binaries not writable by the service
     rc, o = winx(r"""$s = Get-CimInstance Win32_Service -Filter "Name='BackupAgent'"
 "state=$($s.State);start=$($s.StartMode);acct=$($s.StartName);path=$($s.PathName);pid=$($s.ProcessId)"
 (sc.exe qsidtype BackupAgent) -join ' '
@@ -179,7 +175,6 @@ $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($s.ProcessId)"; "procOwn
     assert "RESTART" in o, o
     assert r"procOwner=NT SERVICE\BackupAgent" in o, o
     assert ag["connectivity"] == "online" and ag["status"] == "Active", f"agent not online in the control plane: {ag['connectivity']} {ag['status']}"
-    # ACLs: protected, only SYSTEM / Administrators / the service account
     rc, o = winx(r"""foreach ($p in 'C:\ProgramData\BackupAgent','C:\ProgramData\BackupAgent\agent-identity.bin','C:\ProgramData\BackupAgent\.enrollment.lock','C:\Program Files\BackupAgent','C:\Program Files\BackupAgent\bin','C:\Program Files\BackupAgent\bin\BackupPlatform.Agent.Host.exe') {
   $a = Get-Acl -LiteralPath $p; $rules = ($a.Access | % { $_.IdentityReference.Value + ':' + $_.AccessControlType + ':' + $_.FileSystemRights + ':inh=' + $_.IsInherited }) -join ' ; '
   "$p | owner=$($a.Owner) | protected=$($a.AreAccessRulesProtected) | $rules" }""")
@@ -198,7 +193,6 @@ $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($s.ProcessId)"; "procOwn
     bin_rules = next(l for l in out["acl"] if l.startswith(r"C:\Program Files\BackupAgent\bin |"))
     svc = [r for r in bin_rules.split(" | ", 3)[3].split(" ; ") if r.startswith("NT SERVICE\\BackupAgent")]
     assert svc and all("Write" not in r and "FullControl" not in r and "Modify" not in r for r in svc), f"service account can write its own binaries: {svc}"
-    # the identity blob: DPAPI structure, no plain-text identity facts
     rc, b64 = winx(r"[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\ProgramData\BackupAgent\agent-identity.bin'))")
     import base64
     blob = base64.b64decode("".join(b64.split()))
@@ -209,7 +203,6 @@ $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($s.ProcessId)"; "procOwn
     printable = re.findall(rb"[\x20-\x7e]{8,}", blob)
     out["blob"] = {"bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()[:16], "dpapiHeader": blob[:20].hex(), "entropyBitsPerByte": round(entropy(blob), 2), "asciiRuns>=8": len(printable)}
     assert entropy(blob) > 7.0, "blob entropy too low for ciphertext"
-    # decryption attempts: other accounts, with a positive control (own blob) in the same context
     out["decrypt"] = {}
     for who in ("test-user", "SYSTEM"):
         r = run_as(who, DPAPI_PROBE, "dpapi")

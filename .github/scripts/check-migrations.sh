@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Generate the same idempotent schema script shipped in the backend archive and apply it twice to a disposable database.
-# Run from backup-backend after the Release build and start-postgres.sh.
 set -euo pipefail
 
 container="${POSTGRES_CONTAINER:-bp-ci-postgres}"

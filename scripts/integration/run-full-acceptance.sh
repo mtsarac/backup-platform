@@ -31,7 +31,6 @@ done
 run_redacted "$REPO_ROOT/scripts/database/check-databases.sh"
 run_redacted "$REPO_ROOT/scripts/integration/run-backend-tests.sh" --connectivity
 run_redacted "$REPO_ROOT/scripts/integration/run-postgres-tests.sh"
-# Keep all SQL selections sequential in one process, reusing its disposable host.
 run_redacted "$REPO_ROOT/scripts/integration/run-mssql-tests.sh" --provider --agent --restore
 run_redacted "$REPO_ROOT/scripts/windows/check-vm.sh" --require-agent --check-backend
 run_redacted "$REPO_ROOT/scripts/windows/test-agent-service.sh" check --require-agent --check-backend

@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Runs backup-backend/tests/windows-tests on the Windows VM inside the INTERACTIVE console session.
-# Over a plain SSH session DPAPI (CurrentUser) is refused, so DPAPI-backed tests fail for environmental reasons only.
-# The tests are built here (Linux can compile the net10.0-windows project), shipped as a zip, and started by a one-shot scheduled task
-# registered for the logged-on console user with -LogonType Interactive; that is what puts the process in the console session.
-#
-# Usage: run-windows-tests-interactive.sh [--filter VSTEST_FILTER (default Category!=Frozen, as tests/default.runsettings)] [--results-dir LOCALDIR] [--plain-ssh]
-# Needs: the VM's console user logged on (check: ssh virtual-win11 query user), the SDK at C:\dotnet-sdk (dotnet test needs it; the VM
-# only has the runtime in Program Files), ssh alias WINDOWS_SSH_TARGET (default virtual-win11), python3 (zip), dotnet.
-# Everything it creates on the VM (C:\e2e\wintest-<id>, the scheduled task) is removed afterwards, also on failure.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -38,7 +29,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# win-x64 so the probe gets a Windows apphost (.exe); a Linux build has none.
 dotnet build backup-backend/tests/windows-tests -c Release -r win-x64 --self-contained false --nologo -v quiet
 out=backup-backend/tests/windows-tests/bin/Release/net10.0-windows/win-x64
 python3 - "$out" "$work/tests.zip" <<'PY'
@@ -81,7 +71,6 @@ scp -q -o BatchMode=yes "$work/tests.zip" "$work/run.ps1" "$work/start.ps1" "$ta
 vm "powershell -NoLogo -NoProfile -NonInteractive -Command Expand-Archive -LiteralPath $remote\\tests.zip -DestinationPath $remote\\tests -Force"
 status=0
 if (( plain )); then
-    # Same dll, but in the SSH network session (no DPAPI): control run only.
     vm "$sdk test $remote\\tests\\BackupPlatform.Agent.Platform.Windows.Tests.dll --logger \"trx;LogFileName=result.trx\" --results-directory $remote\\results ${filter:+--filter \"$filter\"} > $remote\\test.log 2>&1 && echo exit=0 > $remote\\done || echo exit=1 > $remote\\done" || status=$?
 else
     ps start.ps1 || status=$?

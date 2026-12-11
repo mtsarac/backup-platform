@@ -9,7 +9,7 @@ from lib import ST, scenario
 
 BASE = api.BASE
 TA, TB = ST["a"]["tenantId"], ST["b"]["tenantId"]
-TOKEN_LIFETIME_MIN = 5  # server minimum (MinimumEnrollmentTokenLifetime)
+TOKEN_LIFETIME_MIN = 5
 guid = lambda: str(uuid.uuid4())
 
 
@@ -43,9 +43,9 @@ def err(r):
     except Exception: return f"HTTP{r.status_code}"
 
 
-EMPTY_LIST = {"job.runs", "artifact.repairs"}  # list-by-parent routes: empty 200 for an unknown parent is not a leak
+EMPTY_LIST = {"job.runs", "artifact.repairs"}
 OBS = []
-F = {}  # shared fixture of tenant A (filled by fixture())
+F = {}
 
 
 def platform():
@@ -118,7 +118,6 @@ def probes():
     ]
 
 
-# paths that must return only the caller's own tenant data; none of tenant A's markers may appear for tenant B
 LISTS = ["/agents", "/agents/connectivity-summary", "/backup-jobs", "/backup-runs", "/backup-artifacts", "/restores", "/storage-connections", "/storage-quota",
          "/notifications/channels", "/notifications/deliveries", "/notifications/policy", "/agent-enrollment-tokens", "/agent-enrollment", "/dashboard",
          "/observability/health-summary", "/reports/backups", "/discovery/instances", "/discovery/agents", "/bandwidth-profiles", "/upload-bandwidth",
@@ -157,14 +156,12 @@ def tenancy():
                 OBS.append(f"{label} answers 200 with an empty list for a foreign id (no data, but not 404)"); continue
             if r.status_code not in want or leaks(r.text):
                 bad.append(f"{label} via {'B' if pref == TB else 'A'} prefix -> {r.status_code} leak={leaks(r.text)} {r.text[:120]}")
-    # tenant-less routes that take an object id
     extra = [("GET", f"/api/v1/backups/jobs/{F['job']['id']}/health", None), ("GET", f"/api/v1/observability/health-summary?tenantId={TA}", None),
              ("GET", f"/api/v1/storage/connections/{F['conn']}/capacity", None), ("POST", f"/api/v1/storage/connections/{F['conn']}/probe", {}),
              ("POST", f"/api/backups/runs/{F['run']}/pause", {}), ("POST", f"/api/backups/runs/{F['run']}/resume", {})]
     for m, p, body in extra:
         r = call(tb.s, m, p, body); n += 1
         if r.status_code not in (403, 404) or leaks(r.text): bad.append(f"{m} {p.split('?')[0]} -> {r.status_code} {r.text[:120]}")
-    # list endpoints: via B prefix only B's own (empty) data, via A prefix refused
     for p in LISTS:
         r = call(tb.s, "GET", f"/api/tenants/{TB}{p}"); n += 1
         if r.status_code != 200 or leaks(r.text): bad.append(f"list {p} via B -> {r.status_code} leak={leaks(r.text)}")
@@ -178,8 +175,7 @@ def tenancy():
     return {"requests": n, "probes": len(probes()), "observations": OBS}
 
 
-# ---- 8.2 roles -------------------------------------------------------------------------------------------------------------------------------------------
-V, O, A, OWN, NONE = 1, 2, 3, 4, 99  # minimum role rank: Viewer < Operator < Admin < Owner; NONE = platform-only
+V, O, A, OWN, NONE = 1, 2, 3, 4, 99
 RANK = {"Viewer": 1, "Operator": 2, "Admin": 3, "Owner": 4}
 
 
@@ -253,10 +249,9 @@ def roles():
                 if allowed and (r.status_code in (401, 403) or r.status_code >= 500): bad.append(f"{role} should be ALLOWED {group} {m} {p} -> {r.status_code} {r.text[:100]}")
                 if not allowed and r.status_code != 403: bad.append(f"{role} should be DENIED {group} {m} {p} -> {r.status_code} {r.text[:100]}")
                 summary[role]["allowed" if allowed else "denied"] += 1
-            for m, p in PLATFORM_ROUTES:  # no tenant role grants platform administration
+            for m, p in PLATFORM_ROUTES:
                 r = call(s, m, p.format(uid=uid), {}); n += 1
                 if r.status_code != 403: bad.append(f"{role} platform {m} {p} -> {r.status_code}")
-        # live role change and membership removal must apply to an existing session without re-login
         uid, vs = users["Viewer"]
         check(call(vs, "POST", f"/api/tenants/{TA}/backup-jobs", {}).status_code == 403, "viewer could create job")
         call(P, "PUT", f"/api/platform/tenants/{TA}/memberships/{uid}", {"role": "Operator"})
@@ -272,7 +267,6 @@ def roles():
     return {"requests": n, "roles": summary}
 
 
-# ---- 8.3 / 8.4 hardening -----------------------------------------------------------------------------------------------------------------------------
 @scenario("authz/8.3 unauthenticated and CSRF-less requests rejected")
 def unauth_csrf():
     bad = []; anon = requests.Session(); anon.verify = False
@@ -282,11 +276,9 @@ def unauth_csrf():
                  ("GET", f"/api/v1/backups/jobs/{guid()}/health"), ("POST", f"/api/backups/runs/{guid()}/pause"), ("GET", f"/api/tenants/{TA}/context")]:
         r = call(anon, m, p, {} if m == "POST" else None)
         if r.status_code != 401: bad.append(f"anonymous {m} {p} -> {r.status_code}")
-    # login without antiforgery header/cookie
     bare = requests.Session(); bare.verify = False
     r = bare.post(BASE + "/api/auth/login", json={"loginIdentifier": "x", "password": "y"})
     if r.status_code != 400: bad.append(f"login without CSRF -> {r.status_code}")
-    # authenticated session but state-changing request without / with a bad antiforgery header
     t = F["t"] if "t" in F else lib.Tenant("a"); s = t.s; target = f"/api/tenants/{TA}/backup-jobs/{guid()}/disable"
     r = call(s, "POST", target, {}); ok_status = r.status_code
     if ok_status != 404: bad.append(f"valid CSRF baseline -> {ok_status} (expected 404 for unknown job)")
@@ -366,7 +358,6 @@ def login_hardening():
     notes["cookie_flags"] = {k: (k.lower() in cookie.lower()) for k in ("HttpOnly", "Secure", "SameSite=", "__Host-")}
     notes["auth_cookie_samesite"] = (re.search(r"samesite=(\w+)", cookie, re.I) or [None, None])[1]
     check(all(notes["cookie_flags"].values()), f"auth cookie flags: {notes['cookie_flags']}")
-    # malformed input must not be a 500 or reveal anything
     for body in ({}, {"loginIdentifier": None, "password": None}, {"loginIdentifier": ["a"], "password": 1}, {"loginIdentifier": "a" * 5000, "password": "b" * 5000}):
         r, _ = attempt(None, None) if False else (anon.post(BASE + "/api/auth/login", json=body, headers={"X-CSRF-TOKEN": anon.get(BASE + "/api/auth/antiforgery").json()["requestToken"]}), 0)
         check(r.status_code in (400, 401), f"malformed login body -> {r.status_code}")
@@ -377,7 +368,6 @@ def login_hardening():
     return notes
 
 
-# ---- 1.4 enrollment tokens -----------------------------------------------------------------------------------------------------------------------------
 def token_state(t, tid):
     r = t.raw("GET", f"/agent-enrollment-tokens/{tid}"); return r.status_code, (r.json().get("state") if r.status_code == 200 else None)
 
@@ -507,7 +497,6 @@ def teardown():
     return out
 
 
-# ---- 9.2 audit -------------------------------------------------------------------------------------------------------------------------------------------
 def audit_all(P, tenant=None, pages=6):
     out = []
     for page in range(1, pages + 1):
@@ -544,7 +533,6 @@ def audit():
     }
     for k, v in checks.items():
         if not v: bad.append(f"missing: {k}")
-    # tenant side: no tenant audit listing exists; owner may not read platform audit and may not see another tenant's
     r = call(tb.s, "GET", "/api/platform/audit"); check(r.status_code == 403, f"owner-b platform audit {r.status_code}")
     r = call(tb.s, "GET", f"/api/platform/audit?tenantId={TA}"); check(r.status_code == 403, f"owner-b platform audit tenant A {r.status_code}")
     for p in ("/audit", "/audit-events", "/audit-log"):

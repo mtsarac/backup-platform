@@ -10,7 +10,6 @@ class Browser:
     def __init__(self):
         self.profile = tempfile.mkdtemp(prefix="e2e-chromium-")
         to_child, self._out = os.pipe(); self._in, from_child = os.pipe()
-        # Chromium reads commands on fd 3 and writes replies on fd 4; park the child's ends high first so the dup2 targets cannot clobber them.
         c_in, c_out = fcntl.fcntl(to_child, fcntl.F_DUPFD, 20), fcntl.fcntl(from_child, fcntl.F_DUPFD, 20)
         def child():
             os.dup2(c_in, 3); os.dup2(c_out, 4)
@@ -69,7 +68,7 @@ class Browser:
             try:
                 value = self.eval(expression, timeout=10)
                 if value: return value
-            except (RuntimeError, TimeoutError): pass  # the page is still loading
+            except (RuntimeError, TimeoutError): pass
             time.sleep(0.25)
         raise TimeoutError(f"timed out waiting for {what or expression}")
 

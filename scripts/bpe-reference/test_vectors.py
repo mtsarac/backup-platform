@@ -92,7 +92,6 @@ class RejectsDamage(unittest.TestCase):
             run(artifact("exact-boundary") + b"x")
 
     def test_every_single_bit_flip_is_rejected(self):
-        # Supplying the DEK keeps this fast; the recipients_mac still has to catch flips in the header.
         dek = bytes.fromhex(CASES["multi-chunk"]["dek"])
         data = bytearray(artifact("multi-chunk"))
         for offset in range(len(data)):

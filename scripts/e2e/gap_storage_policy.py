@@ -10,7 +10,7 @@ MB = g.MB
 SFTP_PW = ST["fedora"]["sftp_password"]
 FED_IP = "192.168.122.115"
 CTX = {}
-REASONS = {}  # failure (reasonCode, reason) per case, compared by the diagnosability scenario
+REASONS = {}
 
 
 def ctx():
@@ -146,7 +146,6 @@ class Sampler:
         return [(t, s) for t, n, s in self.rows if name_filter(n)]
 
 
-# ---- STO-02 SFTP -----------------------------------------------------------------------------------------------------------------------------
 @scenario("gap/STO-02/host-key-change-is-refused-and-never-auto-trusted")
 def sto02_hostkey():
     t, a = ctx(); seed_files(); fp1 = gf.fingerprint(); c = sftp_conn(t, "hk", fingerprint=fp1); out = {}
@@ -173,7 +172,6 @@ def sto02_hostkey():
         assert cap1["status"] != "Available", f"capacity reported Available although the host key changed: {cap1}"
         now = t.call("GET", f"/storage-connections/{c['id']}")
         assert now["configuration"]["hostKeyFingerprint"] == fp1, "the pinned fingerprint was replaced without operator action (trust on first use)"
-        # the operator re-pins the new key: works again
         t.call("PUT", f"/storage-connections/{c['id']}", {"name": now["name"], "configuration": {**now["configuration"], "hostKeyFingerprint": fp2}})
         rid, d = g.run_to_end(t, job); assert d["status"] == "Succeeded", f"after re-pinning: {d['status']}"
         out["afterRepin"] = d["status"]
@@ -210,7 +208,6 @@ def sto02_creds():
             reason_text = att.get("reason") or d.get("pauseReason")
             assert reason_code not in ("Unexpected", None), f"{label}: unspecific reason {reason_code}"
             out[label] = {"reasonCode": reason_code, "reason": reason_text}; REASONS[label] = (reason_code, reason_text)
-        # positive controls: the authorized key (plain and with the right passphrase) works
         for label, kw in {"key-authorized": dict(auth="private-key", secret={"privateKey": good_priv}),
                           "key-with-passphrase": dict(auth="private-key", secret={"privateKey": pass_priv, "passphrase": "correct horse"})}.items():
             c = sftp_conn(t, label, **kw); made.append(c)
@@ -239,7 +236,6 @@ def sto02_resume():
         else: raise AssertionError("the upload never reached 20 MiB")
         before = max(s for tt, n, s in smp.rows if n.endswith(".partial")); gf.stop_sshd(); killed_at = time.time()
         out["partialBytesAtKill"] = before
-        # the run must not claim success while the target is down; it pauses (network) or fails the attempt
         paused = None
         for _ in range(60):
             d = t.call("GET", f"/backup-runs/{rid}")

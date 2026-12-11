@@ -42,7 +42,6 @@ def setup(options):
     code = wrong_test.get('test', {}).get('code')
     require(code == 'host_key_mismatch', f"Wrong host fingerprint must fail closed with host_key_mismatch (got {code}).")
     owner.call('DELETE', route + '/' + wrong['id'], expect=(200, 204))
-    # Exercise the private-key path with an independently generated, passphrase-protected key.
     key_config = dict(config['configuration'])
     key_config['authenticationType'] = 'private-key'
     _, key = owner.call('POST', route, {'providerType': 'sftp', 'name': 'Disposable key authentication', 'configuration': key_config,

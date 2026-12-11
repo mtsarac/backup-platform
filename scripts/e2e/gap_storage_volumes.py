@@ -16,7 +16,6 @@ def main():
             job,rid,art,d=flows.run_backup(t,a,'gap-sp-volume-'+volume,cfg)
             detail=t.call('GET',f'/backup-artifacts/{art["id"]}'); rep=detail['replicas'][0]
             assert rep['verificationState']=='Verified' and rep['storageProvider']=='local', rep
-            # Restrict the search to the uniquely generated artifact filename within the expected root.
             name=rep['key'].rsplit('/',1)[-1]
             rc,out=lib.fedora(f"sudo find '{root}' -type f -name '{name}' -exec sha256sum {{}} \\;")
             lines=[x for x in out.splitlines() if len(x.split())>=2 and len(x.split()[0])==64]

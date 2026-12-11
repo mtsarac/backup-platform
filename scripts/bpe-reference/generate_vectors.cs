@@ -2,11 +2,6 @@
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 
-// Regenerates the committed bpe v2 test vectors with the .NET reference library.
-//   dotnet run scripts/bpe-reference/generate_vectors.cs -- [scripts/bpe-reference/vectors] [--new-keys]
-// DEK, artifact id and nonce prefix are derived from the case name, so core and chunk bytes are reproducible; only the RSA-OAEP wraps in the
-// header are randomized (the encryptor zeroes the DEK it is given, hence the clone). The RSA keys here are throw-away TEST keys that protect nothing; they are committed on purpose so that any
-// implementation can decrypt the vectors. Never reuse them anywhere else.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;

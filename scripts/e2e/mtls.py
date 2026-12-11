@@ -7,7 +7,7 @@ from lib import scenario
 MTLS = "https://192.168.122.1:5173"
 DIR = "/var/lib/backup-platform-agent/mtls"
 HOST = "/opt/backup-platform-agent/current/BackupPlatform.Agent.Host"
-IDENTITY_OID = "1.3.6.1.4.1.57264.1.1"  # AgentCertificateAuthority: the agent/tenant/credential/generation JSON the backend trusts only when the chain is its own
+IDENTITY_OID = "1.3.6.1.4.1.57264.1.1"
 
 
 def me(pem=None):
@@ -42,7 +42,6 @@ cat forged.crt forged.key > mtls-forged.pem; ls mtls-foreign.pem mtls-forged.pem
         assert rc == 0, out
         before = {"no certificate": me(), "valid": me("/tmp/mtls-valid.pem"), "foreign": me("/tmp/mtls-foreign.pem"), "forged identity": me("/tmp/mtls-forged.pem")}
         assert before == {"no certificate": "401", "valid": "200", "foreign": "401", "forged identity": "401"}, f"mTLS outcomes {before}"
-        # The real daemon, with the certificate configured, runs against the mTLS endpoint and comes online (the curl checks above are what prove certificate-only identity).
         rc, out = lib.fedora(f"sudo systemd-run --unit=bp-agent-mtls --uid=backup-agent --gid=backup-agent -p WorkingDirectory=/opt/backup-platform-agent/current -p Environment=Agent__Backend__BaseUri={MTLS} "
                              f"-p Environment=AGENT_MTLS_CERTIFICATE_PATH={DIR}/client-certificate.pfx -p Environment=AGENT_MTLS_CERTIFICATE_PASSWORD={pw} {HOST} --store-directory {DIR} 2>&1 | tail -2")
         ag = None

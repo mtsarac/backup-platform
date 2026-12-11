@@ -19,7 +19,7 @@ def issuer():
     run("openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "3650", "-subj", "/CN=bpe2e agent issuer",
         "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,digitalSignature")
     run("openssl", "pkcs12", "-export", "-inkey", "ca.key", "-in", "ca.pem", "-out", "issuer.pfx", "-passout", "pass:" + pw)
-    (MTLS / "ca.key").chmod(0o600); (MTLS / "issuer.pfx").chmod(0o644)  # the api container reads it as root; the password is the secret
+    (MTLS / "ca.key").chmod(0o600); (MTLS / "issuer.pfx").chmod(0o644)
     set_env("E2E_MTLS_ISSUER_PASSWORD", pw)
     return "issuer created"
 
@@ -27,5 +27,5 @@ def issuer():
 if __name__ == "__main__":
     print(issuer())
     st = json.loads((api.ROOT / "docs/test-environment/state.json").read_text())
-    set_env("E2E_TENANT_A", st["a"]["tenantId"].replace("-", ""))  # 32 hex: the container entrypoint is sh, which drops env names containing "-"
+    set_env("E2E_TENANT_A", st["a"]["tenantId"].replace("-", ""))
     print("E2E_TENANT_A set; now recreate the api (runbook compose command) and run configure-agents.py")

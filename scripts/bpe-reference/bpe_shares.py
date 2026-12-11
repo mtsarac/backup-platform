@@ -20,7 +20,7 @@ def _tables():
     for i in range(255):
         exp[i] = exp[i + 255] = x
         log[x] = i
-        x ^= (x << 1) ^ (0x11B if x & 0x80 else 0)  # multiply by the generator 3
+        x ^= (x << 1) ^ (0x11B if x & 0x80 else 0)
     return exp, log
 
 

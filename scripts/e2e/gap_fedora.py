@@ -7,7 +7,7 @@ from lib import ST, scenario
 
 PFX = "gap-fedora-"
 FED = "virtual-fedora"
-LIVE = ("Pending", "Leased", "Running", "Paused")  # anything not terminal
+LIVE = ("Pending", "Leased", "Running", "Paused")
 
 
 def t_a():
@@ -57,7 +57,7 @@ def pg_mode(t, mode):
     print(r.stdout[-400:], r.stderr[-400:], flush=True)
     assert r.returncode == 0, "pg-mode.py failed"
     t0 = time.time()
-    while time.time() - t0 < 90:  # agent has to come back online and re-heartbeat
+    while time.time() - t0 < 90:
         a = t.agents()["fedora-e2e"]
         if a.get("connectivity") == "online":
             return

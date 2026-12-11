@@ -40,7 +40,6 @@ def setup(options):
     plan = next((item for item in plans['items'] if not item['isSystem'] and (item['storageLimitBytes'] or 0) >= 20_000_000_000), None)
     if plan is None:
         raise FixtureFailure('Seeded 20 GB-or-larger enabled plan is required for real backup admission.')
-    # Fresh smoke jobs have no size history; transport acceptance uses an explicit unlimited override, not a hard-quota bypass.
     platform.call('PUT', f'/api/platform/tenants/{tenant_id}/subscription',
                   {'planId': plan['planId'], 'storageLimitOverride': {'kind': 'unlimited'}})
     owner = {'login': 'download.owner.' + suffix, 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
@@ -127,7 +126,6 @@ def backup(options):
                 raise FixtureFailure('Real backup did not publish exactly one artifact.')
             artifact = artifacts[0]
             if options.upload_limit:
-                # The whole run (engine backup, hashing, upload, read-back) took at least as long as the upload alone is allowed to.
                 elapsed, allowed = time.monotonic() - started_at, (artifact['sizeBytes'] - options.upload_limit / 10) / options.upload_limit
                 print(json.dumps({'uploadLimitBytesPerSecond': options.upload_limit, 'sizeBytes': artifact['sizeBytes'], 'elapsedSeconds': round(elapsed, 2), 'fastestAllowedSeconds': round(allowed, 2)}))
                 if elapsed < allowed:
@@ -219,7 +217,6 @@ def main():
     try:
         {'setup': setup, 'backup': backup, 'verify': verify}[options.command](options)
     except (FixtureFailure, OSError, ValueError, KeyError) as failure:
-        # Only our fixed errors are safe; HTTP and IO errors may include physical locations.
         message = str(failure) if isinstance(failure, FixtureFailure) else 'Smoke operation failed (details withheld).'
         print('FAIL: ' + message, file=sys.stderr)
         return 1

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Runs ON the Fedora VM as root: seeds (or drops) the ~1 GB PostgreSQL source DB e2e_big for the large-backup cell. Repeatable:
-# g inside the payload subquery keeps it per-row (uncorrelated = one payload for every row). setseed makes the rows deterministic, and an existing DB with the right row count is left alone. Usage: seed-large-fedora.sh [seed|drop]
 set -euo pipefail
-ROWS=${ROWS:-1000000}   # 1 KiB hex payload per row -> ~1.1 GB of table data
+ROWS=${ROWS:-1000000}
 PSQL="sudo -u postgres psql -qtA"
 if [ "${1:-seed}" = drop ]; then $PSQL -c "drop database if exists e2e_big"; echo drop-ok; exit 0; fi
 have=$($PSQL -d e2e_big -c "select count(*) from big" 2>/dev/null || echo 0)

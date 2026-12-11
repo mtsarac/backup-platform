@@ -17,7 +17,7 @@ def quota(t):
     cfg = flows.file_job_config("e2efiles", [flows.local_dest()], paths=["bin"])
     job = t.call("POST", "/backup-jobs", {"name": f"quota {uuid.uuid4().hex[:6]}", "agentId": fa["agentId"], "overlapPolicy": "Skip",
                                          "configuration": cfg, "retryPolicy": {"maxAttempts": 1}})
-    override({"kind": "unlimited"})  # a job without size history is refused (quota_size_unknown) under a hard limit; bootstrap it once
+    override({"kind": "unlimited"})
     try:
         seed_run = ops.lc(t, ops.start(t, job), 300)
         assert seed_run["status"] == "Succeeded" and len(seed_run["attempts"]) == 1, f"seed failed: {seed_run['status']}"

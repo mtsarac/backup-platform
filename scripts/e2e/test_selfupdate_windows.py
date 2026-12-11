@@ -66,7 +66,6 @@ class WindowsUpdatePackage(unittest.TestCase):
 
         with patch('subprocess.run', finished):
             self.assertEqual(windows_ps('host', 'Write-Output out'), 'out')
-        # PowerShell holds a trailing try/catch back from stdin until a blank line; without it the script never runs.
         self.assertTrue(sent['input'].endswith('}\n\n'))
         with patch('subprocess.run', lambda *a, **k: SimpleNamespace(returncode=0, stdout='', stderr='')):
             with self.assertRaisesRegex(AssertionError, 'Windows command failed'):

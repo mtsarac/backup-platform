@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Disposable real SFTP + PostgreSQL/MSSQL -> actual Linux Agent -> download/restore/retention.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -46,7 +45,6 @@ cleanup_smoke() {
 rc=0
 trap 'rc=$?; cleanup_smoke "$rc" || rc=1; cleanup_runtime "$rc"' EXIT
 mkdir -p "$work/remote" "$work/public-keys"
-# Uploaded backup bytes are not secrets; host UID must be able to inspect/delete owned files.
 chmod 0777 "$work/remote"
 ssh-keygen -q -t ed25519 -N '' -f "$work/ssh_host_ed25519_key"
 python3 - "$work" <<'PY'
@@ -80,7 +78,6 @@ Match User smoke
     X11Forwarding no
     PermitTTY no
 EOF
-# No ports are published, and only this container's exact bridge address is allowlisted.
 docker run --detach --name "$sftp_container" \
     --volume "$work/users.conf:/etc/sftp/users.conf:ro" \
     --volume "$work/ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key:ro" \

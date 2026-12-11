@@ -14,7 +14,6 @@ if ((Split-Path -Parent $root) -ne $programData -or (Split-Path -Leaf $root) -no
     throw 'Use a unique direct ProgramData child named BackupAgentSmoke-<12 lowercase hex digits>.'
 }
 $marker = Join-Path $root 'smoke-owned.json'
-# Exercise the real installer with spaces in its binary path, not only a simplified fixture path.
 $binaryDirectory = Join-Path $root 'agent files'
 $storeDirectory = Join-Path $root 'identity'
 $installer = Join-Path $binaryDirectory 'deploy\windows\install.ps1'
@@ -96,7 +95,6 @@ switch ($Action) {
     'purge' {
         Assert-OwnedRoot
         Assert-OwnedService | Out-Null
-        # A cert-bound agent leaves its mTLS files and journal in the store; the purge must accept them (#384).
         if (Test-Path -LiteralPath $storeDirectory) {
             foreach ($name in 'client-certificate.pfx', 'client-certificate.pass') { if (-not (Test-Path -LiteralPath (Join-Path $storeDirectory $name))) { Set-Content -LiteralPath (Join-Path $storeDirectory $name) -Value 'stub' } }
             $null = New-Item -ItemType Directory -Path (Join-Path $storeDirectory 'logs') -Force

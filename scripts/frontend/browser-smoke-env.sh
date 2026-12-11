@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Starts a disposable real stack for browser smoke tests: fresh PostgreSQL database, migrations, bootstrapped
-# PlatformAdmin, the HTTPS backend API and the Vite dev server (same-origin /api proxy). Runs until interrupted;
-# cleanup drops the database and removes every runtime file. Credentials are generated per run and only written
-# to a 0600 file whose path is printed (never the secret itself).
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -35,7 +31,6 @@ require_command openssl
 require_command python3
 [[ -n "${BACKUP_PLATFORM_TEST_CONNECTION_STRING:-}" ]] || fail 'Set BACKUP_PLATFORM_TEST_CONNECTION_STRING.'
 export ASPNETCORE_ENVIRONMENT=Development
-# Only the owned disposable stack opts into a short deletion grace period.
 export Backups__Retention__Enabled=$retention
 if [[ $retention == true ]]; then
     export Backups__Retention__ScanInterval=00:00:01
@@ -46,13 +41,11 @@ fi
 
 make_runtime_dir
 work_dir=$RUNTIME_DIR
-# Explicit opt-in for a VM-accessible acceptance stack; the default remains loopback-only.
 public_host=${BP_SMOKE_PUBLIC_HOST:-127.0.0.1}
 [[ $public_host =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'BP_SMOKE_PUBLIC_HOST must be an IPv4 address.'
 bind_host=127.0.0.1
 [[ $public_host == 127.0.0.1 ]] || bind_host=0.0.0.0
 database="bp_smoke_$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')"
-# Non-secret ownership metadata also identifies this disposable database after a forced shutdown.
 printf '{"database":"%s","processId":%s}\n' "$database" "$$" > "$work_dir/smoke-state.json"
 read -r api_port web_port < <(python3 -c '
 import socket
@@ -60,7 +53,6 @@ sockets = [socket.socket() for _ in range(2)]
 for sock in sockets: sock.bind(("127.0.0.1", 0))
 print(*(sock.getsockname()[1] for sock in sockets))
 ')
-# Replace only the Database segment of the administrative connection string.
 BACKUP_PLATFORM_CONNECTION_STRING=$(python3 - "$BACKUP_PLATFORM_TEST_CONNECTION_STRING" "$database" <<'PY'
 import sys
 parts = [p for p in sys.argv[1].split(';') if p.strip() and not p.strip().lower().startswith('database=')]
@@ -96,7 +88,6 @@ smoke_cleanup() {
     fi
 }
 rc=0
-# Pass the original status explicitly; a failing subshell here would trip errexit before file cleanup.
 trap 'rc=$?; if ! smoke_cleanup; then if (( rc == 0 )); then rc=1; fi; fi; cleanup_runtime "$rc"' EXIT
 
 cd -- "$REPO_ROOT/backup-backend"
@@ -218,8 +209,6 @@ printf 'SMOKE_FRONTEND_URL=http://localhost:%s\n' "$web_port"
 printf 'SMOKE_CREDENTIALS_FILE=%s\n' "$work_dir/credentials.json"
 printf 'SMOKE_STATE_FILE=%s\n' "$work_dir/smoke-state.json"
 printf 'SMOKE_READY\n'
-# Run until interrupted; fail early if either process dies. An acceptance that restarts the API itself (r1-acceptance.py) first creates
-# api-restart-allowed next to the state file: the original API process may then be gone, and the replacement is owned by that run.
 while kill -0 "${pids[1]}" 2>/dev/null && { kill -0 "${pids[0]}" 2>/dev/null || [[ -e $work_dir/api-restart-allowed ]]; }; do sleep 1; done
 printf 'A smoke process exited; see %s\n' "$work_dir" >&2
 exit 1

@@ -57,7 +57,6 @@ class Run:
         self.checksums = {}
         self.paths = {}
 
-    # ---- servers (only the disposable containers of this run) ----
 
     def mssql(self, script, timeout=120):
         environment = dict(os.environ, SQLCMDPASSWORD=os.environ['BACKUP_PLATFORM_TEST_MSSQL_PASSWORD'])
@@ -81,7 +80,6 @@ class Run:
             return [name for name in self.mssql("SET NOCOUNT ON; SELECT name FROM sys.databases WHERE name LIKE 'bp[_]verify[_]%';\nGO\n") if VERIFY_NAME.fullmatch(name)]
         return [name for name in self.pg("SELECT datname FROM pg_database WHERE datname LIKE 'bp\\_verify\\_%'") if VERIFY_NAME.fullmatch(name)]
 
-    # ---- fixtures ----
 
     def agent_id(self, name):
         deadline = time.monotonic() + 120
@@ -142,7 +140,6 @@ class Run:
             time.sleep(1)
         raise FixtureFailure('Backup timed out.')
 
-    # ---- verification helpers ----
 
     def target(self, engine, credential, agent_id, host=None, port=None):
         if engine == 'mssql':
@@ -201,7 +198,7 @@ class Run:
         for attempt in range(300):
             if not Path(f'/proc/{pid}').exists():
                 break
-            if attempt == 200:  # a shutdown that hangs is still a restart: the platform must not depend on a graceful one
+            if attempt == 200:
                 os.kill(pid, signal.SIGKILL)
             time.sleep(0.2)
         with open(self.work / 'api-restarted.log', 'ab') as log:
@@ -226,7 +223,6 @@ class Run:
         return sorted({item['action'] for item in document.get('items', []) if restore_id in json.dumps(item)})
 
 
-# ---- scenarios ----
 
 def healthy(run, engine):
     artifact, agent = run.artifacts[engine], run.agents[engine]
@@ -329,7 +325,6 @@ def cancel_and_retry(run, engine):
     view = run.finish(restore_id)
     gone = run.wait(restore_id, lambda item: item['cleanup']['state'] == 'Completed', 180, 1, 'cleanup completed')
     cancelled_ok = view['status'] == 'Cancelled' and view['verificationOutcome'] == 'NotRun' and gone['cleanup']['state'] == 'Completed' and run.leftovers(engine) == before
-    # Retry = a new verification of the same artifact; it must pass and leave nothing either.
     _, retry = run.verify(artifact, agent, engine, credential)
     retried = run.finish(retry['id'], 600)
     run.wait_cleanup(retry['id'], 'Completed', 180)
@@ -447,14 +442,12 @@ def isolation(run):
     run.finish(created['id'])
     own = created['id']
     denied = []
-    # Another tenant's owner is a member of their own tenant only: the tenant id of the path is theirs, so ids of tenant A are simply not found.
     for method, path, body in (('GET', f'{foreign_tenant}/restores/{own}', None), ('POST', f'{foreign_tenant}/restores/{own}/cancel', None),
                                ('POST', f'{foreign_tenant}/restores/{own}/cleanup/retry', None),
                                ('POST', f'{foreign_tenant}/restores/{own}/rollback-removal', {'confirmDatabaseName': 'x'}),
                                ('POST', f'{foreign_tenant}/backup-artifacts/{run.artifacts["pg"]}/restore-verifications', {'agentId': run.agents['pg'], 'target': run.target('pg', 'pg_verify', run.agents['pg'])})):
         status = foreign.call(method, path, body, headers={'Idempotency-Key': 'r1-' + uuid.uuid4().hex}, expect=(400, 403, 404))[0]
         denied.append(status)
-    # And the foreign owner cannot reach tenant A by naming its tenant id.
     cross = foreign.call('GET', f'{run.tenant}/restores/{own}', expect=(401, 403, 404))[0]
     _, own_list = foreign.call('GET', f'{foreign_tenant}/restores?purpose=Verification')
     admin = Api(run.options.server, run.options.certificate)
@@ -504,7 +497,6 @@ def rollback_copy(run):
 
 
 
-# ---- Windows VM (real SQL Server on the VM, real Windows service Agent with DPAPI identity) ----
 
 def win_sql(run, script, timeout=900):
     secret = json.loads(Path(run.options.win_sql_secret).read_text())
@@ -579,7 +571,6 @@ def windows_phase(run, selected):
     _, created = run.verify(artifacts['big'], agent, 'mssql', 'sql_smoke', host=host, port=port)
     restore_id = created['id']
     run.wait(restore_id, lambda item: item['progress']['stage'] in ('Restoring', 'Finalizing', 'Verifying'), 600, 0.3, 'the VM restore to be running')
-    # The agent process is killed mid-run (a real crash) and started again the way a supervisor would.
     win_agent(run, 'stop')
     win_agent(run, 'start')
     lost = run.wait(restore_id, lambda item: item['status'] in TERMINAL, 420, 2, 'the interrupted verification to end')

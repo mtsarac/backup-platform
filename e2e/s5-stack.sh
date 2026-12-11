@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Isolated S5 stack (compose project bps5, see e2e/compose/docker-compose.e2e-s5.yml): backend + its own MinIO, for specs that need real artifact bytes.
-# Run them:  E2E_STATE_FILE=.state-s5.json E2E_BASE_URL=https://localhost:7273 E2E_API_URL=https://localhost:7273 PUBLIC_HOST=localhost bun run test tests/s5-real
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p e2e/.s5-certs

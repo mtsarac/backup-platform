@@ -1,8 +1,4 @@
 #Requires -RunAsAdministrator
-# A disposable Windows Agent run as a hidden console process (not a service) for the R1 acceptance. The VM keeps its own BackupAgent
-# service and identity untouched: this script never registers, stops or reads any service, and only ever kills the one executable
-# inside its own BackupAgentSmoke-<12 hex> root. Secrets stay in files protected by the root's administrator-only ACL and are removed
-# with the root by 'cleanup'.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidateSet('prepare', 'stage', 'enroll', 'start', 'stop', 'cleanup')] [string] $Action,
@@ -13,7 +9,6 @@ param(
     [string] $SqlServiceName = 'MSSQL$MSSQLSERVER25'
 )
 $ErrorActionPreference = 'Stop'
-# Errors travel on stdout: stderr arrives as a CLIXML progress stream that hides them.
 trap { Write-Output ('R1-AGENT-ERROR: ' + $_.Exception.Message); exit 1 }
 $root = [IO.Path]::GetFullPath($RootDirectory)
 $programData = [IO.Path]::GetFullPath([Environment]::GetFolderPath('CommonApplicationData'))
@@ -32,7 +27,6 @@ function Assert-OwnedRoot {
     }
 }
 function Stop-OwnedAgent {
-    # Only this root's executable: the VM's own service process has another path and is never matched.
     Get-Process -Name 'BackupPlatform.Agent.Host' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.Equals($exe, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force
 }
 switch ($Action) {
@@ -88,7 +82,6 @@ switch ($Action) {
 Start-Process -FilePath '$exe' -WorkingDirectory '$binary' -WindowStyle Hidden -RedirectStandardOutput '$(Join-Path $root 'agent.log')' -RedirectStandardError '$(Join-Path $root 'agent-err.log')'
 "@
         Set-Content -LiteralPath (Join-Path $root 'launch.ps1') -Value $launcher -Encoding UTF8
-        # Win32_Process.Create detaches the agent from this SSH session's job object, so it survives the session ending.
         $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $root 'launch.ps1')`"" }
         if ($result.ReturnValue -ne 0) { throw 'Could not launch the console agent.' }
         $deadline = (Get-Date).AddSeconds(30)

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Local Linux Agent for the development stack: enrolls once (real CLI + one-time token), then runs against the dev API.
-# Usage: scripts/dev/agent.sh start|stop|status [--no-build]
 set +x
 set -euo pipefail
 # shellcheck source=scripts/dev/common.sh

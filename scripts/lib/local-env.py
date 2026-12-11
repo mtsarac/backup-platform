@@ -16,7 +16,6 @@ def read_sections(path):
     pg_section, windows_pg_section = (next(k for k in sections if match(k)) for match in (
         lambda k: k not in ("mssql", "windows") and not k.startswith("windows_"),
         lambda k: k.startswith("windows_")))
-    # YAML names the PostgreSQL block after the engine; sections use the same names as before.
     local_pg = next((v for k, v in local.items() if k != "mssql"), None)
     vm_pg = next((v for k, v in vm.items() if isinstance(v, dict) and k != "mssql"), None)
 
@@ -60,7 +59,6 @@ def configuration(sections):
     host = os.environ.get("WINDOWS_SSH_HOST", vm.get("HOST", "192.168.122.218"))
     user = os.environ.get("WINDOWS_SSH_USER", "")
     alias = match[1] if match else ""
-    # Prefer the configured OpenSSH alias/key; an explicit user selects the host fallback.
     if user:
         values["WINDOWS_SSH_TARGET"] = f"{user}@{host}"
     elif alias:
@@ -87,7 +85,6 @@ def redact(sections):
                if re.search(r"password|secret|token", key, re.IGNORECASE) and value}
     secrets.update(value for key, value in os.environ.items()
                    if re.search(r"password|secret|token|connection_string", key, re.IGNORECASE) and value)
-    # Also cover escaped secrets in JSON and connection strings.
     secrets.update(json.dumps(value)[1:-1] for value in list(secrets))
     secrets.update(value.replace('"', '""') for value in list(secrets))
     ordered = sorted(secrets, key=len, reverse=True)

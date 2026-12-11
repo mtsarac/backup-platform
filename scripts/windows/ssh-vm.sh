@@ -16,7 +16,6 @@ while [[ ${1:-} == --ssh-option ]]; do
     options+=(-o "$2")
     shift 2
 done
-# Prefer the configured OpenSSH alias/key; an explicit user selects the host fallback.
 target=${WINDOWS_SSH_TARGET:-virtual-win11}
 if [[ $target == virtual-win11 && -n ${WINDOWS_SSH_USER:-} ]]; then
     target="${WINDOWS_SSH_USER}@${WINDOWS_SSH_HOST:-192.168.122.218}"

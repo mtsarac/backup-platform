@@ -60,14 +60,12 @@ def rst04():
     tw.sql(f'drop database if exists "{db}" with (force)')
     old = populate(tw, db); out["oldDigest"] = old; tgt = tw.target(c)
     n0 = restores_total(t, c.ha)
-    # a. NewDatabase over an existing database: precheck and restore both refuse, data untouched
     _, p = start_restore(t, art["id"], restore_req(c.ha, tgt, db), "restore-precheck")
     pd = wait_restore(t, p["id"]); out["newOverExisting.precheck"] = fail_view(pd)
     assert pd["status"] == "Failed" and pd["failureCode"] == "TargetDatabaseExists", pd
     _, r = start_restore(t, art["id"], restore_req(c.ha, tgt, db)); rd = wait_restore(t, r["id"]); out["newOverExisting.restore"] = fail_view(rd)
     assert rd["status"] == "Failed" and rd["failureCode"] == "TargetDatabaseExists" and rd["targetState"] == "NotModified", rd
     assert tw.digest(db) == old, "existing database changed by a refused NewDatabase restore"
-    # b. ReplaceExistingDatabase without / with wrong confirmation: rejected at the API, no restore row, data untouched
     n1 = restores_total(t, c.ha)
     for label, conf in (("missing", None), ("wrong", "gap_jr_other"), ("case", db.upper()), ("empty", ""), ("space", db + " ")):
         r = t.raw("POST", f"/backup-artifacts/{art['id']}/restore", restore_req(c.ha, tgt, db, "ReplaceExistingDatabase", confirm=conf))
@@ -79,18 +77,15 @@ def rst04():
     out["precheck.withConfirmOverwrite.status"] = r.status_code
     assert restores_total(t, c.ha) == n1, "a rejected request created a restore"
     assert tw.digest(db) == old
-    # c. replace a database that does not exist
     r = t.call("POST", f"/backup-artifacts/{art['id']}/restore", restore_req(c.ha, tgt, "gap_jr_nodb", "ReplaceExistingDatabase", confirm="gap_jr_nodb")); d = wait_restore(t, r["id"])
     out["replaceMissing"] = fail_view(d); assert d["status"] == "Failed" and d["failureCode"] == "TargetDatabaseNotFound", d
     assert not tw.exists("gap_jr_nodb")
-    # d. protected names never restorable, even with confirmation
     for prot in ("postgres", "template1", "template0"):
         r = t.raw("POST", f"/backup-artifacts/{art['id']}/restore", restore_req(c.ha, tgt, prot, "ReplaceExistingDatabase", confirm=prot))
         if r.status_code == 400: out[f"protected.{prot}"] = ("400", r.json().get("code")); continue
         d = wait_restore(t, r.json()["id"]); out[f"protected.{prot}"] = fail_view(d)
         assert d["status"] == "Failed" and d["failureCode"] in ("TargetProtected", "InvalidConfiguration", "PreCheckFailed"), d
     assert tw.digest(db) == old and tw.exists("postgres") and tw.exists("template1")
-    # e. active connections on the target: refused unless TerminateActiveConnections is asked for
     sess = subprocess.Popen(["docker", "exec", "-e", f"PGPASSWORD={tw.password}", tw.name, "psql", "-U", tw.user, "-d", db, "-c", "select pg_sleep(120)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(2)
@@ -102,7 +97,6 @@ def rst04():
         assert d["status"] == "Succeeded" and d["targetState"] == "Online", d
     finally:
         sess.kill()
-    # f. the replaced content is the artifact's, the previous content survives under a platform rollback name
     assert tw.digest(db) == want, f"replace restore content differs: {tw.digest(db)} != {want}"
     assert tw.sql("select count(*) from information_schema.tables where table_name='keepme'", db) == "0", "old extra table survived the replacement (merge instead of replace)"
     rb = rollback_dbs(tw); out["rollbackDbs"] = rb; assert len(rb) == 1, rb
@@ -111,7 +105,6 @@ def rst04():
     tw.sql(f'alter database "{rb[0]}" allow_connections false')
     cl = d["cleanup"]; out["cleanup"] = {k: cl[k] for k in ("kind", "state", "databaseName", "canRequest", "retainedUntil")}
     assert cl["kind"] == "RollbackCopy" and cl["databaseName"] == rb[0] and cl["canRequest"] is False, cl
-    # g. removing the rollback copy: administrator only, exact name, and not inside the retention guard
     rem = f"/restores/{d['id']}/rollback-removal"
     r = t.raw("POST", rem, {"confirmDatabaseName": "nope"}); out["rollbackRemoval.wrongName"] = r.status_code; assert r.status_code == 400, r.text[:200]
     r = t.raw("POST", rem, {"confirmDatabaseName": rb[0]}); out["rollbackRemoval.rightNameInsideRetention"] = r.status_code
@@ -329,7 +322,6 @@ def rst07():
 @scenario("gap/RST-08/disconnect")
 def rst08_disconnect():
     c = ctx(); t = c.t; tw = rt(); src = "gap_rst08_big"
-    # The default source restores in well under a second, so Restoring could not be observed; a few hundred MB of random rows keeps the stage open for seconds on the throttled target.
     host_pg_drop(src); host_pg(f'create database "{src}"')
     host_pg("create table big(id serial primary key, v text not null); insert into big(v) select md5(random()::text) || md5(random()::text) || md5(random()::text) || md5(random()::text) from generate_series(1,1500000)", src)
     art = src_artifact(database=src, name="rst08-big")

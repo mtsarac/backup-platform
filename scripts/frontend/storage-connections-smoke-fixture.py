@@ -82,7 +82,6 @@ def checks(options):
     tenant = f'/api/tenants/{state["tenantId"]}'
     ids = state['connections']
     evidence = {}
-    # Honest tests: Central is really written/verified/deleted, agent-local storage is NOT TESTABLE (never a fake success).
     _, result = platform.call('POST', f'/api/platform/storage-connections/{ids["managedId"]}/test', {})
     require(result['test']['status'] == 'Succeeded', 'Central connection test should succeed against the configured root.')
     evidence['centralTest'] = result['test']['status']
@@ -91,12 +90,10 @@ def checks(options):
     evidence['localTest'] = result['test']['status']
     status, _ = owner.call('POST', f'{tenant}/storage-connections/{ids["managedId"]}/test', {}, expect=(409,))
     evidence['tenantTestingManaged'] = status
-    # Tenants cannot create platform-managed providers.
     status, _ = owner.call('POST', f'{tenant}/storage-connections', {'providerType': 'central', 'name': 'Mine'}, expect=(403,))
     evidence['tenantCreatesCentral'] = status
     status, _ = owner.call('PUT', f'{tenant}/storage-connections/{ids["localId"]}/secret', {'values': {'password': 'never-stored'}}, expect=(400,))
     evidence['secretOnSecretlessProvider'] = status
-    # Another tenant sees nothing of this tenant.
     suffix = uuid.uuid4().hex[:12]
     _, foreign_tenant = platform.call('POST', '/api/platform/tenants', {'name': 'Connections isolation ' + suffix})
     account = {'login': 'conn.foreign.' + suffix, 'password': 'Smoke-' + uuid.uuid4().hex + '!'}
@@ -112,7 +109,6 @@ def checks(options):
     evidence['foreignOnOtherTenantRoute'] = status
     status, _ = owner.call('GET', '/api/platform/storage-connections', expect=(403,))
     evidence['ownerOnPlatformRoute'] = status
-    # The audit trail records the lifecycle without secrets.
     _, audit = platform.call('GET', f'/api/platform/audit?tenantId={state["tenantId"]}&pageSize=100')
     actions = {item['action'] for item in audit['items']}
     require({'storage_connection.tested'} <= actions, 'Connection tests must be audited.')

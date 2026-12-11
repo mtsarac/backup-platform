@@ -8,9 +8,6 @@ import re, api, browser, flows, lib
 from lib import ST, scenario
 
 UI = f"https://{api.env['PUBLIC_HOST']}:{api.env.get('FRONTEND_PORT', '5173')}"
-# Lab adaptation of the browser peer, nothing else: Chromium enumerates only the host's physical interface (192.168.1.25) although the agent VM can reach the host only as PUBLIC_HOST
-# over virbr0, so the offer's host candidate is re-addressed to PUBLIC_HOST. The stock stun.cloudflare.com entry is kept: its dead IPv6 path makes ICE gathering take ~40 s,
-# so the product must offer the candidates gathered after its 15 s limit. The data channel, DTLS, SCTP and the download code are the product's.
 SINK = """
 localStorage.setItem('bp_language', 'en');
 const Native = window.RTCPeerConnection;

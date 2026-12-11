@@ -11,12 +11,11 @@ PG = "postgres"
 P = "gap-jr-job-"
 UTC = dt.timezone.utc
 ST_NAMES = {1: "Pending", 2: "Leased", 3: "Running", 4: "Succeeded", 5: "Failed", 6: "Cancelled", 7: "AgentLost", 8: "RetryPending", 9: "Paused"}
-C = T = None          # Ctx / tenant A client, set in main()
-MINE = []             # job ids created by this script
-CONTAINERS = []       # Throwaway objects to remove in cleanup
+C = T = None
+MINE = []
+CONTAINERS = []
 
 
-# ---------- helpers ----------
 def uniq(tag): return f"{P}{tag}-{uuid.uuid4().hex[:5]}"
 def appdb(sql):
     """Read-only query against the platform database (credentials come from the container's own environment, never printed)."""
@@ -104,7 +103,6 @@ def cleanup():
     return out
 
 
-# ---------- JOB-01: complete job in one POST ----------
 
 def full_body(agent, kind):
     hp = C.hpg; common = dict(retryPolicy={"maxAttempts": 4, "initialDelaySeconds": 5, "maxDelaySeconds": 60, "backoff": "Fixed", "jitter": 0.1}, overlapPolicy="Queue", enabled=True,
@@ -135,7 +133,6 @@ def check_full(kind, agent):
         assert ref and ref.startswith("dbc-"), f"typed login not exchanged for a reference: {ref!r}"
         assert "databaseLogin" not in got["configuration"] and "password" not in json.dumps(got).lower(), "typed login echoed back"
     issues = [i for i in issues if not i.startswith("configuration.databaseCredentialReference")]
-    # persisted data: platform database row
     row = appdb(f"select \"Name\",\"Enabled\",\"OverlapPolicy\",\"RetryMaxAttempts\",extract(epoch from \"RetryInitialDelay\"),extract(epoch from \"RetryMaxDelay\"),\"RetryBackoff\",\"RetryJitter\",extract(epoch from \"RetentionKeepFor\"),extract(epoch from \"RetentionDeleteGrace\"),\"ScheduleEnabled\",\"ScheduleCron\",\"ScheduleTimeZone\",extract(epoch from \"ScheduleMissedRunGrace\"),\"AgentId\" from backup_jobs where \"Id\"='{j['id']}'")[0]
     cdb = json.loads(appdb(f"select \"Configuration\"::text from backup_jobs where \"Id\"='{j['id']}'")[0][0]); ci = {k.lower(): v for k, v in cdb.items()}
     s, rp, rt = b["schedule"], b["retryPolicy"], b["retention"]
@@ -170,9 +167,8 @@ def job01_conditional():
              "stagingReference": "default", "storagePrefix": "", "copyOnly": True, "checksumPolicy": "Required", "compressionPolicy": "Preferred", "destinations": [dest_local()], "requiredVerifiedReplicaCount": 1, "encryptionPolicy": "Off"}
         c.update(kw); return c
     def fcfg(**kw): return {**file_cfg(), **kw}
-    cases = [  # label, agent, configuration, expected status, expected field (None = created)
+    cases = [
         ("mssql-no-credential", C.ha, mssql(databaseCredentialReference=None), 400, "configuration.databaseLogin"),
-        # DatabaseCredentialVault.PrepareAsync: integrated security stores no credential, so a reference sent with it is dropped, not rejected (checked below).
         ("mssql-integrated-with-credential-ref", C.ha, mssql(integratedSecurity=True), 201, None),
         ("mssql-integrated-no-credential", C.ha, mssql(integratedSecurity=True, databaseCredentialReference=None), 201, None),
         ("mssql-sql-login-with-ref", C.ha, mssql(), 201, None),
@@ -201,7 +197,6 @@ def job01_conditional():
     return out
 
 
-# ---------- JOB-02: validation matrix ----------
 @scenario("gap/JOB-02/validation-matrix-field-errors-nothing-saved")
 def job02_matrix():
     hp = C.hpg; tb = lib.Tenant("b"); foreign = next(iter(tb.call("GET", "/agents")), {"agentId": str(uuid.uuid4())})
@@ -213,7 +208,7 @@ def job02_matrix():
     def files(**kw): return {**file_cfg(), "files": {"paths": ["docs"], "includes": ["**"], "excludes": [], "symlinkPolicy": "Skip", **kw}}
     sc = lambda **kw: {"enabled": True, "cronExpression": "0 3 * * *", "timeZone": "UTC", **kw}
     dst = lambda *d: {"destinations": list(d)}
-    cases = []  # (label, agent, configuration, extra top-level body, expected http status, expected field, expected code or None)
+    cases = []
     A = lambda label, cfg, extra, st, field, code=None, agent=None: cases.append((label, agent or C.ha, cfg, extra, st, field, code))
     F = lambda label, cfg, extra, st, field, code=None: cases.append((label, C.fa, cfg, extra, st, field, code))
     for n, v in (("empty", ""), ("whitespace", "   "), ("over-200", "x" * 201), ("control-char", "a\x01b")): A(f"name-{n}", ok_pg(), {"name": v}, 400, "name")
@@ -259,12 +254,10 @@ def job02_matrix():
     for case in cases: submit(*case)
     for label, aid in (("agent-unknown", str(uuid.uuid4())), ("agent-foreign-tenant", foreign["agentId"]), ("agent-revoked", revoked["agentId"])): submit(label, C.ha, file_cfg(), {}, 404, None, None, aid)
     submit("agent-missing", C.ha, file_cfg(), {}, 400, "agentId", None, "00000000-0000-0000-0000-000000000000")
-    # shapes the framework rejects before our validation: still a 400 and nothing saved
     for label, raw_body in (("body-not-json-object", "[1,2]"), ("port-as-string", json.dumps({"name": vp + "port-string", "agentId": C.ha["agentId"], "configuration": {**ok_pg(), "port": "abc"}})),
                             ("configuration-missing", json.dumps({"name": vp + "cfg-missing", "agentId": C.ha["agentId"]}))):
         r = T.s.request("POST", T.base + "/backup-jobs", data=raw_body, headers={"Idempotency-Key": uuid.uuid4().hex, "Content-Type": "application/json"}); results[label] = code_of(r)
         if r.status_code != 400: bad.append(f"{label}: expected 400 got {code_of(r)}")
-    # permissions
     viewer = api.login(ST["roles"]["viewer-a"]["login"], ST["roles"]["viewer-a"]["password"]); op = api.login(ST["roles"]["operator-a"]["login"], ST["roles"]["operator-a"]["password"])
     anon = api.requests.Session(); anon.verify = False
     good = body(C.ha, ok_pg(), "perm")
@@ -283,7 +276,6 @@ def job02_matrix():
     for label, m, p, b in (("tenant-b-get-job", "GET", f"/backup-jobs/{j['id']}", None), ("tenant-b-update-job", "PUT", f"/backup-jobs/{j['id']}", {"name": "x", "agentId": foreign["agentId"], "configuration": file_cfg()}), ("tenant-b-start-run", "POST", f"/backup-jobs/{j['id']}/runs", {}), ("tenant-b-disable", "POST", f"/backup-jobs/{j['id']}/disable", None)):
         r = cb.s.request(m, cb.base + p, json=b, headers={"Idempotency-Key": uuid.uuid4().hex}); results[label] = code_of(r)
         if r.status_code != 404: bad.append(f"{label}: expected 404 got {code_of(r)}")
-    # nothing saved: every case name is unique, so the job list and the platform database must contain none of the rejected names
     saved_api = job_names(vp); saved_db = db_job_count(vp)
     accepted = {k for k, v in results.items() if v["status"] == 201}
     leaked = [n for n in saved_api if n[len(vp):] not in accepted]
@@ -309,7 +301,6 @@ def job03():
     assert getrun(rid)["status"] == "Succeeded" and T.call("GET", f"/backup-artifacts/{aid}")["id"] == aid
     T.call("POST", f"/backup-jobs/{jid}/enable")
     assert T.call("GET", f"/backup-jobs/{jid}")["enabled"] is True
-    # Product decision (#49 K1-A): a job is never deleted, only disabled, so its run and artifact history stays. DELETE must be refused and change nothing.
     deletion = T.raw("DELETE", f"/backup-jobs/{jid}")
     assert deletion.status_code == 405, f"job DELETE must be refused with 405, got HTTP {deletion.status_code}; job={jid}"
     assert T.call("GET", f"/backup-jobs/{jid}")["enabled"] is True and getrun(rid)["status"] == "Succeeded" and T.call("GET", f"/backup-artifacts/{aid}")["id"] == aid
@@ -401,7 +392,6 @@ def job09_recover():
     j=create(C.ha,flows.db_job_config(PG,cfg,[dest_local()],encrypt=False),"recovers",retryPolicy={"maxAttempts":3,"initialDelaySeconds":12,"maxDelaySeconds":12,"backoff":"Fixed","jitter":0})
     g.sh("docker","stop",tw.name,check=True)
     rid=run_id(start(j["id"]))
-    # attempt 1 will fail while container is stopped
     end=time.time()+90; first_failed=False
     while time.time()<end:
         d=getrun(rid)
@@ -410,7 +400,6 @@ def job09_recover():
         time.sleep(1)
     assert first_failed, f"first attempt did not fail: {sig(d)}"
     assert d["attempts"][0]["reasonCode"]=="DatabaseUnavailable" and d["retry"]["state"]=="Scheduled", f"state={d['retry']}"
-    # start container before next attempt is due
     g.sh("docker","start",tw.name,check=True); tw.wait()
     d=wait_run(rid,180)
     assert d["status"]=="Succeeded" and len(d["attempts"])==2 and len(arts(d))==1, f"{rid}: {sig(d)}"
@@ -419,11 +408,9 @@ def job09_recover():
 
 @scenario("gap/JOB-09/manual-retry-conflict-matrix")
 def job09_manual_rules():
-    # create a file job, run it to success -> 409 "succeeded"
     j=create(C.fa,file_cfg(),"mrules"); r1=run_id(start(j["id"])); wait_run(r1,180)
     c1=code_of(T.raw("POST",f"/backup-runs/{r1}/retry",{}))
     assert c1["status"]==409 and c1.get("reason")=="succeeded", c1
-    # cancel a run -> 409 "cancelled"
     r2=run_id(start(j["id"])); T.call("POST",f"/backup-runs/{r2}/cancel",{}); wait_run(r2,180)
     c2=code_of(T.raw("POST",f"/backup-runs/{r2}/retry",{}))
     assert c2["status"]==409 and c2.get("reason")=="cancelled", c2
@@ -462,12 +449,10 @@ def job14():
 
 @scenario("gap/JOB-15/precheck-credentials-and-permissions")
 def job15_credentials():
-    # 1. Wrong DB password -> AuthenticationFailed
     cfg_badpass=C.host_pg_cfg("e2e_src","127.0.0.1",5432,C.hpg["user"],"wrong_password_9871")
     j1=create(C.ha,flows.db_job_config(PG,cfg_badpass,[dest_local()],encrypt=False),"badpass")
     r1=run_id(start(j1["id"])); d1=wait_run(r1,180)
     assert d1["status"]=="Failed" and d1["reasonCode"]=="AuthenticationFailed" and len(arts(d1))==0, f"badpass {r1}: {sig(d1)}"
-    # 2. Role without connect privilege in throwaway container
     tw=g.Throwaway("job-perm",76); tw.user="gapjrperm"; CONTAINERS.append(tw)
     g.sh("docker","network","create","--subnet","10.77.76.0/24",tw.net,check=True)
     g.sh("docker","run","-d","--name",tw.name,"--network",tw.net,"--ip",tw.ip,"-p","127.0.0.1:15476:5432","-e",f"POSTGRES_USER={tw.user}","-e",f"POSTGRES_PASSWORD={tw.password}","--shm-size=256m",tw.image,check=True)
@@ -522,7 +507,6 @@ def job11():
         assert d["status"] == "Cancelled" and not any(r["verificationState"]=="Verified" for a in arts(d) for r in a["replicas"]), f"{rid}: {sig(d)}"
         results={x:code_of(T.raw("POST",f"/backup-runs/{rid}/{x}",{})) for x in ("pause","resume","cancel")}
         assert results["pause"]["status"]==409 and results["resume"]["status"]==409 and results["cancel"]["status"]==200, f"run={rid} after cancel: {results}"
-        # pause then cancel-while-paused
         r2=run_id(start(j["id"])); end=time.time()+120
         while time.time()<end:
             d=getrun(r2)
