@@ -37,7 +37,7 @@ mkdir -p /etc/systemd/system/backup-platform-agent.service.d
 cat > /etc/systemd/system/backup-platform-agent.service.d/e2e.conf <<'EOT'
 {unit}EOT
 printf '[Service]\\nAmbientCapabilities={caps}\\n' > /etc/systemd/system/backup-platform-agent.service.d/snapshots.conf
-systemctl daemon-reload && systemctl restart backup-agent && sleep 2 && systemctl is-active backup-agent
+systemctl daemon-reload && systemctl restart backup-platform-agent && sleep 2 && systemctl is-active backup-platform-agent
 """)
 
 win = {

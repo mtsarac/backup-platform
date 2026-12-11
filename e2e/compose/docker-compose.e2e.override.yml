@@ -29,13 +29,10 @@ services:
       - ASPNETCORE_Kestrel__Certificates__Default__Path=/etc/e2e-tls/cert.pem
       - ASPNETCORE_Kestrel__Certificates__Default__KeyPath=/etc/e2e-tls/key.pem
       - AgentSecurity__Mtls__Enabled=true
-      - AgentSecurity__Mtls__IssuerPfxPath=/etc/e2e-mtls/issuer.pfx
-      - AGENT_MTLS_ISSUER_PASSWORD=${E2E_MTLS_ISSUER_PASSWORD:-unset}
       # Agent self-update: the public key release manifests must verify against (scripts/e2e/lab-selfupdate.py writes it; empty = no key trusted).
       - AgentUpdates__TrustedKeys__e2e=${E2E_UPDATE_PUBLIC_KEY:-}
     volumes:
       - ./docs/test-environment/certs/ca-bundle.pem:/etc/ssl/e2e-ca-bundle.pem:ro
-      - ./docs/test-environment/certs/mtls:/etc/e2e-mtls:ro
       - frontend_certs:/etc/e2e-tls:ro
       - samba_data:/central-share
 
