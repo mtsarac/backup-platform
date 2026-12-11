@@ -206,6 +206,8 @@ body {
   a[href]:not([aria-disabled="true"]),
   summary,
   label:has(> input[type="checkbox"], > input[type="radio"], > select),
+  label:has(+ [data-slot="select-trigger"], + select),
+  label:has([data-slot="select-trigger"]),
   input[type="checkbox"]:not(:disabled),
   input[type="radio"]:not(:disabled),
   select:not(:disabled),
@@ -223,6 +225,10 @@ body {
   input[type="radio"]:disabled,
   select:disabled,
   label:has(> input:disabled),
+  label:has(+ [data-slot="select-trigger"]:disabled),
+  label:has([data-slot="select-trigger"]:disabled),
+  label:has(+ select:disabled),
+  label:has(> select:disabled),
   [aria-disabled="true"],
   [data-disabled] {
     cursor: not-allowed;

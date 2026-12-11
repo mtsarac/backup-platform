@@ -40,7 +40,7 @@ function SidebarContent({ brand, label, groups, footer, onClose }: { brand: { ic
         </li>)}</ul>
       </div>)}
     </nav>
-    {footer && <div onClick={onClose} className="shrink-0 border-t border-sidebar-border p-3">{footer}</div>}
+    {footer && <div onClick={event => { if (onClose && (event.target as HTMLElement).closest('a, button, input, select, textarea, [role="button"]')) onClose() }} className="shrink-0 border-t border-sidebar-border p-3">{footer}</div>}
   </>
 }
 
