@@ -47,6 +47,10 @@ class Warn(Exception):
     pass
 
 
+class MissingPrerequisite(Exception):
+    pass
+
+
 def record(name, status, **detail):
     results.append((name, status))
     print(json.dumps({label: name, 'result': status, **detail}, default=str), flush=True)
@@ -54,7 +58,7 @@ def record(name, status, **detail):
 
 def need(condition, message):
     if not condition:
-        raise FixtureFailure(message)
+        raise MissingPrerequisite(message) if FixtureFailure is None else FixtureFailure(message)
 
 
 def load_a1():
@@ -62,7 +66,10 @@ def load_a1():
     spec = importlib.util.spec_from_file_location('a1_drive', HERE / 'a1-windows-drive-acceptance.py')
     a1d = importlib.util.module_from_spec(spec)
     sys.modules['a1_drive'] = a1d
-    spec.loader.exec_module(a1d)
+    try:
+        spec.loader.exec_module(a1d)
+    except FileNotFoundError as failure:
+        raise MissingPrerequisite(f'The dev stack state is missing ({failure.filename}). Start the dev stack and install the dev Windows Agent first: scripts/dev/start.sh and scripts/windows/dev-windows-agent.sh install.') from failure
     dev, win, FixtureFailure = a1d.dev, a1d.win, a1d.FixtureFailure
 
 
@@ -206,7 +213,7 @@ class Bench:
         else:
             configuration.update(host='127.0.0.1', port=dev.SQL_PORT, databaseCredentialReference=dev.sql_login(self.api, self.tenant, self.agents[kind]), integratedSecurity=False, encrypt=True)
         job_id = self.api.call('POST', self.tenant + '/backup-jobs', {'name': f'{JOB_PREFIX}{name} {uuid.uuid4().hex[:6]}', 'agentId': self.agents[kind], 'overlapPolicy': 'Skip',
-                                                                      'configuration': configuration})[1]['id']
+                                                                      'configuration': configuration}, headers={'Idempotency-Key': 'bw-' + uuid.uuid4().hex})[1]['id']
         self.jobs.append(job_id)
         if limit:
             self.set_limit('jobs', job_id, limit)
@@ -459,7 +466,9 @@ def preflight():
             record(name, 'PASS', **detail)
         except Warn as warning:
             record(name, 'WARN', reason=str(warning))
-        except (FixtureFailure, KeyError, StopIteration, ValueError, OSError, subprocess.SubprocessError) as failure:
+        except MissingPrerequisite as missing:
+            record(name, 'FAIL', reason='MISSING PREREQUISITE: ' + str(missing)[:400])
+        except tuple(kind for kind in (FixtureFailure, KeyError, StopIteration, ValueError, OSError, subprocess.SubprocessError) if isinstance(kind, type)) as failure:
             record(name, 'FAIL', reason=type(failure).__name__ + ': ' + str(failure)[:400])
 
     def stack():
@@ -489,7 +498,10 @@ def preflight():
 
     def drive_connection():
         connection = dev.pick_connection(state['api'], state['tenant'], 'google-drive')
-        return {'connection': connection['name'], 'effectiveEnabled': connection['effectiveEnabled'], 'hasSecret': connection['hasSecret']}
+        detail = {'connection': connection['name'], 'effectiveEnabled': connection['effectiveEnabled'], 'hasSecret': connection['hasSecret']}
+        if not connection['effectiveEnabled'] or not connection['hasSecret']:
+            raise MissingPrerequisite(f'The Google Drive connection is not usable ({detail}). Connect it once in the UI; it needs the owner Google OAuth consent.')
+        return detail
 
     def limits_api():
         status, document = state['api'].call('GET', state['tenant'] + '/upload-bandwidth', expect=(200, 404))
@@ -528,9 +540,12 @@ def main():
     args = parse()
     if args.preflight:
         return preflight()
-    load_a1()
     try:
+        load_a1()
         bench = Bench(args)
+    except MissingPrerequisite as failure:
+        record('setup', 'FAIL', reason='MISSING PREREQUISITE: ' + str(failure)[:400])
+        return 1
     except (FixtureFailure, KeyError) as failure:
         record('setup', 'FAIL', reason=f'{type(failure).__name__}: {str(failure)[:300]} (run --preflight)')
         return 1
