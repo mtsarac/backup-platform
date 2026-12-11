@@ -31,6 +31,49 @@ workflow artifact, verify `SHA256SUMS.txt`, confirm its commit and embedded asse
 update package before signing and publishing it. Archive modes are normalized to 0644 for files and 0755 for directories
 and executable Linux files. The workflow produces no Git tag or GitHub release.
 
+### Publishing and retiring agent updates
+
+Publishing and retiring are operator commands, not UI actions. `scripts/agent-update.py` signs a release
+manifest with an ECDSA P-256 key (`openssl` required), sends the package as the raw request body, and
+signs in as a PlatformAdmin. The server must already trust the matching public key: in the Traefik compose
+that is `AGENT_UPDATE_PUBLIC_KEY` under key ID `release` (see `deploy/docker-compose.traefik.yml`); in other
+deployments set `AgentUpdates__TrustedKeys__<key-id>` to the public key PEM. Without a trusted key the API
+refuses publication. Agents pin the same public key in their update settings.
+
+Create the release key once and keep the private key offline:
+
+```bash
+openssl ecparam -genkey -name prime256v1 -noout -out release-signing.key
+chmod 600 release-signing.key
+openssl ec -in release-signing.key -pubout -out release-signing.pub
+```
+
+Put the public key PEM (with newlines escaped as `\n` in `.env` for the Traefik compose) into
+`AGENT_UPDATE_PUBLIC_KEY`, recreate the API, then publish the exact package file (built as above, for
+example a CI `release-agent-update-*` artifact):
+
+```bash
+export BP_AGENT_UPDATE_ADMIN_PASSWORD='<platform-admin-password>'
+python3 scripts/agent-update.py publish \
+  --server https://backup.example.com --username '<platform-admin-login>' \
+  --package backup-agent-linux-x64-<version>.tar.gz \
+  --platform linux-x64 --version <version> --min-supported <floor> \
+  --key release-signing.key --key-id release
+```
+
+Versions are plain `major.minor.patch`; `1.0.x` is retired and refused. A release is immutable: publishing
+the same platform and version again returns HTTP 409. Retire hides a release from new agent manifest and
+package requests without deleting its files, and restore makes it available again:
+
+```bash
+python3 scripts/agent-update.py retire  --server https://backup.example.com --username '<login>' --platform linux-x64 --version <version>
+python3 scripts/agent-update.py restore --server https://backup.example.com --username '<login>' --platform linux-x64 --version <version>
+```
+
+Agents already holding a downloaded or staged package are not revoked by retirement. Publish and retirement
+are audited; if the API call fails part-way, verify the release state before retrying. For a self-signed
+server, pass `--ca-bundle <ca-file>` instead of disabling TLS verification.
+
 The unprivileged `backup-agent` account owns `/opt/backup-platform-agent/releases` and the atomic `current` symlink, allowing signed self-update without root. The installer never overwrites an existing release; upgrades preserve state and earlier releases. Configuration is root-owned `/etc/backup-platform-agent/agent.env` (0640, group `backup-agent`); identity, staging and update directories are owner-only under `/var/lib/backup-platform-agent`. Removing a package stops/disables the service but intentionally retains identity, artifacts and releases. The systemd sandbox only permits writes to the install and state trees; grant additional backup-source/storage paths explicitly with a service override.
 
 `uninstall-agent.sh --remove-identity` removes the local identity, client certificate, password and mTLS service override but does not contact the server. Revoke the agent in the web UI to prevent its credentials from being used elsewhere.
