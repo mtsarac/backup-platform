@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export const disclosureTriggerClass = 'flex min-h-control w-fit cursor-pointer select-none items-center gap-1 rounded-sm py-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+export const disclosureTriggerClass = 'flex min-h-control w-fit select-none items-center gap-1 rounded-sm py-1 font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 export function DisclosureChevron({ className }: { className?: string }) {
   return <ChevronRight aria-hidden="true" className={cn('size-3.5 shrink-0 transition-transform', className)} />
 }

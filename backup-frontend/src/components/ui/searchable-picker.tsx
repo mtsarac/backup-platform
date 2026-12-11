@@ -64,7 +64,7 @@ export function SearchablePicker({ label, options, value, onChange, selectedLabe
     {listed && <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} onMouseDown={event => event.preventDefault()}
       className="absolute z-20 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground py-1 font-normal text-foreground shadow-lg">
       {matches.map((option, index) => <li key={option.value} id={`${id}-${index}`} role="option" aria-selected={option.value === value} onClick={() => pick(option)}
-        className={cn('min-h-8 cursor-pointer px-3 py-2', index === current && 'bg-muted', option.value === value && 'font-medium')}>
+        className={cn('min-h-8 px-3 py-2', index === current && 'bg-muted', option.value === value && 'font-medium')}>
         <span className="block break-words">{option.label}</span>
         {option.description && <span className="block break-words text-xs text-muted-foreground">{option.description}</span>}
       </li>)}

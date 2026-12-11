@@ -201,6 +201,32 @@ body {
     min-width: var(--control-target);
     overflow-wrap: anywhere;
   }
+  button:not(:disabled),
+  [role="button"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  a[href]:not([aria-disabled="true"]),
+  summary,
+  label:has(> input[type="checkbox"], > input[type="radio"], > select),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  select:not(:disabled),
+  [role="menuitem"]:not([aria-disabled="true"], [data-disabled]),
+  [role="tab"]:not([aria-disabled="true"], [data-disabled], :disabled),
+  [role="option"]:not([aria-disabled="true"], [data-disabled]),
+  [data-slot="select-trigger"]:not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [data-slot="dropdown-menu-item"]:not([aria-disabled="true"], [data-disabled]),
+  [data-slot="select-item"]:not([aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled,
+  select:disabled,
+  label:has(> input:disabled),
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
 
   @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after {
