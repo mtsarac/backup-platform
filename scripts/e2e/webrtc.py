@@ -43,7 +43,7 @@ def webrtc_direct(t):
         b.type("input[autocomplete=username]", ST["a"]["login"]); b.type("input[type=password]", ST["a"]["password"]); b.click_text("Sign in")
         b.wait("location.pathname !== '/login'", what="the login to finish")
         b.goto(f"{UI}/tenants/{t.id}/backup-runs/{run_id}")
-        b.click_text("Download"); b.click_text("Download backup")
+        b.click_text("Download"); b.click_text("Download backup"); b.click_text("Save file")
         outcome = b.wait("window.__dl.closed ? 'saved' : window.__dl.aborted ? 'aborted' : false", timeout=300, what="the direct transfer to end")
         assert outcome == "saved", f"the browser peer aborted the download; page says: {b.eval('document.body.innerText')[-400:]!r}"
         b.wait("document.body.innerText.includes('Verified and saved to disk.')", what="the UI to confirm the verified save")
