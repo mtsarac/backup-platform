@@ -6,6 +6,8 @@ set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../lib" && pwd)/common.sh"
+[[ -n ${TMPDIR:-} ]] || export TMPDIR="${XDG_CACHE_HOME:-$HOME/.cache}/bp-local-tmp"
+mkdir -p "$TMPDIR"
 if [[ ${1:-} != --configured ]]; then
     exec "$REPO_ROOT/scripts/database/with-disposable-databases.sh" -- "$0" --configured "$@"
 fi
