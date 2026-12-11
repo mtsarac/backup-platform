@@ -58,7 +58,7 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         using var response = await scenario.CreateJobRawAsync(new
         {
             name, agentId = agent.AgentId, overlapPolicy = "Queue", retryPolicy = new { maxAttempts = 1 },
-            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend }
+            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend, EncryptionPolicy = "Off" }
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return AgentWorld.ReadJson(response).GetProperty("id").GetGuid();

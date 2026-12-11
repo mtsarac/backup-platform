@@ -146,7 +146,8 @@ public sealed class StorageConnectionPlatformLockAdmissionIntegrationTests(Postg
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [new BackupDestinationContract { StorageProvider = providerType, StorageExecutionLocation = location, StorageConnectionId = connectionId, IsPrimary = true }]
+                Destinations = [new BackupDestinationContract { StorageProvider = providerType, StorageExecutionLocation = location, StorageConnectionId = connectionId, IsPrimary = true }],
+                EncryptionPolicy = "Off"
             },
             retryPolicy = new { maxAttempts = 3, initialDelaySeconds = 30.0, maxDelaySeconds = 600.0, backoff = "Fixed", jitter = 0.0 }
         });

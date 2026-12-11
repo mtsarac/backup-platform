@@ -37,8 +37,8 @@ public sealed record BackupExecutionConfiguration
     public bool EnforceThreeTwoOne { get; init; }
     public string? SourceSite { get; init; }
     public BackupFileSelection? Files { get; init; }
-    /// <summary>"Off" (default when omitted), "Optional" or "Required". The backend turns it into <see cref="BackupTaskSnapshot.Encryption"/>.</summary>
-    public string EncryptionPolicy { get; init; } = "Off";
+    /// <summary>"Required" (default when omitted, so a new job encrypts), "Optional" or "Off". The backend turns it into <see cref="BackupTaskSnapshot.Encryption"/>.</summary>
+    public string EncryptionPolicy { get; init; } = "Required";
 }
 
 public sealed record BackupFileSelection

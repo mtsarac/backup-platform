@@ -169,7 +169,7 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         using var created = await scenario.CreateJobRawAsync(new
         {
             name = "Central job", agentId = scenario.Agent.AgentId,
-            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central(central)] }
+            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central(central)], EncryptionPolicy = "Off" }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var job = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();

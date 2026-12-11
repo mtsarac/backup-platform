@@ -128,7 +128,8 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
                 configuration = new BackupExecutionConfiguration
                 {
                     Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                    Destinations = [BackupTestDestinations.Direct("sftp", connectionId, primary: true)]
+                    Destinations = [BackupTestDestinations.Direct("sftp", connectionId, primary: true)],
+                    EncryptionPolicy = "Off"
                 }
             });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -162,7 +163,8 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
                 Configuration = new BackupExecutionConfiguration
                 {
                     Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                    Destinations = [destination]
+                    Destinations = [destination],
+                    EncryptionPolicy = "Off"
                 }
             };
 

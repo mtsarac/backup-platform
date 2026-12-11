@@ -20,7 +20,8 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         name = "Lifecycle", agentId,
         configuration = new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", Password), Destinations = BackupTestDestinations.LocalBackend
+            Database = "master", Host = "sql-server", IntegratedSecurity = false, DatabaseLogin = new("sa", Password), Destinations = BackupTestDestinations.LocalBackend,
+            EncryptionPolicy = "Off"
         }
     };
 

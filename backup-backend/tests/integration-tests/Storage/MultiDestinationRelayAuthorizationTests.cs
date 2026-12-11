@@ -48,7 +48,8 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
             configuration = new BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = destinations, RequiredVerifiedReplicaCount = multi ? 2 : 1
+                Destinations = destinations, RequiredVerifiedReplicaCount = multi ? 2 : 1,
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);

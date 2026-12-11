@@ -116,7 +116,8 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             name = "Central upload", agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration
             {
-                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()]
+                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -348,7 +349,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         {
             AttemptId = a.Claim.AttemptId, TenantId = a.Tenant.Value, JobId = a.Job, RunId = a.Run, LeaseToken = a.Claim.LeaseToken,
             LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
-            Configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [destination] }
+            Configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [destination], EncryptionPolicy = "Off" }
         };
         return new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(address), new StaticCredentialStore(identity)).CreateBackup(task, destination);
     }
@@ -783,7 +784,8 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
                     name = $"Concurrent central {i}", agentId = agents[i].AgentId,
                     configuration = new BackupExecutionConfiguration
                     {
-                        Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()]
+                        Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()],
+                        EncryptionPolicy = "Off"
                     }
                 });
                 Assert.Equal(HttpStatusCode.Created, created.StatusCode);

@@ -167,7 +167,8 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
             name = "Central upload", agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration
             {
-                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()]
+                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -202,7 +203,8 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
             name = "Central upload", agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration
             {
-                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()]
+                Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Central()],
+                EncryptionPolicy = "Off"
             }
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
