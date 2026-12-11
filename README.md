@@ -65,6 +65,8 @@ docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
 
 Hand each share to a different custodian. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
+The bootstrap step also creates the agent mTLS issuer CA in the `agent_ca` volume, and the API loads it automatically, so agent enrollment needs no PKI setup: back the volume up with the server data, because losing it means every enrolled agent must re-enroll against a new issuer.
+
 ### Production
 
 Production and Traefik compose files and the deploy guide live in [deploy/](deploy/README.md).
@@ -85,6 +87,8 @@ On Windows, run the installer from an elevated PowerShell:
 ```
 
 If enrollment fails after a key is sent, create a new key. Installers support one agent per host ([#383](https://github.com/mtsarac/backup-platform/issues/383)). For certificate enrollment, renewal, rotation, service permissions and offline installation, see the [agent guide](scripts/README.md#agent-mtls-enrollment-and-rotation).
+
+With the development quick start the server certificate is self-signed, so the agent machine must trust it once before the installer can download over HTTPS. The certificate is published over HTTP for exactly this: verify it out of band if you can, then on Linux run `curl -fsSL http://PUBLIC_HOST:5174/cert.crt -o /usr/local/share/ca-certificates/backup-platform.crt && update-ca-certificates` (Fedora: save it to `/etc/pki/ca-trust/source/anchors/backup-platform.crt` and run `update-ca-trust`), and on Windows run `Invoke-WebRequest http://PUBLIC_HOST:5174/cert.crt -OutFile "$env:TEMP\backup-platform.crt"; Import-Certificate -FilePath "$env:TEMP\backup-platform.crt" -CertStoreLocation Cert:\LocalMachine\Root`. Replace `PUBLIC_HOST` and the HTTP port with the stack's values. Skip this step when the server uses a publicly trusted certificate.
 
 Signed agent updates use trusted ECDSA P-256 release keys. Traefik compose stores packages in `DATA_DIR/agent-updates` and accepts `AGENT_UPDATE_PUBLIC_KEY` under key ID `release`; without a trusted key, updates cannot be published. The campaign published signed packages through `POST /api/platform/agent-updates` and verified Linux and Windows updates. Packages for Linux x64, Linux arm64 and Windows x64 can be built using [release packaging](scripts/README.md#linux-agent-packages-and-platform-providers); Linux arm64 update was not exercised. See [update and rollback behavior](backup-backend/README.md#agent-auto-update-and-deployment).
 
