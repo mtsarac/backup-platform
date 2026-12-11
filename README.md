@@ -56,6 +56,15 @@ docker compose up --build
 
 The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it.
 
+The bootstrap step also creates the platform recovery key and writes its offline kit to the `recovery_kit` volume. Once the stack is up, copy the shares out and delete them from the server; the API reads `recovery-public.pem` from the same volume:
+
+```bash
+docker compose cp api:/app/recovery-kit ./recovery-kit
+docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
+```
+
+Hand each share to a different custodian. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+
 ### Production
 
 Production and Traefik compose files and the deploy guide live in [deploy/](deploy/README.md).

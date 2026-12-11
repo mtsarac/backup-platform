@@ -33,6 +33,7 @@ services:
       # nginx terminates TLS; the API only honours X-Forwarded-Proto from this address (antiforgery cookies are Secure-only).
       Authentication__TrustedProxies: ${TRUSTED_PROXIES:-172.29.0.10}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
+      Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       GoogleDrive__ClientId: ${GOOGLE_CLIENT_ID:-}
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       GoogleDrive__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
@@ -44,6 +45,7 @@ services:
     volumes:
       - api_dp_keys:/app/dp-keys
       - api_gdrive_staging:/app/gdrive-staging
+      - recovery_kit:/app/recovery-kit
 
   bootstrap:
     profiles: ["bootstrap"]
@@ -57,10 +59,13 @@ services:
       BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
       BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
     command: ["--bootstrap-user"]
     depends_on:
       postgres:
         condition: service_healthy
+    volumes:
+      - recovery_kit:/app/recovery-kit
 
   frontend:
     build:
@@ -93,3 +98,4 @@ volumes:
   api_dp_keys:
   api_gdrive_staging:
   frontend_certs:
+  recovery_kit:

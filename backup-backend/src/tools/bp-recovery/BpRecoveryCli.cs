@@ -10,7 +10,7 @@ namespace BackupPlatform.Tools;
 /// </summary>
 internal static class BpRecoveryCli
 {
-    public const string PublicKeyFileName = "recovery-public.pem";
+    public const string PublicKeyFileName = RecoveryKit.PublicKeyFileName;
     private const string Usage =
         "usage:\n"
         + "  bp-recovery generate --out-dir <dir> [--threshold 3] [--shares 5] [--bits 4096]\n"
@@ -57,26 +57,7 @@ internal static class BpRecoveryCli
         var threshold = ParseInt(parsed.Single("--threshold"), BpeRecoveryKey.DefaultThreshold);
         var total = ParseInt(parsed.Single("--shares"), BpeRecoveryKey.DefaultShares);
         var ceremony = BpeRecoveryKey.Generate(ParseInt(parsed.Single("--bits"), BpeRecoveryKey.DefaultBits), threshold, total);
-        Directory.CreateDirectory(dir);
-        var written = new List<string>();
-        try
-        {
-            for (var i = 0; i < ceremony.Shares.Count; i++)
-            {
-                var path = Path.Combine(dir, $"recovery-share-{i + 1}-of-{total}.bpshare");
-                await WriteNewAsync(path, ShamirSecretSharing.ToText(ceremony.Shares[i]) + "\n", ownerOnly: true);
-                written.Add(path);
-            }
-
-            var publicPath = Path.Combine(dir, PublicKeyFileName);
-            await WriteNewAsync(publicPath, ceremony.PublicKeyPem, ownerOnly: false);
-            written.Add(publicPath);
-        }
-        catch
-        {
-            written.ForEach(File.Delete);
-            throw;
-        }
+        await RecoveryKit.WriteAsync(dir, ceremony);
 
         await output.WriteLineAsync($"Recovery key {ceremony.KeyId}: {threshold}-of-{total} shares written to {dir}.");
         await output.WriteLineAsync($"Configure Encryption:PlatformRecoveryPublicKeyPem with {PublicKeyFileName}. Hand each share to a different custodian and remove them from this machine.");
@@ -124,7 +105,7 @@ internal static class BpRecoveryCli
     private static async Task<int> CombineAsync(string outPath, IReadOnlyList<string> sharePaths, TextWriter output, TextWriter error)
     {
         using var rsa = await BpeRecoveryKey.FromShareFilesAsync(sharePaths);
-        await WriteNewAsync(outPath, rsa.ExportPkcs8PrivateKeyPem() + "\n", ownerOnly: true);
+        await RecoveryKit.WriteNewAsync(outPath, rsa.ExportPkcs8PrivateKeyPem() + "\n", ownerOnly: true);
         await error.WriteLineAsync($"WARNING: {outPath} is the complete recovery private key. Use it only on an isolated machine and shred it afterwards.");
         await output.WriteLineAsync($"Recovery key {BpeKeyId.FromSpki(rsa.ExportSubjectPublicKeyInfo())} written to {outPath}.");
         return 0;
@@ -132,19 +113,4 @@ internal static class BpRecoveryCli
 
     private static int ParseInt(string? value, int fallback) =>
         value is null ? fallback : int.TryParse(value, out var parsed) ? parsed : throw new ArgumentException($"'{value}' is not a number.");
-
-    /// <summary>Never overwrites: replacing a custodian's share or a key file by accident is unrecoverable.</summary>
-    private static async Task WriteNewAsync(string path, string content, bool ownerOnly)
-    {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-        // Windows has no POSIX mode bits; the operator must protect the output directory with an ACL there.
-        if (ownerOnly && !OperatingSystem.IsWindows())
-        {
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        }
-
-        await using var stream = new FileStream(path, options);
-        await using var writer = new StreamWriter(stream);
-        await writer.WriteAsync(content);
-    }
 }

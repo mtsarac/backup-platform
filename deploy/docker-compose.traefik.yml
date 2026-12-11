@@ -49,6 +49,7 @@ services:
       Authentication__Passkeys__RelyingPartyId: ${PUBLIC_HOST}
       Authentication__Passkeys__Origins__0: https://${PUBLIC_HOST}
       GoogleDrive__StagingDirectory: /app/gdrive-staging
+      Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       # Signed agent updates: published releases live on a volume (they were lost on every recreate) and the manifest signing public key (PEM, "\n" escaped in .env) is trusted under the key id "release"; unset means no update can be published.
       AgentUpdates__PackagesDirectory: /app/agent-updates
       AgentUpdates__TrustedKeys__release: ${AGENT_UPDATE_PUBLIC_KEY:-}
@@ -61,6 +62,7 @@ services:
       - ${DATA_DIR}/issuer.pfx:/run/agent-ca/issuer.pfx:ro
       - ${DATA_DIR}/agent-updates:/app/agent-updates
       - ${DATA_DIR}/data-protection.pfx:/run/data-protection/certificate.pfx:ro
+      - recovery_kit:/app/recovery-kit
     networks: [default, traefik-net]
     labels:
       - "traefik.enable=true"
@@ -86,9 +88,11 @@ services:
       BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
       BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
     command: ["--bootstrap-user"]
     volumes:
       - ${DATA_DIR}/data-protection.pfx:/run/data-protection/certificate.pfx:ro
+      - recovery_kit:/app/recovery-kit
     depends_on:
       postgres:
         condition: service_healthy
@@ -110,6 +114,9 @@ services:
       - "traefik.http.routers.backup-ui.tls.options=backup-mtls@file"
       - "traefik.http.routers.backup-ui.middlewares=protected@file"
       - "traefik.http.services.backup-ui.loadbalancer.server.port=80"
+
+volumes:
+  recovery_kit:
 
 networks:
   traefik-net:

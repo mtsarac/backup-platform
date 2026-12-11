@@ -28,10 +28,10 @@ describe('platform recovery key notice', () => {
     renderPlatform(<PlatformDashboardPage />)
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
-  it('shows nothing when it is configured', async () => {
+  it('shows the configured key id when it is configured', async () => {
     renderPlatform(<PlatformDashboardPage />)
-    await waitFor(() => expect(api.getPlatformEncryptionStatus).toHaveBeenCalled())
-    await screen.findByText('Çalışma alanları')
+    expect(await screen.findByText('Platform kurtarma anahtarı hazır')).toBeInTheDocument()
+    expect(screen.getByText('k1')).toBeInTheDocument()
     expect(screen.queryByText(text)).not.toBeInTheDocument()
   })
 })
