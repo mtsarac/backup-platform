@@ -2,11 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
-/// <summary>
-/// What one execution has learned and decided so far. The primary outcome (a failure or a cancellation) is recorded here once and
-/// is never replaced afterwards: cleanup problems and late observations only add warnings, so they cannot hide why the execution
-/// stopped. <see cref="ToResult"/> is the single place the result is assembled.
-/// </summary>
 internal sealed class FullBackupExecutionState
 {
     private const string VerificationMethod = "restore-verifyonly";
@@ -21,7 +16,6 @@ internal sealed class FullBackupExecutionState
     public BackupVerification Verification { get; set; } = BackupVerification.NotRun;
     public BackupFailure? Failure { get; private set; }
 
-    /// <summary>True once the BACKUP statement was sent: from then on a file created by this execution may exist.</summary>
     public bool BackupIssued { get; set; }
 
     public IReadOnlyList<BackupWarning> Warnings => _warnings;
@@ -38,7 +32,6 @@ internal sealed class FullBackupExecutionState
 
     public void AddWarning(BackupWarning warning) => _warnings.Add(warning);
 
-    /// <summary>Records the primary outcome. The first one wins.</summary>
     public void Fail(BackupFailureKind kind, BackupExecutionStage stage, string reasonCode, string message) =>
         Failure ??= new BackupFailure(
             kind, stage, reasonCode, message,

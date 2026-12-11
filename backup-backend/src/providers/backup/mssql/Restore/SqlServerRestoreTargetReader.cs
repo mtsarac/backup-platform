@@ -7,27 +7,16 @@ using Microsoft.Data.SqlClient;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Restore;
 
-/// <summary>The directory facts exactly as the server reported them: the instance defaults (2012+) and the directories of master's own files, the fallback.</summary>
 internal sealed record SqlServerRawDirectories(string? DefaultData, string? DefaultLog, string? MasterData, string? MasterLog);
 
-/// <summary>Where restored files go on the target. A <c>*IsFallback</c> flag says the directory is a derived guess (master's directory), not the instance's declared default.</summary>
 internal sealed record SqlServerTargetDirectories(DatabaseServerPath Data, DatabaseServerPath Log, bool DataIsFallback, bool LogIsFallback);
 
-/// <summary>One row of <c>sys.master_files</c>: a file some database on the target already owns. <see cref="DatabaseName"/> is null when the name cannot be resolved.</summary>
 internal sealed record SqlServerMasterFile(string? DatabaseName, int DatabaseId, int FileId, RestoreFileKind Kind, string LogicalName, string PhysicalName, long SizeBytes);
 
-/// <summary>Free and total space of the volume that holds <see cref="FilePath"/>, as <c>sys.dm_os_volume_stats</c> reports it.</summary>
 internal sealed record SqlServerVolume(string FilePath, long AvailableBytes, long TotalBytes);
 
-/// <summary>A database as the catalog shows it right now. <see cref="DatabaseId"/> and <see cref="CreateDate"/> are its identity: a restore that replaces it changes the creation date unless it restores the same database.</summary>
 internal sealed record SqlServerObservedDatabase(int DatabaseId, DateTime CreateDate, SqlServerDatabaseState State, SqlServerUserAccess UserAccess, string? StateDescription);
 
-/// <summary>
-/// Reads what the restore needs to know about the target server over an open session. Every statement is constant text; the only
-/// caller-supplied value (a database name) is always a parameter. Each method throws the session's
-/// <see cref="DatabaseProviderException"/> when the server refuses the query; callers that can live with "unknown" use
-/// <see cref="OptionalAsync{T}"/>.
-/// </summary>
 internal static class SqlServerRestoreTargetReader
 {
     private const string DirectoriesSql = """
@@ -50,7 +39,6 @@ internal static class SqlServerRestoreTargetReader
         WHERE d.name = @name;
         """;
 
-    // Other sessions that currently have the database as their context. Needs VIEW SERVER STATE: without it the DMV shows only the caller's own session.
     private const string SessionsSql = """
         SELECT COUNT_BIG(*)
         FROM sys.dm_exec_sessions
@@ -66,14 +54,12 @@ internal static class SqlServerRestoreTargetReader
         FROM sys.master_files AS mf;
         """;
 
-    // One row per database file with the volume it lives on; the caller matches a directory to a row. Needs VIEW SERVER STATE.
     private const string VolumesSql = """
         SELECT mf.physical_name, vs.available_bytes, vs.total_bytes
         FROM sys.master_files AS mf
         CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) AS vs;
         """;
 
-    // Restoring OVER an existing database needs sysadmin, dbcreator or being the database's owner (RESTORE permissions, Microsoft docs).
     private const string ExistingRestorePermissionSql = """
         SELECT CONVERT(int, IS_SRVROLEMEMBER(N'sysadmin')),
                CONVERT(int, IS_SRVROLEMEMBER(N'dbcreator')),
@@ -81,7 +67,6 @@ internal static class SqlServerRestoreTargetReader
         """;
 
 
-    /// <summary>Runs an optional read; a server refusal (permission, missing view on an old version) is "unknown" (<paramref name="unknown"/>), cancellation is not swallowed.</summary>
     public static async Task<T> OptionalAsync<T>(Func<Task<T>> read, T unknown)
     {
         ArgumentNullException.ThrowIfNull(read);
@@ -104,7 +89,6 @@ internal static class SqlServerRestoreTargetReader
         return rows.Count == 1 ? rows[0] : new SqlServerRawDirectories(null, null, null, null);
     }
 
-    /// <summary>The database as it is right now, or null when no database of that name is visible. A name over 128 characters cannot exist.</summary>
     public static async Task<SqlServerObservedDatabase?> ObserveAsync(SqlServerSession session, string name, CancellationToken cancellationToken)
     {
         if (name.Length > SqlServerDiscovery.MaxDatabaseNameLength)
@@ -124,7 +108,6 @@ internal static class SqlServerRestoreTargetReader
         return rows.Count == 0 ? null : rows[0];
     }
 
-    /// <summary>The family GUID of the target database (the identity of its backup lineage); null when it is not visible.</summary>
     public static async Task<Guid?> ReadFamilyGuidAsync(SqlServerSession session, string name, CancellationToken cancellationToken)
     {
         var rows = await session.QueryAsync(
@@ -155,7 +138,6 @@ internal static class SqlServerRestoreTargetReader
                 MapMasterFileKind(reader.IsDBNull(3) ? null : Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture)),
                 Text(reader, 4) ?? string.Empty,
                 Text(reader, 5) ?? string.Empty,
-                // sys.master_files.size counts 8 KB pages.
                 reader.IsDBNull(6) ? 0 : Convert.ToInt64(reader.GetValue(6), CultureInfo.InvariantCulture) * 8192),
             cancellationToken).ConfigureAwait(false);
 
@@ -168,10 +150,6 @@ internal static class SqlServerRestoreTargetReader
                 Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture)),
             cancellationToken).ConfigureAwait(false);
 
-    /// <summary>
-    /// Whether the principal may restore OVER the named existing database: sysadmin, dbcreator or the database's owner. Definite "no" only when
-    /// every answer is a definite 0; a NULL answer without a grant is unknown.
-    /// </summary>
     public static async Task<SqlServerBackupPermission> ProbeExistingRestorePermissionAsync(SqlServerSession session, string name, CancellationToken cancellationToken)
     {
         if (name.Length > SqlServerDiscovery.MaxDatabaseNameLength)
@@ -199,7 +177,6 @@ internal static class SqlServerRestoreTargetReader
     }
 
 
-    /// <summary><c>sys.master_files.type</c>: 0 rows (data), 1 log, 2 FILESTREAM (also memory-optimized data), 4 full-text.</summary>
     internal static RestoreFileKind MapMasterFileKind(int? type) => type switch
     {
         0 => RestoreFileKind.Data,

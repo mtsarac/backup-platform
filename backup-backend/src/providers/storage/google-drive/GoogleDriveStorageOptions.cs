@@ -2,8 +2,8 @@ namespace BackupPlatform.StorageProviders.GoogleDrive;
 
 public sealed class GoogleDriveStorageOptions
 {
-    public const int DefaultChunkSize = 1024 * 1024; // 1 MiB (multiple of 256 KiB)
-    public const long DefaultMinStagingFreeBytes = 100 * 1024 * 1024; // 100 MB
+    public const int DefaultChunkSize = 1024 * 1024;
+    public const long DefaultMinStagingFreeBytes = 100 * 1024 * 1024;
 
     public GoogleDriveStorageOptions(
         string clientId,

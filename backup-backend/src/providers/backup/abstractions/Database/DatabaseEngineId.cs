@@ -1,9 +1,5 @@
 namespace BackupPlatform.BackupProviders.Abstractions.Database;
 
-/// <summary>
-/// Identifies a database engine family (for example <c>mssql</c>), never a runtime: a native Windows service, a native
-/// Linux service and a container all expose the same engine and are reached through the same provider.
-/// </summary>
 public sealed record DatabaseEngineId
 {
     public DatabaseEngineId(string value)

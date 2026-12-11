@@ -1,6 +1,5 @@
 namespace BackupPlatform.BackupProviders.PostgreSql;
 
-/// <summary>Stable machine-readable reason codes of the PostgreSQL provider (pre-check items, failures). Messages are fixed sentences; these never change.</summary>
 public static class PostgreSqlReasons
 {
     public const string ServerUnreachable = "server-unreachable";
@@ -54,7 +53,6 @@ public static class PostgreSqlReasons
     public const string ExtensionRequiresSuperuser = "extension-requires-superuser";
 }
 
-/// <summary>Reason codes of an isolated restore verification (its checks and the removal of the databases it creates). Messages are fixed sentences; these never change.</summary>
 public static class PostgreSqlVerificationReasons
 {
     public const string Ok = "ok";
@@ -67,7 +65,6 @@ public static class PostgreSqlVerificationReasons
     public const string RollbackMarkerMissing = "rollback-marker-missing";
 }
 
-/// <summary>Warning codes of the PostgreSQL provider.</summary>
 public static class PostgreSqlWarningCodes
 {
     public const string ChecksumUnavailable = "checksum-unavailable";

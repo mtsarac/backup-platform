@@ -2,11 +2,6 @@ using System.Globalization;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Discovery;
 
-/// <summary>
-/// The SQL Server software version (<c>SERVERPROPERTY('ProductVersion')</c>): major.minor.build[.revision]. This is the
-/// engine's own version and has nothing to do with a database compatibility level. Future major versions are representable
-/// as-is; rules compare numerically and never enumerate known releases.
-/// </summary>
 public readonly record struct SqlServerVersion : IComparable<SqlServerVersion>
 {
     public SqlServerVersion(int major, int minor, int build, int? revision = null)
@@ -29,13 +24,8 @@ public readonly record struct SqlServerVersion : IComparable<SqlServerVersion>
     public int Minor { get; }
     public int Build { get; }
 
-    /// <summary>The fourth component, when the server reported one.</summary>
     public int? Revision { get; }
 
-    /// <summary>
-    /// The marketing release name for versions this code knows about (for example "SQL Server 2022"), otherwise null.
-    /// Informational only; never used by capability rules.
-    /// </summary>
     public string? ReleaseName => (Major, Minor) switch
     {
         (9, _) => "SQL Server 2005",
@@ -51,7 +41,6 @@ public readonly record struct SqlServerVersion : IComparable<SqlServerVersion>
         _ => null
     };
 
-    /// <summary>Parses <c>major.minor.build</c> with an optional fourth <c>.revision</c>; each component is digits only.</summary>
     public static bool TryParse(string? text, out SqlServerVersion version)
     {
         version = default;
@@ -101,7 +90,6 @@ public readonly record struct SqlServerVersion : IComparable<SqlServerVersion>
             return result;
         }
 
-        // A missing revision sorts before any reported one, matching record equality (null differs from 0).
         return Nullable.Compare(Revision, other.Revision);
     }
 
@@ -114,7 +102,6 @@ public readonly record struct SqlServerVersion : IComparable<SqlServerVersion>
         Revision is { } revision ? $"{Major}.{Minor}.{Build}.{revision}" : $"{Major}.{Minor}.{Build}";
 }
 
-/// <summary>The database compatibility level (for example 160). A property of a database, not of the server software version.</summary>
 public readonly record struct SqlServerCompatibilityLevel(int Value)
 {
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);

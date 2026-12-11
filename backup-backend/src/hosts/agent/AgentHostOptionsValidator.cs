@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Fails startup with one message per invalid setting.</summary>
 public sealed class AgentHostOptionsValidator(FeatureFlags? flags = null) : IValidateOptions<AgentHostOptions>
 {
     public ValidateOptionsResult Validate(string? name, AgentHostOptions options)

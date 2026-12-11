@@ -6,7 +6,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Only systemd's supervised loop or the installer's fixed SYSTEM task performs a restart.</summary>
 public static class AgentUpdateCommands
 {
     public static AgentUpdateSettings ReadSettings(string path)
@@ -169,7 +168,6 @@ public static class AgentUpdateCommands
             File.Delete(activationPath);
             return;
         }
-        // Snapshot untrusted service-writable input into the protected tree before privileged extraction.
         var snapshot = Path.Combine(control, ".snapshot-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(snapshot);
         try
@@ -188,7 +186,6 @@ public static class AgentUpdateCommands
                 await updater.DownloadAsync(source, snapshotPackage, manifest, "win-x64", settings.TrustedKeys, token).ConfigureAwait(false);
             var release = await updater.StageAsync(snapshotPackage, Path.Combine(settings.Root, "releases"), manifest, "win-x64", settings.TrustedKeys, token).ConfigureAwait(false);
             var next = new ActiveRelease(manifest.Payload.Version, Path.Combine(release, "BackupPlatform.Agent.Host.exe"));
-            // Wait for the old host's clean shutdown; never stop active work from the privileged helper.
             var deadline = DateTime.UtcNow.AddMinutes(2);
             while (true)
             {

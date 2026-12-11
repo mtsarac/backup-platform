@@ -18,14 +18,8 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>
-/// The composition root of backup execution: the one place that knows which engine provider, which storage providers and which
-/// artifact preparer exist. Everything else (the pipeline, an orchestrator) sees only the abstractions and resolves providers by
-/// identifier. Storage providers are registered only for the parts of <c>Agent:Backup</c> that are configured.
-/// </summary>
 public static class AgentBackupServiceCollectionExtensions
 {
-    /// <summary>Asks the backend whether an attempt of this agent is terminal; anything but a clear yes (unknown attempt, no identity, backend down) keeps the files.</summary>
     private static Func<Guid, CancellationToken, Task<bool>> AttemptIsTerminal(IServiceProvider provider) => async (attemptId, token) =>
     {
         var identity = await provider.GetRequiredService<IAgentCredentialStore>().LoadAsync(token).ConfigureAwait(false);
@@ -52,7 +46,6 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton<IArtifactPreparer, EncryptingArtifactPreparer>();
         services.AddSingleton<IDatabaseBackupPipeline, DatabaseBackupPipeline>();
         services.AddSingleton<IDatabaseRestorePipeline, DatabaseRestorePipeline>();
-        // Shared by the pipeline (which holds the staged names of running attempts) and the staging cleanup (which must skip them).
         services.TryAddSingleton<StagingUsageRegistry>();
         services.AddSingleton<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner, BackupPlatform.SnapshotProviders.Abstractions.SnapshotCommandRunner>();
 #if AGENT_PLATFORM_WINDOWS
@@ -108,8 +101,6 @@ public static class AgentBackupServiceCollectionExtensions
             return services;
         }
 
-        // Values were validated at start-up by AgentHostOptionsValidator; a value that is invalid here is simply not registered so the
-        // validator reports it instead of the container failing with a less helpful error.
         if (AgentBackupOptionsValidation.TryCreateStaging(options.Staging, out var staging))
         {
             services.AddSingleton(staging);
@@ -128,7 +119,6 @@ public static class AgentBackupServiceCollectionExtensions
                     return new StagingCleaner(
                         new AgentStagingDirectory(staging.AgentDirectory),
                         provider.GetRequiredService<StagingUsageRegistry>(),
-                        // Cleanup age is judged against file timestamps written by this machine's own clock.
                         time is ServerAlignedTimeProvider aligned ? aligned.Local : time,
                         provider.GetRequiredService<ILogger<StagingCleaner>>(),
                         AttemptIsTerminal(provider),
@@ -166,7 +156,6 @@ public static class AgentBackupServiceCollectionExtensions
     }
 }
 
-/// <summary>Turns <see cref="AgentBackupOptions"/> into domain-level values and explains what is wrong when that is not possible.</summary>
 internal static class AgentBackupOptionsValidation
 {
     private static readonly TimeSpan MinimumCleanupAge = TimeSpan.FromMinutes(1);
@@ -214,7 +203,6 @@ internal static class AgentBackupOptionsValidation
         }
     }
 
-    /// <summary>Applies the defaults to the parts of the cleanup section that are absent; false when a present value is outside its range.</summary>
     public static bool TryCreateCleanup(AgentStagingCleanupOptions? options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out StagingCleanupOptions? cleanup)
     {
         var minimumAge = options?.MinimumAge ?? StagingCleanupOptions.DefaultMinimumAge;
@@ -262,8 +250,6 @@ internal static class AgentBackupOptionsValidation
         return (valid, problems);
     }
 
-    /// <summary>One message per problem, each naming the setting. Empty when the section is valid or absent.</summary>
-    /// <summary>Without <paramref name="flags"/> (a hand-built validator) no snapshot kind is gated.</summary>
     public static IEnumerable<string> Validate(AgentBackupOptions? options, FeatureFlags? flags = null)
     {
         if (options is null)

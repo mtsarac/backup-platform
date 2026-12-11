@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.PostgreSql;
 
-/// <summary>Consistent database-scoped logical Full Backup over TCP, using native PostgreSQL client tools on the agent.</summary>
 public sealed class PostgreSqlBackupProvider : IDatabaseBackupProvider
 {
     private readonly ILogger<PostgreSqlBackupProvider> _logger;

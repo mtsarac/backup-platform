@@ -6,7 +6,6 @@ namespace BackupPlatform.BackupProviders.FileSystem;
 public sealed record FileSystemRoot(string RootDirectory, SnapshotKind? SnapshotKind = null, string? SnapshotSource = null,
     string SnapshotRelativePath = ".", string? LvmSize = null);
 
-/// <summary>Runs configured file-source references through the existing artifact, encryption, replica and restore lifecycle.</summary>
 public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time, double stagingSpaceMultiplier = 2.0)
     : IDatabaseBackupProvider, IDatabaseRestoreProvider
 {
@@ -185,7 +184,6 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             throw new ArgumentException("File sources use local agent references without database credentials.");
     }
     private static BackupPreCheckReport Failed(string code, string message) => new([new("file-system.source", BackupPreCheckStatus.Failed, code, message, BackupFailureCause.InvalidConfiguration)]);
-    /// <summary>Snapshot failures keep their own cause; only an unclassified I/O failure is blamed on staging.</summary>
     public static (string Reason, BackupFailureCause Cause) FailureOf(Exception error) => error switch
     {
         SnapshotException { Kind: SnapshotFailureKind.AccessDenied } => ("snapshot-access-denied", BackupFailureCause.PermissionDenied),

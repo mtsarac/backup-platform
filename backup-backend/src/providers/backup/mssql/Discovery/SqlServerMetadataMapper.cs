@@ -1,6 +1,5 @@
 namespace BackupPlatform.BackupProviders.MSSQL.Discovery;
 
-/// <summary>Server metadata exactly as the catalog returned it. Nothing here is interpreted.</summary>
 internal sealed record RawServerProperties(
     string? ServerName,
     string? MachineName,
@@ -12,7 +11,6 @@ internal sealed record RawServerProperties(
     int? EngineEdition,
     string? InstanceDefaultBackupPath);
 
-/// <summary>One <c>sys.databases</c> row exactly as the catalog returned it.</summary>
 internal sealed record RawDatabaseRow(
     int DatabaseId,
     string? Name,
@@ -24,10 +22,6 @@ internal sealed record RawDatabaseRow(
     bool? IsEncrypted,
     int? SourceDatabaseId);
 
-/// <summary>
-/// The boundary between raw catalog values and the typed model. Pure functions: every unknown or missing code maps to an
-/// explicit <c>Unknown</c>, never to an exception, so a new SQL Server release cannot break discovery.
-/// </summary>
 internal static class SqlServerMetadataMapper
 {
     public static SqlServerInstanceInfo MapInstance(RawServerProperties raw, SqlServerHostPlatform hostPlatform)
@@ -36,7 +30,6 @@ internal static class SqlServerMetadataMapper
 
         SqlServerVersion? version = SqlServerVersion.TryParse(raw.ProductVersion, out var parsed) ? parsed : null;
 
-        // SQL Server only ran on Windows before 2017 (14.x), so the platform is a fact there even where the host-info DMV does not exist.
         if (hostPlatform == SqlServerHostPlatform.Unknown && version is { Major: < 14 })
         {
             hostPlatform = SqlServerHostPlatform.Windows;
@@ -101,7 +94,6 @@ internal static class SqlServerMetadataMapper
         _ => SqlServerUserAccess.Unknown
     };
 
-    // The four system databases have fixed, reserved ids. Names are not used: a name is mutable metadata, the id is not.
     public static SqlServerSystemDatabase MapSystemDatabase(int databaseId) => databaseId switch
     {
         1 => SqlServerSystemDatabase.Master,

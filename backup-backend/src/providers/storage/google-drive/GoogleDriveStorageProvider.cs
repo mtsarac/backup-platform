@@ -119,7 +119,6 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
         if (published is not null && options.Overwrite == StorageOverwritePolicy.Fail)
             throw new StorageException(StorageFailureKind.AlreadyExists, "Target object already exists in Google Drive.");
 
-        // Unreferenced candidates survive catalog failures and process restarts.
         var candidates = await FindCandidatesAsync(key.Value, token).ConfigureAwait(false);
         foreach (var candidate in candidates.OrderBy(f => f.Id, StringComparer.Ordinal))
         {
@@ -142,7 +141,6 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
             : await GenerateIdAsync(token).ConfigureAwait(false));
         if (retainUploaded)
         {
-            // Persist the locator before Drive can create bytes; retain an old replacement until readback succeeds.
             await _catalog.SaveAsync(_options.TenantId, _options.ConnectionId, key.Value,
                 new GoogleDriveFileRecord(fileId, folderId, key.Value.Split('/')[^1], expected.SizeBytes, null, null),
                 token).ConfigureAwait(false);
@@ -204,7 +202,6 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
             if (file is null)
             {
                 await ReportAsync(new("missing", cached.FileId, StorageKeyHash(key.Value)), cancellationToken).ConfigureAwait(false);
-                // Keep the catalog evidence; reconciliation is read-only and an upload retry can repair it.
                 return null;
             }
             return Metadata(key, file, Checksum(cached.Checksum));
@@ -255,7 +252,6 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
             fileId = candidates.SingleOrDefault()?.Id;
         }
         if (fileId is null) return false;
-        // Ownership is checked again immediately before the destructive operation.
         if (await GetOwnedFileAsync(fileId, key.Value, cancellationToken).ConfigureAwait(false) is null) return false;
         using var response = await SendAsync(() => new(HttpMethod.Delete, FileUrl(fileId)), true, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.NotFound) await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
@@ -265,7 +261,6 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
     public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
         throw new StorageException(StorageFailureKind.NotSupported, "Google Drive enumeration is not supported.");
 
-    /// <summary>Read-only detection. Unreferenced objects may belong to active uploads; this operation never repairs or deletes.</summary>
     public async Task<GoogleDriveReconciliationReport> ReconcileAsync(CancellationToken cancellationToken)
     {
         var findings = new List<GoogleDriveReconciliationFinding>();
@@ -573,7 +568,6 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
 
     private async Task<string> EnsureFolderAsync(string name, string parent, string identity, CancellationToken token)
     {
-        // Global property identity converges even when another node created a duplicate ancestor concurrently.
         var query = "mimeType = 'application/vnd.google-apps.folder' and trashed = false"
             + $" and appProperties has {{ key='backupFolder' and value='{EscapeQuery(identity)}' }}";
         var matches = await ListFilesAsync(query, token).ConfigureAwait(false);

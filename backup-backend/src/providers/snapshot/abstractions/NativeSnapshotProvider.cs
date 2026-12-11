@@ -5,34 +5,28 @@ using System.Text.RegularExpressions;
 
 namespace BackupPlatform.SnapshotProviders.Abstractions;
 
-/// <summary>Native copy-on-write snapshot implementations available to the agent.</summary>
 public enum SnapshotKind { Vss, Lvm, Btrfs, Zfs }
 
-/// <summary>Locally configured source and snapshot location; never accepted directly from tenant input.</summary>
 public sealed record SnapshotRequest(string Source, string SnapshotDirectory, string Name, string? LvmSize = null);
 
-/// <summary>Creates an owned read-only view which must be disposed after the consuming backup completes.</summary>
 public interface ISnapshotProvider
 {
     SnapshotKind Kind { get; }
     Task<SnapshotLease> CreateAsync(SnapshotRequest request, CancellationToken cancellationToken);
 }
 
-/// <summary>Removes snapshots a crashed agent left behind; only ones the agent can prove it created.</summary>
 public interface ISnapshotSweeper
 {
     SnapshotKind Kind { get; }
     Task<int> SweepLeftoversAsync(string snapshotDirectory, CancellationToken cancellationToken);
 }
 
-/// <summary>A read-only snapshot and its idempotent cleanup operation. Cleanup failures remain visible to the caller.</summary>
 public sealed class SnapshotLease(string path, Func<Task> cleanup) : IAsyncDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private bool deleted;
     public string Path { get; } = path;
 
-    /// <summary>Set by the consumer once everything it needed from the snapshot was read; a lease disposed without it is reported to the snapshot system as aborted.</summary>
     public bool Succeeded { get; set; }
     public async ValueTask DisposeAsync()
     {
@@ -47,13 +41,11 @@ public sealed class SnapshotLease(string path, Func<Task> cleanup) : IAsyncDispo
     }
 }
 
-/// <summary>Bounded, shell-free native command execution; exposed for platform-provider acceptance tests.</summary>
 public interface ISnapshotCommandRunner
 {
     Task<string> RunAsync(string fileName, IReadOnlyList<string> arguments, CancellationToken cancellationToken);
 }
 
-/// <summary>Executes snapshot tools without exposing raw command output in errors.</summary>
 public sealed class SnapshotCommandRunner : ISnapshotCommandRunner
 {
     public async Task<string> RunAsync(string fileName, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -82,10 +74,8 @@ public sealed class SnapshotCommandRunner : ISnapshotCommandRunner
     }
 }
 
-/// <summary>LVM, Btrfs and ZFS snapshot creation and cleanup (VSS is the Windows agent's native requester). No filesystem freeze is left behind on failure.</summary>
 public sealed class NativeSnapshotProvider(SnapshotKind kind, ISnapshotCommandRunner commands, Func<string, bool>? isMounted = null) : ISnapshotProvider, ISnapshotSweeper
 {
-    // The agent names every snapshot it creates bp_<32 hex>; only such names are ever swept.
     private static readonly Regex OwnedName = new("^bp_[0-9a-f]{32}$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     private static readonly Regex OwnedZfsSnapshot = new("^[A-Za-z0-9][A-Za-z0-9_./:-]*@(bp_[0-9a-f]{32})$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     private static readonly Regex LvmName = new("^[A-Za-z0-9_+.-]+$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
@@ -93,7 +83,6 @@ public sealed class NativeSnapshotProvider(SnapshotKind kind, ISnapshotCommandRu
     private readonly Func<string, bool> mounted = isMounted ?? IsMounted;
     public SnapshotKind Kind { get; } = kind;
 
-    /// <summary>A snapshot is live from the moment its creation starts until its lease is cleaned up, so a sweep never removes one a backup is still reading.</summary>
     public async Task<SnapshotLease> CreateAsync(SnapshotRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -105,11 +94,6 @@ public sealed class NativeSnapshotProvider(SnapshotKind kind, ISnapshotCommandRu
         return new SnapshotLease(lease.Path, async () => { await lease.DisposeAsync().ConfigureAwait(false); live.TryRemove(name, out _); });
     }
 
-    /// <summary>
-    /// Removes snapshots this agent created that no live lease owns: what a crashed process or a rollback that could not finish left behind.
-    /// <paramref name="snapshotDirectory"/> is the directory snapshots are created in (Btrfs subvolumes and LVM mount points live there; ZFS needs no directory).
-    /// A failure on one leftover does not stop the others; all failures are rethrown together. Returns the number removed.
-    /// </summary>
     public async Task<int> SweepLeftoversAsync(string snapshotDirectory, CancellationToken cancellationToken)
     {
         if (!Path.IsPathFullyQualified(snapshotDirectory)) throw new ArgumentException("Snapshot directory must be absolute.", nameof(snapshotDirectory));

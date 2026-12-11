@@ -1,30 +1,23 @@
 namespace BackupPlatform.SnapshotProviders.Abstractions;
 
-/// <summary>Why a snapshot could not be created or released; each value is reported to the operator as its own cause.</summary>
 public enum SnapshotFailureKind
 {
-    /// <summary>The agent's account lacks the right to take snapshots.</summary>
     AccessDenied,
 
-    /// <summary>The snapshot system refused or failed the operation (no storage, writers not responding, tool error).</summary>
     Failed,
 
-    /// <summary>The configured source or snapshot context cannot be snapshotted.</summary>
     InvalidConfiguration
 }
 
-/// <summary>A snapshot failure with a classified cause. The message is fixed and user-safe; it never carries tool output or paths.</summary>
 public sealed class SnapshotException : IOException
 {
     public SnapshotException(SnapshotFailureKind kind, string message, Exception? inner = null) : base(message, inner) => Kind = kind;
 
-    /// <summary>Keeps the native result in <see cref="Exception.HResult"/> for diagnostics; it is never sent to the backend.</summary>
     public SnapshotException(SnapshotFailureKind kind, string message, int hresult) : base(message) { Kind = kind; HResult = hresult; }
 
     public SnapshotFailureKind Kind { get; }
 }
 
-/// <summary>Classifies Windows VSS HRESULTs. Anything not listed is a plain snapshot failure.</summary>
 public static class VssResult
 {
     private const int AccessDenied = unchecked((int)0x80070005);

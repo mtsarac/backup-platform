@@ -2,7 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Discovery;
 
-/// <summary>The engine-neutral description of an instance and of a backed-up database; shared by discovery and by backup execution so both describe the instance identically.</summary>
 internal static class SqlServerInstanceInfoMapping
 {
     public static DatabaseInstanceInfo ToInstanceInfo(SqlServerInstanceInfo instance)
@@ -17,7 +16,6 @@ internal static class SqlServerInstanceInfoMapping
             instance.HostPlatform == SqlServerHostPlatform.Unknown ? null : instance.HostPlatform.ToString());
     }
 
-    /// <summary>The backup source with stable, engine-specific detail keys: <c>recovery-model</c>, <c>compatibility-level</c>, <c>transparent-data-encryption</c>, <c>user-access</c>, <c>edition</c>, <c>host-platform</c>.</summary>
     public static DatabaseBackupSource ToBackupSource(SqlServerInstanceInfo instance, SqlServerDatabaseInfo database)
     {
         ArgumentNullException.ThrowIfNull(instance);

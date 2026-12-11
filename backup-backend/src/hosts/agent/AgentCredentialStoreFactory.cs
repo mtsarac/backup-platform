@@ -7,7 +7,6 @@ using BackupPlatform.Agent.Platform.Windows.Identity;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Selects the credential store of the platform this host was built for.</summary>
 internal static class AgentCredentialStoreFactory
 {
     public static string ResolveDirectory(string? directory)

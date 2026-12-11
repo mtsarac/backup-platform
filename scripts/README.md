@@ -271,6 +271,8 @@ scripts/integration/run-mssql-tests.sh
 scripts/integration/run-mssql-tests.sh --provider --agent --restore
 scripts/integration/run-full-acceptance.sh
 scripts/integration/run-full-acceptance.sh --configured
+git ls-files '*.cs' '*.py' '*.sh' '*.ps1' | python3 scripts/ci/check-no-comments.py   # local lint: no code comments
+bash scripts/ci/check-no-comments.test.sh                       # no-comments guard self-test
 ```
 
 The default development loop runs all backend unit and architecture tests, plus Agent tests excluding the existing

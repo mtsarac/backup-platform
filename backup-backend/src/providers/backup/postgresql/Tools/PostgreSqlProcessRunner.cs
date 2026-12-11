@@ -15,7 +15,6 @@ internal sealed record PostgreSqlProcessSpec(
 
 internal sealed record PostgreSqlProcessResult(int ExitCode, IReadOnlyList<string> ErrorTail, bool TimedOut, bool StoppedEarly, long StdoutBytes);
 
-/// <summary>Never invokes a shell or inherits libpq connection overrides. Every started process and both output pumps are joined before returning.</summary>
 internal static class PostgreSqlProcessRunner
 {
     public static async Task<PostgreSqlProcessResult> RunAsync(
@@ -29,7 +28,6 @@ internal static class PostgreSqlProcessRunner
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var argument in spec.Arguments) info.ArgumentList.Add(argument);
-        // libpq's environment must not redirect this task or inherit the agent's own database password/service/options.
         foreach (var name in info.Environment.Keys.Where(name => name.StartsWith("PG", StringComparison.OrdinalIgnoreCase)).ToArray())
             info.Environment.Remove(name);
         info.Environment["LC_ALL"] = "C";

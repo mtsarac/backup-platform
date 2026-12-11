@@ -13,7 +13,6 @@ namespace BackupPlatform.Agent.Host;
 
 public static class AgentHostServiceCollectionExtensions
 {
-    /// <summary>Wires options (validated at startup), credential store, transport, connectivity service and its worker.</summary>
     public static IServiceCollection AddAgentHost(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -82,7 +81,6 @@ public static class AgentHostServiceCollectionExtensions
         {
             var section = configuration.GetSection("Agent:Backup:Sftp");
             var bound = section.Get<BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions>() ?? new BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions();
-            // An explicit AllowedPrivateNetworks (even empty) is the operator's choice; otherwise the customer's LAN is reachable.
             return section.GetSection("AllowedPrivateNetworks").Exists() ? bound
                 : new BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions([.. BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions.AgentDefaultPrivateNetworks],
                     bound.ConnectionTimeout, bound.OperationTimeout, bound.TransferTimeout);

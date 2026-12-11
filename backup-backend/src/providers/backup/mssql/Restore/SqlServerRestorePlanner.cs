@@ -5,7 +5,6 @@ using BackupPlatform.BackupProviders.MSSQL.PreChecks;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Restore;
 
-/// <summary>What the plan needs from the target beyond the shared facts. <see cref="MasterFiles"/> is null when the server's file catalog could not be read.</summary>
 internal sealed record SqlServerRestorePlanFacts(
     SqlServerRestoreTargetFacts Target,
     Guid? TargetFamilyGuid,
@@ -13,10 +12,6 @@ internal sealed record SqlServerRestorePlanFacts(
 
 internal sealed record SqlServerRestorePlanEvaluation(IReadOnlyList<BackupPreCheckItem> Items, RestorePlan? Plan);
 
-/// <summary>
-/// The decision logic of the restore plan: the backup compared with the target (type, version direction, the target's existing database and its
-/// relation to the backup, file types), then the file mapping and its disk-space check. A plan exists exactly when no item failed. Pure.
-/// </summary>
 internal static class SqlServerRestorePlanner
 {
     public static SqlServerRestorePlanEvaluation Evaluate(SqlServerRestorePlanFacts facts, RestorePlanRequest request)
@@ -84,7 +79,6 @@ internal static class SqlServerRestorePlanner
         var (directoryItem, directories) = SqlServerRestoreChecks.CheckDirectories(target);
         if (directoryItem.Status == BackupPreCheckStatus.Warning && directories is null)
         {
-            // The pre-check may live with unknown directories (the plan repeats the look); the plan cannot place a single file without them.
             directoryItem = SqlServerRestoreChecks.Failed(SqlServerRestoreCheckIds.Directories, RestoreReasonCodes.FileMappingFailed,
                 "SQL Server did not report its default data and log directories, so there is no safe place for the restored files.");
         }
@@ -141,11 +135,6 @@ internal static class SqlServerRestorePlanner
         return new SqlServerRestorePlanEvaluation(items, new RestorePlan(mappings, info, warnings));
     }
 
-    /// <summary>
-    /// The exact check: the bytes the restored files need on each volume against its free space. The files of one directory share a volume, and two
-    /// directories whose volumes report the same size and free space are treated as one volume, so data and log are summed when they live together. A file
-    /// restored in place over a file of the same database needs only the growth.
-    /// </summary>
     internal static BackupPreCheckItem CheckDiskSpace(
         IReadOnlyList<SqlServerVolume>? volumes,
         IReadOnlyList<RestoreFileMapping> mappings,

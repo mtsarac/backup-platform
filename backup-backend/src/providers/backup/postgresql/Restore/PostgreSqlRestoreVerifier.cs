@@ -8,13 +8,8 @@ using Npgsql;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Restore;
 
-/// <summary>
-/// Proves a restored <c>bp_verify_*</c> database usable and removes platform-created databases. Nothing here needs more than the privileges of the login that
-/// created the database: it only reads the database it owns, and drops it as its owner. Every failure is a fixed sentence plus a stable reason code.
-/// </summary>
 internal static class PostgreSqlRestoreVerifier
 {
-    /// <summary>The most tables whose rows are read; a database with more is still verified on this many.</summary>
     internal const int MaxTablesRead = 500;
 
     private const string PostgresErrorObjectInUse = "55006";
@@ -81,7 +76,6 @@ internal static class PostgreSqlRestoreVerifier
         ArgumentNullException.ThrowIfNull(credential);
         ArgumentNullException.ThrowIfNull(request);
 
-        // The request already checked this; the pattern is the ownership proof of a database the platform may delete, so it is repeated where the DROP is issued.
         var owned = request.Kind == DatabaseDropKind.VerificationDatabase
             ? RestoreDatabaseNames.IsVerificationName(request.DatabaseName)
             : RestoreDatabaseNames.IsRollbackName(request.DatabaseName);
@@ -96,11 +90,9 @@ internal static class PostgreSqlRestoreVerifier
             await using var session = await PostgreSqlSession.OpenAsync(target, "postgres", logger, token).ConfigureAwait(false);
             var rows = await session.QueryAsync("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = @name", token, ("name", request.DatabaseName)).ConfigureAwait(false);
             if (rows.Count == 0) return new DatabaseDropResult(DatabaseDropOutcome.NotFound);
-            // A bp_old_ database holds the previous contents of a replaced database: only the marker the restore itself stamped may release it.
             if (request.Kind == DatabaseDropKind.RollbackCopy && !IsPreviousMarker(rows[0][0] as string))
                 return new DatabaseDropResult(DatabaseDropOutcome.Failed, PostgreSqlVerificationReasons.RollbackMarkerMissing);
 
-            // WITH (FORCE) ends the sessions the caller may terminate (the same rule as pg_terminate_backend) and fails with "in use" for the rest.
             await session.ExecuteAsync($"DROP DATABASE {PostgreSqlIdentifiers.Quote(request.DatabaseName)} WITH (FORCE)", request.Timeout, token).ConfigureAwait(false);
             return new DatabaseDropResult(DatabaseDropOutcome.Dropped);
         }
@@ -119,7 +111,6 @@ internal static class PostgreSqlRestoreVerifier
         }
     }
 
-    /// <summary>True only for the comment a replacing restore stamps on the database it retires: provider <c>backup-platform</c>, phase <c>previous</c>.</summary>
     internal static bool IsPreviousMarker(string? comment)
     {
         if (string.IsNullOrWhiteSpace(comment)) return false;
@@ -148,10 +139,6 @@ internal static class PostgreSqlRestoreVerifier
             : Failed(RestoreVerificationCheck.DatabaseOnline, PostgreSqlReasons.DatabaseNotConnectable, "The verification database does not accept connections from this login.");
     }
 
-    /// <summary>
-    /// Catalog sanity only: no invalid or not-ready index and no relation without a schema. The restore already rebuilt every index and constraint, and the
-    /// page-level <c>amcheck</c> extension is deliberately not used because creating it needs a superuser, which a verification login does not have.
-    /// </summary>
     private static async Task<RestoreVerificationCheck> CheckIntegrityAsync(PostgreSqlSession session, CancellationToken token)
     {
         var rows = await session.QueryAsync(
@@ -166,10 +153,6 @@ internal static class PostgreSqlRestoreVerifier
             : Failed(RestoreVerificationCheck.Integrity, PostgreSqlVerificationReasons.IntegrityCheckFailed, "The catalog shows an invalid index or an orphaned relation.");
     }
 
-    /// <summary>
-    /// Reads every row of every user table (at most <see cref="MaxTablesRead"/>) through its text form, which makes the server detoast and decode every value, and
-    /// counts the large objects. A restore alone cannot prove the stored data can be read back.
-    /// </summary>
     private static async Task<(RestoreVerificationCheck Check, int? Total, int? Read)> ReadTablesAsync(PostgreSqlSession session, CancellationToken token)
     {
         var tables = await session.QueryAsync(
@@ -204,7 +187,6 @@ internal static class PostgreSqlRestoreVerifier
 
     private static RestoreVerificationCheck Failed(string checkId, string reasonCode, string message) => new(checkId, false, reasonCode, message);
 
-    /// <summary>The stable reason of a failed engine call; <paramref name="fallback"/> is the one for a server error that has no better name.</summary>
     internal static string ReasonFor(DatabaseProviderException exception, string fallback) => exception.Kind switch
     {
         DatabaseFailureKind.AuthenticationFailed => PostgreSqlReasons.AuthenticationFailed,

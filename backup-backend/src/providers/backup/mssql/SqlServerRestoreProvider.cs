@@ -7,13 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL;
 
-/// <summary>
-/// Restores a verified full backup into SQL Server over the normal SQL network protocol: target-only pre-check, inspection of the staged backup file,
-/// the plan (backup against target, and the file mapping) and the execution. The backup file must be where the SERVER can read it (a path as the server
-/// sees it); nothing here depends on how the instance is hosted. The pieces are <see cref="SqlServerRestorePreCheck"/> and
-/// <see cref="SqlServerRestorePlanner"/> (pure decisions), <see cref="SqlServerRestoreInspector"/> and <see cref="SqlServerRestoreExecutor"/> (statements),
-/// and <see cref="SqlServerRestoreCommandBuilder"/> (the only T-SQL text); this type wires them to the contract and gathers the facts the pure parts decide on.
-/// </summary>
 public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
     private readonly ILogger<SqlServerRestoreProvider> _logger;
@@ -65,7 +58,6 @@ public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestor
                 {
                     if (!replace)
                     {
-                        // CREATE ANY DATABASE (or dbcreator / sysadmin, which include it) is what restoring into a new database needs.
                         permission = await SqlServerRestoreTargetReader.OptionalAsync(
                             () => SqlServerDiscovery.ProbeVerifyPermissionAsync(session, cancellationToken), SqlServerBackupPermission.Unknown).ConfigureAwait(false);
                     }
@@ -189,11 +181,6 @@ public sealed class SqlServerRestoreProvider : IDatabaseRestoreProvider, IRestor
         }
     }
 
-    /// <summary>
-    /// Reads what the target tells about itself: version and platform, the named database, the default directories, and (best effort, each one
-    /// independently) availability-group membership, mirroring and volume space. The server metadata and the database lookup are essential: if they fail
-    /// the facts carry the failure. Everything else that cannot be read is null and becomes an "unknown" Warning in the decision.
-    /// </summary>
     private static async Task<SqlServerRestoreTargetFacts> GatherTargetAsync(
         SqlServerSession session,
         string databaseName,

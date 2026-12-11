@@ -1,6 +1,5 @@
 namespace BackupPlatform.StorageProviders.Abstractions;
 
-/// <summary>Identifies a storage provider kind (for example <c>local</c> or <c>central</c>): ASCII lowercase letters, digits and hyphens.</summary>
 public sealed record StorageProviderId
 {
     public StorageProviderId(string value)
@@ -22,13 +21,6 @@ public sealed record StorageProviderId
     public override string ToString() => Value;
 }
 
-/// <summary>
-/// A provider-relative object name such as <c>tenant-a/mssql/sales/sales_full.bak</c>. It is a logical key, never a file system
-/// path: segments are separated by <c>/</c> only and the grammar is deliberately narrow (ASCII letters, digits, <c>.</c>, <c>_</c>,
-/// <c>-</c>, <c>=</c>, <c>+</c>, <c>@</c>). A key therefore cannot escape a storage root (no <c>..</c>, rooted keys, drive letters,
-/// backslashes or alternate data streams) and cannot mean different things on different operating systems (Windows reserved
-/// device names such as <c>CON</c> and trailing dots are refused).
-/// </summary>
 public sealed record StorageObjectKey
 {
     public const int MaxLength = 1024;
@@ -66,7 +58,6 @@ public sealed record StorageObjectKey
         return key is not null;
     }
 
-    /// <summary>Appends one validated segment, for example a file name to a directory-like prefix.</summary>
     public StorageObjectKey Combine(string segment) => new($"{Value}/{segment}");
 
     public override string ToString() => Value;
@@ -105,7 +96,6 @@ public sealed record StorageObjectKey
         character is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-' or '=' or '+' or '@';
 }
 
-/// <summary>Where a stored object lives, expressed as provider plus key. It is stable across hosts and never contains a file system path.</summary>
 public sealed record StorageLocation(StorageProviderId Provider, StorageObjectKey Key)
 {
     public override string ToString() => $"{Provider}:{Key}";

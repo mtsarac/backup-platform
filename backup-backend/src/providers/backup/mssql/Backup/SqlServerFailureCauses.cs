@@ -4,11 +4,6 @@ using BackupPlatform.BackupProviders.MSSQL.Restore;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
-/// <summary>
-/// Maps SQL Server reason codes to the engine-independent <see cref="BackupFailureCause"/>. Pure. A reason without an entry is
-/// <see cref="BackupFailureCause.Unclassified"/>: a database state such as offline or restoring is a fact about the database, not a
-/// cause this provider claims to understand.
-/// </summary>
 internal static class SqlServerFailureCauses
 {
     public static BackupFailureCause ForPreCheckReason(string reasonCode) => reasonCode switch
@@ -44,10 +39,6 @@ internal static class SqlServerFailureCauses
         _ => BackupFailureCause.Unclassified
     };
 
-    /// <summary>
-    /// The cause of a failed restore pre-check item or restore failure. The engine-independent target conditions (exists, in use, protected, version,
-    /// disk space, file mapping) carry their own <see cref="RestoreReasonCodes"/> and need no cause; a missing target is a missing database.
-    /// </summary>
     public static BackupFailureCause ForRestoreReason(string reasonCode) => reasonCode switch
     {
         SqlServerPreCheckReasons.ServerUnreachable or SqlServerPreCheckReasons.ConnectionFailed or SqlServerPreCheckReasons.MetadataUnavailable
@@ -55,7 +46,6 @@ internal static class SqlServerFailureCauses
         SqlServerRestoreReasons.ConnectionTimeout or SqlServerRestoreReasons.InspectTimeout or SqlServerRestoreReasons.RestoreTimeout
             or SqlServerRestoreReasons.VerifyTimeout => BackupFailureCause.Timeout,
         SqlServerRestoreReasons.ConnectionSettingsInvalid or SqlServerRestoreReasons.DatabaseNameInvalid => BackupFailureCause.InvalidConfiguration,
-        // The same literal as the pre-check and backup reasons: one code names it in every direction.
         SqlServerRestoreReasons.ServerCertificateUntrusted => BackupFailureCause.ServerCertificateUntrusted,
         SqlServerRestoreReasons.AuthenticationFailed => BackupFailureCause.AuthenticationFailed,
         SqlServerRestoreReasons.PermissionDenied or SqlServerRestoreReasons.RestorePermissionDenied => BackupFailureCause.PermissionDenied,

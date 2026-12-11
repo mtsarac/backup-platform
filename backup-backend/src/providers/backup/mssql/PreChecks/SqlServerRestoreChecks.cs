@@ -6,7 +6,6 @@ using BackupPlatform.BackupProviders.MSSQL.Restore;
 
 namespace BackupPlatform.BackupProviders.MSSQL.PreChecks;
 
-/// <summary>Stable identifiers of the SQL Server restore checks (pre-check and plan). Consumers key on these and on the reason codes, never on message text.</summary>
 public static class SqlServerRestoreCheckIds
 {
     public const string TargetServer = "restore.target-server";
@@ -24,7 +23,6 @@ public static class SqlServerRestoreCheckIds
     public const string FileMapping = "restore.file-mapping";
 }
 
-/// <summary>What was learned from the target server, gathered separately so every decision below is a pure function. A null collection or flag means "could not be read".</summary>
 internal sealed record SqlServerRestoreTargetFacts(
     DatabaseProviderException? ConnectFailure,
     DatabaseProviderException? MetadataFailure,
@@ -35,11 +33,6 @@ internal sealed record SqlServerRestoreTargetFacts(
     bool? IsMirrored,
     IReadOnlyList<SqlServerVolume>? Volumes);
 
-/// <summary>
-/// The checks the restore pre-check and the restore plan share, as pure functions over <see cref="SqlServerRestoreTargetFacts"/>. A condition that
-/// cannot be verified is a Warning, never a silent Pass; a condition that makes the restore impossible or unsafe is a Failure; checks that depend on
-/// a failed one are Skipped rather than invented.
-/// </summary>
 internal static class SqlServerRestoreChecks
 {
     private static readonly string[] ReservedDatabaseNames = ["master", "model", "msdb", "tempdb", "mssqlsystemresource"];
@@ -54,10 +47,6 @@ internal static class SqlServerRestoreChecks
     public static BackupPreCheckItem Skipped(string id) =>
         new(id, BackupPreCheckStatus.Skipped, SqlServerPreCheckReasons.PrerequisiteFailed, "Not evaluated because an earlier check failed.");
 
-    /// <summary>
-    /// The reachability and login items when the connection failed, together with the downstream checks as Skipped; null when the
-    /// connection worked and the caller continues.
-    /// </summary>
     public static IReadOnlyList<BackupPreCheckItem>? ConnectionFailureItems(SqlServerRestoreTargetFacts facts, IReadOnlyList<string> downstream)
     {
         if (facts.ConnectFailure is not { } failure)
@@ -68,7 +57,6 @@ internal static class SqlServerRestoreChecks
         var items = new List<BackupPreCheckItem>();
         if (failure.Kind == DatabaseFailureKind.AuthenticationFailed)
         {
-            // The server answered, so it is reachable; it is the login that was refused.
             items.Add(Passed(BackupPreCheckIds.ServerReachable, SqlServerRestoreReasons.Ok, "The SQL Server instance answered."));
             items.Add(Failed(BackupPreCheckIds.Authentication, SqlServerRestoreReasons.AuthenticationFailed, failure.Message));
         }
@@ -88,7 +76,6 @@ internal static class SqlServerRestoreChecks
         Passed(BackupPreCheckIds.Authentication, SqlServerRestoreReasons.Ok, "SQL Server accepted the credentials.")
     ];
 
-    /// <summary>The item that stands in for everything the server metadata unlocks when it could not be read.</summary>
     public static BackupPreCheckItem MetadataUnavailable(SqlServerRestoreTargetFacts facts, string checkId) =>
         Failed(checkId, SqlServerPreCheckReasons.MetadataUnavailable, facts.MetadataFailure?.Message ?? "SQL Server metadata could not be read.");
 
@@ -102,14 +89,12 @@ internal static class SqlServerRestoreChecks
                 $"The target's SQL Server version could not be read{edition}; version compatibility cannot be verified.");
     }
 
-    /// <summary>The name must fit <c>sysname</c> and be free of control characters, which no statement may carry.</summary>
     public static BackupPreCheckItem CheckDatabaseName(string name) =>
         name.Length is 0 or > SqlServerDiscovery.MaxDatabaseNameLength || name.Any(char.IsControl)
             ? Failed(SqlServerRestoreCheckIds.DatabaseName, SqlServerRestoreReasons.DatabaseNameInvalid,
                 $"The database name must be 1 to {SqlServerDiscovery.MaxDatabaseNameLength.ToString(CultureInfo.InvariantCulture)} characters without control characters.")
             : Passed(SqlServerRestoreCheckIds.DatabaseName, SqlServerRestoreReasons.Ok, "The database name is valid.");
 
-    /// <summary>NewDatabase and IsolatedVerification need the name free, ReplaceExistingDatabase needs a database to replace.</summary>
     public static BackupPreCheckItem CheckExists(DatabaseRestoreMode mode, SqlServerDatabaseInfo? database) => (mode, database) switch
     {
         (DatabaseRestoreMode.NewDatabase or DatabaseRestoreMode.IsolatedVerification, not null) => Failed(BackupPreCheckIds.DatabaseExists, RestoreReasonCodes.TargetDatabaseExists,
@@ -120,11 +105,6 @@ internal static class SqlServerRestoreChecks
         _ => Passed(BackupPreCheckIds.DatabaseExists, SqlServerRestoreReasons.Ok, "The database to replace exists.")
     };
 
-    /// <summary>
-    /// System databases and the engine's reserved names are never a restore target; neither is a database snapshot, nor a database that belongs to an
-    /// availability group or is mirrored (the engine refuses to restore over those). The platform's own <c>bp_verify_*</c> / <c>bp_old_*</c> names are reserved:
-    /// only an isolated verification may create a verification name, and nothing else may touch a reserved one. Null when the check does not apply (a new database with an ordinary name).
-    /// </summary>
     public static BackupPreCheckItem? CheckProtected(string name, DatabaseRestoreMode mode, SqlServerRestoreTargetFacts facts)
     {
         const string id = SqlServerRestoreCheckIds.TargetProtected;
@@ -173,7 +153,6 @@ internal static class SqlServerRestoreChecks
             : Passed(id, SqlServerRestoreReasons.TargetNotProtected, "The target is not a system database, a snapshot, an availability group member or mirrored.");
     }
 
-    /// <summary>The state of an existing database that is about to be replaced. Only transient and unrecognised states fail; a damaged or offline database is exactly what a replacement is for.</summary>
     public static BackupPreCheckItem CheckExistingState(SqlServerDatabaseInfo database)
     {
         const string id = BackupPreCheckIds.DatabaseState;
@@ -204,7 +183,6 @@ internal static class SqlServerRestoreChecks
         };
     }
 
-    /// <summary>Active sessions against the database that is about to be replaced; null <paramref name="sessions"/> means the server did not say.</summary>
     public static BackupPreCheckItem CheckSessions(int? sessions, bool terminateActiveConnections)
     {
         const string id = SqlServerRestoreCheckIds.ActiveSessions;
@@ -222,7 +200,6 @@ internal static class SqlServerRestoreChecks
         };
     }
 
-    /// <summary>The restore permission item for a new database (server-level CREATE ANY DATABASE) or an existing one (sysadmin, dbcreator or owner).</summary>
     public static BackupPreCheckItem CheckPermission(DatabaseRestoreMode mode, SqlServerBackupPermission permission)
     {
         const string id = SqlServerRestoreCheckIds.RestorePermission;
@@ -240,10 +217,6 @@ internal static class SqlServerRestoreChecks
         };
     }
 
-    /// <summary>
-    /// The directories restored files go to. Unreadable metadata is unknown (the plan checks again), an unusable one is a failure, and
-    /// master's directory as a stand-in for an unreported default is worth a warning.
-    /// </summary>
     public static (BackupPreCheckItem Item, SqlServerTargetDirectories? Directories) CheckDirectories(SqlServerRestoreTargetFacts facts)
     {
         const string id = SqlServerRestoreCheckIds.Directories;
@@ -274,7 +247,6 @@ internal static class SqlServerRestoreChecks
             : (Passed(id, SqlServerRestoreReasons.DirectoriesKnown, "The server's default data and log directories are known."), directories);
     }
 
-    /// <summary>The volume that holds files of <paramref name="directory"/>: the volume of any database file that lives directly in it. Null when none does.</summary>
     public static SqlServerVolume? FindVolume(IReadOnlyList<SqlServerVolume> volumes, string directory)
     {
         var comparison = new DatabaseServerPath(directory).IsWindowsStyle ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

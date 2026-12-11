@@ -7,12 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Restore;
 
-/// <summary>
-/// Reads a staged backup with the engine itself: <c>RESTORE HEADERONLY</c>, <c>RESTORE FILELISTONLY</c> and, when asked,
-/// <c>RESTORE VERIFYONLY</c>. Nothing is changed on the server. A file the server cannot open or that is not a restorable backup is a
-/// <see cref="RestoreInspectionResult.Failure"/> with a stable reason, never an exception; only caller cancellation is thrown. Exactly one backup
-/// set of type Database (a full backup) and no backup encryption are accepted, because that is all the restore can do.
-/// </summary>
 internal sealed partial class SqlServerRestoreInspector(ILogger logger, TimeProvider time)
 {
     public async Task<RestoreInspectionResult> InspectAsync(
@@ -21,7 +15,6 @@ internal sealed partial class SqlServerRestoreInspector(ILogger logger, TimeProv
         RestoreInspectionRequest request,
         CancellationToken cancellationToken)
     {
-        // The statements are built first: a path with control characters is an argument error, not a server failure.
         var headerSql = SqlServerRestoreCommandBuilder.BuildRestoreHeaderOnly(request.ServerFile);
         var fileListSql = SqlServerRestoreCommandBuilder.BuildRestoreFileListOnly(request.ServerFile);
 
@@ -110,7 +103,6 @@ internal sealed partial class SqlServerRestoreInspector(ILogger logger, TimeProv
         }
     }
 
-    /// <summary>Runs <c>RESTORE VERIFYONLY</c> (with <c>CHECKSUM</c> only for a backup that has checksums); null when it passed.</summary>
     private async Task<SqlServerRestoreFailureInfo?> VerifyAsync(SqlServerSession session, RestoreInspectionRequest request, bool checksums, CancellationToken cancellationToken)
     {
         try

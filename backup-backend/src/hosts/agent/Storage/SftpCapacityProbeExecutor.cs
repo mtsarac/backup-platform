@@ -55,7 +55,6 @@ public sealed partial class SftpCapacityProbeExecutor(SftpNetworkOptions network
             }
             catch (Exception statvfsFailure) when (statvfsFailure is not OperationCanceledException)
             {
-                // The statvfs@openssh.com extension is missing or refused (non-OpenSSH servers); ask the server's df over an exec channel instead.
                 logger?.LogInformation("SFTP statvfs failed for connection {ConnectionId} ({ExceptionType}); falling back to df.", request.ConnectionId, statvfsFailure.GetType().Name);
                 (total, free) = await DfAsync(client.ConnectionInfo, fingerprint, path, cancellationToken).ConfigureAwait(false);
             }
@@ -83,7 +82,6 @@ public sealed partial class SftpCapacityProbeExecutor(SftpNetworkOptions network
         return ParseDf(command.Result);
     }
 
-    /// <summary>Parses POSIX <c>df -Pk</c> output (1024-byte blocks): the last line is <c>filesystem total used available capacity mount</c>.</summary>
     internal static (long Total, long Free) ParseDf(string output)
     {
         var line = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();

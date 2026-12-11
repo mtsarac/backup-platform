@@ -9,10 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.PostgreSql;
 
-/// <summary>
-/// Logical full restore. Superusers preserve ownership and ACLs; a CREATEDB login can restore a new database without them.
-/// Cluster roles are never created from an archive.
-/// </summary>
 public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
     private readonly ILogger<PostgreSqlRestoreProvider> _logger;
@@ -111,7 +107,6 @@ public sealed class PostgreSqlRestoreProvider : IDatabaseRestoreProvider, IResto
         return file.Value;
     }
 
-    /// <summary>A verification must target exactly a platform verification name; every other mode must stay out of the platform's reserved names.</summary>
     internal static void ValidateName(string name, DatabaseRestoreMode mode)
     {
         if (!PostgreSqlIdentifiers.IsValidDatabaseName(name))

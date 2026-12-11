@@ -65,7 +65,6 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
             retainUntil = DateTimeOffset.UtcNow.AddDays(_options.RetentionDays);
             headers["x-amz-object-lock-mode"] = mode;
             headers["x-amz-object-lock-retain-until-date"] = retainUntil.Value.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
-            // A bucket without Object Lock must fail before any protected data is published.
             using var lockResponse = await SendAsync(HttpMethod.Get, null, "object-lock=", null, null, cancellationToken);
             var lockXml = await ReadXmlAsync(lockResponse, cancellationToken);
             if (!lockXml.Descendants().Any(x => x.Name.LocalName == "ObjectLockEnabled" && x.Value == "Enabled"))
@@ -167,7 +166,6 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
                         remaining -= read;
                     }
                     part.Position = 0;
-                    // The part body reports as the HTTP client drains it, so a stalled connection is told apart from a slow one.
                     using var body = new StreamContent(new BackupPlatform.StorageProviders.Abstractions.Transfer.ReadObservedStream(part, () => progress?.Report(total - part.Length + part.Position)));
                     body.Headers.ContentLength = part.Length;
                     body.Headers.ContentMD5 = md5.GetHashAndReset();
@@ -223,7 +221,7 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
     {
         var state = JsonSerializer.Deserialize<MultipartState>(providerState) ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "The S3 checkpoint is invalid.");
         try { using var aborted = await SendAsync(HttpMethod.Delete, key, $"uploadId={Escape(state.UploadId)}", null, null, cancellationToken); }
-        catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound) { } // already aborted or completed
+        catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound) { }
     }
 
     public async Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) => await HeadAsync(key, cancellationToken) is not null;
@@ -248,7 +246,6 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
         if (head is null) return false;
         if (head.Value.RetainUntil > DateTimeOffset.UtcNow || head.Value.LegalHold)
             throw new StorageException(StorageFailureKind.AccessDenied, "The S3 object is protected by WORM retention or legal hold.");
-        // Delete the actual version, never a delete marker that could hide a protected backup.
         using var deleted = await SendAsync(HttpMethod.Delete, key, head.Value.Version is { } version ? "versionId=" + Escape(version) : "", null, null, cancellationToken);
         if (await ExistsAsync(key, cancellationToken)) throw new StorageException(StorageFailureKind.Io, "The S3 object remains after deletion.");
         return true;
@@ -307,7 +304,6 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
         HttpResponseMessage response;
         try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new StorageException(StorageFailureKind.Timeout, "The S3 request timed out."); }
-        // The connect callback (S3NetworkPolicy) refuses or times out with a StorageException; HttpClient wraps it.
         catch (HttpRequestException error) when (error.InnerException is StorageException refused) { throw new StorageException(refused.Kind, refused.Message); }
         catch (Exception error) when (error is HttpRequestException or IOException) { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The S3 storage is unavailable."); }
         if (response.IsSuccessStatusCode || allowMissing && response.StatusCode == HttpStatusCode.NotFound) return response;

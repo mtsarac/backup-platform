@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Runs the connectivity service for the lifetime of the host; stopping the host cancels it and waits for a clean stop.</summary>
 public sealed class AgentConnectivityWorker(
     AgentConnectivityService connectivity,
     IHostApplicationLifetime lifetime,

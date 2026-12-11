@@ -8,7 +8,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Enrolls or rotates a client key locally; only the CSR and public certificate cross the network.</summary>
 public static class AgentCertificateCommand
 {
     public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
@@ -31,7 +30,6 @@ public static class AgentCertificateCommand
             using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
             if (currentCertificate is not null)
             {
-                // A proxy that only requests a client certificate sends no acceptable-issuer list, so without a selection callback .NET may send none.
                 handler.SslOptions.ClientCertificates = [currentCertificate];
                 handler.SslOptions.LocalCertificateSelectionCallback = (_, _, _, _, _) => currentCertificate;
             }
@@ -73,7 +71,6 @@ public static class AgentCertificateCommand
         if (!response.IsSuccessStatusCode) throw new InvalidOperationException(AgentText.Get(AgentMessage.CertificateRejected));
     }
 
-    /// <summary>Issues the client certificate once; false when the backend has no certificate authority (mTLS not configured), so no certificate is required.</summary>
     internal static async Task<bool> EnsureAsync(HttpClient http, IAgentCredentialStore store, string directory, string password, CancellationToken cancellationToken)
     {
         var identity = await store.LoadAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException(AgentText.Get(AgentMessage.CertificateEnrollFirst));

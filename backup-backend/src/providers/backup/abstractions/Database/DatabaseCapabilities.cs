@@ -3,23 +3,13 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace BackupPlatform.BackupProviders.Abstractions.Database;
 
-/// <summary>
-/// Whether a database feature is available. Numeric values match <c>BackupPlatform.Domain.Capabilities.CapabilitySupport</c>
-/// so the backend can map one to the other without a lookup table. Agent-side projects cannot reference the domain
-/// project, which is why the provider layer carries its own small model.
-/// </summary>
 public enum DatabaseCapabilitySupport
 {
-    /// <summary>The available metadata does not establish the answer. Never treated as available.</summary>
     Unknown = 0,
     Supported = 1,
     Unsupported = 2
 }
 
-/// <summary>
-/// A canonical capability name using the same grammar as the platform capability identifiers: at least two nonempty
-/// dot-separated segments of ASCII lowercase letters, digits and hyphens (for example <c>mssql.backup.full</c>).
-/// </summary>
 public sealed record DatabaseCapabilityId
 {
     public DatabaseCapabilityId(string value)
@@ -44,10 +34,6 @@ public sealed record DatabaseCapabilityId
     public override string ToString() => Value;
 }
 
-/// <summary>
-/// One evaluated capability. <see cref="ReasonCode"/> is machine-readable and stable; <see cref="Explanation"/> is a
-/// fixed human-readable sentence that never embeds server-supplied text.
-/// </summary>
 public sealed record DatabaseCapability
 {
     public DatabaseCapability(DatabaseCapabilityId id, DatabaseCapabilitySupport support, string reasonCode, string explanation)
@@ -72,7 +58,6 @@ public sealed record DatabaseCapability
     public string Explanation { get; }
 }
 
-/// <summary>An immutable snapshot containing at most one capability per identifier.</summary>
 public sealed class DatabaseCapabilitySet : IReadOnlyCollection<DatabaseCapability>
 {
     private readonly Dictionary<DatabaseCapabilityId, DatabaseCapability> _capabilities = [];
@@ -104,7 +89,6 @@ public sealed class DatabaseCapabilitySet : IReadOnlyCollection<DatabaseCapabili
         return _capabilities.TryGetValue(id, out capability);
     }
 
-    /// <summary>The support level for <paramref name="id"/>; identifiers that were never evaluated are <see cref="DatabaseCapabilitySupport.Unknown"/>.</summary>
     public DatabaseCapabilitySupport SupportOf(DatabaseCapabilityId id) =>
         TryGet(id, out var capability) ? capability.Support : DatabaseCapabilitySupport.Unknown;
 

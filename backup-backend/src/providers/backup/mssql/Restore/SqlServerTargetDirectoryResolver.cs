@@ -2,15 +2,8 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Restore;
 
-/// <summary>
-/// Decides which directories restored files go to on the TARGET server: the instance's default data and log directories
-/// (<c>SERVERPROPERTY('InstanceDefaultDataPath' / 'InstanceDefaultLogPath')</c>, SQL Server 2012+), and where a server does not report them
-/// the directory of master's own files, which every instance has. A directory is only accepted when it is an absolute path without control
-/// characters or parent-directory segments; anything else counts as "not reported". Pure.
-/// </summary>
 internal static class SqlServerTargetDirectoryResolver
 {
-    /// <summary>The directories, or null when not even master's files give a usable one.</summary>
     public static SqlServerTargetDirectories? Resolve(SqlServerRawDirectories raw)
     {
         ArgumentNullException.ThrowIfNull(raw);
@@ -39,7 +32,6 @@ internal static class SqlServerTargetDirectoryResolver
         return new SqlServerTargetDirectories(new DatabaseServerPath(data), new DatabaseServerPath(log), dataFallback, logFallback);
     }
 
-    /// <summary>The directory part of a file path in either style; null when the path has no directory.</summary>
     public static string? DirectoryOf(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -53,11 +45,9 @@ internal static class SqlServerTargetDirectoryResolver
             return null;
         }
 
-        // "/file" and "C:\file" are in the root: the root keeps its separator.
         return index == 0 || (index == 2 && filePath[1] == ':') ? filePath[..(index + 1)] : filePath[..index];
     }
 
-    /// <summary>The directory as a normalized absolute path (no trailing separator except for a root), or null when it is not acceptable.</summary>
     public static string? Usable(string? directory)
     {
         if (string.IsNullOrWhiteSpace(directory))

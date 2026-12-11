@@ -5,14 +5,8 @@ using Microsoft.Data.SqlClient;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Discovery;
 
-/// <summary>
-/// Reads metadata over an open session. Every statement is constant text; the only caller-supplied value (a database name)
-/// is always a parameter. Raw rows are converted by <see cref="SqlServerMetadataMapper"/>, which is the only place that gives
-/// catalog codes a meaning.
-/// </summary>
 internal static class SqlServerDiscovery
 {
-    // SERVERPROPERTY returns sql_variant and yields NULL for properties an older server does not know, so every value is converted explicitly.
     private const string ServerPropertiesSql = """
         SELECT
             CONVERT(nvarchar(256), SERVERPROPERTY(N'ServerName')),
@@ -26,9 +20,6 @@ internal static class SqlServerDiscovery
             CONVERT(nvarchar(512), SERVERPROPERTY(N'InstanceDefaultBackupPath'));
         """;
 
-    // sys.dm_os_host_info exists from SQL Server 2017. On SQL Server 2025 any login can read it (no VIEW SERVER STATE needed), while
-    // permission-gated DMVs there fail with Msg 300 + 297, which the failure classifier maps to PermissionDenied. Older versions may gate it,
-    // so a permission failure is treated as "platform unknown" rather than failing discovery.
     private const string HostInfoSql = "SELECT host_platform FROM sys.dm_os_host_info;";
 
     private const string DatabaseColumns = """
@@ -40,16 +31,10 @@ internal static class SqlServerDiscovery
     private const string ListDatabasesSql = DatabaseColumns + " ORDER BY d.database_id;";
     private const string FindDatabaseSql = DatabaseColumns + " WHERE d.name = @name;";
 
-    // HAS_PERMS_BY_NAME evaluates the effective permission (sysadmin, db_owner, db_backupoperator, explicit GRANT, and DENY) for the
-    // current principal against any database, regardless of the connection's current database. Observed on SQL Server 2025: it
-    // returns NULL only for an invalid permission name, and 0 (not NULL) for a missing or OFFLINE database, even for sysadmin,
-    // so a 0 is only meaningful for an existing, online database. The pre-check enforces that.
     private const string BackupPermissionSql = "SELECT CONVERT(int, HAS_PERMS_BY_NAME(@name, N'DATABASE', N'BACKUP DATABASE'));";
 
-    // Server-scope permission (no securable name); a principal may always ask about itself. 1 for sysadmin, 0 for db_backupoperator alone.
     private const string VerifyPermissionSql = "SELECT CONVERT(int, HAS_PERMS_BY_NAME(NULL, NULL, N'CREATE ANY DATABASE'));";
 
-    /// <summary>The longest name <c>sysname</c> can hold; longer names cannot exist and are not sent to the server.</summary>
     public const int MaxDatabaseNameLength = 128;
 
     public static async Task<SqlServerInstanceInfo> ReadInstanceAsync(SqlServerSession session, CancellationToken cancellationToken)
@@ -102,10 +87,6 @@ internal static class SqlServerDiscovery
         return rows.Count == 0 ? null : SqlServerMetadataMapper.MapDatabase(rows[0]);
     }
 
-    /// <summary>
-    /// Asks the server whether the connected principal holds <c>BACKUP DATABASE</c> on the named database. This executes no backup.
-    /// Only meaningful for an existing, online database; an invalid answer from the server yields <see cref="SqlServerBackupPermission.Unknown"/>.
-    /// </summary>
     public static async Task<SqlServerBackupPermission> ProbeBackupPermissionAsync(SqlServerSession session, string name, CancellationToken cancellationToken)
     {
         if (name.Length > MaxDatabaseNameLength)
@@ -119,11 +100,6 @@ internal static class SqlServerDiscovery
         return rows.Count == 1 ? MapPermission(rows[0]) : SqlServerBackupPermission.Unknown;
     }
 
-    /// <summary>
-    /// Asks the server whether the connected principal may run <c>RESTORE VERIFYONLY</c>. Observed on SQL Server 2025: it needs the
-    /// server-level <c>CREATE ANY DATABASE</c> permission (Msg 262 "CREATE DATABASE permission denied in database 'master'")
-    /// that <c>db_backupoperator</c> does not include, and the principal can read its own answer without extra rights.
-    /// </summary>
     public static async Task<SqlServerBackupPermission> ProbeVerifyPermissionAsync(SqlServerSession session, CancellationToken cancellationToken)
     {
         var rows = await session.QueryAsync(
@@ -166,7 +142,6 @@ internal static class SqlServerDiscovery
         IsEncrypted: GetBool(reader, 7),
         SourceDatabaseId: GetInt(reader, 8));
 
-    // tinyint/smallint/int/bit columns are read through Convert so the column width never matters.
     private static string? GetString(SqlDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : Convert.ToString(reader.GetValue(ordinal), System.Globalization.CultureInfo.InvariantCulture);
 

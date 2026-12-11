@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>
-/// Removes native snapshots (VSS, LVM, Btrfs, ZFS) a crashed agent or a failed rollback left behind, once at start and then hourly. Providers skip snapshots
-/// a running backup still owns. Housekeeping: a failed sweep is logged by exception type only and never takes the agent down.
-/// </summary>
 internal sealed partial class AgentSnapshotSweepHostedService(
     IReadOnlyList<ISnapshotSweeper> providers,
     string snapshotDirectory,

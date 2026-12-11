@@ -5,7 +5,6 @@ using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.SecretProviders.DataProtection;
 
-/// <summary>Vault KV v2 storage for reference-bound Data Protection ciphertext, not plaintext credentials.</summary>
 public sealed class VaultCiphertextRepository : ISecretCiphertextRepository
 {
     private readonly HttpClient http;

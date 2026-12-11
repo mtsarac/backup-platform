@@ -5,7 +5,6 @@ using BackupPlatform.BackupProviders.PostgreSql.Discovery;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Backup;
 
-/// <summary>What the server says about the database about to be dumped, read through a connection to that very database.</summary>
 internal sealed record PostgreSqlBackupFacts(
     PostgreSqlServerInfo Server,
     PostgreSqlDatabaseInfo Database,
@@ -29,7 +28,6 @@ internal sealed record PostgreSqlBackupFacts(
         var extensions = (await session.QueryAsync("SELECT extname FROM pg_extension ORDER BY extname", cancellationToken).ConfigureAwait(false))
             .Select(row => Convert.ToString(row[0], CultureInfo.InvariantCulture)!).ToArray();
 
-        // Everything a dump reads: ordinary data tables (rows are COPY'd), and every sequence/materialized view the archive carries. Superusers read it all.
         var tables = Convert.ToInt32(await session.ScalarAsync(UserRelations + " AND c.relkind = 'r'", cancellationToken, []).ConfigureAwait(false), CultureInfo.InvariantCulture);
         var unreadable = role.IsSuperuser ? 0 : Convert.ToInt32(await session.ScalarAsync(
             UserRelations + """
@@ -37,7 +35,6 @@ internal sealed record PostgreSqlBackupFacts(
                OR (c.relkind = 'S' AND NOT has_sequence_privilege(c.oid, 'SELECT')))
             """, cancellationToken, []).ConfigureAwait(false), CultureInfo.InvariantCulture);
 
-        // pg_dump turns row_security off; a table whose policies would then filter rows makes the dump fail instead of silently losing rows.
         var rowSecurity = role.IsSuperuser || role.BypassesRowSecurity ? 0 : Convert.ToInt32(await session.ScalarAsync(
             UserRelations + " AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND (c.relforcerowsecurity OR NOT pg_has_role(c.relowner, 'MEMBER'))",
             cancellationToken, []).ConfigureAwait(false), CultureInfo.InvariantCulture);
@@ -52,10 +49,6 @@ internal sealed record PostgreSqlBackupFacts(
             (bool)external[0][0]!, (bool)external[0][1]!, (bool)external[0][2]!);
     }
 
-    /// <summary>
-    /// null when the server cannot tell (older servers have no <c>has_largeobject_privilege</c>, and <c>lo_compat_privileges</c> turns the check off).
-    /// A dump of a large object the login may not read fails mid-run, so a clearly unreadable one is worth knowing up front.
-    /// </summary>
     private static async Task<bool?> ProbeLargeObjectsAsync(PostgreSqlSession session, PostgreSqlRoleInfo role, CancellationToken cancellationToken)
     {
         if (role.IsSuperuser)

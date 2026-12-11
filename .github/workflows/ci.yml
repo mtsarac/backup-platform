@@ -58,6 +58,11 @@ jobs:
         run: |
           python3 scripts/integration/test-run-integration.py
           python3 scripts/integration/test-agent-update.py
+      - name: No code comments
+        working-directory: .
+        run: |
+          bash scripts/ci/check-no-comments.test.sh
+          git ls-files '*.cs' '*.py' '*.sh' '*.ps1' | python3 scripts/ci/check-no-comments.py
       - name: Restore (locked)
         run: dotnet restore BackupPlatform.sln --locked-mode
       - name: Release build (warnings as errors)

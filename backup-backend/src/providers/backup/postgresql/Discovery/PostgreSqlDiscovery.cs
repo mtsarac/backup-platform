@@ -23,12 +23,10 @@ internal sealed record PostgreSqlDatabaseInfo(
     public bool IsSystem => IsTemplate || PostgreSqlIdentifiers.IsProtectedDatabase(Name);
 }
 
-/// <summary>The privileges of the connected login, as they matter to a dump or a restore.</summary>
 internal sealed record PostgreSqlRoleInfo(string Name, bool IsSuperuser, bool CanCreateDatabase, bool BypassesRowSecurity, bool CanSignalBackends);
 
 internal static class PostgreSqlDiscovery
 {
-    /// <summary>The oldest server major this provider dumps and restores. PostgreSQL 11 and older are out of community support.</summary>
     public const int MinimumServerMajor = 12;
 
     public static async Task<PostgreSqlServerInfo> ReadServerAsync(PostgreSqlSession session, CancellationToken cancellationToken)
@@ -42,12 +40,10 @@ internal static class PostgreSqlDiscovery
         return new PostgreSqlServerInfo(number, FormatVersion(number), platform, string.Equals(Convert.ToString(row[2], CultureInfo.InvariantCulture), "on", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>180006 is 18.6; 90624 (before 10) is 9.6.24. Pure.</summary>
     internal static string FormatVersion(int versionNumber) => versionNumber >= 100000
         ? string.Create(CultureInfo.InvariantCulture, $"{versionNumber / 10000}.{versionNumber % 10000}")
         : string.Create(CultureInfo.InvariantCulture, $"{versionNumber / 10000}.{versionNumber / 100 % 100}.{versionNumber % 100}");
 
-    /// <summary>The platform triple of <c>version()</c>: "PostgreSQL 18.6 ... on x86_64-pc-linux-gnu, compiled by ..." gives <c>x86_64-pc-linux-gnu</c>. Pure.</summary>
     internal static string? ParsePlatform(string banner)
     {
         const string marker = " on ";
@@ -69,7 +65,6 @@ internal static class PostgreSqlDiscovery
         return [.. rows.Select(ToDatabase)];
     }
 
-    /// <summary>The database of exactly this name (case-sensitive, as PostgreSQL compares), or null.</summary>
     public static async Task<PostgreSqlDatabaseInfo?> FindDatabaseAsync(PostgreSqlSession session, string name, CancellationToken cancellationToken)
     {
         var rows = await session.QueryAsync(DatabaseQuery + " WHERE d.datname = @name", cancellationToken, ("name", name)).ConfigureAwait(false);

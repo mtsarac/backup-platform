@@ -6,7 +6,6 @@ using BackupPlatform.Agent.Platform.Windows;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Where the client-certificate PFX password lives when it is not in the process environment: DPAPI blob on Windows, an owner-only file elsewhere.</summary>
 internal static class AgentMtlsPasswordFile
 {
     internal static void Install()
@@ -16,7 +15,6 @@ internal static class AgentMtlsPasswordFile
 #endif
     }
 
-    /// <summary>The password for a new PFX: the environment value if set, else the password file's content, creating the file with a random password when it does not exist yet.</summary>
     internal static string ResolveOrCreate()
     {
         var file = Environment.GetEnvironmentVariable("AGENT_MTLS_CERTIFICATE_PASSWORD_FILE");

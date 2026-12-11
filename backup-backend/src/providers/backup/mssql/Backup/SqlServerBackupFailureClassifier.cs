@@ -1,6 +1,5 @@
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
-/// <summary>Stable reason codes of failed executions (the <c>ReasonCode</c> of a <c>BackupFailure</c>).</summary>
 public static class SqlServerBackupReasons
 {
     public const string DatabaseNotFound = "database-not-found";
@@ -36,31 +35,18 @@ internal enum SqlServerStatement
     Verify
 }
 
-/// <summary>
-/// Maps the SQL Server error numbers of a failed BACKUP / RESTORE VERIFYONLY to a reason code and a fixed user-safe sentence. Pure.
-/// A failed statement usually raises several errors (the cause first, then the generic "terminating abnormally" 3013), so the
-/// numbers are scanned in order and the first one with a known meaning decides; an unknown set yields the generic reason. Only
-/// numbers observed against SQL Server or documented by Microsoft are mapped; engine text is never used (it is localised, may
-/// contain paths, and is logged by the caller instead).
-/// </summary>
 internal static class SqlServerBackupFailureClassifier
 {
-    // Permission denied on object/database/server, or the database is not accessible under the current security context.
     private static readonly HashSet<int> PermissionErrors = [229, 230, 262, 297, 300, 916];
 
-    // Broken or lost transport while the statement was running.
     private static readonly HashSet<int> ConnectionLostErrors = [-1, 0, 64, 121, 233, 1231, 10053, 10054, 10060, 10061];
 
-    // 3201: cannot open the backup device (observed: Operating system error 5, access denied). 3202: write on the device failed (disk full, I/O error).
     private static readonly HashSet<int> StagingWriteErrors = [3201, 3202];
 
-    // 3043: BACKUP detected an error on a page; 823/824/825: the engine could not read a page consistently.
     private static readonly HashSet<int> CorruptionErrors = [3043, 823, 824, 825];
 
-    // 3241/3242/3243: the file is not a (well-formed) backup media family (3241 observed with a garbled file).
     private static readonly HashSet<int> MediaErrors = [3241, 3242, 3243];
 
-    // 3187: RESTORE detected an error on a page; 3043 as above.
     private static readonly HashSet<int> ChecksumErrors = [3187, 3043];
 
     public static (string Reason, string Message) Classify(SqlServerStatement statement, IReadOnlyCollection<int> errorNumbers)

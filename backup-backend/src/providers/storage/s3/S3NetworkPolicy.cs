@@ -5,12 +5,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.StorageProviders.S3;
 
-/// <summary>
-/// The address rule for S3 traffic that leaves the API process (connection test, downloads, retention deletes, verification, repair). It resolves the endpoint host once, requires EVERY answer
-/// to be a public address or inside an operator-allowed network, and connects to one of the checked addresses itself, so a DNS answer that changes after the
-/// check (rebinding) cannot reach a private host. Agent-executed transfers do not use it: the agent sits on the customer's network, where a private S3
-/// endpoint is the normal case.
-/// </summary>
 public sealed class S3NetworkPolicy
 {
     private static readonly IPNetwork[] Restricted = new[]
@@ -31,17 +25,14 @@ public sealed class S3NetworkPolicy
         _connectTimeout = connectTimeout;
     }
 
-    /// <summary>A handler that sends nothing through a proxy, follows no redirect and connects only through <see cref="ConnectAsync"/>.</summary>
     public SocketsHttpHandler CreateHandler() => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = ConnectAsync };
 
-    /// <summary>True for loopback, private, link-local, carrier-grade NAT, multicast, reserved and documentation space, including IPv4 hidden inside an IPv6 address.</summary>
     public static bool IsRestricted(IPAddress address)
     {
         address = Normalize(address);
         return Restricted.Any(network => network.Contains(address));
     }
 
-    /// <summary>Maps IPv4-mapped IPv6 to IPv4 and unwraps the IPv4 embedded in NAT64 (64:ff9b::/96) and 6to4 (2002::/16) so they are judged as the IPv4 they reach.</summary>
     public static IPAddress Normalize(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) return address.MapToIPv4();
@@ -52,7 +43,6 @@ public sealed class S3NetworkPolicy
         return address;
     }
 
-    /// <summary>The permitted addresses of <paramref name="host"/>. Throws <see cref="StorageException"/> (NetworkDenied) when any answer is not permitted.</summary>
     public async Task<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
@@ -66,7 +56,6 @@ public sealed class S3NetworkPolicy
         }
         if (answers.Length == 0) throw new StorageException(StorageFailureKind.NetworkUnavailable, "The S3 endpoint host could not be resolved.");
         var normalized = answers.Select(Normalize).ToArray();
-        // One forbidden answer refuses the whole name: a resolver mixing public and private records must not get to pick the private one.
         if (normalized.Any(address => IsRestricted(address) && !_allowed.Any(network => network.Contains(address))))
             throw new StorageException(StorageFailureKind.NetworkDenied, "Access to this network destination is not permitted by operator policy.");
         return normalized;

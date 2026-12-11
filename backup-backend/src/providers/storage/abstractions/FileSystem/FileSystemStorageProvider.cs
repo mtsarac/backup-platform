@@ -4,41 +4,10 @@ using System.Security.Cryptography;
 
 namespace BackupPlatform.StorageProviders.Abstractions.FileSystem;
 
-/// <summary>
-/// The shared engine of every provider that stores objects as files below a directory the agent can open (a local disk, a mounted
-/// volume, a network share). The concrete providers only decide the identity, the topology and an optional key prefix; all file
-/// handling lives here once so it can be reviewed and tested once.
-/// <list type="bullet">
-/// <item><description><b>Atomic publish.</b> Content is written to a hidden sibling file named <c>.&lt;name&gt;.&lt;guid&gt;.partial</c> in the final directory,
-/// flushed to disk, validated against the expected length and checksum, and only then renamed onto the final name. A reader therefore sees
-/// the complete object or nothing. Leftovers of a crashed process keep the <c>.partial</c> suffix so a sweeper can recognise them. The directory entry
-/// itself is not fsynced; after a power loss the rename may be lost, never half-applied. On Unix, no-overwrite publication requires an atomic
-/// no-replace rename or hard links; unsupported filesystems fail rather than overwrite an existing object.</description></item>
-/// <item><description><b>Containment.</b> A key is mapped to <c>root/prefix/segments</c> and the result must lie strictly inside the root. Because
-/// <see cref="StorageObjectKey"/> already forbids <c>..</c>, rooted and drive-qualified keys, this is defence in depth. In addition,
-/// no existing directory below the root and no existing target file may be a symbolic link or reparse point: such an entry fails the
-/// operation with <see cref="StorageFailureKind.AccessDenied"/> (the layout was tampered with; it is not something a configuration change fixes).
-/// The root itself is whatever the operator configured and may be a link. The check is made right before use and is not a defence against an
-/// attacker who can concurrently modify the storage tree.</description></item>
-/// <item><description><b>Missing root.</b> The root is never created implicitly: an unmounted share would otherwise be replaced by a fresh empty
-/// directory on the system disk and backups would silently land there. The constructor validates only the shape (absolute path); every operation
-/// checks that the root directory exists and fails with <see cref="StorageFailureKind.InvalidConfiguration"/> otherwise, so a share that vanishes
-/// after start-up is detected too. Directories below the root are created on demand.</description></item>
-/// <item><description><b>Messages.</b> Exception messages and <see cref="StorageLocation"/>s never contain a file system path.</description></item>
-/// </list>
-/// Advertised capabilities are exactly <see cref="StorageCapabilityIds.Read"/>, <see cref="StorageCapabilityIds.Delete"/>, <see cref="StorageCapabilityIds.AtomicPublish"/>,
-/// <see cref="StorageCapabilityIds.Enumerate"/> and <see cref="StorageCapabilityIds.VerifyAbsence"/>. The last one is honest because a local or
-/// mounted file system reports the truth at once: after <see cref="File.Delete(string)"/> returns, <see cref="File.Exists"/> is false (no eventual
-/// consistency). Checksums and retained upload prefixes are verified by reading back; multipart, immutability and capacity queries are not implemented.
-/// </summary>
 public abstract class FileSystemStorageProvider : IStorageProvider
 {
     private const int BlockSize = 1024 * 1024;
 
-    /// <summary>
-    /// What every file-system provider honestly supports. One definition, so a catalog that describes the provider before an instance exists (a
-    /// connection descriptor) can never disagree with the instance.
-    /// </summary>
     public static StorageCapabilities FileSystemCapabilities { get; } = new([
         StorageCapabilityIds.Delete,
         StorageCapabilityIds.AtomicPublish,
@@ -53,7 +22,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
     private static readonly EnumerationOptions ListOptions = new()
     {
-        // The default skips hidden entries, which on Unix means every dot-file: exactly the .partial leftovers a sweep looks for.
         AttributesToSkip = 0,
         RecurseSubdirectories = false,
         IgnoreInaccessible = false,
@@ -69,15 +37,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     private readonly Action? _rootGuard;
     private readonly Func<Action>? _beginWriteGuard;
 
-    /// <param name="id">The identity reported by <see cref="Id"/>.</param>
-    /// <param name="topology">How bytes reach the storage.</param>
-    /// <param name="rootDirectory">Absolute path of the root directory; it must exist when an operation runs.</param>
-    /// <param name="keyPrefix">
-    /// Fixed leading path segments (each a valid single <see cref="StorageObjectKey"/> segment) under which every key is stored, for providers that
-    /// scope their objects, for example to one tenant. The prefix directories are created on demand and are not part of the key.
-    /// </param>
-    /// <param name="rootGuard">Optional check run before every operation; it throws a <see cref="StorageException"/> to refuse the operation, for example when the root is not the expected mount.</param>
-    /// <exception cref="ArgumentException">The root is not an absolute path, or a prefix segment is invalid.</exception>
     protected FileSystemStorageProvider(
         StorageProviderId id,
         StorageTopology topology,
@@ -206,20 +165,12 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         return Execute(cancellationToken, () => File.Exists(ResolveCheckedPath(key)));
     }
 
-    /// <summary>
-    /// Size and last-modified time come from the file system. <see cref="StorageObjectMetadata.Checksum"/> is always null: stating it would
-    /// require reading the whole object again, which is what <see cref="VerifyAsync"/> is for.
-    /// </summary>
     public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
         return Execute(cancellationToken, () => ReadMetadata(key, ResolveCheckedPath(key)));
     }
 
-    /// <summary>
-    /// A missing object is <see cref="StorageVerificationStatus.Missing"/>; a different size is <see cref="StorageVerificationStatus.SizeMismatch"/>
-    /// decided without reading the content; otherwise the stored file is streamed through SHA-256 (<see cref="StorageVerificationMethod.ReadBack"/>).
-    /// </summary>
     public async Task<StorageVerificationResult> VerifyAsync(
         StorageObjectKey key,
         StorageVerificationExpectation expected,
@@ -266,7 +217,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    /// <summary>Opens the object file for a sequential read under the same containment rules as every other operation. Sharing is read-only so a concurrent verification can read it too.</summary>
     public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -291,10 +241,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         });
     }
 
-    /// <summary>
-    /// Removes the retained <c>.partial</c> file named by <paramref name="providerState"/>, which must be a temporary name of <paramref name="key"/> itself (same directory, same final
-    /// name): ownership comes from the key, never from a name pattern over the directory. An already-gone file is success; a link or directory under that name is left alone and refused.
-    /// </summary>
     public Task AbortTransferAsync(StorageObjectKey key, string providerState, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -311,7 +257,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         });
     }
 
-    /// <summary>Deletes only the object file. Directories created for its key are left in place (they hold no data, and removing them would race with concurrent writes into the same directory).</summary>
     public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -328,11 +273,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         });
     }
 
-    /// <summary>
-    /// Walks the tree below the provider scope (and <paramref name="prefix"/>) iteratively. Below the start directory a link is never followed
-    /// or returned; an unreadable subdirectory and a vanished file are skipped so one odd entry cannot abort a sweep, while a problem with the
-    /// start directory itself surfaces as a <see cref="StorageException"/>. Files younger than <paramref name="modifiedBefore"/> are not probed.
-    /// </summary>
     public async IAsyncEnumerable<StorageEntry> EnumerateAsync(
         StorageObjectKey? prefix,
         DateTimeOffset modifiedBefore,
@@ -394,7 +334,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         return new StorageObjectKey(segment).Value;
     }
 
-    /// <summary>Runs a short synchronous file system operation and reports every outcome through the returned task, as the async contract expects.</summary>
     private static Task<T> Execute<T>(CancellationToken cancellationToken, Func<T> operation)
     {
         if (cancellationToken.IsCancellationRequested)
@@ -434,14 +373,11 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Cleanup must never mask the failure that made it necessary; a leftover keeps the .partial suffix for a sweeper.
         }
     }
 
-    /// <summary>The temporary name an upload of <paramref name="finalName"/> is written under; <see cref="IsTemporaryName"/> is its inverse and must stay in sync.</summary>
     private static string TemporaryName(string finalName) => $".{finalName}.{Guid.NewGuid():N}{TemporarySuffix}";
 
-    /// <summary>True for <c>.&lt;finalName&gt;.&lt;32 lowercase hex&gt;.partial</c> with a nonempty final name, i.e. a name <see cref="TemporaryName"/> can produce.</summary>
     private static bool IsTemporaryName(string name)
     {
         const int tailLength = 1 + TemporaryTokenLength + 8;
@@ -483,7 +419,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    /// <summary>Null when the file is not to be reported (too young, not ours, vanished or unreadable metadata).</summary>
     private static StorageEntry? Describe(FileInfo file, string key, DateTimeOffset modifiedBefore)
     {
         try
@@ -509,7 +444,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    /// <summary>The writer holds its temporary file with <see cref="FileShare.None"/>, so failing to open it exclusively means it is still in use.</summary>
     private static bool? ProbeInUse(string path)
     {
         try
@@ -542,10 +476,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    /// <summary>Maps a key to its absolute path after checking the root exists, that no existing component is a link and that the result lies strictly inside the root.</summary>
     private string ResolveCheckedPath(StorageObjectKey key) => ResolveCheckedPath([.. _keyPrefix, .. key.Segments]);
 
-    /// <summary>The start directory of an enumeration, or null when it does not exist. Links on the way to it are refused exactly as for a key.</summary>
     private string? ResolveStartDirectory(StorageObjectKey? prefix)
     {
         try
@@ -610,7 +542,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
     private static void EnsureKeyIsFree(string finalPath, StorageOverwritePolicy overwrite)
     {
-        // A directory under the key means the key is a prefix of other objects; replacing it is never intended.
         if (Directory.Exists(finalPath) || (overwrite == StorageOverwritePolicy.Fail && File.Exists(finalPath)))
         {
             throw new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
@@ -771,7 +702,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
         catch (IOException) when (overwrite == StorageOverwritePolicy.Fail && (File.Exists(finalPath) || Directory.Exists(finalPath)))
         {
-            // Another writer published the same key between the early check and the rename.
             throw new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
         }
     }
