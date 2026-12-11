@@ -1,6 +1,5 @@
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>What remains of a backup the platform deleted: identity, size, times and the reason, never its content.</summary>
 public sealed class BackupDeletionRecord
 {
     public const string SubscriptionExpired = "subscription_expired";

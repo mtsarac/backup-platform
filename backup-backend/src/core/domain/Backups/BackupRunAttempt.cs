@@ -29,7 +29,6 @@ public sealed class BackupRunAttempt : ITenantOwned
     public int Number { get; private set; }
     public BackupStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
-    /// <summary>When this attempt became eligible to run: its creation for a first or manual attempt, the scheduled due time for an automatic retry. Claim order is EligibleAt, run creation, run id.</summary>
     public DateTimeOffset EligibleAt { get; private set; }
     public DateTimeOffset? LeasedAt { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
@@ -48,7 +47,6 @@ public sealed class BackupRunAttempt : ITenantOwned
     public bool PauseRequested { get; private set; }
     public TransferPauseReason? PauseReason { get; private set; }
     public IReadOnlyList<BackupArtifact> Artifacts => _artifactView ??= _artifacts.AsReadOnly();
-    /// <summary>How each snapshot destination ended in this attempt. Empty for attempts that never reached a transfer, and for attempts that predate multi-destination runs.</summary>
     public IReadOnlyList<BackupDestinationOutcome> DestinationOutcomes => _outcomeView ??= _outcomes.AsReadOnly();
     public bool IsTerminal => Status is BackupStatus.Succeeded or BackupStatus.Failed or BackupStatus.Cancelled or BackupStatus.AgentLost;
     public bool HasLease(Guid token, DateTimeOffset now) => token != Guid.Empty && LeaseToken == token && LeaseExpiresAt > now && !IsTerminal;
@@ -192,7 +190,6 @@ public sealed class BackupRunAttempt : ITenantOwned
         if (Status != BackupStatus.Pending) throw new InvalidOperationException("Attempt is not pending.");
         Finish(BackupStatus.Cancelled, "Cancelled", now);
     }
-    /// <summary>The agent stopped sending this attempt's upload and recovery discarded it. A no-op for a finished attempt.</summary>
     internal void Abandon(DateTimeOffset now)
     {
         if (!IsTerminal) Finish(BackupStatus.AgentLost, BackupFailureCodes.AgentLost, now);

@@ -14,7 +14,6 @@ public sealed class PostgreSqlReplicaMissingReporter(DbContextOptions<PlatformDb
             .Select(r => (Guid?)r.ArtifactId).SingleOrDefaultAsync(cancellationToken);
         if (artifactId is not { } artifact) return;
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // Artifact first, like every writer of its replicas, so a repair completing on the same destination cannot interleave.
         await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_artifacts WHERE "TenantId" = {tenantId.Value} AND "Id" = {artifact} FOR NO KEY UPDATE
             """).ToListAsync(cancellationToken);

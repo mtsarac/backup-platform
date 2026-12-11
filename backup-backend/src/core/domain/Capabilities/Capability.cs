@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 
 namespace BackupPlatform.Domain.Capabilities;
 
-/// <summary>An immutable capability description, independent of any provider catalog.</summary>
 public sealed class Capability
 {
     public Capability(

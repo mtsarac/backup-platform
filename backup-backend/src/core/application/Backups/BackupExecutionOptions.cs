@@ -2,36 +2,24 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>
-/// Backend-wide execution policy: how many backups may run at once and how often scheduled retries are looked for. These limits are
-/// BACKEND policy. What an agent reports about itself (capabilities, heartbeat) never raises them. Enforcement counts Leased/Running
-/// attempts in the database, so it holds across process restarts and across backend instances.
-/// </summary>
 public sealed class BackupExecutionOptions
 {
     public const int DefaultGlobalMaxConcurrentBackups = 20;
     public const int DefaultTenantMaxConcurrentBackups = 5;
     public const int DefaultAgentMaxConcurrentBackups = 1;
 
-    /// <summary>Backups executing at once across every tenant and agent.</summary>
     public int GlobalMaxConcurrentBackups { get; init; } = DefaultGlobalMaxConcurrentBackups;
 
-    /// <summary>Default per-tenant limit, used unless <see cref="TenantOverrides"/> names the tenant.</summary>
     public int TenantMaxConcurrentBackups { get; init; } = DefaultTenantMaxConcurrentBackups;
 
-    /// <summary>Per-tenant limits by tenant id (Guid text). An override replaces the default for that tenant; the global limit still caps the sum.</summary>
     public Dictionary<string, int> TenantOverrides { get; init; } = [];
 
-    /// <summary>Backups one agent may execute at once. 1 keeps the agent strictly serial.</summary>
     public int AgentMaxConcurrentBackups { get; init; } = DefaultAgentMaxConcurrentBackups;
 
-    /// <summary>How often the retry worker looks for RetryPending runs whose backoff has elapsed. Retries are durable; this only bounds how late one starts.</summary>
     public TimeSpan RetryScanInterval { get; init; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>Upper bound of retries started in one scan.</summary>
     public int RetryScanBatchSize { get; init; } = 50;
 
-    /// <summary>The override for the tenant if one is configured under any valid spelling of its id (case, braces, hyphens), else the default.</summary>
     public int TenantLimit(TenantId tenantId)
     {
         foreach (var (key, limit) in TenantOverrides)

@@ -110,7 +110,6 @@ public sealed record UpdateAuditRetentionRequest(int? RetentionDays);
 
 public sealed record AuditHistoryPruneResult(int AuditEventsRemoved, int DownloadSessionsRemoved, int SharesRemoved);
 
-/// <summary>Shares of the request's tenant on the filtered tenant context.</summary>
 public interface IBackupShareStore
 {
     Task<BackupShareCreateResult> CreateAsync(
@@ -148,14 +147,12 @@ public interface IBackupShareStore
         Guid? artifactId,
         DateTimeOffset now,
         CancellationToken cancellationToken);
-    /// <summary>The request's tenant only: <see cref="DownloadAttemptFilter.TenantId"/> names it, a filter without one lists nothing.</summary>
     Task<PagedResult<DownloadAttemptView>> ListDownloadAttemptsAsync(
         DownloadAttemptFilter filter,
         ListQuery query,
         CancellationToken cancellationToken);
 }
 
-/// <summary>Platform-wide share administration, audit retention and history pruning (unfiltered by tenant). <see cref="CreateAsync"/> is the platform administrator's share creation for a tenant's artifact.</summary>
 public interface IBackupSharePlatformStore
 {
     Task<BackupShareCreateResult> CreateAsync(

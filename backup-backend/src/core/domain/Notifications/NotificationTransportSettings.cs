@@ -3,7 +3,6 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.Domain.Notifications;
 
-/// <summary>Transport keys: the platform-operated senders (SMTP relay, SMS gateway). A webhook has none: its endpoint belongs to the tenant.</summary>
 public static class NotificationTransports
 {
     public const string Email = "email";
@@ -19,11 +18,6 @@ public static class NotificationTransports
     public static bool IsValid(string? key) => key is Email or Sms;
 }
 
-/// <summary>
-/// The platform operator's configuration of one transport: a safe, non-secret dictionary (host, port, security, sender, endpoint...) and a
-/// reference to the credential in the secret provider. One row per transport. Validation of the values is the notifications module's job (it
-/// knows what each transport means); this entity only bounds and snapshots them.
-/// </summary>
 public sealed class NotificationTransportSettings
 {
     public const int MaximumEntries = 16;

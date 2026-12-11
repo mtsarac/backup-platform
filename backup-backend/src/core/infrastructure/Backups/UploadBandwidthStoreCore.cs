@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext> open)
 {
     internal async Task<UploadBandwidthSettings> GetAsync(TenantId tenantId, CancellationToken cancellationToken)
@@ -58,7 +57,6 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
             }
             catch (DbUpdateException exception) when (attempt == 0 && BackupRunQueries.IsUniqueViolation(exception))
             {
-                // A concurrent first write of the same limit won the race; apply this one over it.
             }
         }
     }
@@ -74,22 +72,15 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
         if (action == UploadSliceAction.Observe) return limits;
         if (action == UploadSliceAction.Release || limits.Tenant is null || limits.PauseRequested)
         {
-            // Nothing to divide: no lock either. A slice left over from before the tenant limit was removed is simply dropped.
             await context.UploadBandwidthGrants.Where(grant => grant.TenantId == lease.TenantId && grant.UploadId == uploadId).ExecuteDeleteAsync(cancellationToken);
             return limits;
         }
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"upload-bandwidth:" + lease.TenantId.Value.ToString("N")}, 0))", cancellationToken);
-        // The lease was checked before the lock; it is checked again here so a slice is never granted to an attempt that ended while this call waited.
         if (await RunningJobAsync(context, lease.TenantId, lease.AgentId, lease.AttemptId, lease.LeaseToken, now, cancellationToken) is null) return null;
-        // Slices are leases between uploaders on DIFFERENT nodes, so their expiry is judged by the database clock alone: a node whose own clock runs ahead must not
-        // see another node's live slice as expired and hand itself the whole limit. (The attempt's own lease above is checked against the caller's clock like
-        // every other lifecycle call.)
         var dbNow = await context.Database.SqlQuery<DateTimeOffset>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(cancellationToken);
-        // Pruned before this upload's own grant is loaded: a grant that lapsed because renewals were missed is simply re-created.
         await context.UploadBandwidthGrants.Where(grant => grant.TenantId == lease.TenantId && grant.ExpiresAt <= dbNow).ExecuteDeleteAsync(cancellationToken);
         var mine = await context.UploadBandwidthGrants.SingleOrDefaultAsync(grant => grant.TenantId == lease.TenantId && grant.UploadId == uploadId, cancellationToken);
-        // Only uploads that are alive count: a grant whose attempt ended or lost its lease frees its slice at once, not when it expires.
         var others = await (from grant in context.UploadBandwidthGrants.AsNoTracking()
                             join attempt in context.BackupRunAttempts.AsNoTracking() on grant.AttemptId equals attempt.Id
                             where grant.TenantId == lease.TenantId && grant.UploadId != uploadId && grant.ExpiresAt > dbNow
@@ -103,7 +94,6 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
         return limits with { TenantShare = share };
     }
 
-    /// <summary>Whether any ceiling applies to a run of this job on this agent; an agent that cannot throttle must not start such a run.</summary>
     internal static async Task<bool> AnyAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, Guid jobId, CancellationToken cancellationToken)
     {
         var hasStatic = await context.UploadBandwidthLimits.AsNoTracking().AnyAsync(limit => limit.TenantId == tenantId && (
@@ -140,7 +130,6 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
         var staticAgent = rows.SingleOrDefault(limit => limit.Scope == UploadBandwidthScope.Agent)?.BytesPerSecond;
         var staticTenant = rows.SingleOrDefault(limit => limit.Scope == UploadBandwidthScope.Tenant)?.BytesPerSecond;
 
-        // Profile resolution: Job > Agent > Tenant
         var assignments = await context.BandwidthProfileAssignments.AsNoTracking().Where(a => a.TenantId == tenantId && (
             a.Scope == UploadBandwidthScope.Job && a.ScopeId == jobId
             || a.Scope == UploadBandwidthScope.Agent && a.ScopeId == agentId.Value
@@ -169,7 +158,6 @@ internal sealed class UploadBandwidthStoreCore(Func<TenantId?, PlatformDbContext
             }
         }
 
-        // A static ceiling is a hard cap: a profile only ever lowers the ceiling of its own scope (a zero window still pauses), and the other scopes stay in force.
         return new AttemptUploadLimits(Lower(profileJob, staticJob), Lower(profileAgent, staticAgent), Lower(profileTenant, staticTenant), NextTransition: nextTransition);
     }
 

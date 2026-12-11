@@ -2,9 +2,6 @@ using System.Globalization;
 
 namespace BackupPlatform.Contracts.Protocol;
 
-/// <summary>
-/// Identifies a wire protocol revision independently of an application's release version.
-/// </summary>
 public sealed record ProtocolVersion : IComparable<ProtocolVersion>
 {
     public ProtocolVersion(int major, int minor)
@@ -19,9 +16,6 @@ public sealed record ProtocolVersion : IComparable<ProtocolVersion>
 
     public int Minor { get; }
 
-    /// <summary>
-    /// Orders versions by major, then minor. Any version sorts after null.
-    /// </summary>
     public int CompareTo(ProtocolVersion? other)
     {
         if (other is null)
@@ -34,7 +28,6 @@ public sealed record ProtocolVersion : IComparable<ProtocolVersion>
 
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Major}.{Minor}");
 
-    /// <summary>Strictly parses the <see cref="ToString"/> form: <c>major.minor</c>, ASCII digits only, major at least 1.</summary>
     public static bool TryParse(string? value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ProtocolVersion? version)
     {
         version = null;

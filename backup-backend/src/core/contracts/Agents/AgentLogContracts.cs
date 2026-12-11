@@ -1,6 +1,5 @@
 namespace BackupPlatform.Contracts.Agents;
 
-/// <summary>A safe, structured agent event. The event code determines its message on the server.</summary>
 public sealed record AgentLogEntry(Guid Id, DateTimeOffset Timestamp, string Code, Guid? JobId, Guid? RunId)
 {
     public long DroppedCount { get; init; }
@@ -10,7 +9,6 @@ public sealed record AgentLogEntry(Guid Id, DateTimeOffset Timestamp, string Cod
     public string? Error => Code.Contains("failed", StringComparison.Ordinal) ? "Failure details withheld" : null;
 }
 
-/// <summary>Agent log events admitted at the ingest boundary.</summary>
 public static class AgentLogEvents
 {
     public static string? Message(string? code) => code switch

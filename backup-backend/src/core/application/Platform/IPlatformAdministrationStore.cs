@@ -24,13 +24,11 @@ public sealed record PlatformAuditItem(
     Guid Id, DateTimeOffset At, UserId ActorUserId, string? ActorDisplayName, AuditActorKind ActorKind, string Action,
     TenantId? TenantId, string? TenantName, string TargetType, string TargetId, string DetailsJson);
 
-/// <summary>Counts that need no agent liveness knowledge; agent counts are assembled by the Agents module.</summary>
 public sealed record PlatformCounts(long Tenants, long Users, long EnabledBackupJobs, long FailedRunsLast24Hours);
 
 public enum PlatformChangeOutcome
 {
     Changed = 1,
-    /// <summary>The request matched the stored state; nothing was written and no audit event was recorded.</summary>
     Unchanged = 2,
     TenantNotFound = 3,
     UserNotFound = 4,
@@ -47,11 +45,6 @@ public enum PlatformChangeOutcome
 }
 public sealed record PlatformChange<T>(PlatformChangeOutcome Outcome, T? Value = default) where T : class;
 
-/// <summary>
-/// Cross-tenant administration reads and writes for platform administrators. Every write records its audit event in
-/// the same transaction. The caller must already have authorized a PlatformAdmin; implementations use the explicit
-/// platform operations context and never a tenant-scoped one.
-/// </summary>
 public interface IPlatformAdministrationStore
 {
     Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken);
@@ -76,7 +69,6 @@ public interface IPlatformAdministrationStore
         UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChange<PlatformUserItem>> AssignTemporaryPasswordAsync(
         UserId targetUserId, string passwordHash, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
-    /// <summary>Null when the tenant does not exist.</summary>
     Task<PagedResult<PlatformMembershipItem>?> ListMembershipsAsync(TenantId tenantId, ListQuery query, CancellationToken cancellationToken);
     Task<PlatformChange<PlatformMembershipItem>> AddMembershipAsync(
         TenantId tenantId, UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);

@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>One row per deleted backup (unique by artifact, so recording twice is harmless). Platform-operations only; no foreign keys, so it outlives what it describes.</summary>
 internal sealed class BackupDeletionRecordConfiguration : IEntityTypeConfiguration<BackupDeletionRecord>
 {
     public void Configure(EntityTypeBuilder<BackupDeletionRecord> builder)

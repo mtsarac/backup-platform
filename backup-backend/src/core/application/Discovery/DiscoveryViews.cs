@@ -1,6 +1,5 @@
 namespace BackupPlatform.Application.Discovery;
 
-/// <summary>Tenant-facing read models; their JSON (camelCase) is the contract of the discovery UI.</summary>
 public sealed record DiscoverySourceView(string Source, string Status, string? ReasonCode);
 
 public sealed record DiscoveryAgentStatus(

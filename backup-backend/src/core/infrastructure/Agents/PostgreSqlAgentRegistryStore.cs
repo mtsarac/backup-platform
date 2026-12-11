@@ -10,15 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Agents;
 
-/// <summary>
-/// Agent and credential persistence under explicit platform operations; every query names its tenant.
-/// Rotation and revocation lock the agent row (SELECT ... FOR UPDATE) so concurrent transitions for one agent are
-/// serialized and each decision is made against committed state. Partial unique indexes backstop the invariants.
-/// </summary>
-/// <remarks>
-/// A credential change is saved in two steps inside one transaction (revoke the outgoing credential, then
-/// add or activate the incoming one) so the unique indexes are never violated mid-batch.
-/// </remarks>
 public sealed class PostgreSqlAgentRegistryStore(DbContextOptions<PlatformDbContext> options) : IAgentRegistryStore
 {
     public async Task<AgentCredentialRecord?> FindCredentialAsync(Guid credentialId, CancellationToken cancellationToken)

@@ -6,12 +6,6 @@ using Quartz;
 
 namespace BackupPlatform.Infrastructure.Scheduling;
 
-/// <summary>
-/// Runs the wake-up scheduler and the sweep. The sweep is what makes the database authoritative: at startup and every
-/// <see cref="BackupSchedulingOptions.ReconcileInterval"/> it starts whatever is due (whether or not a wake-up fired), drops unclaimed
-/// scheduled runs that outlived their grace period, and reconciles Quartz with the jobs. It keeps working when Quartz is unreachable;
-/// the wake-ups only make a backup start on time instead of up to one interval late.
-/// </summary>
 internal sealed class BackupSchedulerRuntime(ISchedulerFactory factory, IServiceScopeFactory scopes, BackupSchedulingOptions options, TimeProvider time, ILogger<BackupSchedulerRuntime> logger) : BackgroundService
 {
     private IScheduler? _scheduler;
@@ -40,16 +34,12 @@ internal sealed class BackupSchedulerRuntime(ISchedulerFactory factory, IService
 
     public override Task StopAsync(CancellationToken cancellationToken)
     {
-        // app.Run and WebApplicationFactory can stop the same host concurrently. Quartz's second Shutdown
-        // returns immediately, so every host stop must join our first stop before either can dispose DI.
         lock (_stopLock) return _stopTask ??= StopCoreAsync();
     }
 
     private async Task StopCoreAsync()
     {
         logger.LogDebug(new EventId(7100, "RuntimeStopping"), "Backup scheduler runtime stopping.");
-        // The host's deadline must not leave reconciliation resolving services while DI is disposed.
-        // As with the Quartz drain below, cancellation is requested but owned work is awaited to completion.
         await base.StopAsync(CancellationToken.None);
         if (_scheduler is { Status: not SchedulerStatus.Shutdown })
         {
@@ -75,7 +65,6 @@ internal sealed class BackupSchedulerRuntime(ISchedulerFactory factory, IService
         }
     }
 
-    /// <summary>One sweep; never throws.</summary>
     internal async Task SweepOnceAsync(CancellationToken cancellationToken)
     {
         try

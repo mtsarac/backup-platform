@@ -4,14 +4,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Agents;
 
-/// <summary>Tenant-bound agent identity. Lifecycle methods record facts; they do not issue or validate credentials.</summary>
-/// <remarks>
-/// Future application flows must authorize enrollment and rotation before recording them here.
-/// CredentialGeneration tracks replacement without storing credential material.
-/// Revocation is terminal; re-enrollment requires a new agent identity.
-/// Software/protocol versions are independent; this model does not decide protocol compatibility.
-/// HostName and InstallationId are descriptive enrollment metadata supplied by the agent; they are never authentication factors.
-/// </remarks>
 public sealed class Agent : ITenantOwned
 {
     public const int MaximumHostNameLength = 255;

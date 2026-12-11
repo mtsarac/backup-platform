@@ -6,11 +6,6 @@ using Quartz;
 
 namespace BackupPlatform.Infrastructure.Scheduling;
 
-/// <summary>
-/// The wake-up. It carries only identifiers: what is due, whether the job still exists and is enabled, and what to do about it are all
-/// decided from the database by <see cref="BackupScheduleService"/>. A stale, duplicated or refired wake-up therefore either finds nothing
-/// due or finds the occurrence already decided, and does nothing.
-/// </summary>
 [DisallowConcurrentExecution]
 internal sealed class ScheduledBackupJob(IServiceScopeFactory scopes, ILogger<ScheduledBackupJob> logger) : IJob
 {
@@ -28,7 +23,6 @@ internal sealed class ScheduledBackupJob(IServiceScopeFactory scopes, ILogger<Sc
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // Not rethrown: the sweep re-evaluates anything left due, and reconciliation re-aims the wake-up.
             logger.LogError(exception, "Evaluating the schedule of backup job {JobId} failed; the next sweep will retry.", job);
         }
     }

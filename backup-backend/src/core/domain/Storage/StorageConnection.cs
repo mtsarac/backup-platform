@@ -6,17 +6,13 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Storage;
 
-/// <summary>Who operates a storage destination. It is data on the connection, never derived from the provider type.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<StorageOwnership>))]
 public enum StorageOwnership
 {
-    /// <summary>Operated by the platform (for example the Central storage, offered to tenants as Managed Storage). Only a PlatformAdmin changes it.</summary>
     PlatformManaged = 1,
-    /// <summary>Operated by the tenant (the agent's own disk, and every customer-supplied service later). The tenant manages it.</summary>
     TenantManaged = 2
 }
 
-/// <summary>What the last connection test concluded. <see cref="NotTestable"/> is never a success: the platform could not look, so it claims nothing.</summary>
 public enum StorageTestStatus
 {
     Succeeded = 1,
@@ -24,7 +20,6 @@ public enum StorageTestStatus
     NotTestable = 3
 }
 
-/// <summary>Provider type keys. A provider type is a lowercase key (the same grammar as a storage provider id); new providers add a key, not a code path.</summary>
 public static class StorageProviderTypes
 {
     public const string Local = "local";
@@ -34,20 +29,14 @@ public static class StorageProviderTypes
     public const string S3 = "s3";
     public const string Smb = "smb";
 
-    /// <summary>External providers whose physical removal and repair only an agent performs; the backend holds no credential for them.</summary>
     public static bool AgentExecuted([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? provider) => provider is Sftp or GoogleDrive;
 
-    /// <summary>Destinations outside the platform's own disks; the backend stores no payload for them.</summary>
     public static bool External([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? provider) => provider is Sftp or GoogleDrive or S3 or Smb;
 
     public static bool IsValid(string? value) =>
         value is { Length: >= 1 and <= 32 } && value.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') && value[0] != '-' && value[^1] != '-';
 }
 
-/// <summary>
-/// Quota scope labels: the billing selector a QuotaPolicy may match. Ownership only supplies the DEFAULT label; the label itself is data and can
-/// be changed (by a platform administrator) without touching ownership or provider.
-/// </summary>
 public static class StorageQuotaScopes
 {
     public const string Managed = "managed";
@@ -60,7 +49,6 @@ public static class StorageQuotaScopes
         value is { Length: >= 1 and <= MaximumLength } && value.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') && value[0] != '-' && value[^1] != '-';
 }
 
-/// <summary>The destination every tenant has without asking: the connections existing replicas and jobs resolve to when none is named.</summary>
 public sealed record DefaultStorageConnection(string ProviderType, string Name, StorageOwnership Ownership, string QuotaScope);
 
 public static class StorageConnectionDefaults
@@ -73,14 +61,6 @@ public static class StorageConnectionDefaults
     public static DefaultStorageConnection? For(string providerType) => All.FirstOrDefault(item => item.ProviderType == providerType);
 }
 
-/// <summary>
-/// One storage destination of one tenant: provider type, ownership, quota scope, enabled flag, safe (non-secret) configuration, and a
-/// REFERENCE to credentials held by the secret provider. The platform never keeps a credential value on this row, so nothing here can leak one.
-/// </summary>
-/// <remarks>
-/// Disabling a connection stops NEW runs from targeting it; replicas already stored on it are untouched (still Available, still counted, still
-/// downloadable, restorable and subject to retention). That rule lives in the persistence gate that creates runs, not on this entity.
-/// </remarks>
 public sealed class StorageConnection : ITenantOwned
 {
     public const int MaximumNameLength = 100;
@@ -129,25 +109,16 @@ public sealed class StorageConnection : ITenantOwned
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public string Name { get; private set; }
-    /// <summary>Case-insensitive uniqueness key within the tenant.</summary>
     public string NormalizedName { get; private set; }
-    /// <summary>Immutable after creation: a connection is one kind of destination for its whole life, which is what lets replicas keep pointing at it.</summary>
     public string ProviderType { get; private set; }
-    /// <summary>Immutable after creation.</summary>
     public StorageOwnership Ownership { get; private set; }
     public string QuotaScope { get; private set; }
-    /// <summary>The connection owner's preference, independent of the platform's administrative lock.</summary>
     public bool Enabled { get; private set; }
-    /// <summary>Only platform operations change this safety lock; unlocking never changes the owner's preference.</summary>
     public bool AdministrativelyDisabled { get; private set; }
     public bool EffectiveEnabled => Enabled && !AdministrativelyDisabled;
-    /// <summary>The tenant's system default for its provider type (materialized on demand and by the upgrade). At most one per tenant and provider.</summary>
     public bool IsDefault { get; private set; }
-    /// <summary>Non-secret, provider-specific values (a host name, a folder). Validated against the provider descriptor by the application layer; never credentials.</summary>
     public IReadOnlyDictionary<string, string> Configuration { get; private set; }
-    /// <summary>The name of the secret in the secret provider, or null. Not secret material.</summary>
     public string? SecretReference { get; private set; }
-    /// <summary>Which secret fields were stored (names only), so a view can say what is set without ever reading it.</summary>
     public IReadOnlyList<string> SecretFieldNames { get; private set; }
     public DateTimeOffset? SecretUpdatedAt { get; private set; }
     public StorageTestStatus? LastTestStatus { get; private set; }
@@ -155,7 +126,6 @@ public sealed class StorageConnection : ITenantOwned
     public DateTimeOffset? LastTestedAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
-    /// <summary>When either availability control last changed; null until the first change.</summary>
     public DateTimeOffset? StateChangedAt { get; private set; }
 
     public bool HasSecret => SecretReference is not null;
@@ -170,7 +140,6 @@ public sealed class StorageConnection : ITenantOwned
         return (display, NameKey.Of(display));
     }
 
-    /// <summary>False, leaving everything untouched, when nothing changes.</summary>
     public bool Rename(string name, DateTimeOffset now)
     {
         var (display, normalized) = Names(name);
@@ -218,7 +187,6 @@ public sealed class StorageConnection : ITenantOwned
         return true;
     }
 
-    /// <summary>Points the connection at a (new) secret. Returns the reference it replaced so the caller can delete that secret once this change is committed.</summary>
     public string? AttachSecret(string reference, IEnumerable<string> fieldNames, DateTimeOffset now)
     {
         BackupGuard.Reference(reference);
@@ -233,7 +201,6 @@ public sealed class StorageConnection : ITenantOwned
         return previous;
     }
 
-    /// <summary>Forgets the secret. Returns the reference that was held (or null) for the caller to delete after commit.</summary>
     public string? DetachSecret(DateTimeOffset now)
     {
         if (SecretReference is null) return null;
@@ -246,7 +213,6 @@ public sealed class StorageConnection : ITenantOwned
         return previous;
     }
 
-    /// <summary>Records the outcome of a connection test. <paramref name="code"/> is a stable reason code, never provider output.</summary>
     public void RecordTest(StorageTestStatus status, string? code, DateTimeOffset now)
     {
         if (!Enum.IsDefined(status)) throw new ArgumentException("Unknown test status.", nameof(status));
@@ -263,7 +229,6 @@ public sealed class StorageConnection : ITenantOwned
         LastTestedAt = null;
     }
 
-    /// <summary>Configuration keys are short identifiers (also the secret field names).</summary>
     public static bool IsFieldName(string? name) =>
         name is { Length: >= 1 and <= 32 } && char.IsAsciiLetterLower(name[0]) && name.All(character => char.IsAsciiLetterOrDigit(character));
 

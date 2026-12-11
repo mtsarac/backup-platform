@@ -17,7 +17,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Queries and row helpers the tenant and platform-operations stores share.</summary>
 internal static class BackupShareQueries
 {
     internal static async Task<BackupShareCreateResult> CreateCoreAsync(
@@ -129,11 +128,6 @@ internal static class BackupShareQueries
 
     internal const string RefusedAction = "download.refused";
 
-    /// <summary>
-    /// One page of download attempts, newest first by default. An attempt is a download session, or a refusal that happened before any session existed.
-    /// A refusal of a prepared session carries that session's id and is shown as the session's outcome, never matched by time, user or artifact.
-    /// Both sources are one SQL union, so search, sort and paging see every attempt.
-    /// </summary>
     internal static async Task<PagedResult<DownloadAttemptView>> ListDownloadAttemptsCoreAsync(
         PlatformDbContext context,
         DownloadAttemptFilter filter,
@@ -159,7 +153,6 @@ internal static class BackupShareQueries
             .ApplySort(AttemptSorts, query, "startedAt", r => r.Id)
             .ToPagedResultAsync(query, cancellationToken);
 
-        // A tenant never learns the id of a share that is not its own, even when someone used it against its artifact.
         HashSet<Guid>? tenantShareIds = tenantScoped && page.Items.Any(r => r.ShareId is not null)
             ? [.. await context.BackupShares.AsNoTracking().Where(s => s.TenantId == filter.TenantId).Select(s => s.Id).ToListAsync(cancellationToken)]
             : null;
@@ -193,13 +186,9 @@ internal static class BackupShareQueries
         .Text("artifact", r => r.ArtifactName)
         .Text("user", r => r.UserName)
         .Text("tenant", r => r.TenantName)
-        // The result is shown by its Turkish label: Başarısız, Hazır, Hazırlanıyor, İndiriliyor, İptal edildi, Reddedildi, Tamamlandı.
         .Ordinal("result", r => r.Result, "Failed", "Ready", "Preparing", "Streaming", "Cancelled", "Refused", "Completed")
         .Value("bytes", r => r.Bytes);
 
-    // The text goes through string.Format (SqlQueryRaw), so a literal brace is doubled.
-    // Sessions, with a refusal of a prepared (Ready) session shown as their outcome, united with the refusals that have no session.
-    // Only a refusal the platform recorded against a session counts for it: the target id of a sessionless refusal is caller-chosen.
     internal const string AttemptsSql = """
         SELECT u.*, tenant."Name" AS "TenantName", usr."DisplayName" AS "UserName", artifact."Name" AS "ArtifactName"
         FROM (

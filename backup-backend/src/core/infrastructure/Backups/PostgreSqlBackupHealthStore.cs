@@ -13,7 +13,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Health evidence of the request's tenant on the filtered context.</summary>
 public sealed class PostgreSqlBackupHealthStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, AgentConnectivityOptions connectivity, FeatureFlags? flags = null) : IBackupHealthStore
 {
     private readonly BackupHealthStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId), connectivity, flags);

@@ -12,7 +12,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Job edits, archiving and occurrence history of the request's tenant on the filtered context. Scheduler evaluation and sweeps are <see cref="PostgreSqlBackupSchedulePlatformStore"/>.</summary>
 public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IBackupScheduleStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
@@ -56,7 +55,6 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
             if (owner is null) return null;
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
             if (!await BackupRunQueries.LockAgentAsync(context, tenantId, owner, cancellationToken)) return null;
-            // Under the agent lock every start, claim, retry and completion of the job is serialised with this: nothing can queue a run behind the archive.
             var job = await context.BackupJobs.SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
             if (job is null) return null;
             if (job.AgentId != owner) continue;

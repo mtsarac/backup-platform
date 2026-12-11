@@ -5,10 +5,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>
-/// Append-only administrative history. Deliberately not tenant-owned and without foreign keys: an audit event must
-/// outlive and never block changes to the rows it describes.
-/// </summary>
 internal sealed class AuditEventConfiguration : IEntityTypeConfiguration<AuditEvent>
 {
     public void Configure(EntityTypeBuilder<AuditEvent> builder)

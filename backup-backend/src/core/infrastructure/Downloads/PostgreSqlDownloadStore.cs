@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Downloads;
 
-/// <summary>Download sessions of the request's tenant. Every context it opens is the filtered one of that tenant.</summary>
 public sealed class PostgreSqlDownloadStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, ICentralAuthorizationService centralAuth, TimeProvider? time = null) : IDownloadStore
 {
     private readonly DownloadStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId), centralAuth, time);

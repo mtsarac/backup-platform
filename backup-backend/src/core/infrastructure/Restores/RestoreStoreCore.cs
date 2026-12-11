@@ -20,15 +20,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Restores;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, DbContextOptions<PlatformDbContext> options, IBackupStorageResolver? storage)
 {
     private const int MaxScanBatch = 500;
 
-    // A concurrent eligibility change re-selects a replica this many times before the request is refused.
     private const int SelectionRounds = 4;
 
-    // A losing idempotency race re-reads the winner; one extra round is enough, the others are for safety.
     private const int CreateRounds = 3;
 
     internal async Task<RestoreCreateResult> CreateAsync(RestoreCommand command, CancellationToken cancellationToken)
@@ -42,7 +39,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         throw new InvalidOperationException("The restore could not be created because of repeated conflicting writes.");
     }
 
-    /// <summary>Null when the insert lost a race on a unique key (another request with the same Idempotency-Key committed first); the caller starts over and finds the winner.</summary>
     private async Task<RestoreCreateResult?> CreateOnceAsync(RestoreCommand command, CancellationToken cancellationToken)
     {
         var (tenantId, artifactId, agentId) = (command.TenantId, command.ArtifactId, command.AgentId);
@@ -52,7 +48,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             return new RestoreCreateResult(RestoreCreateOutcome.ArtifactNotFound);
         if (!await BackupRunQueries.LockAgentAsync(context, tenantId, agentId, cancellationToken))
             return new RestoreCreateResult(RestoreCreateOutcome.AgentNotFound);
-        // The key is looked up first: replaying a request returns its original operation even when the agent or the replica has since become unusable.
         var existing = await Operations(context).AsNoTracking()
             .SingleOrDefaultAsync(operation => operation.TenantId == tenantId && operation.ArtifactId == artifactId && operation.Purpose == command.Purpose &&
                 operation.IdempotencyKey == command.IdempotencyKey, cancellationToken);
@@ -92,8 +87,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             if (!MatchesPrecheck(precheck, command, engine)) return new RestoreCreateResult(RestoreCreateOutcome.PrecheckRejected);
         }
 
-        // Lock order: agent (held), artifact, replica. Artifact-level mutators (manual delete, cancel) take the artifact first and then write replicas; taking the replica
-        // first here would let a restore and a delete wait for each other's row.
         if (!await LockArtifactAsync(context, tenantId, artifactId, cancellationToken)) return new RestoreCreateResult(RestoreCreateOutcome.ArtifactNotFound);
         var selection = await SelectReplicaAsync(context, command, direct, cancellationToken);
         if (selection.Rejection is { } rejection) return new RestoreCreateResult(RestoreCreateOutcome.SourceRejected, Rejection: rejection);
@@ -118,11 +111,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
     private sealed record Selection(BackupReplica? Replica, RestoreSourceAccess Access, RestoreSourceRejection? Rejection);
 
-    /// <summary>
-    /// Chooses the replica (the requested one, or the best eligible one) and keeps it: the row is locked, then re-read in a new statement and judged again, so
-    /// what is pinned is exactly what was checked. A replica that stopped being eligible between the first read and the lock is dropped and, when the
-    /// caller did not name one, the next best is tried.
-    /// </summary>
     private static async Task<Selection> SelectReplicaAsync(PlatformDbContext context, RestoreCommand command, bool direct, CancellationToken cancellationToken)
     {
         var artifact = await LoadArtifactAsync(context, command, cancellationToken);
@@ -142,7 +130,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             var early = RestoreSourceEvaluator.Evaluate(artifact, candidate, command.AgentId, command.Now, direct);
             if (!early.Eligible) return Rejected(early.Rejection!.Value);
             if (!await LockReplicaAsync(context, command.TenantId, command.ArtifactId, candidate.Id, cancellationToken)) return Rejected(RestoreSourceRejection.ReplicaNotFound);
-            // A new statement under the lock: nothing can change this row until the transaction ends.
             artifact = await LoadArtifactAsync(context, command, cancellationToken);
             var locked = artifact.Replicas.SingleOrDefault(replica => replica.Id == candidate.Id);
             var decision = locked is null ? RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotFound) : RestoreSourceEvaluator.Evaluate(artifact, locked, command.AgentId, command.Now, direct);
@@ -164,7 +151,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         return await Operations(context).AsNoTracking().SingleOrDefaultAsync(operation => operation.TenantId == tenantId && operation.Id == restoreId, cancellationToken);
     }
 
-    /// <summary>One restore as the list sorts and searches it: the columns it shows, none of the restore itself.</summary>
     private sealed class RestoreRow
     {
         public required Guid Id { get; init; }
@@ -177,23 +163,18 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         public string? SourceJob { get; init; }
     }
 
-    // The target is what the list titles the restore with: a verification is named after the backup's database, never its temporary bp_verify_ copy
-    // (one with no known source sorts last and is not found by search).
-    // The source is the backup's database, or its job when the backup has none.
     private static readonly Expression<Func<RestoreRow, string?>> Target = row => row.Purpose == RestorePurpose.Verification ? row.SourceDatabase : row.DatabaseName;
 
     private static readonly Expression<Func<RestoreRow, string?>> Source = row => row.SourceDatabase != null && row.SourceDatabase != "" ? row.SourceDatabase : row.SourceJob;
 
     private static readonly SortMap<RestoreRow> RestoreSorts = SortMap<RestoreRow>.Create()
         .Date("createdAt", row => row.CreatedAt)
-        .Ordinal("status", row => row.Status, // the order of the Turkish status labels
+        .Ordinal("status", row => row.Status,
             RestoreStatus.AgentLost, RestoreStatus.Leased, RestoreStatus.Succeeded, RestoreStatus.Failed, RestoreStatus.Running, RestoreStatus.Cancelled, RestoreStatus.Pending)
         .Text("target", Target)
         .Text("source", Source)
         .Text("computer", row => row.Computer);
 
-    // The list titles a verification "Doğrulama denemesi: <database>", words no column stores: a search that is part of "dogrulama" or "deneme" (folded)
-    // also finds every verification restore. Nothing else is matched by label.
     private static readonly string[] VerificationWords = ["dogrulama", "deneme"];
 
     private static Expression<Func<RestoreRow, bool>>? VerificationWordsMatch(string? search) =>
@@ -248,7 +229,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         if (owner is null) return null;
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, tenantId, owner, cancellationToken)) return null;
-        // Loaded under the lock, so a claim, a failure or an expiry that committed first is already visible and the cancellation applies to what really happened.
         var operation = await Operations(context).SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == restoreId && entity.AgentId == owner, cancellationToken);
         if (operation is null) return null;
         var changed = !operation.IsTerminal && operation.CancellationRequestedAt is null;
@@ -359,7 +339,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
             if (chosenCandidate is not null)
             {
-                // The agent reads an AgentDirect replica itself with credentials the backend releases to its lease: the backend has nothing to probe it with.
                 var access = chosenCandidate.Id == next.ReplicaId ? next.SourceAccess : RestoreSourceEvaluator.Evaluate(artifact, chosenCandidate, agentId, now, direct).Access;
                 if (chosenCandidate.ExecutionLocation == BackupStorageExecutionLocation.Agent || storage is null || access == RestoreSourceAccess.AgentDirect)
                 {
@@ -382,7 +361,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                 return new(ClaimPreparationOutcome.ProbeNeeded, OperationId: next.Id, CandidateReplica: chosenCandidate);
             }
 
-            // No readable/eligible replicas remain for this pending operation. Mark it Failed and release pin.
             var failToken = Guid.NewGuid();
             next.Claim(failToken, now, leaseDuration);
             next.Complete(failToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
@@ -492,12 +470,10 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
     private async Task<bool> CanReadAsync(BackupReplica replica, CancellationToken cancellationToken)
     {
-        // Agent-local files are checked by their owning agent; backend replicas are probed before any restore is handed out.
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent || storage is null) return true;
         try
         {
             var provider = storage.Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget);
-            // Central storage can be mounted only on the agent; absence of a backend mount is not evidence of source failure.
             if (provider is null) return replica.StorageProvider == StorageProviderTypes.Central;
             if (!provider.Capabilities.Supports(StorageCapabilityIds.Read)) return false;
             await using var source = await provider.OpenReadAsync(new StorageObjectKey(replica.Key), cancellationToken);
@@ -566,24 +542,19 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                     operation.Purpose == RestorePurpose.Verification && !SuccessfulVerification(result))
                     throw new ArgumentException("A successful read-only operation requires its actual report.");
             }
-            // A repeated completion is accepted when it says the same thing. The report is stored as jsonb, which normalises text (key order, spacing), so the
-            // domain's exact-text comparison would call a faithful repeat different: judge the JSON, and hand the domain the stored text when it means the same.
             if (operation.IsTerminal && SameJson(operation.ResultJson, completion.ResultJson)) completion = completion with { ResultJson = operation.ResultJson };
             operation.Complete(command.LeaseToken, command.Now, completion);
         }, cancellationToken);
-        // The agent read the replica's own storage and found no object: the check it reports names that, unlike the coarse ReplicaUnavailable code.
         if (outcome == BackupMutationResult.Accepted && completion.Status == RestoreStatus.Failed && replicaId != Guid.Empty
             && RestoreInputValidation.ReadResult(completion.ResultJson)?.PreCheck.Any(item => item.CheckId == AgentSourceReplicaCheck && item.ReasonCode == AgentReplicaMissingReason) == true)
             await new PostgreSqlReplicaMissingReporter(options).ReportMissingAsync(command.TenantId, replicaId, CancellationToken.None);
         return outcome;
     }
 
-    // Mirror the agent's RestorePipelineReasons.Checks.SourceReplica and .ReplicaMissing.
     private const string AgentSourceReplicaCheck = "source.replica";
 
     private const string AgentReplicaMissingReason = "replica-missing";
 
-    /// <summary>A verification only succeeds with the engine's own checks in the report and every one of them passed.</summary>
     private static bool SuccessfulVerification(BackupPlatform.Contracts.Restores.RestoreTaskResult? result) =>
         result?.Verification is { Checks.Count: > 0 } verification && verification.Checks.All(check => check.Status == "Passed");
 
@@ -601,7 +572,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, tenantId, agentId, cancellationToken)) return null;
         if (!await context.Agents.AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Active, cancellationToken)) return null;
-        // A removal is housekeeping: it never runs beside a live restore or backup of the same agent, and the pipeline's own finally block already drops its own database.
         var busy = await context.RestoreAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId &&
                 (attempt.Status == RestoreStatus.Leased || attempt.Status == RestoreStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken) ||
             await context.BackupRunAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId &&
@@ -653,7 +623,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         if (!await BackupRunQueries.LockAgentAsync(context, tenantId, owner, cancellationToken)) return new RestoreCleanupRequestResult(RestoreCleanupRequestOutcome.NotFound);
         var operation = await Operations(context).SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == restoreId && entity.AgentId == owner, cancellationToken);
         if (operation is null) return new RestoreCleanupRequestResult(RestoreCleanupRequestOutcome.NotFound);
-        // A rollback copy is the only data left of a replaced database: it stays untouched until its guarded retention has passed, whatever the caller's role.
         DateTimeOffset? retainedUntil = operation.Cleanup is { Kind: RestoreCleanupKind.RollbackCopy, State: RestoreCleanupState.Retained } && operation.CompletedAt is { } completedAt
             ? completedAt + rollbackRetention : null;
         if (retainedUntil > now) return new RestoreCleanupRequestResult(RestoreCleanupRequestOutcome.RetentionNotElapsed, operation, retainedUntil);
@@ -708,15 +677,10 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         return withdrawn;
     }
 
-    /// <summary>
-    /// The operation owning <paramref name="command"/>'s attempt, loaded and changed under its agent's lock. Unknown attempt (or one of another tenant or agent) is
-    /// NotFound; a lifecycle or lease the domain refuses, or a row somebody changed meanwhile, is a Conflict.
-    /// </summary>
     private Task<BackupMutationResult> MutateAttemptAsync(RestoreLeaseCommand command, Action<RestoreOperation> mutate, CancellationToken cancellationToken) =>
         MutateAsync(command.TenantId, command.AgentId, operation => operation.Attempts.Any(attempt => attempt.Id == command.AttemptId && attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId),
             operation =>
             {
-                // Only the operation's current attempt can be addressed; with one attempt this is a guard for the day there are more.
                 if (operation.CurrentAttempt.Id != command.AttemptId) throw new InvalidOperationException("The attempt is no longer current.");
                 mutate(operation);
             }, cancellationToken);
@@ -783,7 +747,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             "restore", operation.Id.ToString("D"), details));
     }
 
-    /// <summary>Terminal transitions are audited in the same save.</summary>
     internal static void AddTerminalAudits(PlatformDbContext context)
     {
         foreach (var entry in context.ChangeTracker.Entries<RestoreOperation>().ToList())
@@ -813,7 +776,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
     private static async Task<bool> LockArtifactAsync(PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
-        // NO KEY UPDATE: conflicts with the artifact-level writers' FOR UPDATE (so they and this serialize), but not with the foreign-key checks of inserts that reference the row.
         var locked = await context.Database.SqlQuery<Guid>(
             $"SELECT \"Id\" AS \"Value\" FROM backup_artifacts WHERE \"Id\" = {artifactId} AND \"TenantId\" = {tenantId.Value} FOR NO KEY UPDATE").ToListAsync(cancellationToken);
         return locked.Count > 0;

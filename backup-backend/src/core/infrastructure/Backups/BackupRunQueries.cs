@@ -23,7 +23,6 @@ using DomainCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Row-level helpers the tenant and platform-operations run stores share.</summary>
 internal static class BackupRunQueries
 {
     private static readonly BackupStatus[] ActiveStatuses = [BackupStatus.Pending, BackupStatus.Leased, BackupStatus.Running, BackupStatus.RetryPending, BackupStatus.Paused];

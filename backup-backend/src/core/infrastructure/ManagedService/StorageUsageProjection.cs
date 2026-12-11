@@ -7,21 +7,6 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// The incremental part of usage accounting, tied to the one place every backup lifecycle write passes through: the save. It is captured from
-/// the change tracker before the save and applied right after it, in the same transaction, so the projection can neither run ahead of nor lag
-/// behind the rows it describes, and no store has to remember to call it.
-/// </summary>
-/// <remarks>
-/// Idempotence: the adjustment for an artifact is <c>contribution(replicas as saved) - contribution(the same replicas with this save reverted)</c>,
-/// both by the policy's own accumulator. A duplicate callback changes nothing and so adds zero; a replica that moves between two occupying states
-/// (a soft delete) adds zero; only publishing a replica or verifying its absence moves the number.
-/// Locking: the tenant lock is taken AFTER the save has written its rows, never before. Every caller of a save may already hold row locks (an
-/// agent, an artifact, claimed replicas) and some of them would otherwise wait on the tenant lock while another save waits on their rows. With
-/// the tenant lock last, the order everywhere is: agent / artifact / replica rows → tenant → projection and reservation rows. The figures are read
-/// under the tenant lock, so they include every writer that committed before us, and a writer that commits after us reads ours.
-/// A projection that is missing or computed under another policy is recomputed from the saved state instead of adjusted.
-/// </remarks>
 internal sealed class StorageUsageProjection
 {
     private readonly SortedDictionary<Guid, TenantChange> _tenants = [];
@@ -30,7 +15,6 @@ internal sealed class StorageUsageProjection
     {
     }
 
-    /// <summary>Null when the save touches neither a replica's existence/status, a run's ending nor a repair's quota hold: nothing to project.</summary>
     public static StorageUsageProjection? Capture(PlatformDbContext context)
     {
         context.ChangeTracker.DetectChanges();
@@ -44,7 +28,6 @@ internal sealed class StorageUsageProjection
                         && !Equals(entry.Property(nameof(BackupReplica.Status)).OriginalValue, replica.Status)):
                 {
                     projection ??= new StorageUsageProjection();
-                    // What the replica was before this save; none for a replica this save creates.
                     StoredReplica? original = entry.State == EntityState.Added
                         ? null
                         : new StoredReplica(replica.Id, replica.SizeBytes, replica.StorageConnectionId, (BackupReplicaStatus)entry.Property(nameof(BackupReplica.Status)).OriginalValue!,
@@ -70,7 +53,6 @@ internal sealed class StorageUsageProjection
         return projection;
     }
 
-    /// <summary>After the save: under each tenant's lock, release what the ended runs held and bring the projection to the saved state.</summary>
     public async Task ApplyAsync(PlatformDbContext context, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
@@ -89,7 +71,6 @@ internal sealed class StorageUsageProjection
             var row = await TenantUsageEngine.ReadAsync(context, change.TenantId, cancellationToken);
             if (row is null || !row.IsComputedUnder(policy))
             {
-                // Computed from the sources as saved, so it already contains this save (and the releases above).
                 await TenantUsageEngine.EnsureCurrentAsync(context, change.TenantId, policy, now, cancellationToken);
                 continue;
             }
@@ -134,7 +115,6 @@ internal sealed class StorageUsageProjection
             - QuotaAccounting.Contribution(policy, reverted.Values.Select(saved.ToFact));
     }
 
-    /// <summary>A repair hold appears with a created or re-reserved operation and ends with its status; a status change of an operation that never held bytes moves nothing.</summary>
     private static bool RepairHoldChanged(EntityEntry entry, ReplicaRepairOperation repair)
     {
         if (entry.State == EntityState.Added) return repair.ReservedQuotaBytes > 0;
@@ -170,7 +150,6 @@ internal sealed class StorageUsageProjection
         }
     }
 
-    /// <summary>The replicas of one artifact this save touches, each as it was before the save (null: the save created it).</summary>
     private sealed class ArtifactChange
     {
         public Dictionary<Guid, StoredReplica?> Reverts { get; } = [];

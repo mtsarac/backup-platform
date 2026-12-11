@@ -23,22 +23,13 @@ using DomainCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// Agent- and worker-driven run flows on the unfiltered platform-operations context. Tenant requests use <see cref="PostgreSqlBackupRunStore"/>.
-/// All lifecycle writes acquire the tenant-qualified agent row lock first, fencing concurrent polls and callbacks of one agent.
-/// Slot-consuming transitions (claim) additionally take one transaction-scoped advisory lock FIRST, so the global, tenant and
-/// agent limits are decided against a consistent count of Leased/Running attempts by any number of backend instances. Releasing
-/// transitions (complete, expire, cancel) never wait on that lock, so the two lock orders cannot cycle.
-/// </summary>
 public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunPlatformStore
 {
-    // Arbitrary fixed application key for the claim critical section.
     private const long ClaimLockKey = 0x4250_434C_4149_4D01;
     private static readonly BackupStatus[] ActiveStatuses = [BackupStatus.Pending, BackupStatus.Leased, BackupStatus.Running, BackupStatus.RetryPending, BackupStatus.Paused];
     private readonly BackupExecutionOptions _limits = limits ?? new BackupExecutionOptions();
     private readonly ILogger logger = log ?? NullLogger<PostgreSqlBackupRunPlatformStore>.Instance;
 
-    /// <summary>A sample in [0,1) for retry jitter.</summary>
     private double Jitter() => jitter is null ? Random.Shared.NextDouble() : Math.Clamp(jitter(), 0, 0.999999);
 
     public async Task<IReadOnlyList<TransferCheckpoint>> GetCheckpointsAsync(TenantId tenantId, Guid attemptId, CancellationToken cancellationToken)
@@ -73,16 +64,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, now);
         }
         await context.SaveChangesAsync(cancellationToken);
-        // A backup never runs beside a restore of the same agent: a live (unexpired Leased/Running) restore attempt holds the agent whatever the slot limits say. Decided under the
-        // same agent lock the restore claim takes, so exactly one of the two can ever hold the agent. An expired restore lease does not count: the restore sweep will end it.
         if (await context.RestoreAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId &&
             (attempt.Status == RestoreStatus.Leased || attempt.Status == RestoreStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken))
         {
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        // A slot is a live (unexpired) Leased/Running attempt. Counting rows, not holding tokens, means a crashed
-        // worker, a lost agent or a restarted backend cannot leak a slot: the lease simply runs out.
         var live = await context.BackupRunAttempts.AsNoTracking()
             .Where(attempt => (attempt.Status == BackupStatus.Leased || attempt.Status == BackupStatus.Running) && attempt.LeaseExpiresAt > now)
             .Select(attempt => new { attempt.TenantId, attempt.AgentId }).ToListAsync(cancellationToken);
@@ -97,7 +84,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                                   join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                                   join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
                                   where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
-                                     // A scheduled run's first attempt that missed its grace period never starts; the unclaimed-run sweep ends it.
                                      && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
                                   orderby attempt.EligibleAt, run.CreatedAt, run.Id
                                   select run.Id).Take(16).ToListAsync(cancellationToken);
@@ -113,17 +99,13 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             if (candidate.Configuration.Engine is DatabaseEngines.PostgreSql or DatabaseEngines.FileSystem && !await context.AgentCapabilities.AsNoTracking().AnyAsync(
                 capability => capability.TenantId == tenantId && capability.AgentId == agentId &&
                     capability.Identifier == candidate.Configuration.Engine + ".backup.full" && capability.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken)) continue;
-            // A retry or a queued run reaches an agent without passing admission again, so the capability is fenced here too: such a run waits for an agent that can execute it.
             supportsMultiDestination ??= await StorageTargetGate.SupportsMultiDestinationAsync(context, tenantId, agentId, cancellationToken);
             if (supportsMultiDestination != true) continue;
             if (candidate.Configuration.Destinations.Any(destination => StorageProviderTypes.AgentExecuted(destination.StorageProvider)))
             {
-                // Legacy snapshots stay immutable and wait for an explicit fresh run; they are never silently relayed or retargeted.
                 if (candidate.Configuration.Destinations.Any(destination => StorageProviderTypes.AgentExecuted(destination.StorageProvider) && !destination.Direct)
                     || !await StorageTargetGate.SupportsDirectStorageAsync(context, tenantId, agentId, cancellationToken)) continue;
             }
-            // The backend paces every upload it relays itself; only an AgentDirect destination depends on the agent. A limit that such an agent cannot follow would be
-            // silently ignored, so that run waits for an agent that can pace its uploads.
             if (candidate.Configuration.Destinations.Any(destination => destination.StorageExecutionLocation == BackupStorageExecutionLocation.Agent)
                 && await UploadBandwidthStoreCore.AnyAsync(context, tenantId, agentId, candidate.JobId, cancellationToken))
             {
@@ -252,7 +234,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         }, cancellationToken);
     public async Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, ApplicationCompletion completion, CancellationToken cancellationToken)
     {
-        // The decision call already ended the attempt as QuotaExceeded; the agent's own report of the same refusal only confirms it
         if (completion is { Outcome: "Failed", ReasonCode: BackupFailureCodes.QuotaExceeded })
         {
             await using var context = PlatformOperationsDbContext.Create(options);
@@ -271,7 +252,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 return Task.FromResult(BackupMutationResult.Conflict);
             return MutateAsync(command, run => run.Pause(command.LeaseToken, command.Now, reason), cancellationToken);
         }
-        // Replicas the agent already transferred are carried across the completion under the same agent lock; each destination is resolved from the run's snapshot when the domain completion is mapped.
         CentralUploadEvidence? centralEvidence = null;
         var connections = new Dictionary<string, Guid>(StringComparer.Ordinal);
         IReadOnlyList<BackupArtifactResult> retained = [];
@@ -314,7 +294,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                     context.BackupArtifacts.RemoveRange(pending);
                     await context.SaveChangesAsync(cancellationToken);
                 }
-                // A snapshot that predates storage connections names none: its copies belong to the tenant's default for the provider. Publishing what already ran is never refused.
                 foreach (var destination in run.Configuration.Destinations.Where(d => d.StorageConnectionId is null))
                 {
                     connections[destination.StorageProvider] = await StorageTargetGate.ForPublishAsync(context, command.TenantId, destination.StorageProvider, command.Now, cancellationToken);
@@ -344,7 +323,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             var retained = await scan.Set<TransferCheckpoint>().AnyAsync(x => x.TenantId == attempt.TenantId && x.AttemptId == attempt.Id, cancellationToken);
             var result = await MutateAsync(new BackupLeaseCommand(attempt.TenantId, attempt.AgentId, attempt.Id, Guid.Empty, now),
                 run => changed = run.Expire(now, Jitter(), retained), cancellationToken,
-                // A cancelled run never resumes, so its retained transfer state is released with the lost attempt.
                 async (context, run) =>
                 {
                     var activeUpload = await context.Database.SqlQuery<int>($"""
@@ -376,7 +354,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             await using var context = PlatformOperationsDbContext.Create(options);
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
             if (!await BackupRunQueries.LockAgentAsync(context, candidate.TenantId, candidate.AgentId, cancellationToken)) continue;
-            // Re-read under the lock: a concurrent worker, a manual retry or a cancellation may already have moved the run on.
             var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == candidate.TenantId && run.Id == candidate.Id && run.AgentId == candidate.AgentId, cancellationToken);
             if (run is null || !await BackupRunQueries.LockEnabledJobAsync(context, run.TenantId, run.JobId, cancellationToken) || !run.StartScheduledRetry(Guid.NewGuid(), now)) continue;
             context.RecordAudit(AuditEvent.Record(
@@ -384,7 +361,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 "backup_run", run.Id.ToString("D"),
                 new Dictionary<string, object?> { ["jobId"] = run.JobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["attemptId"] = run.CurrentAttempt.Id.ToString("D"), ["retry"] = "Automatic", ["result"] = "started" }));
             try { await context.SaveChangesAsync(cancellationToken); }
-            catch (DbUpdateException) { continue; } // lost a race the lock did not cover (another instance); the winner's attempt stands
+            catch (DbUpdateException) { continue; }
             await transaction.CommitAsync(cancellationToken);
             started.Add(new BackupRetryStarted(run.Id, run.AgentId));
         }
@@ -405,7 +382,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             await using var context = PlatformOperationsDbContext.Create(options);
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
             if (!await BackupRunQueries.LockAgentAsync(context, candidate.TenantId, candidate.AgentId, cancellationToken)) continue;
-            // Re-read under the lock: an operator's resume or cancel, or another instance, may already have moved the run on.
             var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == candidate.TenantId && run.Id == candidate.Id && run.AgentId == candidate.AgentId, cancellationToken);
             if (run is null || !run.ResumeAfterNetworkPause(now)) continue;
             context.RecordAudit(AuditEvent.Record(
@@ -413,7 +389,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 "backup_run", run.Id.ToString("D"),
                 new Dictionary<string, object?> { ["jobId"] = run.JobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["attemptId"] = run.CurrentAttempt.Id.ToString("D"), ["result"] = "resumed", ["resume"] = "Automatic" }));
             try { await context.SaveChangesAsync(cancellationToken); }
-            catch (DbUpdateException) { continue; } // lost a race the lock did not cover (another instance); the winner's resume stands
+            catch (DbUpdateException) { continue; }
             await transaction.CommitAsync(cancellationToken);
             resumed.Add(new BackupRetryStarted(run.Id, run.AgentId));
         }
@@ -427,7 +403,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         var run = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == command.TenantId && run.AgentId == command.AgentId &&
             run.Attempts.Any(attempt => attempt.Id == command.AttemptId && attempt.TenantId == command.TenantId && attempt.AgentId == command.AgentId), cancellationToken);
         if (run is null) return BackupMutationResult.NotFound;
-        // Only the run's current attempt can be addressed: once a retry exists, every callback of an older attempt is stale.
         if (run.CurrentAttempt.Id != command.AttemptId) return BackupMutationResult.Conflict;
         var wasTerminal = run.IsTerminal;
         var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
@@ -438,7 +413,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         }
         catch (InvalidOperationException) { return BackupMutationResult.Conflict; }
         catch (ArgumentException) { return BackupMutationResult.Conflict; }
-        // The attempt ended (failed, lost) after its job was archived: the run it would have retried or resumed is cancelled instead.
         if (!run.IsTerminal && run.Status is BackupStatus.RetryPending or BackupStatus.Paused)
         {
             var job = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == run.TenantId && job.Id == run.JobId).Select(job => new { job.Enabled, job.ArchivedAt }).SingleOrDefaultAsync(cancellationToken);
@@ -446,18 +420,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             else if (job?.Enabled == false && run.Status == BackupStatus.RetryPending) BackupAudit.CancelRunOfInactiveJob(context, run, null, command.Now, "job_disabled");
         }
         BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, command.Now);
-        // No flags (a store built by hand) means no gate; the API always registers them.
         if (!wasTerminal && run.Status == BackupStatus.Succeeded && (flags?.IsEnabled(Features.SizeAnomaly) ?? true)) await EvaluateSizeAnomalyAsync(context, transaction, run, command.Now, cancellationToken);
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return BackupMutationResult.Conflict; }
         await transaction.CommitAsync(cancellationToken);
         return BackupMutationResult.Accepted;
     }
-    /// <summary>
-    /// ADR-0001: an anomaly fault is advisory and never fails the completion. The block runs under a savepoint (a failed Postgres statement
-    /// otherwise poisons the whole transaction) and is undone on failure, leaving the anomaly status unknown. Persisting the evaluation
-    /// is not guarded: a save failure still rolls back the completion and its notification outbox together.
-    /// </summary>
     private async Task EvaluateSizeAnomalyAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
         const string savepoint = "size_anomaly";
@@ -533,7 +501,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             "Cancelled" => BackupStatus.Cancelled,
             _ => throw new ArgumentException("Invalid terminal outcome.")
         };
-        // Every destination is looked up in the RUN'S SNAPSHOT: what the agent names that the snapshot does not contain is refused, never created.
         var snapshot = run.Configuration.Destinations;
         (BackupDestination Destination, Guid Connection) Resolve(string provider, Guid? named)
         {
@@ -542,7 +509,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             var connection = candidates[0].StorageConnectionId ?? connections.GetValueOrDefault(provider);
             return connection == Guid.Empty ? throw new ArgumentException("The destination has no storage connection.") : (candidates[0], connection);
         }
-        // A replica carries what the agent reported about THAT copy; the domain compares it with the artifact, so a copy that disagrees is refused rather than silently corrected.
         BackupReplica NewReplica(BackupDestination destination, Guid connection, Guid artifactId, string target, string key, long size, string checksum, string algorithm, string state, string method, DateTimeOffset createdAt, DateTimeOffset? verifiedAt) =>
             new(Guid.NewGuid(), command.TenantId, artifactId, destination.StorageProvider, target, key, size, checksum, algorithm, state, method,
                 createdAt, verifiedAt, destination.StorageExecutionLocation, destination.StorageExecutionLocation == BackupStorageExecutionLocation.Agent ? run.AgentId.Value : null, connection);
@@ -588,7 +554,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                 if (artifact is null || !ManagedBackupLayout.TryParseStorageKey(report.Key, out var layout) || layout is null ||
                     layout.TenantId != command.TenantId.Value || layout.JobId != run.JobId || layout.RunId != run.Id || layout.AttemptId != command.AttemptId)
                     throw new ArgumentException("An orphan requires artifact metadata and an object key owned by this attempt.");
-                // The object exists physically but never verified: it is recorded as a Failed replica so its bytes stay accounted for and retention can remove it.
                 var target = StorageProviderTypes.External(destination.StorageProvider) ? connection.ToString("D") : destination.StorageProvider;
                 var orphan = NewReplica(destination, connection, artifact.Id, target, report.Key!, artifact.SizeBytes, artifact.ArtifactChecksum, artifact.ChecksumAlgorithm,
                     "Failed", "None", report.CompletedAt, null);

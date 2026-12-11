@@ -4,24 +4,13 @@ using System.Text.Json;
 
 namespace BackupPlatform.Encryption;
 
-/// <summary>One recipient of an artifact as recorded in its header: <see cref="WrappedDek"/> is the DEK sealed to the key named by <see cref="KeyId"/>.</summary>
 public sealed record BpeRecipientEntry(BpeRecipientType Type, string KeyId, int KeyVersion, byte[] WrappedDek);
 
 public static class BpeDecryptor
 {
-    /// <summary>
-    /// Reads the recipient list from the header of a <c>bpe</c> v2 stream, leaving the stream after the header. The list is NOT authenticated yet
-    /// (that needs the DEK); use it to find which key to ask for, never to trust the artifact.
-    /// </summary>
-    /// <exception cref="BpeFormatException">The preamble or header is malformed.</exception>
     public static async Task<IReadOnlyList<BpeRecipientEntry>> ReadRecipientsAsync(Stream input, CancellationToken cancellationToken = default) =>
         (await ReadHeaderAsync(input, cancellationToken).ConfigureAwait(false)).Recipients;
 
-    /// <summary>
-    /// Decrypts a <c>bpe</c> v2 artifact. Every chunk is authenticated before its plaintext is written, but truncation or trailing damage is only
-    /// proven at the end: callers MUST discard <paramref name="output"/> when this throws and MUST NOT treat partial output as a valid restore.
-    /// </summary>
-    /// <exception cref="BpeFormatException">The input is malformed, tampered with, truncated, or no recipient matches <paramref name="privateKey"/>.</exception>
     public static Task DecryptAsync(Stream input, Stream output, RSA privateKey, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(privateKey);
@@ -48,11 +37,6 @@ public static class BpeDecryptor
         }, cancellationToken);
     }
 
-    /// <summary>
-    /// Like the RSA overload, but the DEK comes from <paramref name="unwrapDek"/>, which receives the (unauthenticated) recipient list. The returned
-    /// array is zeroed once decryption ends. Exceptions from the callback propagate unchanged so a key-service failure stays distinguishable from a
-    /// tampered artifact; a wrong DEK fails the recipient-list MAC with <see cref="BpeFormatException"/>.
-    /// </summary>
     public static async Task DecryptAsync(
         Stream input, Stream output, Func<IReadOnlyList<BpeRecipientEntry>, CancellationToken, Task<byte[]>> unwrapDek, CancellationToken cancellationToken = default)
     {

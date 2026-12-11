@@ -14,9 +14,7 @@ namespace BackupPlatform.Application.Downloads;
 public sealed record ReplicaDownloadAvailability(Guid ReplicaId, string StorageProvider, string StorageTarget, bool Available, string? Reason);
 public sealed record DownloadAvailability(bool Available, string? Reason, IReadOnlyList<ReplicaDownloadAvailability> Replicas, string Checksum, long SizeBytes, string? Engine = DatabaseEngines.MsSql,
     string Format = BackupArtifact.PlainFormat);
-/// <param name="Decrypt">Tenant administrators only: the serving agent verifies ciphertext and plaintext before direct delivery.</param>
 public sealed record PrepareDownloadRequest(Guid? ReplicaId = null, bool Decrypt = false, Guid? ShareId = null);
-/// <param name="Checksum">What the client can verify: the plaintext SHA-256 for a decrypted download, otherwise the stored file's. <paramref name="SizeBytes"/> is always the stored size.</param>
 public sealed record PreparedDownload(Guid SessionId, string DownloadUrl, string Filename, string Checksum, long SizeBytes, bool Decrypted = false, bool Direct = false);
 public sealed record DownloadStatus(Guid SessionId, string State, string? FailureCode, long TransferredBytes);
 public sealed class DownloadUnavailableException(string code) : Exception("The backup cannot be downloaded.") { public string Code { get; } = code; }
@@ -27,7 +25,6 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
     public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(15);
 
-    /// <param name="reportMissing">Whether a stored object found gone is recorded on its replica; true when the caller is about to download, so a read endpoint never changes state.</param>
     public async Task<DownloadAvailability?> GetAvailabilityAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken, bool reportMissing = false)
     {
         var artifact = await store.GetArtifactAsync(tenantId, artifactId, cancellationToken);
@@ -130,7 +127,6 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
             cancellationToken.ThrowIfCancellationRequested();
             if (candidate.Id != session.ReplicaId)
             {
-                // Commit the new hold before opening bytes; a stale owner or lost selection must never stream an unpinned source.
                 var switched = await store.SwitchReplicaAsync(session.Id, session.ReplicaId, session.LeaseOwner, candidate, cancellationToken);
                 if (switched is null) continue;
                 logger.LogInformation("Download {SessionId} fell back from replica {OldReplicaId} to {NewReplicaId}.",

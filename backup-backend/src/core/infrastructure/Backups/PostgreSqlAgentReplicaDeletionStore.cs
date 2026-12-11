@@ -11,9 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// Replica row locks serialize dispatch, polls, renewal and completion; operation and token fence every mutation. Platform-operations only: every method is an agent-identity call, so no tenant request reaches it.
-/// </summary>
 public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions retention)
     : IAgentReplicaDeletionStore
 {
@@ -25,11 +22,8 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         now = now.ToUniversalTime();
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // External replicas have no owning agent: any agent of the tenant that advertises the lifecycle capability may remove them. An older agent would never run the task.
         var external = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability => capability.TenantId == identity.TenantId && capability.AgentId == identity.AgentId &&
             capability.Identifier == ReplicaLifecycleProtocol.Capability && capability.Support == CapabilitySupport.Supported, cancellationToken);
-        // A pinned replica is never handed to an agent for physical removal. The database refuses to move a pinned replica to Deleting, so none should be found here; the
-        // check keeps this claim honest on its own, and is repeated after the row locks (a new statement) exactly like the backend claim.
         var ids = await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_replicas
             WHERE "TenantId" = {identity.TenantId.Value} AND "Status" = 'Deleting'
@@ -44,7 +38,6 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
             LIMIT {MaxClaimCandidates}
             FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
-        // Most polls find nothing to delete: only a claim that selected rows pays for the second statement.
         var pinned = ids.Count == 0 ? [] : await context.Database.SqlQuery<Guid>($"""
             SELECT "ReplicaId" AS "Value" FROM restore_replica_pins WHERE "ReleasedAt" IS NULL AND "ReplicaId" = ANY({ids.ToArray()})
             UNION
@@ -105,7 +98,6 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         if (!ValidCompletion(request)) return BackupMutationResult.Conflict;
         if (replica.SameAgentCompletion(request.OperationId, request.LeaseToken, request.AbsenceVerified, request.FailureCode))
             return BackupMutationResult.Accepted;
-        // Credentials of an external connection can be repaired by its owner, so a refused access is retried there like any other transient failure.
         DateTimeOffset? next = request.FailureCode is { } code && (IsRetryable(code) || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend && code == DeleteReplicaFailureCodes.AccessDenied)
             ? now + retention.DeleteRetryDelay(replica.DeleteAttempts) : null;
         if (!replica.CompleteAgentDeletion(request.OperationId, request.LeaseToken, now, request.AbsenceVerified, request.FailureCode, next))
@@ -113,7 +105,6 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         RecordDeletionOutcome(context, replica, identity, now, request.AbsenceVerified, request.FailureCode);
         if (request.AbsenceVerified && replica.StorageProvider == StorageProviderTypes.GoogleDrive)
         {
-            // The object is gone from Drive, so its catalog record goes in the same transaction as the Deleted status.
             await context.GoogleDriveFileMetadata.Where(metadata =>
                 metadata.TenantId == replica.TenantId && metadata.ConnectionId == replica.StorageConnectionId && metadata.StorageKey == replica.Key)
                 .ExecuteDeleteAsync(cancellationToken);
@@ -191,7 +182,6 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
     {
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Backend)
         {
-            // An external replica names its own connection; the run only proves which job, run and attempt its key belongs to.
             if (authority is null || !Guid.TryParse(replica.StorageTarget, out var connectionId) || connectionId == Guid.Empty || connectionId != replica.StorageConnectionId)
                 return DeleteReplicaFailureCodes.StorageTargetUnknown;
         }
@@ -202,7 +192,6 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
                 primary.StorageExecutionLocation != BackupStorageExecutionLocation.Agent ||
                 primary.StorageProvider != StorageProviderTypes.Local || replica.StorageProvider != primary.StorageProvider)
                 return DeleteReplicaFailureCodes.InvalidConfiguration;
-            // Besides the default disk, a named local volume is a valid target; the agent resolves it and refuses names it does not know.
             if (replica.StorageTarget != primary.StorageProvider && !IsVolumeName(replica.StorageTarget)) return DeleteReplicaFailureCodes.StorageTargetUnknown;
         }
         if (!ManagedBackupLayout.TryParseStorageKey(replica.Key, out var key) || key is null || key.IsPartial && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ||
@@ -212,7 +201,6 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         return null;
     }
 
-    /// <summary>The agent's LocalVolumes.IsValidName rule: one lowercase segment of letters, digits and '-', up to 32 characters.</summary>
     private static bool IsVolumeName(string? name) =>
         name is { Length: >= 1 and <= 32 } && name[0] != '-' && name[^1] != '-' && name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 }

@@ -1,9 +1,5 @@
 namespace BackupPlatform.Contracts.Protocol;
 
-/// <summary>
-/// Advertises a wire protocol version and its declared compatibility window.
-/// This contract carries data only; it does not select a negotiated version or implement runtime policy.
-/// </summary>
 public sealed record ProtocolNegotiationContract
 {
     public ProtocolNegotiationContract(ProtocolVersion version, ProtocolVersionRange supportedVersions)

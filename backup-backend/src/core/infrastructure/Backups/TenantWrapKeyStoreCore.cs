@@ -10,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> open, ISecretStore secrets, TimeProvider time)
 {
     private const int KeyBits = 4096;
@@ -43,7 +42,6 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
     internal async Task<byte[]> UnwrapDekAsync(TenantId tenantId, string targetType, Guid targetId, string keyId, byte[] wrappedDek, CancellationToken cancellationToken)
     {
         await using var context = open(tenantId);
-        // The tenant is part of the lookup: another tenant's key id is simply not found.
         var key = await context.TenantWrapKeys.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.TenantId == tenantId && candidate.KeyId == keyId, cancellationToken);
         if (key is not { CanDecrypt: true }) throw new TenantWrapKeyUnavailableException();
         byte[] dek;
@@ -78,7 +76,6 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
         var keys = await context.TenantWrapKeys.Where(key => key.TenantId == tenantId).ToListAsync(cancellationToken);
         var previous = keys.SingleOrDefault(key => key.State == TenantWrapKeyState.Active);
         previous?.DemoteToDecryptOnly();
-        // The demotion must reach the database before the new Active row: a partial unique index allows only one Active key per tenant.
         if (previous is not null) await context.SaveChangesAsync(cancellationToken);
         var now = time.GetUtcNow();
         var created = await MintAsync(context, tenantId, keys, now, cancellationToken);
@@ -104,7 +101,6 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
         if (key.State == TenantWrapKeyState.Active) return new(TenantWrapKeyRetireOutcome.ActiveKey);
         if (key.State == TenantWrapKeyState.Retired)
         {
-            // A retirement interrupted after the commit (before the secret was removed) is finished here; deleting an absent secret is not an error.
             await secrets.DestroyAsync(new SecretReference(key.SecretReference), cancellationToken);
             return new(TenantWrapKeyRetireOutcome.AlreadyRetired);
         }
@@ -114,7 +110,6 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
             key.Id.ToString("D"), new Dictionary<string, object?> { ["result"] = "succeeded", ["keyId"] = key.KeyId, ["keyVersion"] = key.Version, ["artifactsAffected"] = affected }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        // Retired is committed first, so a failure here leaves a key that already opens nothing; the private half is destroyed so it cannot be revived.
         await secrets.DestroyAsync(new SecretReference(key.SecretReference), cancellationToken);
         return new(TenantWrapKeyRetireOutcome.Retired, (await ViewsAsync(context, tenantId, cancellationToken)).Single(view => view.Version == version));
     }
@@ -125,7 +120,6 @@ internal sealed class TenantWrapKeyStoreCore(Func<TenantId?, PlatformDbContext> 
         return context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockName}, 0))", cancellationToken);
     }
 
-    /// <summary>Generates the next version's key pair, stores the private half and adds the Active row; the caller commits.</summary>
     private async Task<TenantWrapKey> MintAsync(PlatformDbContext context, TenantId tenantId, IReadOnlyCollection<TenantWrapKey> existing, DateTimeOffset now, CancellationToken cancellationToken)
     {
         using var rsa = RSA.Create(KeyBits);

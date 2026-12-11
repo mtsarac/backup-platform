@@ -3,10 +3,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Domain.Audit;
 
-/// <summary>
-/// Which kind of authority the acting user exercised. A PlatformAdmin grant is independent of tenant membership, so
-/// the kind is recorded explicitly instead of being inferred from roles at read time.
-/// </summary>
 public enum AuditActorKind
 {
     PlatformAdmin = 1,
@@ -30,7 +26,6 @@ public static class AuditActions
     public const string UserCreated = "user.created";
     public const string UserUpdated = "user.updated";
 
-    // Authentication events
     public const string UserLoginSucceeded = "auth.login_succeeded";
     public const string UserLoginFailed = "auth.login_failed";
     public const string UserLogout = "auth.logout";
@@ -45,7 +40,6 @@ public static class AuditActions
     public const string PasskeyRegistered = "auth.passkey_registered";
     public const string PasskeyRemoved = "auth.passkey_removed";
 
-    // Agent lifecycle events
     public const string AgentEnrollmentTokenCreated = "agent.enrollment_token_created";
     public const string AgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked";
     public const string AgentEnrolled = "agent.enrolled";
@@ -54,7 +48,6 @@ public static class AuditActions
     public const string AgentRevoked = "agent.revoked";
     public const string AgentCertificateIssued = "agent.certificate_issued";
 
-    // Backup job lifecycle events
     public const string BackupJobCreated = "backup_job.created";
     public const string BackupJobUpdated = "backup_job.updated";
     public const string BackupJobScheduleChanged = "backup_job.schedule_changed";
@@ -64,7 +57,6 @@ public static class AuditActions
     public const string BackupJobDisabled = "backup_job.disabled";
     public const string BackupJobArchived = "backup_job.archived";
 
-    // Backup run lifecycle events
     public const string BackupRunTriggered = "backup_run.triggered";
     public const string BackupRunRetryRequested = "backup_run.retry_requested";
     public const string BackupRunCancelRequested = "backup_run.cancel_requested";
@@ -75,7 +67,6 @@ public static class AuditActions
     public const string BackupRunSizeAnomaly = "backup_run.size_anomaly";
     public const string BackupScheduleOccurrenceDecided = "backup_schedule.occurrence_decided";
 
-    // Retention / replica deletion events
     public const string BackupArtifactDeleteRequested = "backup_artifact.delete_requested";
     public const string BackupArtifactDeleteCancelled = "backup_artifact.delete_cancelled";
     public const string BackupReplicaDeleteAbandoned = "backup_replica.delete_abandoned";
@@ -87,19 +78,16 @@ public static class AuditActions
     public const string BackupReplicaQuarantined = "backup_replica.quarantined";
     public const string BackupStorageOrphanDeleteCompleted = "backup_storage.orphan_delete_completed";
 
-    // Transfer policy events
     public const string UploadBandwidthLimitChanged = "upload_bandwidth.limit_changed";
     public const string BandwidthProfileCreated = "bandwidth_profile.created";
     public const string BandwidthProfileUpdated = "bandwidth_profile.updated";
     public const string BandwidthProfileDeleted = "bandwidth_profile.deleted";
     public const string BandwidthProfileAssigned = "bandwidth_profile.assigned";
 
-    // Database discovery events
     public const string DiscoverySettingsChanged = "discovery.settings_changed";
     public const string DiscoveryCredentialBound = "discovery.credential_bound";
     public const string DiscoveryRescanRequested = "discovery.rescan_requested";
 
-    // Artifact encryption events (ids only, never key material)
     public const string TenantWrapKeyCreated = "tenant_wrap_key.created";
     public const string BackupArtifactKeyUnwrapped = "backup_artifact.key_unwrapped";
     public const string TenantWrapKeyRotated = "tenant_wrap_key.rotated";
@@ -107,7 +95,6 @@ public static class AuditActions
     public const string TenantRecoveryKeySet = "tenant_recovery_key.set";
     public const string TenantRecoveryKeyRemoved = "tenant_recovery_key.removed";
 
-    // Backup share events
     public const string BackupShareCreated = "backup_share.created";
     public const string BackupShareExtended = "backup_share.extended";
     public const string BackupShareRevoked = "backup_share.revoked";
@@ -115,10 +102,6 @@ public static class AuditActions
 
 }
 
-/// <summary>
-/// An immutable, durable record of an administrative change. Written in the same transaction as the change it
-/// describes; never updated or deleted by the application. Details carry identifiers and values, never secrets.
-/// </summary>
 public sealed class AuditEvent
 {
     public const int MaximumDetailsLength = 4096;
@@ -153,13 +136,10 @@ public sealed class AuditEvent
     public UserId ActorUserId { get; private set; }
     public AuditActorKind ActorKind { get; private set; }
     public string Action { get; private set; }
-    /// <summary>The tenant the change concerns; null for changes that belong to no tenant (for example user creation).</summary>
     public TenantId? TenantId { get; private set; }
     public string TargetType { get; private set; }
     public string TargetId { get; private set; }
-    /// <summary>A JSON object of scalar values.</summary>
     public string DetailsJson { get; private set; }
-    /// <summary>Historical access correlation retained for audit integrity.</summary>
     public Guid? LegacyAccessId { get; private set; }
 
     public static AuditEvent Record(

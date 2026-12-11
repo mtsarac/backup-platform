@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace BackupPlatform.Infrastructure.Persistence;
 
-/// <summary>Signs the complete immutable event before its transaction commits; private keys never enter PostgreSQL.</summary>
 public sealed class AuditSigningInterceptor(string keyId, string privateKeyPem) : SaveChangesInterceptor
 {
     public const string KeyProperty = "SealKeyId";

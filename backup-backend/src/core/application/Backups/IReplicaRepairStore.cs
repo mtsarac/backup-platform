@@ -4,14 +4,12 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>Concurrency ceilings both claim paths enforce.</summary>
 public static class ReplicaRepairLimits
 {
     public const int MaxGlobalConcurrentRepairs = 4;
     public const int MaxTenantConcurrentRepairs = 2;
 }
 
-/// <summary>The repair steps the tenant's manual repair and the agent-driven repair run alike; each flow passes its own store.</summary>
 public interface IReplicaRepairOperations
 {
     Task<ReplicaRepairOperation?> ClaimOperationAsync(
@@ -75,7 +73,6 @@ public interface IReplicaRepairOperations
         string? reason,
         DateTimeOffset now,
         CancellationToken cancellationToken);
-    /// <summary>Atomically records an unowned conflicting target in quarantine and fails the lease holder.</summary>
     Task<bool> FailTargetConflictAsync(
         TenantId tenantId,
         Guid operationId,
@@ -103,7 +100,6 @@ public interface IReplicaRepairOperations
         DateTimeOffset now,
         CancellationToken cancellationToken,
         bool quarantine = false);
-    /// <summary>The artifact with its replicas, read-only; null when it does not exist in this tenant.</summary>
     Task<BackupArtifact?> FindArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
     Task<bool> CancelOperationAsync(
         TenantId tenantId,
@@ -113,10 +109,8 @@ public interface IReplicaRepairOperations
         CancellationToken cancellationToken);
 }
 
-/// <summary>Manual replica repair of the request's tenant, on the filtered tenant context.</summary>
 public interface IReplicaRepairStore : IReplicaRepairOperations
 {
-    /// <summary>Persists a new operation together with its quota reservation; a denied reservation creates nothing.</summary>
     Task<ReplicaRepairAdmissionResult> CreateOperationAsync(
         ReplicaRepairOperation operation,
         CancellationToken cancellationToken);
@@ -132,7 +126,6 @@ public interface IReplicaRepairStore : IReplicaRepairOperations
         CancellationToken cancellationToken);
 }
 
-/// <summary>Agent-driven repair execution and the automatic repair worker, unfiltered by tenant (the agent's identity or the row worked on names the tenant).</summary>
 public interface IReplicaRepairPlatformStore : IReplicaRepairOperations
 {
     Task<ReplicaRepairOperation?> ClaimDueRepairAsync(
@@ -142,18 +135,12 @@ public interface IReplicaRepairPlatformStore : IReplicaRepairOperations
         CancellationToken cancellationToken,
         TenantId? tenantId = null,
         bool backendExecutedOnly = false);
-    /// <summary>
-    /// Leases one due repair of the agent's own tenant: an external-to-external repair with an SFTP or Google Drive target, or one whose source is a replica on this
-    /// agent's local store (any external target), under the same global and tenant caps
-    /// as <see cref="ClaimDueRepairAsync"/>. Null when the agent lacks the lifecycle capability, already holds a live repair, or nothing is due.
-    /// </summary>
     Task<ReplicaRepairOperation?> ClaimAgentRepairAsync(
         AgentIdentity identity,
         DateTimeOffset now,
         TimeSpan leaseDuration,
         CancellationToken cancellationToken);
     Task<ReplicaRepairOperation?> FindOperationAsync(TenantId tenantId, Guid operationId, CancellationToken cancellationToken);
-    /// <summary>The destination of the artifact's run snapshot that uses this connection; null when the snapshot has none.</summary>
     Task<BackupDestination?> FindRunDestinationAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, CancellationToken cancellationToken);
     Task<int> RecoverStaleRepairsAsync(
         DateTimeOffset now,

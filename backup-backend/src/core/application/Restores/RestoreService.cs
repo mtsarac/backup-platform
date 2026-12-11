@@ -14,34 +14,19 @@ public enum RestoreStartOutcome
     Replayed,
     ArtifactNotFound,
     AgentNotFound,
-    /// <summary>The agent exists but is not Active (disabled or revoked).</summary>
     AgentNotActive,
-    /// <summary>The agent has not synced the restore capability as Supported.</summary>
     AgentCannotRestore,
     SourceRejected,
     IdempotencyConflict,
     PrecheckRejected,
 }
 
-/// <summary>
-/// <see cref="Code"/> is the stable machine code of a refusal (snake case); <see cref="Detail"/> narrows a code that has more than one cause;
-/// <see cref="Message"/> is a fixed sentence safe to show. All three are null for Started and Replayed.
-/// </summary>
 public sealed record RestoreStartResult(RestoreStartOutcome Outcome, RestoreView? Restore = null, string? Code = null, string? Detail = null, string? Message = null);
 
-/// <summary>
-/// What a user may do with restores and what the target agent does with them. Every operation is scoped to one tenant (another tenant's artifact or restore is
-/// reported as not found), and every eligibility and lifecycle decision is the store's, made in the database. The backend clock owns every lease and expiry.
-/// </summary>
 public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore platformStore, RestoreExecutionOptions options, TimeProvider time)
 {
     public const string StagingReference = "default";
 
-    /// <summary>
-    /// Validates the request, then asks the store to create the restore. The caller maps <see cref="RestoreStartResult.Outcome"/> to a response.
-    /// </summary>
-    /// <exception cref="InvalidRestoreRequestException">A request field is invalid.</exception>
-    /// <exception cref="ArgumentException">The Idempotency-Key is not a valid bounded key.</exception>
     public Task<RestoreStartResult> StartAsync(TenantId tenantId, Guid artifactId, string idempotencyKey, Guid? requestedByUserId, StartRestoreRequest request, CancellationToken cancellationToken) =>
         CreateAsync(tenantId, artifactId, idempotencyKey, requestedByUserId, request, RestorePurpose.Execution, cancellationToken);
 
@@ -49,7 +34,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         CreateAsync(tenantId, artifactId, idempotencyKey, requestedByUserId,
             new StartRestoreRequest(request.AgentId, request.Target, request.DatabaseName, request.ReplicaId, request.Mode, Options: request.Options), RestorePurpose.Precheck, cancellationToken);
 
-    /// <summary>Starts an isolated restore verification: the backend picks the disposable database name, so the caller names nothing and can overwrite nothing.</summary>
     public Task<RestoreStartResult> VerifyAsync(TenantId tenantId, Guid artifactId, string idempotencyKey, Guid? requestedByUserId, StartRestoreVerificationRequest request, CancellationToken cancellationToken) =>
         CreateAsync(tenantId, artifactId, idempotencyKey, requestedByUserId,
             new StartRestoreRequest(request.AgentId, request.Target, string.Empty, request.ReplicaId, Options: request.Options), RestorePurpose.Verification, cancellationToken);
@@ -92,7 +76,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         return operation is null ? null : ToView(operation, includeResult: true, options.RollbackRetention, time.GetUtcNow());
     }
 
-    /// <summary>The result of each restore is left out of the list: it can be large, and the detail view has it.</summary>
     public async Task<RestorePageView> ListAsync(TenantId tenantId, RestoreQuery query, CancellationToken cancellationToken)
     {
         var page = await store.ListAsync(tenantId, query, cancellationToken);
@@ -105,24 +88,18 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         return operation is null ? null : ToView(operation, includeResult: true, options.RollbackRetention, time.GetUtcNow());
     }
 
-    /// <summary>
-    /// An operator asks to remove a retained rollback copy (<paramref name="kind"/> RollbackCopy, which also needs the exact database name) or to retry a pending verification
-    /// cleanup now. Only schedules the agent's work: the database is dropped by the target agent, which re-checks that the name is a platform-generated one.
-    /// </summary>
     public async Task<(RestoreCleanupRequestOutcome Outcome, RestoreView? Restore)> RequestCleanupAsync(TenantId tenantId, Guid restoreId, RestoreCleanupKind kind, string? confirmDatabaseName,
         Guid? requestedByUserId, CancellationToken cancellationToken)
     {
         var current = await store.GetAsync(tenantId, restoreId, cancellationToken);
         if (current is null) return (RestoreCleanupRequestOutcome.NotFound, null);
         if (current.Cleanup.Kind != kind) return (RestoreCleanupRequestOutcome.NotApplicable, null);
-        // Removing the only copy of a replaced database is the one irreversible step: the caller repeats its exact name.
         if (kind == RestoreCleanupKind.RollbackCopy && !string.Equals(confirmDatabaseName, current.Cleanup.DatabaseName, StringComparison.Ordinal))
             return (RestoreCleanupRequestOutcome.ConfirmationMismatch, null);
         var result = await store.RequestCleanupAsync(tenantId, restoreId, time.GetUtcNow(), options.RollbackRetention, requestedByUserId, cancellationToken);
         return (result.Outcome, result.Operation is null ? null : ToView(result.Operation, includeResult: false, options.RollbackRetention, time.GetUtcNow()));
     }
 
-    // ---- the target agent ----
 
     public async Task<RestoreTaskSnapshot?> ClaimAsync(AgentIdentity identity, CancellationToken cancellationToken)
     {
@@ -130,7 +107,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         return claim is null ? null : ToSnapshot(claim);
     }
 
-    /// <exception cref="ArgumentException">The request is malformed.</exception>
     public Task<RestoreLeaseOutcome> StartAttemptAsync(AgentIdentity identity, Guid attemptId, BackupTaskStartRequest request, CancellationToken cancellationToken)
     {
         if (!RestoreInputValidation.IsValidStart(request)) throw new ArgumentException("Invalid start request.");
@@ -141,28 +117,24 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         return platformStore.StartAsync(command, options.LeaseDuration, cancellationToken);
     }
 
-    /// <exception cref="ArgumentException">The request is malformed.</exception>
     public Task<RestoreLeaseOutcome> RenewLeaseAsync(AgentIdentity identity, Guid attemptId, BackupTaskLeaseRequest request, CancellationToken cancellationToken)
     {
         if (request.LeaseToken == Guid.Empty) throw new ArgumentException("A lease token is required.");
         return platformStore.RenewLeaseAsync(Command(identity, attemptId, request.LeaseToken), options.LeaseDuration, cancellationToken);
     }
 
-    /// <exception cref="ArgumentException">The request is malformed.</exception>
     public Task<BackupMutationResult> ReportProgressAsync(AgentIdentity identity, Guid attemptId, BackupTaskProgressRequest request, CancellationToken cancellationToken)
     {
         if (!RestoreInputValidation.IsValidProgress(request)) throw new ArgumentException("Invalid progress report.");
         return platformStore.ReportProgressAsync(Command(identity, attemptId, request.LeaseToken), new RestoreProgress(request.Stage, request.Percent), cancellationToken);
     }
 
-    /// <exception cref="ArgumentException">The completion is not a well-formed report.</exception>
     public Task<BackupMutationResult> CompleteAsync(AgentIdentity identity, Guid attemptId, RestoreTaskCompletionRequest request, CancellationToken cancellationToken)
     {
         var completion = RestoreInputValidation.ToCompletion(request);
         return platformStore.CompleteAsync(Command(identity, attemptId, request.LeaseToken), completion, cancellationToken);
     }
 
-    /// <summary>Leases the next removal owed to this agent, or null when none is due.</summary>
     public async Task<RestoreCleanupSnapshot?> ClaimCleanupAsync(AgentIdentity identity, CancellationToken cancellationToken)
     {
         var claim = await platformStore.ClaimCleanupAsync(identity.TenantId, identity.AgentId, time.GetUtcNow(), options.CleanupLeaseDuration, cancellationToken);
@@ -181,7 +153,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         };
     }
 
-    /// <exception cref="ArgumentException">The report is malformed.</exception>
     public Task<BackupMutationResult> CompleteCleanupAsync(AgentIdentity identity, Guid operationId, RestoreCleanupCompletionRequest request, CancellationToken cancellationToken)
     {
         if (request.LeaseToken == Guid.Empty) throw new ArgumentException("A lease token is required.");
@@ -194,7 +165,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
     private RestoreLeaseCommand Command(AgentIdentity identity, Guid attemptId, Guid leaseToken) =>
         new(identity.TenantId, identity.AgentId, attemptId, leaseToken, time.GetUtcNow());
 
-    // ---- mapping ----
 
     public static RestoreTaskSnapshot ToSnapshot(RestoreClaim claim)
     {
@@ -233,7 +203,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         };
     }
 
-    /// <param name="rollbackRetention">When given (with <paramref name="now"/>), the cleanup view tells whether an operator may act; support callers leave it out, so they are never offered cleanup.</param>
     public static RestoreView ToView(RestoreOperation operation, bool includeResult, TimeSpan? rollbackRetention = null, DateTimeOffset? now = null)
     {
         var attempts = operation.Attempts.OrderBy(attempt => attempt.Number).ToArray();
@@ -254,7 +223,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             operation.Purpose, operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation));
     }
 
-    /// <summary>Restored / Failed / NotRun for an ended verification; null while it is active and for every other purpose. A cancelled verification proved nothing either way.</summary>
     public static string? VerificationOutcome(RestoreOperation operation) => operation.Purpose != RestorePurpose.Verification || !operation.IsTerminal ? null : operation.Status switch
     {
         RestoreStatus.Succeeded => "Restored",
@@ -272,7 +240,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             CleanupReason(cleanup.LastFailureCode), cleanup.NeedsAttention(now ?? DateTimeOffset.UtcNow), canRequest, retainedUntil);
     }
 
-    /// <summary>Fixed sentences for the stable cleanup failure codes; engine text never reaches a user.</summary>
     public static string? CleanupReason(string? code) => code switch
     {
         null => null,
@@ -286,7 +253,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         _ => "The database could not be removed."
     };
 
-    /// <summary>The fixed sentence for a failure code; every code in the closed vocabulary has its own, anything else is reported as an internal error.</summary>
     public static string? Reason(string? code) => code switch
     {
         null => null,
@@ -323,7 +289,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         _ => "The restore could not complete because of an internal error."
     };
 
-    /// <summary>What was left on the target, in a fixed sentence. Null while the restore is not finished.</summary>
     public static string? TargetStateSummary(RestoreTargetState? state) => state switch
     {
         null => null,
@@ -333,7 +298,6 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         _ => "The condition of the target database could not be established; check it before using it."
     };
 
-    /// <summary>The stable machine code of a source rejection: the enum name in snake case.</summary>
     public static string RejectionCode(RestoreSourceRejection rejection)
     {
         var name = rejection.ToString();

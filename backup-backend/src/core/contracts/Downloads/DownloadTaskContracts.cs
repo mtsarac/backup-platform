@@ -7,7 +7,6 @@ public static class DownloadTaskTypes
     public const string LeaseHeader = "X-Backup-Download-Lease";
 }
 
-/// <summary>A backend-validated replica reference, never a filesystem path or a credential. The session and lease fence every outbound mutation.</summary>
 public sealed record DownloadTaskSnapshot
 {
     public int Version { get; init; } = 1;
@@ -28,7 +27,6 @@ public sealed record DownloadTaskSnapshot
     public string? SourceChecksum { get; init; }
 }
 
-/// <summary>Completion records the authenticated agent's verified stream and the peer's disk acknowledgement; artifact bytes never enter the control plane.</summary>
 public sealed record DownloadTaskCompletionRequest
 {
     public Guid LeaseToken { get; init; }
@@ -50,7 +48,6 @@ public static class DownloadAgentFailureCodes
     public const string DirectPathUnavailable = "DirectPathUnavailable";
 }
 
-/// <summary>Bounded SDP metadata only. An absent SDP polls the peer's description; a supplied SDP is immutable and single use.</summary>
 public sealed record DownloadSignalRequest
 {
     public Guid LeaseToken { get; init; }

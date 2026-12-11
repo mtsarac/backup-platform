@@ -9,10 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// Everything here is decided by the database under the tenant lock, so any number of nodes may run it. Deletion never touches storage itself: it moves
-/// replicas to DeletePending through <see cref="BackupArtifact.RequestDelete"/>, and the retention workers delete them after the artifact's grace period.
-/// </summary>
 public sealed class PostgreSqlBackupDeletionService(DbContextOptions<PlatformDbContext> options, BackupDeletionOptions deletion) : IBackupDeletionService
 {
     private const int TenantBatch = 50;
@@ -25,7 +21,6 @@ public sealed class PostgreSqlBackupDeletionService(DbContextOptions<PlatformDbC
         var requested = 0;
         await using (var scan = PlatformOperationsDbContext.Create(options))
         {
-            // Unlocked and possibly stale on purpose: it only nominates tenants, the locked re-read below decides.
             var warn = await scan.Tenants.AsNoTracking()
                 .Where(t => t.BackupDeletionDeadline != null && !t.BackupDeletionPaused && t.BackupDeletionStartsAt <= now && t.BackupDeletionDeadline > now
                     && t.BackupDeletionDeadline <= now + deletion.FirstWarning)
@@ -83,16 +78,12 @@ public sealed class PostgreSqlBackupDeletionService(DbContextOptions<PlatformDbC
         }
         catch (DbUpdateConcurrencyException)
         {
-            return 0; // a delete worker claimed a replica meanwhile; the next pass sees the committed state
+            return 0;
         }
         await transaction.CommitAsync(cancellationToken);
         return moved;
     }
 
-    /// <summary>
-    /// A backup is recorded once every one of its replicas is physically gone. One idempotent statement (unique by artifact), restricted to tenants
-    /// that have a deadline; shortcut: it scans those tenants' artifacts each pass, so index the reason if that ever gets slow.
-    /// </summary>
     private async Task<int> RecordDeletedAsync(CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

@@ -16,13 +16,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// Every decision is made by the database, never by process memory, so any number of backend nodes can run the retention workers at once.
-/// Artifact-level changes (the retention scan, a manual delete, a cancel) serialise on the artifact row lock; the delete workers claim
-/// replica rows with <c>FOR UPDATE SKIP LOCKED</c> and never touch the artifact lock, so the two lock orders cannot cycle. Replica rows carry
-/// the PostgreSQL row version as concurrency token: a cancel that read a replica as DeletePending can therefore never overwrite a claim that
-/// committed in between, it fails and is re-run against the committed truth.
-/// </summary>
 public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null) : IBackupRetentionPlatformStore
 {
     public async Task<BackupArtifactRecord?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
@@ -60,13 +53,10 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                 await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
                 await RetentionArtifacts.LockRetentionAsync(context, candidate.TenantId, cancellationToken);
                 if ((await RetentionCandidatesAsync(context, now, 1, candidate.Id, cancellationToken)).Count == 0) continue;
-                // Somebody else (another node's scan, a manual delete, a cancel) owns the artifact right now: it is either handled by them or
-                // picked up by the next scan, never worth waiting for.
                 if (!await RetentionArtifacts.LockArtifactAsync(context, candidate.TenantId, candidate.Id, skipLocked: true, cancellationToken)) continue;
                 var artifact = await context.BackupArtifacts.Include(candidateArtifact => candidateArtifact.Replicas)
                     .SingleOrDefaultAsync(entity => entity.TenantId == candidate.TenantId && entity.Id == candidate.Id, cancellationToken);
                 if (artifact is null) continue;
-                // The domain decides expiry and pin again, now that nobody can change the artifact under it.
                 var previouslyApplied = artifact.RetentionAppliedAt;
                 var applied = artifact.ApplyRetention(now);
                 if (previouslyApplied is null && artifact.RetentionAppliedAt is not null)
@@ -85,11 +75,9 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             }
             catch (DbUpdateConcurrencyException)
             {
-                // A claim or another writer won this artifact; the next scan sees the committed state.
             }
             catch (DbUpdateException exception) when (BackupRunQueries.IsUniqueViolation(exception))
             {
-                // Same: a competing writer got there first; one artifact never fails the batch.
             }
         }
         return new BackupRetentionApplication(candidates.Count, moved);
@@ -124,8 +112,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         var take = Math.Clamp(limit, 1, MaxClaimBatch);
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // The locks are taken by this statement; a row another claimer (or a cancel) holds is skipped, never waited for, so no replica is handed out twice.
-        // A replica a restore has pinned is not a candidate at all, so a pinned replica whose delete is long due cannot crowd the batch.
         var ids = await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_replicas
             WHERE (("Status" = 'DeletePending' AND "DeleteAfter" <= {now})
@@ -145,9 +131,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
             FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
         if (ids.Count == 0) return [];
-        // The check above ran on that statement's snapshot, which can predate a pin a restore committed right before it released its own lock on the row (a restore locks the
-        // replica, inserts the pin and commits; it never changes the replica row, so this statement does not re-evaluate it). Now that this transaction holds the row locks, no
-        // restore can pin any of these replicas until it ends: a pin that exists now is visible to a NEW statement, and a replica carrying one is left alone.
         var pinned = await context.Database.SqlQuery<Guid>($"""
             SELECT "ReplicaId" AS "Value" FROM restore_replica_pins WHERE "ReleasedAt" IS NULL AND "ReplicaId" = ANY({ids.ToArray()})
             UNION
@@ -177,8 +160,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         {
             if (replica.ExecutionLocation == BackupStorageExecutionLocation.Backend && StorageProviderTypes.External(replica.StorageProvider))
             {
-                // A timed-out attempt can still have a remote PUT in flight; do not publish absence ahead of that writer.
-                // Taken for this transaction only (the row stays locked until commit, so a writer waits for it): a live writer lease means skip.
                 var transferLock = BackupTransferLock.Id(replica.StorageConnectionId, replica.Key);
                 if (!await BackupTransferLeases.TryTakeAsync(context, transferLock, Guid.NewGuid(), TimeSpan.Zero, cancellationToken)) continue;
             }
@@ -195,7 +176,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                 }
                 continue;
             }
-            // The domain re-validates due-ness on the locked, freshly read row.
             if (!replica.BeginDelete(Guid.NewGuid(), owner, now, lease)) continue;
             changed = true;
             claimed.Add(new ClaimedReplicaDeletion(replica.Id, replica.TenantId, replica.ArtifactId, replica.StorageProvider, replica.StorageTarget,
@@ -284,7 +264,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         await using var context = PlatformOperationsDbContext.Create(options);
         foreach (var chunk in keys.Distinct(StringComparer.Ordinal).Chunk(LookupChunk))
         {
-            // Any tenant, any status: a file a Deleted replica still names was removed on purpose and must not be mistaken for an orphan of another run.
             var found = await context.BackupReplicas.AsNoTracking()
                 .Where(replica => replica.StorageProvider == storageProvider && chunk.Contains(replica.Key))
                 .Select(replica => replica.Key).Distinct().ToListAsync(cancellationToken);
@@ -332,8 +311,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         var cutoff = decidedBefore.ToUniversalTime();
         var take = Math.Clamp(limit, 1, MaxPrunePerCall);
         await using var context = PlatformOperationsDbContext.Create(options);
-        // One statement, so eligibility cannot go stale. A row is kept while it is the newest of its job (the scheduler's watermark: it decides
-        // which instants were already handled) and while the run it names is still in flight. Statuses 4..7 are the terminal ones.
         return await context.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM backup_schedule_occurrences
             WHERE "Id" IN (
@@ -368,7 +345,6 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         var lockKey = BitConverter.ToInt64(digest);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", cancellationToken);
 
-        // Terminal check: if already completed and audited, do not issue fresh intent
         var existing = await context.BackupStorageCleanups
             .SingleOrDefaultAsync(c => c.StorageProvider == storageProvider && c.StorageName == storageName && c.TargetIdentity == targetIdentity, cancellationToken);
         if (existing is not null)

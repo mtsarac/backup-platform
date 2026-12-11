@@ -24,7 +24,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         return (await ReadJobsAsync(context, tenantId, jobId, true, null, now, cancellationToken)).SingleOrDefault();
     }
 
-    /// <summary>One run as the list sorts and searches it: the columns it shows, none of the run itself.</summary>
     private sealed class RunRow
     {
         public required Guid Id { get; init; }
@@ -38,7 +37,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         public long? Size { get; init; }
     }
 
-    // createdAt is the default (queued runs that have not started are the newest); the list's "Başlangıç" column sorts by startedAt. Status sorts by its Turkish label; the duration of a run that has not finished and the size of one without a backup file sort last.
     private static readonly SortMap<RunRow> RunSorts = SortMap<RunRow>.Create()
         .Date("createdAt", row => row.CreatedAt)
         .Date("startedAt", row => row.StartedAt)
@@ -59,7 +57,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             JobName = context.BackupJobs.Where(job => job.TenantId == tenantId && job.Id == run.JobId).Select(job => job.Name).FirstOrDefault(),
             Computer = context.Agents.Where(agent => agent.TenantId == tenantId && agent.Id == run.AgentId).Select(agent => agent.HostName).FirstOrDefault(),
             Duration = run.CompletedAt - run.StartedAt,
-            // The size the list shows: the backup file of the run's current attempt, for a run that succeeded.
             Size = run.Status != BackupStatus.Succeeded ? null : context.BackupArtifacts.Where(artifact => artifact.TenantId == tenantId
                 && context.BackupRunAttempts.Any(attempt => attempt.Id == artifact.AttemptId && attempt.RunId == run.Id && attempt.Number == run.CurrentAttemptNumber)).Max(artifact => (long?)artifact.SizeBytes)
         });
@@ -82,7 +79,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
     public async Task<BackupDashboardView> GetDashboardAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = new PlatformDbContext(options, tenant);
-        // A revoked computer's jobs no longer protect anything: they stay in the job list, not in the dashboard numbers.
         var jobs = (await ReadJobsAsync(context, tenantId, null, false, null, now, cancellationToken)).Where(job => !job.AgentRevoked).ToList();
         var runs = context.BackupRuns.AsNoTracking().Where(run => run.TenantId == tenantId);
         var since = now.AddHours(-24);
@@ -95,7 +91,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 VerifiedReplicas = run.Attempts.Where(attempt => attempt.Number == run.CurrentAttemptNumber)
                     .SelectMany(attempt => attempt.DestinationOutcomes).Count(outcome => outcome.State == BackupDestinationStates.Verified)
             }).ToListAsync(cancellationToken);
-        // Completion outcomes are immutable: intentional retention must not become a failed replication execution.
         var replicationInsufficient = successful.Count(run => run.Configuration.RequiredVerifiedReplicaCount > 1 &&
             run.VerifiedReplicas < run.Configuration.RequiredVerifiedReplicaCount);
         var artifacts = context.BackupArtifacts.AsNoTracking().Where(artifact => artifact.TenantId == tenantId);
@@ -115,7 +110,6 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             jobs.Where(job => job.NextOccurrenceAt is not null).OrderBy(job => job.NextOccurrenceAt).Take(5).ToArray());
     }
 
-    // shortcut: one narrow row per run of the last ~16 days is read and bucketed in memory (a zone's midnights cannot be cut in SQL portably); push it into SQL if a tenant's run count makes this heavy.
     public async Task<BackupHealthTimelineView> GetHealthTimelineAsync(TenantId tenantId, TimeZoneInfo zone, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = new PlatformDbContext(options, tenant);

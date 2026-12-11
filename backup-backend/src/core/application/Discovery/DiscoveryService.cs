@@ -13,10 +13,6 @@ public sealed record DiscoverySettingsRequest(bool Enabled, int ScanIntervalMinu
 public sealed record DiscoveryCredentialRequest(string? CredentialReference, bool IntegratedSecurity, bool Encrypt = true, bool TrustServerCertificate = false,
     BackupPlatform.Contracts.Agents.DatabaseLoginInput? DatabaseLogin = null);
 
-/// <summary>
-/// Agent-facing scan claim/report and tenant-facing inventory operations. Authorization (tenant role, agent principal) happens at the endpoint;
-/// the tenant or agent identity always arrives from it, never from a request body.
-/// </summary>
 public sealed class DiscoveryService(IDiscoveryStore store, IDiscoveryPlatformStore platformStore, TimeProvider time)
 {
     private static readonly JsonSerializerOptions SourceJson = new(JsonSerializerDefaults.Web);
@@ -53,7 +49,6 @@ public sealed class DiscoveryService(IDiscoveryStore store, IDiscoveryPlatformSt
     public Task<RescanOutcome> VerifyAsync(TenantId tenantId, Guid instanceId, UserId actor, CancellationToken cancellationToken) =>
         store.RequestRescanAsync(tenantId, null, instanceId, actor, time.GetUtcNow(), cancellationToken);
 
-    /// <exception cref="ArgumentOutOfRangeException">The interval is outside the supported range.</exception>
     public Task<DiscoveryAgentStatus?> ChangeSettingsAsync(TenantId tenantId, Guid agentId, DiscoverySettingsRequest request, UserId actor, CancellationToken cancellationToken)
     {
         if (request.ScanIntervalMinutes is < DiscoveryAgentState.MinimumIntervalMinutes or > DiscoveryAgentState.MaximumIntervalMinutes)

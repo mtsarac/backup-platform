@@ -7,14 +7,8 @@ namespace BackupPlatform.Application.Discovery;
 public sealed record DiscoveryMergeResult(
     IReadOnlyList<DiscoveredInstance> NewInstances, IReadOnlyList<DiscoveredDatabase> NewDatabases, IReadOnlyList<DiscoveredDatabase> PurgedDatabases);
 
-/// <summary>
-/// Folds one validated scan report into the stored inventory by mutating the (tracked) entities it is given. Pure: no I/O, so the rules are
-/// testable without a database. Nothing is ever deleted because it was not seen; see <see cref="DiscoveredInstance.MarkNotSeen"/>.
-/// </summary>
 public static class DiscoveryMerger
 {
-    /// <param name="existingInstances">All stored instances of the agent.</param>
-    /// <param name="existingDatabases">All stored databases of those instances.</param>
     public static DiscoveryMergeResult Apply(
         TenantId tenantId, AgentId agentId, IReadOnlyCollection<DiscoveredInstance> existingInstances, IReadOnlyCollection<DiscoveredDatabase> existingDatabases,
         AgentDiscoveryReport report, DateTimeOffset now)
@@ -50,7 +44,6 @@ public static class DiscoveryMerger
             }
         }
 
-        // Absence only counts for sources this scan actually read: a missing docker CLI must not make every container "missing".
         var scanned = report.Sources.Where(source => source.Status == DiscoverySourceStates.Scanned).Select(source => source.Source).ToHashSet(StringComparer.Ordinal);
         foreach (var instance in existingInstances.Where(instance => !seen.Contains(instance.InstanceKey) && scanned.Contains(instance.Source)))
         {

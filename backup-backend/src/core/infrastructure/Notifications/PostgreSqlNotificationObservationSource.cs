@@ -13,11 +13,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Infrastructure.Notifications;
 
-/// <summary>
-/// The detectors read platform facts and report observations without performing transport I/O. Size anomalies also use the same one-shot
-/// observation at completion, so their outbox commits with the successful run; later sweeps are idempotent. A type whose read fails is
-/// omitted from the result, never reported as empty.
-/// </summary>
 public sealed class PostgreSqlNotificationObservationSource(
     DbContextOptions<PlatformDbContext> options, IStorageUsageService usage, AgentConnectivityOptions connectivity, ILogger<PostgreSqlNotificationObservationSource> logger)
     : INotificationObservationSource
@@ -60,7 +55,6 @@ public sealed class PostgreSqlNotificationObservationSource(
     {
         if (subjectIds.Count == 0) return new HashSet<Guid>();
         await using var context = PlatformOperationsDbContext.Create(options);
-        // The same definitions the detectors observe with: an agent counts while it is Active, a job while it is Enabled. Anything else (or gone) was taken out of service.
         HashSet<Guid> inService;
         switch (type)
         {
@@ -78,7 +72,7 @@ public sealed class PostgreSqlNotificationObservationSource(
                     .Select(conn => conn.Id).ToListAsync(cancellationToken)).ToHashSet();
                 break;
             default:
-                return new HashSet<Guid>(); // quota (the tenant itself) and one-shot types have no subject that can be taken out of service
+                return new HashSet<Guid>();
         }
         return subjectIds.Where(id => !inService.Contains(id)).ToHashSet();
     }
@@ -86,7 +80,6 @@ public sealed class PostgreSqlNotificationObservationSource(
     private async Task<IReadOnlyList<NotificationObservation>> FailedRunsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        // Only failures after the policy was switched on (and within the lookback) are news; older ones are history.
         var since = new[] { policy.ActiveSince ?? policy.UpdatedAt, now - FailureLookback }.Max();
         var failures = await context.BackupRuns.AsNoTracking()
             .Where(run => run.TenantId == policy.TenantId && (run.Status == BackupStatus.Failed || run.Status == BackupStatus.AgentLost) && run.CompletedAt >= since)
@@ -136,7 +129,6 @@ public sealed class PostgreSqlNotificationObservationSource(
         var stale = new List<NotificationObservation>();
         foreach (var job in jobs)
         {
-            // A job that never succeeded is measured from its creation, so a brand-new job gets the full threshold before it is called stale.
             var reference = lastSuccess.TryGetValue(job.Id, out var last) && last is { } completed ? completed : job.CreatedAt;
             if (now - reference < threshold) continue;
             stale.Add(new($"{NotificationEventTypes.BackupStale}:{job.Id:N}", NotificationEventTypes.BackupStale, NotificationSeverity.Warning,
@@ -148,7 +140,6 @@ public sealed class PostgreSqlNotificationObservationSource(
     private async Task<IReadOnlyList<NotificationObservation>> OfflineAgentsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        // Never earlier than the platform's own offline timeout, so "offline" here always agrees with what the console shows.
         var threshold = TimeSpan.FromMinutes(policy.AgentOfflineAfterMinutes) is var configured && configured > connectivity.OfflineTimeout ? configured : connectivity.OfflineTimeout;
         var cutoff = now - threshold;
         var seen = await context.AgentConnectivity.AsNoTracking().Where(record => record.TenantId == policy.TenantId && record.LastSeenAt < cutoff)
@@ -191,7 +182,6 @@ public sealed class PostgreSqlNotificationObservationSource(
         var result = new List<NotificationObservation>();
         foreach (var run in runs)
         {
-            // The attempt that decided the run (the succeeded one) judges its replication, exactly as the run view does.
             var health = run.Attempts.Where(attempt => attempt.Status == BackupStatus.Succeeded).OrderByDescending(attempt => attempt.Number)
                 .Select(attempt => BackupReplicationEvaluator.ForAttempt(run.Configuration, attempt)).FirstOrDefault(candidate => candidate is not null);
             if (health is null || health.Status == BackupReplicationStatuses.Healthy) continue;
@@ -256,7 +246,6 @@ public sealed class PostgreSqlNotificationObservationSource(
     private static async Task<Dictionary<Guid, string>> JobNamesAsync(PlatformDbContext context, NotificationPolicy policy, List<Guid> jobIds, CancellationToken cancellationToken) =>
         jobIds.Count == 0 ? [] : await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == policy.TenantId && jobIds.Contains(job.Id)).ToDictionaryAsync(job => job.Id, job => job.Name, cancellationToken);
 
-    /// <summary>A stable failure code only: lowercase letters, digits, '_' and '-', bounded. Anything else (free text) is replaced, never forwarded.</summary>
     private static string Code(string? value, string fallback) =>
         value is { Length: > 0 and <= 64 } && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.') ? value : fallback;
 }

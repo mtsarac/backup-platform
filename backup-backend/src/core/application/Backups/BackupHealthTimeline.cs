@@ -2,7 +2,6 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>What a day of the home page strip shows. "Backup" is a backup run ("Yedekleme denemesi"); <c>NoBackup</c> and <c>NoJob</c> are different cells.</summary>
 public static class HealthTimelineDayStatuses
 {
     public const string Succeeded = "Succeeded";
@@ -19,12 +18,10 @@ public sealed record BackupHealthTimelineView(string TimeZone, IReadOnlyList<Hea
 public sealed record HealthTimelineJobRow(Guid Id, string Name, DateTimeOffset CreatedAt);
 public sealed record HealthTimelineRunRow(Guid JobId, DateTimeOffset CreatedAt, BackupStatus Status);
 
-/// <summary>Days are local calendar dates of the caller's zone, so a 23 or 25 hour day is one day and the window is always 14 of them, today included.</summary>
 public static class BackupHealthTimeline
 {
     public const int DayCount = 14;
 
-    /// <summary>Runs older than this can never fall in the window whatever the zone's offsets and DST shifts.</summary>
     public static DateTimeOffset RunsSince(DateTimeOffset now) => now.AddDays(-DayCount - 2);
 
     public static IReadOnlyList<HealthTimelineJob> Build(TimeZoneInfo zone, DateTimeOffset now, IReadOnlyList<HealthTimelineJobRow> jobs, IReadOnlyList<HealthTimelineRunRow> runs)
@@ -40,7 +37,6 @@ public static class BackupHealthTimeline
             {
                 if (date < created) return new HealthTimelineDay(date, HealthTimelineDayStatuses.NoJob, 0);
                 if (!perDay.TryGetValue(date, out var statuses)) return new HealthTimelineDay(date, HealthTimelineDayStatuses.NoBackup, 0);
-                // One good backup makes the day, even when a second one failed; "running" only describes today.
                 var status = statuses.Contains(BackupStatus.Succeeded) ? HealthTimelineDayStatuses.Succeeded
                     : date == today && statuses.Any(IsActive) ? HealthTimelineDayStatuses.Running
                     : HealthTimelineDayStatuses.Failed;

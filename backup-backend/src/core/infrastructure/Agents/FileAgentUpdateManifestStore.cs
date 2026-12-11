@@ -6,7 +6,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Infrastructure.Agents;
 
-/// <summary>Immutable release directories on the operator-configured shared volume; atomic rename publishes a complete release.</summary>
 public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdateManifestStore
 {
     private string Root => Path.IsPathFullyQualified(directory) ? directory : throw new InvalidOperationException("AgentUpdates:PackagesDirectory must be absolute.");
@@ -39,7 +38,6 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
                     while ((read = await package.ReadAsync(buffer.AsMemory(0, CopyBufferSize), cancellationToken)) > 0)
                     {
                         total += read;
-                        // Stop at the declared size: an oversized upload must not fill the disk.
                         if (total > manifest.Payload.PackageSize) throw new AgentUpdatePackageMismatchException("package_size_mismatch");
                         hash.AppendData(buffer, 0, read);
                         await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
@@ -54,7 +52,6 @@ public sealed class FileAgentUpdateManifestStore(string directory) : IAgentUpdat
             try { Directory.Move(staging, target); }
             catch (IOException) when (Directory.Exists(target))
             {
-                // The uploaded bytes match the manifest's hash and the stored release was verified when it was published, so equal manifests mean the same release.
                 var storedManifest = Path.Combine(target, "manifest.json");
                 var existing = File.Exists(storedManifest) ? JsonSerializer.Deserialize<AgentUpdateManifest>(await File.ReadAllTextAsync(storedManifest, cancellationToken)) : null;
                 if (existing != manifest) throw new AgentUpdateConflictException();

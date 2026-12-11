@@ -3,20 +3,8 @@ using System.Security.Cryptography;
 
 namespace BackupPlatform.Encryption;
 
-/// <summary>The shares are malformed, from different sets, duplicated, insufficient, or do not reconstruct the original secret.</summary>
 public sealed class BpeShareException(string message) : Exception(message);
 
-/// <summary>
-/// Shamir k-of-n secret sharing over GF(256) (AES polynomial 0x11B), applied byte-wise. Shares are self-describing and authenticated against
-/// accidental damage: a trailing checksum catches a mistyped or corrupted share, and a secret check embedded in every share proves that the
-/// reconstruction is the original secret, so a forged, mixed-set or tampered share can never yield a silently wrong key.
-/// </summary>
-/// <remarks>
-/// Share layout: "BPSH" | version u8 | threshold u8 | total u8 | index u8 (1..total) | set_id(16) | secret_check(16) | data_len u16 BE | data | checksum(8).
-/// secret_check is SHA-256(secret)[0..16]; checksum is SHA-256 over every preceding share byte [0..8]. The checksum is NOT a MAC (anyone can
-/// recompute it); integrity of the reconstruction comes from secret_check. The field arithmetic uses lookup tables, so it is not constant-time;
-/// the ceremony and recovery tools run offline on custodian-controlled machines.
-/// </remarks>
 public static class ShamirSecretSharing
 {
     public const int MaxShares = 255;
@@ -39,12 +27,10 @@ public static class ShamirSecretSharing
         {
             Exp[i] = Exp[i + 255] = (byte)x;
             Log[x] = (byte)i;
-            // Multiply by the generator 3 (= x + 1) modulo the AES polynomial.
             x ^= (x << 1) ^ ((x & 0x80) != 0 ? 0x11B : 0);
         }
     }
 
-    /// <summary>Splits <paramref name="secret"/> into <paramref name="total"/> encoded shares, any <paramref name="threshold"/> of which reconstruct it.</summary>
     public static IReadOnlyList<byte[]> Split(ReadOnlySpan<byte> secret, int threshold, int total)
     {
         if (secret.Length is 0 or > MaxSecretLength)
@@ -75,7 +61,6 @@ public static class ShamirSecretSharing
             var x = (byte)(s + 1);
             for (var b = 0; b < secret.Length; b++)
             {
-                // Horner evaluation of secret[b] + c1*x + c2*x^2 + ... at x.
                 var y = coefficients[(threshold - 2) * secret.Length + b];
                 for (var degree = threshold - 3; degree >= 0; degree--)
                 {
@@ -93,8 +78,6 @@ public static class ShamirSecretSharing
         return shares;
     }
 
-    /// <summary>Reconstructs the secret from at least <c>threshold</c> distinct shares of one set. The caller owns, and should zero, the result.</summary>
-    /// <exception cref="BpeShareException">A share is malformed or damaged, shares come from different sets, an index repeats, too few shares were given, or the reconstruction fails its secret check.</exception>
     public static byte[] Combine(IReadOnlyList<byte[]> shares)
     {
         ArgumentNullException.ThrowIfNull(shares);
@@ -144,10 +127,8 @@ public static class ShamirSecretSharing
         return secret;
     }
 
-    /// <summary>Encodes a share as a single printable line suitable for a file or a paper copy.</summary>
     public static string ToText(byte[] share) => TextPrefix + Convert.ToBase64String(share);
 
-    /// <summary>Decodes a share written by <see cref="ToText"/>; surrounding whitespace is ignored.</summary>
     public static byte[] FromText(string text)
     {
         var trimmed = text.Trim();

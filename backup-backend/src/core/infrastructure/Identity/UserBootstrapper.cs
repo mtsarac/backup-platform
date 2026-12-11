@@ -7,12 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Identity;
 
-/// <summary>Explicit one-time provisioning, never automatic seeding or a public registration endpoint.</summary>
-/// <remarks>
-/// Run the API with --bootstrap-user only after applying migrations, supplying credentials externally.
-/// No default credentials exist. Existing credentials are never overwritten.
-/// The transaction lock serializes concurrent bootstrap commands; subsequent user management is out of scope.
-/// </remarks>
 public static class UserBootstrapper
 {
     public static async Task<UserId> CreateInitialUserAsync(

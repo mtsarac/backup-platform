@@ -15,24 +15,12 @@ using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Storage;
 
-/// <summary>
-/// Connection persistence behind the tenant and platform-operations stores; it opens its contexts through <c>open</c>. Connections are platform-owned rows: changes (and the
-/// provisioning of default connections) reach them through <see cref="PlatformDbContext.PlatformSide"/>, which is the platform-operations companion of the request's
-/// transaction for a tenant and the context itself for the platform. A tenant-scoped lookup of another tenant's id finds nothing.
-/// </summary>
-/// <remarks>
-/// Every write takes the tenant lock (<c>FOR NO KEY UPDATE</c>, the same lock quota decisions take) before it reads, so connection changes, run
-/// admissions and usage recomputation for one tenant are serialized on any node. Audit events are written in the change's own transaction. A change
-/// that alters what quota counts (the quota scope label) recomputes the tenant's usage projection in that transaction, so the projection never lags
-/// behind the label it was computed from.
-/// </remarks>
 internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbContext> open, TimeProvider time, ILogger logger)
 {
     internal async Task<IReadOnlyList<StorageConnectionRecord>?> ListAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
         await using var tenantContext = open(tenantId);
         await using var transaction = await tenantContext.Database.BeginTransactionAsync(cancellationToken);
-        // Materializing the default connections writes platform-owned rows: a tenant request reaches them through the platform-operations companion of this transaction.
         var context = tenantContext.PlatformSide();
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken))
         {
@@ -45,8 +33,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         return rows.Select(ToRecord).ToList();
     }
 
-    // The descriptor's display name ("SFTP", "Managed Storage (Central)") is searchable beside the type key. The Turkish text the page shows exists only
-    // in the frontend catalog, so the provider column sorts by its type key and the Turkish label is not searched here.
     private static readonly Expression<Func<Row, string?>> ProviderLabel = SortKeys.Label<Row>(
         row => row.Connection.ProviderType, BuiltInStorageProviders.All.ToDictionary(descriptor => descriptor.ProviderType, descriptor => descriptor.DisplayName));
 
@@ -158,7 +144,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         }
         if (connection.ProviderType == StorageProviderTypes.Sftp)
         {
-            // This is checked under the admission lock, not against an earlier view: a new run cannot race a location change.
             string[] locationFields = ["host", "port", "username", "authenticationType", "remoteBaseDirectory"];
             var movesStorage = locationFields.Any(field => previousConfiguration.GetValueOrDefault(field) != connection.Configuration.GetValueOrDefault(field));
             var clearsCredentials = previousSecret is not null && connection.SecretReference is null;
@@ -256,7 +241,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         }
         catch (DbUpdateException)
         {
-            // The composite foreign key of a replica inserted after the check above: the connection is in use after all.
             return new(StorageConnectionOutcome.InUse);
         }
         return new(StorageConnectionOutcome.Changed, record);
@@ -275,7 +259,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
             """).SingleAsync(cancellationToken);
     }
 
-    /// <summary>Under the tenant lock: usage recomputed from the sources with the tenant's current policy, written in the caller's transaction.</summary>
     private static async Task RecalculateUsageAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
@@ -304,7 +287,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
 
     private static StorageConnectionRecord ToRecord(Row row) => new(row.Connection, row.TenantName, row.ReplicaCount, row.StoredBytes ?? 0);
 
-    /// <summary>Connections with the tenant's name and the physical footprint: replicas still occupying storage on each (the shared definition, <see cref="BackupReplicaStorage"/>).</summary>
     private static IQueryable<Row> Records(PlatformDbContext context)
     {
         var occupying = BackupReplicaStorage.OccupyingStatuses.ToArray();

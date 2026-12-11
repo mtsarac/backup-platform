@@ -10,10 +10,6 @@ public enum BackupShareStatus
     Revoked = 3
 }
 
-/// <summary>
-/// A time-limited grant created by a UserAdmin of the owning tenant that allows PlatformAdmins
-/// to download exactly one backup artifact.
-/// </summary>
 public sealed class BackupShare : ITenantOwned
 {
     public static readonly TimeSpan DefaultDuration = TimeSpan.FromHours(24);

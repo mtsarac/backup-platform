@@ -4,15 +4,10 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// Turns a PEM into a recovery recipient. The one door for both the platform recovery key (configuration) and a tenant recovery key (API): only an RSA PUBLIC key of at
-/// least <see cref="MinimumBits"/> bits passes, and a PEM carrying a private key is refused outright rather than parsed, so a pasted private key is never stored or echoed.
-/// </summary>
 public static class RecoveryPublicKeyParser
 {
     public const int MinimumBits = 4096;
 
-    /// <exception cref="InvalidRecoveryKeyException">Not a usable RSA public key.</exception>
     public static (byte[] Spki, string KeyId) Parse(string? pem)
     {
         if (string.IsNullOrWhiteSpace(pem) || pem.Length > 8192) throw new InvalidRecoveryKeyException("not_a_public_key");

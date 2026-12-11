@@ -13,18 +13,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// The repair state machine. It opens its contexts through <paramref name="open"/>, so the tenant store runs it on the filtered tenant context and the
-/// platform-operations store (agent flow, repair worker) on the unfiltered one; neither public store exposes more than its caller needs.
-/// </summary>
 internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> open)
 {
-    // Both claim paths serialize admission across all nodes before counting capacity.
     private const long ClaimLockKey = 0x4250_5252_434C_4D01;
 
     private const int DiscoveryScanLimit = 50;
 
-    // Shared across the worker's per-tick scopes; a restart begins a new pass.
     private static readonly ConcurrentDictionary<(string Database, Guid Tenant), DiscoveryProgress> DiscoveryCursors = new();
 
     private sealed class DiscoveryProgress
@@ -129,7 +123,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
                 && (excludeOperationId == null || r.Id != excludeOperationId)
                 && (r.Status == ReplicaRepairStatus.Pending || r.Status == ReplicaRepairStatus.InProgress), cancellationToken);
 
-        // Only recovery can fence an expired transfer and account for its target before retrying.
         if (hasActiveRepair)
             return new(false, "repair_already_in_progress", "A repair is already in progress for this destination.");
 
@@ -138,7 +131,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
             !((targetDestination.StorageConnectionId != null && targetDestination.StorageConnectionId != Guid.Empty)
                 ? source.StorageConnectionId == targetDestination.StorageConnectionId
                 : string.Equals(source.StorageProvider, targetDestination.StorageProvider, StringComparison.OrdinalIgnoreCase))
-            // Only the owning agent can write its disk, and it can read only a copy reachable from it: never a central copy, never another disk.
             && (targetDestination.StorageProvider != StorageProviderTypes.Local
                 || source.ExecutionLocation == BackupStorageExecutionLocation.Backend && StorageProviderTypes.External(source.StorageProvider))).ToList();
 
@@ -150,8 +142,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         if (!checkQuota)
             return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
 
-        // A new repair is only pre-checked here; CreateOperationAsync reserves under the tenant lock. An existing operation is re-reserved
-        // atomically under its own row lock, matching the canonical lock order (operation -> tenant) to prevent deadlocks with cancellation.
         BackupAdmissionDecision quotaDecision;
         if (excludeOperationId is { } ownId)
         {
@@ -203,12 +193,10 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         ArgumentNullException.ThrowIfNull(operation);
         await using var context = open(null);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // Lock order: artifact row -> tenant row (taken by ReserveQuotaAsync).
         await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_artifacts
             WHERE "TenantId" = {operation.TenantId.Value} AND "Id" = {operation.ArtifactId} FOR NO KEY UPDATE
             """).ToListAsync(cancellationToken);
-        // A terminal operation (imported history) holds nothing.
         if (!operation.IsTerminal)
         {
             var decision = await ReserveQuotaAsync(context, operation, operation.CreatedAt, cancellationToken);
@@ -222,10 +210,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         return new(true, null, null);
     }
 
-    /// <summary>
-    /// Decides a repair's counted bytes against used + every other hold and sets the hold on the operation, under the tenant lock and inside the
-    /// caller's transaction, so concurrent repairs and runs cannot both see the same free capacity. The caller saves the operation and commits.
-    /// </summary>
     private static async Task<BackupAdmissionDecision> ReserveQuotaAsync(
         PlatformDbContext context, ReplicaRepairOperation operation, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -286,7 +270,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         if (operation is null || !operation.HasLease(leaseToken, now)) return false;
         if (operation.TargetKey != targetKey && !ManagedBackupLayout.IsPartialSibling(operation.TargetKey, targetKey)) return false;
 
-        // Fencing: If a live Verified replica already exists on this destination, never delete!
         var hasVerified = await context.BackupReplicas
             .AnyAsync(r => r.TenantId == tenantId && r.ArtifactId == operation.ArtifactId &&
                 r.StorageProvider == operation.StorageProvider &&
@@ -326,8 +309,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         }
         if (operation.NextRetryAt > now) return null;
 
-        // Expired leases still occupy capacity until recovery fences the old transfer.
-        // Capacity is global: the count spans every tenant, so it runs on the platform side of this transaction, not on the tenant filter.
         var active = context.PlatformSide().ReplicaRepairOperations.Where(r => r.Status == ReplicaRepairStatus.InProgress);
         if (await active.CountAsync(cancellationToken) >= ReplicaRepairLimits.MaxGlobalConcurrentRepairs ||
             await active.CountAsync(r => r.TenantId == tenantId, cancellationToken) >= ReplicaRepairLimits.MaxTenantConcurrentRepairs)
@@ -584,7 +565,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
             return;
         }
 
-        // A leftover on an agent's own volume belongs to the agent that ran the backup, like the copy it would have been.
         var local = storageProvider == StorageProviderTypes.Local;
         var owner = local
             ? (await context.BackupRunAttempts.AsNoTracking().SingleAsync(a => a.TenantId == tenantId && a.Id == artifact.AttemptId, cancellationToken)).AgentId.Value
@@ -633,13 +613,10 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         await using var tx = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({ClaimLockKey})", cancellationToken);
 
-        // Expired leases still occupy capacity until recovery fences the old transfer.
         if (await context.ReplicaRepairOperations.CountAsync(r => r.Status == ReplicaRepairStatus.InProgress, cancellationToken) >=
             ReplicaRepairLimits.MaxGlobalConcurrentRepairs)
             return null;
 
-        // The backend cannot read an agent's local replica: such an operation is left to that agent, unless the backend can copy a verified central replica to its S3/SMB target (customer-reachable copies on a private network are read by the agent, not the backend).
-        // A local target is a disk only its owning agent can write, so the backend never claims it.
         var dueId = await context.Database.SqlQuery<Guid>($"""
             SELECT pending."Id" AS "Value" FROM replica_repair_operations pending
             WHERE pending."Status" = 'Pending' AND (pending."NextRetryAt" IS NULL OR pending."NextRetryAt" <= {now})
@@ -691,7 +668,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         var leaseOwner = ReplicaRepairOperation.AgentLeaseOwner(identity.AgentId.Value);
         await using var context = open(null);
 
-        // Every poll of every agent comes here and most find nothing: refuse without the cluster-wide claim lock first, and decide under it only when work exists.
         var agentId = identity.AgentId.Value;
         if (!await context.ReplicaRepairOperations.AnyAsync(r => r.TenantId == identity.TenantId && r.Status == ReplicaRepairStatus.Pending
                 && (r.StorageProvider == StorageProviderTypes.Sftp || r.StorageProvider == StorageProviderTypes.GoogleDrive
@@ -712,7 +688,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         if (await context.ReplicaRepairOperations.AnyAsync(r => r.Status == ReplicaRepairStatus.InProgress && r.LeaseOwner == leaseOwner
                 && r.LeaseExpiresAt > now, cancellationToken))
             return null;
-        // Expired leases still occupy capacity until recovery fences the old transfer.
         if (await context.ReplicaRepairOperations.CountAsync(r => r.Status == ReplicaRepairStatus.InProgress, cancellationToken) >=
             ReplicaRepairLimits.MaxGlobalConcurrentRepairs)
             return null;
@@ -809,7 +784,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
             if (locked.Count == 0) continue;
             var op = await context.ReplicaRepairOperations.SingleAsync(r => r.TenantId == candidate.TenantId && r.Id == candidate.Id, cancellationToken);
             if (op.Status != ReplicaRepairStatus.InProgress || op.LeaseExpiresAt > now) continue;
-            // Preserve every old target before a retry persists its distinct key.
             if (!string.IsNullOrEmpty(op.TargetKey))
             {
                 var artifact = await context.BackupArtifacts.Include(a => a.Replicas)
@@ -887,7 +861,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
             var hasCursor = progress.CreatedAt.HasValue;
             var cursorTime = progress.CreatedAt ?? now;
             var cursorId = progress.Id;
-            // Filter before taking the page: healthy artifacts and terminal repair history consume no work or row locks.
             var candidates = await context.BackupArtifacts.FromSqlInterpolated($"""
                 SELECT artifact.*, artifact.xmin
                 FROM backup_artifacts artifact
@@ -943,7 +916,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
             foreach (var candidate in candidates)
             {
                 if (created.Count >= maxBatch) break;
-                // Advance even on denial or contention, so later candidates get a turn on the next scoped tick.
                 progress.CreatedAt = candidate.CreatedAt;
                 progress.Id = candidate.Id;
                 examined++;
@@ -991,7 +963,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
                 await transaction.CommitAsync(cancellationToken);
                 context.ChangeTracker.Clear();
             }
-            // Wrap only after exhausting this page; a full page resumes strictly after its last examined key.
             if (examined == candidates.Count && candidates.Count < DiscoveryScanLimit)
                 progress.CreatedAt = null;
             return created;

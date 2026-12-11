@@ -14,16 +14,6 @@ using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Notifications;
 
-/// <summary>
-/// Notification persistence under explicit platform operations; the endpoints and workers that call it are the authorization boundary and always pass the
-/// tenant they authorized, so a tenant-scoped lookup of another tenant's id finds nothing.
-/// </summary>
-/// <remarks>
-/// Every tenant write takes the tenant's notification lock (<c>pg_advisory_xact_lock</c>) first, so on any node channel changes, policy changes and the
-/// engine's decisions for one tenant are serialized, and an event, its deliveries and the condition's new state commit together (the outbox). Audit
-/// events are written in the same transaction as the change they describe. Deliveries are claimed with <c>FOR UPDATE SKIP LOCKED</c> under a lease,
-/// and every result is fenced by owner and attempt. A stale worker cannot overwrite its successor, but an external send can outlive its lease.
-/// </remarks>
 public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbContext> options, TimeProvider time, FeatureFlags? flags = null) : INotificationStore
 {
     private const string UniqueViolation = "23505";
@@ -35,7 +25,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     internal static string TenantLock(TenantId tenantId) => "notifications:" + tenantId.Value.ToString("D");
 
-    // ---- channels -----------------------------------------------------------------------------------------------------------------------
 
     public async Task<IReadOnlyList<NotificationChannelRecord>?> ListChannelsAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
@@ -43,7 +32,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)) return null;
         var channels = await context.NotificationChannels.AsNoTracking().Where(channel => channel.TenantId == tenantId)
             .OrderBy(channel => channel.NormalizedName).ThenBy(channel => channel.Id).ToListAsync(cancellationToken);
-        // One round trip: a LATERAL top-1 per channel keeps each lookup on ix_notification_deliveries_channel, so a long history costs nothing extra.
         var ids = channels.Select(channel => channel.Id).ToArray();
         var latest = (await context.NotificationDeliveries.FromSqlInterpolated($"""
             SELECT d.* FROM unnest({ids}) AS c(id)
@@ -119,7 +107,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, action, channel.TenantId, NotificationAuditActions.ChannelTarget, channel.Id.ToString("D"), details));
     }
 
-    /// <summary>Saves; a unique-index violation becomes the matching conflict outcome (any other failure propagates).</summary>
     private static async Task<NotificationOutcome?> SaveAsync(PlatformDbContext context, CancellationToken cancellationToken)
     {
         try
@@ -141,7 +128,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         }
     }
 
-    // ---- policy -------------------------------------------------------------------------------------------------------------------------
 
     public async Task<NotificationPolicy?> GetPolicyAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
@@ -179,7 +165,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         return await context.NotificationPolicies.AsNoTracking().Where(policy => policy.Enabled).OrderBy(policy => policy.TenantId).ToListAsync(cancellationToken);
     }
 
-    // ---- history ------------------------------------------------------------------------------------------------------------------------
 
     private sealed class DeliveryRow
     {
@@ -189,7 +174,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
 
     private static readonly SortMap<DeliveryRow> DeliverySorts = SortMap<DeliveryRow>.Create()
         .Date("createdAt", row => row.Delivery.CreatedAt)
-        // Status and kind sort by the Turkish label shown: Bastırıldı, Başarısız, Gönderildi, Gönderiliyor, İptal edildi, Sırada; E-posta, SMS, Webhook.
         .Ordinal("status", row => row.Delivery.Status,
             NotificationDeliveryStatus.Suppressed, NotificationDeliveryStatus.Failed, NotificationDeliveryStatus.Sent, NotificationDeliveryStatus.InProgress,
             NotificationDeliveryStatus.Cancelled, NotificationDeliveryStatus.Pending)
@@ -274,7 +258,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // ---- transports ---------------------------------------------------------------------------------------------------------------------
 
     public async Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken)
     {
@@ -300,7 +283,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         return new(NotificationOutcome.Changed, settings, change.ObsoleteSecret);
     }
 
-    // ---- engine -------------------------------------------------------------------------------------------------------------------------
 
     public async Task<bool> InTenantSessionAsync(TenantId tenantId, Func<INotificationSession, Task> work, CancellationToken cancellationToken)
     {
@@ -314,7 +296,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         return true;
     }
 
-    /// <summary>Enlists in a lifecycle write's transaction, sharing the same tenant lock and policy/delivery rules as a sweep.</summary>
     internal static async Task RecordOccurrenceAsync(PlatformDbContext context, TenantId tenantId, NotificationObservation observation, NotificationOptions options, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var session = await OpenLifecycleSessionAsync(context, tenantId, TimeProvider.System, cancellationToken);
@@ -364,13 +345,11 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, action, tenantId, targetType, targetId, details));
     }
 
-    // ---- delivery -----------------------------------------------------------------------------------------------------------------------
 
     public async Task<IReadOnlyList<DeliveryWork>> ClaimDueAsync(string owner, DateTimeOffset now, int batchSize, TimeSpan lease, int maxAttempts, CancellationToken cancellationToken)
     {
         await using var context = Open();
         var smsEnabled = flags?.IsEnabled(Features.Sms) ?? true;
-        // A delivery whose worker died on its last allowed attempt is finished, not retried forever.
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE notification_deliveries SET "Status" = 'Failed', "ErrorCode" = {NotificationDeliveryCodes.AttemptsExhausted}, "LeaseOwner" = NULL, "LeaseExpiresAt" = NULL,
                    "CompletedAt" = {now}, "UpdatedAt" = {now}
@@ -402,7 +381,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             var e = events[delivery.EventId];
             channels.TryGetValue(delivery.ChannelId, out var channel);
             policies.TryGetValue(delivery.TenantId, out var policy);
-            // A channel or policy switched off after the fan-out stops what has not been sent yet; a test goes out whatever the policy says.
             var policyAllows = e.Phase == NotificationPhase.Test || policy is { Enabled: true } && policy.ChannelKinds.Contains(delivery.ChannelKind);
             DeliverySkip? skip = channel is null || channel.TenantId != delivery.TenantId ? new(NotificationDeliveryStatus.Cancelled, NotificationDeliveryCodes.ChannelRemoved)
                 : !channel.Enabled ? new(NotificationDeliveryStatus.Suppressed, NotificationDeliveryCodes.ChannelDisabled)
@@ -440,7 +418,6 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         await using var context = Open();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await LockAsync(context, "notifications:history-prune", cancellationToken);
-        // Events with a delivery still in flight are kept whatever their age; deliveries go with their event (cascade).
         var removed = await context.NotificationEvents
             .Where(notificationEvent => notificationEvent.CreatedAt < olderThan
                 && !context.NotificationDeliveries.Any(delivery => delivery.EventId == notificationEvent.Id && delivery.TenantId == notificationEvent.TenantId

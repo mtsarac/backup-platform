@@ -7,10 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// Resolves one tenant's entitlement by explicit id under platform operations. The caller authorizes the question; this class
-/// never widens a tenant-scoped context. Every rule (effective status, override over plan) is the domain's, not copied here.
-/// </summary>
 public sealed class PostgreSqlTenantEntitlementReader(DbContextOptions<PlatformDbContext> options) : ITenantEntitlementReader
 {
     public async Task<TenantEntitlement> GetAsync(TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -20,11 +16,9 @@ public sealed class PostgreSqlTenantEntitlementReader(DbContextOptions<PlatformD
         return await ResolveAsync(context, tenantId, now, cancellationToken);
     }
 
-    /// <summary>"Current" subscription ordering, step one: an open row (Active or Suspended) precedes history. One expression for the SQL read and the in-memory bulk read.</summary>
     internal static readonly Expression<Func<TenantSubscription, int>> OpenFirst =
         row => row.Status == SubscriptionStatus.Active || row.Status == SubscriptionStatus.Suspended ? 0 : 1;
 
-    /// <summary>The same resolution on a context the caller already holds (inside its transaction), so quota code never repeats the M1 rules.</summary>
     internal static async Task<TenantEntitlement> ResolveAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var current = await context.TenantSubscriptions.AsNoTracking()

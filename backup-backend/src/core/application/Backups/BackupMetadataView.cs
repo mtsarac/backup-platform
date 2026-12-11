@@ -11,7 +11,6 @@ public sealed record BackupVerificationView(string? State, string? Method, DateT
 public sealed record BackupAppliedOptionsView(bool? CopyOnly, bool? Checksum, bool? Compression);
 public sealed record BackupPostgreSqlDetailsView(string? ArchiveFormat, string? ClientVersion, string? Encoding, string? Collation, string? DataChecksums, string? DatabaseSizeBytes, string? Extensions);
 
-/// <summary>Projects only known backup facts. Unknown JSON keys and arbitrary provider detail bags never cross the browser API.</summary>
 public static class BackupMetadataProjection
 {
     public static BackupMetadataView? Read(string sourceJson, string optionsJson)

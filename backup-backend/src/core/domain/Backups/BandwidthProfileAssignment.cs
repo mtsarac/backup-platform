@@ -3,10 +3,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>
-/// Associates a BandwidthProfile with a scope (Tenant, Agent, or Job).
-/// Profile resolution priority is Job > Agent > Tenant.
-/// </summary>
 public sealed class BandwidthProfileAssignment : ITenantOwned
 {
     private BandwidthProfileAssignment()

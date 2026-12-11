@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class TenantRecoveryKeyStoreCore(Func<TenantId?, PlatformDbContext> open, TimeProvider time)
 {
     internal async Task<TenantRecoveryKeyInfo?> GetAsync(TenantId tenantId, CancellationToken cancellationToken)
@@ -22,7 +21,6 @@ internal sealed class TenantRecoveryKeyStoreCore(Func<TenantId?, PlatformDbConte
         var (spki, keyId) = RecoveryPublicKeyParser.Parse(publicKeyPem);
         await using var context = open(tenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // One writer per tenant: the unique TenantId index would otherwise turn two first-time sets into an error instead of an ordered replace.
         var lockName = $"trk:{tenantId.Value:N}";
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockName}, 0))", cancellationToken);
         var now = time.GetUtcNow();

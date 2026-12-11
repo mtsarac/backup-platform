@@ -12,16 +12,6 @@ using NpgsqlTypes;
 
 namespace BackupPlatform.Infrastructure.Agents;
 
-/// <summary>
-/// Capability snapshots under explicit platform operations; every statement names its tenant.
-/// </summary>
-/// <remarks>
-/// A snapshot is replaced inside one transaction that first locks the agent's row (<c>FOR NO KEY UPDATE</c>, which
-/// does not block the heartbeat's foreign-key checks). Concurrent syncs of one agent therefore run one after another:
-/// the later one sees the earlier one's revision and either writes nothing or replaces the whole snapshot, so the stored
-/// rows are always exactly one consistent snapshot. The row is located by tenant and agent together, so an identity can
-/// never touch another tenant's rows.
-/// </remarks>
 public sealed class PostgreSqlAgentCapabilityStore(DbContextOptions<PlatformDbContext> options) : IAgentCapabilityStore
 {
     private static readonly JsonSerializerOptions MetadataJsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

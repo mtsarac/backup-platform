@@ -8,11 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Storage;
 
-/// <summary>
-/// The system default connections: every tenant has a Local one and a Managed (Central) one, materialized idempotently. The upgrade creates them
-/// for existing tenants; this creates them for anything the upgrade did not see (a tenant created after it, a test that inserts tenants directly),
-/// so "a replica or a job always has a destination" never depends on who created the tenant.
-/// </summary>
 internal static class StorageConnectionProvisioner
 {
     public static async Task EnsureDefaultsAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -23,10 +18,6 @@ internal static class StorageConnectionProvisioner
         }
     }
 
-    /// <summary>
-    /// Creates the default for its provider type when the tenant has NO connection of that type yet (a tenant that deleted its default and made its
-    /// own keeps what it made). A name collision with an unrelated connection gets a suffix instead of failing. Safe to race: whoever loses does nothing.
-    /// </summary>
     public static Task<int> EnsureDefaultAsync(
         PlatformDbContext context, TenantId tenantId, DefaultStorageConnection item, DateTimeOffset now, CancellationToken cancellationToken, bool enabled = true)
     {
@@ -46,10 +37,6 @@ internal static class StorageConnectionProvisioner
             """, cancellationToken);
     }
 
-    /// <summary>
-    /// The connection a run or replica with no explicit connection resolves to for a provider type: the tenant's default, else its only connection of
-    /// that type. Null when the type has neither (and is not one that gets a system default), or when several non-default ones make the choice ambiguous.
-    /// </summary>
     public static async Task<StorageConnection?> ResolveDefaultAsync(
         PlatformDbContext context, TenantId tenantId, string providerType, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -81,13 +68,6 @@ internal readonly record struct StorageTargetDecision(BackupConfiguration? Confi
     public bool Allowed => DenialCode is null;
 }
 
-/// <summary>
-/// Where the storage destination of a backup is decided. A NEW run resolves its connection here, and is refused when that connection is disabled
-/// (<see cref="BackupAdmissionDenialCodes.StorageConnectionDisabled"/>) or does not exist for the tenant and provider
-/// (<see cref="BackupAdmissionDenialCodes.StorageConnectionUnavailable"/>); the resolved id is snapshotted into the run's configuration so retries and
-/// replica publication follow the destination the run was admitted against. Only new runs ask: a run already admitted keeps running and publishes
-/// its replicas even if the connection was disabled meanwhile, and nothing stored on a disabled connection is touched.
-/// </summary>
 internal static class StorageTargetGate
 {
     public static async Task<StorageTargetDecision> ForNewRunAsync(
@@ -98,14 +78,10 @@ internal static class StorageTargetGate
         var resolvedDestinations = new List<BackupDestination>();
         var effectiveDestinations = configuration.Destinations;
 
-        // The ONE admission point of manual and scheduled runs (a retry re-runs the admitted snapshot and is fenced again at claim, relay and completion).
-        // Every run is a destination-list snapshot: an agent that does not execute those would read the missing fields as defaults and write to the wrong place.
         if (!await SupportsMultiDestinationAsync(context, tenantId, agentId, cancellationToken))
         {
             return new(null, BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported);
         }
-        // Every engine is admitted against what THIS agent reported for it (capability id "<engine>.backup.full"): an agent whose build or configuration
-        // cannot run the engine (SQL Server on a Linux agent without mapped staging) is refused here instead of being sent work it can never finish.
         if (DatabaseEngines.IsValid(configuration.Engine) && !await SupportsCapabilityAsync(context, tenantId, agentId, configuration.Engine + ".backup.full", cancellationToken))
             return new(null, BackupAdmissionDenialCodes.AgentEngineUnsupported);
         if (configuration.EnforceThreeTwoOne && !await SupportsCapabilityAsync(context, tenantId, agentId, "backup.three-two-one", cancellationToken))
@@ -138,10 +114,8 @@ internal static class StorageTargetGate
 
             if (resolvedDestinations.Any(existing => existing.StorageProvider == dest.StorageProvider && existing.StorageConnectionId == connection.Id))
             {
-                // Two entries that resolve to the same connection are one destination twice: it would receive (and report) the artifact twice.
                 return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
             }
-            // The volume is read from the connection here, in the one admission point, so a client can never name one and a later edit cannot move an admitted run.
             var volume = connection.ProviderType == StorageProviderTypes.Local ? connection.Configuration.GetValueOrDefault("volume") : null;
             var isDirect = dest.StorageProvider == StorageProviderTypes.Local;
             if (dest.StorageProvider is StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb)
@@ -171,7 +145,6 @@ internal static class StorageTargetGate
         return new(configuration with { Destinations = resolvedDestinations }, null);
     }
 
-    /// <summary>Whether the agent's last reported capability snapshot declares destination-list execution. Absent or Unsupported or Unknown is no.</summary>
     public static Task<bool> SupportsMultiDestinationAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
         context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
             && record.Identifier == BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability
@@ -186,18 +159,12 @@ internal static class StorageTargetGate
         context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
             && record.Identifier == capability && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
 
-    /// <summary>
-    /// The connection that holds the copies of a run snapshot destination that names none (a run admitted before storage connections existed): the tenant's
-    /// default for the provider. Never refuses (an enabled flag is irrelevant to publishing what already ran).
-    /// </summary>
     public static async Task<Guid> ForPublishAsync(
         PlatformDbContext context, TenantId tenantId, string replicaProvider, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var resolved = await StorageConnectionProvisioner.ResolveDefaultAsync(context, tenantId, replicaProvider, now, cancellationToken);
         if (resolved is null && StorageProviderTypes.IsValid(replicaProvider))
         {
-            // A provider type the platform has no connection for (nothing the product writes today, the same case the upgrade handles): the replica still needs a
-            // destination, so the tenant gets a DISABLED tenant-managed one of that type. Nothing new can be written to it; what is stored on it is still counted.
             await StorageConnectionProvisioner.EnsureDefaultAsync(
                 context, tenantId, new DefaultStorageConnection(replicaProvider, replicaProvider, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant), now, cancellationToken, enabled: false);
             resolved = await StorageConnectionProvisioner.ResolveDefaultAsync(context, tenantId, replicaProvider, now, cancellationToken);
@@ -205,7 +172,6 @@ internal static class StorageTargetGate
         return resolved?.Id ?? throw new InvalidOperationException("No storage connection can hold this replica.");
     }
 
-    /// <summary>A job may name a connection; it must be the tenant's and serve the job's provider. Everything else (enabled or not) is decided when a run starts.</summary>
     public static async Task EnsureJobTargetAsync(PlatformDbContext context, TenantId tenantId, BackupConfiguration configuration, CancellationToken cancellationToken)
     {
         for (var i = 0; i < configuration.Destinations.Count; i++)

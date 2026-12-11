@@ -21,10 +21,6 @@ internal static class StorageCapacityAgentRouting
         return pending.All(task => agents.Contains(task.AgentId) && task.ExpiresAt > now && (task.Attempts < 3 || task.LeaseExpiresAt > now));
     }
 
-    /// <summary>
-    /// The online, probe-capable agents whose view of the connection counts. A local connection is the disk of every agent whose jobs write to it, so each of those that is
-    /// online is probed (the lowest free space is reported); one nobody writes to yet belongs to the only agent there is. Any other provider is probed by one agent.
-    /// </summary>
     public static async Task<IReadOnlyList<Guid>> ResolveAsync(PlatformDbContext db, StorageConnection connection, DateTimeOffset now,
         AgentConnectivityOptions connectivity, CancellationToken cancellationToken)
     {
@@ -56,7 +52,6 @@ internal static class StorageCapacityAgentRouting
               AND ({anyWriter} OR a."Id" = ANY({writers}))
             ORDER BY a."Id" LIMIT {limit}
             """).ToListAsync(cancellationToken);
-        // Nobody writes yet and several agents could: the connection has no single disk to measure.
         return local && anyWriter && agents.Count != 1 ? [] : agents;
     }
 }

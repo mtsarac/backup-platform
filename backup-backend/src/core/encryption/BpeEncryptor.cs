@@ -4,18 +4,14 @@ using System.Text.Json;
 
 namespace BackupPlatform.Encryption;
 
-/// <summary>A public wrap key the DEK is sealed to (RSA-OAEP-SHA256). Private halves never reach the encrypting side.</summary>
 public sealed record BpeRecipient(BpeRecipientType Type, int KeyVersion, RSA PublicKey);
 
-/// <summary>Fixed inputs for deterministic test vectors; production callers leave every member null so each is random.</summary>
 public sealed record BpeEncryptOptions(int ChunkSize = BpeFormat.DefaultChunkSize, byte[]? Dek = null, byte[]? ArtifactId = null, byte[]? NoncePrefix = null);
 
 public static class BpeEncryptor
 {
     private const int MinRsaBits = 4096;
 
-    /// <summary>Streams <paramref name="plaintext"/> into a <c>bpe</c> v2 artifact on <paramref name="output"/> with memory bounded by two chunks.</summary>
-    /// <param name="sourceSize">Exact plaintext length; it is part of the authenticated core, so a mismatch fails the call.</param>
     public static async Task EncryptAsync(
         Stream plaintext, Stream output, long sourceSize, IReadOnlyList<BpeRecipient> recipients,
         BpeEncryptOptions? options = null, CancellationToken cancellationToken = default)

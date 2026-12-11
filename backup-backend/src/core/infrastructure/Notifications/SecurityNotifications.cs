@@ -4,7 +4,6 @@ using BackupPlatform.Infrastructure.Persistence;
 
 namespace BackupPlatform.Infrastructure.Notifications;
 
-/// <summary>The mandatory account security category: one in-app notification for the affected user, written in the caller's business transaction.</summary>
 public static class SecurityNotifications
 {
     public static Task RecordAsync(PlatformDbContext context, UserId user, string type, DateTimeOffset now, CancellationToken cancellationToken, string? dedupKey = null)

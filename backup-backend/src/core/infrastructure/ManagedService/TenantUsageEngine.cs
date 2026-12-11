@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>What the projection row holds for one tenant.</summary>
 internal sealed record UsageRow(
     long UsedBytes, long ReservedBytes, QuotaPolicyId PolicyId, int PolicyVersion, QuotaAccountingMode AccountingMode, DateTimeOffset CalculatedAt, long Revision, bool PackageEnforced)
 {
@@ -17,21 +16,10 @@ internal sealed record UsageRow(
         PolicyId == policy.Id && PolicyVersion == policy.Version && AccountingMode == policy.AccountingMode && PackageEnforced == policy.PackageEnforced;
 }
 
-/// <summary>
-/// Every statement that reads or writes the usage projection and its reservations. All of it runs on a context the caller already holds,
-/// inside the caller's transaction and under the tenant lock taken by <see cref="LockTenantAsync"/>; nothing here opens a transaction of its own.
-/// The counting rules are not here: they are <see cref="QuotaUsageAccumulator"/>'s, and this class only feeds it rows.
-/// </summary>
-/// <remarks>
-/// Lock order, shared by every writer: agent row (backup lifecycle) → tenant row (this lock) → projection and reservation rows. Subscription
-/// writers take the tenant row first and never an agent row while holding it, so the orders cannot cycle.
-/// </remarks>
 internal static class TenantUsageEngine
 {
-    /// <summary>A reservation whose run still does not exist this long after it was made was abandoned by a failed run creation.</summary>
     public static readonly TimeSpan OrphanGrace = TimeSpan.FromMinutes(10);
 
-    /// <summary>Serializes everything that decides or changes one tenant's usage. FOR NO KEY UPDATE does not block the foreign-key checks of unrelated inserts. False when the tenant does not exist.</summary>
     public static async Task<bool> LockTenantAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
     {
         var locked = await context.Database.SqlQuery<Guid>(
@@ -39,10 +27,6 @@ internal static class TenantUsageEngine
         return locked.Count == 1;
     }
 
-    /// <summary>
-    /// The policy that defines usage for the tenant: the one its current plan references when that policy is enabled, otherwise the default.
-    /// A tenant without a subscription uses the default policy, so its usage is still tracked.
-    /// </summary>
     public static async Task<QuotaPolicy> ResolvePolicyAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
     {
         var reference = await (from subscription in context.TenantSubscriptions.AsNoTracking()
@@ -58,7 +42,6 @@ internal static class TenantUsageEngine
         return ChoosePolicy(candidates, reference).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
     }
 
-    /// <summary>The one selection rule, shared by the per-tenant resolution and the bulk read: the referenced policy when it is among the enabled ones, otherwise the default.</summary>
     public static QuotaPolicy ChoosePolicy(IReadOnlyCollection<QuotaPolicy> enabledPolicies, string? reference) =>
         enabledPolicies.FirstOrDefault(policy => reference is not null && policy.Key == reference)
             ?? enabledPolicies.SingleOrDefault(policy => policy.IsDefault)
@@ -72,7 +55,6 @@ internal static class TenantUsageEngine
             : new UsageRow(usage.UsedBytes, usage.ReservedBytes, usage.PolicyId, usage.PolicyVersion, usage.AccountingMode, usage.CalculatedAt, usage.Revision, usage.PackageEnforced);
     }
 
-    /// <summary>Usage from the artifacts and replicas, counted by <paramref name="policy"/>. Streams the tenant's occupying replicas once; nothing is summed in SQL, so the rule exists only in the accumulator.</summary>
     public static async Task<long> ComputeUsedAsync(PlatformDbContext context, TenantId tenantId, QuotaPolicy policy, CancellationToken cancellationToken, Guid? runId = null, Guid? excludeAttemptId = null)
     {
         var accumulator = QuotaAccounting.NewAccumulator(policy);
@@ -107,7 +89,6 @@ internal static class TenantUsageEngine
             var remaining = Math.Max(0, reservation.Bytes - consumed);
             total = total > long.MaxValue - remaining ? long.MaxValue : total + remaining;
         }
-        // A repair's hold lives exactly as long as the operation is open, so reconcile and the save hook agree without a release step.
         var repairs = await context.ReplicaRepairOperations.AsNoTracking()
             .Where(row => row.TenantId == tenantId && row.ReservedQuotaBytes > 0
                 && (row.Status == ReplicaRepairStatus.Pending || row.Status == ReplicaRepairStatus.InProgress))
@@ -119,7 +100,6 @@ internal static class TenantUsageEngine
         return total;
     }
 
-    /// <summary>Replaces the projection with the given figures (insert or overwrite). Idempotent.</summary>
     public static Task WriteAsync(
         PlatformDbContext context, TenantId tenantId, QuotaPolicy policy, long usedBytes, long reservedBytes, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -136,7 +116,6 @@ internal static class TenantUsageEngine
             """, cancellationToken);
     }
 
-    /// <summary>Marks the projection as just verified against its sources without changing a figure.</summary>
     public static Task TouchAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var calculatedAt = now.ToUniversalTime();
@@ -144,10 +123,6 @@ internal static class TenantUsageEngine
             $"UPDATE tenant_storage_usage SET \"CalculatedAt\" = {calculatedAt} WHERE \"TenantId\" = {tenantId.Value}", cancellationToken);
     }
 
-    /// <summary>
-    /// The projection as it must be to be trusted: a missing row, or one computed under another policy or version, is recomputed from the
-    /// sources first. Requires the tenant lock.
-    /// </summary>
     public static async Task<(UsageRow Row, bool Recomputed)> EnsureCurrentAsync(
         PlatformDbContext context, TenantId tenantId, QuotaPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -162,7 +137,6 @@ internal static class TenantUsageEngine
         return ((await ReadAsync(context, tenantId, cancellationToken))!, true);
     }
 
-    /// <summary>Adds a signed difference to UsedBytes, saturating at both ends of the valid range (a drifted counter never blocks the change that discovers it). Idempotence is the caller's: it passes a difference derived from stored vs saved state.</summary>
     public static Task AdjustUsedAsync(PlatformDbContext context, TenantId tenantId, long delta, CancellationToken cancellationToken) =>
         context.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE tenant_storage_usage
@@ -170,7 +144,6 @@ internal static class TenantUsageEngine
             WHERE "TenantId" = {tenantId.Value}
             """, cancellationToken);
 
-    /// <summary>Only unspent reservation bytes remain reserved: copies already persisted are counted in UsedBytes.</summary>
     public static async Task RefreshReservedAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
     {
         var reserved = await ComputeReservedAsync(context, tenantId, cancellationToken);
@@ -192,7 +165,6 @@ internal static class TenantUsageEngine
             """, cancellationToken);
     }
 
-    /// <summary>Releases one run's reservation. Idempotent: an already released or unknown run changes nothing. Returns the rows released.</summary>
     public static Task<int> ReleaseReservationAsync(
         PlatformDbContext context, TenantId tenantId, Guid runId, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -206,10 +178,6 @@ internal static class TenantUsageEngine
             """, cancellationToken);
     }
 
-    /// <summary>
-    /// A run can still be claimed or retried without admission while nonterminal, so its reservation cannot expire with its lease.
-    /// Only abandoned reservations without a run expire; terminal runs and orphaned admissions are released below.
-    /// </summary>
     public static async Task<int> ReleaseStaleReservationsAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var at = now.ToUniversalTime();
@@ -260,7 +228,6 @@ internal static class TenantUsageEngine
         return copies;
     }
 
-    /// <summary>The hard run's remaining reserved artifact bound; zero fails closed when its reservation is absent or exhausted.</summary>
     internal static async Task<long?> ReadRunMaxArtifactBytesAsync(
         PlatformDbContext context, BackupRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -277,7 +244,6 @@ internal static class TenantUsageEngine
         return Math.Max(0, reserved - consumed) / copies.Value;
     }
 
-    /// <summary>A hard run whose counted size was never decided: it has had no reservation at all, not even a released one.</summary>
     internal static async Task<bool> IsSizeDecisionPendingAsync(
         PlatformDbContext context, BackupRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -295,13 +261,11 @@ internal static class TenantUsageEngine
             && record.Identifier == capability
             && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
 
-    /// <summary>What the scope selectors can see of each of the tenant's storage connections.</summary>
     public static async Task<Dictionary<Guid, ReplicaStorageFacts>> LoadConnectionFactsAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
         await context.StorageConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId)
             .Select(connection => new { connection.Id, connection.ProviderType, connection.Ownership, connection.QuotaScope })
             .ToDictionaryAsync(connection => connection.Id, connection => new ReplicaStorageFacts(connection.ProviderType, connection.Ownership, connection.QuotaScope, connection.Id), cancellationToken);
 
-    /// <summary>The replicas of one artifact as stored, ready for the accumulator.</summary>
     public static async Task<StoredArtifact?> ReadArtifactAsync(
         PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
@@ -320,13 +284,8 @@ internal static class TenantUsageEngine
 
 internal sealed record StoredReplica(Guid Id, long SizeBytes, Guid StorageConnectionId, BackupReplicaStatus Status, bool Verified);
 
-/// <summary>One artifact's replicas with the connection facts needed to count them.</summary>
 internal sealed record StoredArtifact(Guid ArtifactId, long ArtifactSize, List<StoredReplica> Replicas, IReadOnlyDictionary<Guid, ReplicaStorageFacts> ConnectionFacts)
 {
-    /// <summary>
-    /// A replica whose connection is unknown (cannot happen while the foreign key holds) is counted as an unclassified connection, so it can only be
-    /// matched by <see cref="QuotaScopeKind.All"/> and is never silently dropped from usage.
-    /// </summary>
     public ReplicaFact ToFact(StoredReplica replica) => new(
         ArtifactId, ArtifactSize, replica.SizeBytes,
         ConnectionFacts.TryGetValue(replica.StorageConnectionId, out var facts)

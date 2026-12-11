@@ -7,7 +7,6 @@ public sealed class StorageCapacityTask : ITenantOwned
 {
     private StorageCapacityTask() { TenantId = null!; }
 
-    /// <summary>One probe of a connection that several agents use is one task per online agent; <paramref name="roundId"/> ties them so the lowest free space of the round is reported.</summary>
     public StorageCapacityTask(TenantId tenantId, Guid connectionId, Guid agentId, DateTimeOffset now, Guid? roundId = null)
     {
         Id = Guid.NewGuid();

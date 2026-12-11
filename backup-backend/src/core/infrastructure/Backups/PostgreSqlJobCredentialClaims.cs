@@ -45,14 +45,12 @@ public sealed class PostgreSqlJobCredentialClaims(DbContextOptions<Persistence.P
         await using var context = Persistence.PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var cutoff = olderThan.ToUniversalTime();
-        // SKIP LOCKED: another node sweeping the same row, or a retry refreshing it right now, is simply left alone this round.
         var stale = await context.Database.SqlQuery<string>($"""
             SELECT "Reference" AS "Value" FROM job_credential_claims WHERE "ClaimedAt" < {cutoff} ORDER BY "ClaimedAt" LIMIT {limit} FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
         var removed = 0;
         foreach (var reference in stale)
         {
-            // A job, restore or discovered instance that references the credential makes the claim moot: the creation did finish.
             if (!await IsReferencedAsync(context, reference, cancellationToken))
             {
                 await deleteCredential(reference, cancellationToken);

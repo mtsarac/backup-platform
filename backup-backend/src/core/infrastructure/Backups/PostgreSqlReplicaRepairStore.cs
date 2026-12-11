@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Manual replica repair of the request's tenant. Every context it opens is the filtered one of that tenant.</summary>
 public sealed class PostgreSqlReplicaRepairStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IReplicaRepairStore
 {
     private readonly ReplicaRepairStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId));

@@ -10,7 +10,6 @@ public sealed record DownloadRefusalCommand(TenantId TenantId, Guid ArtifactId, 
 public sealed record DownloadTransition(DownloadState ExpectedState, DownloadState State, string? ExpectedOwner, string? Owner,
     DateTimeOffset Now, TimeSpan? LeaseDuration = null, long Bytes = 0, string? FailureCode = null);
 
-/// <summary>Download sessions of the request's tenant (browser downloads, shares), on the filtered tenant context.</summary>
 public interface IDownloadStore
 {
     Task<BackupArtifact?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
@@ -23,7 +22,6 @@ public interface IDownloadStore
     Task<bool> IsShareRevokedAsync(TenantId tenantId, Guid shareId, CancellationToken cancellationToken) => Task.FromResult(false);
 }
 
-/// <summary>Direct downloads served through an agent and the session expiry sweep, unfiltered by tenant (the agent's identity or the row worked on names the tenant).</summary>
 public interface IDownloadPlatformStore
 {
     Task<BackupArtifact?> GetArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken);
@@ -33,7 +31,6 @@ public interface IDownloadPlatformStore
     Task<int> ExpireAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }
 
-/// <summary>Agent availability and control-plane selection. Direct browser sessions never expose a backend payload stream.</summary>
 public interface IAgentDownloadSource
 {
     Task<string?> GetUnavailableReasonAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken);

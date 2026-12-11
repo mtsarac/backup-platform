@@ -7,13 +7,8 @@ using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.Application.Restores;
 
-/// <summary>A start request after validation: domain values, plus the digest that detects a replayed Idempotency-Key carrying a different request.</summary>
 public sealed record ValidatedRestoreRequest(RestoreTarget Target, string DatabaseName, RestoreMode Mode, bool OverwriteConfirmed, RestoreOptions Options, string Fingerprint);
 
-/// <summary>
-/// Boundary validation for restores: the user's start request and the agent's progress/completion reports. Errors are field-level and safe:
-/// they name the field and a stable code and never echo configuration values or parser exception text.
-/// </summary>
 public static class RestoreInputValidation
 {
     public const int MaxPreCheckItems = 64;
@@ -32,7 +27,6 @@ public static class RestoreInputValidation
         Check(purpose == RestorePurpose.Execution || request.PrecheckId is null, "precheckId");
         var target = request.Target;
         Check(target is not null, "target");
-        // The same vocabulary as a backup configuration, so one agent resolves both the same way.
         Check(Text(target!.Host, 253) && target.Host.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_' or '\\' or ':'), "target.host");
         Check(target.Port is null or >= 1 and <= 65535, "target.port");
         Check(target.IntegratedSecurity
@@ -47,7 +41,6 @@ public static class RestoreInputValidation
         }
         var mode = ParseMode(request.Mode);
         Check(purpose != RestorePurpose.Verification || mode == RestoreMode.NewDatabase, "mode");
-        // Overwriting is a decision the caller states in so many words: the exact name of the database that will be replaced.
         if (purpose == RestorePurpose.Execution && mode == RestoreMode.ReplaceExistingDatabase)
         {
             if (request.ConfirmOverwrite is null) throw new InvalidRestoreRequestException("confirmOverwrite", "confirmation_required");
@@ -61,7 +54,6 @@ public static class RestoreInputValidation
         try { domainTarget.Validate(); }
         catch (ArgumentException) { throw new InvalidRestoreRequestException("target"); }
         var verification = purpose == RestorePurpose.Verification;
-        // A verification creates its own database: there is never an existing one whose sessions could be terminated.
         var options = new RestoreOptions(!verification && (request.Options?.TerminateActiveConnections ?? false), request.Options?.VerifyChecksum ?? true, request.Options?.VerifyBackup ?? true)
         {
             Files = request.Options?.Files is { } files ? new FileRestorePolicy { Paths = files.Paths, RelativeDirectory = files.RelativeDirectory } : null
@@ -75,10 +67,6 @@ public static class RestoreInputValidation
         return new ValidatedRestoreRequest(domainTarget, request.DatabaseName, mode, confirmed, options, fingerprint);
     }
 
-    /// <summary>
-    /// SHA-256 of a canonical, defaults-resolved form of the request (artifact, agent, replica as asked, target, database, mode, options): the Idempotency-Key
-    /// itself is excluded. Two spellings of the same request (an omitted option vs its default) share a digest; any real difference does not.
-    /// </summary>
     private static string Fingerprint(Guid artifactId, Guid agentId, Guid? replicaId, RestoreTarget target, string databaseName, RestoreMode mode, RestoreOptions options)
     {
         var canonical = JsonSerializer.Serialize(new CanonicalRequest(artifactId, agentId, replicaId, target.Host, target.Port, target.IntegratedSecurity, target.DatabaseCredentialReference,
@@ -90,7 +78,6 @@ public static class RestoreInputValidation
         bool Encrypt, bool TrustServerCertificate, string DatabaseName, string Mode, bool TerminateActiveConnections, bool VerifyChecksum, bool VerifyBackup,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FileRestorePolicy? Files);
 
-    /// <summary>Names only: <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)"/> would also accept numeric text such as "1".</summary>
     private static RestoreMode ParseMode(string? value)
     {
         if (string.IsNullOrEmpty(value)) return RestoreMode.NewDatabase;
@@ -99,7 +86,6 @@ public static class RestoreInputValidation
         throw new InvalidRestoreRequestException("mode");
     }
 
-    // ---- what the agent reports ----
 
     public static bool IsValidProgress(BackupTaskProgressRequest request) => request.LeaseToken != Guid.Empty && RestoreStages.IsKnown(request.Stage) &&
         request.Stage is not (RestoreStages.Completed or RestoreStages.Failed or RestoreStages.Cancelled) &&
@@ -108,11 +94,6 @@ public static class RestoreInputValidation
     public static bool IsValidStart(BackupTaskStartRequest request) => request.LeaseToken != Guid.Empty &&
         Bounded(request.SoftwareVersion, 64) && Bounded(request.ProtocolVersion, 32) && Bounded(request.Platform, 32);
 
-    /// <summary>
-    /// Maps the agent's completion to the domain value, enforcing what the domain would otherwise reject as a lifecycle conflict: a malformed report
-    /// is a bad request, not a stale lease. The typed result is re-serialised, so only the fields of <see cref="RestoreTaskResult"/> are ever stored.
-    /// </summary>
-    /// <exception cref="ArgumentException">The completion is not a well-formed report.</exception>
     public static RestoreCompletion ToCompletion(RestoreTaskCompletionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -143,7 +124,6 @@ public static class RestoreInputValidation
             default:
                 if (failureCode is not (null or RestoreFailureCodes.Cancelled)) throw new ArgumentException("Invalid cancellation category.");
                 if (targetState == RestoreTargetState.Online) throw new ArgumentException("A cancelled restore cannot leave an online restored database.");
-                // One spelling of a cancellation, whichever way the agent sent it, so a repeated completion compares equal.
                 failureCode = RestoreFailureCodes.Cancelled;
                 break;
         }
@@ -154,12 +134,10 @@ public static class RestoreInputValidation
             resultJson = JsonSerializer.Serialize(DedupePreCheck(result), JsonOptions);
             if (resultJson.Length > RestoreOperation.MaxResultJsonLength) throw new ArgumentException("The restore result is too large.");
         }
-        // A verification's disposable database is gone only when the agent says so; every other report (or none) leaves its removal owed and tracked.
         return new RestoreCompletion(status, failureCode, targetState, resultJson,
             RestoreVerificationCleanupOutcomes.IsRemoved(request.Result?.Verification?.Cleanup), status == RestoreStatus.Succeeded ? request.Result?.RetainedDatabaseName : null);
     }
 
-    /// <summary>The typed result of a stored operation; null when none was reported or the stored text is unreadable.</summary>
     public static RestoreTaskResult? ReadResult(string? json)
     {
         if (json is null) return null;
@@ -167,7 +145,6 @@ public static class RestoreInputValidation
         catch (JsonException) { return null; }
     }
 
-    /// <summary>One item per check id, at the id's first position, carrying the worst status reported for it; also repairs results stored before the agent stopped re-emitting checks.</summary>
     private static RestoreTaskResult DedupePreCheck(RestoreTaskResult result)
     {
         if (result.PreCheck is null || result.PreCheck.Select(item => item.CheckId).Distinct(StringComparer.Ordinal).Count() == result.PreCheck.Count) return result;
@@ -227,10 +204,6 @@ public static class RestoreInputValidation
         if (!valid) throw new ArgumentException("Invalid restore result.");
     }
 
-    /// <summary>
-    /// A bounded, printable, well-formed string. Control characters (including NUL, which PostgreSQL's jsonb cannot hold) and lone surrogates are refused:
-    /// the report is shown to users and stored as JSON.
-    /// </summary>
     private static bool Safe(string? value, int maximum, bool required = false)
     {
         if (value is null) return !required;
@@ -245,7 +218,6 @@ public static class RestoreInputValidation
         return true;
     }
 
-    /// <summary>A stable machine code: short, lowercase-ish ASCII with dashes, as providers report them.</summary>
     public static bool IsSafeCode(string? code) => code is { Length: > 0 and <= 64 } && code.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
 
     private static bool Bounded(string? value, int maximum) => value is { Length: > 0 } && value.Length <= maximum && !value.Any(char.IsControl);

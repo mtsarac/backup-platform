@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Infrastructure.Storage;
 
-/// <summary>Storage connections for platform administration and agent-driven lookups: unfiltered by tenant, a null scope means every tenant.</summary>
 public sealed class PostgreSqlStorageConnectionPlatformStore(
     DbContextOptions<PlatformDbContext> options, TimeProvider time, ILogger<PostgreSqlStorageConnectionPlatformStore> logger) : IStorageConnectionPlatformStore
 {

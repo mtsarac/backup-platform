@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>Token history is retained: no cascading deletes, and only the secret hash is stored.</summary>
 internal sealed class EnrollmentTokenConfiguration : IEntityTypeConfiguration<EnrollmentToken>
 {
     public void Configure(EntityTypeBuilder<EnrollmentToken> builder)

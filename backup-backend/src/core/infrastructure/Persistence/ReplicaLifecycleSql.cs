@@ -1,6 +1,5 @@
 namespace BackupPlatform.Infrastructure.Persistence;
 
-/// <summary>The replica lifecycle check, shared by the model and the migration that widened the allowed delete reasons.</summary>
 internal static class ReplicaLifecycleSql
 {
     public const string PriorCheck =

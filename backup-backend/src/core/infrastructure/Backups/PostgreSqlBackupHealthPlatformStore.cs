@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Job-to-tenant resolution and platform-driven health reads on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlBackupHealthPlatformStore(DbContextOptions<PlatformDbContext> options, AgentConnectivityOptions connectivity, FeatureFlags? flags = null) : IBackupHealthPlatformStore
 {
     private readonly BackupHealthStoreCore core = new(_ => PlatformOperationsDbContext.Create(options), connectivity, flags);

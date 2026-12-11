@@ -267,7 +267,6 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
         return true;
     }
 
-    /// <summary>Records the server-computed evidence. Idempotent: true when the session is Published with exactly this evidence.</summary>
     public async Task<bool> PublishAsync(Guid tenantId, Guid sessionId, long sizeBytes, string checksum, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
@@ -281,7 +280,6 @@ public sealed class CentralUploadSessionStore(DbContextOptions<PlatformDbContext
             """).AnyAsync(cancellationToken);
     }
 
-    /// <summary>Ends an Open or Publishing session whose object was not published. Idempotent; the reservation is then released by the normal paths.</summary>
     public async Task AbortAsync(Guid tenantId, Guid sessionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

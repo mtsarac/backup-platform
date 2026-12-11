@@ -76,7 +76,6 @@ internal sealed class BackupJobConfiguration : IEntityTypeConfiguration<BackupJo
         builder.Property(job => job.Name).HasMaxLength(200).IsRequired();
         builder.Property(job => job.IdempotencyKey).HasMaxLength(128);
         builder.Property(job => job.RequestFingerprint).HasMaxLength(64);
-        // Unconditional: no filter on Enabled, so disabling a job never frees its key. Legacy jobs have NULL, which a unique index allows any number of times.
         builder.HasIndex(job => new { job.TenantId, job.IdempotencyKey }).IsUnique();
         BackupMapping.RetryPolicy(builder, job => job.RetryPolicy);
         BackupMapping.RetentionPolicy(builder, job => job.RetentionPolicy);
@@ -94,7 +93,6 @@ internal sealed class BackupJobConfiguration : IEntityTypeConfiguration<BackupJo
         builder.ToTable("backup_jobs", table =>
         {
             table.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" = 'Full' AND \"OverlapPolicy\" IN ('Skip','Queue')");
-            // The schedule is all-or-nothing and its grace period is bounded (1 minute .. 7 days).
             table.HasCheckConstraint("ck_backup_jobs_schedule", "(\"ScheduleEnabled\" IS NULL AND \"ScheduleCron\" IS NULL AND \"ScheduleTimeZone\" IS NULL AND \"ScheduleMissedRunGrace\" IS NULL AND \"ScheduleEffectiveFrom\" IS NULL) " +
                 "OR (\"ScheduleEnabled\" IS NOT NULL AND \"ScheduleCron\" IS NOT NULL AND \"ScheduleTimeZone\" IS NOT NULL AND \"ScheduleMissedRunGrace\" IS NOT NULL AND \"ScheduleEffectiveFrom\" IS NOT NULL " +
                 "AND \"ScheduleMissedRunGrace\" BETWEEN interval '1 minute' AND interval '7 days')");
@@ -102,7 +100,6 @@ internal sealed class BackupJobConfiguration : IEntityTypeConfiguration<BackupJo
         builder.HasOne<Agent>().WithMany().HasForeignKey(job => new { job.AgentId, job.TenantId })
             .HasPrincipalKey(agent => new { agent.Id, agent.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(job => new { job.TenantId, job.AgentId });
-        // The sweep and the reconciliation only ever look at jobs that are switched on.
         builder.HasIndex("TenantId", "Id").HasFilter("\"Enabled\" AND \"ScheduleEnabled\"").HasDatabaseName("ix_backup_jobs_scheduled");
     }
 }
@@ -156,13 +153,9 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         builder.HasIndex(run => new { run.TenantId, run.CreatedAt });
         builder.HasIndex(run => new { run.TenantId, run.Status, run.CreatedAt });
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.CreatedAt });
-        // Backstop for the Skip overlap policy: at most one active run per job whatever the application does.
         builder.HasIndex(run => new { run.TenantId, run.JobId }).IsUnique().HasFilter("\"OverlapPolicy\" = 'Skip' AND \"Status\" IN (1,2,3,8,9)");
-        // The retry worker's only scan: due RetryPending runs, oldest due first.
         builder.HasIndex(run => new { run.NextAttemptAt, run.Id }).HasFilter("\"Status\" = 8");
-        // One run per scheduled instant of a job, whichever node, wake-up refire or reconciliation tries to create it.
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.ScheduledOccurrence }).IsUnique().HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
-        // The unclaimed-run sweep: pending scheduled runs, earliest deadline first.
         builder.HasIndex(run => new { run.ClaimDeadline, run.Id }).HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
         builder.HasIndex(run => new { run.TenantId, run.SizeAnomalyStatus, run.CompletedAt });
     }
@@ -199,7 +192,6 @@ internal sealed class BackupAttemptConfiguration : IEntityTypeConfiguration<Back
             .HasPrincipalKey(attempt => new { attempt.Id, attempt.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.Navigation(attempt => attempt.DestinationOutcomes).HasField("_outcomes").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(attempt => new { attempt.TenantId, attempt.RunId, attempt.Number }).IsUnique();
-        // Concurrency is enforced by counting these rows under a lock (agent, tenant and global limits), not by a unique index.
         builder.HasIndex(attempt => new { attempt.TenantId, attempt.AgentId, attempt.Status });
         builder.HasIndex(attempt => attempt.LeaseToken).IsUnique().HasFilter("\"LeaseToken\" IS NOT NULL");
         builder.HasIndex(attempt => new { attempt.Status, attempt.LeaseExpiresAt });
@@ -217,7 +209,6 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
             table.HasCheckConstraint("ck_backup_artifact_size", "\"SizeBytes\" > 0");
             table.HasCheckConstraint("ck_backup_artifact_type", "\"BackupType\" = 'Full'");
             table.HasCheckConstraint("ck_backup_artifact_checksums", "\"ChecksumAlgorithm\" = 'sha256' AND \"SourceChecksum\" ~ '^[0-9a-f]{64}$' AND \"ArtifactChecksum\" ~ '^[0-9a-f]{64}$'");
-            // Retention is fixed when the artifact is accepted: an expiration needs the acceptance it was counted from, and the grace period is bounded.
             table.HasCheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days' " +
                 "AND (\"RetentionExpiresAt\" IS NULL OR (\"AcceptedAt\" IS NOT NULL AND \"RetentionExpiresAt\" > \"AcceptedAt\"))");
             table.HasCheckConstraint("ck_backup_artifact_encryption", "(\"Format\" = 'v1-plain' AND \"EncryptionKeyId\" IS NULL AND \"EncryptionKeyVersion\" IS NULL AND \"EncryptionWrappedDekBase64\" IS NULL AND \"EncryptionRecipientsJson\" IS NULL) OR " +
@@ -235,7 +226,6 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
         builder.Property<bool>("_sealed").HasColumnName("Sealed");
         builder.Property(artifact => artifact.RetentionGracePeriod).HasDefaultValue(TimeSpan.FromHours(24));
         builder.Ignore(artifact => artifact.State);
-        // The retention scan's only query: expired artifacts nobody pinned and retention has not handled yet, earliest expiry first.
         builder.HasIndex(artifact => artifact.RetentionExpiresAt).HasDatabaseName("ix_backup_artifacts_retention_due")
             .HasFilter("\"RetentionExpiresAt\" IS NOT NULL AND \"RetentionPinnedAt\" IS NULL AND \"RetentionAppliedAt\" IS NULL");
         builder.HasIndex(artifact => new { artifact.TenantId, artifact.AttemptId }).IsUnique();
@@ -262,7 +252,6 @@ internal sealed class TenantWrapKeyConfiguration : IEntityTypeConfiguration<Tena
         builder.Property(key => key.PublicKeySpki).IsRequired();
         builder.Property(key => key.State).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.HasIndex(key => new { key.TenantId, key.Version }).IsUnique();
-        // At most one key seals new artifacts per tenant, whichever node rotates.
         builder.HasIndex(key => key.TenantId).IsUnique().HasDatabaseName("ux_tenant_wrap_keys_active").HasFilter("\"State\" = 'Active'");
         builder.HasIndex(key => key.KeyId).IsUnique();
     }
@@ -293,7 +282,6 @@ internal sealed class BackupReplicaConfiguration : IEntityTypeConfiguration<Back
         });
         builder.Property(replica => replica.StorageProvider).HasMaxLength(128).IsRequired();
         builder.Property(replica => replica.StorageConnectionId).IsRequired();
-        // The destination a copy lives on. Composite so it can only name a connection of the replica's own tenant AND provider type.
         builder.HasOne<BackupPlatform.Domain.Storage.StorageConnection>().WithMany()
             .HasForeignKey(replica => new { replica.StorageConnectionId, replica.TenantId, replica.StorageProvider })
             .HasPrincipalKey(connection => new { connection.Id, connection.TenantId, connection.ProviderType })
@@ -320,14 +308,11 @@ internal sealed class BackupReplicaConfiguration : IEntityTypeConfiguration<Back
         builder.HasIndex(replica => new { replica.TenantId, replica.DeleteAfter })
             .HasDatabaseName("ix_backup_replicas_external_agent_deletions")
             .HasFilter("\"ExecutionLocation\" = 'Backend' AND \"StorageProvider\" IN ('sftp','google-drive') AND \"Status\" = 'Deleting'");
-        // The delete workers' claim query is the union of these three: grace period over, failed delete due again, lease of a crashed owner expired.
         builder.HasIndex(replica => replica.DeleteAfter).HasDatabaseName("ix_backup_replicas_delete_pending").HasFilter("\"Status\" = 'DeletePending'");
         builder.HasIndex(replica => replica.DeleteNextAttemptAt).HasDatabaseName("ix_backup_replicas_delete_failed").HasFilter("\"Status\" = 'DeleteFailed'");
         builder.HasIndex(replica => replica.DeleteLeaseExpiresAt).HasDatabaseName("ix_backup_replicas_delete_leased").HasFilter("\"Status\" = 'Deleting'");
-        // The orphan sweep asks which stored keys some replica still references.
         builder.HasIndex(replica => new { replica.StorageProvider, replica.Key }).HasDatabaseName("ix_backup_replicas_location");
         builder.HasIndex(replica => new { replica.TenantId, replica.ArtifactId, replica.StorageProvider, replica.StorageTarget, replica.Key }).IsUnique();
-        // The same invariant as BackupArtifact.AddReplica, enforced where no application path can bypass it.
         builder.HasIndex(replica => new { replica.TenantId, replica.ArtifactId, replica.StorageConnectionId }).IsUnique().HasDatabaseName("ux_backup_replicas_live_verified_destination")
             .HasFilter("\"VerificationState\" = 'Verified' AND \"Status\" <> 'Deleted'");
     }
@@ -341,7 +326,6 @@ internal sealed class BackupDestinationOutcomeConfiguration : IEntityTypeConfigu
         builder.ToTable("backup_destination_outcomes", table =>
         {
             table.HasCheckConstraint("ck_backup_destination_outcome_state", "\"State\" IN ('Verified','Failed','Cancelled') AND \"Upload\" IN ('Succeeded','Failed','NotAttempted') AND \"Verification\" IN ('Verified','Failed','NotRun')");
-            // Verified is the whole story of a stored, verified copy; every other state names a reason and no replica; a possibly-left-behind object was written and did not verify.
             table.HasCheckConstraint("ck_backup_destination_outcome_verified",
                 "(\"State\" = 'Verified') = (\"ReplicaId\" IS NOT NULL) " +
                 "AND (\"State\" <> 'Verified' OR (\"FailureCode\" IS NULL AND \"Upload\" = 'Succeeded' AND \"Verification\" = 'Verified' AND \"Key\" IS NOT NULL)) " +
@@ -357,7 +341,6 @@ internal sealed class BackupDestinationOutcomeConfiguration : IEntityTypeConfigu
         builder.Property(outcome => outcome.FailureCode).HasMaxLength(128);
         builder.Property(outcome => outcome.Key).HasMaxLength(1024);
         builder.Ignore(outcome => outcome.IsVerified);
-        // One outcome per destination per attempt: a duplicate completion can never double-record a destination.
         builder.HasIndex(outcome => new { outcome.TenantId, outcome.AttemptId, outcome.StorageProvider, outcome.StorageConnectionId }).IsUnique();
         builder.HasIndex(outcome => new { outcome.TenantId, outcome.RunId });
     }
@@ -383,7 +366,6 @@ internal sealed class BackupScheduleOccurrenceConfiguration : IEntityTypeConfigu
         builder.ToTable("backup_schedule_occurrences", table =>
         {
             table.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied')");
-            // RunCreated names the created run and SkippedOverlap the run in the way; no other outcome names a run.
             table.HasCheckConstraint("ck_backup_occurrence_run", "(\"Outcome\" IN ('RunCreated','SkippedOverlap')) = (\"RunId\" IS NOT NULL)");
         });
         builder.Property(occurrence => occurrence.Outcome).HasConversion<string>().HasMaxLength(24).IsRequired();
@@ -392,11 +374,8 @@ internal sealed class BackupScheduleOccurrenceConfiguration : IEntityTypeConfigu
             .HasPrincipalKey(job => new { job.Id, job.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BackupRun>().WithMany().HasForeignKey(occurrence => new { occurrence.RunId, occurrence.TenantId })
             .HasPrincipalKey(run => new { run.Id, run.TenantId }).OnDelete(DeleteBehavior.Restrict);
-        // A scheduled instant is decided exactly once. This key, not memory, is the scheduler's idempotency.
         builder.HasIndex(occurrence => new { occurrence.TenantId, occurrence.JobId, occurrence.ScheduledAt }).IsUnique();
-        // At most one occurrence is the origin of a run.
         builder.HasIndex(occurrence => new { occurrence.TenantId, occurrence.RunId }).IsUnique().HasFilter("\"Outcome\" = 'RunCreated'");
-        // Pruning looks at old decisions only.
         builder.HasIndex(occurrence => occurrence.DecidedAt).HasDatabaseName("ix_backup_occurrences_decided");
     }
 }
@@ -448,7 +427,6 @@ internal sealed class ReplicaRepairOperationConfiguration : IEntityTypeConfigura
     }
 }
 
-/// <summary>Credentials minted for a job creation that has not saved its job yet; see <c>IJobCredentialClaims</c>.</summary>
 internal sealed class JobCredentialClaimConfiguration : IEntityTypeConfiguration<BackupPlatform.Infrastructure.Backups.JobCredentialClaimRecord>
 {
     public void Configure(EntityTypeBuilder<BackupPlatform.Infrastructure.Backups.JobCredentialClaimRecord> builder)
