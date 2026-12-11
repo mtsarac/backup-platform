@@ -30,7 +30,7 @@ export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: 
         const Icon = cell.icon
         return <div key={day.date} role="listitem" ref={element => { items.current[index] = element }} tabIndex={index === active ? 0 : -1} aria-label={dayLabel(day)} title={dayLabel(day)}
           onFocus={() => setActive(index)} onClick={() => setActive(index)}
-          className={cn('flex size-5 items-center justify-center rounded-sm border border-border pointer-coarse:size-6', cell.className)}>
+          className={cn('flex size-5 items-center justify-center rounded-sm border border-border pointer-coarse:size-11', cell.className)}>
           {Icon && <Icon aria-hidden="true" className="size-3" />}
         </div>
       })}
