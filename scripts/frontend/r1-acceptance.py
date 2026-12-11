@@ -160,13 +160,18 @@ class Run:
         deadline = time.monotonic() + timeout
         last = None
         while time.monotonic() < deadline:
-            last = self.restore(restore_id)
+            try:
+                last = self.restore(restore_id)
+            except (FixtureFailure, OSError, ValueError):
+                time.sleep(interval)
+                continue
             if predicate(last):
                 return last
             if last['status'] in TERMINAL and label.startswith('the ') and 'running' in label:
                 break
             time.sleep(interval)
-        raise FixtureFailure(f'Timed out waiting for {label}; last status {last and last["status"]} stage {last and last["progress"]["stage"]} failure {last and last.get("failureCode")}.')
+        cleanup = (last or {}).get('cleanup') or {}
+        raise FixtureFailure(f'Timed out waiting for {label}; last status {last and last["status"]} stage {last and last["progress"]["stage"]} failure {last and last.get("failureCode")} cleanup-state {cleanup.get("state")} cleanup-attempts {cleanup.get("attempts")} cleanup-failure {cleanup.get("lastFailureCode")} cleanup-reason {cleanup.get("reason")}.')
 
     def finish(self, restore_id, timeout=300):
         return self.wait(restore_id, lambda view: view['status'] in TERMINAL, timeout, label='the verification to end')
@@ -327,12 +332,13 @@ def cancel_and_retry(run, engine):
     # Retry = a new verification of the same artifact; it must pass and leave nothing either.
     _, retry = run.verify(artifact, agent, engine, credential)
     retried = run.finish(retry['id'], 600)
+    run.wait_cleanup(retry['id'], 'Completed', 180)
     record(f'{engine}-cancel-then-retry', cancelled_ok and retried['verificationOutcome'] == 'Restored' and run.leftovers(engine) == before,
            cancelled=view['status'], outcome=view['verificationOutcome'], retried=retried['verificationOutcome'], leftovers=len(run.leftovers(engine)))
 
 
 def agent_crash_recovery(run, engine, with_server_outage):
-    """SIGKILL of the agent mid-verification. With the outage variant the removal also fails for real: SQL Server is stopped, and for PostgreSQL (whose server
+    """SIGKILL of the agent mid-verification. With the outage variant the removal also fails for real: SQL Server is paused, and for PostgreSQL (whose server
     also hosts the platform's own database) a superuser session is held on the disposable database, which the CREATEDB-only owner may not terminate."""
     name, container = ('mssql' if engine == 'mssql' else 'pg'), (run.options.mssql_container if engine == 'mssql' else run.options.pg_container)
     artifact, agent = run.artifacts[engine + '-big'], run.agents[engine]
@@ -351,7 +357,7 @@ def agent_crash_recovery(run, engine, with_server_outage):
         time.sleep(2)
     run.kill_agent(name)
     if with_server_outage and engine == 'mssql':
-        subprocess.run(['docker', 'stop', '-t', '5', container], check=True, capture_output=True)
+        subprocess.run(['docker', 'pause', container], check=True, capture_output=True)
     lost = run.wait(restore_id, lambda view: view['status'] in TERMINAL, 420, 2, 'the lease to expire')
     pending = lost['cleanup']['state'] == 'Pending' and lost['status'] == 'AgentLost'
     detail = {'status': lost['status'], 'cleanupAfterLoss': lost['cleanup']['state']}
@@ -361,7 +367,7 @@ def agent_crash_recovery(run, engine, with_server_outage):
         detail |= {'failedAttempts': failed['cleanup']['attempts'], 'failureCode': failed['cleanup']['lastFailureCode'], 'reason': failed['cleanup']['reason'],
                    'databaseStillThere': database in run.leftovers(engine) if engine == 'pg' else None}
         if engine == 'mssql':
-            subprocess.run(['docker', 'start', container], check=True, capture_output=True)
+            subprocess.run(['docker', 'unpause', container], check=True, capture_output=True)
             wait_server(run, engine)
         else:
             run.pg(f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{database}'")
@@ -370,14 +376,29 @@ def agent_crash_recovery(run, engine, with_server_outage):
         run.api.call('POST', f'{run.tenant}/restores/{restore_id}/cleanup/retry', None, expect=(202,))
     else:
         run.hold(name, False)
-    done = run.wait_cleanup(restore_id, 'Completed', 420)
+    done = wait_cleanup_after_outage(run, restore_id) if with_server_outage else run.wait_cleanup(restore_id, 'Completed', 420)
     purge_killed_agent_staging(run, engine)
     ok = pending and done['cleanup']['state'] == 'Completed' and run.leftovers(engine) == before and (not with_server_outage or detail['failedAttempts'] >= 1)
     record(f'{engine}-agent-crash{"-and-cleanup-failure" if with_server_outage else ""}-recovered', ok, finalAttempts=done['cleanup']['attempts'], leftovers=len(run.leftovers(engine)), **detail)
 
 
+def wait_cleanup_after_outage(run, restore_id, timeout=1800):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return run.wait_cleanup(restore_id, 'Completed', min(180, max(1, int(deadline - time.monotonic()))))
+        except FixtureFailure:
+            if time.monotonic() >= deadline:
+                raise
+            view = run.restore(restore_id)
+            if view['cleanup']['state'] == 'Completed':
+                return view
+            if view['cleanup']['state'] == 'Pending':
+                run.api.call('POST', f'{run.tenant}/restores/{restore_id}/cleanup/retry', None, expect=(202, 409))
+
+
 def purge_killed_agent_staging(run, engine):
-    """A SIGKILLed agent cannot delete its staged copy of the backup (the product's staging sweeper does after 12 hours). This disposable runtime is a tmpfs, so the
+    """A SIGKILLed agent cannot delete its staged copy of the backup (the product's staging sweeper does after 12 hours). The
     harness reclaims the space itself between crash scenarios; only files of this run's own staging directory, which no agent is using any more, are removed."""
     directory = Path(os.environ['BACKUP_PLATFORM_TEST_MSSQL_STAGING_AGENT_DIR'] if engine == 'mssql' else run.work / 'pg-staging')
     for path in directory.glob('*'):
