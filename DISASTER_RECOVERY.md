@@ -116,6 +116,35 @@ artifacts in storage plus the shares are enough.
 4. Rebuild the platform empty (bootstrap a PlatformAdmin), recreate tenants, enroll agents and re-add storage
    connections, then start new backups. The old history, shares and job definitions are lost with the database.
 
+## After a breach: rotate the keys
+
+A stolen key opens every backup sealed to it, including backups made before the theft was noticed. Rotation stops
+the stolen key from opening new backups. It does not re-seal old artifacts, so treat everything already sealed to
+the stolen key as exposed.
+
+### Platform recovery key
+
+1. On an isolated machine, run `bp-recovery generate --out-dir new-kit` and distribute the new shares.
+2. Set `Encryption__PlatformRecoveryPublicKeyPem` to the new `recovery-public.pem` and increment
+   `Encryption__PlatformRecoveryKeyVersion`, then restart the API.
+3. Every encrypted artifact written from now on names the new key id. The old shares cannot open them; the test
+   `RotatingThePlatformRecoveryKeyKeepsOldBackupsOpenableAndLocksTheStolenKeyOutOfNewOnes` proves both directions.
+4. Keep the old shares while artifacts sealed to the old key still matter: they are the only way to open them.
+   Restore those artifacts, back them up again under the new key, then destroy the old shares.
+5. Drill the new kit with `bp-recovery verify --public new-kit/recovery-public.pem --share ... --artifact <new artifact>`.
+
+### Tenant keys
+
+- **Tenant wrap key** (`POST /api/platform/tenants/{tenantId}/wrap-keys/rotate`, PlatformAdmin): the new key becomes
+  Active and the previous one DecryptOnly. New artifacts seal to the new version and the old key cannot open them
+  (`RotatingTheTenantWrapKeyLocksTheStolenOldKeyOutOfNewArtifacts`). Retiring the old version destroys its private
+  half, so retire only after its artifacts have expired or been restored and re-backed up.
+- **Tenant recovery key** (`PUT /api/tenants/{tenantId}/encryption/recovery-key`, tenant administrator): replacing it
+  bumps the version. Artifacts keep naming the version they were sealed to, and a stolen old key cannot open new
+  ones (`ReplacingTheTenantRecoveryKeyLocksTheStolenOldKeyOutOfNewArtifacts`).
+- Also rotate anything else the breach may have exposed: the Data Protection certificate, storage credentials, agent
+  enrollment and mTLS issuer material, and end every account session.
+
 ## What this does not cover
 
 - The recovery key does not recover user passwords, sessions or API keys: those live in the platform database.
