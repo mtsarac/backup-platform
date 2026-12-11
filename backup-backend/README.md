@@ -555,10 +555,17 @@ an access check never claims that backup bytes or retention have been verified.
 
 Configure agent-local roots, for example
 `Agent__Backup__FileSources__documents__RootDirectory=/srv/documents`.
-The customer never types the `documents` reference: the wizard picker browses
-each configured root and stores the reference plus root-relative paths, never an
-arbitrary host path. The agent lists one directory level at a time (folders
-first, with file sizes), refuses traversal and absolute paths, and shows a
+The customer never types the `documents` reference. In the job wizard the
+customer picks a configured root, then browses it like a file manager: folders
+open one level at a time with a breadcrumb trail, the current level can be
+searched by name, and several folders and single files can be ticked in one
+job. Each row shows the name, its kind (folder, file or link) and, for files,
+its size. The selection is stored as the root reference plus root-relative
+paths, never an arbitrary host path, and the full root path is never shown.
+Listing needs an agent that advertises `file-system.browse`; with an older
+agent the wizard keeps the manual reference and relative-path fields. The
+backend re-validates every path and entry, the agent lists one directory level
+at a time (folders first), refuses traversal and absolute paths, and shows a
 symbolic link without ever entering it. An invalid entry (a bad name, a relative
 root, an unknown snapshot kind, or a snapshot whose feature is off) is logged
 and skipped at startup; it never stops the agent or its database backups.

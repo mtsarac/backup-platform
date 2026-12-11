@@ -10,13 +10,15 @@ import { ErrorNotice } from '@/components/ui/notice'
 import { DiscoverySourcePicker } from '@/features/backup-jobs/discovery-source-picker'
 import { engineLabels, instanceEndpoint } from '@/features/discovery/status'
 import { FilePathList } from '@/features/backup-jobs/file-path-list'
+import { FileSourcePicker } from '@/features/file-browsing/file-source-picker'
+import { FILE_BROWSE_CAPABILITY } from '@/features/file-browsing/types'
 import { defaultFiles, type Engine } from '@/features/backup-jobs/job-form-values'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
-interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void }
+interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean }
 const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL'], ['file-system', 'Dosya / Klasör']]
 
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
@@ -26,12 +28,20 @@ function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: 
   </div>
 }
 
-export function FileSourceGroup({ configuration, errors, onChange }: GroupProps) {
+export function FileSourceGroup({ configuration, errors, onChange, agentId, browseSupported }: GroupProps) {
   useLanguage()
   const { text } = fieldKit(errors)
   const files = configuration.files ?? defaultFiles
   const snapshotsOn = isFeatureEnabled('windowsVss') || isFeatureEnabled('linuxSnapshots')
   const pathError = (field: string) => Object.entries(errors).find(([key]) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`))?.[1]
+  if (agentId && browseSupported) return <FormGrid>
+    <FileSourcePicker agentId={agentId} reference={configuration.database} error={pathError('configuration.database') ?? errors['configuration.database']}
+      onReferenceChange={database => onChange({ ...configuration, database })}
+      selectedPaths={files.paths}
+      onSelectedChange={paths => onChange({ ...configuration, files: { ...files, paths } })} />
+    <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+    {pathError('configuration.files.paths') ?? errors['configuration.files'] ? <p role="alert" className="text-sm text-error md:col-span-2">{pathError('configuration.files.paths') ?? errors['configuration.files']}</p> : null}
+  </FormGrid>
   return <FormGrid>
     {text('configuration.database', tx('Dosya kaynağı referansı'), configuration.database, database => onChange({ ...configuration, database }), false, true)}
     <p className="text-sm text-muted-foreground md:col-span-2">{tx('Referans Agent FileSources ayarındaki ada karşılık gelir; fiziksel kök yol sunucudan seçilemez. . tüm kaynağı seçer. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
@@ -116,7 +126,7 @@ export function SourceStep({ form }: { form: JobFormState }) {
   const manual = values.sourceMode === 'manual'
   const picked = Boolean(form.discovered) && values.selected.length > 0
   const sourceError = sourceErrorKeys.map(key => errors[key]).find(Boolean)
-  const group = { configuration, errors, onChange: setConfiguration }
+  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   return <>
     <Question title={manual ? tx("Yedekleme işi ve bilgisayar") : tx("Yedekleme işi")} why={manual ? tx("İşi listelerde bu adla tanırsınız; yedeği, kaynağa ulaşabilen yedekleme bilgisayarındaki program alır.") : tx("İşi listelerde bu adla tanırsınız.")}>
       <FormGrid>
