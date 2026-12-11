@@ -55,7 +55,7 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         await AddAsync("dd", null, -1, subscribe: false);                                   // no subscription, no usage record
         await AddAsync("ee", 10 * Gb, 8_500_000_000);                                       // Warning
         await AddAsync("ff", 10 * Gb, 9_500_000_000);                                       // Critical
-        await AddAsync("gg", 4 * Gb, 1 * Gb);                                               // Expired below
+        await AddAsync("gg", 4 * Gb, 1 * Gb);                                               // Expired: zero limit, so OverQuota
         await AddAsync("hh", 10 * Gb, 1 * Gb);                                              // ties with aa on every figure
         await AddAsync("ii", 10 * Gb, 3 * Gb);                                              // Suspended below
         await AddAsync("jj", 50 * Gb, 1_500_000_000, limitOverride: StorageLimitOverride.Limited(2 * Gb));   // override beats the plan
@@ -157,14 +157,14 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
     [Fact]
     public async Task Sort_ByStateAndUsedPutsTheExpectedTenantsFirstAndLast()
     {
-        var (world, admin, tag, _) = await SeedAsync();
+        var (world, admin, tag, ids) = await SeedAsync();
         await using var _ = world;
 
         var byState = Labels(await GetAsync(admin, tag, "pageSize=100&sort=state&dir=asc"), tag);
         var byStateDesc = Labels(await GetAsync(admin, tag, "pageSize=100&sort=state&dir=desc"), tag);
         var byUsed = Labels(await GetAsync(admin, tag, "pageSize=100&sort=used&dir=desc"), tag);
 
-        Assert.Equal("bb", byState[0]);                       // OverQuota first
+        Assert.Equal(new[] { "bb", "gg" }.OrderBy(label => ids[label]).ToArray(), byState[..2]);   // both OverQuota, ties by tenant id
         Assert.Equal("ee", byStateDesc[0]);                   // Warning is the last label
         Assert.Equal("dd", byState[^1]);                      // no usage record: last, in both directions
         Assert.Equal("dd", byStateDesc[^1]);
