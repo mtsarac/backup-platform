@@ -23,7 +23,7 @@ export function summaryRows({ values, agentLabel, connections }: SummaryInput): 
     { label: tx('İş adı'), step: 'source', value: enabled ? name || '-' : tx("{0} (devre dışı)", { "0": name || '-' }) },
     { label: tx('Bilgisayar'), step: 'source', value: agentLabel },
     { label: tx('Kaynak'), step: 'source', value: c.engine === 'file-system'
-      ? <>{tx('Dosya / Klasör')} · {c.database}<span className="block whitespace-pre-line">{c.files?.paths.join('\n')}</span></>
+      ? <>{tx('Dosya / Klasör')} · {c.database}<span className="block whitespace-pre-line">{(c.files?.paths ?? []).map(path => path === '.' ? tx('Klasörün tamamı') : path).join('\n')}</span></>
       : `${c.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'} · ${c.database || '-'} (${c.host || '-'})` },
     { label: tx('Depolama'), step: 'storage', value: <>
       <ul className="space-y-1">{c.destinations.map((destination, index) => <li key={index}>{destinationName(destination, connections)}</li>)}</ul>

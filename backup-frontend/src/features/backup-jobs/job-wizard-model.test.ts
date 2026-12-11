@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { hasNonStandardSettings, initialValues, switchEngine, type EngineMemory } from './job-form-values'
 import { jobSteps, stepOfField, validateEdit, validateJob, validateStep } from './job-wizard-model'
 import type { BackupJob } from './types'
+import { summaryRows } from './job-summary-rows'
+import { render, screen } from '@/test/render'
+import { createElement } from 'react'
 
 describe('job steps', () => {
   it('has four steps in order', () => {
@@ -104,5 +107,16 @@ describe('editing an existing job', () => {
     ['file filters', { configuration: { ...standard, engine: 'file-system', files: { paths: ['.'], includes: ['**'], excludes: ['*.tmp'], symlinkPolicy: 'Skip' } } }, true],
   ])('reports %s as non-standard: %s', (_name, patch, expected) => {
     expect(hasNonStandardSettings({ ...job, ...patch } as BackupJob)).toBe(expected)
+  })
+})
+
+describe('job summary source row', () => {
+  it('names a whole-root file selection instead of a bare dot', () => {
+    const values = initialValues()
+    const configuration = { ...values.configuration, engine: 'file-system' as const, database: 'documents', files: { paths: ['.'], includes: ['**'], excludes: [] as string[], symlinkPolicy: 'Skip' as const } }
+    const row = summaryRows({ values: { ...values, configuration }, agentLabel: 'a', connections: [] }).find(item => item.label === 'Kaynak')!
+    render(createElement('div', null, row.value))
+    expect(screen.getByText(/Klasörün tamamı/)).toBeInTheDocument()
+    expect(screen.queryByText(/^\.$/)).not.toBeInTheDocument()
   })
 })

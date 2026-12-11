@@ -11,7 +11,7 @@ import { Select, TextInput } from '@/components/ui/text-input'
 import { QueryState } from '@/components/data/query-state'
 import { useFileBrowse } from './hooks'
 
-export function FileSourcePicker({ agentId, reference, onReferenceChange, selectedPaths, onSelectedChange, error }: {
+export function FileSourcePicker({ agentId, reference, onReferenceChange, selectedPaths: storedPaths, onSelectedChange, error }: {
   agentId: string
   reference: string
   onReferenceChange: (reference: string) => void
@@ -26,12 +26,14 @@ export function FileSourcePicker({ agentId, reference, onReferenceChange, select
   const listing = useFileBrowse(agentId, { reference, relativePath: currentPath }, Boolean(agentId) && Boolean(reference))
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
   const rootName = rootEntries.find(item => item.relativePath === reference)?.name ?? reference
+  const selectedPaths = storedPaths.filter(path => path !== '.')
+  const wholeRoot = storedPaths.includes('.')
   const segments = currentPath ? currentPath.split('/') : []
   const needle = foldSearch(search)
   const visible = (listing.data?.entries ?? []).filter(item => needle.length === 0 || foldSearch(item.name ?? '').includes(needle))
 
   const toggle = (path: string) =>
-    onSelectedChange(selectedPaths.includes(path) ? selectedPaths.filter(item => item !== path) : [...selectedPaths, path])
+    onSelectedChange(storedPaths.includes(path) ? storedPaths.filter(item => item !== path) : [...storedPaths, path])
   const pickRoot = (next: string) => {
     setCurrentPath('')
     setSearch('')
@@ -47,6 +49,7 @@ export function FileSourcePicker({ agentId, reference, onReferenceChange, select
         {rootEntries.map(root => <option key={root.relativePath} value={root.relativePath}>{root.name}</option>)}
       </Select>}
     </Field>
+    {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynak klasörleri yükleniyor…')}</p>}
     {roots.data?.status === 'failed' && <Notice tone="warning">{tx('Kaynak klasörleri listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}{' '}
       <Button type="button" variant="outline" size="sm" onClick={() => void roots.refetch()}>{tx('Tekrar dene')}</Button></Notice>}
     {reference && <>
@@ -60,6 +63,7 @@ export function FileSourcePicker({ agentId, reference, onReferenceChange, select
           </span>
         })}
       </nav>
+      <CheckField label={tx('Klasörün tamamı')} checked={wholeRoot} onChange={() => toggle('.')} />
       <Field id="file-source-search" label={tx('Klasör veya dosya ara')}>
         {control => <TextInput {...control} value={search} onChange={event => setSearch(event.target.value)} />}
       </Field>
@@ -84,7 +88,7 @@ export function FileSourcePicker({ agentId, reference, onReferenceChange, select
                     : <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
                 </div>
               })}
-              {listing.data?.truncated && <p className="text-sm text-muted-foreground">{tx('Liste uzun olduğu için ilk bölüm gösteriliyor; aramayı kullanın.')}</p>}
+              {listing.data?.truncated && <p className="text-sm text-muted-foreground">{tx('Liste uzun olduğu için ilk bölüm gösteriliyor; arama yalnızca gösterilen öğelerde çalışır.')}</p>}
             </div>}
       </QueryState>
     </>}

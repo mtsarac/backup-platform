@@ -3564,8 +3564,10 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.": {"tr":"Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.","en":"The folders could not be listed. Make sure the computer is online."},
   "Bu klasörde gösterilecek öğe yok.": {"tr":"Bu klasörde gösterilecek öğe yok.","en":"Nothing to show in this folder."},
   "Aç: {0} klasörü": {"tr":"Aç: {0} klasörü","en":"Open the {0} folder"},
-  "Liste uzun olduğu için ilk bölüm gösteriliyor; aramayı kullanın.": {"tr":"Liste uzun olduğu için ilk bölüm gösteriliyor; aramayı kullanın.","en":"The list is long, so only the first part is shown; use search."},
+  "Liste uzun olduğu için ilk bölüm gösteriliyor; arama yalnızca gösterilen öğelerde çalışır.": {"tr":"Liste uzun olduğu için ilk bölüm gösteriliyor; arama yalnızca gösterilen öğelerde çalışır.","en":"The list is long, so only the first part is shown; search only works on the entries shown."},
   "Seçilenler": {"tr":"Seçilenler","en":"Selected"},
+  "Klasörün tamamı": {"tr":"Klasörün tamamı","en":"Whole folder"},
+  "Kaynak klasörleri yükleniyor…": {"tr":"Kaynak klasörleri yükleniyor…","en":"Loading source folders…"},
   "Kaldır: {0}": {"tr":"Kaldır: {0}","en":"Remove: {0}"},
   "Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.": {"tr":"Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.","en":"Tick folders and files to select them; the selection comes from this computer. Permissions and the SHA-256 manifest are preserved in the archive. Live file changes stop the backup."},
 }
