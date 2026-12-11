@@ -22,7 +22,7 @@ const FIELDS = ['name', 'company', 'email', 'message']
 const FEATURES = [
   [() => tx("Zamanlanmış yedekler"), () => tx("Müşteri bilgisayarlarındaki veritabanlarını ve dosyaları agent ile zamanlanmış olarak yedekleyin.")],
   [() => tx("Depolama seçenekleri"), () => tx("Merkezi depolamayı veya kendi SFTP, S3, Google Drive ya da SMB hedefinizi kullanın.")],
-  [() => tx("Şifreli yedekler"), () => tx("Yedekler, kiracıya ait kurtarma anahtarıyla şifrelenir.")],
+  [() => tx("Şifreli yedekler"), () => tx("Yedekler varsayılan olarak şifrelenir.")],
   [() => tx("Seçtiğiniz hedefe geri yükleme"), () => tx("Bir yedeği istediğiniz hedefe geri yükleyin.")],
   [() => tx("Denetlenen paylaşım"), () => tx("Bir uygulama hata verdiğinde veritabanı yedeğini geliştiricilerle süreli ve denetim kaydıyla paylaşın.")],
   [() => tx("Durum ve hata bildirimleri"), () => tx("Yedek durumunu izleyin ve hatalardan hemen haberdar olun.")],

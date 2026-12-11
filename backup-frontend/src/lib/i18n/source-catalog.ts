@@ -3518,7 +3518,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Depolama seçenekleri": {"tr":"Depolama seçenekleri","en":"Storage options"},
   "Merkezi depolamayı veya kendi SFTP, S3, Google Drive ya da SMB hedefinizi kullanın.": {"tr":"Merkezi depolamayı veya kendi SFTP, S3, Google Drive ya da SMB hedefinizi kullanın.","en":"Use central storage or your own SFTP, S3, Google Drive or SMB destination."},
   "Şifreli yedekler": {"tr":"Şifreli yedekler","en":"Encrypted backups"},
-  "Yedekler, kiracıya ait kurtarma anahtarıyla şifrelenir.": {"tr":"Yedekler, kiracıya ait kurtarma anahtarıyla şifrelenir.","en":"Backups are encrypted with the tenant's own recovery key."},
+  "Yedekler varsayılan olarak şifrelenir.": {"tr":"Yedekler varsayılan olarak şifrelenir.","en":"Backups are encrypted by default."},
   "Seçtiğiniz hedefe geri yükleme": {"tr":"Seçtiğiniz hedefe geri yükleme","en":"Restore to a chosen target"},
   "Bir yedeği istediğiniz hedefe geri yükleyin.": {"tr":"Bir yedeği istediğiniz hedefe geri yükleyin.","en":"Restore a backup to the target you choose."},
   "Denetlenen paylaşım": {"tr":"Denetlenen paylaşım","en":"Audited sharing"},

@@ -53,31 +53,31 @@ async function reachOptionsStep() {
 }
 
 describe('encryption switch in the job wizard', () => {
-  it('starts off ("Kapalı") and sends Off with the configuration', async () => {
+  it('starts on ("Açık") and sends Required untouched', async () => {
     renderWizard()
     await reachOptionsStep()
-    expect(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Şifreleme: Açık' })).toBeChecked()
     expect(screen.queryByRole('combobox', { name: 'Yedek şifreleme politikası' })).not.toBeInTheDocument()
     next()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Off')
+    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Required')
   })
 
-  it('turning it on sends Required, offers the recovery key link and shows "Açık" in the summary', async () => {
+  it('turning it off sends Off, drops the recovery key link and shows "Kapalı" in the summary', async () => {
     renderWizard()
     await reachOptionsStep()
-    expect(screen.queryByRole('link', { name: 'Kurtarma anahtarı' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' }))
-    expect(screen.getByRole('switch', { name: 'Şifreleme: Açık' })).toBeChecked()
     expect(screen.getByRole('link', { name: 'Kurtarma anahtarı' })).toHaveAttribute('href', '/tenants/tenant-a/settings/recovery-key')
+    fireEvent.click(screen.getByRole('switch', { name: 'Şifreleme: Açık' }))
+    expect(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' })).not.toBeChecked()
+    expect(screen.queryByRole('link', { name: 'Kurtarma anahtarı' })).not.toBeInTheDocument()
     next()
-    expect(screen.getByText('Açık')).toBeInTheDocument()
+    expect(screen.getByText('Kapalı')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Required')
+    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Off')
   })
 })
 

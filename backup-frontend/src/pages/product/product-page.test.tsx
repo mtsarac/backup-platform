@@ -21,6 +21,7 @@ describe('Product page', () => {
     const features = screen.getByRole('region', { name: 'Özellikler' })
     expect(within(features).getAllByRole('listitem')).toHaveLength(6)
     expect(within(features).getByText('Şifreli yedekler')).toBeInTheDocument()
+    expect(within(features).getByText('Yedekler varsayılan olarak şifrelenir.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Nasıl çalışır' })).getAllByRole('listitem')).toHaveLength(3)
     const packages = within(screen.getByRole('region', { name: 'Paketler' })).getAllByRole('listitem')
     expect(packages.map(item => within(item).getByRole('heading').textContent)).toEqual(['1 GB', '2 GB', '5 GB', '20 GB', '50 GB'])

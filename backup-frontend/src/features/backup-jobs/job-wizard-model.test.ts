@@ -20,6 +20,9 @@ describe('job steps', () => {
     expect(stepOfField('configuration.encryptionPolicy')).toBe('protection')
     expect(stepOfField('configuration.unknown')).toBeUndefined()
   })
+  it('a new job encrypts by default', () => {
+    expect(initialValues().configuration.encryptionPolicy).toBe('Required')
+  })
 })
 
 describe('step validation', () => {
