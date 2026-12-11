@@ -249,7 +249,7 @@ async function login(context) {
   await page.goto(`${BASE}/login`)
   await page.getByLabel('Kullanıcı adı').fill(account.login)
   await page.getByLabel('Şifre').fill(account.password)
-  await page.getByRole('button', { name: /Giriş Yap/ }).click()
+  await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
   await page.waitForURL(u => !u.pathname.startsWith('/login'), { timeout: 20_000 })
   const agents = await page.evaluate(async (t) => (await fetch(`/api/tenants/${t}/agents`)).json(), tenant)
   const agent = agents.find(a => a.connectivity === 'online') ?? agents[0]
@@ -307,9 +307,21 @@ const wizardStates = [
   { name: 'source' },
   { name: 'storage', run: async (page) => {
     await page.getByLabel(/İş adı/).fill('a11y-audit')
-    await page.locator('main select').first().selectOption({ index: 1 })
-    await page.getByLabel(/SQL Server ana bilgisayarı/).fill('localhost')
-    await page.getByLabel('Veritabanı', { exact: true }).fill('audit')
+    const instanceSelect = page.locator('main select').first()
+    if (await instanceSelect.count()) {
+      const enabled = instanceSelect.locator('option:not([disabled]):not([value=""])')
+      if (await enabled.count()) {
+        await instanceSelect.selectOption(await enabled.first().getAttribute('value'))
+        const firstDatabase = page.locator('main input[type=checkbox]:not([disabled])').first()
+        if (await firstDatabase.count()) await firstDatabase.check()
+        const apply = page.getByRole('button', { name: /Seçimi uygula/ })
+        if (await apply.count() && await apply.isEnabled()) await apply.click()
+      }
+    }
+    const host = page.getByLabel(/SQL Server host|PostgreSQL host/)
+    if (await host.count()) await host.fill('localhost')
+    const database = page.getByLabel('Database', { exact: true })
+    if (await database.count()) await database.fill('audit')
     await next(page)
   } },
   { name: 'schedule', run: next },

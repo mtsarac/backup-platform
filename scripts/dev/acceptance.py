@@ -152,7 +152,8 @@ def create_job(api, tenant, connection, provider, database):
     configuration['destinations'] = [{'storageProvider': provider, 'storageConnectionId': connection['id'] if drive else None,
                                       'storageExecutionLocation': 'Backend' if drive else 'Agent', 'isPrimary': True}]
     _, job = api.call('POST', tenant + '/backup-jobs', {'name': f'Acceptance {provider} {time.strftime("%H%M%S")}',
-                                                       'agentId': agent['agentId'], 'overlapPolicy': 'Skip', 'configuration': configuration})
+                                                       'agentId': agent['agentId'], 'overlapPolicy': 'Skip', 'configuration': configuration},
+                      headers={'Idempotency-Key': 'dev-job-' + uuid.uuid4().hex})
     return agent, job
 
 
