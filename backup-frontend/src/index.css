@@ -131,19 +131,23 @@
   --color-neutral-subtle: var(--neutral-subtle);
   --color-scrim: var(--scrim);
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.14);
-  --spacing-control: 2rem;
+  --spacing-control: var(--control-target);
   --text-body: 0.875rem;
   --text-body--line-height: 1.25rem;
+}
+
+:root {
+  --control-target: 2rem;
 }
 
 /* Standalone controls are 44 px on touch screens and phone widths; dense table rows keep the compact 32 px. */
 @media (pointer: coarse), (max-width: 40rem) {
   :root {
-    --spacing-control: 2.75rem;
+    --control-target: 2.75rem;
   }
 }
 table, [data-dense] {
-  --spacing-control: 2rem;
+  --control-target: 2rem;
 }
 
 /* The one required-field marker: the existing red asterisk, drawn in CSS so it is never part of the label text. */
@@ -185,15 +189,16 @@ body {
 
   /* Targets: at least 24 px (WCAG 2.2 AA, 2.5.8). Shared buttons and inputs take their height from --spacing-control. */
   [data-slot="button"], button, summary {
-    min-height: 1.5rem;
+    min-height: var(--control-target);
     min-width: 1.5rem;
   }
 
-  /* Standalone links are a 24 px target; links inside a paragraph keep their line box (running text). */
+  /* Standalone links take the control target height; links inside a paragraph keep their line box (running text). */
   a[href]:not(p a, .sr-only) {
     display: inline-flex;
     align-items: center;
-    min-height: 1.5rem;
+    min-height: var(--control-target);
+    min-width: var(--control-target);
     overflow-wrap: anywhere;
   }
 

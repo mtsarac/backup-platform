@@ -140,6 +140,14 @@ function probeText(selector) {
   const el = document.querySelector(selector)
   if (!el) return { error: `selector not found: ${selector}` }
   el.scrollIntoView({ block: 'center', inline: 'nearest' })
+  if ((el.localName === 'input' || el.localName === 'textarea') && (el.value || el.placeholder)) {
+    const cs = getComputedStyle(el)
+    const r = el.getBoundingClientRect()
+    const padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0, padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0
+    const inner = { x: r.x + padL, y: r.y + padT, w: Math.max(1, r.width - padL - padR), h: Math.max(1, r.height - padT - padB) }
+    const color = el.value ? cs.color : getComputedStyle(el, '::placeholder').color
+    return { runs: [{ text: (el.value || el.placeholder).trim().slice(0, 60), color, fontSize: parseFloat(cs.fontSize), fontWeight: Number(cs.fontWeight) || 400, opacity: C.inheritedOpacity(el), rects: [inner], stack: document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).slice(0, 4).map(e => e.localName) }], viewport: { w: innerWidth, h: innerHeight } }
+  }
   const own = [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim())
   const nodes = own.length ? own : (() => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const out = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim()) out.push(n); return out })()
   const runs = nodes.map(n => {

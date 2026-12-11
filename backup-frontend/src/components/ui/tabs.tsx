@@ -4,7 +4,7 @@ import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { useScrollFade } from '@/hooks/use-scroll-fade'
 
-const tabClass = (active: boolean) => cn('relative inline-flex min-h-8 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1.5 sm:px-3 text-sm font-medium transition-colors',
+const tabClass = (active: boolean) => cn('relative inline-flex min-h-control shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-1.5 sm:px-3 text-sm font-medium transition-colors',
   active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:border-input hover:text-foreground')
 
 export function RouteTabs({ label, items }: { label: string; items: readonly { to: string; label: ReactNode; end?: boolean }[] }) {

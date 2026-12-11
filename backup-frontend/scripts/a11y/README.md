@@ -53,7 +53,7 @@ Design target is 44x44 CSS px. A target below that is `exempt` only for one of t
 - `inline`: link inside a sentence of prose (WCAG 2.5.8 inline exception);
 - `disabled`: inactive control;
 - `sr-only`: 1 px skip link, shown only on keyboard focus;
-- `fine-pointer`: mouse pointer and at least 24x24 px, the WCAG 2.5.8 AA minimum. On touch (`pointer: coarse`) there is no such exemption: `pointer-coarse:` variants in `button-variants.ts` and `rowLinkClass` in `form-styles.ts` raise these to 44 px;
+- `fine-pointer`: mouse pointer and at least 24x24 px, the WCAG 2.5.8 AA minimum. On touch (`pointer: coarse`) there is no such exemption: the `min-h-control` token (`--spacing-control`, raised to 44 px on coarse pointers and phone widths) in `button-variants.ts`, `form-styles.ts` and the other shared controls raises these to 44 px;
 - `spacing`: under 24 px but the 24 px circle around it touches no other target (fine pointer only).
 
 A checkbox/radio counts with its associated label box, because the label activates it.
