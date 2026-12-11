@@ -672,6 +672,12 @@ public sealed class RestoreServiceTests
     public void NoCodeMeansNoReason() => Assert.Null(RestoreService.Reason(null));
 
     [Fact]
+    public void HostKeyMismatchNamesTheHostKey()
+    {
+        Assert.Contains("host key", RestoreService.Reason("StorageHostKeyMismatch")!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void TheBackendOnlyOutcomesExplainThemselves()
     {
         Assert.Equal("The restore was cancelled.", RestoreService.Reason(RestoreFailureCodes.Cancelled));

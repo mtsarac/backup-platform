@@ -295,6 +295,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         RestoreFailureCodes.ArtifactKeyUnavailable => "The encryption key of this backup is not available (its wrap key may have been retired), so the backup cannot be decrypted.",
         RestoreFailureCodes.ChecksumMismatch => "The backup file does not match its recorded checksum; nothing was restored.",
         RestoreFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
+        RestoreFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint; verify the server before changing the fingerprint.",
         RestoreFailureCodes.BackupInvalid => "The database engine reported the backup as unreadable or invalid.",
         RestoreFailureCodes.BackupTypeUnsupported => "Only a single full database backup can be restored.",
         RestoreFailureCodes.IncompatibleVersion => "The target database engine version cannot restore this backup.",

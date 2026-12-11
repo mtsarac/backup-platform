@@ -14,6 +14,7 @@ public static class RestoreFailureCodes
     public const string ArtifactKeyUnavailable = "ArtifactKeyUnavailable";
     public const string ChecksumMismatch = "ChecksumMismatch";
     public const string StorageUnavailable = "StorageUnavailable";
+    public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
 
     // Backup and compatibility.
     public const string BackupInvalid = "BackupInvalid";
@@ -52,7 +53,7 @@ public static class RestoreFailureCodes
 
     private static readonly HashSet<string> AgentReported = new(StringComparer.Ordinal)
     {
-        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable,
+        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable, StorageHostKeyMismatch,
         BackupInvalid, BackupTypeUnsupported, IncompatibleVersion, FileMappingFailed,
         PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
         SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,
