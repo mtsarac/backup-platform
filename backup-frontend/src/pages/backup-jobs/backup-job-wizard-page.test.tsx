@@ -100,7 +100,7 @@ describe('iş formu', () => {
     expect(vi.mocked(saveBackupJob).mock.calls[0][1]).toMatchObject({
       ...pinned,
       configuration: {
-        ...source, encrypt: true, trustServerCertificate: false, compressionPolicy: 'Preferred', encryptionPolicy: 'Off', stagingReference: 'default', storagePrefix: '', requiredVerifiedReplicaCount: 1,
+        ...source, encrypt: true, trustServerCertificate: false, compressionPolicy: 'Preferred', encryptionPolicy: 'Required', stagingReference: 'default', storagePrefix: '', requiredVerifiedReplicaCount: 1,
         destinations: [{ storageProvider: 'central', storageConnectionId: 'conn-central', storageExecutionLocation: 'Backend', isPrimary: true }],
       },
     })
@@ -478,7 +478,7 @@ describe('adım adım sihirbaz', () => {
     expect(summary.getByText('ERP backup')).toBeInTheDocument()
     expect(summary.getByText('Her gün 02:00')).toBeInTheDocument()
     expect(summary.getByText('30 gün')).toBeInTheDocument()
-    expect(summary.getByText('Kapalı')).toBeInTheDocument()
+    expect(summary.getByText('Açık')).toBeInTheDocument()
     next()
     fireEvent.click(screen.getByRole('button', { name: 'Hiç silinmesin' }))
     expect(within(screen.getByRole('complementary', { name: 'Canlı özet' })).getByText('Adım 3 / 4: Zamanlama ve Koruma')).toBeInTheDocument()
@@ -541,20 +541,20 @@ describe('adım adım sihirbaz', () => {
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
     expect(vi.mocked(saveBackupJob).mock.calls[1][1].retention?.enabled).toBe(false)
   })
-  it('encryption defaults to Kapalı; turning it on links to the recovery key without blocking and sends Required', async () => {
+  it('encryption defaults to Açık with the recovery key link; turning it off sends Off', async () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
     renderPage()
     await reach(2)
-    const choice = screen.getByRole('switch', { name: 'Şifreleme: Kapalı' })
-    expect(choice).not.toBeChecked()
-    expect(screen.queryByRole('link', { name: 'Kurtarma anahtarı' })).not.toBeInTheDocument()
-    fireEvent.click(choice)
-    expect(screen.getByRole('switch', { name: 'Şifreleme: Açık' })).toBeChecked()
+    const choice = screen.getByRole('switch', { name: 'Şifreleme: Açık' })
+    expect(choice).toBeChecked()
     expect(screen.getByRole('link', { name: 'Kurtarma anahtarı' })).toHaveAttribute('href', '/tenants/tenant-a/settings/recovery-key')
+    fireEvent.click(choice)
+    expect(screen.getByRole('switch', { name: 'Şifreleme: Kapalı' })).not.toBeChecked()
+    expect(screen.queryByRole('link', { name: 'Kurtarma anahtarı' })).not.toBeInTheDocument()
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Required')
+    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Off')
   })
   it('the storage step starts with one local destination; "Başka hedef ekle" opens more destinations and the copy count', async () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
