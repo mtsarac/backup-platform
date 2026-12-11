@@ -8,7 +8,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Upload limits and bandwidth profiles of the request's tenant on the filtered context.</summary>
 public sealed class PostgreSqlUploadBandwidthStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IUploadBandwidthStore
 {
     private readonly UploadBandwidthStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId));

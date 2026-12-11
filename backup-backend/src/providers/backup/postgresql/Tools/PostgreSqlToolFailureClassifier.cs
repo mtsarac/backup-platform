@@ -2,7 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Tools;
 
-/// <summary>A tool failure as the platform reports it: a stable reason, a fixed user-safe sentence and the engine-independent cause.</summary>
 internal sealed record PostgreSqlToolFailure(string ReasonCode, string Message, BackupFailureCause Cause);
 
 internal enum PostgreSqlToolKind
@@ -12,11 +11,6 @@ internal enum PostgreSqlToolKind
     Verify
 }
 
-/// <summary>
-/// Turns the last stderr lines of pg_dump/pg_restore into a classified, user-safe failure. The tools' text is only ever matched here, never
-/// forwarded: messages can name tables, roles or hosts. The server's own SQLSTATE-based classification (pre-check) is preferred wherever a
-/// connection exists; this is the fallback for what happens inside the tool. Pure.
-/// </summary>
 internal static class PostgreSqlToolFailureClassifier
 {
     public static PostgreSqlToolFailure Classify(PostgreSqlToolKind kind, IReadOnlyList<string> errorLines)
@@ -52,7 +46,6 @@ internal static class PostgreSqlToolFailureClassifier
             return new(PostgreSqlReasons.DumpLockTimeout, "The dump could not lock a table in time because another session held a conflicting lock.", BackupFailureCause.Timeout);
         }
 
-        // Before the generic permission rule: an untrusted extension is the one privilege a CREATEDB-only verification login can never obtain.
         if (Has("permission denied to create extension") || Has("must be superuser to create this extension"))
         {
             return new(PostgreSqlReasons.ExtensionRequiresSuperuser, "An extension in the backup can only be created by a superuser, so it cannot be restored with this login.", BackupFailureCause.PermissionDenied);

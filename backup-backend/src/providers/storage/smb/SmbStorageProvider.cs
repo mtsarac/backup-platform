@@ -43,7 +43,6 @@ public sealed class SmbStorageProvider(SmbStorageOptions configuration,
 
     public async Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken token)
     {
-        // The open handle is bound to the authenticated session, so a read stream keeps its session (Windows: the network session) until it is disposed.
         if (OperatingSystem.IsWindows()) return await Run((provider, cancellation) => provider.OpenReadAsync(key, cancellation), null, token);
         return await _store.OpenReadAsync(key, await ReadCredentialAsync(token), token);
     }
@@ -53,7 +52,6 @@ public sealed class SmbStorageProvider(SmbStorageOptions configuration,
 
     private ShareProvider Provider(string root) => new(root, _options);
 
-    /// <summary>Windows reaches the share as a UNC path inside an authenticated network session; Linux uses the managed client, which needs no mount privilege.</summary>
     private async Task<T> Run<T>(Func<IStorageProvider, CancellationToken, Task<T>> windows,
         Func<SmbUserSpaceStore, SmbCredential, CancellationToken, Task<T>>? other, CancellationToken token)
     {

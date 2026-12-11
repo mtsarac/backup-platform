@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>
-/// A real staging directory in a temporary location plus a sibling directory outside it, with files backdated by
-/// <see cref="File.SetLastWriteTimeUtc(string, DateTime)"/> against a fixed <see cref="Now"/> so no test ever sleeps.
-/// </summary>
 internal sealed class TempStaging : IDisposable
 {
     public static readonly DateTimeOffset Now = new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
@@ -29,22 +25,18 @@ internal sealed class TempStaging : IDisposable
 
     public string StagingPath { get; }
 
-    /// <summary>A directory next to the staging directory: what a link inside staging must never lead the cleanup into.</summary>
     public string OutsidePath { get; }
 
     public AgentStagingDirectory Staging => new(new AgentPath(StagingPath));
 
-    /// <summary>A name the platform itself would generate.</summary>
     public static string ManagedName(string database = "Sales") => ManagedBackupLayout.StagedFileName(database, Now.AddDays(-30), Guid.NewGuid());
 
-    /// <summary>Writes a file whose last write is <paramref name="age"/> before <see cref="Now"/>.</summary>
     public string Write(string name, TimeSpan age, int size = 16) => WriteIn(StagingPath, name, age, size);
 
     public string WriteOutside(string name, TimeSpan age, int size = 16) => WriteIn(OutsidePath, name, age, size);
 
     public string PathOf(string name) => Path.Combine(StagingPath, name);
 
-    /// <summary>True for a file, a directory or a link (even a dangling one) of that name.</summary>
     public bool Exists(string name) =>
         File.Exists(PathOf(name)) || Directory.Exists(PathOf(name)) || new FileInfo(PathOf(name)).LinkTarget is not null;
 
@@ -75,7 +67,6 @@ internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => now;
 }
 
-/// <summary>Records every entry as formatted text and lets a test react to one (for example to cancel mid-sweep).</summary>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
     private readonly object _gate = new();

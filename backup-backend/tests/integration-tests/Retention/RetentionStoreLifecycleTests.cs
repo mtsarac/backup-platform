@@ -6,10 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The retention lifecycle through the real store and database: expiry, the grace period, the leased physical delete with its retry and its
-/// crash recovery, manual delete and cancel, and the history that outlives every deletion. Time is always an explicit value.
-/// </summary>
 public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(30);
@@ -21,7 +17,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
 
     private Task<SeededBackup> SeedAsync(BackupRetentionPolicy? policy = null, bool withNewer = false) => _world.SeedAsync(policy ?? RetentionKit.Policy(keepFor: Keep, grace: Grace), withNewer: withNewer);
 
-    // ---- expiry -----------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task DisabledRetentionNeverExpiresABackupHoweverLateTheScanRuns()
@@ -44,7 +39,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         var store = _world.Store();
         var artifact = await _world.ArtifactAsync(backup.ArtifactId);
 
-        // The agent reported a time 400 days earlier; only the backend's acceptance counts.
         Assert.Equal(RetentionWorld.Accepted, artifact.AcceptedAt);
         Assert.Equal(Expiry, artifact.RetentionExpiresAt);
 
@@ -77,7 +71,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.True(replica.IsUsable);
         Assert.Equal(0, replica.DeleteAttempts);
         Assert.Equal(scanAt, (await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
-        // Nothing physical happened: the location and checksum are exactly what was stored.
         Assert.Equal(backup.Key, replica.Key);
         Assert.Equal(BackupStoreHarness.ArtifactHash, replica.Checksum);
 
@@ -113,7 +106,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         });
     }
 
-    // ---- claiming and finishing the physical delete -----------------------------------------------------------------------------
 
     [Fact]
     public async Task ADeleteCannotBeClaimedBeforeItsGracePeriodEndsAndIsClaimedExactlyAtItWithThePersistedLocation()
@@ -143,7 +135,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("node-a", replica.DeleteLeaseOwner);
         Assert.Equal(due + Lease, replica.DeleteLeaseExpiresAt);
         Assert.False(replica.IsUsable);
-        // Held under a live lease: nobody else is handed it.
         Assert.Null(await RetentionWorld.ClaimAsync(_world.Store(), backup, due + Step, "node-b"));
     }
 
@@ -190,7 +181,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(doneAt, replica.DeletedAt);
         Assert.Null(replica.DeleteLeaseToken);
         Assert.False(replica.IsUsable);
-        // The audit trail stays: run, attempt, artifact and the replica with its location and checksum.
         await using (var context = fixture.CreatePlatformContext())
         {
             Assert.True(await context.BackupRuns.AnyAsync(run => run.Id == backup.RunId));
@@ -205,7 +195,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(backup.Key, kept.Key);
         Assert.Equal(backup.StorageTarget, kept.StorageTarget);
         Assert.Equal(BackupStoreHarness.ArtifactHash, kept.Checksum);
-        // A second completion (or a retried callback) is refused rather than rewriting the record.
         Assert.False(await store.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, doneAt.AddMinutes(1), default));
         Assert.Equal(doneAt, (await _world.ReplicaAsync(backup.ReplicaId)).DeletedAt);
         Assert.Null(await RetentionWorld.ClaimAsync(store, backup, doneAt.AddYears(1)));
@@ -222,7 +211,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         var failedAt = due + TimeSpan.FromMinutes(1);
         var retryAt = failedAt + TimeSpan.FromMinutes(10);
 
-        // Only the holder of the lease may fail it.
         Assert.False(await store.FailDeletionAsync(first.ReplicaId, Guid.NewGuid(), failedAt, BackupDeleteFailureCodes.IoError, retryAt, default));
         Assert.Equal(BackupReplicaStatus.Deleting, (await _world.ReplicaAsync(backup.ReplicaId)).Status);
         Assert.True(await store.FailDeletionAsync(first.ReplicaId, first.LeaseToken, failedAt, BackupDeleteFailureCodes.StorageUnavailable, retryAt, default));
@@ -316,13 +304,11 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         var claim = await RetentionWorld.ClaimAsync(store, backup, due);
         Assert.NotNull(claim);
 
-        // A slow delete that finishes after its lease ran out, before anybody claimed it again.
         Assert.True(await store.CompleteDeletionAsync(claim.ReplicaId, claim.LeaseToken, due + Lease + TimeSpan.FromHours(1), default));
 
         Assert.Equal(BackupReplicaStatus.Deleted, (await _world.ReplicaAsync(backup.ReplicaId)).Status);
     }
 
-    // ---- cancel -----------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task CancellingTheDeleteOfAnExpiredBackupRestoresItPinsItAndALaterScanLeavesItAlone()
@@ -406,7 +392,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Null((await _world.ArtifactAsync(backup.ArtifactId)).RetentionPinnedAt);
     }
 
-    // ---- manual delete ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ManualDeleteIsASoftDeleteCarryingTheRequesterAndNeverPhysical()
@@ -430,7 +415,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(0, replica.DeleteAttempts);
         Assert.Null(replica.DeleteLeaseToken);
         Assert.True(replica.IsUsable);
-        // An administrator deleting early does not count as retention having acted.
         Assert.Null((await _world.ArtifactAsync(backup.ArtifactId)).RetentionAppliedAt);
     }
 
@@ -477,7 +461,6 @@ public sealed class RetentionStoreLifecycleTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(before.DeleteAfter, after.DeleteAfter);
     }
 
-    // ---- tenant isolation -------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AnotherTenantsArtifactIsNotFoundForGetDeleteAndCancelAndIsLeftUntouched()

@@ -2,12 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>
-/// Whether this agent can be given SQL Server work. A Windows agent is the supported SQL Server host and is always eligible. A Linux agent is eligible only
-/// when its staging is a valid Mapped area: the agent directory exists and is writable, and a different server directory is declared (SQL Server running
-/// in a container or elsewhere and seeing the same files under that path). This is capability, not reachability: whether the server answers and really
-/// sees the directory is proven by the pre-check at the start of every run.
-/// </summary>
 internal static class SqlServerEligibility
 {
     public static bool IsEligible(AgentBackupStagingOptions? staging, bool windows, Func<string, bool> isWritableDirectory)

@@ -4,11 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Api.Notifications;
 
-/// <summary>
-/// Emails security notifications to users with a verified address when the platform relay is available. The in-app notification is the record:
-/// this only adds an email and marks each notification handled, so a failure here never removes it. Rows are claimed with
-/// FOR UPDATE SKIP LOCKED, so several nodes do not send the same message; a crash mid-send repeats it (at-least-once).
-/// </summary>
 public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbContext> options, IAccountMailer mailer, TimeProvider time, ILogger<SecurityNotificationMailWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan RetryWindow = TimeSpan.FromHours(1);
@@ -33,7 +28,6 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
 
     private sealed record Pending(Guid Id, string Type, DateTimeOffset OccurredAt, string? Email, DateTimeOffset? EmailVerifiedAt);
 
-    /// <summary>Handles one batch and returns how many notifications it looked at.</summary>
     public async Task<int> ProcessAsync(CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
@@ -54,7 +48,6 @@ public sealed class SecurityNotificationMailWorker(DbContextOptions<PlatformDbCo
         var handled = new List<Guid>();
         foreach (var item in pending)
         {
-            // No verified address or no relay: no email is attempted.
             bool? sent = available && item is { Email: not null, EmailVerifiedAt: not null }
                 ? await mailer.SendSecurityNoticeAsync(item.Email, item.Type, item.OccurredAt, cancellationToken)
                 : false;

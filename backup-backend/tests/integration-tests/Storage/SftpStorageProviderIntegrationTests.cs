@@ -26,7 +26,6 @@ public sealed class SftpStorageProviderIntegrationTests
 
         var provider = new SftpStorageProvider(options, _ => ValueTask.FromResult(new SftpCredential(Password, null, null)), network);
 
-        // A fresh connection root and all object parents are absent.
         var missingParent = new StorageObjectKey($"{tenantId:N}/missing/parent/object.bak");
         Assert.False(await provider.DeleteAsync(missingParent, CancellationToken.None));
         Assert.False(await provider.DeleteAsync(missingParent, CancellationToken.None));
@@ -34,7 +33,6 @@ public sealed class SftpStorageProviderIntegrationTests
         var content = RandomNumberGenerator.GetBytes(1024 * 64);
         var expectedChecksum = ContentChecksum.Sha256(SHA256.HashData(content));
 
-        // 1. Put
         using var putStream = new MemoryStream(content);
         var meta = await provider.PutAsync(key, putStream, new StoragePutOptions(StorageOverwritePolicy.Fail, expectedChecksum, content.Length), null, CancellationToken.None);
         Assert.Equal(expectedChecksum, meta.Checksum);
@@ -43,20 +41,16 @@ public sealed class SftpStorageProviderIntegrationTests
         var missingObject = new StorageObjectKey($"{tenantId:N}/job1/run1/attempt1/missing.bak");
         Assert.False(await provider.DeleteAsync(missingObject, CancellationToken.None));
         Assert.False(await provider.DeleteAsync(missingObject, CancellationToken.None));
-        // 2. Exists
         var exists = await provider.ExistsAsync(key, CancellationToken.None);
         Assert.True(exists);
 
-        // 3. Metadata
         var readMeta = await provider.GetMetadataAsync(key, CancellationToken.None);
         Assert.NotNull(readMeta);
         Assert.Equal(content.Length, readMeta!.SizeBytes);
 
-        // 4. Verify
         var verify = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, expectedChecksum), CancellationToken.None);
         Assert.Equal(StorageVerificationStatus.Verified, verify.Status);
 
-        // 5. OpenRead
         await using (var readStream = await provider.OpenReadAsync(key, CancellationToken.None))
         {
             using var ms = new MemoryStream();
@@ -64,11 +58,9 @@ public sealed class SftpStorageProviderIntegrationTests
             Assert.Equal(content, ms.ToArray());
         }
 
-        // 6. Delete
         var deleted = await provider.DeleteAsync(key, CancellationToken.None);
         Assert.True(deleted);
 
-        // 7. Verify absence
         var existsAfter = await provider.ExistsAsync(key, CancellationToken.None);
         Assert.False(existsAfter);
         Assert.False(await provider.DeleteAsync(key, CancellationToken.None));
@@ -123,7 +115,6 @@ public sealed class SftpStorageProviderIntegrationTests
         }
     }
 
-    // The two failures are told apart by what the client saw (the host key callback rejecting the key, or the server refusing the login), not by message text.
     [Fact]
     public async Task AChangedHostKeyAndAWrongPasswordAreDifferentFailureKindsAndNeitherLeaksTheCredential()
     {
@@ -166,7 +157,7 @@ public sealed class SftpStorageProviderIntegrationTests
         using var cancellation = new CancellationTokenSource();
         using var content = new ExplodingReadStream(() =>
         {
-            client.ChangePermissions(parent, 555); // Read/search allowed; removing the partial is denied.
+            client.ChangePermissions(parent, 555);
             if (cancel) cancellation.Cancel();
         }, cancel);
         StorageException? retained = null;

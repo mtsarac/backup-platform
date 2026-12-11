@@ -13,10 +13,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// Agent half of an SFTP or Google Drive replica repair. Every route is fenced by the operation's lease token and the agent that claimed it; the agent names no
-/// connection and no key of its own, and the backend carries no payload.
-/// </summary>
 public static class ReplicaRepairTaskEndpoints
 {
     public static IEndpointRouteBuilder MapReplicaRepairTaskEndpoints(this IEndpointRouteBuilder endpoints)
@@ -92,7 +88,6 @@ public static class ReplicaRepairTaskEndpoints
         catch (ArgumentException) { return BackupTaskEndpoints.Invalid(); }
     }
 
-    /// <summary>Credentials for the one connection this repair is entitled to; the connection comes from the operation, never from the request.</summary>
     private static async Task<IResult> AccessAsync(Guid operationId, bool source, HttpRequest request, ICurrentAgent agent, ReplicaRepairService service,
         IStorageConnectionPlatformStore connections, ISecretProvider secrets, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {

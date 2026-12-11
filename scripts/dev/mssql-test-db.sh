@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Disposable acceptance data in the dedicated bp-dev-mssql container only.
-#   create            creates bp_google_drive_acceptance (+ dbo.AcceptanceRows with five known rows) if absent
-#   create-big        creates bp_google_drive_acceptance_big (~120 MB random rows) for interrupted-upload acceptance
-#   verify DATABASE   prints state, row count and a content checksum; DATABASE must be bp_google_drive_acceptance[_*]
-#   drop-restored DATABASE   drops a restored copy (bp_google_drive_acceptance_<suffix>); the source database is refused
 set +x
 set -euo pipefail
 # shellcheck source=scripts/dev/common.sh
@@ -46,7 +41,6 @@ GO
 SQL
         printf 'Dropped %s\n' "$2" ;;
     create-big)
-        # ~120 MB of incompressible rows: long enough to interrupt a real Drive upload. Idempotent; drop with drop-restored.
         sql <<SQL
 SET NOCOUNT ON;
 IF DB_ID(N'${source_db}_big') IS NULL CREATE DATABASE [${source_db}_big];

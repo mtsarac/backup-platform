@@ -4,7 +4,6 @@ using static BackupPlatform.UnitTests.BackupRunTestSupport;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>Builds accepted backups through the public domain API only, so every expiration is produced by <c>Seal</c> exactly as in production.</summary>
 internal static class RetentionDomain
 {
     public static readonly DateTimeOffset Accepted = new(2026, 10, 5, 12, 0, 0, TimeSpan.Zero);
@@ -20,10 +19,6 @@ internal static class RetentionDomain
         return run;
     }
 
-    /// <summary>
-    /// Drives <paramref name="run"/> to success: the attempt starts a minute before the backend accepts the completion, and the agent reports
-    /// <paramref name="agentReportedAt"/> as the time of its artifact (deliberately unrelated to either).
-    /// </summary>
     public static BackupArtifact Complete(BackupRun run, DateTimeOffset acceptedAt, DateTimeOffset agentReportedAt, int replicas = 1)
     {
         var token = Begin(run, acceptedAt.AddMinutes(-1));
@@ -37,7 +32,6 @@ internal static class RetentionDomain
         return artifact;
     }
 
-    /// <summary>An accepted backup of <paramref name="replicas"/> replicas, accepted at <see cref="Accepted"/> unless stated otherwise.</summary>
     public static BackupArtifact Artifact(BackupRetentionPolicy? policy = null, int replicas = 1, DateTimeOffset? acceptedAt = null)
     {
         var accepted = acceptedAt ?? Accepted;
@@ -103,7 +97,6 @@ public sealed class RetentionPolicyDomainTests
     [Fact]
     public void ADisabledPolicyComputesNoExpiration()
     {
-        // Disabled means "keep forever": nothing is computed from KeepFor, so the expiration is simply absent.
         var policy = RetentionDomain.Policy(enabled: false);
         Assert.Null(policy.ExpiresAt(RetentionDomain.Accepted));
     }

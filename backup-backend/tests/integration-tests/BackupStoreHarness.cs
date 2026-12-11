@@ -11,14 +11,8 @@ using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>An enrolled, active agent and the tenant it belongs to.</summary>
 internal sealed record StoreAgent(TenantId TenantId, AgentId AgentId);
 
-/// <summary>
-/// Drives the real <see cref="RunStoreFacade"/> against a real database. Every <see cref="Store"/> call returns an
-/// instance with its own <see cref="DbContextOptions{TContext}"/>, i.e. what a separate backend process would hold. Times are
-/// passed explicitly so lifecycles are deterministic; jitter is always 0.
-/// </summary>
 internal sealed class BackupStoreHarness(PostgreSqlFixture database)
 {
     public static readonly DateTimeOffset T0 = new(2026, 10, 5, 0, 0, 0, TimeSpan.Zero);
@@ -26,14 +20,10 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
     public static readonly string SourceHash = new('a', 64);
     public static readonly string ArtifactHash = new('b', 64);
 
-    // The global limit counts live attempts of EVERY tenant in the database. Tests on a shared database therefore lift it out of the way
-    // unless they are about it (those use an isolated database).
     public const int Unbounded = 100_000;
 
     public PostgreSqlFixture Database { get; } = database;
 
-    // The server allows ~100 clients for every test running at once. Racing tests would otherwise open a connection per racer
-    // (each of which holds one while it waits for a lock) and could starve the rest of the suite; racers beyond this simply queue for the pool.
     private const int MaxStoreConnections = 16;
 
     public RunStoreFacade Store(BackupExecutionOptions? limits = null) => new(new DbContextOptionsBuilder<PlatformDbContext>()
@@ -47,7 +37,6 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         TenantOverrides = overrides ?? []
     };
 
-    /// <summary>Runs <paramref name="test"/> against a database nobody else uses, so global capacity is exactly what the test creates.</summary>
     public static async Task WithIsolatedDatabaseAsync(Func<BackupStoreHarness, Task> test)
     {
         var isolated = new PostgreSqlFixture();
@@ -78,7 +67,6 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         var agent = new BackupPlatform.Domain.Agents.Agent(agentId, tenantId, new AgentSoftware(AgentPlatform.Linux, new Version(1, 0), new AgentProtocolVersion(1, 0)));
         agent.RecordEnrollment();
         context.Agents.Add(agent);
-        // Every run is a destination-list snapshot, so admission and claim need an agent that declares it; tests about the missing capability remove the row.
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
@@ -89,7 +77,6 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         return agentId;
     }
 
-    /// <summary>A new tenant with one enrolled agent.</summary>
     public async Task<StoreAgent> AddAgentAsync()
     {
         var tenantId = await AddTenantAsync();
@@ -102,7 +89,6 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         return (await Store().CreateJobAsync(job, default))!;
     }
 
-    /// <summary>Queues a run now and returns it; fails the test if the store did not start one.</summary>
     public async Task<BackupRun> StartRunAsync(RunStoreFacade store, BackupJob job, string key, DateTimeOffset at)
     {
         var result = await store.StartRunAsync(job.TenantId, job.Id, key, at, default);
@@ -136,15 +122,9 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         true, false, "default", "", true, "Preferred", "Preferred")
         { Destinations = [new BackupDestination("local", null, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
 
-    /// <summary>The default configuration with exactly one primary destination.</summary>
     public static BackupConfiguration Configuration(string provider, BackupStorageExecutionLocation location, Guid? connectionId = null) =>
         Configuration() with { Destinations = [new BackupDestination(provider, connectionId, true) { StorageExecutionLocation = location }] };
 
-    /// <summary>
-    /// A completion is validated against the run's snapshot, so a test that seeds copies on providers other than its job's default names them there: the first
-    /// provider is the primary, "local" keeps the job's execution location, the others are backend-relayed, and every connection is left to the tenant's
-    /// default for its provider (as for a snapshot that predates storage connections). A snapshot that already names every provider is left as it is.
-    /// </summary>
     public async Task SnapshotDestinationsAsync(Guid runId, IReadOnlyList<string> providers)
     {
         await using var context = Database.CreatePlatformContext();
@@ -161,7 +141,6 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
             """);
     }
 
-    /// <summary>Live slots straight from the table (independent of the store's own query): Leased/Running attempts whose lease has not expired at <paramref name="at"/>.</summary>
     public static async Task<IReadOnlyList<(Guid Tenant, Guid Agent, long Count)>> LiveSlotsAsync(string connectionString, DateTimeOffset at)
     {
         await using var connection = new NpgsqlConnection(connectionString);

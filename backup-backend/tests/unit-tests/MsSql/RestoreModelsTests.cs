@@ -2,7 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.UnitTests.MsSql;
 
-/// <summary>The invariants of the typed restore models a provider returns: a result cannot claim a state its status contradicts.</summary>
 public sealed class RestoreModelsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 7, 9, 0, 0, TimeSpan.Zero);

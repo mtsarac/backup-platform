@@ -67,7 +67,6 @@ internal sealed class PostgreSqlFullBackupExecutor(PostgreSqlBackupProvider prov
                 Options = FileOptions.Asynchronous | FileOptions.SequentialScan, BufferSize = 81920
             };
             if (!OperatingSystem.IsWindows()) fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            // Stream stdout into an exclusively created file: pg_dump -f would silently truncate an existing path.
             await using (var file = new FileStream(path, fileOptions))
             {
                 owned = true;
@@ -99,7 +98,6 @@ internal sealed class PostgreSqlFullBackupExecutor(PostgreSqlBackupProvider prov
             stage = BackupExecutionStage.Verifying;
             Report(stage);
             var verifyStarted = time.GetUtcNow();
-            // --list alone only reads the TOC. Reading the full SQL stream forces every compressed data/large-object block to be decoded too.
             var verified = await PostgreSqlProcessRunner.RunAsync(new PostgreSqlProcessSpec(restore.Path,
                 ["--exit-on-error", "--file=-", path], new Dictionary<string, string>(), request.VerifyTimeout), null, null, cancellationToken).ConfigureAwait(false);
             verification = new BackupVerification(verified.ExitCode == 0 && !verified.TimedOut ? BackupVerificationStatus.Passed : BackupVerificationStatus.Failed,
@@ -154,7 +152,7 @@ internal sealed class PostgreSqlFullBackupExecutor(PostgreSqlBackupProvider prov
         void Report(BackupExecutionStage current, double? percent = null, long? bytes = null)
         {
             try { progress?.Report(new BackupProgress(current, percent, bytes, null, time.GetUtcNow())); }
-            catch (Exception) { /* Progress cannot change the backup outcome. */ }
+            catch (Exception) {  }
         }
     }
 

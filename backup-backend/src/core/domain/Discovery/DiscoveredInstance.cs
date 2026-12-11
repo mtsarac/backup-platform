@@ -20,17 +20,11 @@ public enum DiscoveryChangeKind
     Reappeared
 }
 
-/// <summary>What one scan saw of an instance. Strings are the wire vocabulary, validated at the application boundary.</summary>
 public sealed record InstanceObservation(
     string Engine, string Source, string DisplayName, string? InstanceName, string Host, int? Port, string? Version, string? Edition,
     string? HostPlatform, string? ContainerName, string? ContainerImage, string Reachability, string Access, string? AccessReasonCode,
     string FullBackup, string? FullBackupReasonCode);
 
-/// <summary>
-/// A database service an agent found. Absence is never deletion: an instance that is not seen becomes <see cref="DiscoveryPresence.Missing"/>
-/// after <see cref="MissesBeforeMissing"/> consecutive complete scans and comes back as <see cref="DiscoveryChangeKind.Reappeared"/>.
-/// The credential binding is only the agent-local reference name and connection flags, never a secret.
-/// </summary>
 public sealed class DiscoveredInstance : ITenantOwned
 {
     public const int MissesBeforeMissing = 2;
@@ -60,7 +54,6 @@ public sealed class DiscoveredInstance : ITenantOwned
         Access = observation.Access;
         FullBackup = observation.FullBackup;
         Assign(observation, now);
-        // After Assign: its "already known" test is whether this has been set.
         FirstSeenAt = now;
     }
 
@@ -94,12 +87,10 @@ public sealed class DiscoveredInstance : ITenantOwned
     public DateTimeOffset LastSeenAt { get; private set; }
     public DiscoveryChangeKind? LastChangeKind { get; private set; }
     public DateTimeOffset? LastChangeAt { get; private set; }
-    /// <summary>When the database list was last actually enumerated; null if never (credentials missing so far).</summary>
     public DateTimeOffset? DatabasesCheckedAt { get; private set; }
 
     public bool HasBinding => CredentialReference is not null || IntegratedSecurity;
 
-    /// <summary>Records one sighting. Returns the change it caused, if any.</summary>
     public DiscoveryChangeKind? Observe(InstanceObservation observation, DateTimeOffset now)
     {
         DiscoveryChangeKind? change = null;
@@ -129,7 +120,6 @@ public sealed class DiscoveredInstance : ITenantOwned
         return change;
     }
 
-    /// <summary>Records that a complete scan of this instance's source did not see it.</summary>
     public bool MarkNotSeen(DateTimeOffset now)
     {
         MissCount++;
@@ -165,10 +155,6 @@ public sealed class DiscoveredInstance : ITenantOwned
         Source != observation.Source || Host != observation.Host || Port != observation.Port || ContainerImage != observation.ContainerImage
         || Differs(Version, observation.Version) || Differs(Edition, observation.Edition);
 
-    /// <summary>
-    /// A scan that could not read a value (no credential) says nothing about it, and the cheap handshake reports a shorter dotted version
-    /// (<c>17.0.5015</c>) of the same server the provider reports in full (<c>17.0.5015.4</c>); neither is a change.
-    /// </summary>
     private static bool Differs(string? stored, string? observed) =>
         stored is not null && observed is not null && stored != observed
         && !stored.StartsWith(observed + ".", StringComparison.Ordinal) && !observed.StartsWith(stored + ".", StringComparison.Ordinal);
@@ -190,7 +176,6 @@ public sealed class DiscoveredInstance : ITenantOwned
         ContainerName = observation.ContainerName;
         ContainerImage = observation.ContainerImage;
         Reachability = observation.Reachability;
-        // "Unknown" access means this scan did not look (a targeted scan of another instance): what is already known stays.
         var keepKnownAccess = observation.Access == "Unknown" && FirstSeenAt != default;
         Access = keepKnownAccess ? Access : observation.Access;
         AccessReasonCode = keepKnownAccess ? AccessReasonCode : observation.AccessReasonCode;

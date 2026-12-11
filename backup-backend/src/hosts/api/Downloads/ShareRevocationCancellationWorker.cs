@@ -5,7 +5,6 @@ using Npgsql;
 
 namespace BackupPlatform.Api.Downloads;
 
-/// <summary>Listens for PostgreSQL share revocation notifications and periodically reconciles active share downloads.</summary>
 public sealed class ShareRevocationCancellationWorker(
     ActiveDownloadRegistry registry,
     DbContextOptions<PlatformDbContext> dbOptions,

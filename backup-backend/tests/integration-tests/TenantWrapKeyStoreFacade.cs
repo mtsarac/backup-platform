@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both wrap-key stores: key use runs bound to the tenant the call names, rotation and retirement on the platform-operations store.</summary>
 internal sealed class TenantWrapKeyStoreFacade(DbContextOptions<PlatformDbContext> options, ISecretStore secrets, TimeProvider time) : ITenantWrapKeyStore, ITenantWrapKeyPlatformStore
 {
     public static TenantWrapKeyStoreFacade From(IServiceProvider services) => new(services.GetRequiredService<DbContextOptions<PlatformDbContext>>(), services.GetRequiredService<ISecretStore>(), TimeProvider.System);

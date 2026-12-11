@@ -30,7 +30,6 @@ using AgentTransport::BackupPlatform.Agent.Transport;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>The management API (tenant administrators) and the policy call (the running attempt's agent), through real HTTP. The agent paces its own upload; the backend relays no body.</summary>
 public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static async Task<JsonElement> GetAsync(BackupApiScenario scenario, BrowserSession? session = null)
@@ -86,7 +85,6 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var jobId = await scenario.CreateJobAsync();
 
-        // Create a profile
         var newProfile = new
         {
             name = "Office Hours",
@@ -102,22 +100,18 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
         var profileId = createdJson.GetProperty("id").GetGuid();
         Assert.Equal("Office Hours", createdJson.GetProperty("name").GetString());
 
-        // List profiles
         using var listRes = await scenario.Admin.GetAsync(scenario.Root + "/bandwidth-profiles");
         Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
         var list = AgentWorld.ReadJson(listRes).EnumerateArray().ToList();
         Assert.Contains(list, p => p.GetProperty("id").GetGuid() == profileId);
 
-        // Assign to Job
         using var assignJobRes = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/upload-bandwidth/jobs/{jobId}/profile", new { profileId });
         Assert.Equal(HttpStatusCode.OK, assignJobRes.StatusCode);
 
-        // Verify in settings
         var settings = await GetAsync(scenario);
         var jobItem = settings.GetProperty("jobs").EnumerateArray().Single(j => j.GetProperty("jobId").GetGuid() == jobId);
         Assert.Equal(profileId, jobItem.GetProperty("profileId").GetGuid());
 
-        // Delete profile
         using var deleteRes = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/bandwidth-profiles/{profileId}");
         Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
     }
@@ -246,7 +240,6 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
         await scenario.StartAttemptAsync(claim);
         using var response = await PolicyAsync(scenario, claim);
         var policy = AgentWorld.ReadJson(response).Deserialize<UploadPolicyResponse>(JsonSerializerOptions.Web)!;
-        // The profile's 5 MB/s lies above the static job ceiling, so the lower one holds in both cases; the other ceilings stay in force too.
         Assert.Equal(16_000, policy.JobBytesPerSecond);
         Assert.Equal(16_000, policy.EffectiveBytesPerSecond);
         Assert.Equal(32_000, policy.AgentBytesPerSecond);
@@ -509,7 +502,6 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
         Assert.Empty((await GetAsync(scenario)).GetProperty("agents").EnumerateArray());
         using var theirs = await other.Admin.GetAsync(BackupApiScenario.RootOf(other) + "/upload-bandwidth");
         Assert.Empty(AgentWorld.ReadJson(theirs).GetProperty("agents").EnumerateArray());
-        // A member of another tenant cannot read or change this tenant's limits through this tenant's route.
         using var read = await other.Admin.GetAsync(scenario.Root + "/upload-bandwidth");
         using var write = await other.Admin.SendAsync(HttpMethod.Put, scenario.Root + "/upload-bandwidth/tenant", new { bytesPerSecond = 2_000_000 });
         Assert.NotEqual(HttpStatusCode.OK, read.StatusCode);
@@ -542,7 +534,6 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
         Assert.Equal(HttpStatusCode.BadRequest, emptyLease.StatusCode);
         using var anonymous = await scenario.World.Anonymous.PostAsJsonAsync($"/api/agent/tasks/{claim.AttemptId}/upload-policy", new UploadPolicyRequest { LeaseToken = claim.LeaseToken });
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        // Another tenant's agent holding the right lease token still cannot read this attempt's policy.
         var other = await scenario.World.CreateTenantAsync();
         var stranger = await scenario.World.DeclareBackupCapabilityAsync(await scenario.World.EnrollAsync(other));
         using var foreign = await PolicyAsync(scenario, claim, agent: stranger);

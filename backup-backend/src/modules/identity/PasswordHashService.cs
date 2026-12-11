@@ -4,12 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.Identity;
 
-/// <summary>Uses ASP.NET's versioned Identity password hashing primitive, never application-defined cryptography.</summary>
-/// <remarks>
-/// IdentityV3 uses salted PBKDF2; successful verification of an older format can request rehashing.
-/// Unknown identifiers perform dummy verification to reduce timing differences, not to promise constant-time HTTP responses.
-/// Plaintext passwords are transient method inputs and must never be logged or stored.
-/// </remarks>
 public sealed class PasswordHashService
 {
     private const int MaximumPasswordLength = 1024;

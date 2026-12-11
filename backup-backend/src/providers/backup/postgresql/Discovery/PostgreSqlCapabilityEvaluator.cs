@@ -2,7 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Discovery;
 
-/// <summary>Evaluates what a server and a database allow. Pure; every explanation is a fixed sentence that never embeds server-supplied text.</summary>
 internal static class PostgreSqlCapabilityEvaluator
 {
     public static DatabaseCapabilitySet EvaluateInstance(PostgreSqlServerInfo server)
@@ -28,7 +27,6 @@ internal static class PostgreSqlCapabilityEvaluator
         ]);
     }
 
-    /// <summary>The database-level view: backup capabilities are withdrawn for a database that cannot be dumped (template0 refuses connections; a login without CONNECT cannot dump).</summary>
     public static DatabaseCapabilitySet EvaluateDatabase(DatabaseCapabilitySet instance, PostgreSqlDatabaseInfo database)
     {
         if (database.AllowsConnections && database.CanConnect)

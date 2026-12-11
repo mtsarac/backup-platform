@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Agent-driven repair execution and the automatic repair worker, on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlReplicaRepairPlatformStore(DbContextOptions<PlatformDbContext> options) : IReplicaRepairPlatformStore
 {
     private readonly ReplicaRepairStoreCore core = new(_ => PlatformOperationsDbContext.Create(options));

@@ -7,10 +7,6 @@ using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// A slot is a live (Leased/Running, unexpired) attempt. The agent, tenant and global limits are enforced by counting those rows under
-/// a database lock, so they hold across store instances, backend restarts and crashed agents.
-/// </summary>
 public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly BackupStoreHarness _kit = new(fixture);
@@ -21,7 +17,6 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(1, new BackupExecutionOptions().AgentMaxConcurrentBackups);
         var agent = await _kit.AddAgentAsync();
         var backlog = await BacklogAsync(_kit, agent, 2);
-        // Only the global limit is lifted (it spans the shared database); the agent limit is the untouched default.
         var store = _kit.Store(new BackupExecutionOptions { GlobalMaxConcurrentBackups = Unbounded });
 
         var first = (await ClaimAsync(store, agent, T0))!;
@@ -62,7 +57,7 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var renewed = await store.RenewLeaseAsync(Command(held, T0.AddSeconds(100)), Lease, default);
         Assert.Equal(T0.AddSeconds(220), renewed!.LeaseExpiresAt);
 
-        Assert.Null(await ClaimAsync(store, agent, T0 + Lease)); // the original expiry would have freed the slot
+        Assert.Null(await ClaimAsync(store, agent, T0 + Lease));
         Assert.Null(await ClaimAsync(store, agent, T0.AddSeconds(219)));
         Assert.Equal(backlog.Runs[1].Id, (await ClaimAsync(store, agent, T0.AddSeconds(220)))!.Run.Id);
     }
@@ -72,7 +67,6 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
     {
         var tenantA = await _kit.AddTenantAsync();
         var tenantB = await _kit.AddTenantAsync();
-        // The agent limit is out of the way, so the tenant limit is the only thing that can stop tenant A's third agent.
         var store = _kit.Store(Limits(agent: 5, tenant: 2));
         var a = new List<StoreAgent>();
         for (var i = 0; i < 3; i++)
@@ -86,7 +80,7 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var firstA = (await ClaimAsync(store, a[0], T0))!;
         Assert.NotNull(await ClaimAsync(store, a[1], T0));
         Assert.Null(await ClaimAsync(store, a[2], T0));
-        Assert.NotNull(await ClaimAsync(store, b, T0)); // the global limit is unbounded here: only tenant B's own count matters
+        Assert.NotNull(await ClaimAsync(store, b, T0));
         Assert.Null(await ClaimAsync(store, a[2], T0.AddSeconds(1)));
 
         await CompleteAsync(store, firstA, Failed("PreCheckFailed"), T0.AddSeconds(2));
@@ -103,14 +97,14 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var store = _kit.Store(Limits(agent: 1, tenant: 2, overrides: new()
         {
             [raised.Value.ToString()] = 3,
-            [lowered.Value.ToString("B").ToUpperInvariant()] = 1, // {ABC...}: a configuration file may spell the same id differently
+            [lowered.Value.ToString("B").ToUpperInvariant()] = 1,
             [respelled.Value.ToString("N").ToUpperInvariant()] = 4
         }));
 
         async Task<int> ClaimsOfAsync(TenantId tenant)
         {
             var claims = 0;
-            for (var i = 0; i < 5; i++) // five agents, each with work, so only the tenant limit decides
+            for (var i = 0; i < 5; i++)
             {
                 var agent = new StoreAgent(tenant, await _kit.AddAgentToAsync(tenant));
                 await BacklogAsync(_kit, agent, 1);
@@ -144,16 +138,14 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         Assert.NotNull(await ClaimAsync(store, agents["A1"], T0));
         var b1 = (await ClaimAsync(store, agents["B1"], T0))!;
         Assert.NotNull(await ClaimAsync(store, agents["C1"], T0));
-        // Tenant D has nothing running and agent D1 is idle: only the global limit, filled by three other tenants, can refuse it.
         Assert.Null(await ClaimAsync(store, agents["D1"], T0.AddSeconds(1)));
         Assert.Null(await ClaimAsync(store, agents["A2"], T0.AddSeconds(1)));
         Assert.Equal(3, (await LiveSlotsAsync(kit.Database.ConnectionString, T0.AddSeconds(1))).Sum(slot => slot.Count));
 
-        await CompleteAsync(store, b1, Failed("PreCheckFailed"), T0.AddSeconds(2)); // a slot freed by another tenant is enough
+        await CompleteAsync(store, b1, Failed("PreCheckFailed"), T0.AddSeconds(2));
         Assert.NotNull(await ClaimAsync(store, agents["D1"], T0.AddSeconds(3)));
         Assert.Null(await ClaimAsync(store, agents["A2"], T0.AddSeconds(3)));
 
-        // A1 and C1 leased at T0 and went silent; their expired leases stop counting globally.
         Assert.NotNull(await ClaimAsync(store, agents["A2"], T0 + Lease));
     });
 
@@ -168,11 +160,8 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
             var tenant = await kit.AddTenantAsync();
             for (var a = 0; a < agentsPerTenant; a++) agents.Add(new StoreAgent(tenant, await kit.AddAgentToAsync(tenant)));
         }
-        // More queued runs per agent than it can ever claim below, so a null claim always means "a limit said no".
         await Task.WhenAll(agents.Select(agent => BacklogAsync(kit, agent, 12)));
 
-        // Saturation: 36 polls hit the database at once, each through its own store instance. Demand (12 agents) exceeds the
-        // global limit, so exactly the limit must be granted, no more and no less. Repeated because races are probabilistic.
         for (var round = 0; round < 3; round++)
         {
             var claims = (await Task.WhenAll(agents.SelectMany(agent => Enumerable.Range(0, pollsPerAgent)
@@ -189,8 +178,6 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
             Assert.Empty(await LiveSlotsAsync(kit.Database.ConnectionString, T0));
         }
 
-        // Churn: every agent keeps claiming and finishing while a monitor samples the table. The limits must hold at every instant,
-        // not only once the dust has settled.
         using var stop = new CancellationTokenSource();
         var monitor = MonitorPeaksAsync(kit.Database.ConnectionString, stop.Token);
         var granted = await Task.WhenAll(agents.Select(agent => Task.Run(async () =>
@@ -243,13 +230,12 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
                 break;
             case "Cancelled":
                 Assert.Equal(BackupStatus.Running, (await store.RequestCancellationAsync(agent.TenantId, held.Run.Id, T0.AddSeconds(10), default))!.Status);
-                // Cancellation is cooperative: the slot stays taken until the agent has actually stopped.
                 Assert.Null(await ClaimAsync(store, agent, T0.AddSeconds(11)));
                 await CompleteAsync(store, held, Cancelled(), freedAt);
                 break;
             default:
                 freedAt = T0 + Lease;
-                await store.ExpireStaleAsync(freedAt, default); // database-wide: other tests' abandoned leases may be flipped too
+                await store.ExpireStaleAsync(freedAt, default);
                 Assert.Equal(BackupStatus.AgentLost, (await store.GetRunAsync(agent.TenantId, held.Run.Id, default))!.Attempts.Single().Status);
                 break;
         }
@@ -269,12 +255,12 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var expiry = T0 + Lease;
 
         Assert.Null(await ClaimAsync(store, agent, expiry.AddSeconds(-1)));
-        var next = await ClaimAsync(store, agent, expiry); // no ExpireStaleAsync call anywhere in this test
+        var next = await ClaimAsync(store, agent, expiry);
 
         Assert.Equal(backlog.Runs[1].Id, next!.Run.Id);
         var run = (await store.GetRunAsync(agent.TenantId, lost.Run.Id, default))!;
         Assert.Equal(BackupStatus.AgentLost, run.Attempts.Single().Status);
-        Assert.Equal(BackupStatus.RetryPending, run.Status); // same outcome as if the stale detector had found it: AgentLost is retried
+        Assert.Equal(BackupStatus.RetryPending, run.Status);
         Assert.Equal(BackupMutationResult.Conflict, await store.CompleteAttemptAsync(Command(lost, expiry), Failed("InternalError"), default));
         Assert.Null(await store.RenewLeaseAsync(Command(lost, expiry), Lease, default));
     }
@@ -291,7 +277,6 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var abandoned = (await ClaimAsync(store, silent, T0))!;
 
         Assert.Null(await ClaimAsync(store, other, T0.AddSeconds(1)));
-        // The silent agent never polls or reports again, so nothing flips its attempt; its lease simply runs out.
         Assert.Equal(backlog.Runs[0].Id, (await ClaimAsync(store, other, T0 + Lease))!.Run.Id);
 
         await store.ExpireStaleAsync(T0 + Lease, default);
@@ -310,7 +295,6 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var limits = Limits(agent: 1, tenant: 1);
         var claim = (await ClaimAsync(_kit.Store(limits), holder, T0))!;
 
-        // The first backend instance is gone; the second starts with no memory and fresh connection options.
         var restarted = _kit.Store(limits);
         Assert.Null(await ClaimAsync(restarted, waiting, T0.AddSeconds(30)));
         await CompleteAsync(restarted, claim, Failed("PreCheckFailed"), T0.AddSeconds(31));
@@ -324,7 +308,7 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var agent = await _kit.AddAgentAsync();
         var backlog = await BacklogAsync(_kit, agent, 2);
         var limits = Limits(agent: 1);
-        await ClaimAsync(_kit.Store(limits), agent, T0); // claimed, then the process died: nobody will ever complete or expire it
+        await ClaimAsync(_kit.Store(limits), agent, T0);
 
         var restarted = _kit.Store(limits);
         Assert.Null(await ClaimAsync(restarted, agent, T0.AddSeconds(60)));
@@ -332,8 +316,8 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Theory]
-    [InlineData(60, true)]  // the newer run appeared after the retry became eligible (T0+35s): the retry keeps its place in line
-    [InlineData(10, false)] // the newer run appeared before it: eligibility, not the older run's age, orders the queue
+    [InlineData(60, true)]
+    [InlineData(10, false)]
     public async Task RetryAttemptIsOrderedByWhenItBecameEligible(int newerRunCreatedSecond, bool retryFirst)
     {
         var agent = await _kit.AddAgentAsync();
@@ -342,9 +326,8 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var older = await _kit.StartRunAsync(store, job, "older", T0);
         var attempt = (await ClaimAsync(store, agent, T0))!;
         await StartAttemptAsync(store, attempt, T0);
-        await CompleteAsync(store, attempt, Failed("OperationTimedOut"), T0.AddSeconds(5)); // retried 30 s later: eligible at T0+35s
+        await CompleteAsync(store, attempt, Failed("OperationTimedOut"), T0.AddSeconds(5));
         var newer = await _kit.StartRunAsync(store, job, "newer", T0.AddSeconds(newerRunCreatedSecond));
-        // Database-wide scan on a shared database: only this test's run is asserted on.
         Assert.Contains(await store.StartDueRetriesAsync(T0.AddMinutes(10), 500, default), started => started.RunId == older.Id);
 
         var order = new[] { (await ClaimAsync(store, agent, T0.AddMinutes(10)))!, (await ClaimAsync(store, agent, T0.AddMinutes(10)))! };
@@ -360,7 +343,6 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         var job = await _kit.AddJobAsync(agent);
         var store = _kit.Store(Limits(agent: 20));
 
-        // Six runs created one second apart fail together, so their retry attempts are eligible at exactly the same instant.
         var runs = new List<BackupRun>();
         for (var i = 0; i < 6; i++) runs.Add(await _kit.StartRunAsync(store, job, $"retry-{i}", T0.AddSeconds(i)));
         foreach (var run in runs)
@@ -370,14 +352,13 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
             await StartAttemptAsync(store, claim, T0.AddSeconds(61));
             await CompleteAsync(store, claim, Failed("OperationTimedOut"), T0.AddSeconds(100));
         }
-        var started = await store.StartDueRetriesAsync(T0.AddSeconds(200), 500, default); // database-wide scan: assert on this test's runs only
+        var started = await store.StartDueRetriesAsync(T0.AddSeconds(200), 500, default);
         Assert.All(runs, run => Assert.Contains(started, retry => retry.RunId == run.Id));
 
         var order = new List<Guid>();
         for (var i = 0; i < 6; i++) order.Add((await ClaimAsync(store, agent, T0.AddSeconds(200)))!.Run.Id);
         Assert.Equal(runs.Select(run => run.Id), order);
 
-        // Same run creation instant AND same eligibility: the only thing left to order by is the id.
         var peer = await _kit.AddAgentAsync();
         var peerJob = await _kit.AddJobAsync(peer);
         var peerStore = _kit.Store(Limits(agent: 20));
@@ -385,14 +366,12 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         for (var i = 0; i < 6; i++) simultaneous.Add((await _kit.StartRunAsync(peerStore, peerJob, $"same-instant-{i}", T0)).Id);
         var claimed = new List<Guid>();
         for (var i = 0; i < 6; i++) claimed.Add((await ClaimAsync(peerStore, peer, T0))!.Run.Id);
-        // PostgreSQL compares uuids bytewise in RFC 4122 order, which is what ToByteArray(bigEndian: true) yields.
         Assert.Equal(simultaneous.OrderBy(id => Convert.ToHexString(id.ToByteArray(bigEndian: true)), StringComparer.Ordinal), claimed);
     }
 
     [Fact]
     public Task LargeBacklogOfOneTenantDoesNotStarveAnotherTenantsAgent() => WithIsolatedDatabaseAsync(async kit =>
     {
-        // Global capacity 3; a tenant may hold at most 2 of it. Tenant A has a huge queue on every agent and polls first.
         var store = kit.Store(Limits(agent: 1, tenant: 2, global: 3));
         var tenantA = await kit.AddTenantAsync();
         var busy = new List<StoreAgent>();

@@ -9,13 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>What an agent receives from a poll: enough to call back for that attempt.</summary>
 internal sealed record TaskClaim(Guid RunId, Guid AttemptId, int AttemptNumber, Guid LeaseToken);
 
-/// <summary>
-/// One tenant with an administrator and one enrolled agent on a real API host, driven only through HTTP (browser session for operators,
-/// agent credentials for the agent) plus the two hosted-service entry points a test cannot wait for: the retry scan and the stale-lease sweep.
-/// </summary>
 internal sealed class BackupApiScenario : IAsyncDisposable
 {
     private BackupApiScenario(AgentWorld world, TenantSetup setup, EnrolledAgent agent)
@@ -36,7 +31,6 @@ internal sealed class BackupApiScenario : IAsyncDisposable
 
     public static async Task<BackupApiScenario> CreateAsync(PostgreSqlFixture database, IReadOnlyDictionary<string, string?>? configuration = null, MutableClock? clock = null, bool entitled = true, bool kestrel = false, Action<IServiceCollection>? configureServices = null)
     {
-        // Polling is rate limited per agent per minute; scenarios that loop must not trip it.
         var world = await AgentWorld.CreateAsync(database, limits: new AgentRateLimitOptions { PollPerAgent = 1000 }, clock: clock, configuration: configuration, kestrel: kestrel, configureServices: configureServices);
         var setup = await world.CreateTenantAsync();
         if (entitled) await world.EntitleAsync(setup.Tenant);
@@ -55,7 +49,6 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         return await World.SignInAsync(account);
     }
 
-    // ---- jobs and runs (browser side) ----
 
     public static object JobBody(Guid agentId, object? retryPolicy = null, string? overlapPolicy = null) => new
     {
@@ -110,7 +103,6 @@ internal sealed class BackupApiScenario : IAsyncDisposable
     public Task<HttpResponseMessage> CancelRawAsync(Guid runId) =>
         Admin.SendAsync(HttpMethod.Post, Root + $"/backup-runs/{runId}/cancel");
 
-    // ---- the agent side ----
 
     public async Task<TaskClaim?> PollAsync(EnrolledAgent? agent = null)
     {
@@ -143,7 +135,6 @@ internal sealed class BackupApiScenario : IAsyncDisposable
 
     public Task<HttpResponseMessage> CompleteRawAsync(TaskClaim claim, BackupTaskCompletionRequest request, EnrolledAgent? agent = null) => AgentCallAsync(claim, "complete", WithDestinationReports(request), agent);
 
-    // An agent reports every destination it transferred to; a test that only names the artifact's replicas sends the report a real agent would.
     private static BackupTaskCompletionRequest WithDestinationReports(BackupTaskCompletionRequest request) =>
         request.Destinations.Count != 0 || request.Artifact is not { } artifact ? request : request with
         {
@@ -163,7 +154,6 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    /// <summary>Claims, starts and fails the next task the way an agent does, and returns the claim.</summary>
     public async Task<TaskClaim> FailNextAsync(string code)
     {
         var claim = await ClaimAsync();
@@ -182,7 +172,6 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         return claim;
     }
 
-    /// <summary>A completion that passes the backend's artifact validation for the job created by <see cref="JobBody"/>.</summary>
     public BackupTaskCompletionRequest SuccessRequest(TaskClaim claim, Guid? token = null, string database = "master")
     {
         var now = Clock.GetUtcNow();
@@ -219,19 +208,15 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         };
     }
 
-    // ---- time-driven hosted services, driven directly ----
 
-    /// <summary>One retry scan. The host's own worker may have started the retry first; assert on the run, not on this count.</summary>
     public Task<int> ScanRetriesAsync() => World.Factory.Services.GetRequiredService<BackupRetryWorker>().ScanAsync(CancellationToken.None);
 
-    /// <summary>The stale-lease sweep at the scenario clock's current time (the host's own detector may have run it already).</summary>
     public async Task ExpireStaleAsync()
     {
         await using var scope = World.Factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IBackupRunPlatformStore>().ExpireStaleAsync(Clock.GetUtcNow(), CancellationToken.None);
     }
 
-    // ---- reading run views ----
 
     public static IReadOnlyList<JsonElement> AttemptsOf(JsonElement run) => run.GetProperty("attempts").EnumerateArray().ToList();
 

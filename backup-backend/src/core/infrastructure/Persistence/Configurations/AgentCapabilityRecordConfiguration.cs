@@ -6,11 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>
-/// One row per capability of an agent's last synced snapshot; the whole snapshot is replaced in one transaction by
-/// <c>PostgreSqlAgentCapabilityStore</c>. Not versioned with xmin: rows are never updated, only deleted and inserted
-/// under the agent's row lock.
-/// </summary>
 internal sealed class AgentCapabilityRecordConfiguration : IEntityTypeConfiguration<AgentCapabilityRecord>
 {
     public void Configure(EntityTypeBuilder<AgentCapabilityRecord> builder)

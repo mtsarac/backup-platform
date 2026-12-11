@@ -24,7 +24,6 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
         var anomalies = await store.ReadRecentSizeAnomaliesAsync(tenantId, now, cancellationToken);
         var critical = jobs.Count(job => job.State == BackupHealthState.Critical);
         var degraded = jobs.Count(job => job.State == BackupHealthState.Degraded);
-        // TenantHealthState is the worst job state, not the average, so one broken job is never hidden behind healthy ones.
         BackupHealthState? state = jobs.Length == 0 ? null : critical > 0 ? BackupHealthState.Critical : degraded > 0 ? BackupHealthState.Degraded : BackupHealthState.Healthy;
         return new(now, jobs.Length, average, state, jobs.Count(job => job.State == BackupHealthState.Healthy), degraded, critical, jobs,
             await store.ReadCapacityRisksAsync(tenantId, now, cancellationToken), anomalies.Items, anomalies.Total);
@@ -52,7 +51,6 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
     {
         if (evidence.Job.Schedule is not { } schedule) return new(0, 40, "Unavailable", "schedule_unavailable");
         if (evidence.LastSucceededAt is not { } last || last > now) return new(0, 40, "Unavailable", "backup_missing");
-        // Use actual consecutive UTC occurrences, preserving irregular cron periods and DST rather than inventing a daily interval.
         var first = schedule.NextOccurrenceAfter(last);
         var second = first is { } occurrence ? schedule.NextOccurrenceAfter(occurrence) : null;
         if (first is null || second is null || second <= first) return new(0, 40, "Unavailable", "schedule_unavailable");

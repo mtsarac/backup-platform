@@ -6,10 +6,6 @@ using static BackupPlatform.IntegrationTests.RestoreWorld;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The lifecycle of a restore through the real store: claim, start, lease renewal, progress, completion, cancellation and expiry. Every instant is explicit,
-/// every expectation is read back from the database rows, and every terminal path must release the replica pin in the same change.
-/// </summary>
 public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly RestoreWorld _world = new(fixture);
@@ -73,7 +69,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
 
         Assert.Null(await ClaimAsync(store, sibling, At(5)));
         Assert.Null(await ClaimAsync(store, foreign.Agent, At(5)));
-        // The tenant is part of the key: the right agent id under another tenant finds nothing either.
         Assert.Null(await store.ClaimNextAsync(foreign.TenantId, seed.AgentId, At(5), Lease, Unclaimed, default));
         Assert.Equal(operation.Id, (await MustClaimAsync(store, seed.Agent, At(5))).Operation.Id);
     }
@@ -240,7 +235,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(store, claim, At(20), Succeeded()));
         var first = await _world.OperationAsync(operation.Id);
 
-        // The agent retries after a lost response, later and from another node: still the same outcome, still 'accepted', nothing rewritten.
         var again = await CompleteAsync(_world.Store(), claim, At(500), Succeeded());
 
         Assert.Equal(BackupMutationResult.Accepted, again);
@@ -259,7 +253,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         var claim = await RunToAsync(store, seed.Agent, At(10));
         const string reported = "{\"warnings\":[],\"databaseState\":\"ONLINE\",\"fileMappings\":[{\"logicalName\":\"data\",\"sizeBytes\":1}]}";
         Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(store, claim, At(20), Succeeded(reported)));
-        // jsonb keeps neither the key order nor the spacing of what was reported.
         Assert.NotEqual(reported, (await _world.OperationAsync(operation.Id)).ResultJson);
 
         Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(store, claim, At(30), Succeeded(reported)));
@@ -298,7 +291,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(RestoreStatus.Failed, (await _world.OperationAsync(operation.Id)).Status);
     }
 
-    // ---- cancellation ----
 
     [Fact]
     public async Task CancellingAPendingRestoreEndsItAtOnceUntouchedAndReleasesThePin()
@@ -340,7 +332,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(BackupMutationResult.Accepted, renewal.Result);
         Assert.True(renewal.CancellationRequested);
 
-        // The agent stops the RESTORE statement and says honestly what it left behind: the database is half restored and stays reported that way.
         Assert.Equal(BackupMutationResult.Accepted, await CompleteAsync(store, claim, At(35), Cancelled(RestoreTargetState.PartiallyRestored)));
         var done = await _world.OperationAsync(operation.Id);
         Assert.Equal((RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, RestoreTargetState.PartiallyRestored), (done.Status, done.FailureCode, done.TargetState));
@@ -405,7 +396,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
             }
             else
             {
-                // The claim won: the agent holds the lease and is told to stop; the restore is not silently cancelled behind its back.
                 Assert.Equal(RestoreStatus.Leased, stored.Status);
                 Assert.Equal(At(11), stored.CancellationRequestedAt);
                 Assert.True(stored.Pin.IsActive);
@@ -413,7 +403,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         }
     }
 
-    // ---- expiry ----
 
     [Fact]
     public async Task LostRunningLeaseReportsUnknownDespiteStaleDownloadProgressAndReleasesItsPin()
@@ -490,7 +479,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         var store = _world.Store();
         var operation = await _world.CreateAsync(seed, store, At(0));
 
-        // The sweeps are global (they also end other tests' leftovers), so what is asserted is this restore, not how many the sweep touched.
         await store.ExpireUnclaimedAsync(At(0) + Unclaimed - TimeSpan.FromMilliseconds(1), Unclaimed, default);
         Assert.Equal(RestoreStatus.Pending, (await _world.OperationAsync(operation.Id)).Status);
         Assert.True(await store.ExpireUnclaimedAsync(At(0) + Unclaimed, Unclaimed, default) >= 1);
@@ -512,7 +500,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         var operation = await _world.CreateAsync(seed, store, At(0));
         await RunToAsync(store, seed.Agent, At(10));
 
-        // The sweep is global (it also ends other tests' leftovers), so what is asserted is this restore.
         await store.ExpireUnclaimedAsync(At(0) + Unclaimed * 5, Unclaimed, default);
         Assert.Equal(RestoreStatus.Running, (await _world.OperationAsync(operation.Id)).Status);
     }

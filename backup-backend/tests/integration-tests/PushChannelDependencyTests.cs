@@ -2,11 +2,6 @@ using System.Reflection;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The push channel must stay a transport: it may know the Agents module and API security, never a backup, storage,
-/// snapshot or secret provider implementation. Checked on the compiled member signatures of every type in the
-/// <c>BackupPlatform.Api.Push</c> namespace.
-/// </summary>
 public sealed class PushChannelDependencyTests
 {
     private static readonly string[] ForbiddenNamespacePrefixes =

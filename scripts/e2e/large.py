@@ -7,7 +7,7 @@ from lib import ST, scenario
 
 STALL_S = 60
 BIG = "e2e_big"
-PGQ = "select count(*)||'|'||md5(string_agg(md5(name||payload), ',' order by id)) from big"  # per-row md5 keeps the aggregate far below the 1 GB string limit
+PGQ = "select count(*)||'|'||md5(string_agg(md5(name||payload), ',' order by id)) from big"
 
 
 def big_hash(db):

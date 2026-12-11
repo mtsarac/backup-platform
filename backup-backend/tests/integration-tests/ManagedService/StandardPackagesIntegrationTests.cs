@@ -30,8 +30,6 @@ public sealed class StandardPackagesIntegrationTests(PostgreSqlFixture fixture) 
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         Assert.Equal(Standard, await StandardPlansAsync(admin));
 
-        // An upgraded deployment: two packages missing, one with a wrong limit. The migration statement repairs exactly that and is repeatable.
-        // Renamed rather than deleted: a subscription of another test may reference them.
         await using (var context = fixture.CreatePlatformContext())
         {
             var fiveId = await context.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM plans WHERE \"NormalizedName\" = '5 gb'").SingleAsync();
@@ -72,7 +70,6 @@ public sealed class StandardPackagesIntegrationTests(PostgreSqlFixture fixture) 
         var again = await CallAsync(admin, HttpMethod.Delete, path);
         Assert.Equal((HttpStatusCode.NotFound, "subscription_not_found"), (again.Status, again.Error));
 
-        // A package assigned after removal admits again.
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, path, new { planId = plans["1 GB"] })).Status);
         Assert.True((await CallAsync(admin, HttpMethod.Get, quota)).Json.GetProperty("newBackupsAllowed").GetBoolean());
 

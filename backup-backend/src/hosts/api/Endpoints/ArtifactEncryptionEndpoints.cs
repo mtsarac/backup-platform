@@ -36,10 +36,6 @@ public sealed record RotateWrapKeyResponse(WrapKeyResponse Key, WrapKeyResponse?
 
 public sealed record RetireWrapKeyResponse(WrapKeyResponse Key);
 
-/// <summary>
-/// Artifact encryption key administration. Wrap key rotation and retirement are PlatformAdmin-only (the tenant never handles its wrap key); the tenant's own
-/// recovery recipient is managed by its Owners and Admins. Nothing here ever returns key material: only ids, versions, states and counts.
-/// </summary>
 public static class ArtifactEncryptionEndpoints
 {
     public static IEndpointRouteBuilder MapArtifactEncryptionEndpoints(this IEndpointRouteBuilder endpoints)

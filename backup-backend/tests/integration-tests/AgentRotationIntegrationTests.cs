@@ -85,7 +85,6 @@ public sealed class AgentRotationIntegrationTests(PostgreSqlFixture fixture) : I
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var agent = await world.EnrollAsync(await world.CreateTenantAsync());
-        // The response carrying this secret was lost; the agent never stored it and still holds only the old credential.
         var lost = await world.BeginRotationAsync(agent.CredentialId, agent.Secret);
         using var stillWorks = await world.AgentMeAsync(agent.CredentialId, agent.Secret);
         Assert.Equal(HttpStatusCode.OK, stillWorks.StatusCode);

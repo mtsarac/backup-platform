@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>The projection is a read model: it is repaired from the sources, recomputed when missing or stale, and administrators' repairs are audited.</summary>
 public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;
@@ -16,7 +15,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
     private static readonly DateTimeOffset Later = QuotaWorld.T0.AddDays(1);
     private readonly QuotaWorld _world = new(database);
 
-    /// <summary>A tenant on a 10 GB plan holding two artifacts (2 GB and 3 GB) on central storage.</summary>
     private async Task<(StoreAgent Agent, BackupJob Job)> SeedFiveGbAsync()
     {
         var agent = await _world.AgentAsync(10 * Gb);
@@ -81,7 +79,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
         Assert.Equal(7 * Gb, result.PreviousReservedBytes);
         var stored = await _world.StoredUsageAsync(tenant);
         Assert.Equal(5 * Gb, stored!.UsedBytes);
-        // ReservedBytes is the sum of unreleased reservations, and there are none.
         Assert.Equal(0, stored.ReservedBytes);
         Assert.Empty(await _world.AuditOfTenantUsageAsync(Corrected, tenant));
         Assert.Empty(await _world.AuditOfTenantUsageAsync(Rebuilt, tenant));
@@ -96,7 +93,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
         await _world.PublishCopiesAsync(agent, job, 4 * Gb, ReplicaSpec.Central);
         var started = await _world.RunStore().StartRunAsync(tenant, job.Id, $"reserve-{Guid.NewGuid():N}", QuotaWorld.T0, default);
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
-        // The same job's previous artifact (4 GB) is what the admitted run is expected to add.
         Assert.Equal(4 * Gb, (await _world.StoredUsageAsync(tenant))!.ReservedBytes);
         await _world.CorruptUsageAsync(tenant, 0, 0);
 
@@ -168,7 +164,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
         Assert.Null(reconciled.PreviousReservedBytes);
         Assert.Null(reconciled.PreviousPolicyVersion);
         Assert.Equal(5 * Gb, (await _world.StoredUsageAsync(tenant))!.UsedBytes);
-        // There was nothing stored to correct, so there is nothing to audit as a correction.
         Assert.Empty(await _world.AuditOfTenantUsageAsync(Corrected, tenant));
 
         await _world.DeleteProjectionAsync(tenant);
@@ -264,7 +259,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
         await _world.PublishCopiesAsync(agent, job, 2 * Gb, UsageTestKit.AllThree);
         await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);
 
-        // Another node changed the policy; this projection was computed under version 1 and nobody recomputed it yet.
         await using (var context = _world.Database.CreatePlatformContext())
         {
             await context.Database.ExecuteSqlInterpolatedAsync(
@@ -272,7 +266,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
         }
         Assert.Equal(2 * Gb, (await _world.StoredUsageAsync(agent.TenantId))!.UsedBytes);
 
-        // Publishing first recomputes the stale figure from the stored artifacts, then adds the new one: 6 GB + 2 replicas of 1 GB.
         await _world.PublishCopiesAsync(agent, job, Gb, ReplicaSpec.Central, ReplicaSpec.SftpLike);
 
         var stored = await _world.StoredUsageAsync(agent.TenantId);
@@ -284,7 +277,6 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
     }
 }
 
-/// <summary>The maintenance pass, on a database of its own: it looks at every tenant, so no other test's rows may be around to be counted.</summary>
 public sealed class UsageMaintenanceIntegrationTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;

@@ -3,7 +3,6 @@ using BackupPlatform.Contracts.Backups;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>The backend clock, never an agent clock, owns deletion lease expiry.</summary>
 public sealed class AgentReplicaDeletionService(IAgentReplicaDeletionStore store, BackupRetentionOptions options, TimeProvider time)
 {
     public Task<DeleteReplicaTaskSnapshot?> ClaimAsync(AgentIdentity identity, CancellationToken cancellationToken) =>

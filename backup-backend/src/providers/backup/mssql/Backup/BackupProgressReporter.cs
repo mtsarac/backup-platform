@@ -5,30 +5,8 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
-/// <summary>
-/// Turns what is observed during an execution into <see cref="BackupProgress"/> reports, and guarantees reporting never matters.
-/// <para>
-/// Stage transitions are reported synchronously, in order, and only forward through Preparing, BackingUp and Verifying; the
-/// terminal stages belong to the pipeline around the provider. Within BackingUp the percentage never decreases.
-/// </para>
-/// <para>
-/// Where the percentage comes from: the <c>STATS = 1</c> option makes the server send an informational message with number
-/// 3211 ("N percent processed.") to the very connection that runs the BACKUP, so it works for every login. The alternative,
-/// polling <c>sys.dm_exec_requests.percent_complete</c> from a second connection, is more structural but needs
-/// <c>VIEW SERVER STATE</c>, which a least-privilege <c>db_backupoperator</c> login does not have (such a login only sees its own
-/// session), so it cannot be the primary mechanism. Only message number 3211 is accepted and only its leading integer is read;
-/// anything else is ignored, because progress is advisory. A timer in the executor adds the size of the staged file as seen by
-/// the agent, which is the only byte count that is observable without extra privileges.
-/// </para>
-/// <para>
-/// Every call into the consumer is wrapped: an exception it throws is logged at debug level and swallowed. Reports are
-/// serialised under one lock so their order is the order of observation; a slow consumer can therefore delay later reports,
-/// but never changes the outcome of the backup.
-/// </para>
-/// </summary>
 internal sealed partial class BackupProgressReporter(IProgress<BackupProgress>? progress, TimeProvider time, ILogger logger)
 {
-    /// <summary>The stable message number SQL Server uses for <c>STATS</c> progress messages.</summary>
     public const int StatsMessageNumber = 3211;
 
     private readonly object _gate = new();
@@ -46,7 +24,6 @@ internal sealed partial class BackupProgressReporter(IProgress<BackupProgress>? 
         }
     }
 
-    /// <summary>Enters a stage. Returns false (and reports nothing) when the stage is not a later provider stage than the current one.</summary>
     public bool EnterStage(BackupExecutionStage stage)
     {
         if (stage is not (BackupExecutionStage.Preparing or BackupExecutionStage.BackingUp or BackupExecutionStage.Verifying))
@@ -68,7 +45,6 @@ internal sealed partial class BackupProgressReporter(IProgress<BackupProgress>? 
         }
     }
 
-    /// <summary>Handles one server message; only <c>STATS</c> progress (number 3211) with a leading integer in 0..100 produces a report.</summary>
     public void OnInfoMessage(SqlInfoMessageEventArgs args)
     {
         foreach (SqlError error in args.Errors)
@@ -114,7 +90,6 @@ internal sealed partial class BackupProgressReporter(IProgress<BackupProgress>? 
         }
     }
 
-    /// <summary>Reports the staged file's current size (and the latest known percentage, so the pair stays consistent).</summary>
     public void ReportBytes(long bytes)
     {
         lock (_gate)

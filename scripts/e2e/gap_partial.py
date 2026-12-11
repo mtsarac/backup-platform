@@ -81,10 +81,9 @@ def killed_agent():
     j = mk(t, ag, "killed", 300, "vol2"); rid = g.start_run(t, j)
     mid = midflight(t, rid, before)
     subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", f"{g.PFX}{KEY}-agent"], check=True)
-    subprocess.run(["systemctl", "--user", "stop", f"{g.PFX}{KEY}-agent"], check=False); time.sleep(1)  # no automatic restart: the sweep must run only after the backdating
+    subprocess.run(["systemctl", "--user", "stop", f"{g.PFX}{KEY}-agent"], check=False); time.sleep(1)
     left = {k: v for k, v in partials().items() if k not in before}; assert left, "kill left no partial"
     r = t.raw("POST", f"/backup-runs/{rid}/cancel", {}); assert r.status_code < 300, r.text[:200]
-    # the agent is down: the backend ends the attempt itself once the lease is gone
     d = t.wait(f"/backup-runs/{rid}", timeout=900, stop_on=TERMINAL)
     old = time.time() - 13 * 3600
     for k in left: os.utime(ROOT() / k.split("/", 1)[0] / k.split("/", 1)[1], (old, old))

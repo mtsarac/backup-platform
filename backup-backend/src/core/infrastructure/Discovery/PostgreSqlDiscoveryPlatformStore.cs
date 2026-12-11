@@ -16,7 +16,6 @@ using NpgsqlTypes;
 
 namespace BackupPlatform.Infrastructure.Discovery;
 
-/// <summary>Agent-facing discovery (due scans, claims, reports) on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlDiscoveryPlatformStore(DbContextOptions<PlatformDbContext> options) : IDiscoveryPlatformStore
 {
     private readonly DiscoveryStoreCore core = new(_ => PlatformOperationsDbContext.Create(options));

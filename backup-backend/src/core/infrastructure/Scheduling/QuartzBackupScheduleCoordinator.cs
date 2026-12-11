@@ -4,12 +4,6 @@ using Quartz;
 
 namespace BackupPlatform.Infrastructure.Scheduling;
 
-/// <summary>
-/// Keeps Quartz in line with the jobs in the database: exactly one one-shot wake-up per scheduled job, at the instant the database says.
-/// Quartz never receives the cron expression or time zone, so nothing stored in it can be mistaken for configuration. Its trigger names
-/// carry the fire instant, so replacing a wake-up never collides with the one that is firing right now (a completing one-shot trigger
-/// deletes itself by name).
-/// </summary>
 internal sealed class QuartzBackupScheduleCoordinator(ISchedulerFactory factory, BackupSchedulingOptions options, ILogger<QuartzBackupScheduleCoordinator> logger) : IBackupScheduleCoordinator
 {
     public const string Group = "backup-schedule";
@@ -35,7 +29,6 @@ internal sealed class QuartzBackupScheduleCoordinator(ISchedulerFactory factory,
         var removed = 0;
         foreach (var key in await scheduler.GetJobKeys(GroupMatcher<JobKey>.GroupEquals(Group), cancellationToken))
         {
-            // Disabled, deleted or foreign: whatever is not a scheduled job in the database has no business being scheduled.
             if (Guid.TryParseExact(key.Name, "N", out var id) && wanted.ContainsKey(id)) continue;
             if (await scheduler.DeleteJob(key, cancellationToken)) removed++;
         }
@@ -66,7 +59,7 @@ internal sealed class QuartzBackupScheduleCoordinator(ISchedulerFactory factory,
             var detail = JobBuilder.Create<ScheduledBackupJob>().WithIdentity(key).StoreDurably()
                 .UsingJobData(ScheduledBackupJob.TenantKey, target.TenantId.Value.ToString()).UsingJobData(ScheduledBackupJob.JobKey, target.JobId.ToString()).Build();
             try { await scheduler.AddJob(detail, new AddJobOptions { Replace = false }, cancellationToken); }
-            catch (ObjectAlreadyExistsException) { /* another node created it first */ }
+            catch (ObjectAlreadyExistsException) {  }
         }
         var triggers = await scheduler.GetTriggersOfJob(key, cancellationToken);
         ITrigger? current = null;
@@ -85,7 +78,7 @@ internal sealed class QuartzBackupScheduleCoordinator(ISchedulerFactory factory,
             .StartAt(target.FireAt).UsingJobData(FingerprintKey, target.Fingerprint)
             .WithSimpleSchedule(schedule => schedule.WithMisfireInstruction(SimpleTriggerMisfireInstruction.FireNow)).Build();
         try { await scheduler.ScheduleTrigger(next, TriggerConflict.Keep, cancellationToken); }
-        catch (ObjectAlreadyExistsException) { /* another node scheduled the identical wake-up first */ }
+        catch (ObjectAlreadyExistsException) {  }
         return stale.Count == 0 ? Change.Created : Change.Rewritten;
     }
 }

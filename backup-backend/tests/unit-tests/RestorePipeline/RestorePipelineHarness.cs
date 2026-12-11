@@ -7,10 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.UnitTests.RestorePipeline;
 
-/// <summary>
-/// A real staging directory on the file system plus a fake restore provider and an in-memory readable storage, wired into the real restore
-/// pipeline. The replica is a few megabytes so that the copy runs through several blocks.
-/// </summary>
 internal sealed class RestorePipelineHarness : IDisposable
 {
     public const string Database = "SalesRestored";
@@ -147,7 +143,6 @@ internal sealed class FakeRestoreProvider(RestorePipelineHarness harness) : IDat
     public Func<RestoreVerificationRequest, CancellationToken, Task<RestoreVerificationReport>>? Verify { get; set; }
     public Func<DatabaseDropRequest, CancellationToken, Task<DatabaseDropResult>>? Drop { get; set; }
     public List<RestoreVerificationRequest> Verifications { get; } = [];
-    /// <summary>Every drop and whether the token it was given was already cancelled: a removal must never run on the cancelled run's token.</summary>
     public List<(DatabaseDropRequest Request, bool TokenCancelled)> Drops { get; } = [];
 
     public Task<RestoreVerificationReport> VerifyDatabaseAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, RestoreVerificationRequest request, CancellationToken cancellationToken)
@@ -185,7 +180,6 @@ internal sealed class FakeRestoreProvider(RestorePipelineHarness harness) : IDat
     public List<DatabaseRestoreRequest> Executions { get; } = [];
     public DatabaseCredential? LastCredential { get; private set; }
 
-    /// <summary>What the staging directory held when the engine was asked to inspect the file: the staged copy, byte for byte.</summary>
     public (string Name, byte[] Bytes, bool Held)[] StagedAtInspect { get; private set; } = [];
 
     public UnixFileMode[] StagedModesAtInspect { get; private set; } = [];
@@ -254,10 +248,8 @@ internal sealed class ReadableStorage : IStorageProvider
 
     public Dictionary<string, byte[]> Objects { get; } = [];
 
-    /// <summary>Replaces the answer of <see cref="GetMetadataAsync"/> (a null result means "no such object").</summary>
     public Func<StorageObjectKey, Task<StorageObjectMetadata?>>? OnGetMetadata { get; set; }
 
-    /// <summary>Replaces the stream <see cref="OpenReadAsync"/> hands out.</summary>
     public Func<StorageObjectKey, CancellationToken, Task<Stream>>? OnOpenRead { get; set; }
 
     public int OpenReads { get; private set; }
@@ -303,7 +295,6 @@ internal sealed class ReadableStorage : IStorageProvider
         throw new NotSupportedException();
 }
 
-/// <summary>A stream that serves its first <paramref name="firstBlock"/> bytes, then blocks until cancelled: a replica read that stalls mid-copy.</summary>
 internal sealed class StallingStream(byte[] content, int firstBlock, TaskCompletionSource stalled) : Stream
 {
     private int _position;
@@ -335,7 +326,6 @@ internal sealed class StallingStream(byte[] content, int firstBlock, TaskComplet
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
-/// <summary>A stream that serves a prefix and then fails like a broken disk or network share.</summary>
 internal sealed class BrokenStream(byte[] content, int goodBytes, Exception failure) : Stream
 {
     private int _position;

@@ -3,10 +3,6 @@ using BackupPlatform.ManagedService.Quota;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>
-/// A recomputation must never overwrite the adjustment of a save that committed around it, and no pair of writers may wait on each other's rows:
-/// the figure at the end equals what the sources say, whatever the interleaving.
-/// </summary>
 public sealed class UsageReconcileRaceIntegrationTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;
@@ -28,7 +24,6 @@ public sealed class UsageReconcileRaceIntegrationTests(PostgreSqlFixture databas
         {
             jobs.Add(await _world.JobAsync(agent));
         }
-        // Artifacts that exist before the race, so the deletions below have something to remove while publishes and recomputations run.
         var existing = new List<Guid>();
         for (var index = 0; index < 3; index++)
         {
@@ -46,7 +41,6 @@ public sealed class UsageReconcileRaceIntegrationTests(PostgreSqlFixture databas
         }
         await Task.WhenAll(racers);
 
-        // The soft-deleted artifacts released their bytes, and no concurrent recomputation brought them back: only the 6 x 2 GB published remain.
         await _world.AssertUsedAsync(tenantId, 12 * Gb);
         await _world.AssertOracleAsync(tenantId, 12 * Gb, 6 * 2 * Gb * 2);
         await _world.AssertNoDriftAsync(tenantId);

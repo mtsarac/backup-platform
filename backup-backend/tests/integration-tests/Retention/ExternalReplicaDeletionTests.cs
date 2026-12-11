@@ -8,10 +8,6 @@ using static BackupPlatform.IntegrationTests.AgentReplicaDeletionTestKit;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// SFTP and Google Drive replicas are removed by an agent, never by the backend: retention only dispatches them, a lifecycle-capable agent of the
-/// tenant claims them under a fenced lease, and only the verified absence of the object records the replica Deleted (which is what returns its quota).
-/// </summary>
 public sealed class ExternalReplicaDeletionTests
 {
     private static async Task<SeededWorld> SeedExternalAsync(RetentionServiceWorld world, string provider)
@@ -38,7 +34,6 @@ public sealed class ExternalReplicaDeletionTests
     {
         await RequestAsync(world, seed);
         var cycle = await world.Service("retention", clock, options: Options).RunCycleAsync(default);
-        // The backend only dispatches: no physical IO, no claim of its own.
         Assert.Equal((0, 0, 0), (cycle.DeletionsClaimed, cycle.Deleted, cycle.Failed));
         Assert.Equal(0, world.Storage.TotalDeleteCalls);
         var claimed = await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(claimant), default);
@@ -80,7 +75,6 @@ public sealed class ExternalReplicaDeletionTests
             var dispatched = await world.ReplicaAsync(seed.Backup.ReplicaId);
             Assert.Equal((BackupReplicaStatus.Deleting, true, "Agent"), (dispatched.Status, dispatched.WaitingForAgent, BackupOrchestrator.ToView(dispatched).DeletionExecutor));
             Assert.Equal(DeleteReplicaFailureCodes.AgentUnavailable, dispatched.DeleteFailureCode);
-            // The owning-agent-less replica is invisible to an agent that cannot run the removal, to other tenants, and to the backend's own claim.
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
             Assert.Null(await Service(world, clock).ClaimAsync(identity, default));
             await EnableLifecycleAsync(world, seed.Agent);
@@ -150,7 +144,6 @@ public sealed class ExternalReplicaDeletionTests
             var deleted = await world.ReplicaAsync(task.ReplicaId);
             Assert.Equal((BackupReplicaStatus.Deleted, clock.GetUtcNow()), (deleted.Status, deleted.DeletedAt));
             Assert.Equal(identity.AgentId.Value, deleted.DeleteAgentId);
-            // A replayed receipt is accepted idempotently; a changed outcome never rewrites it.
             Assert.Equal(BackupMutationResult.Accepted, await Service(world, clock).CompleteAsync(identity, task.ReplicaId, Success(task), default));
             Assert.Equal(BackupMutationResult.NotFound, await Service(world, clock).CompleteAsync(identity with { AgentId = otherAgent }, task.ReplicaId, Success(task), default));
             Assert.Equal(BackupMutationResult.Conflict, await Service(world, clock).CompleteAsync(identity, task.ReplicaId, Failure(task, DeleteReplicaFailureCodes.IoError), default));
@@ -181,7 +174,6 @@ public sealed class ExternalReplicaDeletionTests
             Assert.Equal((BackupReplicaStatus.DeleteFailed, DeleteReplicaFailureCodes.AccessDenied), (failed.Status, failed.DeleteFailureCode));
             Assert.NotNull(failed.DeleteNextAttemptAt);
             Assert.True(BackupReplicaStorage.Occupies(failed.Status));
-            // The retry goes back to an agent, never to the backend.
             RetentionServiceWorld.SetClock(clock, failed.DeleteNextAttemptAt!.Value);
             await world.Service("retention", clock, options: Options).RunCycleAsync(default);
             Assert.True((await world.ReplicaAsync(task.ReplicaId)).WaitingForAgent);

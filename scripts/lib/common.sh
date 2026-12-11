@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Shared by entry points; safe to source more than once.
 set +x
 set -euo pipefail
 if [[ ${BP_COMMON_LOADED:-0} == 1 ]]; then return 0; fi
@@ -58,8 +57,6 @@ run_redacted() {
     "$@" 2>&1 | python3 -u "${REPO_ROOT}/scripts/lib/local-env.py" redact "$BP_CREDENTIAL_FILE"
 }
 run_dotnet_tests() {
-    # VSTest can return success for an empty filter or an entirely skipped suite.
-    # Acceptance requires recorded, actually executed tests, not just exit code zero.
     make_runtime_dir
     local results_directory=$RUNTIME_DIR
     run_redacted dotnet test --logger 'trx;LogFileName=result.trx' --results-directory "$results_directory" "$@"

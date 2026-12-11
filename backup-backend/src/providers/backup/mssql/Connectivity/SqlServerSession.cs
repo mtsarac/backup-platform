@@ -4,14 +4,8 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Connectivity;
 
-/// <summary>
-/// One short-lived SQL Server connection. Every network operation honours the caller's token and a finite timeout, and every
-/// engine exception leaves this type either as caller cancellation or as a <see cref="DatabaseProviderException"/> carrying a
-/// user-safe message; the original exception is logged here and kept only as the inner exception.
-/// </summary>
 internal sealed partial class SqlServerSession : IAsyncDisposable
 {
-    // Backstop for hangs SqlClient's own connect timeout does not bound (for example name resolution); it fires just after the real one.
     private static readonly TimeSpan ConnectGuardGrace = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan CancelRepeatInterval = TimeSpan.FromMilliseconds(250);
@@ -63,7 +57,6 @@ internal sealed partial class SqlServerSession : IAsyncDisposable
         return new SqlServerSession(connection, (int)settings.Options.CommandTimeout.TotalSeconds, logger);
     }
 
-    /// <summary>Runs a parameterized query and maps every row. <paramref name="sql"/> must be a constant: values go through <paramref name="bind"/>.</summary>
     public async Task<IReadOnlyList<T>> QueryAsync<T>(
         string operation,
         string sql,
@@ -95,22 +88,6 @@ internal sealed partial class SqlServerSession : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Runs one long statement (BACKUP, RESTORE VERIFYONLY, a probe) with its own finite <paramref name="timeout"/>. Unlike
-    /// <see cref="QueryAsync{T}"/> the <see cref="SqlException"/> is NOT translated: the caller needs every error number of the
-    /// failed statement to classify it, and logs the exception itself. <paramref name="onInfoMessage"/> receives the informational
-    /// messages the server sends while the statement runs (for example <c>STATS</c> progress) on the executing thread; it is
-    /// advisory and must not throw.
-    /// <para>
-    /// The statement runs synchronously on a dedicated thread, and cancelling <paramref name="cancellationToken"/> calls
-    /// <see cref="SqlCommand.Cancel"/>, which makes SqlClient send an attention signal that aborts the statement on the server
-    /// (it removes its partial backup file). The returned task completes only once the server has acknowledged, so no statement
-    /// is left running behind a completed call. Why not <c>ExecuteNonQueryAsync(token)</c>: observed against SQL Server 2025 with
-    /// SqlClient, an asynchronous BACKUP with <c>STATS</c> ignores <c>Cancel</c> (and a concurrent <c>Close</c>) once the server
-    /// streams progress messages, so the statement ran to the end seconds to hours after the cancellation; the synchronous call
-    /// stops within ~50 ms at any point of the same backup, with and without <c>STATS</c>.
-    /// </para>
-    /// </summary>
     public Task ExecuteAsync(
         string sql,
         TimeSpan timeout,
@@ -137,7 +114,6 @@ internal sealed partial class SqlServerSession : IAsyncDisposable
         command.CommandText = sql;
         command.CommandTimeout = (int)Math.Max(1, Math.Ceiling(timeout.TotalSeconds));
 
-        // Cancel() before the statement is in flight does nothing, so it is repeated until the statement has ended.
         using var finished = new ManualResetEventSlim();
         Task? canceller = null;
         using var registration = cancellationToken.Register(() =>
@@ -179,8 +155,6 @@ internal sealed partial class SqlServerSession : IAsyncDisposable
             ? (DatabaseFailureKind.Timeout, SqlServerFailureClassifier.MessageFor(DatabaseFailureKind.Timeout), (int?)null)
             : SqlServerFailureClassifier.Classify(exception, phase);
 
-        // The exception is an internal diagnostic: it is logged, and it stays reachable as InnerException for in-process callers,
-        // but the message that travels onward is the fixed user-safe sentence.
         LogFailure(logger, exception, operation, kind, number);
         return new DatabaseProviderException(kind, message, exception);
     }

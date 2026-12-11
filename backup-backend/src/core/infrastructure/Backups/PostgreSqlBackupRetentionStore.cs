@@ -17,17 +17,12 @@ using BackupPlatform.Infrastructure.ManagedService;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// Artifact listing, lookup and manual delete of the request's tenant, on the filtered context. Retention scans, delete workers and the storage sweeper are
-/// <see cref="PostgreSqlBackupRetentionPlatformStore"/>.
-/// </summary>
 public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IBackupRetentionStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
 
     private const int MaxListLimit = 200;
 
-    // A mutation re-runs when a delete worker changed a replica between the read and the write; the lock keeps every other writer out.
     private const int MutationAttempts = 3;
 
     public async Task<BackupArtifactDeleteResult> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -131,8 +126,6 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         return artifacts.Select(artifact => RetentionArtifacts.ToRecord(artifact, owners)).ToList();
     }
 
-    // One row per artifact with everything the list sorts or searches by resolved in SQL (job and database names by joining the run and the job).
-    // StateRank is the lifecycle state reported by the API; the filter and sort share it.
     private sealed class ArtifactRow
     {
         public required Guid Id { get; init; }
@@ -195,11 +188,6 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
 
     private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord? Record, bool Refused = false);
 
-    /// <summary>
-    /// Runs <paramref name="mutate"/> on the artifact under its row lock. A <see cref="DbUpdateConcurrencyException"/> means a delete worker
-    /// claimed a replica between the read and the write; the transaction is rolled back and re-run from a fresh read so the outcome reflects what
-    /// committed (a cancel then finds nothing left to cancel). Null: no such artifact in this tenant.
-    /// </summary>
     private async Task<Mutation<TOutcome>?> MutateArtifactAsync<TOutcome>(TenantId tenantId, Guid artifactId, Func<BackupArtifact, TOutcome> mutate, CancellationToken cancellationToken, Action<PlatformDbContext, BackupArtifact, TOutcome>? onCommit = null,
         Func<PlatformDbContext, TOutcome, Task<bool>>? admit = null)
     {

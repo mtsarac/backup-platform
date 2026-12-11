@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Downloads;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open, ICentralAuthorizationService centralAuth, TimeProvider? time = null)
 {
     private const int MaxBatch = 500;
@@ -95,7 +94,6 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        // Fresh statements after both locks: neither a retention mutation nor a physical claim can invalidate eligibility before the hold commits.
         var artifact = await context.BackupArtifacts.AsNoTracking().SingleAsync(entity => entity.TenantId == command.TenantId && entity.Id == command.ArtifactId, cancellationToken);
         var replica = await context.BackupReplicas.AsNoTracking().SingleAsync(entity => entity.TenantId == command.TenantId && entity.ArtifactId == command.ArtifactId && entity.Id == command.ReplicaId, cancellationToken);
         if (replica.Status != BackupReplicaStatus.Available || replica.VerificationState != "Verified" ||
@@ -151,7 +149,6 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
         {
             if (target.AgentId is not { } agentId ||
                 !await BackupPlatform.Infrastructure.Backups.BackupRunQueries.LockAgentAsync(context, target.TenantId, new AgentId(agentId), cancellationToken)) return null;
-            // Lock the shared agent before any session, so concurrent polls cannot claim different downloads for its single worker.
             var busy = await context.DownloadSessions.AnyAsync(entity => entity.TenantId == target.TenantId && entity.AgentId == agentId &&
                 entity.State == DownloadState.Preparing && entity.LeaseOwner != null && entity.ReleasedAt == null &&
                 entity.ExpiresAt > transition.Now && entity.LeaseExpiresAt > transition.Now, cancellationToken);
@@ -386,7 +383,6 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
             ["failureReason"] = command.Reason,
             ["failure"] = command.Reason
         };
-        // A refusal of a prepared download belongs to that session; the history shows it as the session's outcome, not as a second attempt.
         if (command.SessionId is { } sessionId) details["sessionId"] = sessionId;
         var actorKind = command.IsPlatformAdmin ? AuditActorKind.PlatformAdmin : AuditActorKind.UserAdmin;
         context.RecordAudit(AuditEvent.Record(command.Now, new UserId(command.UserId), actorKind, "download.refused", command.TenantId,

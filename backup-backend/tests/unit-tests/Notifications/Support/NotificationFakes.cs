@@ -17,7 +17,6 @@ internal sealed class InMemorySecrets : ISecretProvider
         _values.TryGetValue(reference.Name, out var value) ? ValueTask.FromResult(new SecretValue(value)) : throw new SecretUnavailableException();
 }
 
-/// <summary>A store that supports only what a test overrides; anything else is a test bug and throws.</summary>
 internal class FakeNotificationStore : INotificationStore
 {
     public Dictionary<string, NotificationTransportSettings> Transports { get; } = [];
@@ -44,7 +43,6 @@ internal class FakeNotificationStore : INotificationStore
     public Task<int> PruneAsync(DateTimeOffset olderThan, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
-/// <summary>One tenant's notification state in memory, with the same contract as the persistent session.</summary>
 internal sealed class InMemorySession : INotificationSession
 {
     public NotificationPolicy? Policy { get; set; }
@@ -52,7 +50,6 @@ internal sealed class InMemorySession : INotificationSession
     public List<NotificationCondition> Conditions { get; } = [];
     public List<NotificationEvent> Events { get; } = [];
     public List<NotificationDelivery> Deliveries { get; } = [];
-    /// <summary>Events already persisted before this session, as (key, createdAt).</summary>
     public List<(string Key, DateTimeOffset At)> PriorEvents { get; } = [];
 
     public Task<NotificationPolicy?> GetPolicyAsync() => Task.FromResult(Policy);
@@ -84,7 +81,6 @@ internal static class NotificationTestData
         return policy;
     }
 
-    /// <summary>An email channel; confirmed by default (as every channel that receives alerts is), unconfirmed when <paramref name="confirmed"/> is false.</summary>
     public static NotificationChannel Email(string address = "ops@example.com", string name = "Ops", bool confirmed = true)
     {
         var channel = new NotificationChannel(Guid.NewGuid(), Tenant, NotificationChannelKind.Email, name, address, WebhookAuthentication.None, Start);
@@ -108,7 +104,6 @@ internal static class NotificationTestData
                 facts ?? new Dictionary<string, string> { ["minutes"] = "42" }, Start), null);
 }
 
-/// <summary>Readable, unsigned tokens: the contract under test is what the module puts in them and does with them, not the cryptography (that is the host's Data Protection).</summary>
 internal sealed class FakeRecipientTokens : IRecipientTokens
 {
     public string Issue(RecipientClaim claim) => $"{claim.TenantId.Value:N}.{claim.ChannelId:N}.{(int)claim.Action}.{claim.TargetFingerprint}";
@@ -121,7 +116,6 @@ internal sealed class FakeRecipientTokens : IRecipientTokens
     }
 }
 
-/// <summary>An observation source for engine tests that feed observation sets by hand: only the subjects a test marks as retired are reported as taken out of service.</summary>
 internal sealed class StubSource : INotificationObservationSource
 {
     public HashSet<Guid> Retired { get; } = [];

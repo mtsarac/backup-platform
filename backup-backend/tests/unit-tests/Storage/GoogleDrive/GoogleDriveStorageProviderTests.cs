@@ -200,7 +200,6 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         Assert.Equal(1, server.SessionsCreated);
         Assert.Equal(1, server.IdsGenerated);
         Assert.Equal(1, server.OffsetQueries);
-        // One chunk was lost with its reply and one remained: nothing already stored was sent again.
         Assert.Equal(2, server.ChunkRequests);
         Assert.Equal(bytes, Assert.Single(server.Files).Value.Bytes);
         Assert.Equal(bytes.Length, recorded[^1].VerifiedByteOffset);

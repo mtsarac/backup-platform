@@ -12,10 +12,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.IntegrationTests.Recovery;
 
-/// <summary>
-/// Breach drill: after a key is stolen, rotating it must stop the stolen key from opening new backups while the
-/// historical backups stay recoverable with the key that already opens them.
-/// </summary>
 public sealed class BreachKeyRotationIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly UserId Actor = UserId.New();

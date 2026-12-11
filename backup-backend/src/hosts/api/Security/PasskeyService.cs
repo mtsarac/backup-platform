@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Identity;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>Passkey relying party ID or origins are not configured: an operator state, not a server fault.</summary>
 public sealed class PasskeysNotConfiguredException() : InvalidOperationException("Passkey relying party ID and origins must be configured.");
 
 public sealed class PasskeyNotEnrolledException() : InvalidOperationException("User has no registered passkeys.");
@@ -223,7 +222,6 @@ public sealed class PasskeyService(
             return null;
         }
 
-        // Disabled account check
         if (await identityStore.IsUserDisabledAsync(passkey.UserId, cancellationToken))
         {
             await throttle.FailedAsync("passkey_assertion", accountIdentifier, ip, cancellationToken);
@@ -253,7 +251,6 @@ public sealed class PasskeyService(
             return null;
         }
 
-        // Passwordless login requires user verification
         var userVerified = response.Response?.AuthenticatorData != null
             && response.Response.AuthenticatorData.Length > 32
             && (response.Response.AuthenticatorData[32] & 0x04) != 0;

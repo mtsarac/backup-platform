@@ -4,27 +4,12 @@ using System.Text.RegularExpressions;
 
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>A schedule setting was rejected. <see cref="Field"/> and <see cref="Code"/> are stable and machine-readable; the message is safe to show.</summary>
 public sealed class InvalidBackupScheduleException(string field, string code, string message) : ArgumentException(message)
 {
     public string Field { get; } = field;
     public string Code { get; } = code;
 }
 
-/// <summary>
-/// When a <see cref="BackupJob"/> should run on its own. This is the ONLY place that parses cron text and resolves time zones; every other
-/// type works with validated occurrences, which are UTC instants.
-/// </summary>
-/// <remarks>
-/// <para>Cron is the standard five-field form (minute hour day-of-month month day-of-week). A six-field form with leading seconds exists
-/// for development and tests and is accepted only when the caller allows it; rehydrating a stored schedule never depends on that switch.</para>
-/// <para>The time zone is an IANA identifier (<c>Europe/Istanbul</c>, <c>UTC</c>) and is always explicit: the server's local zone is never
-/// consulted. Daylight-saving transitions follow Cronos: a fixed time inside a spring-forward gap fires once, right after the gap; a fixed
-/// time that occurs twice on a fall-back night fires once, at its first occurrence. Occurrences are therefore distinct UTC instants and a
-/// logical occurrence can never be produced twice.</para>
-/// <para><see cref="EffectiveFrom"/> is the instant before which occurrences do not count. It moves to "now" whenever the cron, the time
-/// zone or the enabled state changes, so enabling or editing a schedule never replays the past.</para>
-/// </remarks>
 public sealed class BackupSchedule
 {
     public static readonly TimeSpan MinimumGracePeriod = TimeSpan.FromMinutes(1);
@@ -47,11 +32,9 @@ public sealed class BackupSchedule
     public bool Enabled { get; private set; }
     public string CronExpression { get; private set; }
     public string TimeZoneId { get; private set; }
-    /// <summary>How late after its scheduled instant an occurrence may still start. Later than that it is Missed and never runs.</summary>
     public TimeSpan MissedRunGracePeriod { get; private set; }
     public DateTimeOffset EffectiveFrom { get; private set; }
 
-    /// <summary>A short stable digest of what determines the occurrences (cron and zone); lets a derived trigger be recognised as stale.</summary>
     public string Fingerprint
     {
         get
@@ -73,7 +56,6 @@ public sealed class BackupSchedule
         return new BackupSchedule(enabled, cron, zone, grace, now);
     }
 
-    /// <summary>The schedule after an edit. The anchor only moves when the edit changes which instants are occurrences or turns the schedule on.</summary>
     public BackupSchedule Change(bool enabled, string? cronExpression, string? timeZoneId, TimeSpan? gracePeriod, DateTimeOffset now, bool allowSeconds = false)
     {
         var cron = ValidateCron(cronExpression, allowSeconds);
@@ -83,10 +65,8 @@ public sealed class BackupSchedule
         return new BackupSchedule(enabled, cron, zone, grace, reanchor ? now : EffectiveFrom);
     }
 
-    /// <summary>Same schedule, counting occurrences only from <paramref name="now"/> on. Used when the owning job is re-enabled.</summary>
     public BackupSchedule Reanchor(DateTimeOffset now) => new(Enabled, CronExpression, TimeZoneId, MissedRunGracePeriod, now);
 
-    /// <summary>The first occurrence strictly after <paramref name="instant"/> (never before <see cref="EffectiveFrom"/>), as a UTC instant.</summary>
     public DateTimeOffset? NextOccurrenceAfter(DateTimeOffset instant)
     {
         var from = instant < EffectiveFrom ? EffectiveFrom.AddTicks(-1) : instant;
@@ -94,7 +74,6 @@ public sealed class BackupSchedule
         return next?.ToUniversalTime();
     }
 
-    /// <summary>Occurrences in (<paramref name="afterExclusive"/>, <paramref name="upToInclusive"/>], ascending, never before <see cref="EffectiveFrom"/>.</summary>
     public IEnumerable<DateTimeOffset> OccurrencesBetween(DateTimeOffset afterExclusive, DateTimeOffset upToInclusive)
     {
         var after = afterExclusive < EffectiveFrom ? EffectiveFrom : afterExclusive;

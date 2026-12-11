@@ -5,16 +5,11 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// Removes the <c>.partial</c> upload files a killed agent left on its local volumes. A file goes only when it is of the platform's managed grammar, its attempt is
-/// named by its own key, the backend confirms that attempt is terminal (a paused attempt may still resume it), it is old enough and nobody has it open.
-/// </summary>
 public sealed partial class LocalPartialCleaner(
     LocalVolumes volumes, Func<Guid, CancellationToken, Task<bool>> isAttemptTerminal, TimeProvider time, ILogger<LocalPartialCleaner> logger)
 {
     private const int MaxDeletesPerSweep = 1000;
 
-    /// <summary>Returns the number of files removed. A volume that cannot be listed is skipped; the next sweep retries.</summary>
     public async Task<int> RunAsync(TimeSpan minimumAge, CancellationToken cancellationToken)
     {
         var deleted = 0;

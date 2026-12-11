@@ -3,7 +3,6 @@ using BackupPlatform.BackupProviders.MSSQL.Discovery;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Capabilities;
 
-/// <summary>Stable reason codes attached to evaluated capabilities.</summary>
 public static class SqlServerCapabilityReasons
 {
     public const string FeatureAvailable = "feature-available";
@@ -20,10 +19,6 @@ public static class SqlServerCapabilityReasons
     public const string RecoveryModelUnknown = "recovery-model-unknown";
 }
 
-/// <summary>
-/// One line of a capability's edition matrix. <see cref="Family"/> null matches every product sharing the engine edition.
-/// A supported row may carry its own <see cref="MinVersion"/> where an edition gained the feature later than the rest.
-/// </summary>
 internal sealed record EditionRow(
     SqlServerEngineEdition Engine,
     SqlServerEditionFamily? Family,
@@ -32,14 +27,8 @@ internal sealed record EditionRow(
     string Explanation,
     SqlServerVersion? MinVersion = null);
 
-/// <summary>A capability's rule: the first release that has the feature at all, then an ordered edition matrix (first match wins).</summary>
 internal sealed record CapabilityRule(DatabaseCapabilityId Id, SqlServerVersion MinimumVersion, IReadOnlyList<EditionRow> Rows);
 
-/// <summary>
-/// The capability matrix as data. Adding an edition, a version gate or a capability is a row here, not another branch.
-/// Support is declared only where the documented edition and version matrix is unambiguous; everything else is
-/// <see cref="DatabaseCapabilitySupport.Unknown"/> so a guess is never presented as a fact.
-/// </summary>
 internal static class SqlServerCapabilityRules
 {
     private static readonly SqlServerVersion Sql2005 = new(9, 0, 0);
@@ -57,8 +46,6 @@ internal static class SqlServerCapabilityRules
         new(SqlServerCapabilityIds.CopyOnly, Sql2005, CoreBackupRows()),
         new(SqlServerCapabilityIds.RestoreVerifyOnly, Sql2005, CoreBackupRows()),
 
-        // Compression: 2008 Enterprise-class only; Standard gained it in 2008 R2. Express cannot create compressed backups.
-        // Web and Business Intelligence share engine edition 2 with Standard and are not asserted.
         new(SqlServerCapabilityIds.BackupCompression, Sql2008,
         [
             Managed(),
@@ -69,8 +56,6 @@ internal static class SqlServerCapabilityRules
                 "This edition cannot create compressed backups.")
         ]),
 
-        // Backup encryption: 2014 and later. Only the Enterprise engine class is asserted; it additionally needs a certificate
-        // or asymmetric key at backup time, which no instance metadata can promise.
         new(SqlServerCapabilityIds.BackupEncryption, Sql2014,
         [
             Managed(),
@@ -79,7 +64,6 @@ internal static class SqlServerCapabilityRules
             Unverified(SqlServerEngineEdition.Express)
         ]),
 
-        // TDE: Enterprise-class editions; Standard from 2019. Other editions are not asserted.
         new(SqlServerCapabilityIds.TransparentDataEncryption, Sql2008,
         [
             Supported(SqlServerEngineEdition.Enterprise),
@@ -89,8 +73,6 @@ internal static class SqlServerCapabilityRules
         ])
     ];
 
-    // BACKUP DATABASE exists on every engine class of the product. Azure SQL Database takes platform-managed backups instead.
-    // Managed Instance, Edge and Synapse are intentionally absent: they are not evaluated, so their capabilities stay Unknown.
     private static EditionRow[] CoreBackupRows() =>
     [
         Managed(),

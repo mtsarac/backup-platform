@@ -6,11 +6,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Recovery;
 
-/// <summary>
-/// Disaster drill against a real server: the platform database is dumped and rebuilt as a new server from that dump,
-/// and a customer artifact sealed to the platform recovery key is opened with the offline Shamir shares (the wrap
-/// key is gone) and restored into a fresh database.
-/// </summary>
 public sealed class DisasterRecoveryIntegrationTests(PostgreSqlFixture platform, PostgreSqlProviderFixture provider)
     : IClassFixture<PostgreSqlFixture>, IClassFixture<PostgreSqlProviderFixture>, IDisposable
 {

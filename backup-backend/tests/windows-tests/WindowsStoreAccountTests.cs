@@ -4,22 +4,15 @@ using BackupPlatform.Agent.Platform.Windows.Identity;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>
-/// Different Windows accounts, proven with a real second account: DPAPI CurrentUser protection is what separates the agent's service
-/// identity from every other identity, and a directory owned by another account is never used. These tests create a throw-away local
-/// account and therefore need an elevated session; otherwise they are skipped with that reason, never passed.
-/// </summary>
 public sealed class WindowsStoreAccountTests : IClassFixture<WindowsStoreAccountTests.AccountFixture>, IDisposable
 {
     private readonly AccountFixture _fixture;
-    // Below ProgramData (not the temp directory of the running user) so that the other account can reach it.
     private readonly TestDirectory _scratch = new(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
 
     public WindowsStoreAccountTests(AccountFixture fixture) => _fixture = fixture;
 
     public void Dispose() => _scratch.Dispose();
 
-    /// <summary>One account for the whole class, created lazily so skipped runs create nothing.</summary>
     public sealed class AccountFixture : IDisposable
     {
         private readonly Lazy<LocalAccount> _account = new(() => new LocalAccount());
@@ -53,8 +46,6 @@ public sealed class WindowsStoreAccountTests : IClassFixture<WindowsStoreAccount
         await new WindowsAgentCredentialStore(directory).SaveAsync(TestIdentity.Create(), CancellationToken.None);
         var file = Path.Combine(directory, "agent-identity.bin");
 
-        // Deliberately weaken the ACL (the way a misconfiguration or a copy would) so that file permissions are not what stops the
-        // other account: only DPAPI is left.
         Acl.GrantRead(directory, _fixture.Account.Sid);
         Acl.GrantRead(new FileInfo(file), _fixture.Account.Sid);
         Acl.GrantRead(_scratch.Root, _fixture.Account.Sid);
@@ -84,7 +75,6 @@ public sealed class WindowsStoreAccountTests : IClassFixture<WindowsStoreAccount
         Assert.NotEqual(0, other.ExitCode);
         Assert.DoesNotContain(identity.Current.Secret, other.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("OK ", other.Output, StringComparison.Ordinal);
-        // A read by another account must not alter the ACL. Restore the deliberately weakened ACL before using the hardened store.
         Assert.Equal(before, directoryInfo.GetAccessControl().GetSecurityDescriptorBinaryForm());
         directoryInfo.SetAccessControl(WindowsStoreDirectory.CreateProtectedSecurity(Acl.CurrentUser()));
         var fileInfo = new FileInfo(Path.Combine(directory, "agent-identity.bin"));
@@ -97,7 +87,6 @@ public sealed class WindowsStoreAccountTests : IClassFixture<WindowsStoreAccount
     [WindowsAdminFact]
     public async Task ADirectoryOwnedByAnotherAccountIsRefusedEvenThoughItsAclLooksFine()
     {
-        // The other account creates the directory (so it owns it) inside a parent that grants it that right.
         Acl.GrantRead(_scratch.Root, _fixture.Account.Sid);
         GrantModify(_scratch.Root, _fixture.Account.Sid);
         var directory = _scratch.Combine("owned-by-other");

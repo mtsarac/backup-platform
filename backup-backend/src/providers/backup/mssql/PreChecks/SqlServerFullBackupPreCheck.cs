@@ -5,7 +5,6 @@ using BackupPlatform.BackupProviders.MSSQL.Discovery;
 
 namespace BackupPlatform.BackupProviders.MSSQL.PreChecks;
 
-/// <summary>What was learned from the server, gathered separately so the decision below is a pure function.</summary>
 internal sealed record SqlServerPreCheckFacts(
     DatabaseProviderException? ConnectFailure,
     DatabaseProviderException? MetadataFailure,
@@ -16,7 +15,6 @@ internal sealed record SqlServerPreCheckFacts(
     SqlServerBackupPermission VerifyPermission = SqlServerBackupPermission.Unknown,
     string? ExpectedInstanceName = null);
 
-/// <summary>Machine-readable reasons the SQL Server full-backup pre-check can report.</summary>
 public static class SqlServerPreCheckReasons
 {
     public const string Ok = "ok";
@@ -76,11 +74,6 @@ public static class SqlServerPreCheckReasons
     public const string ExtensionFailed = "extension-failed";
 }
 
-/// <summary>
-/// The decision logic of the SQL Server full-backup pre-check: given what the server said, which checks passed, warn or fail.
-/// It executes nothing and reads nothing. A condition that cannot be verified is a Warning, never a silent Pass; a condition that
-/// makes the backup impossible is a Failure; checks that depend on a failed one are Skipped rather than invented.
-/// </summary>
 internal static class SqlServerFullBackupPreCheck
 {
     public const string RecoveryModelCheckId = "database.recovery-model";
@@ -99,7 +92,6 @@ internal static class SqlServerFullBackupPreCheck
         {
             if (connectFailure.Kind == DatabaseFailureKind.AuthenticationFailed)
             {
-                // The server answered, so it is reachable; it is the login that was refused.
                 items.Add(Passed(BackupPreCheckIds.ServerReachable, SqlServerPreCheckReasons.Ok, "The SQL Server instance answered."));
                 items.Add(Failed(BackupPreCheckIds.Authentication, SqlServerPreCheckReasons.AuthenticationFailed, connectFailure.Message));
             }
@@ -152,8 +144,6 @@ internal static class SqlServerFullBackupPreCheck
         items.Add(CheckState(database));
         items.Add(CheckRecoveryModel(database));
         items.Add(FromCapability(BackupPreCheckIds.BackupCapability, SqlServerCapabilityIds.FullBackup, capabilities));
-        // The permission function cannot be trusted for a database that is not online (see the provider), and such a database
-        // already failed the state check, so the permission is not evaluated rather than reported as denied.
         items.Add(database.State == SqlServerDatabaseState.Online
             ? CheckPermission(facts.Permission)
             : Skipped(BackupPreCheckIds.BackupPermission));
@@ -182,11 +172,9 @@ internal static class SqlServerFullBackupPreCheck
         return items;
     }
 
-    // An unnamed target (default instance or a bare port) has nothing to compare; a named one must be answered by exactly that instance (SERVERPROPERTY InstanceName is NULL for the default one).
     internal static bool InstanceMatches(string? expected, string? actual) =>
         expected is null || string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The checks that depend on the database being found, in report order.</summary>
     private static IReadOnlyList<string> DownstreamCheckIds(FullBackupPreCheckRequest request)
     {
         var ids = new List<string>
@@ -209,8 +197,6 @@ internal static class SqlServerFullBackupPreCheck
         return ids;
     }
 
-    // Policy for a normal full backup: only an ONLINE database qualifies. Every other state is either unusable or transient,
-    // and an unrecognised state is refused rather than assumed fine.
     private static BackupPreCheckItem CheckState(SqlServerDatabaseInfo database)
     {
         const string id = BackupPreCheckIds.DatabaseState;
@@ -242,7 +228,6 @@ internal static class SqlServerFullBackupPreCheck
         }
     }
 
-    // A full backup does not depend on the recovery model; the item exists so later log-backup decisions are known to have their input.
     private static BackupPreCheckItem CheckRecoveryModel(SqlServerDatabaseInfo database) =>
         database.RecoveryModel == SqlServerRecoveryModel.Unknown
             ? new(RecoveryModelCheckId, BackupPreCheckStatus.Warning, SqlServerPreCheckReasons.RecoveryModelUnknown,
@@ -259,8 +244,6 @@ internal static class SqlServerFullBackupPreCheck
             "SQL Server did not report whether the login may back up this database; the backup itself will tell.")
     };
 
-    // The platform never reports a backup as successful without RESTORE VERIFYONLY, so a login that cannot run it would take the whole
-    // backup and then fail at the end. That is refused up front (the server-level permission is CREATE ANY DATABASE).
     private static BackupPreCheckItem CheckVerifyPermission(SqlServerBackupPermission permission) => permission switch
     {
         SqlServerBackupPermission.Granted => Passed(VerifyPermissionCheckId, SqlServerPreCheckReasons.VerifyPermissionGranted,
@@ -287,10 +270,6 @@ internal static class SqlServerFullBackupPreCheck
         };
     }
 
-    /// <summary>
-    /// Verifies the shape of a server-side path only: absolute, no traversal, in the style of the server's operating system.
-    /// It deliberately says nothing about whether the database service account can write there.
-    /// </summary>
     internal static BackupPreCheckItem CheckStagingPathFormat(DatabaseServerPath path, SqlServerHostPlatform platform)
     {
         const string id = BackupPreCheckIds.StagingPathFormat;
@@ -305,9 +284,6 @@ internal static class SqlServerFullBackupPreCheck
         var windowsStyle = IsWindowsAbsolute(value);
         var posixStyle = value.StartsWith('/');
 
-        // Windows-only spellings that mean something other than a plain directory: an alternate data stream (a colon after the drive
-        // designator) and the reserved device names (CON, NUL, COM1, ... with or without an extension). A POSIX server allows both as
-        // ordinary names, so they are only refused in Windows-style paths.
         if (windowsStyle && HasWindowsSpecialSegment(value))
         {
             return Failed(id, SqlServerPreCheckReasons.StagingPathInvalid,
@@ -345,8 +321,6 @@ internal static class SqlServerFullBackupPreCheck
 
     private static bool HasWindowsSpecialSegment(string value)
     {
-        // The drive designator ("C:") and the extended-length / device prefix ("\\?\", "\\.\") are the only places a colon or a
-        // question mark may legitimately appear.
         var rest = value.StartsWith(@"\\?\", StringComparison.Ordinal) || value.StartsWith(@"\\.\", StringComparison.Ordinal) ? value[4..] : value;
         if (rest.Length >= 2 && char.IsAsciiLetter(rest[0]) && rest[1] == ':')
         {

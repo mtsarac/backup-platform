@@ -10,7 +10,6 @@ namespace BackupPlatform.UnitTests.PostgreSql;
 
 public sealed class PostgreSqlConnectionFailureTests
 {
-    // The shapes observed against a PostgreSQL 18 server with Npgsql 10 (ticket #200).
     public static TheoryData<string, Exception, DatabaseFailureKind> Failures => new()
     {
         {

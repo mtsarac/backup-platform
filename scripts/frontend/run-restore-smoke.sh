@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Disposable MSSQL data -> real verified Central backup -> browser Restore UI.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh

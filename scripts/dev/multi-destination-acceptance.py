@@ -81,7 +81,6 @@ def prepare(options):
         pass
     view = None
     if previous and previous.get('sftpConnectionId'):
-        # A previous run left its connection (history still references it): point it at THIS disposable SFTP so leftover replicas stay deletable.
         connection = tenant + f'/storage-connections/{previous["sftpConnectionId"]}'
         try:
             api.call('PUT', connection, {'configuration': config['configuration']}, expect=(200,))
@@ -102,7 +101,6 @@ def prepare(options):
     require(central is not None, 'No enabled default Central connection.')
     leftovers = {'leftover-' + label: entry for label, entry in (previous or {}).get('artifacts', {}).items()}
     for entry in leftovers.values():
-        # A fresh disposable SFTP has no directory for an earlier run's key: recreate it so the retried deletion finds "no file" (idempotent) instead of "no directory".
         _, old = api.call('GET', tenant + f'/backup-artifacts/{entry["artifactId"]}')
         for replica in old['replicas']:
             if replica['storageProvider'] == 'sftp' and replica['status'] != 'Deleted':
@@ -196,7 +194,6 @@ def delete_artifacts(labels):
         except FixtureFailure:
             if not leftover:
                 raise
-            # An earlier run's artifact whose SFTP replica is still in retry backoff: it is retried by retention on its own schedule; it never blocks this acceptance.
             print(json.dumps({'step': 'delete-' + label, 'status': 'still retrying (retention backoff); not part of this acceptance'}))
             continue
         used_after = acc.quota(api, tenant)['usedBytes']

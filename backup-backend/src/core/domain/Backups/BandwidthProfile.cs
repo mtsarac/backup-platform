@@ -5,10 +5,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>
-/// A named schedule defining upload rate limits (bytes/sec) across recurring time-of-day and day-of-week windows
-/// in an explicit IANA time zone.
-/// </summary>
 public sealed class BandwidthProfile : ITenantOwned
 {
     private static readonly Regex ZoneShape = new(@"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -83,12 +79,6 @@ public sealed class BandwidthProfile : ITenantOwned
         window.EndTime > window.StartTime ? window.EndTime.Ticks - window.StartTime.Ticks
             : TimeSpan.TicksPerDay - window.StartTime.Ticks + window.EndTime.Ticks;
 
-    /// <summary>
-    /// Resolves the effective limit at the given UTC instant, and how long until the current window ends or next window starts.
-    /// Returns:
-    /// - limit: bytes/sec if in a window, or null if outside any window (unlimited by profile).
-    /// - nextTransition: the UTC instant when the next change (window start or end) occurs.
-    /// </summary>
     public (long? Limit, DateTimeOffset? NextTransition) Evaluate(DateTimeOffset utcInstant)
     {
         if (_windows.Count == 0) return (null, null);
@@ -106,7 +96,6 @@ public sealed class BandwidthProfile : ITenantOwned
             }
         }
 
-        // A clock jump can enter or leave a window without crossing either wall-clock boundary.
         if (zone.SupportsDaylightSavingTime)
         {
             var previous = utcInstant;
@@ -184,9 +173,6 @@ public sealed class BandwidthProfile : ITenantOwned
     public static TimeZoneInfo ResolveZone(string id) => Zones.GetOrAdd(id, static key => TimeZoneInfo.FindSystemTimeZoneById(key));
 }
 
-/// <summary>
-/// An active time window within a BandwidthProfile governing the maximum permitted upload bandwidth during specific hours.
-/// </summary>
 public sealed class TransferScheduleWindow
 {
     private TransferScheduleWindow() { }

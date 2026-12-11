@@ -8,17 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// The links in notification emails. They are anonymous by design: the signed token is the whole credential and grants exactly one action (confirm or
-/// unsubscribe) on one channel. No cookie is involved, so there is nothing for cross-site requests to ride on.
-/// <list type="bullet">
-/// <item><b>The page link</b> carries the token in the URL fragment, which browsers never transmit, so it appears in no access log. GET returns one static
-/// page whose script moves the token from the fragment into a form body; nothing changes until the person presses the button (a mail scanner that opens
-/// the link runs no script and changes nothing).</item>
-/// <item><b>The one-click header</b> (RFC 8058) is a POST by a mail client with the token in the query. It is an unsubscribe token only.</item>
-/// </list>
-/// Both are POSTs to <c>/{confirm|unsubscribe}</c>; <see cref="RecipientLinkThrottle"/> bounds them without ever refusing a first genuine request.
-/// </summary>
 public static class NotificationRecipientEndpoints
 {
     private const string Script =
@@ -52,12 +41,11 @@ public static class NotificationRecipientEndpoints
     private static async Task<IResult> ApplyAsync(string route, HttpContext context, NotificationRecipientService service, RecipientLinkThrottle throttle, CancellationToken cancellationToken)
     {
         if (!TryAction(route, out var action)) return Results.NotFound();
-        // A mail client's one-click POST carries the token in the query; the page posts it as a form field. Both are read, neither is ever logged here.
         var token = context.Request.Query["token"].ToString();
         if (token.Length == 0 && context.Request.HasFormContentType)
         {
             try { token = (await context.Request.ReadFormAsync(cancellationToken))["token"].ToString(); }
-            catch (InvalidDataException) { } // a malformed body is an invalid request, answered (and counted) like a forged token
+            catch (InvalidDataException) { }
         }
 
         var client = RecipientLinkThrottle.ClientKey(context);

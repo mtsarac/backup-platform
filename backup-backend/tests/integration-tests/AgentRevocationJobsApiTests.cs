@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Revoking a computer stops its schedules: its jobs are disabled, flagged agentRevoked in the job views and left out of the dashboard numbers.</summary>
 public sealed class AgentRevocationJobsApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static async Task<JsonElement> ReadAsync(BrowserSession session, string url)
@@ -51,7 +50,6 @@ public sealed class AgentRevocationJobsApiTests(PostgreSqlFixture fixture) : ICl
         var revokeAudit = await context.AuditEvents.AsNoTracking().SingleAsync(e => e.Action == AuditActions.AgentRevoked && e.TargetId == scenario.Agent.AgentId.ToString());
         Assert.Contains("\"jobsDisabled\"", revokeAudit.DetailsJson, StringComparison.Ordinal);
 
-        // A job still enabled on an already revoked computer (revoked before jobs were disabled with it) is excluded all the same.
         var stored = await context.BackupJobs.SingleAsync(row => row.Id == jobId);
         stored.Enable(DateTimeOffset.UtcNow);
         var summaryBefore = (await ReadAsync(platformAdmin, "/api/platform/summary")).GetProperty("enabledBackupJobs").GetInt64();

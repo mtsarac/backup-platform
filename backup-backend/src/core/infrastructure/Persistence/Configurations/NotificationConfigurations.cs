@@ -159,7 +159,6 @@ internal sealed class NotificationDeliveryConfiguration : IEntityTypeConfigurati
             table.HasCheckConstraint("ck_notification_deliveries_kind", "\"ChannelKind\" IN ('Email','Webhook','Sms')");
             table.HasCheckConstraint("ck_notification_deliveries_status", $"\"Status\" IN ({NotificationMapping.Statuses})");
             table.HasCheckConstraint("ck_notification_deliveries_attempts", "\"AttemptCount\" >= 0");
-            // A delivery is either waiting (due time, no lease), being worked (lease), or finished (completion time, no due time and no lease).
             table.HasCheckConstraint("ck_notification_deliveries_state",
                 "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
                 "(\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR " +
@@ -179,7 +178,6 @@ internal sealed class NotificationDeliveryConfiguration : IEntityTypeConfigurati
         builder.Property(delivery => delivery.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(delivery => delivery.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.HasOne<NotificationEvent>().WithMany().HasForeignKey(delivery => delivery.EventId).OnDelete(DeleteBehavior.Cascade);
-        // Idempotency: one delivery per (event, channel), however many workers fan an event out.
         builder.HasIndex(delivery => new { delivery.EventId, delivery.ChannelId }).IsUnique().HasDatabaseName("ux_notification_deliveries_event_channel");
         builder.HasIndex(delivery => delivery.NextAttemptAt).HasDatabaseName("ix_notification_deliveries_due").HasFilter("\"Status\" = 'Pending'");
         builder.HasIndex(delivery => delivery.LeaseExpiresAt).HasDatabaseName("ix_notification_deliveries_lease").HasFilter("\"Status\" = 'InProgress'");

@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.UnitTests.PostgreSql;
 
-/// <summary>A user may type the host as "localhost:5432". Every consumer of the target (Npgsql, libpq tools, the TLS probe) must then see the same host and port.</summary>
 public sealed class PostgreSqlHostWithPortTests
 {
     private static PostgreSqlConnectionTarget Target(string host, int? port = 5432, bool encrypt = true) =>
@@ -42,7 +41,6 @@ public sealed class PostgreSqlHostWithPortTests
         Assert.Equal(DatabaseFailureKind.InvalidConfiguration, error.Kind);
     }
 
-    /// <summary>A server that answers every encryption request with "no", like a stock PostgreSQL without a certificate.</summary>
     private static (TcpListener Listener, Task Serving) ServerWithoutTls()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

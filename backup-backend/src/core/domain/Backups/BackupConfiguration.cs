@@ -1,40 +1,25 @@
 using BackupPlatform.Domain.Backups;
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>Execution input contains references, never credentials or host-local paths.</summary>
 public sealed record BackupConfiguration(
     string Engine, string Database, string Host, int? Port, bool IntegratedSecurity,
     string? DatabaseCredentialReference, bool Encrypt, bool TrustServerCertificate,
     string StagingReference, string StoragePrefix, bool CopyOnly,
     string ChecksumPolicy, string CompressionPolicy)
 {
-    /// <summary>
-    /// The only destination source: non-empty, exactly one primary. A destination's connection may be null on a JOB (the tenant's default connection
-    /// for its provider); a RUN snapshots the resolved id at admission so retries and replica publication use the destination the run was admitted against.
-    /// </summary>
     public IReadOnlyList<BackupDestination> Destinations { get; init; } = [];
 
-    /// <summary>
-    /// Number of verified replicas the policy requires. It is replication compliance, not run success: a run that stores fewer verified copies stays
-    /// Succeeded (the artifact is restorable) and is reported as InsufficientReplicas; the agent only refuses before the backup when too few destinations can be reached.
-    /// Defaults to 1. Must be between 1 and the total number of destinations.
-    /// </summary>
     public int RequiredVerifiedReplicaCount { get; init; } = 1;
 
     public bool EnforceThreeTwoOne { get; init; }
     public string? SourceSite { get; init; }
     public FileBackupPolicy? Files { get; init; }
 
-    /// <summary>"Off" (default; also what a configuration saved before encryption existed deserializes to), "Optional" or "Required".</summary>
     public string EncryptionPolicy { get; init; } = "Off";
 
-    /// <summary>
-    /// <see cref="Validate"/> plus the rules that apply only to new or changed jobs: they are not checked on load, so a job saved before a rule existed still opens.
-    /// </summary>
     public BackupConfiguration ValidateForSave()
     {
         Validate();
-        // The file archive is always a copy-only, SHA-256-verified manifest; the agent reports exactly that, so any other request could never complete.
         if (Engine == DatabaseEngines.FileSystem && (!CopyOnly || ChecksumPolicy == "Disabled"))
             throw new ArgumentException("File backups are always copy-only and checksummed; CopyOnly must be true and the checksum policy cannot be Disabled.");
         return this;
@@ -95,7 +80,6 @@ public sealed record BackupConfiguration(
         return this;
     }
 
-    // Value equality for the destination list (a record compares collections by reference, so two loads of the same snapshot would differ).
     public bool Equals(BackupConfiguration? other) => other is not null && Engine == other.Engine && Database == other.Database && Host == other.Host && Port == other.Port &&
         IntegratedSecurity == other.IntegratedSecurity && DatabaseCredentialReference == other.DatabaseCredentialReference && Encrypt == other.Encrypt &&
         TrustServerCertificate == other.TrustServerCertificate && StagingReference == other.StagingReference &&
@@ -115,7 +99,6 @@ public sealed record BackupConfiguration(
 
 internal static class BackupGuard
 {
-    // Durable timestamps use microseconds so immutable results remain equal after a persistence round trip.
     public static DateTimeOffset Timestamp(DateTimeOffset value) => new(value.UtcTicks - value.UtcTicks % 10, TimeSpan.Zero);
     public static void Id(Guid id)
     {
@@ -146,10 +129,6 @@ internal static class BackupGuard
     }
 }
 
-/// <summary>
-/// Attempts only ever use Pending..AgentLost. <see cref="RetryPending"/> exists on the run only: the last attempt failed with a
-/// retryable cause, attempts remain, and the next one is scheduled (<see cref="BackupRun.NextAttemptAt"/>).
-/// </summary>
 public enum BackupStatus
 {
     Pending = 1, Leased = 2, Running = 3, Succeeded = 4, Failed = 5, Cancelled = 6, AgentLost = 7, RetryPending = 8, Paused = 9

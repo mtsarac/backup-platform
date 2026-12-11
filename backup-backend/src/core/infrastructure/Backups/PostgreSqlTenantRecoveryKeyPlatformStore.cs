@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Reads the recovery recipient for agent-driven flows on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlTenantRecoveryKeyPlatformStore(DbContextOptions<PlatformDbContext> options, TimeProvider time) : ITenantRecoveryKeyPlatformStore
 {
     private readonly TenantRecoveryKeyStoreCore core = new(_ => PlatformOperationsDbContext.Create(options), time);

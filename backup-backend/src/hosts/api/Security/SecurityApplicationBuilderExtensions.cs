@@ -34,7 +34,6 @@ public static class SecurityApplicationBuilderExtensions
         {
             app.UseHsts();
         }
-        // Development only: Google's registered loopback redirect URI is plain http://localhost; redirecting that single callback to the untrusted dev-cert HTTPS port would break the popup.
         var development = app.Environment.IsDevelopment();
         app.UseWhen(
             context => !(development && context.Request.Path.Equals("/api/platform/google-drive/oauth/callback", StringComparison.OrdinalIgnoreCase)),
@@ -53,7 +52,6 @@ public static class SecurityApplicationBuilderExtensions
         });
         app.UseMiddleware<TenantResolutionMiddleware>();
         app.UseAuthorization();
-        // After authorization so per-agent limits key on the authenticated agent; before the protocol gate so a mismatched agent is still throttled.
         app.UseRateLimiter();
         app.UseMiddleware<AgentProtocolMiddleware>();
         app.UseMiddleware<ApiAntiforgeryMiddleware>();

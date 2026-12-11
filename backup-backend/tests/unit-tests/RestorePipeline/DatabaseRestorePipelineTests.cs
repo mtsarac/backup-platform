@@ -15,7 +15,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
     private static RestoreExecutionStage[] Stages(DatabaseRestorePipelineResult result) => result.Stages.Select(record => record.Stage).ToArray();
 
-    /// <summary>Nothing of the target was asked for and nothing is left in staging: the invariants of every failure before the engine's restore.</summary>
     private void AssertUntouched(DatabaseRestorePipelineResult result)
     {
         Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);
@@ -23,7 +22,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Empty(_h.StagedFiles);
     }
 
-    // ---- success ------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ASuccessfulRestoreRunsEveryStageInOrderAndLeavesNothingInStaging()
@@ -284,7 +282,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Empty(_h.StagedFiles);
     }
 
-    // ---- composition --------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ARestoreForAnEngineWithoutARestoreProviderFailsAsUnsupportedBeforeAnythingIsRead()
@@ -337,7 +334,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Equal(RestorePipelineReasons.StorageNotAvailable, result.Failure!.ReasonCode);
     }
 
-    // ---- replica identity -----------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("not-a-managed-key.bak")]
@@ -423,7 +419,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         AssertUntouched(result);
     }
 
-    // ---- integrity ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ABitFlipWithTheRightSizeIsAChecksumMismatchBeforeAnyTargetChange()
@@ -477,7 +472,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         AssertUntouched(result);
     }
 
-    // ---- storage failures ---------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(StorageFailureKind.NotFound, RestoreAgentFailureCodes.ReplicaUnavailable)]
@@ -542,7 +536,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         AssertUntouched(result);
     }
 
-    // ---- staging ------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AStagingDirectoryThatDoesNotExistIsStagingInvalid()
@@ -629,7 +622,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
     public void OnlyAnIoExceptionCanBeAFullDisk() =>
         Assert.False(DatabaseRestoreExecution.IsDiskFull(new UnauthorizedAccessException()));
 
-    // ---- pre-check ----------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(RestoreReasonCodes.TargetDatabaseExists, RestoreAgentFailureCodes.TargetDatabaseExists)]
@@ -716,7 +708,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Same(request.Credential, _h.Provider.LastCredential);
     }
 
-    // ---- inspection and plan -------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(RestoreFailureKind.BackupInvalid, "media-invalid", BackupFailureCause.Unclassified, RestoreAgentFailureCodes.BackupInvalid)]
@@ -788,7 +779,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         AssertUntouched(result);
     }
 
-    // ---- execution ----------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(RestoreFailureKind.SqlRestoreFailed, "restore-failed", BackupFailureCause.Unclassified, RestoreAgentFailureCodes.SqlRestoreFailed)]
@@ -874,7 +864,6 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Empty(_h.StagedFiles);
     }
 
-    // ---- cancellation -------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ACancellationBeforeTheRunTouchesNothing()
@@ -1057,14 +1046,12 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Empty(_h.StagedFiles);
     }
 
-    // ---- clean-up -----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AStagedCopyThatCannotBeRemovedIsAWarningAndNeverFailsAFinishedRestore()
     {
         _h.Provider.Execute = (request, _, _) =>
         {
-            // A directory under the staged name: File.Delete refuses it on every platform, standing in for a file the agent may not delete.
             var path = Directory.GetFiles(_h.StagingDirectory).Single();
             File.Delete(path);
             Directory.CreateDirectory(path);

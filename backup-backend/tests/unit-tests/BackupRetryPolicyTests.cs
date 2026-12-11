@@ -123,7 +123,6 @@ public sealed class BackupRetryPolicyTests
     public void JitterOnlyShortensTheDelayAndNeverBeyondItsFraction()
     {
         var policy = Policy(initial: 100, max: 1_000, jitter: 0.25);
-        // attempt 2: base 200s; sample 0 keeps it, sample 1 removes the whole jitter fraction.
         Assert.Equal(TimeSpan.FromSeconds(200), policy.DelayAfter(2, 0));
         Assert.Equal(TimeSpan.FromSeconds(150), policy.DelayAfter(2, 1));
         Assert.Equal(TimeSpan.FromSeconds(175), policy.DelayAfter(2, 0.5));

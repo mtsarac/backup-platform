@@ -7,10 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>
-/// Copies a verified replica (external, or on this agent's own local store) to an external target, or an external replica to a missing copy on this agent's own local volume, on behalf of the backend. The backend holds no credential and relays no byte:
-/// it only fences every step by the lease and keeps quota, source pin, orphan ledger and audit. One repair at a time.
-/// </summary>
 public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
 {
     private const long ProgressStep = 10L * 1024 * 1024;
@@ -103,7 +99,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
                 }
                 catch (OperationCanceledException)
                 {
-                    // Shutdown or lost lease: the backend recovers the expired lease and records any target object as an orphan.
                 }
                 catch (Exception exception)
                 {
@@ -153,7 +148,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         }
     }
 
-    /// <summary>Null when the lease was lost or the agent is stopping: the backend, not this agent, then settles the operation.</summary>
     private async Task<ReplicaRepairCompletionRequest?> RepairAsync(RepairRun run, CancellationToken lifetime)
     {
         var task = run.Snapshot;
@@ -187,7 +181,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             putCompleted = true;
             await reporter.DrainAsync().ConfigureAwait(false);
 
-            // A provider that found the target already published never reads the source; the read-back below then validates and adopts it.
             if (hashing.Position > 0
                 && (hashing.Position != task.SizeBytes || !string.Equals(hashing.GetHashHex(), task.Checksum, StringComparison.OrdinalIgnoreCase)))
             {
@@ -263,7 +256,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         }
     }
 
-    /// <summary>Pins the first candidate the backend accepts and the provider can open; nothing is written to the target before that.</summary>
     private async Task<(ReplicaRepairSourceContract? Source, Stream? Stream)> OpenSourceAsync(RepairRun run, CancellationToken transfer)
     {
         var task = run.Snapshot;
@@ -296,7 +288,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         return (null, null);
     }
 
-    /// <summary>Deletes a partial target only when the backend allows it; the key to report as an orphan when that is not allowed or not confirmed.</summary>
     private async Task<string?> CleanupAsync(RepairRun run, IStorageProvider target, string key, CancellationToken cancellationToken)
     {
         var task = run.Snapshot;
@@ -315,7 +306,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             }
             catch (StorageException exception) when (exception.Kind == StorageFailureKind.NotFound)
             {
-                // Delete is idempotent; only the independent absence check below releases the orphan accounting.
             }
             return await target.ExistsAsync(objectKey, cancellationToken).ConfigureAwait(false) ? key : null;
         }
@@ -329,7 +319,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         }
     }
 
-    /// <summary>The backend accepts only this lease-specific name beside the source object.</summary>
     private static string TargetKey(ReplicaRepairTaskSnapshot task, ReplicaRepairSourceContract source)
     {
         var name = ManagedBackupLayout.RepairFileName(task.OperationId, task.LeaseToken);
@@ -351,7 +340,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         OrphanQuarantine = quarantine
     };
 
-    /// <summary>Mirrors the backend's ReplicaRepairFailureCodes; the backend maps any other value to InternalError.</summary>
     private static class RepairFailure
     {
         public const string SourceInaccessible = "SourceInaccessible";
@@ -382,7 +370,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         }
     }
 
-    /// <summary>Reports at most one update in flight, no more often than every <see cref="ProgressStep"/>; a failed report never affects the transfer.</summary>
     private sealed class ProgressReporter(ReplicaRepairTaskWorker worker, ReplicaRepairTaskSnapshot task, CancellationToken cancellationToken) : IProgress<long>
     {
         private long _reported;
@@ -410,7 +397,6 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             }
             catch (Exception)
             {
-                // Best effort: the lease renewal, not progress, decides whether the repair continues.
             }
             finally
             {

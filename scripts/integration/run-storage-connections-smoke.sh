@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# M7a smoke: disposable MSSQL data -> REAL verified Central backup (actual Agent) -> storage connection API checks -> the connection
-# HTTP download and real restore still work ->
-# a disabled connection blocks new runs only -> enabled again, a second real backup succeeds.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh

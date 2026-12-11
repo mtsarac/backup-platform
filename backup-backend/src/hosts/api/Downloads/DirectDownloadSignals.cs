@@ -6,7 +6,6 @@ using BackupPlatform.Domain.Downloads;
 
 namespace BackupPlatform.Api.Downloads;
 
-/// <summary>Ephemeral SDP only: a restart fails closed, and sessions remain fenced by the durable download lease.</summary>
 public sealed partial class DirectDownloadSignals(TimeProvider time)
 {
     [GeneratedRegex(@"^a=candidate:(\S+) (\d+) udp (\d+) \S+\.local (\d+) typ host([^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Multiline)]

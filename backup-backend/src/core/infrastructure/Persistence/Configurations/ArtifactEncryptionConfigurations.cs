@@ -17,7 +17,6 @@ internal sealed class TenantRecoveryKeyConfiguration : IEntityTypeConfiguration<
         builder.Property(key => key.CreatedBy).HasConversion<UserIdConverter>().HasColumnType("uuid").IsRequired();
         builder.Property(key => key.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.HasOne<User>().WithMany().HasForeignKey(key => key.CreatedBy).OnDelete(DeleteBehavior.Restrict);
-        // One optional recovery recipient per tenant.
         builder.HasIndex(key => key.TenantId).IsUnique().HasDatabaseName("ux_tenant_recovery_keys_tenant");
     }
 }

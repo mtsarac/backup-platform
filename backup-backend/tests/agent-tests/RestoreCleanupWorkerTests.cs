@@ -6,10 +6,6 @@ using static BackupPlatform.AgentTests.Support.Failures;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>
-/// The agent's side of the cleanup the backend owes: it drops only a database whose name proves the platform made it, reports exactly what happened under the lease it was
-/// handed, and never lets a refused task, a missing provider or a provider failure turn into a silent success.
-/// </summary>
 public sealed class RestoreCleanupWorkerTests
 {
     [Fact]
@@ -140,7 +136,6 @@ public sealed class RestoreCleanupWorkerTests
     }
 }
 
-/// <summary>A verification the agent refused before it touched anything owes no removal; one the pipeline broke on may.</summary>
 public sealed class VerificationRefusalTests
 {
     [Fact]

@@ -4,10 +4,6 @@ using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>
-/// The database is authoritative and the scheduler is kept in line with it: edits push the new wake-up, a scheduler failure never undoes a
-/// committed edit, and the sweep repairs whatever was lost. Uses a recording scheduler so every instruction can be asserted exactly.
-/// </summary>
 public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly ScheduleKit _kit = new(fixture);
@@ -27,7 +23,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
 
         var held = Assert.Single(scheduler.Held).Value;
         Assert.Equal((job.Id, job.TenantId), (held.JobId, held.TenantId));
-        Assert.Equal(new DateTimeOffset(2026, 10, 5, 3, 0, 0, TimeSpan.Zero), held.FireAt); // 06:00 Istanbul is 03:00 UTC
+        Assert.Equal(new DateTimeOffset(2026, 10, 5, 3, 0, 0, TimeSpan.Zero), held.FireAt);
         Assert.Equal(held.FireAt, view!.Schedule!.NextOccurrenceAt);
         Assert.Equal(job.Id, view.Id);
     }
@@ -43,7 +39,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var original = scheduler.Held[job.Id];
 
         await service.ChangeScheduleAsync(job.TenantId, job.Id, Request(grace: 7200), default);
-        Assert.Equal(original, scheduler.Held[job.Id]); // same occurrences: the same wake-up
+        Assert.Equal(original, scheduler.Held[job.Id]);
 
         await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("30 * * * *"), default);
         Assert.NotEqual(original.Fingerprint, scheduler.Held[job.Id].Fingerprint);
@@ -71,7 +67,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         Assert.DoesNotContain(job.Id, scheduler.Held.Keys);
         Assert.Null(disabled.Schedule!.NextOccurrenceAt);
 
-        clock.Advance(TimeSpan.FromHours(4)); // 05:20
+        clock.Advance(TimeSpan.FromHours(4));
         var enabled = await service.SetEnabledAsync(job.TenantId, job.Id, true, default);
         Assert.True(enabled!.Enabled);
         Assert.Equal(H(6), scheduler.Held[job.Id].FireAt);
@@ -129,7 +125,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var job = await _kit.AddJobAsync(agent);
         var clock = new MutableClock(H(1, 5));
         var service = _kit.Service(clock, new RecordingCoordinator());
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("30 * * * *"), default); // edit at 01:05; the old 01:00 wake-up is stale
+        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("30 * * * *"), default);
 
         clock.Advance(TimeSpan.FromMinutes(1));
         var stale = await service.EvaluateAsync(job.TenantId, job.Id, default);
@@ -142,7 +138,6 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(H(1, 30), (await _kit.RunAsync(job, fresh.CreatedRunId!.Value)).ScheduledOccurrence);
     }
 
-    // ---- the database commit must not depend on the scheduler -------------------------------------------------------------------
 
     [Fact]
     public async Task ASchedulerThatIsDownNeverFailsOrUndoesACommittedEditAndReconciliationRepairsItLater()
@@ -158,8 +153,8 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var view = await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("45 * * * *"), default);
 
         Assert.NotNull(view);
-        Assert.Equal("45 * * * *", (await _kit.JobAsync(job)).Schedule!.CronExpression); // committed
-        Assert.Equal(stale, scheduler.Held[job.Id]); // the scheduler still has the old wake-up: that is the inconsistency reconciliation exists for
+        Assert.Equal("45 * * * *", (await _kit.JobAsync(job)).Schedule!.CronExpression);
+        Assert.Equal(stale, scheduler.Held[job.Id]);
         Assert.False(await service.TrySynchronizeAsync(job.TenantId, job.Id, default));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.SynchronizeAsync(job.TenantId, job.Id, default));
 
@@ -181,7 +176,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
 
         var report = await service.SweepAsync(default);
 
-        Assert.NotEmpty(report.Errors); // reconciliation failed and said so
+        Assert.NotEmpty(report.Errors);
         Assert.True(report.RunsCreated >= 1);
         Assert.Equal(H(1), Assert.Single(await _kit.RunsOfAsync(job)).ScheduledOccurrence);
     }
@@ -192,7 +187,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 5));
         var job = await _kit.AddJobAsync(agent);
-        var scheduler = new RecordingCoordinator(); // empty: the scheduler lost everything
+        var scheduler = new RecordingCoordinator();
         var service = _kit.Service(new MutableClock(H(1, 5)), scheduler);
 
         var report = await service.SweepAsync(default);
@@ -267,7 +262,6 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("0 * * * *", untouched.Schedule!.CronExpression);
     }
 
-    // ---- request validation -----------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("nonsense", "UTC", 1800, "cronExpression", "invalid_cron")]

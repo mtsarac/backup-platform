@@ -8,7 +8,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
 internal static class RestoreMapping
 {
-    /// <summary>The statuses of an operation and of its attempts, as stored (enum names, readable in a query and in a partial index).</summary>
     internal const string Statuses = "'Pending','Leased','Running','Succeeded','Failed','Cancelled','AgentLost'";
     internal const string TerminalStatuses = "'Succeeded','Failed','Cancelled','AgentLost'";
     internal const string TargetStates = "'NotModified','Online','PartiallyRestored','Unknown'";
@@ -24,7 +23,6 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
         {
             table.HasCheckConstraint("ck_restore_operations_status", $"\"Status\" IN ({RestoreMapping.Statuses})");
             table.HasCheckConstraint("ck_restore_operations_source", "\"SourceAccess\" IN ('AgentLocal','CentralStorage','BackendRelayed','AgentDirect')");
-            // The decision to overwrite is a stored fact and it must agree with the mode: only a replace restore carries the overwrite policy.
             table.HasCheckConstraint("ck_restore_operations_mode",
                 "(\"Mode\" = 'NewDatabase' AND \"OverwritePolicy\" = 'Forbidden') OR (\"Mode\" = 'ReplaceExistingDatabase' AND \"OverwritePolicy\" = 'ReplaceExisting')");
             table.HasCheckConstraint("ck_restore_operations_attempt", "\"CurrentAttemptNumber\" >= 1");
@@ -34,15 +32,12 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
             table.HasCheckConstraint("ck_restore_operations_target",
                 "(\"TargetPort\" IS NULL OR \"TargetPort\" BETWEEN 1 AND 65535) AND " +
                 "((\"TargetIntegratedSecurity\" AND \"TargetCredentialReference\" IS NULL) OR (NOT \"TargetIntegratedSecurity\" AND \"TargetCredentialReference\" IS NOT NULL))");
-            // An operation ends exactly once: terminal, completed and with a stated target state all go together, and only the outcomes that make sense carry a code.
             table.HasCheckConstraint("ck_restore_operations_terminal",
                 $"(\"Status\" IN ({RestoreMapping.TerminalStatuses})) = (\"CompletedAt\" IS NOT NULL) AND (\"CompletedAt\" IS NOT NULL) = (\"TargetState\" IS NOT NULL)");
             table.HasCheckConstraint("ck_restore_operations_target_state", $"\"TargetState\" IS NULL OR \"TargetState\" IN ({RestoreMapping.TargetStates})");
             table.HasCheckConstraint("ck_restore_operations_outcome",
                 "(\"Status\" <> 'Succeeded' OR (((\"Purpose\" = 'Execution' AND \"TargetState\" = 'Online') OR (\"Purpose\" <> 'Execution' AND \"TargetState\" = 'NotModified')) AND \"FailureCode\" IS NULL)) AND " +
                 "(\"Status\" NOT IN ('Failed','Cancelled','AgentLost') OR (\"TargetState\" <> 'Online' AND \"FailureCode\" IS NOT NULL))");
-            // The cleanup record: the platform-created database an operation owes removal of. A verification always owns exactly its own disposable database; removal is only owed
-            // (Pending) once the operation ended, and a lease exists only while it is owed.
             table.HasCheckConstraint("ck_restore_operations_cleanup",
                 "\"CleanupKind\" IN ('None','VerificationDatabase','RollbackCopy') AND \"CleanupState\" IN ('Idle','Retained','Pending','Completed') AND \"CleanupAttempts\" >= 0 AND " +
                 "(\"CleanupKind\" = 'None') = (\"CleanupDatabaseName\" IS NULL) AND (\"CleanupKind\" <> 'None' OR \"CleanupState\" = 'Idle') AND " +
@@ -61,7 +56,6 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
         builder.Property(operation => operation.IdempotencyKey).HasMaxLength(128).IsRequired();
         builder.Property(operation => operation.RequestFingerprint).HasMaxLength(128).IsRequired();
         builder.Property(operation => operation.FailureCode).HasMaxLength(128);
-        // The agent's typed report. jsonb, so it is validated as JSON by the database; the store compares reports semantically, never as text.
         builder.Property(operation => operation.ResultJson).HasColumnType("jsonb");
         builder.ComplexProperty(operation => operation.Target, target =>
         {
@@ -103,19 +97,14 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
         builder.HasMany(operation => operation.Attempts).WithOne().HasForeignKey(attempt => new { attempt.OperationId, attempt.TenantId })
             .HasPrincipalKey(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.Navigation(operation => operation.Attempts).HasField("_attempts").UsePropertyAccessMode(PropertyAccessMode.Field);
-        // One pin per operation: the one-to-one foreign key is unique.
         builder.HasOne(operation => operation.Pin).WithOne().HasForeignKey<RestoreReplicaPin>(pin => new { pin.OperationId, pin.TenantId })
             .HasPrincipalKey<RestoreOperation>(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict).IsRequired();
-        // The same request key answers with the same operation, whichever node or retry asks.
         builder.HasIndex(operation => new { operation.TenantId, operation.ArtifactId, operation.Purpose, operation.IdempotencyKey }).IsUnique();
         builder.HasIndex(operation => new { operation.TenantId, operation.CreatedAt });
         builder.HasIndex(operation => new { operation.TenantId, operation.ArtifactId, operation.CreatedAt });
         builder.HasIndex(operation => new { operation.TenantId, operation.Status, operation.CreatedAt });
-        // The agent's claim and its busy checks look at one agent's operations by status.
         builder.HasIndex(operation => new { operation.TenantId, operation.AgentId, operation.Status, operation.CreatedAt });
-        // The cleanup claim: one agent's owed removals only.
         builder.HasIndex(operation => new { operation.TenantId, operation.AgentId }).HasDatabaseName("ix_restore_operations_cleanup_pending").HasFilter("\"CleanupState\" = 'Pending'");
-        // The unclaimed-restore sweep: pending operations, oldest first.
         builder.HasIndex(operation => new { operation.CreatedAt, operation.Id }).HasDatabaseName("ix_restore_operations_pending").HasFilter("\"Status\" = 'Pending'");
     }
 }
@@ -149,10 +138,8 @@ internal sealed class RestoreAttemptConfiguration : IEntityTypeConfiguration<Res
         builder.HasOne<Agent>().WithMany().HasForeignKey(attempt => new { attempt.AgentId, attempt.TenantId })
             .HasPrincipalKey(agent => new { agent.Id, agent.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(attempt => new { attempt.TenantId, attempt.OperationId, attempt.Number }).IsUnique();
-        // The busy checks of backup and restore claims count one agent's live attempts.
         builder.HasIndex(attempt => new { attempt.TenantId, attempt.AgentId, attempt.Status });
         builder.HasIndex(attempt => attempt.LeaseToken).IsUnique().HasFilter("\"LeaseToken\" IS NOT NULL");
-        // The stale-lease sweep: attempts that hold a lease, earliest expiry first.
         builder.HasIndex(attempt => attempt.LeaseExpiresAt).HasDatabaseName("ix_restore_attempts_leased").HasFilter("\"Status\" IN ('Leased','Running')");
     }
 }
@@ -165,7 +152,6 @@ internal sealed class RestoreReplicaPinConfiguration : IEntityTypeConfiguration<
         builder.Ignore(pin => pin.IsActive);
         builder.HasOne<BackupReplica>().WithMany().HasForeignKey(pin => new { pin.ReplicaId, pin.TenantId })
             .HasPrincipalKey(replica => new { replica.Id, replica.TenantId }).OnDelete(DeleteBehavior.Restrict);
-        // What every delete claim and the replica trigger ask: is this replica pinned right now? Only unreleased pins are indexed.
         builder.HasIndex(pin => pin.ReplicaId).HasDatabaseName("ix_restore_replica_pins_active").HasFilter("\"ReleasedAt\" IS NULL");
     }
 }

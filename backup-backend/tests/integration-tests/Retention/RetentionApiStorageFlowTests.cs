@@ -3,10 +3,6 @@ using static BackupPlatform.IntegrationTests.RetentionApiSupport;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The whole lifecycle through the API with a real storage directory: expiry soft-deletes, the grace period keeps the file, and only afterwards
-/// the backend's own worker removes it. The worker is driven by hand at explicit clock values; nothing sleeps.
-/// </summary>
 public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 5, 8, 30, 0, TimeSpan.Zero);
@@ -52,7 +48,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         await RunRetentionAsync(scenario);
         Assert.Equal("Available", (await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("state").GetString());
 
-        scenario.Clock.Advance(One); // exactly at expiry: the boundary is inclusive
+        scenario.Clock.Advance(One);
         var expiry = await RunRetentionAsync(scenario);
         var pending = await ArtifactAsync(scenario, backup.ArtifactId);
         var pendingReplica = ReplicaOf(pending);
@@ -62,14 +58,14 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("DeletePending", pendingReplica.GetProperty("status").GetString());
         Assert.True(pendingReplica.GetProperty("usable").GetBoolean());
         Assert.Equal(accepted + 2 * One + 2 * One, pendingReplica.GetProperty("deleteAfter").GetDateTimeOffset());
-        Assert.True(File.Exists(path)); // soft delete only
+        Assert.True(File.Exists(path));
 
-        scenario.Clock.Advance(One); // one second of grace left
+        scenario.Clock.Advance(One);
         await RunRetentionAsync(scenario);
         Assert.True(File.Exists(path));
         Assert.Equal("DeletePending", ReplicaOf(await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("status").GetString());
 
-        scenario.Clock.Advance(One); // the grace period is over
+        scenario.Clock.Advance(One);
         var cycle = await RunRetentionAsync(scenario);
 
         Assert.Equal(0, cycle.Failed);
@@ -80,7 +76,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("Deleted", replica.GetProperty("status").GetString());
         Assert.False(replica.GetProperty("usable").GetBoolean());
         Assert.Equal(scenario.Clock.GetUtcNow(), replica.GetProperty("deletedAt").GetDateTimeOffset());
-        Assert.Equal(backup.Key, replica.GetProperty("key").GetString()); // location and checksum stay as history
+        Assert.Equal(backup.Key, replica.GetProperty("key").GetString());
         Assert.Equal(new string('b', 64), replica.GetProperty("checksum").GetString());
 
         var run = await scenario.RunAsync(backup.RunId);
@@ -156,7 +152,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         await using var _ = scenario;
         scenario.Clock.Advance(One);
         await RunRetentionAsync(scenario);
-        File.Delete(path); // removed by a previous attempt whose database commit was lost, or by hand
+        File.Delete(path);
 
         scenario.Clock.Advance(2 * One);
         await RunRetentionAsync(scenario);
@@ -179,7 +175,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         var failedAt = scenario.Clock.GetUtcNow();
         var failed = await ArtifactAsync(scenario, backup.ArtifactId);
         var replica = ReplicaOf(failed);
-        Assert.Equal("DeleteFailed", failed.GetProperty("state").GetString()); // never reported as deleted: the artifact surfaces the failed physical deletion
+        Assert.Equal("DeleteFailed", failed.GetProperty("state").GetString());
         Assert.Equal("DeleteFailed", replica.GetProperty("status").GetString());
         Assert.Equal("storage_not_configured", replica.GetProperty("deleteFailureCode").GetString());
         Assert.Equal(1, replica.GetProperty("deleteAttempts").GetInt32());
@@ -187,7 +183,7 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         Assert.InRange(next - failedAt, One, TimeSpan.FromHours(1));
         Assert.True(File.Exists(path));
 
-        var again = await RunRetentionAsync(scenario); // same clock: nothing is due, nothing is retried
+        var again = await RunRetentionAsync(scenario);
         Assert.Equal(0, again.DeletionsClaimed);
         var unchanged = ReplicaOf(await ArtifactAsync(scenario, backup.ArtifactId));
         Assert.Equal(1, unchanged.GetProperty("deleteAttempts").GetInt32());
@@ -199,6 +195,6 @@ public sealed class RetentionApiStorageFlowTests(PostgreSqlFixture fixture) : IC
         var retried = ReplicaOf(await ArtifactAsync(scenario, backup.ArtifactId));
         Assert.Equal(2, retried.GetProperty("deleteAttempts").GetInt32());
         Assert.Equal("DeleteFailed", retried.GetProperty("status").GetString());
-        Assert.True(retried.GetProperty("deleteNextAttemptAt").GetDateTimeOffset() - scenario.Clock.GetUtcNow() >= next - failedAt); // the wait does not shrink
+        Assert.True(retried.GetProperty("deleteNextAttemptAt").GetDateTimeOffset() - scenario.Clock.GetUtcNow() >= next - failedAt);
     }
 }

@@ -33,7 +33,6 @@ public static class BackupHealthEndpoints
     {
         var tenantId = await store.FindJobTenantAsync(id, cancellationToken);
         if (tenantId is null || !await AuthorizeResolvedTenantAsync(tenantId, resolution, context, authorization, cancellationToken)) return Results.NotFound();
-        // Resolved only now: the scoped tenant context binds on first use, after membership is established above.
         var health = await context.RequestServices.GetRequiredService<BackupHealthEvaluator>().GetJobAsync(tenantId, id, cancellationToken);
         return health is null ? Results.NotFound() : Results.Ok(health);
     }

@@ -57,7 +57,6 @@ def mismatch():
     os.makedirs(DROPIN, exist_ok=True)
     conf = os.path.join(DROPIN, 'zz-mismatch.conf')
     try:
-        # the server-side path points at a real directory inside the container that is NOT the bind-mounted staging directory
         open(conf, 'w').write('[Service]\nEnvironment="Agent__Backup__Staging__ServerDirectory=/var/opt/mssql/data"\n')
         subprocess.run(['systemctl', '--user', 'daemon-reload'], check=True); subprocess.run(['systemctl', '--user', 'restart', 'bpe2e-host-agent'], check=True); time.sleep(20)
         cfg = flows.db_job_config('mssql', c.host_mssql_cfg(), [flows.local_dest()])

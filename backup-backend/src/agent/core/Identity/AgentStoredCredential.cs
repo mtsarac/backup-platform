@@ -3,7 +3,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Core.Identity;
 
-/// <summary>One credential generation as the agent keeps it. The secret never appears in <see cref="object.ToString"/> or logs.</summary>
 public sealed record AgentStoredCredential
 {
     public AgentStoredCredential(Guid credentialId, string secret, int generation)
@@ -27,7 +26,6 @@ public sealed record AgentStoredCredential
     public string Secret { get; }
     public int Generation { get; }
 
-    /// <summary>The <c>Authorization</c> header value for the backend's agent scheme. Send only over TLS.</summary>
     public string ToAuthorizationHeaderValue() => AgentAuthorizationScheme.FormatHeaderValue(CredentialId, Secret);
 
     private bool PrintMembers(StringBuilder builder)

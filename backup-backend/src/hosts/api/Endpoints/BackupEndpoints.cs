@@ -52,7 +52,6 @@ public static class BackupEndpoints
     private static async Task<IResult> CreateJobAsync(CreateBackupJobRequest request, HttpContext context, ITenantContext tenant,
         BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, IIdempotencyFingerprintKey fingerprintKey, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
-        // Exactly one valid key: a missing, repeated or malformed header is refused before anything is read or written.
         var keys = context.Request.Headers["Idempotency-Key"];
         if (keys.Count != 1 || !BackupInputValidation.IsValidKey(keys[0])) return Json400("Idempotency-Key", "A single valid Idempotency-Key header is required (1-128 printable ASCII characters).");
         if (request.Configuration is null) return Invalid("Invalid backup job configuration.");
@@ -60,7 +59,6 @@ public static class BackupEndpoints
         string? minted = null;
         try
         {
-            // The replay answer comes BEFORE any side effect: no credential is exchanged, nothing is audited, no schedule is touched for a repeat.
             if (await service.FindReplayAsync(tenant.TenantId!, idempotency, cancellationToken) is { } replay) return ReplayResult(replay);
             if (!await MayStoreLoginAsync(agents, tenant, request.AgentId, request.Configuration, cancellationToken)) return Results.NotFound();
             var exchanged = await ExchangeLoginAsync(vault, request.AgentId, request.Configuration, cancellationToken, idempotency.Fingerprint);
@@ -76,14 +74,12 @@ public static class BackupEndpoints
                     await DropMintedAsync(vault, minted);
                     return ReplayResult(created);
                 case BackupJobCreateOutcome.Replayed:
-                    // Lost a race against an identical request: the seeded reference is the winner's own, so the credential stays.
                     return ReplayResult(created);
                 default:
                     if (created.Job!.Schedule is not null) await schedules.TrySynchronizeAsync(tenant.TenantId!, created.Job.Id, cancellationToken);
                     return Results.Created($"/api/tenants/{tenant.TenantId!.Value}/backup-jobs/{created.Job.Id}", created.Job);
             }
         }
-        // These are all raised before anything is committed: a credential minted for the request is dropped, never left unreferenced.
         catch (InvalidBackupScheduleException exception) { await DropMintedAsync(vault, minted); return InvalidSchedule(exception); }
         catch (InvalidBackupJobException exception) { await DropMintedAsync(vault, minted); return InvalidJob(exception); }
         catch (ArgumentException) { await DropMintedAsync(vault, minted); return Invalid("Invalid backup job configuration."); }
@@ -100,7 +96,6 @@ public static class BackupEndpoints
     private static async Task<bool> MayStoreLoginAsync(AgentConnectivityQueryService agents, ITenantContext tenant, Guid agentId, BackupExecutionConfiguration? configuration, CancellationToken cancellationToken) =>
         configuration?.DatabaseLogin is null || await agents.GetAsync(tenant.TenantId!, new AgentId(agentId), cancellationToken) is not null;
 
-    /// <summary>Turns a typed login into a platform-minted reference (and drops the typed value); a reference must already belong to the job's agent.</summary>
     private static async Task<BackupExecutionConfiguration> ExchangeLoginAsync(DatabaseCredentialVault vault, Guid agentId, BackupExecutionConfiguration? configuration, CancellationToken cancellationToken, string? referenceSeed = null)
     {
         if (configuration is null) return configuration!;
@@ -127,7 +122,6 @@ public static class BackupEndpoints
     private static async Task<IResult> ListJobsAsync(bool? includeArchived, bool? enabled, ITenantContext tenant, IBackupUiStore store, TimeProvider time, CancellationToken cancellationToken) =>
         Results.Ok(await store.ListJobsAsync(tenant.TenantId!, time.GetUtcNow(), includeArchived ?? false, cancellationToken, enabled));
 
-    /// <summary>The home page strip. The client always names its zone: a missing or unknown one is refused rather than guessed as UTC, which would hide the mistake.</summary>
     private static async Task<IResult> GetHealthTimelineAsync(string? timeZone, ITenantContext tenant, IBackupUiStore store, TimeProvider time, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(timeZone) || !TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone, out _))
@@ -141,14 +135,12 @@ public static class BackupEndpoints
         return Results.Ok(await store.GetHealthTimelineAsync(tenant.TenantId!, zone, time.GetUtcNow(), cancellationToken));
     }
 
-    /// <summary>An archived job never changes again, so every route that would change one answers the same 409.</summary>
     private static async ValueTask<object?> ArchivedJobConflictAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try { return await next(context); }
         catch (BackupJobArchivedException) { return Results.Conflict(new { error = "job_archived", message = "The backup job is archived and cannot be changed." }); }
     }
 
-    /// <summary>Archiving retires a job for tenant and platform administrators; it cannot be undone, and the job's history, backup files and shares stay.</summary>
     private static async Task<IResult> ArchiveJobAsync(Guid jobId, ITenantContext tenant, BackupScheduleService schedules, IUserAccessStore users, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         if (await users.GetUserAsync(currentUser.UserId!, cancellationToken) is not { Role: UserRole.UserAdmin or UserRole.PlatformAdmin })
@@ -211,7 +203,6 @@ public static class BackupEndpoints
         return job is null ? Results.NotFound() : Results.Ok(job);
     }
 
-    /// <summary>Administrators only: a shorter keep period makes FUTURE backups expire sooner. Existing backups keep the expiration they were accepted with.</summary>
     private static async Task<IResult> ChangeRetentionAsync(Guid jobId, BackupRetentionPolicyRequest request, ITenantContext tenant, BackupArtifactService service, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         try
@@ -246,10 +237,8 @@ public static class BackupEndpoints
             case BackupStartOutcome.NotFound:
                 return Results.NotFound();
             case BackupStartOutcome.SkippedOverlap:
-                // Never a silent skip: the caller learns that nothing was started and which run is in the way.
                 return Results.Conflict(new { error = "overlap_skipped", message = "The job's overlap policy is Skip and another run of this job is active; no run was started.", activeRunId = result.ActiveRunId });
             case BackupStartOutcome.AdmissionDenied:
-                // The reason is a stable code the caller can show: nothing was started because of the tenant's subscription or quota.
                 return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = AdmissionMessage(result.DenialCode) });
             default:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
@@ -286,7 +275,6 @@ public static class BackupEndpoints
         return Results.Ok(await views.ListRunsAsync(tenant.TenantId!, new(query, jobId, agentId, status, from?.ToUniversalTime(), to?.ToUniversalTime(), trigger), cancellationToken));
     }
 
-    /// <summary>The runs of one job; a job that is not this tenant's is a 404, not an empty list.</summary>
     private static async Task<IResult> ListJobRunsAsync(Guid jobId, Guid? agentId, string? status, string? trigger,
         DateTimeOffset? from, DateTimeOffset? to, [AsParameters] ListParams list,
         ITenantContext tenant, IBackupUiStore views, TimeProvider time, CancellationToken cancellationToken) =>
@@ -324,7 +312,6 @@ public static class BackupEndpoints
         var tenantId = await lookup.FindRunTenantAsync(runId, cancellationToken);
         if (tenantId is null || !await BackupHealthEndpoints.AuthorizeResolvedTenantAsync(tenantId, resolution, context, authorization, cancellationToken))
             return Results.NotFound();
-        // Resolved only now: the scoped tenant context binds on first use, after membership is established above.
         var store = context.RequestServices.GetRequiredService<IBackupRunStore>();
         return await store.SetPauseAsync(tenantId, runId, resume, time.GetUtcNow(), cancellationToken, user.UserId) switch
         {
@@ -377,7 +364,6 @@ public static class BackupEndpoints
         catch (Exception exception) { logger.LogWarning(exception, "Backup poll hint delivery failed; durable polling remains authoritative."); }
     }
 
-    /// <summary>Machine-readable and safe to show: names the offending field and a stable code, never the parser's own message.</summary>
     private static IResult InvalidSchedule(InvalidBackupScheduleException exception) =>
         Results.BadRequest(new { error = "invalid_schedule", field = exception.Field, code = exception.Code, message = exception.Message });
 

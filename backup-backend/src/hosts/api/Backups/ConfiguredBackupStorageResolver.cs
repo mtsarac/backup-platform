@@ -10,15 +10,6 @@ using BackupPlatform.StorageProviders.Local;
 
 namespace BackupPlatform.Api.Backups;
 
-/// <summary>
-/// Maps operator-configured Local/Central storage and tenant-bound persisted SFTP connections to providers. SFTP definitions and secrets are
-/// reloaded in an operation scope, so neither a singleton resolver nor a retained provider caches a rotated credential or connection.
-/// <para>
-/// A "local" storage lives on the agent's host. The backend can only delete from it when the operator mounted that disk and configured
-/// <c>Backups:Storage:Local</c>; otherwise it is simply not configured, deleting such a replica fails with <c>storage_not_configured</c>
-/// and is retried with backoff. Agent-mediated deletion of agent-local storage is a later capability.
-/// </para>
-/// </summary>
 public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
 {
     private const string DefaultTarget = "default";
@@ -153,7 +144,6 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
             if (record is null || record.Connection.Id != connectionId || record.Connection.TenantId != tenantId
                 || record.Connection.ProviderType != StorageProviderTypes.Sftp)
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "The SFTP storage connection is not available.");
-            // Availability fences new admissions, not access to replicas already stored on a disabled connection.
             var secrets = scope.ServiceProvider.GetRequiredService<ISecretProvider>();
             var provider = factory.Create(record.Connection, secrets);
             return await operation(provider, cancellationToken);

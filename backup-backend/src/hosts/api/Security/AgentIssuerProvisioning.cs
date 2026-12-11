@@ -7,11 +7,6 @@ public enum AgentIssuerProvisioningOutcome { Generated, AlreadyPresent, Configur
 
 public sealed record AgentIssuerProvisioningResult(AgentIssuerProvisioningOutcome Outcome, string? Thumbprint);
 
-/// <summary>
-/// Ensures the install has an agent mTLS issuer CA in <c>AgentSecurity:Mtls:IssuerDirectory</c>. It generates one only when
-/// neither an issuer nor an explicitly configured issuer PFX exists: an existing issuer is never replaced, because every
-/// enrolled agent certificate chains to it. The PFX password is generated with the CA and stored beside it (0600).
-/// </summary>
 public static class AgentIssuerProvisioning
 {
     public const string DirectoryKey = "AgentSecurity:Mtls:IssuerDirectory";

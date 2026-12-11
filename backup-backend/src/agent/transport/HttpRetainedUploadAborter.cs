@@ -10,10 +10,6 @@ using BackupPlatform.StorageProviders.S3;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>
-/// Aborts a journaled S3 multipart upload of a finished attempt. The lease-bound task provider cannot: its lease is dead, so the credential comes from the backend's
-/// terminal-attempt-only <c>abort-access</c> route. Other providers keep no remote state that outlives the attempt.
-/// </summary>
 public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities) : IRetainedUploadAborter
 {
     public async Task AbortAsync(Guid attemptId, RetainedUpload upload, CancellationToken cancellationToken)

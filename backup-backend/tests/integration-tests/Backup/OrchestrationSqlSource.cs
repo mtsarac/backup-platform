@@ -2,7 +2,6 @@ using Microsoft.Data.SqlClient;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>One real, uniquely named source database; never changes existing SQL configuration or user databases.</summary>
 internal sealed class OrchestrationSqlSource : IAsyncDisposable
 {
     private readonly string _connectionString;
@@ -11,12 +10,10 @@ internal sealed class OrchestrationSqlSource : IAsyncDisposable
     public string Host { get; }
     public int Port { get; }
 
-    /// <summary>The administrative login of the server, for the job configuration and the stored database login.</summary>
     public string User { get; }
     public string Password { get; }
     private readonly int _rows;
 
-    /// <param name="rows">Number of ~8 KB incompressible rows: more rows make the real backup take longer.</param>
     public OrchestrationSqlSource(int rows = 12000)
     {
         _rows = rows;

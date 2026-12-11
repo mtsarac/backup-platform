@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Identity;
 
-/// <summary>Narrow identity persistence operations; never returns credential data to a network endpoint.</summary>
 public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> options) : IIdentityStore
 {
     public async Task<PasswordCredential?> FindCredentialAsync(string normalizedLoginIdentifier, CancellationToken cancellationToken)
@@ -55,7 +54,6 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>The first sign-in of an account only seeds its known pairs; a later sign-in from an unseen device and IP address is reported.</summary>
     private static async Task NoteSignInAsync(PlatformDbContext context, UserSession session, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var device = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(session.Device)));
@@ -77,7 +75,6 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // One notification per hour however often the limiter trips.
         await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecuritySuspiciousLogin, now, cancellationToken,
             $"{NotificationEventTypes.SecuritySuspiciousLogin}:lockout:{userId.Value:N}:{now.UtcDateTime:yyyyMMddHH}");
         await context.SaveChangesAsync(cancellationToken);

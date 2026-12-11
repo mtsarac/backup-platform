@@ -59,7 +59,6 @@ internal enum AgentMessage
     BackendRejected,
 }
 
-/// <summary>Language of the text the agent host writes to a console or hands to an installer; English unless Turkish is requested or the system UI language is Turkish.</summary>
 internal static class AgentText
 {
     internal const string LanguageVariable = "BACKUP_AGENT_LANGUAGE";
@@ -70,7 +69,6 @@ internal static class AgentText
 
     internal static void Use(string language) => current = language is "tr" ? "tr" : "en";
 
-    /// <summary>An explicit value wins, then the environment variable, then the UI culture; anything unrecognised falls back to English.</summary>
     internal static string Resolve(string? explicitLanguage, string? environmentLanguage, CultureInfo culture)
     {
         foreach (var candidate in new[] { explicitLanguage, environmentLanguage })
@@ -80,7 +78,6 @@ internal static class AgentText
         return string.Equals(culture.TwoLetterISOLanguageName, "tr", StringComparison.OrdinalIgnoreCase) ? "tr" : "en";
     }
 
-    /// <summary>Applies an explicit --language option found anywhere in the arguments.</summary>
     internal static void ConfigureFrom(string[] args)
     {
         string? explicitLanguage = null;

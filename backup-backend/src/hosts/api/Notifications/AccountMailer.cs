@@ -8,10 +8,6 @@ using MimeKit;
 
 namespace BackupPlatform.Api.Notifications;
 
-/// <summary>
-/// Sends account mail (verification, password reset) through the platform SMTP relay of the notification transports. Sending happens on a background
-/// loop so a request answers in the same time whether or not a message goes out. Delivery is best effort: a lost message is fixed by requesting again.
-/// </summary>
 public sealed class AccountMailer(IServiceScopeFactory scopes, NotificationOptions options, NotificationNetworkGuard guard, ILogger<AccountMailer> logger) : BackgroundService, IAccountMailer
 {
     private readonly Channel<AccountMail> queue = Channel.CreateBounded<AccountMail>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropWrite });

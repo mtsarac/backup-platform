@@ -7,10 +7,10 @@ import lib
 PORT = 2222
 CFG = "/etc/ssh/gap-sp/sshd_config"
 UNIT = "gap-sp-sshd"
-SFTP_USER = "e2e-sftp"          # the lab's SFTP account (password in state.json); only this instance's own base directories are used
-BASE = "/srv/gap-sp/sftp"       # remoteBaseDirectory of the plain private SFTP connection
-CAP = "/srv/gap-sp/cap"         # mount point of the 200 MiB ext4 loop file system
-CAP_BASE = CAP + "/sftp"        # remoteBaseDirectory of the capacity test connection
+SFTP_USER = "e2e-sftp"
+BASE = "/srv/gap-sp/sftp"
+CAP = "/srv/gap-sp/cap"
+CAP_BASE = CAP + "/sftp"
 KEY = "/etc/ssh/gap-sp/host_ed25519"
 
 

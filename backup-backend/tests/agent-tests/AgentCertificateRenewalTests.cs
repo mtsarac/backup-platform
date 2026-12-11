@@ -98,7 +98,6 @@ public sealed class AgentCertificateRenewalTests : IDisposable
         var initialSerial = harness.ActiveSerial;
         await harness.StartServiceAsync();
 
-        // Trigger at 2/3 of 30 days = 20 days; attempt 1 fails with 503 and schedules 5s backoff (base 10s * 0.5).
         clock.Advance(TimeSpan.FromDays(20));
         await scheduled.WaitForTimerAsync();
         Assert.Equal(1, harness.EnrollCalls);
@@ -108,7 +107,6 @@ public sealed class AgentCertificateRenewalTests : IDisposable
         await SettleAsync();
         Assert.Equal(1, harness.EnrollCalls);
 
-        // At +5s total, attempt 2 runs, fails with 503, and schedules 10s backoff (20s * 0.5).
         clock.Advance(TimeSpan.FromSeconds(1));
         await scheduled.WaitForTimerAsync();
         Assert.Equal(2, harness.EnrollCalls);
@@ -117,7 +115,6 @@ public sealed class AgentCertificateRenewalTests : IDisposable
         await SettleAsync();
         Assert.Equal(2, harness.EnrollCalls);
 
-        // At +10s, attempt 3 runs and succeeds.
         var renewed = harness.WaitForNextUpdateAsync();
         clock.Advance(TimeSpan.FromSeconds(1));
         await renewed.WaitAsync(TimeSpan.FromSeconds(10));

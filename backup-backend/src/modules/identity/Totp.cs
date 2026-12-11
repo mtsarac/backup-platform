@@ -99,7 +99,7 @@ public static class Totp
 
     public static string[] GenerateRecoveryCodes(int count = 10)
     {
-        const string chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // 32 unambiguous chars
+        const string chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
         var codes = new string[count];
         var bytes = new byte[12];
         for (var i = 0; i < count; i++)

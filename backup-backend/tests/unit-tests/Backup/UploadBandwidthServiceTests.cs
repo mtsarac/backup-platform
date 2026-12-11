@@ -77,7 +77,6 @@ public sealed class UploadBandwidthServiceTests
     [Fact]
     public async Task The_minimum_rate_is_the_lowest_the_upload_can_be_held_to()
     {
-        // Job and agent limits apply whole; the tenant limit may be split across every upload the tenant may run at once (5 here).
         _store.Limits = new AttemptUploadLimits(Job: 900_000, Agent: 800_000, Tenant: 2_000_000, TenantShare: 1_000_000);
         Assert.Equal(400_000, (await Service(5).PolicyAsync(Lease(), UploadSliceAction.Renew, default))!.MinimumBytesPerSecond);
 

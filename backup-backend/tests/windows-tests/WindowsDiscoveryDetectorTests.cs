@@ -5,10 +5,6 @@ using Microsoft.Win32;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>
-/// The registry detectors against a throw-away hive under <c>HKCU</c> that mirrors the real layout, so no SQL Server or PostgreSQL
-/// has to be installed. Parsing of the service command line is pure and runs everywhere.
-/// </summary>
 public sealed class WindowsDiscoveryDetectorTests : IDisposable
 {
     private const string SqlServer = @"SOFTWARE\Microsoft\Microsoft SQL Server";
@@ -26,7 +22,6 @@ public sealed class WindowsDiscoveryDetectorTests : IDisposable
         _scratch.Dispose();
     }
 
-    // Creates the hive on demand so a machine with nothing installed is an empty root, not a missing one.
     private RegistryKey OpenHive() => Registry.CurrentUser.CreateSubKey(_hive);
 
     private RegistryKey Create(string path)

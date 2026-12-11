@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.AgentTests.Support;
 
-/// <summary>The connectivity service wired to fakes and operation-aware virtual time.</summary>
 internal sealed class ConnectivityHarness : IAsyncDisposable
 {
     private readonly CancellationTokenSource _cts = new();
@@ -30,7 +29,6 @@ internal sealed class ConnectivityHarness : IAsyncDisposable
 
     public double Random { get; set; }
 
-    // Cadence assertions can remove periodic jitter without turning repeated transient retries into a busy loop.
     public double RetryRandom { get; set; }
 
     public FakeCredentialStore Store { get; }
@@ -43,7 +41,6 @@ internal sealed class ConnectivityHarness : IAsyncDisposable
 
     public TestCapabilitySource Capabilities { get; }
 
-    /// <summary>Set before <see cref="Start"/>; null leaves discovery out of the service, like an agent without it.</summary>
     public BackupPlatform.Agent.Core.Discovery.IDiscoveryScanRunner? Discovery { get; set; }
 
     public AgentConnectivityService Service { get; private set; } = null!;
@@ -93,7 +90,6 @@ internal sealed class ConnectivityHarness : IAsyncDisposable
             }
             catch (Exception)
             {
-                // Assertions on failures live in the tests themselves.
             }
         }
         _cts.Dispose();

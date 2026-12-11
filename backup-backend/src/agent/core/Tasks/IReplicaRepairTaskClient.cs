@@ -4,7 +4,6 @@ using BackupPlatform.Contracts.Backups;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>The lease-fenced backend calls of one agent-executed repair. A refused pin, progress or completion surfaces as a non-retryable failure.</summary>
 public interface IReplicaRepairTaskClient
 {
     Task<AgentBackendResult<ReplicaRepairLeaseResponse>> RenewAsync(AgentLocalIdentity identity, Guid operationId,

@@ -33,7 +33,6 @@ else
     echo "Existing certificate found; preserved."
 fi
 
-# Ensure downloadable certificate file on HTTP /cert.crt
 cp -f "$CERT_DIR/cert.pem" /usr/share/nginx/html/cert.crt
 chmod 644 /usr/share/nginx/html/cert.crt
 

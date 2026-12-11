@@ -21,7 +21,6 @@ def thresholds():
     results = []
     try:
         bs, total, available = gf.stat_fs()
-        # ext4 may consume metadata blocks for the filler itself; stay 16 blocks either side.
         for threshold in (.80, .90):
             for offset in (16, -16):
                 free_blocks = math.floor(total * (1-threshold)) + offset

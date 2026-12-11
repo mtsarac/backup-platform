@@ -3,11 +3,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.Tools;
 
-/// <summary>
-/// Recovery Key (RK) ceremony tool. Runs offline: <c>generate</c> creates the RSA keypair and writes only the public PEM plus one file per
-/// Shamir share (the private key is never written in one piece); <c>verify</c> proves a set of shares against the public PEM without
-/// materialising the key on disk; <c>combine</c> writes the private PEM for manual recovery and must be used on an isolated machine.
-/// </summary>
 internal static class BpRecoveryCli
 {
     public const string PublicKeyFileName = RecoveryKit.PublicKeyFileName;
@@ -92,7 +87,6 @@ internal static class BpRecoveryCli
             throw new BpeShareException($"The reconstructed key {actualId} is not a recipient of {artifactPath}.");
         }
 
-        // Proves the whole authenticated stream opens; the plaintext is discarded, never written.
         await using (var input = File.OpenRead(artifactPath))
         {
             await BpeDecryptor.DecryptAsync(input, Stream.Null, reconstructed);

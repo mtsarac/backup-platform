@@ -45,10 +45,6 @@ internal static class BackupAudit
 
     internal static AuditActorKind ActorKind(UserId? actor) => actor is null || actor == UserId.System ? AuditActorKind.System : AuditActorKind.User;
 
-    /// <summary>
-    /// A run of an archived job that is queued, waiting for a retry or paused never runs again, so it ends Cancelled (its earlier attempts stay as they were).
-    /// Leased and running attempts are left alone; the run is cancelled when such an attempt ends without succeeding. The caller records the completion audit.
-    /// </summary>
     internal static void CancelRunOfInactiveJob(PlatformDbContext context, BackupRun run, UserId? actor, DateTimeOffset now, string reason = "job_archived")
     {
         if (run.IsTerminal || run.Status is not (BackupStatus.Pending or BackupStatus.RetryPending or BackupStatus.Paused)) return;

@@ -6,14 +6,8 @@ using Npgsql;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Connectivity;
 
-/// <summary>
-/// One short-lived, non-pooled PostgreSQL connection. Every engine exception leaves this type either as caller cancellation or as a
-/// <see cref="DatabaseProviderException"/> with a fixed user-safe message; the original exception is logged (SQLSTATE only, never the server's text)
-/// and kept as the inner exception for diagnostics.
-/// </summary>
 internal sealed partial class PostgreSqlSession : IAsyncDisposable
 {
-    // Backstop for hangs Npgsql's own connect timeout does not bound (name resolution); fires just after the real one.
     private static readonly TimeSpan ConnectGuardGrace = TimeSpan.FromSeconds(5);
 
     private readonly NpgsqlConnection _connection;
@@ -52,7 +46,6 @@ internal sealed partial class PostgreSqlSession : IAsyncDisposable
         return new PostgreSqlSession(connection, logger);
     }
 
-    /// <summary>True when the exception (or its cause) is the server's "database does not exist" answer to a connection attempt.</summary>
     public static bool IsDatabaseMissing(Exception exception) =>
         Find(exception) is { SqlState: PostgresErrorCodes.InvalidCatalogName };
 
@@ -88,7 +81,6 @@ internal sealed partial class PostgreSqlSession : IAsyncDisposable
         return rows.Count == 0 ? null : rows[0][0];
     }
 
-    /// <summary>Runs one statement that returns nothing. <paramref name="timeout"/> bounds it; a statement that overruns is cancelled on the server.</summary>
     public async Task ExecuteAsync(string sql, TimeSpan timeout, CancellationToken cancellationToken, params (string Name, object? Value)[] parameters)
     {
         try
@@ -129,7 +121,6 @@ internal sealed partial class PostgreSqlSession : IAsyncDisposable
         return null;
     }
 
-    // Npgsql has no dedicated type for "server refused SSL"; a rejected server certificate surfaces as an AuthenticationException somewhere in the chain.
     private static bool IsCertificateFailure(Exception exception)
     {
         for (var e = exception; e is not null; e = e.InnerException)
@@ -137,11 +128,9 @@ internal sealed partial class PostgreSqlSession : IAsyncDisposable
         return false;
     }
 
-    // Npgsql raises a bare NpgsqlException (no SQLSTATE, no inner exception) when the server answers the SSL request with "no"; the text is not matched, ServerRefusesTlsAsync confirms it on the wire.
     private static bool IsBareProtocolFailure(Exception exception) =>
         exception is NpgsqlException { InnerException: null, SqlState: null } and not PostgresException;
 
-    /// <summary>Asks the server the protocol's own SSLRequest question; 'N' means it speaks no TLS. Any other outcome (including errors) is "not confirmed".</summary>
     private static async Task<bool> ServerRefusesTlsAsync(PostgreSqlConnectionTarget target, CancellationToken cancellationToken)
     {
         try

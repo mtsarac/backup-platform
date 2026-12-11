@@ -17,12 +17,10 @@ public sealed class TransferRateLimiterTests
         Assert.Equal(TransferRateLimiter.Chunk(100_000), await limiter.AcquireAsync(1 << 20, default));
     }
 
-    // The ceiling is the contract: at no instant may more bytes have left than rate x elapsed plus the bucket,
-    // and the transfer must also not run far below the ceiling.
     [Theory]
-    [InlineData(16_000L)]       // lowest allowed limit
-    [InlineData(1_250_000L)]    // 10 Mbit/s
-    [InlineData(100_000_000L)]  // faster than a Task.Delay tick can pace one slice at a time
+    [InlineData(16_000L)]
+    [InlineData(1_250_000L)]
+    [InlineData(100_000_000L)]
     public async Task Bytes_granted_never_exceed_rate_times_elapsed_plus_one_bucket_and_track_the_rate(long rate)
     {
         var time = new FakeTimeProvider();
@@ -149,7 +147,6 @@ public sealed class TransferRateLimiterTests
         catch (OperationCanceledException) { }
     }
 
-    // Lets the continuations that a time advance released run to the next wait.
     private static async Task Settle()
     {
         for (var i = 0; i < 20; i++) await Task.Yield();

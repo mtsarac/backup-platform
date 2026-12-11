@@ -3,7 +3,6 @@ using BackupPlatform.Infrastructure.Persistence;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>Runtime signing key plus retained public keys for verifying records after key rotation.</summary>
 public sealed class AuditSealKeys
 {
     public AuditSealKeys(IConfiguration configuration)

@@ -5,10 +5,6 @@ using static BackupPlatform.UnitTests.RestoreFixtures;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>Which replica may serve a restore on which agent, decided from persisted facts only.</summary>
-// Not constructible through the public API, so not tested here: a replica or artifact with a checksum other than a 64-hex SHA-256
-// (BackupGuard.Checksum rejects it, hence RestoreSourceRejection.ChecksumUnavailable is unreachable) and an artifact whose BackupType
-// is not "Full" (the setter is private and the constructor always yields "Full").
 public sealed class RestoreSourceEvaluatorTests
 {
     private static readonly AgentId Agent = AgentId.New();
@@ -30,7 +26,6 @@ public sealed class RestoreSourceEvaluatorTests
     private static RestoreSourceRejection? RejectionOf(BackupArtifact artifact, BackupReplica replica, DateTimeOffset? at = null) =>
         RestoreSourceEvaluator.Evaluate(artifact, replica, Agent, at ?? Now).Rejection;
 
-    // ---- Evaluate: accepted ----
 
     [Theory]
     [InlineData(false, RestoreSourceAccess.CentralStorage)]
@@ -50,7 +45,6 @@ public sealed class RestoreSourceEvaluatorTests
     [InlineData("custom", null)]
     public void APhysicalPostgreSqlBaseBackupIsNotOfferedForRestore(string archiveFormat, RestoreSourceRejection? expected)
     {
-        // The shape the agent's metadata is stored in (not the camelCase API view).
         var metadata = $"{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"{archiveFormat}\"}}}}";
         var artifact = new BackupArtifact(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), 1000, Hash, Hash, "sha256", Now.AddDays(-1), metadata, "{}");
         var replica = AddTo(artifact, CentralReplica(artifact));
@@ -58,7 +52,6 @@ public sealed class RestoreSourceEvaluatorTests
         Assert.Equal(expected, RejectionOf(artifact, replica));
     }
 
-    // ---- Evaluate: delete lifecycle ----
 
     [Theory]
     [InlineData(false)]
@@ -139,7 +132,6 @@ public sealed class RestoreSourceEvaluatorTests
         Assert.Equal(RestoreSourceRejection.ReplicaNotRestorable, RejectionOf(artifact, replica));
     }
 
-    // ---- Evaluate: verification, location, ownership ----
 
     [Theory]
     [InlineData("Unverified")]
@@ -226,7 +218,6 @@ public sealed class RestoreSourceEvaluatorTests
         Assert.Throws<ArgumentNullException>(() => RestoreSourceEvaluator.Evaluate(artifact, replica, null!, Now));
     }
 
-    // ---- SelectReplica ----
 
     [Fact]
     public void AnArtifactWithoutReplicasSelectsNothing() => Assert.Null(RestoreSourceEvaluator.SelectReplica(Artifact(), Agent, Now));
@@ -331,7 +322,6 @@ public sealed class RestoreSourceEvaluatorTests
         Assert.Null(RestoreSourceEvaluator.SelectReplica(artifact, Agent, replica.DeleteAfter!.Value));
     }
 
-    // ---- Explain ----
 
     [Fact]
     public void WithoutReplicasTheExplanationIsNoAccessibleReplica() =>
@@ -414,7 +404,6 @@ public sealed class RestoreSourceEvaluatorTests
 
         Assert.Equal(RestoreSourceAccess.AgentDirect, RestoreSourceEvaluator.Evaluate(artifact, replica, Agent, Now, directStorage: true).Access);
         Assert.Same(replica, RestoreSourceEvaluator.SelectReplica(artifact, Agent, Now, directStorage: true));
-        // An agent without the capability is refused: relay is retired, direct access is never assumed.
         Assert.Null(RestoreSourceEvaluator.Evaluate(artifact, replica, Agent, Now, directStorage: false).Access);
     }
 

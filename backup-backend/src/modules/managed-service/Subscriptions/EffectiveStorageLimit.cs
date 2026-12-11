@@ -6,10 +6,6 @@ public enum EffectiveStorageLimitSource
     Override = 2
 }
 
-/// <summary>
-/// The storage limit a tenant is entitled to. This is the only place the "override wins over the plan" rule exists;
-/// endpoints, UI read models and the later quota slice all call <see cref="Resolve"/>.
-/// </summary>
 public readonly record struct EffectiveStorageLimit(bool IsUnlimited, long? Bytes, EffectiveStorageLimitSource Source)
 {
     public static EffectiveStorageLimit Resolve(long? planStorageLimitBytes, StorageLimitOverride limitOverride) => limitOverride.Kind switch

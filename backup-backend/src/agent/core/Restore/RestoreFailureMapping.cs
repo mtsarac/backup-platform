@@ -3,10 +3,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
-/// <summary>
-/// The failure codes an agent reports for a restore: the same names as the platform's closed vocabulary (<c>RestoreFailureCodes</c> in the
-/// domain, which the agent must not reference). A unit test pins the two lists together.
-/// </summary>
 public static class RestoreAgentFailureCodes
 {
     public const string ReplicaUnavailable = "ReplicaUnavailable";
@@ -38,10 +34,8 @@ public static class RestoreAgentFailureCodes
     public const string VerificationFailed = "VerificationFailed";
     public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
 
-    /// <summary>Not a failure: how a cancelled restore is reported (status Cancelled).</summary>
     public const string Cancelled = "Cancelled";
 
-    /// <summary>Every code an agent may report with a Failed outcome.</summary>
     public static IReadOnlyList<string> Reportable { get; } =
     [
         ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable, StorageHostKeyMismatch,
@@ -52,7 +46,6 @@ public static class RestoreAgentFailureCodes
     ];
 }
 
-/// <summary>Stable machine-readable reason codes and check identifiers the restore pipeline itself produces; providers contribute their own.</summary>
 public static class RestorePipelineReasons
 {
     public const string EngineNotAvailable = "engine-not-available";
@@ -85,10 +78,8 @@ public static class RestorePipelineReasons
     public const string VerificationError = "verification-error";
     public const string VerificationFailed = "verification-failed";
     public const string CleanupFailed = "cleanup-failed";
-    /// <summary>The stable reason a provider's own timeout is reported with.</summary>
     public const string Timeout = "timeout";
 
-    /// <summary>Check identifiers of the agent-side pre-check items (the engine-independent staging ids are <see cref="BackupPreCheckIds"/>).</summary>
     public static class Checks
     {
         public const string SourceKey = "source.key";
@@ -97,12 +88,6 @@ public static class RestorePipelineReasons
     }
 }
 
-/// <summary>
-/// Translates what a restore provider reports into the platform's failure vocabulary, in a fixed order of precedence: the engine-independent
-/// <see cref="RestoreReasonCodes"/> first (they name the exact condition), then the coarse <see cref="BackupFailureCause"/> (what kind of
-/// problem it was), then the <see cref="RestoreFailureKind"/> (which step failed), and <see cref="RestoreAgentFailureCodes.InternalError"/>
-/// when none of them says anything.
-/// </summary>
 internal static class RestoreFailureMapping
 {
     public static string Map(string reasonCode, BackupFailureCause cause, RestoreFailureKind? kind)
@@ -156,7 +141,6 @@ internal static class RestoreFailureMapping
         _ => null
     };
 
-    /// <summary>The platform code of a storage failure met while reading the replica.</summary>
     public static string FromStorage(StorageFailureKind kind) => kind switch
     {
         StorageFailureKind.NotFound => RestoreAgentFailureCodes.ReplicaUnavailable,

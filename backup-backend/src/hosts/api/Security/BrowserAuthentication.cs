@@ -6,12 +6,6 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>Browser-only authentication boundary with protected user/session references, not tenant role claims.</summary>
-/// <remarks>
-/// The database session must remain active on every request; deleting it on logout also rejects cookie replay.
-/// Membership and platform grants are read independently from the authoritative database, never trusted from a cookie.
-/// Production assumes HTTPS and a persisted, protected ASP.NET Data Protection key ring managed by deployment.
-/// </remarks>
 public static class BrowserAuthentication
 {
     public const string Scheme = "BackupPlatform.Browser";

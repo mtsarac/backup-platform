@@ -12,13 +12,8 @@ namespace BackupPlatform.Infrastructure.Scheduling;
 
 public static class SchedulingServiceCollectionExtensions
 {
-    /// <summary>Quartz's tables live in this PostgreSQL schema, apart from every domain table (created by the Baseline migration).</summary>
     public const string QuartzSchema = "quartz";
 
-    /// <summary>
-    /// Scheduled backups: the schedule store, the use-case, a persistent clustered Quartz scheduler and the runtime that drives it.
-    /// Configuration is read lazily, at first resolution, never at registration. The host must also register an <see cref="IBackupWorkSignal"/>.
-    /// </summary>
     public static IServiceCollection AddBackupScheduling(this IServiceCollection services)
     {
         services.TryAddSingleton(provider =>
@@ -35,7 +30,6 @@ public static class SchedulingServiceCollectionExtensions
             quartz.ConfigureScheduler(scheduler =>
             {
                 scheduler.InstanceName = "BackupPlatformScheduler";
-                // Every backend node names itself, so nodes sharing the store form one cluster instead of colliding on one id.
                 scheduler.GenerateInstanceId = true;
             });
             quartz.UseDefaultThreadPool(4);

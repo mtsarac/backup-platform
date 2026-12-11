@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Stops and removes the Backup Platform agent service. Run as root. Counterpart of deploy/windows/Uninstall-BackupAgentService.ps1.
-#   uninstall-agent.sh                   remove the service; identity, releases, state and configuration stay, so the same agent can be reinstalled
-#   uninstall-agent.sh --remove-identity also removes identity, mTLS credentials, update staging and /opt/backup-platform-agent
-# Backups, staging, other configuration and the backup-agent account are preserved
 set -euo pipefail
 usage() { printf 'Usage (root): bash uninstall-agent.sh [--remove-identity] [--instance NAME]\n' >&2; exit 1; }
 purge=0
@@ -20,7 +16,6 @@ unit=$name.service
 state=/var/lib/$name
 base=/opt/$name
 config=/etc/$name
-# Validate every purge target before touching the service, like the Windows script.
 if (( purge )); then
   for path in "$state" "$state/identity" "$state/updates" "$base" "$config" "$config/mtls-pfx.pass" "/etc/systemd/system/$unit.d" "/etc/systemd/system/$unit.d/mtls.conf"; do
     [[ ! -L "$path" ]] || { printf 'Refusing to remove through a symbolic link: %s. Nothing was changed.\n' "$path" >&2; exit 1; }

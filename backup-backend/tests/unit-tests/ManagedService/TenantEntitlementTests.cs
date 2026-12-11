@@ -5,9 +5,6 @@ using BackupPlatform.ManagedService.Subscriptions;
 
 namespace BackupPlatform.UnitTests.ManagedService;
 
-/// <summary>
-/// The contract the later admission slice builds on. Nothing here changes backup behavior; it pins what a subscription state means.
-/// </summary>
 public sealed class TenantEntitlementTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 7, 12, 0, 0, TimeSpan.Zero);
@@ -63,7 +60,6 @@ public sealed class TenantEntitlementTests
         Assert.False(entitlement.Permits(EntitlementOperation.StartNewBackupRun));
         Assert.Equal("subscription_required", entitlement.DenialCode(EntitlementOperation.StartNewBackupRun));
         Assert.Equal(TenantEntitlement.SubscriptionRequiredCode, entitlement.DenialCode(EntitlementOperation.StartNewBackupRun));
-        // Existing customer data and operations stay available; a retry of an already admitted run is not cut off.
         foreach (var operation in Enum.GetValues<EntitlementOperation>().Where(operation => operation != EntitlementOperation.StartNewBackupRun))
         {
             Assert.True(entitlement.Permits(operation), $"{operation} must stay permitted without an active subscription.");

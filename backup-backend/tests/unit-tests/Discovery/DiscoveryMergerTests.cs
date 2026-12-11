@@ -141,7 +141,6 @@ public sealed class DiscoveryMergerTests
         var databases = new List<DiscoveredDatabase>();
         Merge(instances, databases, Report(DiscoveryOutcomes.Completed, [DiscoverySources.Service], Instance(databases: [Database("Sales"), Database("Old")])), T0);
 
-        // Credentials lost: not enumerated, the list is untouched and the check time says how old it is.
         Merge(instances, databases, Report(DiscoveryOutcomes.Completed, [DiscoverySources.Service], Instance(databases: null)), T0.AddHours(1));
         Assert.All(databases, database => Assert.Equal(DiscoveryPresence.Present, database.Presence));
         Assert.Equal(T0, instances[0].DatabasesCheckedAt);
@@ -175,7 +174,6 @@ public sealed class DiscoveryMergerTests
         var databases = new List<DiscoveredDatabase>();
         Merge(instances, databases, Report(DiscoveryOutcomes.Completed, [DiscoverySources.Service], Instance(databases: [Database("Sales")])), T0);
 
-        // A targeted scan of another instance reports this one with the default Unknown access.
         Merge(instances, databases, Report(DiscoveryOutcomes.Completed, [DiscoverySources.Service], Instance() with { Access = DiscoveryAccess.Unknown, FullBackup = DiscoverySupportNames.Unknown }), T0.AddHours(1));
 
         Assert.Equal(DiscoveryAccess.Authenticated, instances[0].Access);

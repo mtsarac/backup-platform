@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Identity;
 
-/// <summary>Global reads constrained to the supplied authenticated user and requested membership.</summary>
 public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext> options) : IUserAccessStore
 {
     public async Task<UserProfile?> GetUserAsync(UserId userId, CancellationToken cancellationToken)

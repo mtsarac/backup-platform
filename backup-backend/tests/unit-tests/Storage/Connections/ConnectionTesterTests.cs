@@ -47,7 +47,6 @@ public sealed class ConnectionTesterTests : IDisposable
         public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
     }
 
-    /// <summary>A provider whose every operation is scripted; unscripted operations fail the test so nothing is silently skipped.</summary>
     private sealed class ScriptedProvider(IEnumerable<StorageCapabilityId> capabilities) : IStorageProvider
     {
         public StorageProviderId Id => StorageProviderId.Central;
@@ -107,7 +106,6 @@ public sealed class ConnectionTesterTests : IDisposable
         return entries;
     }
 
-    // ---- Central, real file-system provider --------------------------------------------------------------------------------
 
     [Fact]
     public async Task ARealRoundTripSucceedsAndLeavesNoProbeBehind()
@@ -166,7 +164,6 @@ public sealed class ConnectionTesterTests : IDisposable
         File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            // Running as root (or with CAP_DAC_OVERRIDE) the mode is not enforced: nothing to prove then.
             try
             {
                 File.WriteAllText(Path.Combine(locked, "probe"), "x");
@@ -188,7 +185,6 @@ public sealed class ConnectionTesterTests : IDisposable
         }
     }
 
-    // ---- scripted providers ------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(StorageFailureKind.HostKeyMismatch, StorageTestCodes.HostKeyMismatch)]
@@ -296,7 +292,6 @@ public sealed class ConnectionTesterTests : IDisposable
         await Assert.ThrowsAsync<ArgumentNullException>(() => new CentralConnectionTester(new FixedResolver(null)).TestAsync(null!, _secrets, CancellationToken.None));
     }
 
-    // ---- agent side --------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("local")]

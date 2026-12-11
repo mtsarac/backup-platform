@@ -2,17 +2,10 @@ namespace BackupPlatform.Domain.Backups;
 
 public enum BackupBackoffStrategy
 {
-    /// <summary>Every retry waits <see cref="BackupRetryPolicy.InitialDelay"/>.</summary>
     Fixed = 1,
-    /// <summary>The wait doubles after each failed attempt and never exceeds <see cref="BackupRetryPolicy.MaxDelay"/>.</summary>
     Exponential = 2
 }
 
-/// <summary>
-/// How a logical execution (one <see cref="BackupRun"/>) is retried. <see cref="MaxAttempts"/> is the TOTAL number of attempts,
-/// including the first one: 1 disables retries, 3 allows the first attempt plus two retries. The policy is snapshotted on the run
-/// when it is created, so editing a job never changes an execution in flight.
-/// </summary>
 public sealed record BackupRetryPolicy
 {
     public const int MaximumAttemptsLimit = 10;
@@ -26,10 +19,6 @@ public sealed record BackupRetryPolicy
     public TimeSpan MaxDelay { get; init; } = TimeSpan.FromMinutes(10);
     public BackupBackoffStrategy Backoff { get; init; } = BackupBackoffStrategy.Exponential;
 
-    /// <summary>
-    /// Fraction (0..1) by which a computed delay may be shortened at random to de-synchronise retries. Jitter only ever
-    /// shortens, so <see cref="MaxDelay"/> stays a hard upper bound.
-    /// </summary>
     public double Jitter { get; init; } = 0.2;
 
     public BackupRetryPolicy Validate()
@@ -44,7 +33,6 @@ public sealed record BackupRetryPolicy
 
     public bool HasAttemptsRemaining(int attemptsUsed) => attemptsUsed < MaxAttempts;
 
-    /// <summary>The wait after attempt <paramref name="failedAttemptNumber"/> failed. <paramref name="unitRandom"/> is a sample in [0,1).</summary>
     public TimeSpan DelayAfter(int failedAttemptNumber, double unitRandom)
     {
         if (failedAttemptNumber < 1) throw new ArgumentOutOfRangeException(nameof(failedAttemptNumber));
@@ -52,7 +40,6 @@ public sealed record BackupRetryPolicy
         var ceiling = MaxDelay.TotalSeconds;
         var seconds = Backoff == BackupBackoffStrategy.Fixed
             ? InitialDelay.TotalSeconds
-            // Math.Pow overflows to infinity for absurd exponents, which Min then bounds.
             : Math.Min(ceiling, InitialDelay.TotalSeconds * Math.Pow(2, failedAttemptNumber - 1));
         seconds = Math.Min(ceiling, seconds) * (1 - Jitter * unitRandom);
         return TimeSpan.FromSeconds(seconds);

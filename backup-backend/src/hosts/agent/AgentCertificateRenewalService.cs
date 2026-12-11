@@ -9,10 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>
-/// Renews the agent client certificate in-process at two-thirds of its validity window under the host's held enrollment lock,
-/// persists the new PFX atomically, and updates <see cref="AgentClientCertificateProvider"/> so HTTP and push connections switch without a restart.
-/// </summary>
 internal sealed class AgentCertificateRenewalService(
     AgentClientCertificateProvider certificates,
     AgentBackendEndpoint endpoint,

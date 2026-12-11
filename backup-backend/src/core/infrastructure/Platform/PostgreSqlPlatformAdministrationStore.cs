@@ -15,11 +15,6 @@ using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Platform;
 
-/// <summary>
-/// Cross-tenant administration under explicit platform operations. Tenant isolation is bypassed through
-/// <see cref="PlatformOperationsDbContext.Create"/> only; the PlatformAdmin-only endpoints are the
-/// authorization boundary. Every write adds its <see cref="AuditEvent"/> to the same SaveChanges as the change itself.
-/// </summary>
 public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<PlatformDbContext> options) : IPlatformAdministrationStore
 {
     public async Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -42,12 +37,11 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public required bool EnrollmentEnabled { get; init; }
     }
 
-    // Tenants carry no creation date, so the list opens A to Z.
     private static readonly SortMap<TenantRow> TenantSorts = SortMap<TenantRow>.Create()
         .Text("name", row => row.Name)
         .Value("memberCount", row => row.MemberCount)
         .Value("agentCount", row => row.AgentCount)
-        .Ordinal("enrollmentEnabled", row => row.EnrollmentEnabled, true, false); // "Kayıt açık" before "Kayıt kapalı"
+        .Ordinal("enrollmentEnabled", row => row.EnrollmentEnabled, true, false);
 
     public async Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, CancellationToken cancellationToken)
     {
@@ -207,7 +201,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public string? ManualDisableReason { get; init; }
     }
 
-    // Role and status sort by the Turkish label shown: "Kullanıcı Yöneticisi" before "Platform Yöneticisi", "Devre dışı" before "Etkin".
     private static readonly SortMap<UserRow> UserSorts = SortMap<UserRow>.Create()
         .Text("displayName", row => row.DisplayName)
         .Text("username", row => row.Login)
@@ -297,7 +290,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // Acquire an exclusive advisory lock to serialize platform admin disable operations globally
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext('platform_admin_disable_guard'))", cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE \"Id\" = {userId.Value} FOR UPDATE", cancellationToken);
         var user = await context.Users.SingleOrDefaultAsync(row => row.Id == userId, cancellationToken);
@@ -326,7 +318,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         }
 
         user.DisableManual(reason);
-        // Immediately revoke all active sessions in the same transaction
         await context.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "user.disabled", null,
             "user", Id(userId), new Dictionary<string, object?> { ["userId"] = Id(userId), ["reason"] = reason }));
@@ -373,7 +364,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         var credential = await context.PasswordCredentials.SingleOrDefaultAsync(row => row.UserId == targetUserId, cancellationToken);
         if (credential is null) return new(PlatformChangeOutcome.UserNotFound);
         credential.ReplacePasswordHash(passwordHash, mustChangePassword: true);
-        // End all active sessions of the target user in the same transaction
         await context.UserSessions.Where(row => row.UserId == targetUserId).ExecuteDeleteAsync(cancellationToken);
         context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "user.temporary_password_assigned", null,
             "user", Id(targetUserId), new Dictionary<string, object?> { ["targetUserId"] = Id(targetUserId) }));
@@ -384,7 +374,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         return new(PlatformChangeOutcome.Changed, new PlatformUserItem(targetUserId, user.DisplayName, credential.LoginIdentifier, credential.Email, user.Role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
     }
 
-    // Memberships carry no join date, so the list opens A to Z.
     private static readonly SortMap<MembershipRow> MembershipSorts = SortMap<MembershipRow>.Create()
         .Text("displayName", row => row.DisplayName)
         .Text("username", row => row.Login);
@@ -431,7 +420,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             return new(PlatformChangeOutcome.MemberOfAnotherTenant);
         }
         context.TenantMemberships.Add(new TenantMembership(tenantId, userId));
-        // Re-adding a membership clears the NoMembership disable reason
         if (targetUser.IsNoMembershipDisabled)
         {
             targetUser.SetNoMembershipDisabled(false);
@@ -475,7 +463,6 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             {
                 targetUser.SetNoMembershipDisabled(true);
                 await SecurityNotifications.RecordAsync(context, userId, NotificationEventTypes.SecurityAccountDisabled, now, cancellationToken);
-                // End all sessions of the user since no membership remains
                 await context.UserSessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(cancellationToken);
                 context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, "user.disabled", null,
                     "user", Id(userId), new Dictionary<string, object?> { ["userId"] = Id(userId), ["reason"] = "no_membership" }));

@@ -76,11 +76,6 @@ public sealed record PlatformAuditEntryResponse(
     Guid Id, DateTimeOffset At, Guid ActorUserId, string? ActorDisplayName, [property: JsonConverter(typeof(JsonStringEnumConverter<AuditActorKind>))] AuditActorKind ActorKind,
     string Action, Guid? TenantId, string? TenantName, string TargetType, string TargetId, JsonElement Details);
 
-/// <summary>
-/// Platform administration. Every route requires the PlatformAdmin policy and none is tenant-scoped: the tenant
-/// resolution middleware never runs for them, so a tenant Owner/Admin membership grants nothing here and
-/// PlatformAdmin grants no tenant role. Reads and writes use explicit platform operations; writes are audited.
-/// </summary>
 public static class PlatformEndpoints
 {
     public static IEndpointRouteBuilder MapPlatformEndpoints(this IEndpointRouteBuilder endpoints)

@@ -3,19 +3,6 @@ using BackupPlatform.Agent.Core.Identity;
 
 namespace BackupPlatform.Agent.Platform.Linux.Identity;
 
-/// <summary>
-/// Stores the agent identity in an owner-only file, because a system service has no desktop keyring. The protection is
-/// filesystem permissions, not encryption: it defends against other local users, not against root or a root-equivalent
-/// compromise, and not against someone who copies the disk of a machine where the file is readable.
-/// </summary>
-/// <remarks>
-/// Controls: the directory must be mode 0700 and the file 0600 (a laxer mode is rejected on load rather than silently
-/// repaired); the file is created with its final mode so no readable window exists; replacement writes a new
-/// exclusive-create temp file in the same directory, flushes it to disk, then renames over the target, which is atomic
-/// on POSIX and replaces (never follows) a symlink at the target path; the store refuses a symlinked directory or file.
-/// Limits: parent directories above the store directory are trusted to be root-controlled, a symlink swapped between
-/// the check and the open is not excluded without O_NOFOLLOW, and the parent directory is not fsynced after rename.
-/// </remarks>
 [UnsupportedOSPlatform("windows")]
 public sealed class LinuxAgentCredentialStore : IAgentCredentialStore
 {

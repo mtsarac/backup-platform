@@ -8,11 +8,6 @@ using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// A job's overlap policy decides what a manual start does while another run of the same job is queued, retrying or executing:
-/// Skip refuses it (no run is created), Queue enqueues it. The decision is made under the agent lock and backed by a partial
-/// unique index, so parallel callers cannot both win.
-/// </summary>
 public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly BackupStoreHarness _kit = new(fixture);
@@ -99,7 +94,6 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         var other = await SkipJobAsync(agent, store);
         await _kit.StartRunAsync(store, busy, "key", T0);
 
-        // Same tenant, same agent, same key: a different job is unaffected. (The key is scoped to the job, too.)
         var started = await store.StartRunAsync(agent.TenantId, other.Id, "key", T0, default);
 
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
@@ -124,7 +118,7 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         var runs = (await store.ListRunsAsync(agent.TenantId, job.Id, 10, default)).ToDictionary(run => run.Id);
         Assert.Equal(BackupStatus.Running, runs[first.Id].Status);
         Assert.Equal(new[] { BackupStatus.Pending, BackupStatus.Pending }, new[] { runs[second.Id].Status, runs[third.Id].Status });
-        Assert.Null(await ClaimAsync(store, agent, T0.AddSeconds(4))); // queued behind the running one: the agent runs one backup at a time
+        Assert.Null(await ClaimAsync(store, agent, T0.AddSeconds(4)));
     }
 
     [Fact]
@@ -166,7 +160,6 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
             var winner = Assert.Single(results, result => result.Outcome == BackupStartOutcome.Started);
             Assert.All(results.Where(result => result.Outcome != BackupStartOutcome.Started), replay =>
             {
-                // Replayed, not SkippedOverlap: the key identifies the request, and its run exists although the job is busy.
                 Assert.Equal(BackupStartOutcome.Replayed, replay.Outcome);
                 Assert.Equal(winner.Run!.Id, replay.Run!.Id);
             });
@@ -189,11 +182,11 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         await CompleteAsync(store, claim, Failed("PreCheckFailed"), T0.AddSeconds(2));
         var afterFailure = await store.StartRunAsync(agent.TenantId, job.Id, "a", T0.AddSeconds(3), default);
         Assert.Equal((BackupStartOutcome.Replayed, first.Id), (afterFailure.Outcome, afterFailure.Run!.Id));
-        Assert.Equal(BackupStatus.Failed, afterFailure.Run.Status); // replaying never reopens a finished run
+        Assert.Equal(BackupStatus.Failed, afterFailure.Run.Status);
 
-        var second = await _kit.StartRunAsync(store, job, "b", T0.AddSeconds(4)); // the job is free again...
+        var second = await _kit.StartRunAsync(store, job, "b", T0.AddSeconds(4));
         var whileBusy = await store.StartRunAsync(agent.TenantId, job.Id, "a", T0.AddSeconds(5), default);
-        Assert.Equal((BackupStartOutcome.Replayed, first.Id), (whileBusy.Outcome, whileBusy.Run!.Id)); // ...and busy again: still a replay
+        Assert.Equal((BackupStartOutcome.Replayed, first.Id), (whileBusy.Outcome, whileBusy.Run!.Id));
         Assert.Equal(BackupStartOutcome.SkippedOverlap, (await store.StartRunAsync(agent.TenantId, job.Id, "c", T0.AddSeconds(6), default)).Outcome);
 
         Assert.Equal(1, await _kit.CountAttemptsAsync(first.Id));
@@ -209,11 +202,9 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         var job = await SkipJobAsync(agent, store, new BackupRetryPolicy { MaxAttempts = 4 });
         var run = await _kit.StartRunAsync(store, job, "the-key", T0);
 
-        // Attempt 1 times out; the scheduled retry (attempt 2) is created by the worker.
         var first = (await ClaimAsync(store, agent, T0))!;
         await CompleteAsync(store, first, Failed("OperationTimedOut"), T0.AddSeconds(5));
         Assert.Contains(await store.StartDueRetriesAsync(T0.AddMinutes(1), 500, default), started => started.RunId == run.Id);
-        // Attempt 2 fails for good; an operator retries (attempt 3), it times out, and the operator hits "retry now" (attempt 4).
         var second = (await ClaimAsync(store, agent, T0.AddMinutes(1)))!;
         await CompleteAsync(store, second, Failed("PreCheckFailed"), T0.AddMinutes(2));
         Assert.Equal(BackupRetryOutcome.Started, (await store.RetryRunAsync(agent.TenantId, run.Id, T0.AddMinutes(3), default)).Outcome);
@@ -228,7 +219,7 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.Equal(new[] { 1, 2, 3, 4 }, replay.Run.Attempts.Select(attempt => attempt.Number).Order().ToArray());
         Assert.Equal(4, replay.Run.CurrentAttemptNumber);
         Assert.Equal(BackupStatus.Pending, replay.Run.Status);
-        Assert.Equal(1, await _kit.CountRunsAsync(job.Id)); // not one run per attempt
+        Assert.Equal(1, await _kit.CountRunsAsync(job.Id));
         Assert.Equal(BackupStartOutcome.SkippedOverlap, (await store.StartRunAsync(agent.TenantId, job.Id, "another-key", T0.AddMinutes(5), default)).Outcome);
     }
 
@@ -240,16 +231,15 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         var job = await SkipJobAsync(agent, store);
         var failed = await _kit.StartRunAsync(store, job, "first", T0);
         await CompleteAsync(store, (await ClaimAsync(store, agent, T0))!, Failed("PreCheckFailed"), T0.AddSeconds(1));
-        var active = await _kit.StartRunAsync(store, job, "second", T0.AddSeconds(2)); // allowed: the first run is over
+        var active = await _kit.StartRunAsync(store, job, "second", T0.AddSeconds(2));
 
         var refused = await store.RetryRunAsync(agent.TenantId, failed.Id, T0.AddSeconds(3), default);
 
         Assert.Equal(BackupRetryOutcome.OverlapActive, refused.Outcome);
-        var untouched = (await store.GetRunAsync(agent.TenantId, failed.Id, default))!; // the result's own Run is not authoritative: read it back
+        var untouched = (await store.GetRunAsync(agent.TenantId, failed.Id, default))!;
         Assert.Equal(BackupStatus.Failed, untouched.Status);
         Assert.Single(untouched.Attempts);
 
-        // Even a statement that bypasses the application cannot reopen the run: the partial unique index allows one active Skip run per job.
         await using var context = fixture.CreatePlatformContext();
         var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE backup_runs SET \"Status\" = 1, \"CompletedAt\" = NULL, \"TerminalReason\" = NULL, \"RetryState\" = 0 WHERE \"Id\" = {failed.Id}"));
@@ -257,7 +247,6 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.Equal("backup_runs", error.TableName);
         Assert.Equal(BackupStatus.Failed, (await store.GetRunAsync(agent.TenantId, failed.Id, default))!.Status);
 
-        // Once the other run is over, the same retry is fine.
         await store.RequestCancellationAsync(agent.TenantId, active.Id, T0.AddSeconds(4), default);
         var allowed = await store.RetryRunAsync(agent.TenantId, failed.Id, T0.AddSeconds(5), default);
         Assert.Equal(BackupRetryOutcome.Started, allowed.Outcome);
@@ -301,7 +290,6 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.Equal((BackupStartOutcome.SkippedOverlap, run.Id), (blocked.Outcome, blocked.ActiveRunId));
     }
 
-    /// <summary>A job created with the constructor's overlap default, which must be Skip, whatever the harness would pick.</summary>
     private static async Task<BackupJob> SkipJobAsync(StoreAgent agent, RunStoreFacade store, BackupRetryPolicy? retry = null)
     {
         var created = await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, Configuration(), T0, retry), default);
@@ -310,7 +298,6 @@ public sealed class BackupOverlapTests(PostgreSqlFixture fixture) : IClassFixtur
         return persisted;
     }
 
-    /// <summary>Moves the agent's only queued attempt to the requested state (Pending does nothing); a retryable failure ends in RetryPending.</summary>
     private static async Task DriveAsync(RunStoreFacade store, StoreAgent agent, string state)
     {
         if (state == "Pending") return;

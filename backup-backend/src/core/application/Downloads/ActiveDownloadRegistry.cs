@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 
 namespace BackupPlatform.Application.Downloads;
 
-/// <summary>Per-instance registry of active download streams keyed by session and share for immediate revocation cancellation.</summary>
 public sealed class ActiveDownloadRegistry
 {
     private sealed record Entry(Guid SessionId, Guid? ShareId, CancellationTokenSource RevocationCts);

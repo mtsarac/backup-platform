@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# The one Linux installer. Run as root.
-#   install-agent.sh /absolute/published-agent version [instance]         install a local build, no enrollment
-#   install-agent.sh --server https://host --token T [--name N] [--language tr|en] [--sha256 HEX] [--instance NAME]
-#                                                                         download the package for this CPU, verify its SHA-256, install, enroll, start
-# Layout: /opt/backup-platform-agent/{releases/<version>,current,supervisor}, state /var/lib/backup-platform-agent, config /etc/backup-platform-agent.
 set -euo pipefail
 umask 077
 SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE=''
@@ -130,12 +125,9 @@ PY
     fi
   fi
   WORK=$(mktemp -d /tmp/backup-agent-install.XXXXXXXX)
-  # The unprivileged backup-agent account copies the payload from here.
   chmod 755 "$WORK"; umask 022
   text 'Downloading and validating the agent package...' 'Ajan paketi indiriliyor ve dogrulaniyor...'; printf '\n'
   curl --fail --silent --proto '=https' --tlsv1.2 --max-redirs 0 "$SERVER/api/agent-dist/packages/linux-$arch" -o "$WORK/agent.tar.gz" || fail 'Package download failed; verify HTTPS trust and package availability.' 'Paket indirilemedi; HTTPS guvenini ve paket kullanilabilirligini denetleyin.'
-  # Without --sha256 the expected hash comes from the same server, so this detects corruption and mismatches but cannot authenticate a compromised server.
-  # Pin the hash from the release SHA256SUMS.txt (--sha256) to authenticate the package independently. TLS validation is never relaxed.
   expected=$PIN
   if [[ -z "$expected" ]]; then
     curl --fail --silent --proto '=https' --tlsv1.2 --max-redirs 0 "$SERVER/api/agent-dist/SHA256SUMS.txt" -o "$WORK/SHA256SUMS.txt" || fail 'Checksum list download failed; nothing was installed.' 'Saglama toplami listesi indirilemedi; kurulum yapilmadi.'
@@ -153,7 +145,6 @@ PY
   fi
   actual=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$WORK/agent.tar.gz")
   [[ "$actual" == "$expected" ]] || fail 'Package SHA-256 mismatch; nothing was installed.' 'Paket SHA-256 degeri eslesmiyor; kurulum yapilmadi.'
-  # Accept only the official release layout, regular files and directories. Never follow archive links.
   python3 - "$WORK" "$arch" <<'PY' || fail 'The package is invalid or unsafe; nothing was installed.' 'Paket gecersiz veya guvensiz; kurulum yapilmadi.'
 import pathlib, re, shutil, sys, tarfile
 work, arch = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -189,7 +180,6 @@ PY
   root=$(<"$WORK/root")
   export BACKUP_AGENT_ENROLLMENT_TOKEN="$TOKEN"
   unset TOKEN
-  # The downloaded copy of this script is the one that matches the package; run it for the local install, then enroll.
   bash "$WORK/package/$root/install/install-agent.sh" "$WORK/package/$root/bin" "$(<"$WORK/version")" ${INSTANCE:+"$INSTANCE"}
   if ! runuser --user $account --preserve-environment -- $base/current/BackupPlatform.Agent.Host enroll --server "$SERVER" --store-directory $state/identity --name "$AGENT_NAME" --non-interactive >"$WORK/enroll.log" 2>&1; then
     fail 'Enrollment failed. The enrollment key is single-use and may be consumed: create a new key in the web UI and run the command again.' 'Kayit basarisiz. Kayit anahtari tek kullanimliktir ve harcanmis olabilir: arayuzden yeni bir anahtar uretin ve komutu yeniden calistirin.'
@@ -264,9 +254,7 @@ trap - EXIT
 sed -e "s|backup-platform-agent|$unit|g" -e "s|=backup-agent\$|=$account|" "$script_dir/backup-platform-agent.service" > "$rendered"
 install -m 0644 -o root -g root "$rendered" /etc/systemd/system/$unit.service
 rm -f -- "$rendered"
-# Root-owned copy outside the agent-writable /opt tree; packages built before the uninstaller existed do not carry it.
 [[ ! -f "$script_dir/uninstall-agent.sh" ]] || install -m 0755 -o root -g root "$script_dir/uninstall-agent.sh" /usr/local/sbin/backup-platform-agent-uninstall
-# cp -a keeps the label of the source (user_tmp_t under /tmp), which systemd may not execute on SELinux hosts.
 if command -v restorecon >/dev/null; then restorecon -RF $base $state $config /etc/systemd/system/$unit.service; fi
 if systemctl is-active --quiet $unit.service; then systemctl stop $unit.service; fi
 next="$base/.current-$$"

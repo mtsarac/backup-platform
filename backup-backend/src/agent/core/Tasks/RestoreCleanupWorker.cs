@@ -8,12 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>
-/// Removes a platform-created database (a verification's disposable <c>bp_verify_*</c> database, or an operator-approved <c>bp_old_*</c> rollback copy) that the backend owes the target's
-/// cleanup for. The backend knows the name before anything exists, so this also reclaims what a crashed agent, a lost lease or a cancelled run left behind. One removal at a time,
-/// leased and fenced by the lease token the claim handed out. The provider drops only a name that matches the kind's reserved pattern, and this worker refuses a task whose name or kind
-/// does not before it even resolves a credential.
-/// </summary>
 public sealed class RestoreCleanupWorker : IAgentTaskSink
 {
     private static readonly TimeSpan CompletionRetry = TimeSpan.FromSeconds(2);
@@ -103,7 +97,6 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
                 }
                 catch (Exception exception)
                 {
-                    // Type only: provider and credential diagnostics must not leak into task logs. The backend keeps the removal owed and offers it again.
                     _logger.LogWarning("Cleanup of restore {OperationId} stopped ({ExceptionType}).", task.OperationId, exception.GetType().Name);
                 }
                 finally
@@ -132,7 +125,6 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
         await CompleteAsync(task.OperationId, completion, lifetime.Token).ConfigureAwait(false);
     }
 
-    /// <summary>Never throws except for cancellation: every other outcome, including a refused task, becomes a report with a stable code.</summary>
     private async Task<RestoreCleanupCompletionRequest> DropAsync(RestoreCleanupSnapshot task, CancellationToken cancellationToken)
     {
         DatabaseDropRequest request;
@@ -187,7 +179,6 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
 
     private static string Safe(string? code) => code is { Length: > 0 and <= 64 } && code.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.') ? code : "cleanup-failed";
 
-    /// <summary>Retries a transient failure until the backend answers or the lease is gone; the backend ignores a repeat that agrees with what it recorded.</summary>
     private async Task CompleteAsync(Guid operationId, RestoreCleanupCompletionRequest completion, CancellationToken cancellationToken)
     {
         while (true)

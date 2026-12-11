@@ -154,7 +154,6 @@ public sealed class RestoreTaskWorkerTests
         Assert.Equal("Cancelled", completion.Status);
         Assert.Equal("Cancelled", completion.FailureCode);
         Assert.Equal("PartiallyRestored", completion.TargetState);
-        // The wording is engine-neutral and may change; what must never be lost is that a partially restored target is explained to the user.
         Assert.False(string.IsNullOrWhiteSpace(completion.Result!.TargetStateNote));
     }
 
@@ -175,7 +174,6 @@ public sealed class RestoreTaskWorkerTests
         harness.Start();
         Assert.True(harness.Worker.TryPublish(harness.Envelope()));
         await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "cancelled result");
-        // The claim itself was cancelled: the request is not even built, so the target is untouched and the pipeline is never asked.
         Assert.Empty(harness.Pipeline.Calls);
         Assert.False(observed.Task.IsCompleted);
         var completion = Assert.Single(harness.Client.Completions);

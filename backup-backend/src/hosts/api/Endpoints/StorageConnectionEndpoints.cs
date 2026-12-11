@@ -78,11 +78,6 @@ public sealed record GoogleDriveAuthorizeUrlResponse(string AuthorizationUrl);
 
 public sealed record GoogleDriveDisconnectResponse(bool Disconnected);
 
-/// <summary>
-/// Storage connections for tenants and for the platform. Both route groups call the same service with a <see cref="StorageScope"/>; the scope, not the
-/// route, decides what is allowed, and the tenant routes bind every lookup to the member's own tenant so another tenant's id is simply not found.
-/// A response never contains a secret value: only whether credentials are stored, which fields, and when they were last changed.
-/// </summary>
 public static class StorageConnectionEndpoints
 {
     public static IEndpointRouteBuilder MapStorageConnectionEndpoints(this IEndpointRouteBuilder endpoints)
@@ -156,9 +151,7 @@ public static class StorageConnectionEndpoints
         return endpoints;
     }
 
-    // ---- shared -------------------------------------------------------------------------------------------------------------------------------
 
-    // Existing connections remain stored while the provider is disabled.
     private static bool SmbOff(FeatureFlags flags, string? providerType) =>
         string.Equals(providerType, StorageProviderTypes.Smb, StringComparison.OrdinalIgnoreCase) && !flags.IsEnabled(Features.Smb);
 
@@ -214,7 +207,6 @@ public static class StorageConnectionEndpoints
         _ => Results.Problem(statusCode: StatusCodes.Status500InternalServerError)
     };
 
-    // ---- tenant -------------------------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> ListForTenantAsync(HttpContext context, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, IAuthorizationService authorization, StorageConnectionService service, FeatureFlags flags, CancellationToken cancellationToken)
     {
@@ -247,7 +239,6 @@ public static class StorageConnectionEndpoints
     private static async Task<IResult> DeleteForTenantAsync(Guid id, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
         RespondDelete(await service.DeleteAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), id, user.UserId!, cancellationToken));
 
-    // ---- platform -----------------------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> SearchAsync(
         string? ownership, string? providerType, Guid? tenantId, bool? enabled, [AsParameters] ListParams list, StorageConnectionService service, FeatureFlags flags, CancellationToken cancellationToken)
@@ -296,7 +287,6 @@ public static class StorageConnectionEndpoints
     private static async Task<IResult> DeleteForPlatformAsync(Guid id, ICurrentUser user, StorageConnectionService service, CancellationToken cancellationToken) =>
         RespondDelete(await service.DeleteAsync(StorageScope.Platform, id, user.UserId!, cancellationToken));
 
-    // ---- mapping ------------------------------------------------------------------------------------------------------------------------------
 
     private static IResult RespondTest(StorageResult<StorageTestOutcome> result) => result.Value is { } outcome
         ? Results.Ok(new StorageConnectionTestResponse(
@@ -339,7 +329,6 @@ public static class StorageConnectionEndpoints
         }
         catch (InvalidOperationException)
         {
-            // Unknown / disabled connection, or the platform OAuth client is not configured: nothing about which is revealed.
             return Results.Conflict(new { error = "google_drive_authorization_unavailable" });
         }
     }
@@ -390,7 +379,6 @@ public static class StorageConnectionEndpoints
         var error = request.Query["error"].ToString();
         var result = await oauth.ProcessCallbackAsync(code, state, string.IsNullOrEmpty(error) ? null : error, cancellationToken);
 
-        // Only server-fixed text and a server-generated GUID reach the page: nothing from the query string is echoed.
         var html = $$"""
             <!DOCTYPE html>
             <html>
@@ -417,10 +405,6 @@ public static class StorageConnectionEndpoints
         return Results.Content(html, "text/html", System.Text.Encoding.UTF8);
     }
 
-    /// <summary>
-    /// The popup is opened by the frontend, which is not the API origin when the two run on different ports. Only the explicitly configured
-    /// <c>GoogleDrive:FrontendOrigin</c> (a bare http/https origin) is ever a target; unset or malformed means same-origin delivery. Never a wildcard.
-    /// </summary>
     private static string MessageTargetOriginScript(string? configured) =>
         Uri.TryCreate(configured, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0
             ? System.Text.Json.JsonSerializer.Serialize(uri.GetLeftPart(UriPartial.Authority))
@@ -431,7 +415,6 @@ public static class StorageConnectionEndpoints
     {
         if (await store.FindAsync(id, tenant.TenantId!, cancellationToken) is null) return Results.NotFound(new { error = "storage_connection_not_found" });
         var capacity = await service.GetTenantCapacityAsync(tenant.TenantId!, id, cancellationToken);
-        // No measurement yet is an expected state, not an error: 204 keeps the browser console clean.
         return capacity is null ? Results.NoContent() : Results.Ok(capacity);
     }
 

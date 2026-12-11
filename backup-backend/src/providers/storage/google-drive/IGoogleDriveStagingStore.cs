@@ -7,7 +7,6 @@ public interface IGoogleDriveStagingStore
     Task<GoogleDriveStagedFile> StageAsync(Stream content, long expectedLength, ContentChecksum checksum, CancellationToken token);
 }
 
-/// <summary>Keeps admission, the file lock and lease alive until remote verification and catalog publication finish.</summary>
 public sealed class GoogleDriveStagedFile : IAsyncDisposable
 {
     private readonly Func<ValueTask> _disposeAsync;

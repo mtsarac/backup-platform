@@ -59,7 +59,6 @@ public sealed class SqlServerRestoreFailureClassifierTests
     [Fact]
     public void RequestingChecksumOnABackupWithoutThemIsNotReportedAsDamage()
     {
-        // 3187 means "WITH CHECKSUM cannot be specified because the backup set does not contain checksum information".
         var info = Classify(SqlServerRestoreStatement.Restore, 3187);
 
         Assert.Equal(SqlServerRestoreReasons.RestoreFailed, info.ReasonCode);
@@ -191,7 +190,6 @@ public sealed class SqlServerRestoreFailureClassifierTests
     [Fact]
     public void TheCauseDecidesNotTheGenericErrorsThatFollowIt()
     {
-        // Observed shapes of real failures: the cause first, then 3119 / 3013.
         Assert.Equal(SqlServerRestoreReasons.RestoreDestinationInvalid, Classify(SqlServerRestoreStatement.Restore, 3634, 3156, 3634, 3156, 3119, 3013).ReasonCode);
         Assert.Equal(SqlServerRestoreReasons.RestoreDestinationExists, Classify(SqlServerRestoreStatement.Restore, 1834, 3156, 3119, 3013).ReasonCode);
         Assert.Equal(SqlServerRestoreReasons.BackupMediaInvalid, Classify(SqlServerRestoreStatement.HeaderOnly, 3254, 3013).ReasonCode);

@@ -6,26 +6,15 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>
-/// Limits for the agent surface. Defaults leave wide headroom over normal behaviour (a 30 s heartbeat is 2 per window
-/// against 12 permitted; a 30 s fallback poll is 2 against 20) so retries, reconnect bursts and restarts are not
-/// throttled, while a runaway or hostile client is cut off within seconds. Rate limiting is one layer only: every
-/// request is still authenticated and authorized independently.
-/// </summary>
 public sealed class AgentRateLimitOptions
 {
     public TimeSpan Window { get; init; } = TimeSpan.FromMinutes(1);
-    /// <summary>Enrollment attempts per network client per window (a network prefix, so NAT-shared fleets need headroom).</summary>
     public int EnrollmentPerClient { get; init; } = 30;
-    /// <summary>Enrollment attempts per token identifier (the public half of a token) per window, valid or not.</summary>
     public int EnrollmentPerToken { get; init; } = 5;
-    /// <summary>Failed agent authentications per network client per window before further credentialed requests are refused.</summary>
     public int AuthenticationFailuresPerClient { get; init; } = 30;
     public int HeartbeatPerAgent { get; init; } = 12;
     public int PollPerAgent { get; init; } = 20;
-    /// <summary>Discovery scan claims and reports per agent per window: its own budget, so a scan can never starve (or be starved by) the heartbeat.</summary>
     public int DiscoveryPerAgent { get; init; } = 8;
-    /// <summary>Push channel connection attempts (negotiate and upgrade count separately) per agent per window.</summary>
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
     public int DemoRequestsPerClient { get; init; } = 5;
@@ -42,10 +31,6 @@ public sealed class AgentRateLimitOptions
     }
 }
 
-/// <summary>
-/// Network-client key for limiting. Never derived from credentials or tokens, so a limiter key cannot leak a secret.
-/// IPv6 clients are grouped by /64 because a single host controls the whole prefix.
-/// </summary>
 public static class AgentClientKey
 {
     public static string From(IPAddress? address)
@@ -69,11 +54,6 @@ public static class AgentClientKey
     }
 }
 
-/// <summary>
-/// Counts failed agent authentications per network client and reports when a client has exhausted its budget, so
-/// further credentialed requests from it are refused before any database work. A hostile client on a shared address
-/// can therefore briefly delay agents behind the same address; the budget is generous to keep that rare.
-/// </summary>
 public sealed class AgentAuthFailureLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<string> _limiter;
@@ -101,7 +81,6 @@ public sealed class AgentAuthFailureLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
-/// <summary>Limits enrollment attempts per token identifier, so one token cannot be ground against from many addresses.</summary>
 public sealed class EnrollmentTokenThrottle : IDisposable
 {
     private readonly PartitionedRateLimiter<Guid> _limiter;
@@ -172,7 +151,6 @@ public static class AgentRateLimiting
         return services;
     }
 
-    /// <summary>Writes the uniform 429 response with a whole-second, at least one second, Retry-After.</summary>
     public static async Task WriteRateLimitedAsync(HttpContext context, TimeSpan retryAfter, CancellationToken cancellationToken)
     {
         var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
@@ -186,7 +164,6 @@ public static class AgentRateLimiting
         }, cancellationToken);
     }
 
-    /// <summary>Partitions by the authenticated agent identifier; runs after authorization, so the key is never a credential.</summary>
     private static void AddPerAgentPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>
         options.AddPolicy(name, context =>
         {

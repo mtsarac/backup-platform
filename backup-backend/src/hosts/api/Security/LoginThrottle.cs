@@ -78,7 +78,6 @@ public sealed class LoginThrottle(DbContextOptions<PlatformDbContext> options, T
         catch (ArgumentException) { return null; }
     }
 
-    // Second-factor attempts require a password-verified session and must not lock out unrelated accounts behind a shared IP
     private static string? IpKey(string kind, string? ipAddress) =>
         kind is "totp" or "recovery" ? null : IPAddress.TryParse(ipAddress, out var ip) ? AgentClientKey.From(ip) : null;
 

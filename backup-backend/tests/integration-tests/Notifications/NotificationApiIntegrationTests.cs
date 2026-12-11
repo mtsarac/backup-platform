@@ -6,10 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>
-/// The management API through real HTTP: who may call it, what it returns (never a secret or a full target), and what it refuses. Each test owns its
-/// database: the SMTP relay is platform-wide state, so tests that configure it must not leak into the next.
-/// </summary>
 public sealed class NotificationApiIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture fixture = new();
@@ -109,9 +105,7 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         var channel = await ReadAsync(await a.Admin.SendAsync(HttpMethod.Post, Notifications(a) + "/channels", new { kind = "email", name = "Ops", target = "ops@example.com" }), HttpStatusCode.Created);
         var id = channel.GetProperty("id").GetGuid();
 
-        // By guessing the tenant in the URL: not a member, no access.
         using var foreign = await b.Admin.GetAsync(Notifications(a) + "/channels");
-        // By using their own tenant with the other tenant's channel id: simply not found.
         using var guessed = await b.Admin.GetAsync(Notifications(b) + $"/channels/{id}");
         using var guessedTest = await b.Admin.SendAsync(HttpMethod.Post, Notifications(b) + $"/channels/{id}/test");
         using var guessedDelete = await b.Admin.SendAsync(HttpMethod.Delete, Notifications(b) + $"/channels/{id}");

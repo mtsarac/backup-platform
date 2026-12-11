@@ -11,10 +11,6 @@ using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSu
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>
-/// The quota HTTP surface on a real host: PlatformAdmin policy and usage administration, the tenant's own read-only standing, and the
-/// admission denial of a manual run start. Usage is created through the real run lifecycle, never by writing the projection.
-/// </summary>
 public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Policies = "/api/platform/quota-policies";
@@ -35,7 +31,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         ["enabled"] = true
     };
 
-    /// <summary>The full values of a policy as an update request (everything is required on PUT).</summary>
     private static Dictionary<string, object?> UpdateBody(string name, string accounting, object scopes, string enforcement = "BlockNewBackups", bool enabled = true) => new()
     {
         ["name"] = name,
@@ -65,7 +60,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         return (reply.Json.GetProperty("policyId").GetGuid(), (string)body["key"]!);
     }
 
-    // ---- policies --------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task TheSeededDefaultPolicyIsListedFirstWithItsExactSeededValues()
@@ -117,7 +111,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
             (created.Json.GetProperty("key").GetString(), created.Json.GetProperty("version").GetInt32(), created.Json.GetProperty("accountingMode").GetString(),
                 created.Json.GetProperty("enforcementMode").GetString(), created.Json.GetProperty("warningThresholdPercent").GetInt32(),
                 created.Json.GetProperty("criticalThresholdPercent").GetInt32(), created.Json.GetProperty("enabled").GetBoolean(), created.Json.GetProperty("isDefault").GetBoolean()));
-        // Values are lowercased, de-duplicated and sorted; the ownership name is the canonical one; the selectors are ordered by kind.
         var scopes = created.Json.GetProperty("includedStorageScopes").EnumerateArray().ToList();
         Assert.Equal(new string?[] { "providerType", "ownershipType" }, scopes.Select(scope => scope.GetProperty("kind").GetString()).ToArray());
         Assert.Equal(new string?[] { "central", "googledrive" }, scopes[0].GetProperty("values").EnumerateArray().Select(value => value.GetString()).ToArray());
@@ -193,7 +186,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
             var rejection = Rejection(created);
             Assert.True(rejection == (HttpStatusCode.BadRequest, "invalid_request", field, code), $"POST {property}: got {rejection}.");
 
-            // The same value is just as invalid on update (a key cannot be updated at all).
             if (property == "key")
             {
                 continue;
@@ -243,7 +235,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var agent = await _quota.AgentAsync(20 * Gb, key);
         var tenant = agent.TenantId.Value;
         var job = await _quota.JobAsync(agent);
-        // One 2 GB artifact stored three times: central (platform), google drive and sftp (tenant managed).
         await _quota.PublishAsync(_quota.RunStore(), agent, job, 2 * Gb, [ReplicaSpec.Central, ReplicaSpec.GoogleDriveLike, ReplicaSpec.SftpLike], Stamp());
         var name = UniqueName("Renamed");
         var all = new[] { new { kind = "all" } };
@@ -272,7 +263,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
             Assert.Equal(expectedBytes, (await CallAsync(admin, HttpMethod.Get, Quota(tenant))).Json.GetProperty("usedBytes").GetInt64());
         }
 
-        // The same values again: success, no new version, nothing recalculated, nothing audited.
         var unchanged = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }));
         Assert.Equal(HttpStatusCode.OK, unchanged.Status);
         Assert.Equal((6, 0), (unchanged.Json.GetProperty("policy").GetProperty("version").GetInt32(), unchanged.Json.GetProperty("tenantsRecalculated").GetInt32()));
@@ -352,7 +342,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal("default", byDefault.Json.GetProperty("quotaPolicyReference").GetString());
     }
 
-    // ---- platform usage administration -----------------------------------------------------------------------------------------
 
     [Fact]
     public async Task APlatformAdminReadsReconcilesAndRebuildsATenantsUsage()
@@ -401,7 +390,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var rebuilt = await CallAsync(admin, HttpMethod.Post, Usage(tenant, "/rebuild"));
         Assert.Equal(HttpStatusCode.OK, rebuilt.Status);
         Assert.Equal((false, 1_500_000_000L), (rebuilt.Json.GetProperty("drifted").GetBoolean(), rebuilt.Json.GetProperty("usedBytes").GetInt64()));
-        // A rebuild always rewrites and is always audited, drift or not.
         var audit = Assert.Single(await AuditAsync(fixture, agent.TenantId, ManagedServiceAuditActions.StorageUsageRebuilt));
         Assert.Equal((account.UserId, AuditActorKind.PlatformAdmin), (audit.ActorUserId, audit.ActorKind));
         Assert.True((await CallAsync(admin, HttpMethod.Get, Usage(tenant))).Json.GetProperty("revision").GetInt64() > revision);
@@ -468,7 +456,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         }
     }
 
-    // ---- the tenant's own standing -----------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AnyMemberOfATenantReadsItsStorageQuota()
@@ -503,7 +490,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.StartsWith("Quota plan ", json.GetProperty("plan").GetProperty("name").GetString());
         var scope = Assert.Single(json.GetProperty("includedStorageScopes").EnumerateArray());
         Assert.Equal("all", scope.GetProperty("kind").GetString());
-        // A tenant without a subscription has no plan to name.
         var bare = await world.CreateTenantAsync();
         var none = AgentWorld.ReadJson(await bare.Admin.GetAsync($"/api/tenants/{bare.Tenant.Id.Value}/storage-quota"));
         Assert.Equal(JsonValueKind.Null, none.GetProperty("plan").ValueKind);
@@ -551,7 +537,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
             items[0].GetProperty("limitBytes").GetInt64(), items[0].GetProperty("remainingBytes").GetInt64(), items[0].GetProperty("subscriptionStatus").GetString()));
         Assert.Equal(("OverQuota", false, "quota_exceeded"), (items[1].GetProperty("state").GetString(), items[1].GetProperty("newBackupsAllowed").GetBoolean(), items[1].GetProperty("denialCode").GetString()));
         Assert.Equal(("Unlimited", true), (items[2].GetProperty("state").GetString(), items[2].GetProperty("unlimited").GetBoolean()));
-        // No subscription and no stored projection: figures and state are absent, never a computed zero.
         Assert.Equal(("NoSubscription", false, JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null),
             (items[3].GetProperty("subscriptionStatus").GetString(), items[3].GetProperty("hasUsage").GetBoolean(), items[3].GetProperty("usedBytes").ValueKind,
                 items[3].GetProperty("state").ValueKind, items[3].GetProperty("plan").ValueKind, items[3].GetProperty("calculatedAt").ValueKind));
@@ -570,7 +555,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), await Reply(platform, HttpMethod.Get, Url("subscriptionStatus=bogus"), null));
         Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), await Reply(platform, HttpMethod.Get, Url("pageSize=101"), null));
 
-        // The list never computes or writes a projection: the tenant that had none still has none.
         Assert.Null(await _quota.StoredUsageAsync(new TenantId(bare.Id)));
     }
 
@@ -599,7 +583,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var store = _quota.RunStore();
         var path = $"/api/tenants/{tenantId.Value}/storage-quota";
 
-        // Each publication is a new job, so no estimate is reserved: usage is exactly the running total.
         var walk = new (long Added, long Used, string State)[]
         {
             (3_999_999_999, 3_999_999_999, "Normal"),
@@ -698,7 +681,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(JsonValueKind.Null, json.GetProperty("limitBytes").ValueKind);
     }
 
-    // ---- manual run start ------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AManualFirstRunRequiresSubscriptionAndIsDeniedWhenOverQuota()
@@ -706,18 +688,15 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, entitled: false);
         var tenantId = scenario.Setup.Tenant.Id;
         var platform = await PlatformAdminAsync(scenario.World);
-        // Queue: with Skip, an active run of the job would answer overlap_skipped before admission is even asked.
         var jobId = await scenario.CreateJobAsync(overlapPolicy: "Queue");
         var harness = new BackupStoreHarness(fixture);
 
-        // No subscription at all.
         using (var noSubscription = await scenario.StartRawAsync(jobId, "key-1"))
         {
             AssertDenied(noSubscription, "subscription_required");
         }
         Assert.Equal(0, await harness.CountRunsAsync(jobId));
 
-        // A 5 GB plan, with 5.5 GB already stored by another job of the same agent.
         var planId = await CreatePlanAsync(platform, bytes: 5 * Gb);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value), new { planId })).Status);
         var agent = new StoreAgent(tenantId, new AgentId(scenario.Agent.AgentId));
@@ -741,9 +720,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
     }
 
-    /// <summary>
-    /// The host's stale-lease sweep runs on the real clock: leases taken at "now" (never at a long gone instant) stay live while a test publishes artifacts beside it.
-    /// </summary>
     private static DateTimeOffset Stamp() => DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
     private static Task<List<AuditEvent>> AuditAsync(PostgreSqlFixture database, TenantId tenantId, string action) =>

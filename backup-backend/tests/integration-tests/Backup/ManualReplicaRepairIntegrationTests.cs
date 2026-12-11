@@ -45,8 +45,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         new(World.Options(), new BackupPlatform.Infrastructure.Tenancy.PostgreSqlCentralAuthorizationService(World.Options()), clock);
     public Task InitializeAsync() => Task.CompletedTask;
 
-    // The database is private to this class and its tests run one after another, so every operation still open when a test ends is a leftover of that test (or of its
-    // background work). Cancelling all of them, not only the test's own tenants', keeps leftovers from occupying the global repair capacity of the tests that follow.
     public async Task DisposeAsync()
     {
         await using var context = fixture.CreatePlatformContext();
@@ -365,12 +363,10 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
 
         await using var context = fixture.CreatePlatformContext();
 
-        // 1. Database trigger trg_backup_replica_pin_guard prevents setting status to Deleting/Deleted
         var pgEx = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE backup_replicas SET \"Status\" = 'Deleting' WHERE \"Id\" = {sourceReplica.Id}"));
         Assert.Equal("23514", pgEx.SqlState);
 
-        // 2. Retention store claim skips pinned replica
         var retentionStore = new RetentionStoreFacade(World.Options());
         var candidates = await retentionStore.ClaimDueDeletionsAsync("retention-node", T0.AddDays(40), TimeSpan.FromMinutes(10), 10, default);
         Assert.DoesNotContain(candidates, c => c.ReplicaId == sourceReplica.Id);
@@ -391,7 +387,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         Assert.False(second.Success);
         Assert.Equal("repair_already_in_progress", second.Code);
 
-        // DB level uniqueness enforcement
         await using var context = fixture.CreatePlatformContext();
         var duplicateOp = new ReplicaRepairOperation(
             Guid.NewGuid(), setup.Agent.TenantId, artifact.Id, setup.Sftp.Id, "sftp", null, T0);
@@ -502,7 +497,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         var setup = await SetupAsync(mode: QuotaAccountingMode.PhysicalReplicaBytes, verified: new HashSet<string> { "central" });
         var policyKey = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
-        // The central replica plus exactly one more copy fit.
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(Content.Length * 2, policyKey));
         return setup;
     }
@@ -643,7 +637,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var destinationProvider = (InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, "sftp", setup.Sftp.Id.ToString("D"))!;
         Assert.Equal(Content, destinationProvider.Storage[repairedReplica.Key]);
 
-        // No new run or artifact created
         var runsCount = await context.BackupRuns.CountAsync(r => r.TenantId == setup.Agent.TenantId);
         Assert.Equal(1, runsCount);
         Assert.Equal(1, await context.BackupArtifacts.CountAsync(a => a.TenantId == setup.Agent.TenantId));
@@ -705,7 +698,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     public async Task DownloadFallsBackBeforeHeadersAndPinsTheBytesItServes(bool corruptPrimary)
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp" });
-        // Live clock: the download-session trigger compares the row against the database clock, so a pinned past time reads as an expired hold.
         var clock = new MutableClock();
         var store = DownloadStore(clock);
         var user = new User(UserId.New(), "Fallback downloader");
@@ -749,7 +741,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp", "google-drive" });
         var other = await SetupAsync(verified: new HashSet<string> { "central" });
-        // Live clock: the download-session trigger compares the row against the database clock, so a pinned past time reads as an expired hold.
         var clock = new MutableClock();
         var store = DownloadStore(clock);
         var user = new User(UserId.New(), "Source switch owner");
@@ -868,7 +859,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var probeRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var canReadProbeFinished = false;
 
-        // Central is the only replica the backend itself probes (SFTP/Drive/S3/SMB replicas are read by the agent), so the probe under test is the primary's.
         ((InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, primary.StorageProvider, primary.StorageTarget)!).BeforeRead = async () =>
         {
             probeStarted.TrySetResult(true);
@@ -879,7 +869,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var claimTask = Task.Run(() => store.ClaimNextAsync(setup.Agent.TenantId, setup.Agent.AgentId, now, RestoreWorld.Lease, RestoreWorld.Unclaimed, default));
         await probeStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
-        // While BeforeRead is blocked, an independent DB transaction must be able to acquire agent and replica row locks immediately without waiting for probe
         await using (var context = fixture.CreatePlatformContext())
         {
             using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -923,7 +912,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var claimTask = Task.Run(() => store.ClaimNextAsync(setup.Agent.TenantId, setup.Agent.AgentId, now, RestoreWorld.Lease, RestoreWorld.Unclaimed, default));
         await probeStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
-        // User cancels the restore while probe is running
         var cancelled = await store.RequestCancellationAsync(setup.Agent.TenantId, operation.Id, now.AddSeconds(1), default);
         Assert.NotNull(cancelled);
         Assert.Equal(RestoreStatus.Cancelled, cancelled.Status);
@@ -1084,8 +1072,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var operation = Assert.Single(discovered.SelectMany(batch => batch));
         Assert.Equal(first.Agent.TenantId, operation.TenantId);
         Assert.Empty(await second.RepairStore.ListOperationsAsync(second.Agent.TenantId, second.Artifact.Id, default));
-        // The global scan is paged and its cursor is shared by every test of this database, so the other tenants' artifacts left by earlier tests (all created at the
-        // same instant, in random id order) may fill the first pages: page until the second tenant's turn comes. Each page consumes its artifacts, so this terminates.
         var global = new List<ReplicaRepairOperation>();
         for (var page = 0; page < 20 && !global.Any(entity => entity.TenantId == second.Agent.TenantId && entity.ArtifactId == second.Artifact.Id); page++)
             global.AddRange(await first.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default));
@@ -1114,7 +1100,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(55 * 200 + Content.Length * 3, policy));
 
-        // Each newer 100-byte repair is denied; the older eight-byte repair fits. One tick may inspect only 50 candidates.
         Assert.Empty(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
         var repair = Assert.Single(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
         Assert.Equal(setup.Artifact.Id, repair.ArtifactId);
@@ -1196,7 +1181,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         try
         {
             await suite.WaitForDatabaseLockAsync(name, deadline.Token);
-            // Global and tenant-scoped calls have distinct process gates: only the held artifact lock prevents a second publication.
             Assert.Empty(await new ReplicaRepairStoreFacade(suite.World.Options()).DiscoverEligibleRepairsAsync(now, 10, deadline.Token));
         }
         finally
@@ -1275,7 +1259,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     public async Task DownloadCannotReadAlternativeWhenRetentionWinsItsPinRace()
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp" });
-        // Live clock: the download-session trigger compares the row against the database clock, so a pinned past time reads as an expired hold.
         var clock = new MutableClock();
         var store = DownloadStore(clock);
         var user = new User(UserId.New(), "Retention race owner");
@@ -1316,7 +1299,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     [Fact]
     public async Task RestoreWithNoReadableCopyFailsWithoutHandoffAndReleasesPin()
     {
-        // SFTP replicas are read by the agent, not probed by the backend, so central is the only copy the backend can find unreadable.
         var setup = await SetupAsync(verified: new HashSet<string> { "central" });
         var world = new RestoreWorld(fixture);
         await world.EnableRestoreAsync(setup.Agent);
@@ -1337,7 +1319,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     public async Task HttpMidStreamFailureAbortsInsteadOfRetryingAnotherReplica()
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp" });
-        // Live clock: the download-session trigger compares the row against the database clock, so a pinned past time reads as an expired hold.
         var clock = new MutableClock();
         var store = DownloadStore(clock);
         var user = new User(UserId.New(), "HTTP fallback owner");
@@ -1419,7 +1400,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         var content = Enumerable.Range(0, size).Select(index => (byte)(index % 251)).ToArray();
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp" }, content: content);
-        // Live clock: the download-session trigger compares the row against the database clock, so a pinned past time reads as an expired hold.
         var clock = new MutableClock();
         var store = DownloadStore(clock);
         var user = new User(UserId.New(), "Integrity stream downloader");
@@ -1564,7 +1544,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         public override bool CanSeek => false;
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            // Hold terminal reads until the client observes body bytes, rather than racing Kestrel's abort.
             if (pauseAfterBytes is { } threshold && Position >= threshold)
                 await Continue.Task.WaitAsync(cancellationToken);
             var length = Math.Min(buffer.Length, Math.Min(4093, Math.Max(1, (int)Length / 3)));

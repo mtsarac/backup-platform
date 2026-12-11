@@ -60,7 +60,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
         await using var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
 
-        // 1. Create Token
         var (tokenId, tokenSecret) = await world.CreateTokenAsync(setup);
 
         await using (var context = fixture.CreatePlatformContext())
@@ -85,7 +84,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(setup.Tenant.Id, audit.TenantId);
         }
 
-        // 2. Enroll Agent
         var enrolled = await world.EnrollAsync(setup);
 
         await using (var context = fixture.CreatePlatformContext())
@@ -98,7 +96,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(UserId.System, enrollAudit.ActorUserId);
         }
 
-        // 3. Credential Rotation via HTTP
         using var rotateResp = await world.AgentCallAsync(HttpMethod.Post, "/api/agent/credential/rotate", enrolled.CredentialId, enrolled.Secret);
         Assert.Equal(HttpStatusCode.Created, rotateResp.StatusCode);
         var rotateJson = AgentWorld.ReadJson(rotateResp);
@@ -126,7 +123,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(AuditActorKind.System, rotateConfirmAudit.ActorKind);
         }
 
-        // 4. Revoke Agent
         using var revokeResp = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/agents/{enrolled.AgentId}/revoke");
         Assert.Equal(HttpStatusCode.NoContent, revokeResp.StatusCode);
         using var repeatedRevoke = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/agents/{enrolled.AgentId}/revoke");
@@ -146,7 +142,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
 
-        // 1. Create Job via Scenario (HTTP API)
         var jobId = await scenario.CreateJobAsync();
 
         await using (var context = fixture.CreatePlatformContext())
@@ -157,7 +152,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal("backup_job", jobAudit.TargetType);
         }
 
-        // 2. Change Schedule & Disable Job via HTTP API
         using var scheduleResp = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/schedule",
             new { cronExpression = "0 3 * * *", timeZone = "UTC", missedRunGraceSeconds = 300 });
         Assert.Equal(HttpStatusCode.OK, scheduleResp.StatusCode);
@@ -173,7 +167,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.NotNull(disableAudit);
         }
 
-        // 3. Re-enable & Trigger Run
         using var enableResp = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/backup-jobs/{jobId}/enable");
         Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
 
@@ -187,7 +180,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal("backup_run", runAudit.TargetType);
         }
 
-        // 4. Cancel Run
         using var cancelResp = await scenario.CancelRawAsync(runId);
         Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
 
@@ -206,7 +198,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
         var jobId = await scenario.CreateJobAsync();
         var runId = await scenario.StartRunAsync(jobId);
 
-        // Complete the run to produce an artifact
         await scenario.SucceedNextAsync();
 
         Guid artifactId;
@@ -218,7 +209,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             replicaId = artifact.Replicas.First().Id;
         }
 
-        // Request Soft Delete via API
         using var deleteResp = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/backup-artifacts/{artifactId}");
         Assert.Equal(HttpStatusCode.Accepted, deleteResp.StatusCode);
 
@@ -229,7 +219,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(scenario.Setup.Account.UserId, delAudit.ActorUserId);
         }
 
-        // Cancel Soft Delete via API
         using var cancelResp = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/backup-artifacts/{artifactId}/cancel-delete");
         Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
 
@@ -238,7 +227,6 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             var cancelAudit = await context.AuditEvents.AsNoTracking().SingleOrDefaultAsync(e => e.Action == AuditActions.BackupArtifactDeleteCancelled && e.TargetId == artifactId.ToString("D"));
             Assert.NotNull(cancelAudit);
         }
-        // Request delete again so replica is marked for deletion and due
         using var deleteAgainResp = await scenario.Admin.SendAsync(HttpMethod.Delete, scenario.Root + $"/backup-artifacts/{artifactId}");
         Assert.Equal(HttpStatusCode.Accepted, deleteAgainResp.StatusCode);
 

@@ -13,11 +13,6 @@ public static class AgentTransportServiceCollectionExtensions
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// Registers the HTTP backend client (typed <see cref="HttpClient"/> whose connections are recycled every two minutes
-    /// so DNS changes are picked up) and the SignalR push channel. Requires <see cref="AgentBackendEndpoint"/>,
-    /// <see cref="AgentBackoff"/>, <see cref="TimeProvider"/> and logging to be registered.
-    /// </summary>
     public static IServiceCollection AddAgentTransport(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -101,7 +96,6 @@ public static class AgentTransportServiceCollectionExtensions
             .SetHandlerLifetime(TimeSpan.FromMinutes(2));
         services.AddHttpClient<IDownloadTaskClient, HttpDownloadTaskClient>(client =>
             {
-                // The renewable session lease, not a fixed HTTP timeout, bounds a large upload.
                 client.Timeout = Timeout.InfiniteTimeSpan;
                 client.MaxResponseContentBufferSize = 1024 * 1024;
             })

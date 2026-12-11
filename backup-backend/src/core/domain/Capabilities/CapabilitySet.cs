@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace BackupPlatform.Domain.Capabilities;
 
-/// <summary>An immutable snapshot containing at most one capability per identifier.</summary>
 public sealed class CapabilitySet : IReadOnlyCollection<Capability>
 {
     private readonly Dictionary<CapabilityIdentifier, Capability> _capabilities;

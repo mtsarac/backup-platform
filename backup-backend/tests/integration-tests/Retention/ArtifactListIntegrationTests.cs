@@ -4,17 +4,8 @@ using BackupPlatform.Contracts.Backups;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// GET /backup-artifacts: every sort field both ways (text case-insensitive), stable paging over ties, search over job, database and stored file name
-/// (the file, never the directory it sits in) combined with the filters, and the invalid-query errors. No sort column of an artifact can be empty, so
-/// the shared nulls-last rule has nothing to show here; <see cref="BackupRunListIntegrationTests"/> covers it on the same helper.
-/// </summary>
 public sealed class ArtifactListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    /// <summary>
-    /// Four artifacts, oldest first: a1 "bravo job" / Zulu, 1024 B, x-one.bak; a2 "Alpha job" / alpha_db, 4096 B, x-two.bak (then deleted: DeletePending);
-    /// a3 "charlie job" / mike, 2048 B, y-three.bak; a4 the same as a1 (ties it on job, database and size), x-four.bak.
-    /// </summary>
     private sealed class Data(BackupApiScenario scenario, Dictionary<string, Guid> artifacts, Dictionary<string, Guid> jobs, Dictionary<string, string> attempts)
     {
         public Guid Job(string name) => jobs[name];
@@ -69,7 +60,6 @@ public sealed class ArtifactListIntegrationTests(PostgreSqlFixture fixture) : IC
         return AgentWorld.ReadJson(response).GetProperty("id").GetGuid();
     }
 
-    /// <summary>One backup that starts a minute after the previous one and stores <paramref name="size"/> bytes as <paramref name="file"/>.</summary>
     private static async Task FinishAsync(BackupApiScenario scenario, Guid job, EnrolledAgent agent, string database, long size, string file)
     {
         scenario.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -82,7 +72,6 @@ public sealed class ArtifactListIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.True(response.StatusCode == HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
     }
 
-    // Each inner array is a group of rows that tie on the sorted column (their relative order is by id), so it is compared as a set.
     private static void AssertGroups(string what, string[] actual, string[][] groups)
     {
         var index = 0;
@@ -170,16 +159,16 @@ public sealed class ArtifactListIntegrationTests(PostgreSqlFixture fixture) : IC
         var a3 = Uri.EscapeDataString((await data.GetAsync("")).GetProperty("items").EnumerateArray()
             .Single(item => item.GetProperty("replicas")[0].GetProperty("key").GetString()!.EndsWith("y-three.bak")).GetProperty("createdAt").GetString()!);
 
-        Assert.Equal(["a2"], await data.OrderAsync("search=ALPHA")); // the job "Alpha job" and the database alpha_db
+        Assert.Equal(["a2"], await data.OrderAsync("search=ALPHA"));
         Assert.Equal(["a4", "a1"], await data.OrderAsync("search=BRAVO%20JOB"));
         Assert.Equal(["a4", "a1"], await data.OrderAsync("search=zulu"));
-        Assert.Equal(["a3"], await data.OrderAsync("search=%20MIKE%20")); // trimmed
-        Assert.Equal(["a4", "a2", "a1"], await data.OrderAsync("search=x-")); // the file name
+        Assert.Equal(["a3"], await data.OrderAsync("search=%20MIKE%20"));
+        Assert.Equal(["a4", "a2", "a1"], await data.OrderAsync("search=x-"));
         Assert.Equal(["a3"], await data.OrderAsync("search=three"));
-        Assert.Empty(await data.OrderAsync($"search={data.Attempt("a3")}")); // the directory of the file is not the file name
+        Assert.Empty(await data.OrderAsync($"search={data.Attempt("a3")}"));
         Assert.Empty(await data.OrderAsync("search=no-such-backup"));
         Assert.Empty(await data.OrderAsync("search=%25"));
-        Assert.Equal(["a2"], await data.OrderAsync("search=_")); // a literal underscore (alpha_db), not a wildcard
+        Assert.Equal(["a2"], await data.OrderAsync("search=_"));
 
         Assert.Equal(["a4", "a1"], await data.OrderAsync("search=x-&state=Available"));
         Assert.Equal(["a2"], await data.OrderAsync("search=x-&state=DeletePending"));

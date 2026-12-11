@@ -36,7 +36,6 @@ internal static class PostgreSqlBackupChecks
         if (request.Staging is { } staging) CheckStaging(items, staging, facts.Database.SizeBytes, stagingSpaceMultiplier);
     }
 
-    /// <summary>A conservative guard, not a guarantee: the dump size is unknown until it is written, so it asks for a multiple of the database size.</summary>
     public static void CheckStaging(List<BackupPreCheckItem> items, StagingArea staging, long? estimatedBytes, double multiplier = 2.0)
     {
         var access = new AgentStagingDirectory(staging.AgentDirectory).Inspect();

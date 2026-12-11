@@ -5,10 +5,6 @@ using System.Reflection.PortableExecutable;
 
 namespace BackupPlatform.ArchitectureTests;
 
-/// <summary>
-/// The commercial layer (plans, subscriptions, quota) is a module that only the persistence/composition layers know. Backup orchestration, providers
-/// and agents see at most <c>BackupPlatform.Application.Backups.IBackupAdmissionPolicy</c>.
-/// </summary>
 public sealed class ManagedServiceBoundaryTests(DependencyGraphFixture fixture) : IClassFixture<DependencyGraphFixture>
 {
     private const string ManagedServiceProject = "BackupPlatform.ManagedService";
@@ -197,7 +193,6 @@ public sealed class ManagedServiceBoundaryTests(DependencyGraphFixture fixture) 
     }
 }
 
-/// <summary>Reads compiled assemblies without loading them: member signatures are decoded from metadata so no dependency has to resolve.</summary>
 internal static class ManagedServiceMetadata
 {
     public sealed record MemberReference(string Owner, string Member, string Referenced);
@@ -211,7 +206,6 @@ internal static class ManagedServiceMetadata
         return reader.TypeDefinitions.Select(names.DefinitionName).ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>Parameter type lists of every constructor of the named type.</summary>
     public static List<string[]> Constructors(string assemblyPath, string typeName)
     {
         using var stream = File.OpenRead(assemblyPath);
@@ -232,7 +226,6 @@ internal static class ManagedServiceMetadata
         return result;
     }
 
-    /// <summary>Every type a member of the types under <paramref name="namespacePrefix"/> (nested types included) exposes: base, interfaces, fields, properties, method returns and parameters.</summary>
     public static IEnumerable<MemberReference> TypeMemberReferences(string assemblyPath, string namespacePrefix)
     {
         using var stream = File.OpenRead(assemblyPath);

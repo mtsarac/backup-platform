@@ -2,10 +2,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.Application.Discovery;
 
-/// <summary>
-/// The trust boundary of an agent's discovery report: closed vocabularies, bounded cardinalities and string lengths, no control characters.
-/// Returns the first offending field path so the agent gets a precise but non-echoing error.
-/// </summary>
 public static class DiscoveryReportValidator
 {
     private static readonly HashSet<string> Engines = [DiscoveryEngines.MsSql, DiscoveryEngines.PostgreSql];
@@ -93,7 +89,6 @@ public static class DiscoveryReportValidator
     private static bool IsText(string? value, int maximum, bool optional = false) =>
         value is null ? optional : value.Length is > 0 && value.Length <= maximum && !value.Any(char.IsControl) && !string.IsNullOrWhiteSpace(value);
 
-    /// <summary>Reason and failure codes are short machine tokens, never free text.</summary>
     private static bool IsCode(string? value, bool optional) =>
         value is null ? optional : value.Length is > 0 and <= 64 && value.All(static character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.');
 }

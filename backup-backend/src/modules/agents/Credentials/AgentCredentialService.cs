@@ -30,7 +30,6 @@ public enum BeginRotationStatus
     AgentNotActive = 3
 }
 
-/// <summary>Facts about a started rotation, shaped for later auditing; carries the one-time pending credential.</summary>
 public sealed record CredentialRotationStarted(
     AgentId AgentId, TenantId TenantId, NewAgentCredential Pending, Guid? ReplacedPendingCredentialId, DateTimeOffset At);
 
@@ -49,13 +48,8 @@ public sealed record CredentialRotationConfirmed(AgentId AgentId, TenantId Tenan
 
 public sealed record ConfirmRotationResult(ConfirmRotationStatus Status, int CredentialGeneration, CredentialRotationConfirmed? Confirmed);
 
-/// <summary>Agent credential authentication and rotation. Independent of user password authentication.</summary>
 public sealed class AgentCredentialService(IAgentRegistryStore store, TimeProvider timeProvider, AgentSecurityOptions options)
 {
-    /// <summary>
-    /// Validates the secret in constant time, then the credential and agent state. Pending credentials authenticate
-    /// only when <paramref name="allowPending"/> is set, which is reserved for the rotation confirmation call.
-    /// </summary>
     public async Task<AgentAuthenticationResult> AuthenticateAsync(
         Guid credentialId, string secret, bool allowPending, CancellationToken cancellationToken, bool certificatePresented = false)
     {

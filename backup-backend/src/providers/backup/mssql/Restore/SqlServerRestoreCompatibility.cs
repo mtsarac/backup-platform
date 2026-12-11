@@ -4,16 +4,10 @@ using BackupPlatform.BackupProviders.MSSQL.PreChecks;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Restore;
 
-/// <summary>
-/// The backup-against-target rules of a restore, one pure function per rule. A rule that cannot reach a definite answer is a Warning:
-/// compatibility is never reported as verified when it was only assumed.
-/// </summary>
 internal static class SqlServerRestoreCompatibility
 {
-    /// <summary>The oldest SQL Server major version (2008) whose backups current servers are documented to restore; older ones may fail.</summary>
     private const int OldestExpectedMajor = 10;
 
-    /// <summary>Only a full database backup in one backup set and without backup encryption can be restored by this version.</summary>
     public static BackupPreCheckItem CheckBackupType(RestoreBackupHeader header)
     {
         ArgumentNullException.ThrowIfNull(header);
@@ -37,11 +31,6 @@ internal static class SqlServerRestoreCompatibility
             : SqlServerRestoreChecks.Passed(id, SqlServerRestoreReasons.BackupTypeSupported, "The backup is a full database backup.");
     }
 
-    /// <summary>
-    /// Version direction. A backup from a newer MAJOR version cannot be restored (the database format is newer than the engine); the same major
-    /// version with a newer minor/build is allowed but may use something the older build lacks; a backup from before SQL Server 2008 is a
-    /// warning; an unparseable version on either side is unknown.
-    /// </summary>
     public static BackupPreCheckItem CheckVersion(Version? source, SqlServerVersion? target)
     {
         const string id = SqlServerRestoreCheckIds.VersionCompatibility;
@@ -75,10 +64,6 @@ internal static class SqlServerRestoreCompatibility
             $"The backup (SQL Server {source}) can be restored on the target (SQL Server {targetVersion}).");
     }
 
-    /// <summary>
-    /// A backup can carry features only some editions have (for example partitioning, compression, in-memory tables on older editions). The header does not list them, so
-    /// compatibility is only certain when the target edition has every feature (Enterprise class: Enterprise, Developer, Evaluation); for any other edition it is unknown.
-    /// </summary>
     public static BackupPreCheckItem CheckEdition(SqlServerEdition edition) =>
         edition.Engine == SqlServerEngineEdition.Enterprise
             ? SqlServerRestoreChecks.Passed(SqlServerRestoreCheckIds.EditionCompatibility, SqlServerRestoreReasons.EditionCompatible,
@@ -86,10 +71,6 @@ internal static class SqlServerRestoreCompatibility
             : SqlServerRestoreChecks.Warning(SqlServerRestoreCheckIds.EditionCompatibility, SqlServerRestoreReasons.EditionUnknown,
                 "The target edition does not support every Enterprise feature a backup can use; SQL Server checks this during the restore, so it cannot be verified beforehand.");
 
-    /// <summary>
-    /// Replacing a database that has a different family GUID than the backup replaces an UNRELATED database. The user has confirmed the overwrite, so it
-    /// is a warning, not a failure; an unreadable GUID is unknown.
-    /// </summary>
     public static BackupPreCheckItem CheckRelation(Guid? targetFamily, Guid? backupFamily)
     {
         const string id = SqlServerRestoreCheckIds.TargetRelation;

@@ -71,7 +71,6 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
         return await EnrollAsync(uri, token, name, cancellationToken, rejected.InstallationId).ConfigureAwait(false);
     }
 
-    // The caller holds the secured cross-process enrollment lease before checking the store or contacting the backend.
     internal async Task<AgentLocalIdentity> EnrollAsync(Uri server, string token, string? name, CancellationToken cancellationToken, Guid? installationId = null)
     {
         server = ValidateServer(server.AbsoluteUri);

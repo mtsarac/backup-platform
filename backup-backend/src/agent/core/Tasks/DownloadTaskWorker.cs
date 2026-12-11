@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
-/// <summary>Verifies a claimed source privately, then serves its authorized browser over direct DTLS; backend calls contain metadata only.</summary>
 public sealed partial class DownloadTaskWorker(
     IDownloadTaskClient client, IAgentCredentialStore identities, IEnumerable<IStorageProvider> providers,
     AgentSoftwareInfo software, TimeProvider time, ILogger<DownloadTaskWorker> logger, LocalVolumes? volumes = null, AgentUpdateGate? updates = null,

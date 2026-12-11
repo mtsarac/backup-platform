@@ -5,7 +5,6 @@ using BackupPlatform.Agent.Platform.Windows.Identity;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>DPAPI round trip, the process boundary, rotation, corruption and atomic replacement.</summary>
 public sealed class WindowsStoreBehaviourTests : IDisposable
 {
     private readonly TestDirectory _scratch = new();
@@ -79,7 +78,6 @@ public sealed class WindowsStoreBehaviourTests : IDisposable
         var credentialId = Guid.NewGuid();
         var secret = TestIdentity.NewSecret();
 
-        // Written by a process that has ended: nothing but the file and the account's DPAPI keys connect it to the reader.
         var saved = Probe.Run("save", StoreDirectory, agentId.ToString(), installationId.ToString(), credentialId.ToString(), secret, "1");
         Assert.True(saved.ExitCode == 0, saved.Output);
 
@@ -92,7 +90,6 @@ public sealed class WindowsStoreBehaviourTests : IDisposable
         var loadedByProbe = Probe.Run("load", StoreDirectory);
         Assert.Equal($"OK {agentId} {credentialId} 1 {TestIdentity.Sha256(secret)} none", loadedByProbe.Output);
 
-        // And the reverse: written here, read by a fresh process.
         var other = TestIdentity.Create(generation: 2);
         await NewStore().SaveAsync(other, CancellationToken.None);
         Assert.Equal(
@@ -165,7 +162,6 @@ public sealed class WindowsStoreBehaviourTests : IDisposable
             Assert.DoesNotContain(StoreDirectory, exception.Message, StringComparison.OrdinalIgnoreCase);
         }
 
-        // A good identity written afterwards replaces the damage.
         await NewStore().SaveAsync(identity, CancellationToken.None);
         Assert.Equal(identity.Current, (await NewStore().LoadAsync(CancellationToken.None))!.Current);
     }
@@ -248,7 +244,6 @@ public sealed class WindowsStoreBehaviourTests : IDisposable
     {
         var identity = TestIdentity.Create();
         await NewStore().SaveAsync(identity, CancellationToken.None);
-        // What a crash between "temp file written" and "swapped in" leaves behind.
         var leftover = Path.Combine(StoreDirectory, $".agent-identity.bin.{Guid.NewGuid():N}.tmp");
         await File.WriteAllBytesAsync(leftover, [1, 2, 3]);
 

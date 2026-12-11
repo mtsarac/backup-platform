@@ -6,7 +6,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>GET /api/platform/storage-connections: search (name, provider, tenant), sort and the ownership/provider/tenant/enabled filters, all in SQL.</summary>
 public sealed class PlatformStorageConnectionListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset T0 = new(2026, 2, 1, 8, 0, 0, TimeSpan.Zero);
@@ -46,7 +45,6 @@ public sealed class PlatformStorageConnectionListIntegrationTests(PostgreSqlFixt
 
     private static Guid[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid())];
 
-    // Each inner set is a group of rows that tie on the sort key (their order is the id), compared as a set.
     private static void AssertGroups(Guid[] actual, Guid[][] groups)
     {
         var index = 0;
@@ -85,7 +83,6 @@ public sealed class PlatformStorageConnectionListIntegrationTests(PostgreSqlFixt
             ("provider", "desc") => [Pair("c1", "c4"), One("c2"), One("c3")],
             ("ownership", "asc") => [Pair("c1", "c3"), Pair("c2", "c4")],
             ("ownership", "desc") => [Pair("c2", "c4"), Pair("c1", "c3")],
-            // Disabled by the owner or locked by the platform both count as not enabled.
             ("enabled", "asc") => [Pair("c2", "c3"), Pair("c1", "c4")],
             ("enabled", "desc") => [Pair("c1", "c4"), Pair("c2", "c3")],
             ("tenant", "asc") => [Pair("c1", "c3"), Pair("c2", "c4")],

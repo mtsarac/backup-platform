@@ -6,7 +6,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>GET /api/platform/audit: search (action, actor, target, tenant), sort (time, action, actor, tenant) and the tenantId filter, all in SQL.</summary>
 public sealed class PlatformAuditListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 8, 0, 0, TimeSpan.Zero);
@@ -54,7 +53,6 @@ public sealed class PlatformAuditListIntegrationTests(PostgreSqlFixture fixture)
 
     private static Guid[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid())];
 
-    // Each inner set is a group of rows that tie on the sort key (their order is the id), compared as a set.
     private static void AssertGroups(Guid[] actual, Guid[][] groups)
     {
         var index = 0;

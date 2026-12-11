@@ -10,13 +10,11 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Infrastructure.Storage;
 
-/// <summary>Storage connections of the request's tenant. Reads run on the filtered context; changes go through the platform-operations companion of their transaction.</summary>
 public sealed class PostgreSqlStorageConnectionStore(
     DbContextOptions<PlatformDbContext> options, ITenantContext tenant, TimeProvider time, ILogger<PostgreSqlStorageConnectionStore> logger) : IStorageConnectionStore
 {
     private readonly StorageConnectionStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId), time, logger);
 
-    // A tenant never operates without a tenant scope: null would widen the lookup to every tenant.
     private static TenantId Scoped(TenantId? tenantScope) => tenantScope ?? throw new ArgumentNullException(nameof(tenantScope), "A tenant request names its tenant.");
 
     public Task<IReadOnlyList<StorageConnectionRecord>?> ListAsync(TenantId tenantId, CancellationToken cancellationToken) => core.ListAsync(tenantId, cancellationToken);

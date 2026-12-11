@@ -21,11 +21,10 @@ def revoke(t):
             time.sleep(3)
         assert ag and ag["connectivity"] == "online", f"second agent never came online: {ag and ag['connectivity']} {out}"
         r = t.raw("POST", f"/agents/{ag['agentId']}/revoke", {}); assert r.status_code in (200, 204), (r.status_code, r.text[:200])
-        # "connectivity" is liveness (last seen < 120 s), so it stays online for up to the timeout by design; the cut-off is: status/operationalStatus Revoked at once and no later sign of life.
-        time.sleep(15)  # lets an in-flight heartbeat settle
+        time.sleep(15)
         frozen = revoked_view(t)["revoke-e2e"]
         assert frozen["status"] == "Revoked" and frozen["operationalStatus"] == "Revoked", (frozen["status"], frozen["operationalStatus"])
-        time.sleep(75)  # more than two heartbeat intervals
+        time.sleep(75)
         _, log = lib.fedora("sudo journalctl -u bp-agent2 --no-pager --since '-90 sec' -o cat | grep -v '^ *at ' | tail -8 | cut -c1-220")
         after = revoked_view(t)["revoke-e2e"]
         assert after["status"] == "Revoked" and after["lastSeenAt"] == frozen["lastSeenAt"], (after["status"], frozen["lastSeenAt"], after["lastSeenAt"], log)

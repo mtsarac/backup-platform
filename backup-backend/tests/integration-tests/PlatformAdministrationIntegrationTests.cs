@@ -136,7 +136,6 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
             var reply = await CallAsync(setup.Admin, method, path, body);
             Assert.True(reply.Status == HttpStatusCode.Forbidden, $"{method} {path} returned {reply.Status}.");
         }
-        // The rejected calls changed nothing, in particular not the caller's own membership.
         await using var context = fixture.CreatePlatformContext();
         Assert.NotNull(await context.TenantMemberships.SingleOrDefaultAsync(row => row.TenantId == setup.Tenant.Id && row.UserId == setup.Account.UserId));
         Assert.False(await context.AuditEvents.AnyAsync(row => row.ActorUserId == setup.Account.UserId && row.Action != AuditActions.UserLoginSucceeded));
@@ -204,7 +203,6 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/tenants/{tenantId}", new { name = name + " Renamed" })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/tenants/{Guid.NewGuid()}", new { name = "x" })).Status);
 
-        // The repeated rename changed nothing, so it recorded nothing.
         var audit = await AuditOfAsync(new TenantId(tenantId));
         Assert.Equal([AuditActions.TenantCreated, AuditActions.TenantRenamed], audit.Select(row => row.Action).ToArray());
         Assert.All(audit, row =>
@@ -333,7 +331,6 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
             (await CallAsync(admin, HttpMethod.Post, $"/api/platform/tenants/{Guid.NewGuid()}/memberships", new { userId = member.UserId.Value })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, memberships, new { userId = Guid.Empty })).Status);
 
-        // Creating a membership for a PlatformAdmin is rejected.
         var anotherPlatformAdmin = await world.SeedUserAsync(platformAdmin: true);
         Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(admin, HttpMethod.Post, memberships, new { userId = anotherPlatformAdmin.UserId.Value })).Status);
 
@@ -353,7 +350,6 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(HttpStatusCode.NoContent, (await CallAsync(admin, HttpMethod.Delete, $"{memberships}/{member.UserId.Value}")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Delete, $"{memberships}/{member.UserId.Value}")).Status);
-        // Losing the last membership disables the account and ends its sessions.
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(memberSession, HttpMethod.Get, tenantPolicy)).Status);
 
         var audit = await AuditOfAsync(tenant.Id);
@@ -463,7 +459,6 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(1, tenantDetail.Json.GetProperty("agents").GetProperty("total").GetInt32());
         Assert.Equal(1, tenantDetail.Json.GetProperty("agents").GetProperty("online").GetInt32());
 
-        // Tenant isolation is intact for the tenant's own administrator: only that tenant's agent is visible.
         var tenantList = await CallAsync(first.Admin, HttpMethod.Get, $"/api/tenants/{first.Tenant.Id.Value}/agents");
         Assert.Equal(firstAgent.AgentId, Assert.Single(tenantList.Json.EnumerateArray()).GetProperty("agentId").GetGuid());
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(first.Admin, HttpMethod.Get, $"/api/tenants/{second.Tenant.Id.Value}/agents")).Status);

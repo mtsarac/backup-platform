@@ -20,7 +20,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Restores;
 
-/// <summary>Agent-driven restore execution and the restore sweeps, on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlRestorePlatformStore(DbContextOptions<PlatformDbContext> options, IBackupStorageResolver? storage = null) : IRestorePlatformStore
 {
     private readonly RestoreStoreCore core = new(_ => PlatformOperationsDbContext.Create(options), options, storage);

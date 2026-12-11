@@ -3,11 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace BackupPlatform.Agent.Core.Identity;
 
-/// <summary>
-/// Versioned byte representation of <see cref="AgentLocalIdentity"/>, shared by every platform store so that
-/// protection (DPAPI, file permissions) is the only per-platform concern. The output contains the plaintext secret
-/// and must only be written to protected storage.
-/// </summary>
 public static class AgentLocalIdentitySerializer
 {
     private const int CurrentVersion = 1;
@@ -27,7 +22,6 @@ public static class AgentLocalIdentitySerializer
         return JsonSerializer.SerializeToUtf8Bytes(document);
     }
 
-    /// <summary>Throws <see cref="AgentCredentialStoreException"/> without echoing content for any malformed or unsupported input.</summary>
     public static AgentLocalIdentity Deserialize(ReadOnlySpan<byte> data)
     {
         try
@@ -44,7 +38,6 @@ public static class AgentLocalIdentitySerializer
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or UriFormatException or FormatException or InvalidOperationException)
         {
-            // The inner exception is deliberately omitted: parser messages can quote input fragments.
             throw new AgentCredentialStoreException("The stored agent identity is malformed.");
         }
     }

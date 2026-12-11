@@ -16,7 +16,6 @@ using NpgsqlTypes;
 
 namespace BackupPlatform.Infrastructure.Discovery;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -35,7 +34,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         if (state is not null)
         {
             var due = state.DueReason(now, DiscoveryScanReasons.Periodic);
-            // Only a due scan costs the extra look at running work; the common heartbeat stays one read.
             return due is not null && due != DiscoveryScanReasons.Manual && await AgentBusyAsync(context, caller.TenantId, caller.AgentId, now, cancellationToken) ? null : due;
         }
         if (!await SupportsDiscoveryAsync(context, caller.TenantId, caller.AgentId, cancellationToken))
@@ -49,7 +47,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         }
         catch (DbUpdateException exception) when (BackupRunQueries.IsUniqueViolation(exception))
         {
-            // A concurrent heartbeat created the same row, with the same initial request.
         }
         return await AgentBusyAsync(context, caller.TenantId, caller.AgentId, now, cancellationToken) ? null : DiscoveryScanReasons.Initial;
     }
@@ -69,7 +66,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         }
         if (reason != DiscoveryScanReasons.Manual && await AgentBusyAsync(context, caller.TenantId, caller.AgentId, now, cancellationToken))
         {
-            // Discarding the tracked claim leaves the committed state untouched: still due, asked again on the next heartbeat.
             return null;
         }
         var onlyInstanceKey = state.TakeRequestedInstanceKey();
@@ -189,7 +185,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
             .Where(database => database.TenantId == tenantId && database.InstanceId == instanceId)
             .OrderBy(database => database.Name)
             .ToListAsync(cancellationToken);
-        // The job configuration is a JSON value, so the match is decided in memory over the jobs of this one agent.
         var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.AgentId == instance.AgentId && job.ArchivedAt == null).ToListAsync(cancellationToken);
         var present = databases.Where(database => database.Presence == DiscoveryPresence.Present).ToList();
         var counts = new DiscoveryDatabaseCounts(
@@ -207,7 +202,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
     {
         await using var tenantContext = open(tenantId);
         await using var transaction = await tenantContext.Database.BeginTransactionAsync(cancellationToken);
-        // Discovery inventory is platform-owned: a tenant request reaches it through the platform-operations companion of the same transaction.
         var context = tenantContext.PlatformSide();
         string? instanceKey = null;
         if (instanceId is { } id)
@@ -244,10 +238,8 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         }
         else if (instanceKey is null && state.RequestedInstanceKey is null && state.StateAt(now) != DiscoveryScanState.Idle)
         {
-            // An agent-wide scan is already queued or running: asking again is not an error, the answer is the same.
             return new RescanOutcome(RescanStatus.Requested, ToStatus(state, await InstanceCountAsync(context, tenantId, agentId, cancellationToken), now));
         }
-        // A verification follows a credential the user just changed, so it must not wait out the throttle that guards agent-wide rescans.
         else if (instanceKey is null && !state.CanRequestManual(now))
         {
             return new RescanOutcome(RescanStatus.TooSoon, RetryAfter: state.ManualRetryAfter(now));
@@ -265,7 +257,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
     {
         await using var tenantContext = open(tenantId);
         await using var transaction = await tenantContext.Database.BeginTransactionAsync(cancellationToken);
-        // Discovery inventory is platform-owned: a tenant request reaches it through the platform-operations companion of the same transaction.
         var context = tenantContext.PlatformSide();
         if (!await LockAgentAsync(context, tenantId, agentId, cancellationToken))
         {
@@ -291,7 +282,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
     {
         await using var tenantContext = open(tenantId);
         await using var transaction = await tenantContext.Database.BeginTransactionAsync(cancellationToken);
-        // Discovery inventory is platform-owned: a tenant request reaches it through the platform-operations companion of the same transaction.
         var context = tenantContext.PlatformSide();
         var instance = await context.DiscoveredInstances.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == instanceId, cancellationToken);
         if (instance is null)
@@ -326,14 +316,12 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         return locked.Count != 0;
     }
 
-    /// <summary>Whether the agent holds a live backup or restore attempt (the same predicate the claim paths use to keep one agent from running both).</summary>
     private static async Task<bool> AgentBusyAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, DateTimeOffset now, CancellationToken cancellationToken) =>
         await context.BackupRunAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId
             && (attempt.Status == BackupStatus.Leased || attempt.Status == BackupStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken)
         || await context.RestoreAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId
             && (attempt.Status == RestoreStatus.Leased || attempt.Status == RestoreStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken);
 
-    /// <summary>The backend only asks for scans an agent said it can run; the capability is the agent's claim, stored as reported.</summary>
     private static Task<bool> SupportsDiscoveryAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
         context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
             && record.Identifier == DiscoveryProtocol.Capability && record.Support == CapabilitySupport.Supported, cancellationToken);

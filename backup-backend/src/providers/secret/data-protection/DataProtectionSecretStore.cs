@@ -3,12 +3,6 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace BackupPlatform.SecretProviders.DataProtection;
 
-/// <summary>
-/// Encrypts every secret with ASP.NET Core Data Protection before it is handed to a <see cref="ISecretCiphertextRepository"/>. The protector is
-/// derived per secret NAME, so a ciphertext copied onto another reference does not decrypt: moving rows between connections or tenants discloses
-/// nothing and is detected as an unavailable secret. Key management (key ring location, rotation, optional key encryption at rest) is the
-/// host's Data Protection configuration; this class never sees a key.
-/// </summary>
 public sealed class DataProtectionSecretStore(IDataProtectionProvider protection, ISecretCiphertextRepository repository) : ISecretStore
 {
     private const string Purpose = "BackupPlatform.SecretProviders.DataProtection.v1";
@@ -23,7 +17,6 @@ public sealed class DataProtectionSecretStore(IDataProtectionProvider protection
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
-            // A wrong key ring, a tampered row or a ciphertext of another reference: all the same to the caller, and none worth echoing.
             throw new SecretUnavailableException();
         }
     }

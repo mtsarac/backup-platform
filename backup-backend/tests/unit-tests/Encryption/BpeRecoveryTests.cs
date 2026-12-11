@@ -4,7 +4,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.UnitTests.Encryption;
 
-/// <summary>Key-loss and recipient-selection scenarios of the plan (E1 section 5): which key material can, and cannot, open an artifact.</summary>
 public sealed class BpeRecoveryTests
 {
     private static readonly BpeRecoveryCeremony Ceremony = BpeRecoveryKey.Generate(4096, 3, 5);
@@ -45,10 +44,8 @@ public sealed class BpeRecoveryTests
     {
         var artifact = await SealAsync(RandomNumberGenerator.GetBytes(3000), TenantA);
 
-        // No TWK-priv (an unrelated key stands in for "whatever is left"), and the RK is not reconstructible from fewer than 3 shares.
         await Assert.ThrowsAsync<BpeFormatException>(() => OpenAsync(artifact, TenantB));
         Assert.Throws<BpeShareException>(() => BpeRecoveryKey.FromShares([.. Ceremony.Shares.Take(2)]));
-        // Shares of an unrelated ceremony do not help either.
         var other = BpeRecoveryKey.Generate(4096, 3, 5);
         using var wrongRecovery = BpeRecoveryKey.FromShares([.. other.Shares.Take(3)]);
         await Assert.ThrowsAsync<BpeFormatException>(() => OpenAsync(artifact, wrongRecovery));

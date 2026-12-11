@@ -4,11 +4,6 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BackupPlatform.Infrastructure.Persistence.Conversions;
 
-/// <summary>
-/// Projects immutable software metadata into a persistence-only JSON document, rather than
-/// serializing domain objects or mapping software as an owned entity. This scalar mapping
-/// lets EF bind the existing Agent constructor without changing the domain.
-/// </summary>
 internal sealed class AgentSoftwareConverter : ValueConverter<AgentSoftware, string>
 {
     public AgentSoftwareConverter()
@@ -39,7 +34,6 @@ internal sealed class AgentSoftwareConverter : ValueConverter<AgentSoftware, str
     }
 }
 
-/// <summary>The JSON storage shape is internal to persistence, not a domain or wire contract.</summary>
 internal sealed record SoftwareDocument
 {
     public required int Platform { get; init; }

@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>The connectivity service with the real SignalR channel against a real Kestrel hub, in real time with tiny delays.</summary>
 public sealed class EndToEndConnectivityTests
 {
     private static async Task<(AgentConnectivityService Service, FakeBackendClient Client, CancellationTokenSource Cts, Task Run)> StartAsync(TestHubServer server)

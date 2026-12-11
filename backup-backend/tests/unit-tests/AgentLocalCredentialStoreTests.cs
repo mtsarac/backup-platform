@@ -173,7 +173,6 @@ public sealed class LinuxAgentCredentialStoreTests : IDisposable
     }
 }
 
-/// <summary>Runs only on Linux, where owner-only mode bits and symlinks have their POSIX meaning.</summary>
 public sealed class LinuxFactAttribute : FactAttribute
 {
     public LinuxFactAttribute()

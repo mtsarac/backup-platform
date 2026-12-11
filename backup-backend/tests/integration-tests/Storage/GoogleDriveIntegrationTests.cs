@@ -53,7 +53,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         await world.GrantAsync(tenant, user);
         var session = await world.SignInAsync(user);
 
-        // 1. Create Google Drive storage connection (initially without secret)
         var createResponse = await session.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantId.Value}/storage-connections", new
         {
             providerType = "google-drive",
@@ -64,7 +63,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var connectionId = Guid.Parse(created.GetProperty("id").GetString()!);
         Assert.False(created.GetProperty("hasSecret").GetBoolean());
 
-        // 2. Request OAuth authorization URL
         var authUrlResponse = await session.SendAsync(
             HttpMethod.Post, $"/api/tenants/{tenantId.Value}/storage-connections/{connectionId}/google-drive/authorize-url", new { });
         Assert.Equal(HttpStatusCode.OK, authUrlResponse.StatusCode);
@@ -79,7 +77,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
         var state = query["state"]!;
 
-        // 3. Process OAuth callback via public endpoint (as Google redirects)
         var callbackClient = world.Factory.CreateClient();
         var callbackResp = await callbackClient.GetAsync(
             $"/api/platform/google-drive/oauth/callback?code=fake_auth_code&state={state}");
@@ -87,7 +84,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var html = await callbackResp.Content.ReadAsStringAsync();
         Assert.True(html.Contains("başarılı"), $"Expected success but got: {html}");
 
-        // 4. Verify connection now has credentials and account metadata
         var getConnResp = await session.GetAsync($"/api/tenants/{tenantId.Value}/storage-connections/{connectionId}");
         var connText = await getConnResp.Content.ReadAsStringAsync();
         var connObj = JsonSerializer.Deserialize<JsonElement>(connText);
@@ -96,18 +92,15 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal("testuser@gmail.com", config.GetProperty("accountEmail").GetString());
         Assert.Equal("false", config.GetProperty("reauthorizationRequired").GetString());
 
-        // 5. Single-use state verification: repeating the callback with the same state fails
         var replayResp = await callbackClient.GetAsync(
             $"/api/platform/google-drive/oauth/callback?code=fake_auth_code&state={state}");
         Assert.Equal(HttpStatusCode.OK, replayResp.StatusCode);
         var replayHtml = await replayResp.Content.ReadAsStringAsync();
         Assert.Contains("başarısız", replayHtml);
 
-        // Nothing from the query string is reflected into the page (no script injection through `error`).
         var xss = await callbackClient.GetAsync("/api/platform/google-drive/oauth/callback?error=%27%3C%2Fscript%3E%3Cscript%3Ealert(1)%3C%2Fscript%3E&state=x");
         Assert.DoesNotContain("alert(1)", await xss.Content.ReadAsStringAsync());
 
-        // 6. Test connection via API
         var testResp = await session.SendAsync(
             HttpMethod.Post, $"/api/tenants/{tenantId.Value}/storage-connections/{connectionId}/test", new { });
         Assert.Equal(HttpStatusCode.OK, testResp.StatusCode);
@@ -116,12 +109,10 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.True(testObj.GetProperty("status").GetString() == "Succeeded", $"Test failed: {testObj}");
         Assert.Equal("ok", testObj.GetProperty("code").GetString());
 
-        // 7. Disconnect connection
         var disconnectResp = await session.SendAsync(
             HttpMethod.Post, $"/api/tenants/{tenantId.Value}/storage-connections/{connectionId}/google-drive/disconnect", new { });
         Assert.Equal(HttpStatusCode.OK, disconnectResp.StatusCode);
 
-        // Verify secret detached and reauthorizationRequired is set
         var disconnectedGetResp = await session.GetAsync($"/api/tenants/{tenantId.Value}/storage-connections/{connectionId}");
         var disconnectedObj = await disconnectedGetResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(disconnectedObj.GetProperty("hasSecret").GetBoolean());
@@ -263,7 +254,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         await world.GrantAsync(tB, userB);
         var sessionB = await world.SignInAsync(userB);
 
-        // Tenant A creates Google Drive connection
         var createA = await sessionA.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantA.Value}/storage-connections", new
         {
             providerType = "google-drive",
@@ -273,9 +263,7 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var connA = await createA.Content.ReadFromJsonAsync<JsonElement>();
         var connIdA = Guid.Parse(connA.GetProperty("id").GetString()!);
 
-        // Tenant B cannot access Tenant A's connection (Tenant Isolation)
 
-        // Another tenant's admin can neither start OAuth for nor disconnect this connection.
         var crossAuthorize = await sessionB.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantB.Value}/storage-connections/{connIdA}/google-drive/authorize-url", new { });
         Assert.Equal(HttpStatusCode.Conflict, crossAuthorize.StatusCode);
         var crossDisconnect = await sessionB.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantB.Value}/storage-connections/{connIdA}/google-drive/disconnect", new { });
@@ -283,7 +271,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var crossTenantGet = await sessionB.GetAsync($"/api/tenants/{tenantB.Value}/storage-connections/{connIdA}");
         Assert.Equal(HttpStatusCode.NotFound, crossTenantGet.StatusCode);
 
-        // Quota check: Google Drive connection is assigned and counted in TenantStorageUsage projection
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = await db.StorageConnections.SingleAsync(c => c.Id == connIdA);
@@ -324,7 +311,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
             await db.SaveChangesAsync();
         }
 
-        // Seed secret in ISecretStore
         var secretStore = world.Factory.Services.GetRequiredService<ISecretStore>();
         await secretStore.SetAsync(new SecretReference($"sc-{connectionId:N}-123"), new SecretValue("{\"refreshToken\":\"test_refresh\"}"), CancellationToken.None);
 
@@ -337,21 +323,17 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var content = RandomNumberGenerator.GetBytes(64 * 1024);
         var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
 
-        // Put
         using (var s = new MemoryStream(content))
         {
             var meta = await provider.PutAsync(key, s, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, CancellationToken.None);
             Assert.Equal(content.Length, meta.SizeBytes);
         }
 
-        // Exists
         Assert.True(await provider.ExistsAsync(key, CancellationToken.None));
 
-        // Verify
         var verify = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), CancellationToken.None);
         Assert.Equal(StorageVerificationStatus.Verified, verify.Status);
 
-        // Download / Read
         await using (var stream = await provider.OpenReadAsync(key, CancellationToken.None))
         {
             using var ms = new MemoryStream();
@@ -359,7 +341,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
             Assert.Equal(content, ms.ToArray());
         }
 
-        // A retry after external removal must replace the stale catalog file ID, not just its checksum.
         fakeHandler.SimulateExternalDelete();
         using (var s = new MemoryStream(content))
         {
@@ -369,11 +350,9 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(StorageVerificationStatus.Verified,
             (await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), CancellationToken.None)).Status);
 
-        // Retention Delete
         var deleted = await provider.DeleteAsync(key, CancellationToken.None);
         Assert.True(deleted);
 
-        // Verify absence
         Assert.False(await provider.ExistsAsync(key, CancellationToken.None));
     }
 
@@ -430,7 +409,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var adminUser = await world.SeedUserAsync();
         await world.GrantAsync(tenant, adminUser);
         await world.GrantAsync(foreign, adminUser);
-        // A UserAdmin of another tenant only: no access to this tenant's connection.
         var viewerUser = await world.SeedUserAsync();
         await world.GrantAsync(foreign, viewerUser);
         var admin = await world.SignInAsync(adminUser);
@@ -500,7 +478,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         {
             var uri = request.RequestUri?.ToString() ?? "";
 
-            // OAuth Token
             if (uri.Contains("oauth2.googleapis.com/token"))
             {
                 var resp = new
@@ -512,7 +489,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(resp) });
             }
 
-            // User Info
             if (uri.Contains("/drive/v3/about"))
             {
                 var resp = new
@@ -526,7 +502,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(resp) });
             }
 
-            // OAuth Revoke
             if (uri.Contains("oauth2.googleapis.com/revoke"))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
@@ -540,7 +515,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 });
             }
 
-            // Folder search or create
             if (uri.Contains("/drive/v3/files") && request.Method == HttpMethod.Post && !uri.Contains("uploadType=resumable"))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -570,7 +544,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 });
             }
 
-            // Initiate Resumable Upload
             if (uri.Contains("upload/drive/v3/files?uploadType=resumable") && request.Method == HttpMethod.Post)
             {
                 var sid = $"sess-{++_sessionSeq}";
@@ -586,7 +559,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 return Task.FromResult(response);
             }
 
-            // Put Chunk
             if (uri.StartsWith("https://fake-upload.googleapis.com/sess-") && request.Method == HttpMethod.Put)
             {
                 var sid = uri.Split('/').Last();
@@ -624,7 +596,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 return Task.FromResult(incomplete);
             }
 
-            // Read / Download
             if (uri.Contains("?alt=media") && request.Method == HttpMethod.Get)
             {
                 var fid = uri.Split('?')[0].Split('/').Last();
@@ -635,7 +606,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             }
 
-            // Get metadata by ID
             if (uri.Contains("/drive/v3/files/") && !uri.Contains("?alt=media") && request.Method == HttpMethod.Get)
             {
                 var fid = uri.Split('?')[0].Split('/').Last();
@@ -656,7 +626,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             }
 
-            // Delete
             if (uri.Contains("/drive/v3/files/") && request.Method == HttpMethod.Delete)
             {
                 var fid = uri.Split('/').Last();

@@ -34,7 +34,6 @@ public sealed class ArtifactEncryptionTests
         return (harness, task, new BackupTaskRequestFactory(harness.Credentials, [Staging]));
     }
 
-    // ---- request factory -----------------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ATaskWithoutAnInstructionDoesNotEncrypt()
@@ -112,7 +111,6 @@ public sealed class ArtifactEncryptionTests
             "rsa-2048" => Instruction(rsa2048),
             "ecdsa" => new BackupEncryptionInstruction { Required = true, Recipients = [Wrap(Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo()))] },
             "version-0" => Instruction(rsa4096, version: 0),
-            // the task's key and its id disagree: an intermediary swapped the key (or the id), so nothing is wrapped
             "key-id-mismatch" => new BackupEncryptionInstruction { Required = true, Recipients = [Recipient(BackupRecipientTypes.TenantWrap, rsa4096, 1, "ffffffffffffffffffffffffffffffff")] },
             "no-tenant-wrap" => new BackupEncryptionInstruction { Required = true, Recipients = [Recipient(BackupRecipientTypes.PlatformRecovery, rsa4096)] },
             "two-tenant-wrap" => new BackupEncryptionInstruction { Required = true, Recipients = [Recipient(BackupRecipientTypes.TenantWrap, rsa4096), Recipient(BackupRecipientTypes.TenantWrap, other)] },
@@ -149,7 +147,6 @@ public sealed class ArtifactEncryptionTests
         Assert.Empty(harness.Pipeline.Calls);
     }
 
-    // ---- result mapping -----------------------------------------------------------------------------------------------------------------------
 
     private static async Task<BackupTaskArtifact> MapAsync(Func<BackupArtifactInfo, BackupArtifactInfo> change)
     {
@@ -190,7 +187,6 @@ public sealed class ArtifactEncryptionTests
         Assert.Equal(new string('b', 64), artifact.ArtifactChecksum);
     }
 
-    // ---- restore request factory --------------------------------------------------------------------------------------------------------------
 
     private sealed class RecordingKeys : IArtifactKeyClient
     {
@@ -240,9 +236,9 @@ public sealed class ArtifactEncryptionTests
     }
 
     [Theory]
-    [InlineData("v2-bpe", "", true)] // no recorded plaintext checksum to verify against
+    [InlineData("v2-bpe", "", true)]
     [InlineData("v2-bpe", "abc", true)]
-    [InlineData("v2-bpe", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", false)] // agent without a key client
+    [InlineData("v2-bpe", "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", false)]
     [InlineData("v3-unknown", "", true)]
     public async Task AnEncryptedReplicaTheAgentCannotVerifyIsRefusedBeforeAnythingIsRead(string format, string sourceChecksum, bool withKeys)
     {
@@ -253,7 +249,6 @@ public sealed class ArtifactEncryptionTests
         Assert.Equal(RestoreAgentFailureCodes.InvalidConfiguration, failure.FailureCode);
     }
 
-    // ---- key client ---------------------------------------------------------------------------------------------------------------------------
 
     private static HttpArtifactKeyClient KeyClient(FakeHttpHandler handler) => new(
         new HttpClient(handler), new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
@@ -291,7 +286,7 @@ public sealed class ArtifactEncryptionTests
     }
 
     [Theory]
-    [InlineData("""{"dekBase64":"AAAA"}""")] // wrong length
+    [InlineData("""{"dekBase64":"AAAA"}""")]
     [InlineData("""{"dekBase64":"%%%"}""")]
     [InlineData("""{"dekBase64":""}""")]
     [InlineData("not json")]

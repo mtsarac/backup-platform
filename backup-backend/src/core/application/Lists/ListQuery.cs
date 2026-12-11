@@ -5,11 +5,6 @@ namespace BackupPlatform.Application.Lists;
 
 public enum SortDirection { Asc, Desc }
 
-/// <summary>
-/// The one query shape of every list endpoint: <c>page</c>, <c>pageSize</c>, <c>search</c>, <c>sort</c>, <c>dir</c>.
-/// <see cref="SortField"/> is validated against the endpoint's sort map when the store applies it, and a null
-/// <see cref="Direction"/> means the field's natural default (dates newest first, text A to Z).
-/// </summary>
 public sealed record ListQuery(
     int Page = 1, int PageSize = ListQuery.DefaultPageSize, string? Search = null, string? SortField = null, SortDirection? Direction = null)
 {
@@ -19,10 +14,6 @@ public sealed record ListQuery(
 
     public int Skip => checked((Page - 1) * PageSize);
 
-    /// <summary>
-    /// Reads the raw <c>page</c> value: any whole number, however large (a number beyond <see cref="long"/> saturates), so that <see cref="Parse"/> can clamp it
-    /// instead of the request binder refusing it. Throws <see cref="InvalidListQueryException"/> for text that is not a number.
-    /// </summary>
     public static long? ParsePage(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
@@ -30,10 +21,6 @@ public sealed record ListQuery(
         return (long)BigInteger.Clamp(number, long.MinValue, long.MaxValue);
     }
 
-    /// <summary>
-    /// Builds a query from raw request values; throws <see cref="InvalidListQueryException"/> naming the bad parameter. A <c>page</c> beyond
-    /// <see cref="MaxPage"/> is clamped to it (the list then answers an empty page with the true total) rather than refused.
-    /// </summary>
     public static ListQuery Parse(long? page, int? pageSize, string? search, string? sort, string? dir)
     {
         var size = pageSize ?? DefaultPageSize;
@@ -56,6 +43,5 @@ public sealed record ListQuery(
 
 public sealed class InvalidListQueryException(string field) : Exception($"Invalid list query parameter '{field}'.")
 {
-    /// <summary>The query parameter at fault: <c>page</c>, <c>pageSize</c>, <c>sort</c> or <c>dir</c>.</summary>
     public string Field { get; } = field;
 }

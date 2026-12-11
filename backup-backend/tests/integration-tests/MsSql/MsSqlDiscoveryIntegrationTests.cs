@@ -69,13 +69,11 @@ public sealed class MsSqlDiscoveryIntegrationTests(MsSqlFixture fixture)
     [Fact]
     public async Task StateRecoveryModelAndCompatibilityLevelMatchTheCatalog()
     {
-        // Other test classes create and alter databases on this shared server, so only databases whose catalog row is the same before and after discovery are compared.
         const string catalog = "SELECT name, state_desc, recovery_model_desc, compatibility_level, user_access_desc FROM sys.databases";
         var before = (await fixture.QueryAsync(catalog)).ToDictionary(row => (string)row[0]!);
         var databases = (await _provider.DiscoverSqlServerAsync(fixture.Settings, fixture.Admin, CancellationToken.None)).Databases;
         var after = (await fixture.QueryAsync(catalog)).ToDictionary(row => (string)row[0]!);
 
-        // The catalog's own descriptions are the independent oracle for the numeric-code mapping.
         var stable = before.Where(pair => after.TryGetValue(pair.Key, out var row) && pair.Value.SequenceEqual(row)).ToList();
         Assert.NotEmpty(stable);
         foreach (var (name, row) in stable)
@@ -114,7 +112,6 @@ public sealed class MsSqlDiscoveryIntegrationTests(MsSqlFixture fixture)
         Assert.Equal(state, database.State);
         Assert.Equal(access, database.UserAccess);
         Assert.Equal(new SqlServerCompatibilityLevel(130), database.CompatibilityLevel);
-        // An offline database does not expose its recovery model to every server version; when it does, it must be the one we set.
         if (state != SqlServerDatabaseState.Offline)
         {
             Assert.Equal(recovery, database.RecoveryModel);
@@ -155,8 +152,6 @@ public sealed class MsSqlDiscoveryIntegrationTests(MsSqlFixture fixture)
         Assert.Equal(admin.Instance.Edition, limited.Instance.Edition);
         Assert.Contains(limited.Databases, database => database.SystemDatabase == SqlServerSystemDatabase.Master);
 
-        // Observed on SQL Server 2025: sys.dm_os_host_info is readable by a login with no server permissions, so the platform is
-        // reported. Older versions may gate it, in which case discovery must degrade to Unknown instead of failing.
         if (limited.Instance.Version is { Major: >= 17 })
         {
             Assert.Equal(admin.Instance.HostPlatform, limited.Instance.HostPlatform);
@@ -170,7 +165,6 @@ public sealed class MsSqlDiscoveryIntegrationTests(MsSqlFixture fixture)
     [Fact]
     public async Task AMissingServerPermissionIsClassifiedAsPermissionDeniedAgainstTheRealEngine()
     {
-        // sys.dm_os_sys_info needs VIEW SERVER PERFORMANCE STATE and fails with Msg 300 followed by Msg 297 for a login without it.
         var settings = fixture.Settings;
         await using var session = await SqlServerSession.OpenAsync(settings, fixture.Credential(fixture.NoUser), NullLogger.Instance, CancellationToken.None);
 

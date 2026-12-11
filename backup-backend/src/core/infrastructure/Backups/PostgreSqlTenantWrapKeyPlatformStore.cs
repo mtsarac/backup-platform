@@ -10,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Wrap-key rotation and retirement by the platform, and agent-driven key use, on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlTenantWrapKeyPlatformStore(DbContextOptions<PlatformDbContext> options, ISecretStore secrets, TimeProvider time) : ITenantWrapKeyPlatformStore
 {
     private readonly TenantWrapKeyStoreCore core = new(_ => PlatformOperationsDbContext.Create(options), secrets, time);

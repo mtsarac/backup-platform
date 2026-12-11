@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>Records only explicitly admitted events; arbitrary messages, arguments and exceptions never reach disk.</summary>
 internal sealed class AgentLogJournal : ILoggerProvider, ISupportExternalScope
 {
     internal const int DefaultMaxPendingSegments = 100;

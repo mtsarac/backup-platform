@@ -6,10 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>
-/// The two delivery lists: the tenant's history (GET /api/tenants/{id}/notifications/deliveries) and the platform's failed deliveries
-/// (GET /api/platform/notifications/deliveries/failed). Search, sort and the existing filters all run in SQL.
-/// </summary>
 public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset T0 = new(2026, 4, 1, 8, 0, 0, TimeSpan.Zero);
@@ -66,7 +62,6 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
 
     private static Guid[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid())];
 
-    // Each inner set is a group of rows that tie on the sort key (their order is the id), compared as a set.
     private static void AssertGroups(Guid[] actual, Guid[][] groups)
     {
         var index = 0;
@@ -100,7 +95,7 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         string[][] asc = field switch
         {
             "createdAt" => [["d1"], ["d2"], ["d3"], ["d4"], ["d5"]],
-            "status" => [["d1", "d4"], ["d2", "d5"], ["d3"]], // Başarısız, Gönderildi, Sırada
+            "status" => [["d1", "d4"], ["d2", "d5"], ["d3"]],
             "kind" => [["d1", "d3"], ["d5"], ["d2", "d4"]],
             "eventType" => [["d1", "d4"], ["d2", "d5"], ["d3"]],
             "channel" => [["d2"], ["d4"], ["d5"], ["d3"], ["d1"]],
@@ -130,15 +125,15 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         await using var _ = s.World;
         async Task<Guid[]> Search(string query) => Ids(await GetAsync(s.Tenant, s.TenantPath, $"{query}&sort=createdAt&dir=asc"));
 
-        Assert.Equal(Groups(s.Ids, ["d2"]).Single(), await Search("search=ALPHA"));                                     // channel, case-insensitive
-        Assert.Equal(Groups(s.Ids, ["d3"]).Single(), await Search("search=mid%40example"));                              // target
-        Assert.Equal(Groups(s.Ids, ["d3"]).Single(), await Search("search=quota_critical"));                            // event type
-        Assert.Equal(Groups(s.Ids, ["d1"]).Single(), await Search($"search=d1%20{s.Tag}"));                              // subject
-        Assert.Equal(Groups(s.Ids, ["d4"]).Single(), await Search("search=HTTP_500"));                                   // error code
+        Assert.Equal(Groups(s.Ids, ["d2"]).Single(), await Search("search=ALPHA"));
+        Assert.Equal(Groups(s.Ids, ["d3"]).Single(), await Search("search=mid%40example"));
+        Assert.Equal(Groups(s.Ids, ["d3"]).Single(), await Search("search=quota_critical"));
+        Assert.Equal(Groups(s.Ids, ["d1"]).Single(), await Search($"search=d1%20{s.Tag}"));
+        Assert.Equal(Groups(s.Ids, ["d4"]).Single(), await Search("search=HTTP_500"));
         Assert.Equal(Groups(s.Ids, ["d1", "d4"]).SelectMany(group => group).ToArray(), await Search($"search={s.Tag}&status=failed"));
         Assert.Equal(Groups(s.Ids, ["d4"]).Single(), await Search($"search={s.Tag}&status=failed&kind=webhook"));
         Assert.Equal(Groups(s.Ids, ["d2"]).Single(), await Search($"search={s.Tag}&eventType=backup_failed&kind=webhook"));
-        Assert.Empty(await Search($"search=omega"));                                                                      // another tenant's channel
+        Assert.Empty(await Search($"search=omega"));
     }
 
     [Fact]

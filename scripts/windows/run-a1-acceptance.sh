@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# A1 Windows lifecycle acceptance against a running scripts/frontend/run-download-smoke.sh stack (see a1-windows-acceptance.py).
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh

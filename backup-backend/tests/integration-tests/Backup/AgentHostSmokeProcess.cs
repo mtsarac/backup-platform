@@ -5,7 +5,6 @@ using AgentCore::BackupPlatform.Agent.Core.Identity;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>Launches the actual published host (see <see cref="ResolveExecutable"/>). An optional deployment launcher can supply the test's existing shared SQL volume.</summary>
 internal sealed class AgentHostSmokeProcess : IAsyncDisposable
 {
     private readonly string _scratch;
@@ -26,7 +25,6 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
 
     public string StorageDirectory => _storage;
 
-    /// <param name="localStorageRoot">An existing directory the caller owns and cleans up, to be the agent's local storage (the backend retention workers need to reach the same one); default: a directory inside the host's scratch space.</param>
     public static async Task<AgentHostSmokeProcess> StartAsync(AgentWorld world, EnrolledAgent agent, Action<string>? diagnostic = null, string? localStorageRoot = null)
     {
         var executable = Executable.Value;
@@ -114,7 +112,6 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
 
     private static readonly Lazy<string> Executable = new(ResolveExecutable);
 
-    /// <summary>BACKUP_PLATFORM_TEST_AGENT_HOST_PATH, else a host published from this repository once per test run (needs only the .NET SDK).</summary>
     private static string ResolveExecutable()
     {
         if (Environment.GetEnvironmentVariable("BACKUP_PLATFORM_TEST_AGENT_HOST_PATH") is { Length: > 0 } configured)
@@ -125,7 +122,6 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
         {
             try { Directory.Delete(output, recursive: true); } catch (IOException) { }
         };
-        // The Go direct-download helper is only used by the WebRTC download path, which these tests do not drive through the host.
         var publish = new ProcessStartInfo("dotnet", ["publish", project, "-c", "Release", "-o", output, "-p:SkipDirectDownloadBuild=true", "--nologo", "-v", "q"])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true

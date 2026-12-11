@@ -4,17 +4,11 @@ using BackupPlatform.BackupProviders.MSSQL.Restore;
 
 namespace BackupPlatform.BackupProviders.MSSQL.PreChecks;
 
-/// <summary>The target-only facts of a restore pre-check. <see cref="ActiveSessions"/> is null when the server did not say.</summary>
 internal sealed record SqlServerRestorePreCheckFacts(
     SqlServerRestoreTargetFacts Target,
     SqlServerBackupPermission Permission,
     int? ActiveSessions);
 
-/// <summary>
-/// The decision logic of the SQL Server restore pre-check: given what the target server said, which checks pass, warn or fail. It needs no
-/// backup file (that is <c>InspectBackupAsync</c>) and changes nothing. The order of the report is the order of the dependency: connection,
-/// server metadata, the database name, then everything that depends on the database being found or not found.
-/// </summary>
 internal static class SqlServerRestorePreCheck
 {
     public static IReadOnlyList<BackupPreCheckItem> Evaluate(SqlServerRestorePreCheckFacts facts, RestorePreCheckRequest request)
@@ -86,7 +80,6 @@ internal static class SqlServerRestorePreCheck
         return items;
     }
 
-    /// <summary>Every check of a pre-check, in report order, after the two connection checks; used for the Skipped items of a failed prerequisite.</summary>
     private static IReadOnlyList<string> AllChecks(RestorePreCheckRequest request)
     {
         var ids = new List<string>
@@ -113,11 +106,6 @@ internal static class SqlServerRestorePreCheck
         return ids;
     }
 
-    /// <summary>
-    /// The only size known before the backup is read is the backup file's, which is a LOWER bound of what the restored files need (a compressed
-    /// backup of a mostly empty database is small; the restored files are allocated at their full size). So it can prove a shortage but not
-    /// sufficiency: free space below it fails, free space above it passes with the exact check left to the plan.
-    /// </summary>
     private static BackupPreCheckItem CheckDiskSpace(SqlServerRestoreTargetFacts target, SqlServerTargetDirectories? directories, long backupSize)
     {
         const string id = SqlServerRestoreCheckIds.DiskSpace;

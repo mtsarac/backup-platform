@@ -82,7 +82,6 @@ public sealed partial class ReplicaRepairService(
         return new(true, view);
     }
 
-    /// <summary>Manual repair of the request's tenant.</summary>
     public Task<ReplicaRepairOperationView?> ExecuteRepairAsync(
         TenantId tenantId,
         Guid artifactId,
@@ -92,7 +91,6 @@ public sealed partial class ReplicaRepairService(
         ReplicaRepairOperation? claimedOperation = null) =>
         ExecuteAsync(store, tenantId, artifactId, operationId, admission, externalToken, claimedOperation);
 
-    /// <summary>An automatic repair the worker has already claimed; runs on the platform-operations store because no tenant request is involved.</summary>
     public Task<ReplicaRepairOperationView?> ExecuteClaimedRepairAsync(ReplicaRepairOperation claimed, CancellationToken externalToken) =>
         ExecuteAsync(platformStore, claimed.TenantId, claimed.ArtifactId, claimed.Id, admission: null, externalToken, claimed);
 
@@ -178,7 +176,6 @@ public sealed partial class ReplicaRepairService(
                     logger.LogInformation("AgentLocal source {ReplicaId} cannot be read via backend relay without agent transport.", candidate.Id);
                     continue;
                 }
-                // Central-involving repairs still run here; never fall back to relaying an external-to-external copy when the central source cannot be opened.
                 if (StorageProviderTypes.AgentExecuted(targetDestination.StorageProvider)
                     && claimed.LeaseOwner?.StartsWith("agent:", StringComparison.Ordinal) != true
                     && StorageProviderTypes.External(candidate.StorageProvider))
@@ -308,9 +305,6 @@ public sealed partial class ReplicaRepairService(
                     await destinationProvider.PutAsync(new StorageObjectKey(targetKey), hashingStream, putOptions, progress, cts.Token);
                     putCompleted = true;
 
-                    // If provider read the source stream, verify its SHA-256 hash.
-                    // If provider did not read the stream (Position == 0), the destination object was already present
-                    // with matching metadata (idempotent PUT); readback verification will validate and adopt it.
                     if (hashingStream.Position > 0)
                     {
                         var actualSourceChecksum = hashingStream.GetHashHex();
@@ -329,7 +323,6 @@ public sealed partial class ReplicaRepairService(
                         logger.LogInformation("Destination object already present for repair {OperationId}. Validating existing object via readback.", operationId);
                     }
 
-                    // Destination readback verification (for both freshly uploaded and existing adopted objects)
                     var expectation = new StorageVerificationExpectation(artifact.SizeBytes, new ContentChecksum(ChecksumAlgorithm.Sha256, artifact.ArtifactChecksum));
                     var verifyResult = await destinationProvider.VerifyAsync(new StorageObjectKey(targetKey), expectation, cts.Token);
                     if (verifyResult.Status != StorageVerificationStatus.Verified)
@@ -341,7 +334,6 @@ public sealed partial class ReplicaRepairService(
                         return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
                     }
 
-                    // Complete operation and create verified replica
                     var finishTime = time.GetUtcNow();
                     var newReplica = new BackupReplica(
                         Guid.NewGuid(),
@@ -504,7 +496,6 @@ public sealed partial class ReplicaRepairService(
         CancellationToken cancellationToken) =>
         store.GetOperationAsync(tenantId, artifactId, operationId, cancellationToken);
 
-    /// <summary>Null when the artifact is not this tenant's.</summary>
     public async Task<IReadOnlyList<ReplicaRepairOperationView>?> ListRepairsAsync(
         TenantId tenantId,
         Guid artifactId,

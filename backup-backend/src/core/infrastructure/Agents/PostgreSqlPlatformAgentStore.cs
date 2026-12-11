@@ -10,10 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Agents;
 
-/// <summary>
-/// Cross-tenant agent reads under explicit platform operations. Tenant isolation is deliberately bypassed here and only
-/// here for agents: the caller (a PlatformAdmin-only endpoint) is the authorization boundary.
-/// </summary>
 public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbContext> options) : IPlatformAgentStore
 {
     private sealed class AgentRow
@@ -22,15 +18,12 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
         public required string TenantName { get; init; }
         public AgentConnectivityRecord? Record { get; init; }
         public DateTimeOffset? EnrolledAt { get; init; }
-        /// <summary>0 online, 1 offline, 2 unknown (never reported).</summary>
         public required int ConnectivityRank { get; init; }
     }
 
-    // An agent has no creation date of its own; its first credential's issue time (enrolment) stands in, so a pending agent sorts last.
     private static readonly SortMap<AgentRow> Sorts = SortMap<AgentRow>.Create()
         .Text("hostName", row => row.Agent.HostName)
         .Text("tenantName", row => row.TenantName)
-        // Status and connectivity sort by the Turkish label shown: Devre dışı, Etkin, İptal edildi, Kayıt bekliyor; Bilinmiyor, Çevrimdışı, Çevrimiçi.
         .Ordinal("status", row => row.Agent.Status, AgentStatus.Disabled, AgentStatus.Active, AgentStatus.Revoked, AgentStatus.PendingEnrollment)
         .Ordinal("connectivity", row => row.ConnectivityRank, 2, 1, 0)
         .Date("lastSeenAt", row => row.Record == null ? (DateTimeOffset?)null : row.Record.LastSeenAt)

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Installs / removes a real Windows Agent service on the Windows VM, enrolled into the persistent dev stack's tenant
-# (scripts/dev/start.sh with BP_DEV_PUBLIC_HOST=<libvirt host IPv4>). Reuses the owned smoke helpers: Onboarding-Smoke.ps1 and Download-Smoke.ps1.
-#   dev-windows-agent.sh install     publish win-x64, enroll as 'dev-windows-agent', configure SQL reference sql_smoke + local storage
-#   dev-windows-agent.sh uninstall   remove the owned service, identity, trusted dev certificate and files
 set +x
 set -euo pipefail
 # shellcheck source=scripts/dev/common.sh

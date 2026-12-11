@@ -9,7 +9,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>A terminal attempt has no lease: the agent aborts its journaled S3 multipart upload with credentials the backend serves only for such an attempt.</summary>
 public sealed class RetainedUploadAborterTests
 {
     private static readonly Guid Tenant = Guid.NewGuid(), Job = Guid.NewGuid(), Run = Guid.NewGuid(), Attempt = Guid.NewGuid(), Connection = Guid.NewGuid();

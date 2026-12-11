@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>A checkpointed S3 multipart upload that is abandoned leaves no remote parts: aborted on cancel, and on expiry through the retained-transfer journal.</summary>
 public sealed class AbandonedS3UploadTests
 {
     private static readonly StagingCleanupOptions Options = new() { MinimumAge = TimeSpan.FromHours(12) };

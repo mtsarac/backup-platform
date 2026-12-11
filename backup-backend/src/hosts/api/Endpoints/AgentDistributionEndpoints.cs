@@ -9,9 +9,6 @@ public sealed record AgentDistributionStatusResponse(string? ServerUrl, IReadOnl
 
 public static class AgentDistributionEndpoints
 {
-    // The Windows setup wizard is one pipeline-built file for every deployment. The server address is stamped after the executable
-    // as this trailer when it is downloaded, and the wizard reads it back from its own file (deploy/windows/installer/BackupAgentSetup.iss).
-    // shortcut: an Authenticode signature would be invalidated by appended bytes; revisit when signing is added.
     public const string SetupTrailerPrefix = "\nBackupPlatformServer=";
 
     public static IEndpointRouteBuilder MapAgentDistributionEndpoints(this IEndpointRouteBuilder endpoints)
@@ -44,8 +41,6 @@ public static class AgentDistributionEndpoints
 
     private static IResult Installer(string name) => Results.Content(ReadInstaller(name), "text/plain; charset=utf-8");
 
-    // sha256sum format over the exact bytes each route serves, so `sha256sum -c` and Get-FileHash agree with the download.
-    // These hashes come from the same origin as the files: they detect corruption and stale caches, not a compromised server.
     private static async Task<IResult> GetChecksums(IConfiguration configuration, PlatformAgentSettingsService settings, HttpContext context, CancellationToken cancellationToken)
     {
         var lines = new List<string>();

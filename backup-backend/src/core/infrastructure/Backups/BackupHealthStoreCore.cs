@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>The state machine behind the tenant and platform-operations stores. It opens its contexts through <paramref name="open"/>: the tenant store passes the filtered context of the request's tenant, the platform store the unfiltered one.</summary>
 internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> open, AgentConnectivityOptions connectivity, FeatureFlags? flags = null)
 {
     internal async Task<TenantId?> FindJobTenantAsync(Guid jobId, CancellationToken cancellationToken)
@@ -43,7 +42,6 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
             }).ToListAsync(cancellationToken);
         if (rows.Count == 0) return [];
         var attemptIds = rows.Where(row => row.LastSuccess is not null).Select(row => row.LastSuccess!.AttemptId).ToArray();
-        // Read copies only for the newest successful attempt; old copies cannot inflate replication health.
         var copies = await (from artifact in db.BackupArtifacts
             join replica in db.BackupReplicas on artifact.Id equals replica.ArtifactId
             where artifact.TenantId == tenantId && replica.TenantId == tenantId && attemptIds.Contains(artifact.AttemptId)

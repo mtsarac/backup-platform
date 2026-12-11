@@ -66,7 +66,6 @@ public sealed class MsSqlTimeoutIntegrationTests(MsSqlFixture fixture)
         }
         catch (OperationCanceledException)
         {
-            // Either outcome is legitimate: the cancel can race the discovery to completion.
         }
 
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Discovery took {stopwatch.Elapsed}.");

@@ -7,11 +7,6 @@ using Microsoft.Data.SqlClient;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>
-/// Windows Authentication against a real SQL Server: the agent process connects as itself and the server must recognise that Windows
-/// principal. Needs a Windows test process whose account is a sysadmin on the test instance (the same standing the SQL admin login of
-/// the other tests has) and BACKUP_PLATFORM_TEST_MSSQL_WINDOWS_AUTH=true; everywhere else the tests are skipped with that reason.
-/// </summary>
 [SupportedOSPlatform("windows")]
 [Collection(MsSqlCollection.Name)]
 public sealed class MsSqlWindowsAuthenticationIntegrationTests(MsSqlFixture fixture) : IDisposable
@@ -95,7 +90,6 @@ public sealed class MsSqlWindowsAuthenticationIntegrationTests(MsSqlFixture fixt
         set.OrderBy(c => c.Id.Value, StringComparer.Ordinal).Select(c => (c.Id.Value, c.Support));
 }
 
-/// <summary>Runs only on Windows and only when the environment declares that the account running the tests is a sysadmin on the test instance.</summary>
 public sealed class WindowsAuthenticationFactAttribute : FactAttribute
 {
     public WindowsAuthenticationFactAttribute()

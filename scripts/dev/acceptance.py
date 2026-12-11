@@ -248,7 +248,6 @@ def download(options):
 def restore(options):
     api, tenant = session()
     state = load(options)
-    # NewDatabase restores refuse an existing target by design (TargetDatabaseExists); only this step's own previous copy is dropped.
     subprocess.run([str(HERE / 'mssql-test-db.sh'), 'drop-restored', RESTORED_DB], capture_output=True, check=True)
     path = tenant + f'/backup-artifacts/{state["artifactId"]}'
     request = {'agentId': state['agentId'], 'target': {'host': '127.0.0.1', 'port': SQL_PORT, 'databaseCredentialReference': sql_login(api, tenant, state['agentId']), 'trustServerCertificate': True},
@@ -282,7 +281,6 @@ def delete(options):
 
 
 def smoke(options):
-    # Keep the operator's acceptance artifact/state untouched, including when verification fails.
     with tempfile.TemporaryDirectory(prefix='m7c1-smoke-', dir=HOME) as directory:
         options.smoke_state = Path(directory) / 'artifact.json'
         try:

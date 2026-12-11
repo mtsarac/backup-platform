@@ -3,7 +3,6 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
 namespace BackupPlatform.Application.Identity;
 
-/// <summary>Narrow global reads used by authenticated identity/tenant boundaries, never an unfiltered DbContext.</summary>
 public interface IUserAccessStore
 {
     Task<UserProfile?> GetUserAsync(UserId userId, CancellationToken cancellationToken);

@@ -10,10 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>
-/// Runs the real service, HTTP client (through IHttpClientFactory), and SignalR channel through failure scenarios and
-/// asserts nothing the agent logs, including exception text, contains the credential secret or the Authorization header.
-/// </summary>
 public sealed class SecretLeakageTests
 {
     private static readonly string[] Forbidden = [TestIdentity.Secret, "BackupAgent ", "Authorization"];

@@ -126,7 +126,6 @@ public sealed class MsSqlPreCheckIntegrationTests(MsSqlFixture fixture)
         Assert.Equal(reason, state.ReasonCode);
         Assert.False(report.CanProceed);
 
-        // Live finding: HAS_PERMS_BY_NAME says 0 for an OFFLINE database even for sysadmin. That must never surface as "denied".
         Assert.Equal(BackupPreCheckStatus.Skipped, Item(report, BackupPreCheckIds.BackupPermission).Status);
         Assert.DoesNotContain(report.Items, item => item.ReasonCode == SqlServerPreCheckReasons.PermissionDenied);
     }

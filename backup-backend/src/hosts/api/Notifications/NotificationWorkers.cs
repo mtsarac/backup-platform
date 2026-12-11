@@ -2,12 +2,6 @@ using BackupPlatform.Notifications;
 
 namespace BackupPlatform.Api.Notifications;
 
-/// <summary>
-/// Looks for conditions worth a notification (failed backups, stale backups, offline agents, critical quota, degraded replicas) and turns them into
-/// durable events. It only READS the platform's state and WRITES notification rows; it is a separate loop from backup orchestration, so a slow database
-/// or a broken notification setup can delay a notification but never a backup. Any number of nodes may run it: the engine serializes per tenant and
-/// every event has a unique key. The same loop trims old history once an hour.
-/// </summary>
 public sealed class NotificationDetectionWorker(IServiceScopeFactory scopes, NotificationOptions options, TimeProvider time, ILogger<NotificationDetectionWorker> logger) : BackgroundService
 {
     private DateTimeOffset _nextPrune = DateTimeOffset.MinValue;
@@ -29,7 +23,6 @@ public sealed class NotificationDetectionWorker(IServiceScopeFactory scopes, Not
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    /// <summary>One pass in its own scope. Public so hosts and tests can drive it without waiting for the timer.</summary>
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -47,11 +40,6 @@ public sealed class NotificationDetectionWorker(IServiceScopeFactory scopes, Not
     }
 }
 
-/// <summary>
-/// Sends due deliveries. Deliveries are durable rows claimed under a lease, so a restart or a crashed node loses nothing: its claimed deliveries
-/// become due again when the lease lapses (delivery is at-least-once; senders carry an idempotency key). Retries, backoff and the final failure are
-/// recorded per delivery; a down SMTP server or webhook never throws out of this loop.
-/// </summary>
 public sealed class NotificationDeliveryWorker(IServiceScopeFactory scopes, NotificationOptions options, TimeProvider time, ILogger<NotificationDeliveryWorker> logger) : BackgroundService
 {
 
@@ -72,7 +60,6 @@ public sealed class NotificationDeliveryWorker(IServiceScopeFactory scopes, Noti
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    /// <summary>Drains what is due now, one batch at a time. Public so hosts and tests can drive it without waiting for the timer.</summary>
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
         var total = 0;

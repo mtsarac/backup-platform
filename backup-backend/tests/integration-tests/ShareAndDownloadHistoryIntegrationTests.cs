@@ -35,7 +35,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         return (scenario, shareId);
     }
 
-    /// <summary>Walks every page of the history.</summary>
     private static async Task<List<JsonElement>> AttemptsAsync(BrowserSession session, string path, int pageSize = 100)
     {
         var all = new List<JsonElement>();
@@ -140,7 +139,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
         var store = scenario.Store();
         var start = scenario.Backup.Clock.GetUtcNow().AddDays(-1);
-        // 520 refused attempts; every three share one timestamp, so the id tie-break is exercised.
         for (var index = 0; index < 520; index++)
             await store.RecordRefusalAsync(new DownloadRefusalCommand(tenant, scenario.Accepted.ArtifactId, account.UserId.Value, shareId, "share_expired", start.AddSeconds(index / 3), true), default);
 
@@ -155,7 +153,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         Assert.Equal(times.OrderByDescending(time => time), times);
         Assert.Equal(start.AddSeconds(0), times[^1]);
 
-        // The other page size and the tenant route walk the same rows in the same order.
         Assert.Equal(walked.Select(item => item.GetProperty("id").GetGuid()), (await AttemptsAsync(platform, path, 37)).Select(item => item.GetProperty("id").GetGuid()));
         var tenantWalk = await AttemptsAsync(scenario.Admin, $"{scenario.Root}/backup-shares/download-attempts");
         Assert.Equal(walked.Select(item => item.GetProperty("id").GetGuid()), tenantWalk.Select(item => item.GetProperty("id").GetGuid()));
@@ -180,7 +177,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         var account = await scenario.World.SeedUserAsync(platformAdmin: true);
         var platform = await scenario.World.SignInAsync(account);
 
-        // Two independent attempts with the same tenant, artifact, share and user, prepared at the same time.
         async Task<JsonElement> PrepareAsync()
         {
             using var prepared = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId });
@@ -204,7 +200,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         Assert.NotEqual(JsonValueKind.Null, refused.GetProperty("endedAtUtc").ValueKind);
         Assert.NotEqual("Refused", attempts.Single(item => item.GetProperty("id").GetGuid() == otherSession).GetProperty("result").GetString());
 
-        // A refused request that names the other session's id as its share id is its own attempt; it cannot mark that session as refused.
         using (var forged = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId = otherSession }))
             Assert.Equal(HttpStatusCode.Forbidden, forged.StatusCode);
         var afterForgery = await AttemptsAsync(platform, $"/api/platform/download-attempts?tenantId={scenario.Backup.Backup.Setup.Tenant.Id.Value}");
@@ -213,7 +208,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         using (var list = await platform.GetAsync("/api/platform/download-attempts?result=Ready,Failed"))
             Assert.Equal(HttpStatusCode.BadRequest, list.StatusCode);
 
-        // The result filter follows the same rule, and the refusal is not a second row.
         Assert.Equal([refusedSession], (await AttemptsAsync(platform, $"/api/platform/download-attempts?shareId={shareId}&result=Refused")).Select(item => item.GetProperty("id").GetGuid()));
         Assert.DoesNotContain(await AttemptsAsync(platform, $"/api/platform/download-attempts?shareId={shareId}&result=Ready"), item => item.GetProperty("id").GetGuid() == refusedSession);
     }
@@ -241,7 +235,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         Assert.Contains(mine, item => item.GetProperty("id").GetGuid() == ownAttempt);
         Assert.Contains(mine, item => item.GetProperty("result").GetString() == "Refused");
 
-        // Another tenant's share or artifact gives exactly what an unknown one gives.
         Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?shareId={otherShare}"));
         Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?shareId={Guid.NewGuid()}"));
         Assert.Empty(await AttemptsAsync(own.Admin, $"{history}?artifactId={other.Accepted.ArtifactId}"));
@@ -265,7 +258,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
         var platform = await scenario.World.SignInAsync(platformAccount);
 
-        // UserAdmin cannot read or change retention setting (403)
         using var userGet = await scenario.Admin.GetAsync("/api/platform/settings/audit-retention");
         Assert.Equal(HttpStatusCode.Forbidden, userGet.StatusCode);
 
@@ -275,21 +267,18 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
             new { retentionDays = 180 });
         Assert.Equal(HttpStatusCode.Forbidden, userPut.StatusCode);
 
-        // Default is 365 days without any configuration
         using var defaultGet = await platform.GetAsync("/api/platform/settings/audit-retention");
         Assert.Equal(HttpStatusCode.OK, defaultGet.StatusCode);
         var defaultJson = AgentWorld.ReadJson(defaultGet);
         Assert.Equal(365, defaultJson.GetProperty("retentionDays").GetInt32());
         Assert.Equal(365, defaultJson.GetProperty("defaultRetentionDays").GetInt32());
 
-        // Invalid value rejected (400)
         using var invalidPut = await platform.SendAsync(
             HttpMethod.Put,
             "/api/platform/settings/audit-retention",
             new { retentionDays = 0 });
         Assert.Equal(HttpStatusCode.BadRequest, invalidPut.StatusCode);
 
-        // PlatformAdmin updates retention to 90 days
         using var updatePut = await platform.SendAsync(
             HttpMethod.Put,
             "/api/platform/settings/audit-retention",
@@ -299,12 +288,10 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         Assert.Equal(90, updatedJson.GetProperty("retentionDays").GetInt32());
         Assert.Equal(platformAccount.UserId.Value, updatedJson.GetProperty("updatedByUserId").GetGuid());
 
-        // Subsequent GET reflects 90 days
         using var afterGet = await platform.GetAsync("/api/platform/settings/audit-retention");
         Assert.Equal(HttpStatusCode.OK, afterGet.StatusCode);
         Assert.Equal(90, AgentWorld.ReadJson(afterGet).GetProperty("retentionDays").GetInt32());
 
-        // Change is audited with acting PlatformAdmin and old/new values
         await using var context = fixture.CreatePlatformContext();
         var audit = await context.AuditEvents
             .AsNoTracking()
@@ -372,7 +359,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
             Assert.Equal(2, await context.DownloadSessions.CountAsync(row => row.Id == finished || row.Id == running));
         }
 
-        // 31 days on: the finished download and the short share are past retention; the running download and the 48-hour share are not.
         await PruneAsync(now.AddDays(31));
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -388,7 +374,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
     {
         var (scenario, _) = await CreateScenarioWithShareAsync(fixture);
         await using var _1 = scenario;
-        // A second API host on the same database.
         await using var second = await AgentWorld.CreateAsync(fixture, clock: scenario.Backup.Clock);
         var actor = (await scenario.World.SeedUserAsync(platformAdmin: true)).UserId;
         var now = scenario.Backup.Clock.GetUtcNow();
@@ -408,7 +393,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         Task<AuditRetentionSettingsView> update;
         await using (var holder = fixture.CreatePlatformContext())
         {
-            // Stands for a retention change in flight on a third connection: it holds the shared lock and raises the retention to 90 days.
             await using var transaction = await holder.Database.BeginTransactionAsync();
             await holder.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('audit_retention'))");
             prune = secondStore.PruneHistoryAsync(now, default);
@@ -421,7 +405,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         }
         await Task.WhenAll(prune, update).WaitAsync(TimeSpan.FromSeconds(20));
 
-        // The prune started while 30 days was current, but it ran after the change was committed: the 45-day-old record survives.
         await using var context = fixture.CreatePlatformContext();
         Assert.True(await context.AuditEvents.AnyAsync(row => row.Id == old.Id));
         Assert.Equal(120, (await secondStore.GetAuditRetentionAsync(default)).RetentionDays);
@@ -460,11 +443,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
 
     private sealed record Seeded(string Tag, DownloadApiScenario Scenario, BrowserSession Platform);
 
-    /// <summary>
-    /// Five attempts of one tenant, labelled by their user: Alpha and Bravo (refused, same time, Bravo without share and with an unknown backup file),
-    /// charlie (refused a minute later, share ending in ...fe), delta (completed download, 1024 bytes) and echo (a prepared, unstarted one);
-    /// delta and echo are the newest and tie.
-    /// </summary>
     private async Task<Seeded> SeedAttemptsAsync()
     {
         var (scenario, shareId) = await CreateScenarioWithShareAsync(fixture);
@@ -507,7 +485,6 @@ public sealed class ShareAndDownloadHistoryIntegrationTests(PostgreSqlFixture fi
         { "artifact", "desc", [["Alpha", "charlie", "delta", "echo"], ["Bravo"]] },
         { "user", "asc", [["Alpha"], ["Bravo"], ["charlie"], ["delta"], ["echo"]] },
         { "user", "desc", [["echo"], ["delta"], ["charlie"], ["Bravo"], ["Alpha"]] },
-        // The Turkish labels: Hazır (echo), Reddedildi (Alpha, Bravo, charlie), Tamamlandı (delta).
         { "result", "asc", [["echo"], ["Alpha", "Bravo", "charlie"], ["delta"]] },
         { "result", "desc", [["delta"], ["Alpha", "Bravo", "charlie"], ["echo"]] },
         { "bytes", "asc", [["Alpha", "Bravo", "charlie", "echo"], ["delta"]] },

@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>Plans are global rows. They are never deleted by the application and a foreign key protects any plan a subscription used.</summary>
 internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
 {
     public void Configure(EntityTypeBuilder<Plan> builder)
@@ -37,7 +36,6 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
         builder.Property(plan => plan.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(plan => plan.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Ignore(plan => plan.IsUnlimited);
-        // A plan may only name a policy that exists; a policy a plan names cannot be deleted.
         builder.HasOne<QuotaPolicy>().WithMany().HasForeignKey(plan => plan.QuotaPolicyReference).HasPrincipalKey(policy => policy.Key).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(plan => plan.NormalizedName).IsUnique().HasDatabaseName("ux_plans_normalized_name");
         builder.HasIndex(plan => plan.SystemKey).IsUnique().HasDatabaseName("ux_plans_system_key").HasFilter("\"SystemKey\" IS NOT NULL");
@@ -45,10 +43,6 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
     }
 }
 
-/// <summary>
-/// Subscription history. One open (Active or Suspended) row per tenant is a database invariant, enforced by a partial unique
-/// index, so two writers on different nodes can never both succeed even if an application lock were bypassed.
-/// </summary>
 internal sealed class TenantSubscriptionConfiguration : IEntityTypeConfiguration<TenantSubscription>
 {
     public void Configure(EntityTypeBuilder<TenantSubscription> builder)
@@ -90,10 +84,6 @@ internal sealed class TenantSubscriptionConfiguration : IEntityTypeConfiguration
     }
 }
 
-/// <summary>
-/// Quota policies are global rows, never deleted. Every CHECK is written so that a NULL cannot satisfy it by accident: the columns are NOT NULL,
-/// and the one JSON check uses CASE so that a non-array value is false instead of an evaluation error or an unknown.
-/// </summary>
 internal sealed class QuotaPolicyConfiguration : IEntityTypeConfiguration<QuotaPolicy>
 {
     public void Configure(EntityTypeBuilder<QuotaPolicy> builder)
@@ -131,16 +121,13 @@ internal sealed class QuotaPolicyConfiguration : IEntityTypeConfiguration<QuotaP
         builder.Property(policy => policy.IsDefault).IsRequired();
         builder.Property(policy => policy.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(policy => policy.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
-        // The key is what plans reference, so it is an alternate key (unique, and a valid foreign-key target).
         builder.HasAlternateKey(policy => policy.Key).HasName("ux_quota_policies_key");
         builder.HasIndex(policy => policy.NormalizedName).IsUnique().HasDatabaseName("ux_quota_policies_normalized_name");
-        // At most one default: a unique index over a constant-true column, restricted to the default row.
         builder.HasIndex(policy => policy.IsDefault).IsUnique().HasDatabaseName("ux_quota_policies_one_default").HasFilter("\"IsDefault\"");
         builder.Property<uint>("xmin").IsRowVersion();
     }
 }
 
-/// <summary>One row per tenant (the primary key). Written by raw, idempotent statements under the tenant lock; never the source of truth.</summary>
 internal sealed class TenantStorageUsageConfiguration : IEntityTypeConfiguration<TenantStorageUsage>
 {
     public void Configure(EntityTypeBuilder<TenantStorageUsage> builder)
@@ -171,10 +158,6 @@ internal sealed class TenantStorageUsageConfiguration : IEntityTypeConfiguration
     }
 }
 
-/// <summary>
-/// Unreleased rows add up to a tenant's ReservedBytes. The run id is the key, so admitting or releasing the same run twice changes nothing.
-/// There is deliberately no foreign key to the run: the reservation is made before the run row exists, in the same agent-locked flow.
-/// </summary>
 internal sealed class QuotaReservationConfiguration : IEntityTypeConfiguration<QuotaReservation>
 {
     public void Configure(EntityTypeBuilder<QuotaReservation> builder)

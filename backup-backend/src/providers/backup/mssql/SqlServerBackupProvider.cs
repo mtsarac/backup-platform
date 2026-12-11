@@ -8,12 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL;
 
-/// <summary>
-/// SQL Server discovery, capability detection, full-backup pre-check and full-backup execution over the normal SQL network
-/// protocol. Nothing here depends on how the instance is hosted: a native Windows service, a native Linux service and a
-/// container that publishes its port are the same engine at a different address. The execution (backup, verification, cleanup)
-/// is <see cref="SqlServerFullBackupExecutor"/>; this type only wires it to the contract.
-/// </summary>
 public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
 {
     private readonly ILogger<SqlServerBackupProvider> _logger;
@@ -43,7 +37,6 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
 
     public DatabaseEngineId Engine => DatabaseEngineId.MsSql;
 
-    /// <summary>The typed discovery result: server metadata plus every database with state, recovery model, compatibility level and system flag.</summary>
     public async Task<SqlServerInstanceDiscovery> DiscoverSqlServerAsync(
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
@@ -119,12 +112,9 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
                 try
                 {
                     instance = await SqlServerDiscovery.ReadInstanceAsync(session, cancellationToken).ConfigureAwait(false);
-                    // A different instance answered: nothing else is read or probed there, the evaluation reports the mismatch.
                     if (SqlServerFullBackupPreCheck.InstanceMatches(connection.Endpoint.ExpectedInstanceName, instance.InstanceName))
                     {
                         database = await SqlServerDiscovery.FindDatabaseAsync(session, request.DatabaseName, cancellationToken).ConfigureAwait(false);
-                        // HAS_PERMS_BY_NAME answers 0 (not NULL) for a database it cannot evaluate, even for sysadmin (observed for OFFLINE
-                        // databases on SQL Server 2025), so the answer is only trusted while the database is online.
                         if (database is { State: SqlServerDatabaseState.Online })
                         {
                             permission = await SqlServerDiscovery.ProbeBackupPermissionAsync(session, request.DatabaseName, cancellationToken)
@@ -167,12 +157,6 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         return new BackupPreCheckReport(items);
     }
 
-    /// <summary>
-    /// Takes one full backup into the staging directory and verifies it with <c>RESTORE VERIFYONLY</c>; see
-    /// <see cref="SqlServerFullBackupExecutor"/> for the flow, the staging watchdog and the cleanup rules. Stages are reported as
-    /// Preparing, BackingUp and Verifying only: Completed, Failed and Cancelled are terminal stages owned by the pipeline around
-    /// the provider, which also owns the staged file once the result says Succeeded.
-    /// </summary>
     public Task<FullBackupResult> ExecuteFullBackupAsync(
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
@@ -186,7 +170,6 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         return _executor.ExecuteAsync(connection, credential, request, progress, cancellationToken);
     }
 
-    /// <summary>Runs <c>RESTORE VERIFYONLY</c> against a file the server can see. Internal: the execution itself is the supported path; this exists so verification can be exercised on a prepared (for example damaged) file.</summary>
     internal Task<SqlServerVerifyOutcome> VerifyBackupFileAsync(
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,

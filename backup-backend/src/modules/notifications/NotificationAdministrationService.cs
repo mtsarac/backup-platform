@@ -7,21 +7,11 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Notifications;
 
-/// <summary>
-/// A tenant's notification administration: channels, policy and delivery history. Callers authorize first (these are tenant-administrator
-/// operations) and always pass the tenant they authorized, so another tenant's id is simply not found. Credentials enter through
-/// <see cref="ISecretStore"/> and leave only as "set or not"; a view, an audit event and a log line never carry a secret or a full target.
-/// </summary>
-/// <remarks>
-/// Secret/row consistency: a new secret is written under a fresh reference BEFORE the row points at it and the previous one is deleted only AFTER the
-/// row's change committed, so a failure in between leaves at worst an unreferenced ciphertext, never a channel pointing at a missing secret.
-/// </remarks>
 public sealed class NotificationAdministrationService(
     INotificationStore store, ISecretStore secrets, NotificationOptions options, TimeProvider time, ILogger<NotificationAdministrationService> logger)
 {
     private const int MaximumSecretLength = 1024;
 
-    // ---- policy -------------------------------------------------------------------------------------------------------------------------
 
     public async Task<NotificationPolicyView?> GetPolicyAsync(TenantId tenantId, CancellationToken cancellationToken)
     {
@@ -55,7 +45,6 @@ public sealed class NotificationAdministrationService(
             policy.StaleAfterHours, policy.AgentOfflineAfterMinutes, policy.ReminderIntervalHours, policy.MaxNotificationsPerHour, hasRow ? policy.UpdatedAt : null, email, sms);
     }
 
-    // ---- channels -----------------------------------------------------------------------------------------------------------------------
 
     public async Task<IReadOnlyList<NotificationChannelView>?> ListChannelsAsync(TenantId tenantId, CancellationToken cancellationToken) =>
         (await store.ListChannelsAsync(tenantId, cancellationToken))?.Select(ToView).ToList();
@@ -152,7 +141,6 @@ public sealed class NotificationAdministrationService(
         var now = time.GetUtcNow();
         var result = await store.MutateChannelAsync(tenantId, id, actor,
             channel => channel.SetEnabled(enabled, now) ? new ChannelChange(enabled ? NotificationAuditActions.ChannelEnabled : NotificationAuditActions.ChannelDisabled) : null, cancellationToken);
-        // Turning a channel back on after its recipient unsubscribed asks that address again; nothing is sent to it before it confirms.
         if (enabled && result.Outcome == NotificationOutcome.Changed && result.Record!.Channel.AwaitsConfirmation) await RequestTestAsync(tenantId, id, actor, cancellationToken);
         return Respond(result);
     }
@@ -164,11 +152,6 @@ public sealed class NotificationAdministrationService(
         return result.Outcome;
     }
 
-    /// <summary>
-    /// Queues a test notification for one channel through the normal pipeline (so it exercises retry, history and rate limits like a real one),
-    /// regardless of the tenant's policy. For an email address that has not confirmed yet it queues the confirmation request instead. Limited per
-    /// channel and per tenant per hour.
-    /// </summary>
     public async Task<NotificationResult<TestRequestView>> RequestTestAsync(TenantId tenantId, Guid channelId, NotificationActor actor, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
@@ -178,7 +161,6 @@ public sealed class NotificationAdministrationService(
         {
             if (await session.GetChannelAsync(channelId) is not { } channel) return;
             if (!channel.Enabled) throw new InvalidNotificationException("channel", "disabled");
-            // Nothing but a confirmation request may go to an address that has not confirmed: a test would be free text to a stranger.
             var verifying = channel.AwaitsConfirmation;
             var ready = NotificationTransports.KeyOf(channel.Kind) is not { } key || NotificationTransportRules.IsAvailable(await store.GetTransportAsync(key, cancellationToken));
             if (!ready || channel.Kind == NotificationChannelKind.Email && options.PublicBaseUrl is null)
@@ -206,7 +188,6 @@ public sealed class NotificationAdministrationService(
         return found ? new(outcome, deliveryId is { } id ? new TestRequestView(id) : null) : new(NotificationOutcome.TenantNotFound);
     }
 
-    // ---- history ------------------------------------------------------------------------------------------------------------------------
 
     public async Task<PagedResult<NotificationDeliveryView>> ListDeliveriesAsync(
         TenantId tenantId, string? status, string? kind, string? eventType, ListQuery query, CancellationToken cancellationToken)
@@ -219,9 +200,7 @@ public sealed class NotificationAdministrationService(
         return new PagedResult<NotificationDeliveryView>(result.Items.Select(ToView).ToList(), result.TotalCount, result.Page, result.PageSize);
     }
 
-    // ---- helpers ------------------------------------------------------------------------------------------------------------------------
 
-    /// <summary>The normalized target; a webhook may only use HTTPS port 443 or an operator-allowed port (an endpoint on a public host must not become a port scanner).</summary>
     private string PermittedTarget(NotificationChannelKind kind, string? input)
     {
         var target = NotificationTargets.Normalize(kind, input) ?? throw new InvalidNotificationException("target", "invalid_value");

@@ -8,11 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// ART-02: the content GET of an API-streamed download starts the transfer (Ready to Streaming), so it must not be reachable without the owner's own cookie, and a session must
-/// serve its bytes at most once. The control is the session cookie (SameSite=Strict, see AuthIntegrationTests), the unguessable session id bound to tenant, artifact, owner and
-/// channel, and the single-use state machine; there is no separate ticket. The cross-site half is proven in a real browser by the download-security lab script.
-/// </summary>
 public sealed class DownloadContentSecurityTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     [Fact]
@@ -63,7 +58,6 @@ public sealed class DownloadContentSecurityTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(DownloadState.Ready, await StateAsync(scenario, created.GetProperty("sessionId").GetGuid()));
     }
 
-    /// <summary>A cross-site request carries no SameSite=Strict cookie, so to the API it is an anonymous request, whatever headers the attacking page adds.</summary>
     [Fact]
     public async Task ACrossSiteStyleRequestWithoutTheCookieCannotStartTheTransferOrGainCorsAccess()
     {
@@ -93,7 +87,6 @@ public sealed class DownloadContentSecurityTests(PostgreSqlFixture fixture) : IC
         }
         Assert.Equal(DownloadState.Ready, await StateAsync(scenario, id));
         Assert.Equal(0, await AuditCountAsync(id, "download.streaming"));
-        // The owner's own request, even one tagged with a foreign Origin, is served and grants no cross-origin read.
         using var own = new HttpRequestMessage(HttpMethod.Get, url);
         own.Headers.Add("Origin", "https://attacker.example");
         using var ownResponse = await scenario.Admin.Client.SendAsync(own);
@@ -211,7 +204,6 @@ public sealed class DownloadContentSecurityTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(scenario.Checksum, Convert.ToHexStringLower(SHA256.HashData(received)));
     }
 
-    /// <summary>A refusal carries neither artifact bytes nor an attachment header, and nothing that names the storage object, its directory or a credential.</summary>
     private static async Task AssertNoLeakAsync(DownloadApiScenario scenario, HttpResponseMessage response)
     {
         var body = await response.Content.ReadAsByteArrayAsync();

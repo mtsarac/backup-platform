@@ -17,7 +17,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Discovery;
 
-/// <summary>Discovery inventory of the request's tenant on the filtered context.</summary>
 public sealed class PostgreSqlDiscoveryStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant) : IDiscoveryStore
 {
     private readonly DiscoveryStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId));

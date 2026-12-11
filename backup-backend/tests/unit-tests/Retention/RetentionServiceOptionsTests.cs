@@ -2,7 +2,6 @@ using BackupPlatform.Application.Backups;
 
 namespace BackupPlatform.UnitTests.Retention;
 
-/// <summary>The numbers every retention worker obeys: a delete that keeps failing backs off to a bound and never spins, and a bad setting is refused at start.</summary>
 public sealed class RetentionServiceOptionsTests
 {
     [Fact]

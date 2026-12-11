@@ -13,16 +13,11 @@ internal enum ToolOutcome
     Failed,
 }
 
-/// <summary>The captured result of a read-only helper tool. <see cref="StdErr"/> only classifies failures; it is never forwarded.</summary>
 internal sealed record ToolResult(ToolOutcome Outcome, int ExitCode, string StdOut, string StdErr)
 {
     public bool Succeeded => Outcome == ToolOutcome.Completed && ExitCode == 0;
 }
 
-/// <summary>
-/// Runs a helper tool (<c>docker</c>, <c>systemctl</c>, <c>pg_lsclusters</c>) without a shell: the arguments are an argument list,
-/// the run has a timeout and an output cap, and a tool that overstays is killed with its children.
-/// </summary>
 internal static class DiscoveryTool
 {
     private const int ErrorFileNotFound = 2;
@@ -89,7 +84,6 @@ internal static class DiscoveryTool
         }
     }
 
-    /// <summary>The text of a small configuration file, or null when it is absent, unreadable or too large to be a configuration file.</summary>
     public static string? ReadSmallFile(string path)
     {
         try
@@ -110,11 +104,9 @@ internal static class DiscoveryTool
         }
         catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
         {
-            // Already gone, or not ours to kill: either way nothing is left to wait for.
         }
     }
 
-    /// <summary>Reads to the end so the child never blocks on a full pipe, but keeps only the first <paramref name="limit"/> characters.</summary>
     private static async Task<string> ReadCappedAsync(StreamReader reader, int limit)
     {
         var text = new StringBuilder();

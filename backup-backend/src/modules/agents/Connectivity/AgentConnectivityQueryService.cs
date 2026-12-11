@@ -19,7 +19,6 @@ public sealed record AgentStatusView(
     DateTimeOffset? EnrolledAt,
     AgentCapabilitySnapshot? Capabilities);
 
-/// <summary>Tenant-scoped, read-only view of agent liveness. The caller must already have authorized a tenant viewer.</summary>
 public sealed class AgentConnectivityQueryService(
     IAgentConnectivityStore store, IAgentCapabilityStore capabilityStore, TimeProvider timeProvider, AgentConnectivityOptions options,
     AgentProtocolGate gate)
@@ -53,7 +52,6 @@ public sealed class AgentConnectivityQueryService(
         return store.SummarizeAsync(tenantId, timeProvider.GetUtcNow(), options.OfflineTimeout, cancellationToken);
     }
 
-    /// <summary>Derives the display state of one stored agent row; used by the tenant and the platform views alike.</summary>
     public AgentStatusView ToView(AgentConnectivityListItem item, DateTimeOffset now, AgentCapabilitySnapshot? capabilities)
     {
         var record = item.Connectivity;

@@ -48,7 +48,6 @@ public sealed partial class ReplicaRepairTaskWorker
     private async Task CompleteAsync(ReplicaRepairTaskSnapshot task, ReplicaRepairCompletionRequest completion, CancellationToken cancellationToken) =>
         await SendAsync(task, identity => _client.CompleteAsync(identity, task.OperationId, completion, cancellationToken), cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Repeats a call while the backend is unreachable or rate limiting; any other answer, including a refusal, is final.</summary>
     private async Task<AgentBackendResult<T>> SendAsync<T>(ReplicaRepairTaskSnapshot task,
         Func<AgentLocalIdentity, Task<AgentBackendResult<T>>> call, CancellationToken cancellationToken)
     {

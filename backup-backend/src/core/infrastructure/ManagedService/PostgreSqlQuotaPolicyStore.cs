@@ -11,12 +11,6 @@ using Npgsql;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// Quota policy administration under explicit platform operations; the PlatformAdmin-only endpoints are the authorization boundary. A policy
-/// change and its audit event commit together. The usage projections computed under the policy are then recomputed one tenant at a time (each in
-/// its own short transaction); they are already recognised as stale by their recorded version, so a tenant read before its turn is recomputed
-/// by that read rather than served an old figure.
-/// </summary>
 public sealed class PostgreSqlQuotaPolicyStore(
     DbContextOptions<PlatformDbContext> options, IStorageUsageService usage, TimeProvider time, ILogger<PostgreSqlQuotaPolicyStore> logger) : IQuotaPolicyStore
 {
@@ -97,7 +91,6 @@ public sealed class PostgreSqlQuotaPolicyStore(
         return new(ManagedServiceOutcome.Changed, new QuotaPolicyChange(QuotaPolicyView.From(policy), recalculated));
     }
 
-    /// <summary>Tenants that hold a projection under the policy, or whose current plan names it: the ones whose figure may now be wrong.</summary>
     private async Task<int> RecalculateAsync(QuotaPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         List<TenantId> tenants;

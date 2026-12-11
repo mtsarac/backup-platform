@@ -52,7 +52,6 @@ def pause_resume_cancel(t, fa):
     t.call("POST", f"/backup-runs/{rid}/resume", {})
     done = lc(t, rid, 600)
     assert done["status"] == "Succeeded", f"after resume: {done['status']} {json.dumps(done)[:500]}"
-    # cancel must be final, never a resumable pause
     rid2 = start(t, job); time.sleep(6)
     t.call("POST", f"/backup-runs/{rid2}/cancel", {})
     c = lc(t, rid2, 300, stop_on=lib.TERMINAL + ("Paused",))

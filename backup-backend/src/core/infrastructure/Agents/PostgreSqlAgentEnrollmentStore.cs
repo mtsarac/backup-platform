@@ -9,11 +9,6 @@ using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Agents;
 
-/// <summary>
-/// Enrollment persistence under explicit platform operations; every query still names its tenant.
-/// Single use rests on the database: consumption is an optimistic (PostgreSQL xmin) update committed in the same
-/// transaction as the agent and credential, so concurrent consumers cannot both commit.
-/// </summary>
 public sealed class PostgreSqlAgentEnrollmentStore(DbContextOptions<PlatformDbContext> options) : IAgentEnrollmentStore
 {
     private const int MaximumAttempts = 4;
@@ -66,7 +61,6 @@ public sealed class PostgreSqlAgentEnrollmentStore(DbContextOptions<PlatformDbCo
             }
             catch (DbUpdateException) when (attempt < MaximumAttempts)
             {
-                // A concurrent first write or update won; re-read and re-apply the requested value.
             }
         }
     }
@@ -114,7 +108,6 @@ public sealed class PostgreSqlAgentEnrollmentStore(DbContextOptions<PlatformDbCo
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaximumAttempts)
             {
-                // The token changed concurrently (for example it was just consumed); re-evaluate against the new state.
             }
         }
     }

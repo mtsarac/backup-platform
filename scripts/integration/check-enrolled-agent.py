@@ -99,6 +99,5 @@ if __name__ == '__main__':
         print(f'Enrollment acceptance failed: HTTP {error.code}; check authentication and tenant authorization.', file=sys.stderr)
         sys.exit(1)
     except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError, ssl.SSLError):
-        # Do not echo exception payloads: URLs, passwords and token data may be present.
         print('Enrollment acceptance failed: check HTTPS trust, backend reachability, owner-only credentials, token state and agent service. No secrets displayed.', file=sys.stderr)
         sys.exit(1)

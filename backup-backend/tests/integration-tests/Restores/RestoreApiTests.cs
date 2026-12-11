@@ -7,11 +7,6 @@ using static BackupPlatform.IntegrationTests.RestoreApiScenario;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Restores through the real HTTP API: the browser starts, lists, reads and cancels them, the target agent polls for them and reports back. Everything the platform
-/// stores or answers is read back through the API; only the backups' preconditions that cannot be produced through it (an unverified replica, a disabled agent) are
-/// written to the database directly.
-/// </summary>
 public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static string Error(HttpResponseMessage response) => AgentWorld.ReadJson(response).GetProperty("error").GetString()!;
@@ -40,7 +35,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         Assert.True(created.GetProperty("replicaPinned").GetBoolean());
         Assert.Equal(JsonValueKind.Null, created.GetProperty("targetState").ValueKind);
 
-        // The agent's next poll hands the restore out, with references only.
         var task = await scenario.MustPollRestoreAsync();
         Assert.Equal(restoreId, task.OperationId);
         var snapshot = task.Snapshot;
@@ -131,7 +125,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         var backup = await scenario.AcceptBackupAsync();
         var created = await scenario.StartAsync(backup.ArtifactId, scenario.Body("Sales"), "idem-1");
 
-        // The same request again (an omitted option spelled out with its default is still the same request).
         using var replay = await scenario.StartRawAsync(backup.ArtifactId, scenario.Body("Sales", mode: "NewDatabase", options: new { verifyChecksum = true }), "idem-1");
         using var conflict = await scenario.StartRawAsync(backup.ArtifactId, scenario.Body("Other"), "idem-1");
 
@@ -142,7 +135,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         Assert.Equal("idempotency_conflict", Error(conflict));
         using var list = await scenario.GetRawAsync("/restores");
         Assert.Equal(1, AgentWorld.ReadJson(list).GetProperty("totalCount").GetInt32());
-        // Only the one restore was ever offered to the agent.
         Assert.NotNull(await scenario.PollRestoreAsync());
     }
 
@@ -373,7 +365,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
             Assert.Contains("not supported", message);
         }
         Assert.Null(await scenario.PollRestoreAsync(sibling));
-        // Its owner can restore it.
         Assert.Equal(HttpStatusCode.Accepted, (await scenario.StartRawAsync(backup.ArtifactId, scenario.Body(), "k3")).StatusCode);
     }
 
@@ -513,7 +504,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         var jobId = await scenario.Backup.CreateJobAsync();
         var created = await scenario.StartAsync(backup.ArtifactId);
 
-        // A backup queued behind the restore: one poll hands out the restore only.
         var runId = await scenario.Backup.StartRunAsync(jobId);
         var task = await scenario.MustPollRestoreAsync();
         Assert.Null(await scenario.Backup.PollAsync());
@@ -524,7 +514,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         var claim = await scenario.Backup.ClaimAsync();
         Assert.Equal(runId, claim.RunId);
 
-        // Now the backup holds the agent: a restore requested meanwhile waits for it.
         var second = await scenario.StartAsync(backup.ArtifactId, scenario.Body("Second"));
         Assert.Null(await scenario.PollRestoreAsync());
         using var cancelled = await scenario.Backup.CancelRawAsync(runId);
@@ -599,7 +588,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         Assert.Equal(100, Targets(newest).Length);
         Assert.Equal("Target100", Targets(newest)[0]);
         Assert.Equal(["Target0"], Targets(oldest));
-        // The same restore is reachable from the other end and by search, wherever the sort puts it.
         Assert.Equal("Target0", Targets(await Page("page=1&sort=createdAt&dir=asc"))[0]);
         Assert.Equal(["Target0"], Targets(await Page("page=2&sort=target&dir=desc")));
         Assert.Equal(["Target0"], Targets(await Page("search=Target0")));
@@ -651,7 +639,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
 
         scenario.Clock.Advance(TimeSpan.FromSeconds(60));
         await scenario.SweepAsync();
-        // The sweep is global (other tests' leftovers expire too), so what is asserted is this restore: a lease with time left is never touched.
         Assert.Equal("Running", StatusOf(await scenario.RestoreAsync(lost, await scenario.SessionAsync())));
         scenario.Clock.Advance(TimeSpan.FromSeconds(70));
         await scenario.SweepAsync();
@@ -661,7 +648,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         Assert.Equal("The agent lease expired before the restore completed.", view.GetProperty("reason").GetString());
         Assert.Equal("Unknown", view.GetProperty("targetState").GetString());
         Assert.False(view.GetProperty("replicaPinned").GetBoolean());
-        // The lost agent's late report is a conflict, never a resurrection.
         using var late = await scenario.CompleteRawAsync(task, Completion(task));
         Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
     }

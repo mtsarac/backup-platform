@@ -42,15 +42,12 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
         var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
         var platform = await scenario.World.SignInAsync(platformAccount);
 
-        // 1. Download availability denied (403)
         using var avail = await platform.GetAsync(scenario.ArtifactPath + "/download-availability");
         Assert.Equal(HttpStatusCode.Forbidden, avail.StatusCode);
 
-        // 2. Prepare denied (403) and audited as refusal
         using var prep = await platform.SendAsync(HttpMethod.Post, scenario.ArtifactPath + "/downloads", new { replicaId = scenario.ReplicaId });
         Assert.Equal(HttpStatusCode.Forbidden, prep.StatusCode);
 
-        // Verify refusal audit was recorded
         await using (var context = fixture.CreatePlatformContext())
         {
             var refusal = await context.AuditEvents
@@ -61,21 +58,17 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             Assert.Equal(AuditActorKind.PlatformAdmin, refusal.ActorKind);
         }
 
-        // 3. Status on an existing session created by another user denied (404/403)
         var memberSession = await scenario.CreateSessionAsync();
         var memberSessionId = memberSession.GetProperty("sessionId").GetGuid();
         using var status = await platform.GetAsync(scenario.ArtifactPath + $"/downloads/{memberSessionId}");
         Assert.True(status.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden);
 
-        // 4. Content GET denied (403/404)
         using var content = await platform.GetAsync(scenario.ArtifactPath + $"/downloads/{memberSessionId}/content");
         Assert.True(content.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden);
 
-        // 5. Agent-direct artifact-key denied to non-agent
         using var keyReq = await platform.SendAsync(HttpMethod.Post, $"/api/agent/downloads/{memberSessionId}/artifact-key", new { leaseToken = Guid.NewGuid().ToString() });
         Assert.True(keyReq.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
 
-        // 6. Agent-direct storage/access denied to non-agent
         using var accessReq = await platform.SendAsync(HttpMethod.Post, $"/api/agent/downloads/{memberSessionId}/storage/access", new { });
         Assert.True(accessReq.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
     }
@@ -121,11 +114,9 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platform = await scenario.World.SignInAsync(platformAccount);
 
-            // Availability with shareId
             using var avail = await platform.GetAsync($"{scenario.ArtifactPath}/download-availability?shareId={shareId}");
             Assert.Equal(HttpStatusCode.OK, avail.StatusCode);
 
-            // Prepare download with shareId
             using var prep = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId });
             Assert.Equal(HttpStatusCode.OK, prep.StatusCode);
             var prepared = AgentWorld.ReadJson(prep);
@@ -133,17 +124,14 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             var contentUrl = prepared.GetProperty("downloadUrl").GetString()!;
             Assert.False(prepared.GetProperty("decrypted").GetBoolean());
 
-            // Status check
             using var status = await platform.GetAsync($"{scenario.ArtifactPath}/downloads/{sessionId}");
             Assert.Equal(HttpStatusCode.OK, status.StatusCode);
 
-            // Stream content and verify byte-identical
             using var content = await platform.Client.GetAsync(contentUrl, HttpCompletionOption.ResponseHeadersRead);
             Assert.Equal(HttpStatusCode.OK, content.StatusCode);
             var received = await content.Content.ReadAsByteArrayAsync();
             Assert.Equal(scenario.Bytes, received);
 
-            // Verify session bound to ShareId in DB
             await using var context = fixture.CreatePlatformContext();
             var session = await context.DownloadSessions.SingleAsync(s => s.Id == sessionId);
             Assert.Equal(shareId, session.ShareId);
@@ -159,7 +147,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platform = await scenario.World.SignInAsync(platformAccount);
 
-            // Prepare download with shareId - should automatically be decrypted
             using var prep = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId });
             Assert.Equal(HttpStatusCode.OK, prep.StatusCode);
             var prepared = AgentWorld.ReadJson(prep);
@@ -168,7 +155,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             Assert.True(prepared.GetProperty("decrypted").GetBoolean());
             Assert.Equal(scenario.Checksum, prepared.GetProperty("checksum").GetString());
 
-            // Stream content and verify verified plaintext
             using var content = await platform.Client.GetAsync(contentUrl, HttpCompletionOption.ResponseHeadersRead);
             Assert.Equal(HttpStatusCode.OK, content.StatusCode);
             var plaintext = await content.Content.ReadAsByteArrayAsync();
@@ -189,7 +175,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
                 var platformAccount = await scenarioA.World.SeedUserAsync(platformAdmin: true);
                 var platform = await scenarioA.World.SignInAsync(platformAccount);
 
-                // ShareB on artifact A should be refused
                 using var prep = await platform.SendAsync(
                     HttpMethod.Post,
                     $"{scenarioA.ArtifactPath}/downloads",
@@ -197,7 +182,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
 
                 Assert.Equal(HttpStatusCode.Forbidden, prep.StatusCode);
 
-                // Refusal audited
                 await using var context = fixture.CreatePlatformContext();
                 var refusal = await context.AuditEvents
                     .Where(e => e.Action == "download.refused" && e.ActorUserId == platformAccount.UserId)
@@ -214,7 +198,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
         var (scenario, shareId) = await SetupScenarioWithShareAsync(fixture);
         await using (scenario)
         {
-            // Revoke the share
             using var revoke = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/revoke",
@@ -224,7 +207,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platform = await scenario.World.SignInAsync(platformAccount);
 
-            // Attempt to prepare with revoked share
             using var prep = await platform.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.ArtifactPath}/downloads",
@@ -232,7 +214,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
 
             Assert.Equal(HttpStatusCode.Forbidden, prep.StatusCode);
 
-            // Refusal audited
             await using var context = fixture.CreatePlatformContext();
             var refusal = await context.AuditEvents
                 .Where(e => e.Action == "download.refused" && e.ActorUserId == platformAccount.UserId)
@@ -250,14 +231,12 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
         var (scenario, shareA) = await SetupScenarioWithShareAsync(fixture);
         await using (scenario)
         {
-            // Create second share
             using var shareBResp = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{scenario.Accepted.ArtifactId}/shares",
                 new { reason = "Second active share", durationHours = 48 });
             var shareB = AgentWorld.ReadJson(shareBResp).GetProperty("id").GetGuid();
 
-            // Revoke share A
             using var revoke = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareA}/revoke",
@@ -267,11 +246,9 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platform = await scenario.World.SignInAsync(platformAccount);
 
-            // Share A fails
             using var prepA = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId = shareA });
             Assert.Equal(HttpStatusCode.Forbidden, prepA.StatusCode);
 
-            // Share B succeeds
             using var prepB = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId = shareB });
             Assert.Equal(HttpStatusCode.OK, prepB.StatusCode);
             var sessionId = AgentWorld.ReadJson(prepB).GetProperty("sessionId").GetGuid();
@@ -300,7 +277,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
                 new { shareId, agentId = scenario.Backup.Agent.AgentId, databaseName = "RestoreDb", target = new { host = "localhost", databaseCredentialReference = "test-cred" } });
             Assert.Equal(HttpStatusCode.BadRequest, bodyReject.StatusCode);
             Assert.Equal("Restore does not accept a ShareId.", AgentWorld.ReadJson(bodyReject).GetProperty("message").GetString());
-            // A tenant member may restore without a share.
             var idempotencyKey = $"restore-{Guid.NewGuid():N}";
             using var validMsg = new HttpRequestMessage(HttpMethod.Post, $"{scenario.Root}/backup-artifacts/{scenario.Accepted.ArtifactId}/restore")
             {
@@ -313,7 +289,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             };
             validMsg.Headers.Add("Idempotency-Key", idempotencyKey);
             using var validRestore = await scenario.Admin.Client.SendAsync(validMsg);
-            // Even if target fails validation, ensure no bytes or keys returned in response
             if (validRestore.IsSuccessStatusCode)
             {
                 var json = AgentWorld.ReadJson(validRestore);
@@ -364,7 +339,6 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platform = await scenario.World.SignInAsync(platformAccount);
 
-            // 1. Prepare two sessions while share is active
             using var prep1 = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId });
             Assert.Equal(HttpStatusCode.OK, prep1.StatusCode);
             var prepared1 = AgentWorld.ReadJson(prep1);
@@ -375,14 +349,12 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
             Assert.Equal(HttpStatusCode.OK, prep2.StatusCode);
             var session2Id = AgentWorld.ReadJson(prep2).GetProperty("sessionId").GetGuid();
 
-            // 2. Start streaming session 2 before share expires
             var store = scenario.Store();
             var startedAt = scenario.Backup.Clock.GetUtcNow();
             var streamingSession = await store.TransitionAsync(session2Id,
                 new DownloadTransition(DownloadState.Ready, DownloadState.Streaming, null, "owner-2", startedAt, TimeSpan.FromMinutes(5)), default);
             Assert.NotNull(streamingSession);
 
-            // 3. Expire the share in the database (simulating expiry after session creation while respecting ck_backup_shares_expiry)
             await using (var context = fixture.CreatePlatformContext())
             {
                 var share = await context.BackupShares.SingleAsync(s => s.Id == shareId);
@@ -391,14 +363,12 @@ public sealed class CentralDownloadAuthorizationIntegrationTests(PostgreSqlFixtu
                 await context.SaveChangesAsync();
             }
 
-            // 4. Session 1 (still in Ready, not yet streaming) must be refused at stream start
             using var content1 = await platform.Client.GetAsync(contentUrl1);
             Assert.True(content1.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict);
             var transition1 = await store.TransitionAsync(session1Id,
                 new DownloadTransition(DownloadState.Ready, DownloadState.Streaming, null, "owner-1", startedAt, TimeSpan.FromMinutes(5)), default);
             Assert.Null(transition1);
 
-            // 5. Session 2 (already in Streaming before share expired) renews lease, allows status check, and completes
             using var status2 = await platform.GetAsync($"{scenario.ArtifactPath}/downloads/{session2Id}");
             Assert.Equal(HttpStatusCode.OK, status2.StatusCode);
             var renewed2 = await store.TransitionAsync(session2Id,

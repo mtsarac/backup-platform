@@ -4,11 +4,6 @@ using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>
-/// The real Quartz scheduler on its PostgreSQL store, kept in line with the jobs table. Every test makes the database and Quartz disagree in
-/// one of the ways that can really happen (a commit that never reached Quartz, a lost or tampered trigger, a stale trigger of a job that
-/// is gone) and expects reconciliation to repair it, once, without touching what is already right.
-/// </summary>
 public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly ScheduleKit _kit = new(fixture);
@@ -28,8 +23,8 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
 
         Assert.True(report.Created >= 1);
         var wakeUp = Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id));
-        Assert.Equal(new DateTimeOffset(2026, 10, 5, 3, 0, 0, TimeSpan.Zero), Truncate(wakeUp.StartTime)); // 06:00 in Istanbul
-        Assert.Equal("SIMPLE", wakeUp.Type); // a one-shot instant, never a cron trigger: Quartz holds no schedule configuration
+        Assert.Equal(new DateTimeOffset(2026, 10, 5, 3, 0, 0, TimeSpan.Zero), Truncate(wakeUp.StartTime));
+        Assert.Equal("SIMPLE", wakeUp.Type);
         Assert.Equal(0, await QuartzNode.ScalarAsync(fixture, "SELECT count(*) FROM quartz.qrtz_cron_triggers"));
         Assert.Equal([job.Id.ToString("N")], await QuartzNode.JobDetailsAsync(fixture, job.Id));
     }
@@ -49,7 +44,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.False(second.Changed);
         Assert.False(third.Changed);
         Assert.True(second.Unchanged >= 1);
-        Assert.Equal(before, await QuartzNode.WakeUpsAsync(fixture, job.Id)); // same trigger row, same name, not recreated
+        Assert.Equal(before, await QuartzNode.WakeUpsAsync(fixture, job.Id));
     }
 
     [Fact]
@@ -61,7 +56,6 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         await ReconcileAsync(node);
         Assert.Equal(H(2), Truncate(Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id)).StartTime));
 
-        // The edit committed to the database but the scheduler update never happened (crash between the two).
         await _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target =>
             target.ChangeSchedule(target.Schedule!.Change(true, "45 * * * *", "UTC", null, H(1, 20))), default);
         var report = await ReconcileAsync(node);
@@ -86,7 +80,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         var report = await ReconcileAsync(node);
 
         Assert.True(report.Rewritten >= 1);
-        Assert.Equal(H(10), Truncate(Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id)).StartTime)); // 06:00 EDT is 10:00 UTC
+        Assert.Equal(H(10), Truncate(Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id)).StartTime));
     }
 
     [Fact]
@@ -112,7 +106,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent);
         await ReconcileAsync(node);
-        await node.Coordinator.SynchronizeAsync(job.Id, null, default); // Quartz forgot it
+        await node.Coordinator.SynchronizeAsync(job.Id, null, default);
 
         Assert.Empty(await QuartzNode.WakeUpsAsync(fixture, job.Id));
         var report = await ReconcileAsync(node);
@@ -146,7 +140,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent);
         await ReconcileAsync(node);
-        await _kit.DisableAsync(job); // committed; Quartz not told
+        await _kit.DisableAsync(job);
 
         var removal = await ReconcileAsync(node);
 
@@ -184,7 +178,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         await ReconcileAsync(node);
         await _kit.DisableAsync(job);
         await ReconcileAsync(node);
-        clock.Advance(TimeSpan.FromHours(4)); // 05:20
+        clock.Advance(TimeSpan.FromHours(4));
         await _kit.EnableAsync(job, clock.GetUtcNow());
 
         var report = await ReconcileAsync(node);
@@ -224,7 +218,6 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.False((await ReconcileAsync(node)).Changed);
     }
 
-    // ---- persistence and clustering ---------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task WakeUpsSurviveABackendRestart()
@@ -237,7 +230,6 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
             await first.StartAsync();
             await ReconcileAsync(first);
         }
-        // The process is gone; a new one starts with empty memory.
         await using var second = QuartzNode.Create(fixture, clock);
 
         var wakeUp = Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id));
@@ -307,22 +299,20 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
 
         var started = DateTime.UtcNow;
         var samples = new List<int>();
-        // At least 12 s of sampling, and on a loaded runner keep going (up to 60 s) until enough occurrences have fired; the check below is about no duplicates, not about speed.
         while (DateTime.UtcNow - started < TimeSpan.FromSeconds(12) || (DateTime.UtcNow - started < TimeSpan.FromSeconds(60) && (await _kit.RunsOfAsync(job)).Count < 4))
         {
             samples.Add((await QuartzNode.WakeUpsAsync(fixture, job.Id)).Count);
             await Task.Delay(100);
         }
-        // A fired one-shot wake-up and the one already re-aimed at the next occurrence may coexist for a moment; there is never a pile-up.
         Assert.True(samples.Max() <= 2, $"wake-ups piled up: {string.Join(",", samples)}");
         Assert.Contains(1, samples);
-        await one.DisposeAsync(); // both nodes stop before the history is read, so runs and occurrence records are one consistent snapshot
+        await one.DisposeAsync();
         await two.DisposeAsync();
 
         var runs = await _kit.RunsOfAsync(job);
         Assert.True(runs.Count >= 4, $"expected the wake-ups to keep firing; got {runs.Count} runs");
         var instants = runs.Select(run => run.ScheduledOccurrence!.Value).ToList();
-        Assert.Equal(instants.Count, instants.Distinct().Count()); // one run per logical occurrence, whichever node fired
+        Assert.Equal(instants.Count, instants.Distinct().Count());
         var occurrences = await _kit.OccurrencesAsync(job);
         Assert.Equal(instants.Count, occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.RunCreated));
         Assert.All(occurrences, o => Assert.Equal(1, occurrences.Count(other => other.ScheduledAt == o.ScheduledAt)));

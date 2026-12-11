@@ -15,7 +15,6 @@ using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>One stored replica to publish: where it lives. Every replica of an artifact has the artifact's size (a database invariant).</summary>
 internal sealed record ReplicaSpec(string Provider, string Target)
 {
     public static ReplicaSpec Central { get; } = new("central", "managed");
@@ -23,10 +22,6 @@ internal sealed record ReplicaSpec(string Provider, string Target)
     public static ReplicaSpec SftpLike { get; } = new("sftp", "sftp-1");
 }
 
-/// <summary>
-/// Real PostgreSQL, real stores, real admission. Every method returns independent objects (own pool) so racing callers behave like separate backend
-/// nodes. Times are explicit; the same fixed clock (<see cref="T0"/>) is used unless a test says otherwise.
-/// </summary>
 internal sealed class QuotaWorld(PostgreSqlFixture database)
 {
     public const long Gb = 1_000_000_000;
@@ -41,7 +36,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
 
     public PostgreSqlBackupAdmissionPolicy Admission() => new(Options(), QuotaOptions, NullLogger<PostgreSqlBackupAdmissionPolicy>.Instance);
 
-    /// <summary>A run store whose new-run gate is the real admission policy (or the one given, e.g. a counting wrapper).</summary>
     public RunStoreFacade RunStore(IBackupAdmissionPolicy? admission = null, BackupExecutionOptions? limits = null) =>
         new(Options(), admission ?? Admission(), limits ?? BackupStoreHarness.Limits(), () => 0);
 
@@ -55,7 +49,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
 
     private UserId? _actor;
 
-    /// <summary>A real user: subscriptions reference the assigning administrator by foreign key.</summary>
     public async Task<UserId> ActorAsync()
     {
         if (_actor is not null)
@@ -66,7 +59,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         return _actor = (await world.SeedUserAsync(platformAdmin: true)).UserId;
     }
 
-    /// <summary>A new plan (a row); <paramref name="limitBytes"/> null is an unlimited plan.</summary>
     public async Task<PlanId> PlanAsync(long? limitBytes, string? policyKey = null)
     {
         var plan = new Plan(PlanId.New(), $"Quota plan {Guid.NewGuid():N}", limitBytes, policyKey, true, DateTimeOffset.UtcNow);
@@ -81,7 +73,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         Assert.Equal(ManagedServiceOutcome.Changed, change.Outcome);
     }
 
-    /// <summary>A tenant with one enrolled agent and an active subscription to a new plan of <paramref name="limitBytes"/> (null: unlimited; omit for 5 GB).</summary>
     public async Task<StoreAgent> AgentAsync(long? limitBytes = 5 * Gb, string? policyKey = null, bool subscribe = true)
     {
         var agent = await Harness.AddAgentAsync();
@@ -112,10 +103,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         return (await RunStore().CreateJobAsync(job, default))!;
     }
 
-    /// <summary>
-    /// Seeds historical usage through the real claim/start/completion lifecycle, with explicit test-only admission bypass.
-    /// New-run admission itself is exercised separately by the calling test.
-    /// </summary>
     public async Task<(BackupRun Run, Guid ArtifactId)> PublishAsync(
         RunStoreFacade store, StoreAgent agent, BackupJob job, long sizeBytes, IReadOnlyList<ReplicaSpec> replicas, DateTimeOffset at, string? key = null)
     {
@@ -146,14 +133,12 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         replicas.Select(replica => new BackupReplicaResult(replica.Provider, replica.Target, $"{replica.Provider}/{Guid.NewGuid():N}/backup.bak", sizeBytes,
             BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)).ToArray()));
 
-    /// <summary>The projection row as stored (null when none), read straight from the table.</summary>
     public async Task<TenantStorageUsage?> StoredUsageAsync(TenantId tenantId)
     {
         await using var context = Database.CreatePlatformContext();
         return await context.TenantStorageUsages.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId);
     }
 
-    /// <summary>Overwrites the projection's figures behind everyone's back (to simulate drift).</summary>
     public async Task CorruptUsageAsync(TenantId tenantId, long usedBytes, long reservedBytes)
     {
         await using var context = Database.CreatePlatformContext();
@@ -161,7 +146,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
             $"UPDATE tenant_storage_usage SET \"UsedBytes\" = {usedBytes}, \"ReservedBytes\" = {reservedBytes} WHERE \"TenantId\" = {tenantId.Value}");
     }
 
-    /// <summary>The source-of-truth usage computed by a deliberately independent, simple SQL query (no accumulator): counted replicas = every status except Deleted and a verified DeletePending (a soft delete releases its bytes at once).</summary>
     public async Task<(long Logical, long Physical)> SourceUsageAsync(TenantId tenantId, string? provider = null)
     {
         await using var connection = new NpgsqlConnection(Database.ConnectionString);

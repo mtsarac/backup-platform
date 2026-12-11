@@ -6,7 +6,6 @@ using static BackupPlatform.IntegrationTests.RetentionApiSupport;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>The 14 day strip of the home page over HTTP: days are cut at the caller's local midnights and every cell comes from the runs ("Yedekleme denemesi") of that day.</summary>
 public sealed class BackupHealthTimelineApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 20, 20, 0, 0, TimeSpan.Zero);
@@ -24,13 +23,11 @@ public sealed class BackupHealthTimelineApiTests(PostgreSqlFixture fixture) : IC
     private static JsonElement JobOf(JsonElement timeline, Guid jobId) =>
         Assert.Single(timeline.GetProperty("jobs").EnumerateArray(), job => job.GetProperty("jobId").GetGuid() == jobId);
 
-    /// <summary>(date, status, attempts) of every day of a job, oldest first.</summary>
     private static List<(string Date, string Status, int Attempts)> DaysOf(JsonElement timeline, Guid jobId) =>
         [.. JobOf(timeline, jobId).GetProperty("days").EnumerateArray().Select(day => (day.GetProperty("date").GetString()!, day.GetProperty("status").GetString()!, day.GetProperty("attemptCount").GetInt32()))];
 
     private static string StatusOn(JsonElement timeline, Guid jobId, string date) => DaysOf(timeline, jobId).Single(day => day.Date == date).Status;
 
-    /// <summary>Creates a run through the API, then places it at <paramref name="at"/> in the state a finished or running run would have.</summary>
     private async Task SeedRunAsync(BackupApiScenario scenario, Guid jobId, DateTimeOffset at, BackupStatus status)
     {
         var runId = await scenario.StartRunAsync(jobId);
@@ -84,7 +81,6 @@ public sealed class BackupHealthTimelineApiTests(PostgreSqlFixture fixture) : IC
         await SetJobCreatedAsync(pastActive, Now.AddDays(-30));
         await SeedRunAsync(scenario, today, new(2026, 10, 20, 2, 0, 0, TimeSpan.Zero), BackupStatus.Succeeded);
         await SeedRunAsync(scenario, today, new(2026, 10, 19, 2, 0, 0, TimeSpan.Zero), BackupStatus.Failed);
-        // An active run blocks the next run of its job (overlap policy Skip), so it is always seeded last.
         await SeedRunAsync(scenario, today, new(2026, 10, 20, 18, 0, 0, TimeSpan.Zero), BackupStatus.Running);
         await SeedRunAsync(scenario, pastActive, new(2026, 10, 20, 2, 0, 0, TimeSpan.Zero), BackupStatus.Failed);
         await SeedRunAsync(scenario, pastActive, new(2026, 10, 19, 2, 0, 0, TimeSpan.Zero), BackupStatus.Running);
@@ -104,7 +100,6 @@ public sealed class BackupHealthTimelineApiTests(PostgreSqlFixture fixture) : IC
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, clock: new MutableClock(Now));
         var jobId = await scenario.CreateJobAsync();
         await SetJobCreatedAsync(jobId, Now.AddDays(-30));
-        // 23:30 UTC on the 19th is already 08:30 on the 20th in Tokyo (UTC+9) and still the evening of the 19th in Los Angeles (UTC-7).
         await SeedRunAsync(scenario, jobId, new(2026, 10, 19, 23, 30, 0, TimeSpan.Zero), BackupStatus.Succeeded);
 
         var utc = await ReadAsync(scenario, "UTC");
@@ -117,14 +112,11 @@ public sealed class BackupHealthTimelineApiTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("NoBackup", StatusOn(tokyo, jobId, "2026-10-19"));
         Assert.Equal("Succeeded", StatusOn(tokyo, jobId, "2026-10-20"));
         Assert.Equal("Succeeded", StatusOn(losAngeles, jobId, "2026-10-19"));
-        // 20:00 UTC is 05:00 on the 21st in Tokyo and 13:00 on the 20th in Los Angeles: each window ends on the caller's own today.
         AssertFourteenConsecutiveDays(DaysOf(utc, jobId), "2026-10-20");
         AssertFourteenConsecutiveDays(DaysOf(tokyo, jobId), "2026-10-21");
         AssertFourteenConsecutiveDays(DaysOf(losAngeles, jobId), "2026-10-20");
     }
 
-    // New York springs forward on 2026-03-08 (a 23 hour day), Berlin falls back on 2026-10-25 (a 25 hour day).
-    // First and last instant of the transition day sit in one cell, the instant after the last one starts the next day.
     [Theory]
     [InlineData("America/New_York", "2026-03-12T15:00:00Z", "2026-03-12", "2026-03-08", "2026-03-08T05:00:00Z", "2026-03-09T03:59:00Z", "2026-03-09T04:00:00Z", "2026-03-08T04:59:00Z")]
     [InlineData("Europe/Berlin", "2026-10-28T12:00:00Z", "2026-10-28", "2026-10-25", "2026-10-24T22:00:00Z", "2026-10-25T22:59:00Z", "2026-10-25T23:00:00Z", "2026-10-24T21:59:00Z")]

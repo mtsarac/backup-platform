@@ -5,7 +5,6 @@ using BackupPlatform.StorageProviders.Local;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>The backup pipeline persists the provider identifier as its target reference, not a root path.</summary>
 public sealed class DeleteReplicaProviderResolver(IEnumerable<IStorageProvider> providers, LocalVolumes? volumes = null) : IDeleteReplicaProviderResolver
 {
     private readonly LocalStorageProvider[] _local = providers.OfType<LocalStorageProvider>().ToArray();

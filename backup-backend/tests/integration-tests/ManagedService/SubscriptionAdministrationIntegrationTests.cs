@@ -72,7 +72,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
         var current = (await CallAsync(admin, HttpMethod.Get, path)).Json.GetProperty("subscription");
         Assert.Equal(ten, current.GetProperty("planId").GetGuid());
 
-        // The superseded row was closed, never rewritten to another plan, and never reopened.
         var db = await RowsOfAsync(fixture, tenant.Id);
         Assert.Single(db, row => row.Status == SubscriptionStatus.Active);
         Assert.Equal(five, db.Single(row => row.Id.Value == firstId).PlanId.Value);
@@ -102,7 +101,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
         var current = (await CallAsync(admin, HttpMethod.Get, SubscriptionPath(tenant.Id.Value))).Json.GetProperty("subscription");
         Assert.Equal(("Active", plan), (current.GetProperty("status").GetString(), current.GetProperty("planId").GetGuid()));
         Assert.Equal(1, await OpenRowCountAsync(fixture, tenant.Id));
-        // Existing subscribers keep suspend/resume/override; only new assignments to the disabled plan are refused.
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Post, SubscriptionPath(tenant.Id.Value, "/suspend"))).Status);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Post, SubscriptionPath(tenant.Id.Value, "/resume"))).Status);
     }
@@ -124,7 +122,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
             overridden.GetProperty("effectiveStorageLimit").GetProperty("bytes").GetInt64(), overridden.GetProperty("effectiveStorageLimit").GetProperty("source").GetString()));
         Assert.Equal(5_000_000_000L, overridden.GetProperty("planStorageLimitBytes").GetInt64());
 
-        // Typed unlimited override, distinct from "no override".
         var unlimitedOverride = await CallAsync(admin, HttpMethod.Put, SubscriptionPath(tenant.Id.Value, "/storage-limit-override"), new { kind = "unlimited" });
         Assert.Equal(HttpStatusCode.OK, unlimitedOverride.Status);
         Assert.Equal((true, JsonValueKind.Null, "override"), (unlimitedOverride.Json.GetProperty("effectiveStorageLimit").GetProperty("unlimited").GetBoolean(),
@@ -132,7 +129,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
         var cleared = await CallAsync(admin, HttpMethod.Put, SubscriptionPath(tenant.Id.Value, "/storage-limit-override"), new { kind = "none" });
         Assert.Equal((false, 5_000_000_000L, "plan"), (cleared.Json.GetProperty("effectiveStorageLimit").GetProperty("unlimited").GetBoolean(),
             cleared.Json.GetProperty("effectiveStorageLimit").GetProperty("bytes").GetInt64(), cleared.Json.GetProperty("effectiveStorageLimit").GetProperty("source").GetString()));
-        // Limited override on an unlimited plan narrows it.
         await CallAsync(admin, HttpMethod.Put, SubscriptionPath(tenant.Id.Value, "/storage-limit-override"), new { kind = "limited", bytes = 3 * Gb });
         var change = await CallAsync(admin, HttpMethod.Put, path, new { planId = unlimitedPlan });
         Assert.Equal("changed", change.Json.GetProperty("outcome").GetString());
@@ -184,7 +180,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
         Assert.Equal((HttpStatusCode.Conflict, "subscription_not_active"), (again.Status, again.Error));
         Assert.Equal(1, await OpenRowCountAsync(fixture, tenant.Id));
 
-        // A suspended subscription still accepts an override edit; the same value again changes nothing and records nothing.
         world.Clock.Advance(TimeSpan.FromSeconds(2));
         var edit = await CallAsync(admin, HttpMethod.Put, SubscriptionPath(tenant.Id.Value, "/storage-limit-override"), new { kind = "limited", bytes = 7 * Gb });
         Assert.Equal(("Suspended", 7_000_000_000L), (edit.Json.GetProperty("status").GetString(), edit.Json.GetProperty("effectiveStorageLimit").GetProperty("bytes").GetInt64()));
@@ -193,7 +188,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
         world.Clock.Advance(TimeSpan.FromSeconds(2));
         Assert.Equal("Active", (await CallAsync(admin, HttpMethod.Post, SubscriptionPath(tenant.Id.Value, "/resume"))).Json.GetProperty("status").GetString());
 
-        // Changing plan while suspended starts a fresh Active row and closes the suspended one.
         world.Clock.Advance(TimeSpan.FromSeconds(2));
         await CallAsync(admin, HttpMethod.Post, SubscriptionPath(tenant.Id.Value, "/suspend"));
         world.Clock.Advance(TimeSpan.FromSeconds(2));
@@ -222,7 +216,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
         using var changeDetails = JsonDocument.Parse(audit[5].DetailsJson);
         Assert.Equal(("Suspended", 10_000_000_000L), (changeDetails.RootElement.GetProperty("previousStatus").GetString(), changeDetails.RootElement.GetProperty("planStorageLimitBytes").GetInt64()));
         Assert.Equal(rows.Single(row => row.Status == SubscriptionStatus.Superseded).Id.Value.ToString("D"), changeDetails.RootElement.GetProperty("previousSubscriptionId").GetString());
-        // The platform audit feed shows the same events for the tenant.
         var feed = await CallAsync(admin, HttpMethod.Get, $"/api/platform/audit?tenantId={tenant.Id.Value}&pageSize=100");
         Assert.Equal(6, feed.Json.GetProperty("totalCount").GetInt32());
     }
@@ -256,7 +249,6 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
             Assert.Equal((HttpStatusCode.Conflict, "subscription_expired"), (refused.Status, refused.Error));
         }
 
-        // Assigning again (even the same plan) starts a new Active row; the lapsed row is closed as Expired, not Superseded.
         var renewed = await CallAsync(admin, HttpMethod.Put, path, new { planId = plan });
         Assert.Equal(HttpStatusCode.OK, renewed.Status);
         Assert.Equal("assigned", renewed.Json.GetProperty("outcome").GetString());

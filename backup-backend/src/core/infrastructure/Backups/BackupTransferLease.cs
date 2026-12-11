@@ -4,7 +4,6 @@ using BackupPlatform.Infrastructure.Persistence;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>The row behind one storage key's transfer lease; see <see cref="BackupTransferLeaseService"/>.</summary>
 public sealed class BackupTransferLease
 {
     public long LockId { get; private set; }
@@ -23,26 +22,17 @@ internal sealed class BackupTransferLeaseConfiguration : IEntityTypeConfiguratio
     }
 }
 
-/// <summary>Timing of a transfer lease. The lease must outlive a missed renewal or two; the holder stops itself well before the database would hand the key to another writer.</summary>
 public sealed record BackupTransferLeaseOptions(TimeSpan Ttl, TimeSpan RenewEvery, TimeSpan SelfFenceMargin)
 {
     public static BackupTransferLeaseOptions Default { get; } = new(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
 }
 
-/// <summary>
-/// Mutual exclusion between the writers, verifiers and deleters of ONE storage object (and the retention sweep that must not publish absence ahead of an
-/// in-flight writer), as a short-lived DATABASE LEASE instead of a session lock: nothing holds a PostgreSQL connection or transaction while a (possibly hours-long,
-/// bandwidth-paced) transfer runs. A holder renews its row every few seconds; a holder that cannot renew in time cancels its own work
-/// (<see cref="TransferLeaseHold.Lost"/>) before the lease can expire, and a crashed holder's lease simply expires. Expiry is judged by the database clock only.
-/// Fencing is unchanged: every transfer still re-validates its attempt's lease after acquiring this one.
-/// </summary>
 public sealed class BackupTransferLeaseService(DbContextOptions<PlatformDbContext> dbOptions, BackupTransferLeaseOptions? timing = null)
 {
     private static readonly TimeSpan FirstPoll = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan MaximumPoll = TimeSpan.FromSeconds(1);
     private readonly BackupTransferLeaseOptions _timing = timing ?? BackupTransferLeaseOptions.Default;
 
-    /// <summary>Waits until no other holder owns the key, then owns it until the hold is disposed or lost.</summary>
     public async Task<TransferLeaseHold> AcquireAsync(Guid connectionId, string key, CancellationToken cancellationToken)
     {
         var lockId = BackupTransferLock.Id(connectionId, key);
@@ -81,12 +71,10 @@ public sealed class BackupTransferLeaseService(DbContextOptions<PlatformDbContex
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // The row expires by itself within the lease time; a failed release must not turn a finished transfer into an error.
         }
     }
 }
 
-/// <summary>Ownership of one storage key. <see cref="Lost"/> is cancelled when the lease could not be renewed (or was taken over): the holder must stop writing.</summary>
 public sealed class TransferLeaseHold : IAsyncDisposable
 {
     private readonly BackupTransferLeaseService _service;
@@ -102,8 +90,6 @@ public sealed class TransferLeaseHold : IAsyncDisposable
         _service = service;
         _lockId = lockId;
         _owner = owner;
-        // The fence is a timer of its own, never a check inside the renewal loop: a renewal that hangs or fails slowly cannot postpone it. It is re-armed only
-        // by a successful renewal, so the holder is told to stop Ttl - SelfFenceMargin after the database last promised the lease, whatever happens meanwhile.
         _lost.CancelAfter(timing.Ttl - timing.SelfFenceMargin);
         _renewal = RenewAsync(timing, _stop.Token);
     }
@@ -121,7 +107,6 @@ public sealed class TransferLeaseHold : IAsyncDisposable
                 var asked = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    // A hung database call must not outlast its turn: each attempt is bounded by the renewal interval.
                     using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     attempt.CancelAfter(timing.RenewEvery);
                     if (!await _service.RenewAsync(_lockId, _owner, attempt.Token).ConfigureAwait(false))
@@ -129,13 +114,12 @@ public sealed class TransferLeaseHold : IAsyncDisposable
                         await _lost.CancelAsync().ConfigureAwait(false);
                         return;
                     }
-                    // The database stamped the new expiry when the statement ran, at most `asked` ago: count the fence from the moment the request was made.
                     _lost.CancelAfter(Max(timing.Ttl - timing.SelfFenceMargin - asked.Elapsed, TimeSpan.Zero));
                     wait = timing.RenewEvery;
                 }
                 catch (Exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    wait = TimeSpan.FromSeconds(1); // database trouble: keep trying; the fence timer is already running
+                    wait = TimeSpan.FromSeconds(1);
                 }
             }
         }
@@ -152,7 +136,6 @@ public sealed class TransferLeaseHold : IAsyncDisposable
         await _stop.CancelAsync().ConfigureAwait(false);
         await _renewal.ConfigureAwait(false);
         _stop.Dispose();
-        // Owner-checked: a lease that was taken over is not ours to delete, one that merely ran into the fence still is.
         await _service.ReleaseAsync(_lockId, _owner).ConfigureAwait(false);
         _lost.Dispose();
     }
@@ -160,14 +143,9 @@ public sealed class TransferLeaseHold : IAsyncDisposable
 
 internal static class BackupTransferLeases
 {
-    /// <summary>
-    /// Takes the row if nobody holds a live lease on it. With a zero <paramref name="ttl"/> the row is taken only for the surrounding transaction (it is locked until
-    /// commit, so a writer's acquisition waits for it and then finds it expired): that is how the retention claim excludes writers without owning a lease.
-    /// </summary>
     public static async Task<bool> TryTakeAsync(PlatformDbContext context, long lockId, Guid owner, TimeSpan ttl, CancellationToken cancellationToken)
     {
         var seconds = ttl.TotalSeconds;
-        // Rows of long-dead holders and of past retention claims are not worth keeping; the sweep rides on every take because that is when the table is touched anyway. SKIP LOCKED: a concurrent sweep or a retention transaction that holds rows never makes another take wait (or deadlock) on them.
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM backup_transfer_leases WHERE "LockId" IN (
                 SELECT "LockId" FROM backup_transfer_leases WHERE "ExpiresAt" < clock_timestamp() - interval '1 hour' FOR UPDATE SKIP LOCKED)

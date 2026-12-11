@@ -199,7 +199,7 @@ public sealed class GoogleDriveOAuthService(
                     refreshToken = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(secret.Reveal())?.GetValueOrDefault("refreshToken");
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { /* Unavailable credentials must not prevent a local disconnect. */ }
+                catch {  }
             }
             var now = time.GetUtcNow();
             oldReference = connection.DetachSecret(now);
@@ -239,7 +239,6 @@ public sealed class GoogleDriveOAuthService(
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_platform.RequestTimeout);
-        // Authorization codes are single-use; a lost response is not safely retryable.
         using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint)
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -284,7 +283,6 @@ public sealed class GoogleDriveOAuthService(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
-            // Local revocation is already committed; remote revocation is best-effort.
         }
     }
 
@@ -303,7 +301,6 @@ public sealed class GoogleDriveOAuthService(
         }
         catch
         {
-            // A database outage leaves an encrypted orphan rather than deleting potentially live credentials.
         }
     }
 
@@ -311,7 +308,6 @@ public sealed class GoogleDriveOAuthService(
         db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT \"Id\" FROM tenants WHERE \"Id\" = {tenantId.Value} FOR NO KEY UPDATE", cancellationToken);
 
-    // The redirect URI is exact-match configuration (it must equal the one registered with Google); never derived from request headers.
     private string ConfiguredRedirectUri() =>
         Uri.TryCreate(_platform.RedirectUri, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && string.IsNullOrEmpty(uri.Fragment)
             ? uri.AbsoluteUri

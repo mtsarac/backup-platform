@@ -13,10 +13,6 @@ using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Restores;
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// Restore is asynchronous work for the target agent; starting one answers 202 with the restore to poll.
-/// These routes accept neither secrets nor paths nor storage keys: the target names a credential the agent holds.
-/// </summary>
 public static class RestoreEndpoints
 {
     public const int MaximumRequestBytes = 512 * 1024;
@@ -32,7 +28,6 @@ public static class RestoreEndpoints
         tenant.MapGet("/restores", ListAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<RestorePageView>();
         tenant.MapGet("/restores/{restoreId:guid}", GetAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>();
         tenant.MapPost("/restores/{restoreId:guid}/cancel", CancelAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>();
-        // Retrying the removal of a verification's own disposable database is routine; removing the only copy of a replaced database is an administrator's decision.
         tenant.MapPost("/restores/{restoreId:guid}/cleanup/retry", RetryCleanupAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>(StatusCodes.Status202Accepted);
         tenant.MapPost("/restores/{restoreId:guid}/rollback-removal", RemoveRollbackAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestoreView>(StatusCodes.Status202Accepted);
         tenant.AddEndpointFilter(async (invocationContext, next) =>
@@ -188,7 +183,6 @@ public static class RestoreEndpoints
         CancellationToken cancellationToken)
     {
         var query = list.ToQuery();
-        // Execution restores by default; Verification lists the isolated verifications of an artifact and All lists both together (what the restores page shows).
         RestorePurpose? parsedPurpose = RestorePurpose.Execution;
         if (purpose is not null)
         {

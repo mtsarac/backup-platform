@@ -1,6 +1,5 @@
 namespace BackupPlatform.Contracts.Backups;
 
-/// <summary>Explicit backend authorization for one managed object; never contains a filesystem path.</summary>
 public sealed record DeleteReplicaTaskSnapshot
 {
     public int Version { get; init; } = 1;
@@ -30,7 +29,6 @@ public sealed record DeleteReplicaLeaseResponse
     public DateTimeOffset LeaseExpiresAt { get; init; }
 }
 
-/// <summary>Success requires provider deletion followed by explicit absence verification.</summary>
 public sealed record DeleteReplicaCompletionRequest
 {
     public Guid OperationId { get; init; }

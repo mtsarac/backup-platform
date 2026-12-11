@@ -3,11 +3,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.Tools;
 
-/// <summary>
-/// Offline decryptor: needs only the .bpe file and either a PEM private key or at least <c>threshold</c> Recovery Key share files
-/// (no backend, no network, no database). The recipient is selected by the key id recorded in the artifact header, so the same tool opens
-/// tenant-wrap, platform-recovery and tenant-recovery artifacts.
-/// </summary>
 internal static class BpDecryptCli
 {
     private const string Usage =
@@ -60,7 +55,6 @@ internal static class BpDecryptCli
                 await BpeDecryptor.DecryptAsync(input, plaintext, rsa);
             }
 
-            // Only a fully authenticated stream is published under the requested name.
             File.Move(temp, outPath, overwrite: true);
             await output.WriteLineAsync($"decrypted with {match.Type.WireName()} recipient (key version {match.KeyVersion}, key_id {match.KeyId})");
             return 0;

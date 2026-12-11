@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Calls the real CLI, loading a one-time token from a protected disposable JSON file.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh

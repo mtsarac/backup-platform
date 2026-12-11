@@ -16,7 +16,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>A SignalR client shaped like a real agent: header authentication, WebSockets only, no automatic reconnect.</summary>
 internal sealed class TestHubClient : IAsyncDisposable
 {
     private readonly ConcurrentQueue<AgentServerHello> _hellos = new();
@@ -270,7 +269,6 @@ public sealed class AgentPushChannelIntegrationTests(PostgreSqlFixture fixture) 
 
         await first.Closed.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(HubConnectionState.Connected, second.Connection.State);
-        // The first connection's disconnect callback has run (or will) without removing the second's mapping.
         Assert.True(await Registry(world).Dispatcher.TrySendPollHintAsync(new AgentId(agent.AgentId), "to-second", CancellationToken.None));
         await Eventually.AssertAsync(() => second.Hints.Count > 0);
         Assert.Equal(second.Connection.ConnectionId, Registry(world).Registry.FindConnectionId(new AgentId(agent.AgentId)));

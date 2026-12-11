@@ -7,7 +7,6 @@ namespace BackupPlatform.Domain.Downloads;
 
 public enum DownloadState { Preparing, Ready, Streaming, Completed, Failed, Cancelled }
 
-/// <summary>A user-bound download and its expiring retention hold. Snapshots are never supplied by the browser.</summary>
 public sealed class DownloadSession : ITenantOwned
 {
     private DownloadSession() { TenantId = null!; StorageProvider = null!; StorageTarget = null!; Key = null!; Checksum = null!; Filename = null!; }
@@ -36,7 +35,6 @@ public sealed class DownloadSession : ITenantOwned
     public Guid ReplicaId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid? ShareId { get; private set; }
-    /// <summary>The serving host verifies private ciphertext and plaintext staging before streaming; metadata still describes stored ciphertext.</summary>
     public bool Decrypted { get; private set; }
     public Guid? AgentId { get; private set; }
     public string StorageProvider { get; private set; }

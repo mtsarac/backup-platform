@@ -4,13 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// Removes staged backup files that a crashed agent process left in the staging directory. The agent is the only party that can see
-/// that directory, and it is a directory an operator also owns, so a file is removed only when ALL of these hold: its name is exactly
-/// one the platform generates (<see cref="ManagedBackupLayout.IsManagedArtifactName"/>), it is a regular file, it is older than the
-/// configured minimum age, no attempt of this process holds it (<see cref="StagingUsageRegistry"/>) and nobody has it open. Everything
-/// else, an operator's own <c>.bak</c> included, is never touched. Nothing here logs or reports a path.
-/// </summary>
 public sealed partial class StagingCleaner
 {
     private readonly AgentStagingDirectory _directory;
@@ -35,10 +28,6 @@ public sealed partial class StagingCleaner
         _uploads = uploads;
     }
 
-    /// <summary>
-    /// Runs one sweep. Failures to list or delete are reported, never thrown. Cancellation is observed between files and surfaces as
-    /// <see cref="OperationCanceledException"/>; files already deleted stay deleted. A disabled sweep does not touch the directory.
-    /// </summary>
     public async Task<StagingCleanupReport> RunAsync(StagingCleanupOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -67,7 +56,6 @@ public sealed partial class StagingCleaner
                     if (!ManagedBackupLayout.IsManagedArtifactName(retained.Artifact.FileName) ||
                         !ManagedBackupLayout.IsManagedArtifactName(retained.SourceFile.FileName) ||
                         _registry.IsHeld(retained.Artifact.FileName) || _registry.IsHeld(retained.SourceFile.FileName)) continue;
-                    // The durable local journal remains pinned until the owning backend confirms the attempt is terminal and the remote parts of its uploads are aborted.
                     if (await _canReleaseTransfer(attemptId, cancellationToken).ConfigureAwait(false) &&
                         await AbortUploadsAsync(attemptId, retained, cancellationToken).ConfigureAwait(false))
                         retained.Release(_directory, attemptId);
@@ -81,7 +69,6 @@ public sealed partial class StagingCleaner
         return await Task.Run(() => Sweep(options, cancellationToken), CancellationToken.None).ConfigureAwait(false);
     }
 
-    /// <summary>True when nothing remote is left to abort. A failed abort keeps the journal, so the next sweep retries it; without an aborter an upload is never forgotten.</summary>
     private async Task<bool> AbortUploadsAsync(Guid attemptId, RetainedTransfer retained, CancellationToken cancellationToken)
     {
         foreach (var upload in retained.Uploads ?? [])
@@ -141,7 +128,6 @@ public sealed partial class StagingCleaner
                 continue;
             }
 
-            // Checked right before the delete, after everything above: the shorter the gap, the smaller the window for a new attempt to claim the name.
             if (_registry.IsHeld(file.Name) || RetainedTransfer.IsPinned(_directory, file.Name))
             {
                 tally.KeptInUse++;

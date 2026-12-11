@@ -1,6 +1,5 @@
 namespace BackupPlatform.Domain.Storage;
 
-/// <summary>Global physical-byte admission; expired leases remain admitted until their tracked files are removed.</summary>
 public sealed class GoogleDriveStagingReservation
 {
     private GoogleDriveStagingReservation()

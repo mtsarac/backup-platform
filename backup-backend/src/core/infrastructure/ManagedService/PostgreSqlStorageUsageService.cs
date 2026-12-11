@@ -16,11 +16,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// Reads the usage projection and recomputes it from the source tables. Every method works by explicit tenant id under platform operations;
-/// the endpoints that call it are the authorization boundary. Anything that writes holds the tenant lock for its whole transaction, so a
-/// recomputation sees a consistent snapshot of what lifecycle writers have committed and they wait for it, never the other way round.
-/// </summary>
 public sealed class PostgreSqlStorageUsageService(
     DbContextOptions<PlatformDbContext> options, QuotaOptions quota, ILogger<PostgreSqlStorageUsageService> logger) : IStorageUsageService
 {
@@ -45,18 +40,12 @@ public sealed class PostgreSqlStorageUsageService(
         var view = await ReadCurrentAsync(context, tenantId, cancellationToken) ?? await InitializeAsync(context, tenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
-        // The projection was verified current against this very policy a moment ago; a concurrent change shows on the next read.
         return TenantQuotaStatus.Resolve(entitlement, policy, view.UsedBytes, view.ReservedBytes, view.CalculatedAt) with
         {
             Plan = await ReadPlanSummaryAsync(context, entitlement, cancellationToken)
         };
     }
 
-    /// <summary>
-    /// One tenant's derived standing as plain columns, so the database can filter, sort and page on it. <see cref="Used"/> and <see cref="State"/> are null
-    /// without a usage record (sorted last); <see cref="Limit"/> is null when unlimited or without a subscription. Only used to choose and order the rows;
-    /// the values shown come from the one resolver in <see cref="ResolveStandingsAsync"/>, and a test holds the two in agreement.
-    /// </summary>
     private sealed class Standing
     {
         public required TenantId TenantId { get; init; }
@@ -71,13 +60,8 @@ public sealed class PostgreSqlStorageUsageService(
         .Text("tenant", row => row.Name)
         .Value("used", row => row.Used)
         .Value("quota", row => row.Limit)
-        // The quota state sorts by its Turkish label: Kota aşıldı, Kritik, Normal, Sınırsız, Uyarı.
         .Ordinal("state", row => row.State, QuotaState.OverQuota, QuotaState.Critical, QuotaState.Normal, QuotaState.Unlimited, QuotaState.Warning);
 
-    /// <summary>
-    /// The M1 and quota rules of <see cref="TenantEntitlement.Resolve"/> and <see cref="QuotaStateResolver.Resolve"/> restated as one SQL query (current subscription
-    /// by <see cref="PostgreSqlTenantEntitlementReader.OpenFirst"/>, override over plan limit, policy by the plan's reference else the default, thresholds in integers).
-    /// </summary>
     private static IQueryable<Standing> Standings(PlatformDbContext context, IQueryable<Tenant> tenants, DateTimeOffset now) =>
         from tenant in tenants
         let sub = context.TenantSubscriptions.Where(row => row.TenantId == tenant.Id)
@@ -136,7 +120,6 @@ public sealed class PostgreSqlStorageUsageService(
 
     private sealed record TenantName(TenantId Id, string Name);
 
-    /// <summary>Resolves the tenants with three set-based reads (subscriptions, plans, projections; the policies are passed in), however many tenants there are.</summary>
     private static async Task<List<TenantStorageUsageListItem>> ResolveStandingsAsync(
         PlatformDbContext context, List<TenantName> tenants, List<QuotaPolicy> enabledPolicies, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -202,8 +185,6 @@ public sealed class PostgreSqlStorageUsageService(
         {
             await using var context = PlatformOperationsDbContext.Create(options);
             var at = now.ToUniversalTime();
-            // A reservation past its expiry whose run still holds a live lease is kept by the release itself; leaving it out here keeps such tenants
-            // from taking batch slots every tick.
             withExpired = await context.QuotaReservations.AsNoTracking()
                 .Where(row => row.ReleasedAt == null && row.ExpiresAt <= at
                     && !context.BackupRunAttempts.Any(attempt => attempt.RunId == row.RunId && attempt.TenantId == row.TenantId
@@ -263,7 +244,6 @@ public sealed class PostgreSqlStorageUsageService(
         }
     }
 
-    /// <summary>The stored row when it exists and was computed under the tenant's current policy; null otherwise. No lock: it is a plain read.</summary>
     private static async Task<TenantStorageUsageView?> ReadCurrentAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken)
     {
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);

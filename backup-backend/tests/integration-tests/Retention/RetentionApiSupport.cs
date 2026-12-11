@@ -7,18 +7,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>A backup the platform accepted through the agent API: the ids to find it again and the key its replica claims.</summary>
 internal sealed record AcceptedBackup(Guid JobId, Guid RunId, Guid AttemptId, Guid ArtifactId, string Key, DateTimeOffset AcceptedAt);
 
-/// <summary>
-/// Helpers for retention tests that go through the real HTTP API only: jobs with retention policies, backups completed the way an agent completes
-/// them, artifact reads and the retention worker driven by hand at the scenario clock's time.
-/// </summary>
 internal static class RetentionApiSupport
 {
     public const string ManagedFileName = "Master_20261005T053015Z_a1b2c3d4_FULL.bak";
 
-    /// <summary>Retention enabled with operational minimums low enough for second-scale policies; sweeps and timers stay out of the way.</summary>
     public static Dictionary<string, string?> WorkerConfiguration(string? localStorageRoot = null)
     {
         var configuration = new Dictionary<string, string?>
@@ -66,11 +60,6 @@ internal static class RetentionApiSupport
         return AgentWorld.ReadJson(response);
     }
 
-    /// <summary>
-    /// Starts a run of <paramref name="jobId"/> and completes it as an agent would, reporting one replica of local/default under the key
-    /// <paramref name="keyOf"/> returns. <paramref name="beforeComplete"/> runs just before the completion reaches the backend (stage the file there).
-    /// The completion is accepted at whatever the scenario clock then says, which is what retention must be computed from.
-    /// </summary>
     public static async Task<AcceptedBackup> AcceptBackupAsync(
         BackupApiScenario scenario, Guid jobId, Func<TaskClaim, string>? keyOf = null, Action<string>? beforeComplete = null, TimeSpan? agentWorkTakes = null)
     {
@@ -83,7 +72,6 @@ internal static class RetentionApiSupport
         var reported = request.Artifact!;
         request = request with { Artifact = reported with { Replicas = [reported.Replicas[0] with { Key = key }] } };
         beforeComplete?.Invoke(key);
-        // The agent built its report before the work finished; the backend accepts it later, and only its own clock counts.
         if (agentWorkTakes is { } takes) scenario.Clock.Advance(takes);
         var acceptedAt = scenario.Clock.GetUtcNow();
         using var response = await scenario.CompleteRawAsync(claim, request);
@@ -92,7 +80,6 @@ internal static class RetentionApiSupport
         return new AcceptedBackup(jobId, runId, claim.AttemptId, artifact.GetProperty("id").GetGuid(), key, acceptedAt);
     }
 
-    /// <summary>The managed-layout key an agent writes for this attempt of <paramref name="scenario"/>'s tenant.</summary>
     public static string ManagedKey(BackupApiScenario scenario, Guid jobId, TaskClaim claim) =>
         $"{ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, jobId, claim.RunId, claim.AttemptId)}/{ManagedFileName}";
 
@@ -101,10 +88,6 @@ internal static class RetentionApiSupport
 
     public static JsonElement ReplicaOf(JsonElement artifact) => Assert.Single(artifact.GetProperty("replicas").EnumerateArray());
 
-    /// <summary>
-    /// Reads an artifact. The scenario clock also drives the browser session's lifetime, so a test that moves it by days outlives the admin
-    /// session it started with; the read then signs in again instead of failing on an expired cookie.
-    /// </summary>
     public static async Task<JsonElement> ArtifactAsync(BackupApiScenario scenario, Guid artifactId, BrowserSession? session = null)
     {
         var path = scenario.Root + $"/backup-artifacts/{artifactId}";
@@ -130,7 +113,6 @@ internal static class RetentionApiSupport
     public static bool IsNull(JsonElement element, string property) =>
         !element.TryGetProperty(property, out var value) || value.ValueKind == JsonValueKind.Null;
 
-    // ---- the worker, driven without timers ----
 
     public static BackupRetentionWorker WorkerOf(BackupApiScenario scenario) => scenario.World.Factory.Services.GetRequiredService<BackupRetentionWorker>();
 

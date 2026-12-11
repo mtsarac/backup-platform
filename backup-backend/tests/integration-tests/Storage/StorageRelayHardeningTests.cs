@@ -42,7 +42,6 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal("agent_direct_required", AgentWorld.ReadJson(response).GetProperty("error").GetString());
     }
 
-    /// <summary>The fixture agent declares direct storage; an agent that never did is the one the backend must not relay for.</summary>
     private async Task RemoveDirectCapabilityAsync(BackupApiScenario scenario)
     {
         await using var db = fixture.CreatePlatformContext();
@@ -345,7 +344,6 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
                 && e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("DELETE") == true);
         Assert.False(hasDeleteCatalogOnRestore);
     }
-    // A seekable StreamContent would let HttpClient send Content-Length; this one always goes out chunked.
     private sealed class UnknownLengthContent(byte[] bytes) : HttpContent
     {
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(bytes).AsTask();

@@ -16,10 +16,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>
-/// A provider that exists only in tests: the built-in descriptors carry no secret fields, so this one (one required config field, one required
-/// secret field) lets the suites prove that a credential value never reaches a view, an audit event or a row.
-/// </summary>
 internal static class VaultProvider
 {
     public const string Type = "vault";
@@ -34,7 +30,6 @@ internal static class VaultProvider
     public static IStorageProviderCatalog Catalog() => new StorageProviderCatalog([.. BuiltInStorageProviders.All, Descriptor]);
 }
 
-/// <summary>Succeeds only when the stored secret resolves, and never repeats it: what a real tester does with credentials.</summary>
 internal sealed class VaultTester : IStorageConnectionTester
 {
     public string ProviderType => VaultProvider.Type;
@@ -52,10 +47,6 @@ internal sealed class VaultTester : IStorageConnectionTester
     }
 }
 
-/// <summary>
-/// Real stores, real PostgreSQL, a real Data Protection secret store. Every method returns independent objects (own pool) so racing callers behave
-/// like separate backend nodes.
-/// </summary>
 internal sealed class ConnectionWorld(PostgreSqlFixture database)
 {
     public static readonly DateTimeOffset Now = QuotaWorld.T0;
@@ -78,7 +69,6 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public Task<TenantId> TenantAsync() => Quota.Harness.AddTenantAsync();
 
-    /// <summary>The tenant's two system connections (materialized by the first list).</summary>
     public async Task<(StorageConnection Local, StorageConnection Central)> DefaultsAsync(TenantId tenantId)
     {
         var list = await Store().ListAsync(tenantId, default) ?? throw new InvalidOperationException("The tenant does not exist.");
@@ -90,7 +80,6 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
         TenantId tenantId, string name, string providerType, StorageOwnership ownership = StorageOwnership.TenantManaged, string? quotaScope = null) =>
         new(Guid.NewGuid(), tenantId, name, providerType, ownership, quotaScope, null, isDefault: false, Now);
 
-    /// <summary>Adds a connection through the store (no per-provider limit) and returns it as stored.</summary>
     public async Task<StorageConnection> AddAsync(
         TenantId tenantId, string name, string providerType, StorageOwnership ownership = StorageOwnership.TenantManaged, string? quotaScope = null)
     {
@@ -168,10 +157,6 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
         await command.ExecuteNonQueryAsync();
     }
 
-    /// <summary>
-    /// The independent SQL oracle of the replicas still occupying storage, filtered by the connection the replica lives on (joined by the replica's own
-    /// connection id, not by provider). Logical counts an artifact once, physical every replica.
-    /// </summary>
     public static async Task<(long Logical, long Physical)> OracleAsync(string connectionString, TenantId tenantId, string? providerType = null, string? ownership = null, string? quotaScope = null)
     {
         await using var connection = new NpgsqlConnection(connectionString);

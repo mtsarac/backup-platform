@@ -9,17 +9,8 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
-/// <summary>
-/// One run of the restore pipeline and everything it learns on the way. The stage methods either complete or throw
-/// <see cref="RestoreStageFailedException"/> with an already classified, user-safe failure; <see cref="RunAsync"/> is the only place that
-/// turns that (or cancellation, or anything unexpected) into a result, and the only place that cleans up. The one fact it must never lose is
-/// what the target database was left as: the target is untouched until the provider's execute call starts, so everything before it is
-/// <see cref="DatabaseRestoreTargetState.NotModified"/>, and an execute call that did not report its own state leaves it
-/// <see cref="DatabaseRestoreTargetState.Unknown"/>.
-/// </summary>
 internal sealed class DatabaseRestoreExecution
 {
-    /// <summary>Bounded copy buffer: the replica is streamed through this block, never held in memory as a whole.</summary>
     private const int CopyBufferSize = 1024 * 1024;
 
     private readonly DatabaseRestorePipelineRequest _request;
@@ -72,7 +63,6 @@ internal sealed class DatabaseRestoreExecution
 
     public async Task<DatabaseRestorePipelineResult> RunAsync(CancellationToken cancellationToken)
     {
-        // The hold outlives every cleanup below: until the very end of the run the staging sweeper must see the staged copy as in use.
         try
         {
             return await RunCoreAsync(cancellationToken).ConfigureAwait(false);
@@ -118,10 +108,8 @@ internal sealed class DatabaseRestoreExecution
                 exception);
         }
 
-        // Whatever happened, a verification's disposable database is dropped before anything else is reported: it is a full copy of a customer's data.
         await CleanUpVerificationDatabaseAsync().ConfigureAwait(false);
 
-        // Always, whatever happened: the staged copy is a full copy of a customer's database backup.
         CleanUpStagedCopy();
 
         if (failure is null)
@@ -141,7 +129,6 @@ internal sealed class DatabaseRestoreExecution
         _tracker.Enter(RestoreExecutionStage.Preparing);
         var (provider, storage) = ResolveProviders();
 
-        // A stage boundary is a cancellation point whatever the providers do with the token: nothing starts after a cancellation was requested.
         cancellationToken.ThrowIfCancellationRequested();
         await PrepareAsync(provider, storage, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -191,7 +178,6 @@ internal sealed class DatabaseRestoreExecution
         return (_provider, _storage);
     }
 
-    // ---- Preparing ------------------------------------------------------------------------------------------------------------
 
     private async Task PrepareAsync(IDatabaseRestoreProvider provider, IStorageProvider storage, CancellationToken cancellationToken)
     {
@@ -219,7 +205,6 @@ internal sealed class DatabaseRestoreExecution
         FailOnFailedItem(report, stage);
     }
 
-    /// <summary>The replica key must be one the platform wrote for THIS tenant: a key of another tenant is never read, however it got here.</summary>
     private void ValidateKey(RestoreExecutionStage stage)
     {
         if (!ManagedBackupLayout.TryParseStorageKey(_request.StorageKey.Value, out var parsed) || parsed is null || parsed.IsPartial)
@@ -237,7 +222,6 @@ internal sealed class DatabaseRestoreExecution
         Pass(RestorePipelineReasons.Checks.SourceKey, "replica-key-valid", "The replica's storage key belongs to this tenant.");
     }
 
-    /// <summary>What only the agent can know: its own side of the staging directory exists, is writable and has room for the whole replica.</summary>
     private void InspectStagingDirectory(RestoreExecutionStage stage)
     {
         var access = _staging.Inspect();
@@ -272,7 +256,6 @@ internal sealed class DatabaseRestoreExecution
         }
     }
 
-    /// <summary>The replica must still exist, with the size it was published with; a different size means the bytes changed since.</summary>
     private async Task CheckReplicaAsync(IStorageProvider storage, RestoreExecutionStage stage, CancellationToken cancellationToken)
     {
         StorageObjectMetadata? metadata;
@@ -306,14 +289,12 @@ internal sealed class DatabaseRestoreExecution
         Pass(RestorePipelineReasons.Checks.SourceReplica, "replica-present", "The replica exists and has the recorded size.");
     }
 
-    // ---- DownloadingArtifact --------------------------------------------------------------------------------------------------
 
     private async Task DownloadAsync(IStorageProvider storage, CancellationToken cancellationToken)
     {
         const RestoreExecutionStage stage = RestoreExecutionStage.DownloadingArtifact;
         _tracker.Enter(stage);
 
-        // Held before the file exists: the name must be protected from the staging sweeper from the first byte on.
         var name = ManagedBackupLayout.StagedFileName("restore", _startedAt, Guid.NewGuid());
         if (_usage is not null)
         {
@@ -343,7 +324,6 @@ internal sealed class DatabaseRestoreExecution
             FileStream target;
             try
             {
-                // CreateNew: a staged file is never appended to or silently replaced.
                 target = StagedFile.CreateNew(_staging.FilePath(name));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -358,7 +338,6 @@ internal sealed class DatabaseRestoreExecution
         }
     }
 
-    /// <summary>Streams the replica through one bounded buffer into the staged file, hashing the very bytes that are written when the checksum is to be verified.</summary>
     private async Task CopyAsync(Stream source, FileStream target, RestoreExecutionStage stage, CancellationToken cancellationToken)
     {
         var expected = _request.ExpectedSizeBytes;
@@ -390,7 +369,6 @@ internal sealed class DatabaseRestoreExecution
 
                 if (_copiedBytes + read > expected)
                 {
-                    // More bytes than the replica was published with: stop here instead of filling the staging volume with them. The verification reports it.
                     _copyOverflow = true;
                     break;
                 }
@@ -429,9 +407,7 @@ internal sealed class DatabaseRestoreExecution
         }
     }
 
-    // ---- VerifyingChecksum ----------------------------------------------------------------------------------------------------
 
-    /// <summary>Nothing of the target has been touched yet, so a copy that is not exactly the published replica ends the restore right here.</summary>
     private void VerifyChecksum()
     {
         const RestoreExecutionStage stage = RestoreExecutionStage.VerifyingChecksum;
@@ -470,12 +446,7 @@ internal sealed class DatabaseRestoreExecution
         _tracker.Report(stage, 100, expected, expected);
     }
 
-    // ---- Decryption (part of VerifyingChecksum) -------------------------------------------------------------------------------
 
-    /// <summary>
-    /// An encrypted replica is decrypted into a SECOND staged file and only that file ever reaches the engine. The plaintext must hash to the
-    /// recorded source checksum first, so neither a tampered ciphertext nor a wrong key can put unauthenticated bytes into the target.
-    /// </summary>
     private async Task DecryptAsync(CancellationToken cancellationToken)
     {
         if (_request.Decryption is not { } decryption)
@@ -499,7 +470,6 @@ internal sealed class DatabaseRestoreExecution
             await using var plaintext = StagedFile.CreateNew(_staging.FilePath(plaintextName));
             await BpeDecryptor.DecryptAsync(ciphertext, plaintext, async (recipients, token) =>
             {
-                // The backend unwraps the key it stored for this artifact; a header without a tenant-wrap recipient cannot be that artifact.
                 if (!recipients.Any(recipient => recipient.Type == BpeRecipientType.TenantWrap))
                 {
                     throw new BpeFormatException("The artifact has no tenant recipient.");
@@ -543,11 +513,9 @@ internal sealed class DatabaseRestoreExecution
         }
 
         _stagedName = plaintextName;
-        // Best effort: the ciphertext is no longer needed, and the final clean-up retries whatever stays behind.
         _staging.TryDeleteFile(ciphertextName);
     }
 
-    // ---- InspectingBackup -----------------------------------------------------------------------------------------------------
 
     private async Task InspectAsync(IDatabaseRestoreProvider provider, CancellationToken cancellationToken)
     {
@@ -608,10 +576,6 @@ internal sealed class DatabaseRestoreExecution
         _warnings.AddRange(_plan.Warnings);
     }
 
-    /// <summary>
-    /// The plan repeats target checks the pre-check already ran (same ids). Each id is reported once: the worse status wins, so a check that got worse
-    /// while planning still shows and still stops the restore; an unchanged repeat adds nothing.
-    /// </summary>
     private void MergePlanItems(IEnumerable<BackupPreCheckItem> items)
     {
         foreach (var item in items)
@@ -628,7 +592,6 @@ internal sealed class DatabaseRestoreExecution
         }
     }
 
-    // Skipped is "not evaluated": it never hides a real answer.
     private static int Severity(BackupPreCheckStatus status) => status switch
     {
         BackupPreCheckStatus.Skipped => 0,
@@ -637,11 +600,9 @@ internal sealed class DatabaseRestoreExecution
         _ => 3
     };
 
-    // ---- PreparingTarget / Restoring / Finalizing -----------------------------------------------------------------------------
 
     private async Task ExecuteAsync(IDatabaseRestoreProvider provider, CancellationToken cancellationToken)
     {
-        // Last point at which a cancellation provably leaves the target alone.
         cancellationToken.ThrowIfCancellationRequested();
         _tracker.Enter(RestoreExecutionStage.PreparingTarget);
 
@@ -664,7 +625,6 @@ internal sealed class DatabaseRestoreExecution
                 "The restore request is not valid.", exception);
         }
 
-        // From the moment the provider is called the target may change; an answer that does not state the target's condition leaves it unknown.
         _executeStarted = true;
         try
         {
@@ -690,7 +650,6 @@ internal sealed class DatabaseRestoreExecution
         _tracker.Enter(RestoreExecutionStage.Finalizing);
     }
 
-    // ---- Verifying / CleaningUp -----------------------------------------------------------------------------------------------
 
     private async Task VerifyAsync(IDatabaseRestoreProvider provider, CancellationToken cancellationToken)
     {
@@ -731,10 +690,6 @@ internal sealed class DatabaseRestoreExecution
         throw Fail(stage, code, reason, failed?.Message ?? "The restored database did not pass its verification checks.");
     }
 
-    /// <summary>
-    /// Removes the disposable database once the verification ended, however it ended. Runs on its own bounded token, never the run's: a cancelled or timed-out restore is exactly
-    /// when a half-restored copy of customer data is left behind. Never throws; a failed removal is reported so the backend keeps it owed and retries.
-    /// </summary>
     private async Task CleanUpVerificationDatabaseAsync()
     {
         if (_request.Purpose != RestorePipelinePurpose.Verification || !_executeStarted)
@@ -777,7 +732,6 @@ internal sealed class DatabaseRestoreExecution
         }
     }
 
-    // ---- results --------------------------------------------------------------------------------------------------------------
 
     private void CleanUpStagedCopy()
     {
@@ -786,7 +740,6 @@ internal sealed class DatabaseRestoreExecution
             return;
         }
 
-        // Every file the run staged, not just the last one: a failed decryption leaves ciphertext and a partial plaintext behind.
         if (_stagedFiles.Select(_staging.TryDeleteFile).ToArray().All(deleted => deleted))
         {
             _stagingCleanup = new StagingCleanup(StagingCleanupStatus.Deleted);
@@ -809,7 +762,6 @@ internal sealed class DatabaseRestoreExecution
             Status = status,
             FinalStage = finalStage,
             Failure = failure,
-            // A verification only ever creates its own disposable database, whose fate is Verification.Cleanup; no database the user owns is touched.
             TargetState = _request.Purpose == RestorePipelinePurpose.Verification
                 ? DatabaseRestoreTargetState.NotModified
                 : executed?.TargetState ?? (_executeStarted ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified),
@@ -834,9 +786,7 @@ internal sealed class DatabaseRestoreExecution
         };
     }
 
-    // ---- failure helpers ------------------------------------------------------------------------------------------------------
 
-    /// <summary>The first failed item decides: its reason, then its cause, then "pre-check failed".</summary>
     private void FailOnFailedItem(BackupPreCheckReport report, RestoreExecutionStage stage)
     {
         if (report.CanProceed)
@@ -868,7 +818,6 @@ internal sealed class DatabaseRestoreExecution
             : FailCheck(stage, code, checkId, reason, exception.Message, exception: exception);
     }
 
-    /// <summary>A failure to create or write the staged file: a full volume is a space problem, anything else is a staging problem.</summary>
     private RestoreStageFailedException StagingWriteFailure(RestoreExecutionStage stage, Exception exception) =>
         IsDiskFull(exception)
             ? Fail(stage, RestoreAgentFailureCodes.InsufficientDiskSpace, RestorePipelineReasons.StagingInsufficientSpace,
@@ -876,7 +825,6 @@ internal sealed class DatabaseRestoreExecution
             : Fail(stage, RestoreAgentFailureCodes.StagingInvalid, RestorePipelineReasons.StagingWriteFailed,
                 "The backup file could not be written to the staging directory. Check the agent's access to it.", exception);
 
-    // Windows: ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL as HRESULTs. Unix: ENOSPC and Linux EDQUOT, which .NET exposes as the IOException's HResult.
     internal static bool IsDiskFull(Exception exception) =>
         exception is IOException { HResult: unchecked((int)0x80070070) or unchecked((int)0x80070027) or 28 or 122 };
 
@@ -886,7 +834,6 @@ internal sealed class DatabaseRestoreExecution
     private void Warn(string checkId, string reason, string message) =>
         _preCheck.Add(new BackupPreCheckItem(checkId, BackupPreCheckStatus.Warning, reason, message));
 
-    /// <summary>A failure that is also a pre-check item, so the user sees which check stopped the restore.</summary>
     private RestoreStageFailedException FailCheck(
         RestoreExecutionStage stage,
         string code,
@@ -915,7 +862,6 @@ internal sealed class DatabaseRestoreExecution
     }
 }
 
-/// <summary>A stage ended in a classified failure. Carries the failure only; the exception that caused it was logged where it was classified.</summary>
 internal sealed class RestoreStageFailedException(RestorePipelineFailure failure) : Exception(failure.Message)
 {
     public RestorePipelineFailure Failure { get; } = failure;

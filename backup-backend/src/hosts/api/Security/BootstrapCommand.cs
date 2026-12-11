@@ -7,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>One-time CLI provisioning using externally supplied credentials; never exposed over HTTP.</summary>
 internal static class BootstrapCommand
 {
     public static async Task ExecuteAsync(IServiceProvider services)

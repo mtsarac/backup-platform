@@ -12,15 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// The admission gate for a NEW BackupRun: tenant standing (M1 entitlement) and quota, decided and reserved in one transaction under the
-/// tenant lock, so two admissions for one tenant can never both read the same free capacity. Backup orchestration sees only
-/// <see cref="IBackupAdmissionPolicy"/>; every plan, policy and usage detail stays here.
-/// </summary>
-/// <remarks>
-/// The run and schedule stores call it inside their own (agent-locked) transaction, so the reservation and the run are created or discarded together;
-/// <see cref="AdmitNewRunAsync"/> is the same decision in a transaction of its own.
-/// </remarks>
 public sealed class PostgreSqlBackupAdmissionPolicy(
     DbContextOptions<PlatformDbContext> options, QuotaOptions quota, ILogger<PostgreSqlBackupAdmissionPolicy> logger) : IBackupAdmissionPolicy, ITransactionBoundBackupAdmission
 {
@@ -34,7 +25,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         return decision;
     }
 
-    /// <summary>The stores' path: the decision and its reservation join the transaction that creates the run.</summary>
     Task<BackupAdmissionDecision> ITransactionBoundBackupAdmission.AdmitAsync(PlatformDbContext context, BackupAdmissionRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -65,7 +55,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
 
         if (await TenantUsageEngine.ReleaseStaleReservationsAsync(context, request.TenantId, request.Now, cancellationToken) > 0)
         {
-            // The projection may not exist yet; EnsureCurrent below computes the reserved figure from the (already corrected) reservations.
             await TenantUsageEngine.RefreshReservedAsync(context, request.TenantId, cancellationToken);
         }
         var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, request.TenantId, policy, request.Now, cancellationToken);
@@ -116,11 +105,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         return BackupAdmissionDecision.Admitted;
     }
 
-    /// <summary>
-    /// Decides the additional counted bytes of a repair. Without <paramref name="reserveOn"/> it only reads (an early answer); with it, the caller
-    /// holds the tenant lock in its transaction, and an allowed decision sets the hold on the operation so the check and the reservation are one
-    /// step. The operation's own current hold is excluded, so a repair that is re-admitted never competes with itself.
-    /// </summary>
     internal static async Task<BackupAdmissionDecision> AdmitReplicaRepairAsync(
         PlatformDbContext context,
         TenantId tenantId,
@@ -173,10 +157,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         return BackupAdmissionDecision.Admitted;
     }
 
-    /// <summary>
-    /// The first-backup decision on the measured artifact size, inside the caller's transaction (agent and tenant already locked). Reserves exactly
-    /// the counted bytes or refuses; a reservation made by this decision is final and a repeated call with the same size is a no-op.
-    /// </summary>
     internal static async Task<MeasuredOutcome> DecideMeasuredSizeAsync(
         PlatformDbContext context, TenantId tenantId, BackupRun run, long sizeBytes, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -193,7 +173,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
         var decision = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, bytes);
         if (!decision.Allowed) return decision.DenialCode == QuotaAdmissionDecision.QuotaExceededCode ? MeasuredOutcome.Denied : MeasuredOutcome.Conflict;
-        // A live run's reservation never expires by time, so the default lifetime only bounds an abandoned row
         if (await TenantUsageEngine.InsertReservationAsync(context, tenantId, run.Id, bytes, now, new QuotaOptions().ReservationTimeToLive, cancellationToken) != 1)
             return MeasuredOutcome.Conflict;
         await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -204,10 +183,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         return MeasuredOutcome.Reserved;
     }
 
-    /// <summary>
-    /// Grows the run's hold to the staged artifact size inside the caller's transaction (tenant already locked). <c>Adjusted</c> is false when nothing
-    /// needed changing (the answer is <c>Granted</c>); otherwise the hold fits the limit (<c>Granted</c>) or does not.
-    /// </summary>
     internal static async Task<(bool Granted, bool Adjusted)> AdjustQuotaReservationAsync(
         PlatformDbContext context, TenantId tenantId, BackupRun run, Guid attemptId, long sizeBytes, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -224,7 +199,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var prior = await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken, run.Id, attemptId);
         var size = sizeBytes * copies.Value;
         if (prior > long.MaxValue - size) return (false, false);
-        // Partial destination bytes may not yet be recorded, so a repeated adjustment must not release the existing hold.
         var desired = Math.Max(reservation.Bytes, prior + size);
         var consumed = await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken, run.Id);
         var ownRemaining = Math.Max(0, reservation.Bytes - consumed);
@@ -275,7 +249,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    /// <summary>History supplies only the artifact size; the current resolved destination snapshot supplies its counted copies.</summary>
     private static async Task<long?> EstimateAsync(PlatformDbContext context, BackupAdmissionRequest request, QuotaPolicy policy, CancellationToken cancellationToken)
     {
         var configuration = request.Configuration ?? await context.BackupJobs.AsNoTracking()
@@ -294,5 +267,4 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
     }
 }
 
-/// <summary>Result of the first-backup size decision.</summary>
 internal enum MeasuredOutcome { Conflict, Reserved, Denied }

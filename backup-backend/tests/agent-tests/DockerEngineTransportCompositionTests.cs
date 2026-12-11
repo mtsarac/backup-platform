@@ -18,7 +18,6 @@ public sealed class DockerEngineTransportCompositionTests
 
         var transport = Assert.IsType<DockerEngineHttpTransport>(provider.GetRequiredService<IDockerEngineTransport>());
 
-        // Only the parameterless constructor builds the Unix-socket / named-pipe client and owns it; an injected client reaches no Docker daemon.
         var owns = typeof(DockerEngineHttpTransport).GetField("ownsClient", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Assert.True((bool)owns.GetValue(transport)!);
     }

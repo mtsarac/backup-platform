@@ -59,7 +59,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             }
             catch
             {
-                // Expected when response stream is aborted on revocation cancellation.
             }
         });
 
@@ -114,7 +113,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
     {
         var gate = new StreamGate(firstChunkBytes: 300);
         var gates = new ConcurrentQueue<StreamGate>([gate]);
-        // Set ReconciliationInterval to 60s on Host A so only LISTEN/NOTIFY can stop the stream within the 3s bound.
         await using var hostAScenario = await CreateGatedScenarioAsync(fixture, gates, new Dictionary<string, string?>
         {
             ["Downloads:ShareRevocation:EnableListenNotify"] = "true",
@@ -159,7 +157,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(1, hostARegistry.Count);
         Assert.Equal(0, hostBRegistry.Count);
 
-        // Revoke the share on Host B while the stream is running on Host A.
         var sw = Stopwatch.StartNew();
         using var revokeOnHostB = await adminOnHostB.SendAsync(
             HttpMethod.Post,
@@ -192,7 +189,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
     {
         var gate = new StreamGate(firstChunkBytes: 128);
         var gates = new ConcurrentQueue<StreamGate>([gate]);
-        // Disable LISTEN/NOTIFY on Host A and configure a 200ms reconciliation interval.
         await using var hostAScenario = await CreateGatedScenarioAsync(fixture, gates, new Dictionary<string, string?>
         {
             ["Downloads:ShareRevocation:EnableListenNotify"] = "false",
@@ -225,7 +221,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         await gate.FirstChunkTransferred.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(1, hostARegistry.Count);
 
-        // Simulate a revoke on another node whose NOTIFY was dropped by updating RevokedAtUtc directly in PostgreSQL without calling Host A's registry.
         var sw = Stopwatch.StartNew();
         var revokedAt = hostAScenario.Backup.Clock.GetUtcNow();
         await using (var db = fixture.CreatePlatformContext())
@@ -296,7 +291,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         var registry = scenario.World.Factory.Services.GetRequiredService<ActiveDownloadRegistry>();
         Assert.Equal(2, registry.Count);
 
-        // Revoke Share A only.
         using var revokeA = await scenario.Admin.SendAsync(
             HttpMethod.Post,
             $"{scenario.Root}/backup-shares/{shareA}/revoke",
@@ -307,7 +301,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.False(registry.ContainsSession(sessionA));
         Assert.True(registry.ContainsSession(sessionB));
 
-        // Release Share B's remaining bytes so it can finish.
         gateB.ReleaseRemainder.TrySetResult();
         using var responseB = await streamBTask.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(HttpStatusCode.OK, responseB.StatusCode);
@@ -405,7 +398,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         var streamTask = Task.Run(async () => await platform.Client.GetAsync(contentUrl));
         await gate.FirstChunkTransferred.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        // Expire the share in the database while the stream is actively running.
         var now = scenario.Backup.Clock.GetUtcNow();
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -415,7 +407,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             await context.SaveChangesAsync();
         }
 
-        // Run reconciliation explicitly and allow background reconciliation ticks to run while expired.
         var worker = scenario.World.Factory.Services.GetRequiredService<ShareRevocationCancellationWorker>();
         await worker.ReconcileOnceAsync(default);
         await Task.Delay(250);
@@ -473,35 +464,30 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         var task = await DownloadAgentApiTests.ClaimAsync(scenario);
         var leaseToken = task.GetProperty("leaseToken").GetGuid();
 
-        // Verify lease renewal succeeds before revocation.
         using var initialRenew = await scenario.World.SendAgentAsync(
             HttpMethod.Post, $"/api/agent/downloads/{sessionId}/lease",
             scenario.Backup.Agent.CredentialId, scenario.Backup.Agent.Secret,
             body: new { leaseToken });
         Assert.Equal(HttpStatusCode.OK, initialRenew.StatusCode);
 
-        // Revoke the share.
         using var revoke = await scenario.Admin.SendAsync(
             HttpMethod.Post,
             $"{scenario.Root}/backup-shares/{shareId}/revoke",
             new { reason = "Revoke during agent-direct download" });
         Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
 
-        // 1. Lease renewal is refused.
         using var refusedRenew = await scenario.World.SendAgentAsync(
             HttpMethod.Post, $"/api/agent/downloads/{sessionId}/lease",
             scenario.Backup.Agent.CredentialId, scenario.Backup.Agent.Secret,
             body: new { leaseToken });
         Assert.Equal(HttpStatusCode.Conflict, refusedRenew.StatusCode);
 
-        // 2. Artifact key unwrap is refused.
         using var refusedKey = await scenario.World.SendAgentAsync(
             HttpMethod.Post, $"/api/agent/downloads/{sessionId}/artifact-key",
             scenario.Backup.Agent.CredentialId, scenario.Backup.Agent.Secret,
             body: new { leaseToken });
         Assert.Equal(HttpStatusCode.Conflict, refusedKey.StatusCode);
 
-        // 3. Storage access is refused.
         using var accessRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/downloads/{sessionId}/storage/access");
         accessRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
             "BackupAgent", $"{scenario.Backup.Agent.CredentialId:N}.{scenario.Backup.Agent.Secret}");
@@ -510,14 +496,12 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         using var refusedAccess = await scenario.World.Anonymous.SendAsync(accessRequest);
         Assert.Equal(HttpStatusCode.Conflict, refusedAccess.StatusCode);
 
-        // 4. Signaling is refused.
         using var refusedSignal = await scenario.World.SendAgentAsync(
             HttpMethod.Post, $"/api/agent/downloads/{sessionId}/signal",
             scenario.Backup.Agent.CredentialId, scenario.Backup.Agent.Secret,
             body: new { leaseToken, sdp = DownloadAgentApiTests.Sdp });
         Assert.Equal(HttpStatusCode.Conflict, refusedSignal.StatusCode);
 
-        // 5. Session is in terminal Cancelled state with cancelled_by_revocation and audited.
         var persisted = (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
         Assert.Equal(DownloadState.Cancelled, persisted.State);
         Assert.Equal("cancelled_by_revocation", persisted.FailureCode);
@@ -541,7 +525,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         var platform = await scenario.World.SignInAsync(platformAccount);
         var shareId = await CreateShareAsync(scenario);
 
-        // 1. Completion exit path
         using (var prep1 = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId }))
         {
             var url1 = AgentWorld.ReadJson(prep1).GetProperty("downloadUrl").GetString()!;
@@ -550,7 +533,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             Assert.Equal(0, registry.Count);
         }
 
-        // 2. Client abort exit path
         using (var prep2 = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId }))
         {
             var id2 = AgentWorld.ReadJson(prep2).GetProperty("sessionId").GetGuid();
@@ -564,7 +546,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             Assert.False(registry.ContainsSession(id2));
         }
 
-        // 3. Failure exit path (corrupted storage file)
         var originalBytes = await File.ReadAllBytesAsync(scenario.FilePath);
         try
         {
@@ -582,7 +563,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
             await File.WriteAllBytesAsync(scenario.FilePath, originalBytes);
         }
 
-        // 4. Refused stream start exit path (already transitioned / revoked)
         using (var prep4 = await platform.SendAsync(HttpMethod.Post, $"{scenario.ArtifactPath}/downloads", new { shareId }))
         {
             var id4 = AgentWorld.ReadJson(prep4).GetProperty("sessionId").GetGuid();

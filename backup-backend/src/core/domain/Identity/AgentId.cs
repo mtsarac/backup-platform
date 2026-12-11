@@ -1,6 +1,5 @@
 namespace BackupPlatform.Domain.Identity;
 
-/// <summary>A nonempty identity. Default reference values are null and rejected at domain boundaries.</summary>
 public sealed record AgentId
 {
     public AgentId(Guid value)

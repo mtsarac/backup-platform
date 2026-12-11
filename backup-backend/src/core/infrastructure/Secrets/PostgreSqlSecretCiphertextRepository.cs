@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Secrets;
 
-/// <summary>One stored ciphertext. The platform never writes plaintext here: the secret store encrypts before it calls the repository.</summary>
 internal sealed class SecretCiphertextRecord
 {
     public SecretCiphertextRecord()
@@ -19,7 +18,6 @@ internal sealed class SecretCiphertextRecord
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>PostgreSQL persistence of secret ciphertext. Every call is its own short statement; there is no tenant scope because names are unguessable references and never enumerable.</summary>
 public sealed class PostgreSqlSecretCiphertextRepository(DbContextOptions<PlatformDbContext> options, TimeProvider time) : ISecretCiphertextRepository
 {
     public async Task<IReadOnlyList<string>> ListAsync(string prefix, CancellationToken cancellationToken)

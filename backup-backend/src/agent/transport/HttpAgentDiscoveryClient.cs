@@ -7,7 +7,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary><see cref="IAgentDiscoveryClient"/> over HTTPS; authentication and failure mapping are shared with the other agent clients.</summary>
 public sealed class HttpAgentDiscoveryClient : IAgentDiscoveryClient
 {
     private const string ScansPath = "api/agent/discovery/scans";

@@ -1,15 +1,3 @@
-<#
-.SYNOPSIS
-Stops and removes BackupAgent. Identity and its saved backend address are preserved by default for reinstall.
-.PARAMETER RemoveIdentity
-Explicitly purges the agent identity store and the installation directory install.ps1 created (%ProgramFiles%\BackupAgent), so
-nothing is left that install.ps1 counts as an existing installation. Alias: PurgeIdentity. Requires enrolling again.
-Without it the directory stays: it holds the binaries that install.ps1 -BinaryDirectory .\bin reinstalls from.
-.PARAMETER StoreDirectory
-Identity store to purge. Defaults to the registered service's store, or %ProgramData%\BackupAgent.
-.PARAMETER Instance
-Removes the agent that install.ps1 -Instance NAME installed (service BackupAgent-NAME and its directories) instead of the default one.
-#>
 #Requires -RunAsAdministrator
 [CmdletBinding()]
 param(
@@ -41,7 +29,6 @@ function Assert-PurgeStore([string] $Path) {
         if (-not (Test-Path -LiteralPath $full -PathType Container)) { throw 'Identity store must be a directory.' }
         foreach ($item in Get-ChildItem -LiteralPath $full -Force) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing identity purge containing a reparse point.' }
-            # Everything the agent itself writes here: the identity, the mTLS client certificate and its DPAPI password (and their atomic-write temporaries), the journal folder.
             $owned = if ($item.PSIsContainer) { $item.Name -eq 'logs' }
                 else { $item.Name -in 'agent-identity.bin', '.enrollment.lock', 'client-certificate.pfx', 'client-certificate.pass' -or $item.Name -match '^\.agent-identity\.bin\.[a-fA-F0-9]{32}\.tmp$' -or $item.Name -match '^client-certificate\.(pfx|pass)\.[a-fA-F0-9]{32}$' }
             if (-not $owned) {
@@ -53,7 +40,6 @@ function Assert-PurgeStore([string] $Path) {
     return $full
 }
 
-# The directory install.ps1 moves the package into; same checks as its replace flow: refuse reparse points, nothing is removed if one is found.
 function Assert-PurgeInstall {
     $full = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('ProgramFiles')) $ServiceName))
     for ($current = $full; $current; $current = [IO.Path]::GetDirectoryName($current)) {
@@ -66,7 +52,6 @@ function Assert-PurgeInstall {
     return $full
 }
 
-# Validate all purge targets before stopping/removing the service.
 if ($RemoveIdentity) {
     $StoreDirectory = Assert-PurgeStore $StoreDirectory
     $InstallDirectory = Assert-PurgeInstall
@@ -77,7 +62,6 @@ if (Get-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue) {
 }
 $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($service) {
-    # Only a Backup Operators membership the installer added (-EnableVss) is removed, and before the service key (and its marker) disappears.
     $marker = (Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name BackupOperatorsAddedByInstaller -ErrorAction SilentlyContinue).BackupOperatorsAddedByInstaller
     if ($marker -eq 1) {
         $backupOperators = (New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-551').Translate([Security.Principal.NTAccount]).Value.Split('\')[1]
@@ -102,7 +86,6 @@ if ($RemoveIdentity) {
         Remove-Item -LiteralPath $updateStage -Recurse -Force
     }
     if (Test-Path -LiteralPath $InstallDirectory) {
-        # A shell whose current directory is inside it would keep Windows from removing the directory itself.
         $here = (Get-Location).ProviderPath
         if ($here.Equals($InstallDirectory, [StringComparison]::OrdinalIgnoreCase) -or $here.StartsWith($InstallDirectory + '\', [StringComparison]::OrdinalIgnoreCase)) { Set-Location -LiteralPath ([IO.Path]::GetDirectoryName($InstallDirectory)) }
         Remove-Item -LiteralPath $InstallDirectory -Recurse -Force

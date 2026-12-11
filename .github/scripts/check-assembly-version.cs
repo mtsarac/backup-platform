@@ -1,6 +1,3 @@
-// Fails unless the assembly reports the expected release version the way Agent.Host does (AgentSoftwareInfo.Detect):
-// the informational version with build metadata after '+' dropped. Reads metadata only, so a cross-architecture assembly (linux-arm64) can be checked on an x64 runner.
-//   dotnet run check-assembly-version.cs -- <assembly.dll> <expected-version>
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
@@ -21,7 +18,7 @@ foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
     var type = reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent;
     if (type.Kind != HandleKind.TypeReference || reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name) != "AssemblyInformationalVersionAttribute") continue;
     var blob = reader.GetBlobReader(attribute.Value);
-    blob.ReadUInt16(); // prolog
+    blob.ReadUInt16();
     informational = blob.ReadSerializedString();
 }
 var reported = informational?.Split('+', 2)[0];

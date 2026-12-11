@@ -5,13 +5,6 @@ using Microsoft.Data.SqlClient;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>
-/// A real SQL Server, a Testcontainers container shared by the test process (see <see cref="TestContainers"/>); the only prerequisite is Docker.
-/// The administrative login is sa; the fixture creates uniquely named databases and logins and drops them afterwards.
-/// The staging directory is the one directory the server writes backups to and the agent (this process) reads,
-/// declared once as the server's path and once as the agent's path (<see cref="StagingArea.Mapped"/>), so the tests exercise the real
-/// path mapping instead of a same-host shortcut.
-/// </summary>
 public sealed class MsSqlFixture : IAsyncLifetime
 {
     private const int BigDatabaseBatches = 24;
@@ -27,27 +20,17 @@ public sealed class MsSqlFixture : IAsyncLifetime
     public DatabaseConnectionSettings Settings => _settings ?? throw NotInitialized();
     public PasswordDatabaseCredential Admin => _admin ?? throw NotInitialized();
 
-    /// <summary>The real staging directory seen from the server and from this process.</summary>
     public StagingArea Staging => _staging ?? throw NotInitialized();
 
     public string Suffix => _suffix;
 
-    /// <summary>The operating system the database server runs on (<c>linux</c> or <c>windows</c>), as the server itself reports it.</summary>
     public string HostPlatform { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// An EXISTING directory the SQL Server service account cannot create anything in, written in the server's own path style (it must
-    /// exist: a missing directory is reported as missing, not as unwritable). Defaults: the home of root on Linux, the Windows system
-    /// folder on Windows (which an unprivileged service account cannot modify; do not run these tests against a SQL Server that runs as
-    /// LocalSystem or an administrator). BACKUP_PLATFORM_TEST_MSSQL_UNWRITABLE_SERVER_DIR overrides it, for example with a directory whose
-    /// ACL grants the service account nothing. It does not have to exist on the agent side.
-    /// </summary>
     public string UnwritableServerDirectory =>
         Environment.GetEnvironmentVariable("BACKUP_PLATFORM_TEST_MSSQL_UNWRITABLE_SERVER_DIR") is { Length: > 0 } configured
             ? configured
             : HostPlatform == "windows" ? @"C:\Windows\System32" : "/root";
 
-    /// <summary>ONLINE, FULL recovery, compatibility level 130.</summary>
     public string OnlineFull => $"bp_it_full_{_suffix}";
     public string OnlineSimple => $"bp_it_simple_{_suffix}";
     public string OnlineBulkLogged => $"bp_it_bulk_{_suffix}";
@@ -55,16 +38,12 @@ public sealed class MsSqlFixture : IAsyncLifetime
     public string Emergency => $"bp_it_emergency_{_suffix}";
     public string SingleUser => $"bp_it_single_{_suffix}";
 
-    /// <summary>FULL recovery with a small table of incompressible-enough rows; the database the backup tests copy.</summary>
     public string Source => $"bp_it_src_{_suffix}";
 
-    /// <summary>SIMPLE recovery, a few hundred MB of random data: a backup that takes long enough to cancel or time out.</summary>
     public string Big => $"bp_it_big_{_suffix}";
 
-    /// <summary>The least-privilege case: db_backupoperator and nothing else. It can BACKUP, but SQL Server refuses it RESTORE VERIFYONLY.</summary>
     public SqlLogin Operator { get; private set; } = null!;
 
-    /// <summary>db_backupoperator plus the server-level CREATE ANY DATABASE that RESTORE VERIFYONLY needs: the minimum login for a platform backup.</summary>
     public SqlLogin OperatorWithVerify { get; private set; } = null!;
     public SqlLogin GrantedOnly { get; private set; } = null!;
     public SqlLogin ReaderOnly { get; private set; } = null!;
@@ -112,8 +91,6 @@ public sealed class MsSqlFixture : IAsyncLifetime
         {
             var literal = SqlServerBackupCommandBuilder.QuoteStringLiteral(database);
             var identifier = SqlServerBackupCommandBuilder.QuoteIdentifier(database);
-            // An OFFLINE or EMERGENCY database keeps its files when dropped, so it is brought back online first. Without this the
-            // fixture leaked .mdf/.ldf files on the server (observed on SQL Server 2025). SINGLE_USER removes other sessions' locks.
             await TryExecuteAsync(
                 $"IF DB_ID({literal}) IS NOT NULL BEGIN "
                 + $"ALTER DATABASE {identifier} SET ONLINE; "
@@ -137,10 +114,8 @@ public sealed class MsSqlFixture : IAsyncLifetime
 
     public PasswordDatabaseCredential Credential(SqlLogin login) => new(login.Name, new DatabaseSecret(login.Password));
 
-    /// <summary>A staged file name unique to this fixture run; <see cref="DisposeAsync"/> removes leftovers by the suffix.</summary>
     public string StagedFileName(string tag) => $"bp_it_{tag}_{_suffix}_{Guid.NewGuid().ToString("N")[..8]}.bak";
 
-    /// <summary>Creates a database (name is quoted properly, so odd names work) that the fixture drops at the end; the operator login may back it up.</summary>
     public async Task CreateScratchDatabaseAsync(string name)
     {
         _databases.Add(name);
@@ -149,7 +124,6 @@ public sealed class MsSqlFixture : IAsyncLifetime
         await GrantBackupOperatorsAsync(name);
     }
 
-    /// <summary>Runs a statement as the administrative login, outside the provider, to arrange or independently verify server state.</summary>
     public Task ExecuteAsync(string sql) => SqlServerDeadlockRetry.RunAsync(async () =>
     {
         await using var connection = await OpenAdminAsync();
@@ -180,7 +154,6 @@ public sealed class MsSqlFixture : IAsyncLifetime
         return rows;
     }
 
-    /// <summary>The msdb backup-set row of the most recent backup of <paramref name="database"/> taken to the named staged file (as seen by the server).</summary>
     public async Task<BackupSetRow?> FindBackupSetAsync(string database, string stagedFileName)
     {
         var rows = await QueryAsync(
@@ -195,7 +168,6 @@ public sealed class MsSqlFixture : IAsyncLifetime
                 Convert.ToInt64(rows[0][3], System.Globalization.CultureInfo.InvariantCulture), (string)rows[0][4]!);
     }
 
-    /// <summary>Whether a BACKUP DATABASE request is currently running anywhere on the server (admin view of <c>sys.dm_exec_requests</c>).</summary>
     public async Task<int> CountRunningBackupRequestsAsync(string database)
     {
         var rows = await QueryAsync(
@@ -205,7 +177,6 @@ public sealed class MsSqlFixture : IAsyncLifetime
         return Convert.ToInt32(rows[0][0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Lists the entries currently in the agent's staging directory whose names start with <paramref name="prefix"/>.</summary>
     public string[] StagingEntries(string prefix) =>
         Directory.GetFileSystemEntries(Staging.AgentDirectory.Value, prefix + "*").Select(Path.GetFileName).Cast<string>().ToArray();
 
@@ -240,12 +211,10 @@ public sealed class MsSqlFixture : IAsyncLifetime
         ReaderOnly = await CreateLoginAsync("reader", "ALTER ROLE db_datareader ADD MEMBER [{0}]");
         Denied = await CreateLoginAsync("denied", "ALTER ROLE db_backupoperator ADD MEMBER [{0}]; DENY BACKUP DATABASE TO [{0}]");
         NoUser = await CreateLoginAsync("nouser", null);
-        // They can verify, so that a refused backup is refused for the missing (or denied) BACKUP DATABASE permission and not earlier.
         await ExecuteAsync($"GRANT CREATE ANY DATABASE TO [{ReaderOnly.Name}]");
         await ExecuteAsync($"GRANT CREATE ANY DATABASE TO [{Denied.Name}]");
     }
 
-    // The two databases the backup tests copy. The operator is a db_backupoperator in both: the least-privilege case.
     private async Task CreateBackupSourcesAsync()
     {
         await CreateDatabaseAsync(Source, "FULL");
@@ -276,7 +245,6 @@ public sealed class MsSqlFixture : IAsyncLifetime
         }
     }
 
-    // The generated password mixes character classes and contains no quote, so it is safe inside the literal below.
     private async Task<SqlLogin> CreateLoginAsync(string role, string? databaseStatement)
     {
         var name = $"bp_it_{role}_{_suffix}";
@@ -308,12 +276,10 @@ public sealed class MsSqlFixture : IAsyncLifetime
         }
         catch (SqlException exception)
         {
-            // Cleanup continues so one stuck object does not leak the rest, but the failure is reported when the fixture is disposed.
             failures.Add(new InvalidOperationException($"MSSQL fixture cleanup statement failed: {sql}", exception));
         }
     }
 
-    // Files the tests created carry the fixture suffix; anything else in the shared staging directory is not ours.
     private void SweepStagingDirectory(List<Exception> failures)
     {
         if (_staging is null || !Directory.Exists(_staging.AgentDirectory.Value))

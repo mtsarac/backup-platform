@@ -10,7 +10,6 @@ using BackupPlatform.SnapshotProviders.Abstractions;
 
 namespace BackupPlatform.BackupProviders.FileSystem;
 
-/// <summary>Preserve allows confined relative targets, including dangling targets, but not targets traversing other links.</summary>
 public enum FileSymlinkPolicy { Skip, Preserve }
 
 public sealed record FileSystemBackupSource(string RootDirectory, IReadOnlyList<string> Includes, IReadOnlyList<string> Excludes,
@@ -24,7 +23,6 @@ public sealed record FileManifestEntry(string RelativePath, long SizeBytes, stri
 
 public sealed record FileBackupManifest(int Version, DateTimeOffset CreatedAt, string SourceReference, IReadOnlyList<FileManifestEntry> Files);
 
-/// <summary>Creates streaming, manifest-verified archives; restoration validates all selected bytes before replacing any target file.</summary>
 public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snapshots, IWindowsFilePermissions? windowsPermissions)
 {
     private const string ManifestName = "manifest.json";
@@ -457,7 +455,6 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         if (string.IsNullOrEmpty(target) || Path.IsPathRooted(target) || target.Contains('\\') || target.Contains(':') || target.Any(char.IsControl))
             throw new InvalidDataException("Only confined relative symbolic links can be preserved.");
         var resolved = Path.GetDirectoryName(Path.Combine(root, relative))!;
-        // Check before collapsing dot segments: a link followed by ".." is not a lexical parent traversal.
         foreach (var part in target.Split('/'))
         {
             if (part is "" or ".") continue;

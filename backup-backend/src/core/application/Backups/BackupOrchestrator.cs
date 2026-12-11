@@ -8,56 +8,35 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>Retry policy as it crosses the API. Omitted members take the platform default; delays are seconds.</summary>
 public sealed record BackupRetryPolicyRequest(int? MaxAttempts = null, double? InitialDelaySeconds = null, double? MaxDelaySeconds = null, string? Backoff = null, double? Jitter = null);
 public sealed record BackupRetryPolicyView(int MaxAttempts, double InitialDelaySeconds, double MaxDelaySeconds, string Backoff, double Jitter);
-/// <summary>Retention policy as it crosses the API. Omitted members keep the platform default (on create) or the job's current value (on change); durations are seconds.</summary>
 public sealed record BackupRetentionPolicyRequest(bool? Enabled = null, double? KeepForSeconds = null, double? DeleteGracePeriodSeconds = null);
 public sealed record BackupRetentionPolicyView(bool Enabled, double KeepForSeconds, double DeleteGracePeriodSeconds);
 public sealed record CreateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null, BackupScheduleRequest? Schedule = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
-/// <summary>
-/// Every editable part of a job in one request. Omitted (null) members keep their current value; <see cref="RemoveSchedule"/> removes the schedule
-/// (it cannot be combined with <see cref="Schedule"/>). The whole request is validated and committed as one unit.
-/// </summary>
 public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null,
     BackupScheduleRequest? Schedule = null, bool RemoveSchedule = false, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
-/// <summary>The updated job and the database login reference its configuration no longer names (null when it kept or never had one), read under the same lock as the update.</summary>
 public sealed record BackupJobUpdated(BackupJobView Job, string? ReplacedCredentialReference);
 public sealed record BackupLastRunView(Guid Id, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
 public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, string BackupType, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupScheduleView? Schedule = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false);
-/// <summary>A run. <see cref="ScheduledFor"/> and <see cref="ScheduleDelaySeconds"/> are set for scheduled runs only: the instant the schedule asked for, and how long after it the run was actually created.</summary>
 public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null)
 {
     public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyView.SizeAnomalyWarning;
     public BackupPauseReasonView? PauseReason { get; init; }
     public bool PauseRequested { get; init; }
 }
-/// <summary>Where the run stands in its retry lifecycle. <see cref="AttemptsUsed"/> counts attempts created, <see cref="MaxAttempts"/> is the total allowed (not a retry count).</summary>
 public sealed record BackupRetryView(int MaxAttempts, int AttemptsUsed, string State, DateTimeOffset? NextAttemptAt, string? LastFailureCode, string? LastFailureReason, bool? LastFailureRetryable, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView Policy);
 public sealed record BackupAttemptView(Guid Id, int Number, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, string? Reason, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, BackupTriggerView? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null);
-/// <summary>
-/// A stored backup. <see cref="State"/> is Available, DeletePending or Deleted (derived from the replicas). <see cref="RetentionExpiresAt"/> is fixed when the artifact
-/// was accepted; <see cref="DeleteAfter"/> is the earliest physical deletion of any replica still waiting. RunId, JobId and AttemptId let a history view link back.
-/// </summary>
 public sealed record BackupArtifactView(Guid Id, long SizeBytes, string SourceChecksum, string ArtifactChecksum, string ChecksumAlgorithm, DateTimeOffset CreatedAt, IReadOnlyList<BackupReplicaView> Replicas,
     string State = "Available", DateTimeOffset? AcceptedAt = null, DateTimeOffset? RetentionExpiresAt = null, DateTimeOffset? RetentionPinnedAt = null, DateTimeOffset? DeleteAfter = null, string? DeleteReason = null,
     Guid? RunId = null, Guid? JobId = null, Guid? AttemptId = null, string? JobName = null, string? DatabaseName = null, string? AgentName = null, bool CancelDeleteAllowed = false, Guid? AgentId = null, string BackupType = "Full", BackupMetadataView? BackupMetadata = null,
     BackupReplicationView? Replication = null, ArtifactEncryptionView? Encryption = null,
-    /// <summary>For a file backup, the paths under the file source that the run was configured to archive (its own snapshot, not the job's current settings); null otherwise.</summary>
     IReadOnlyList<string>? SourcePaths = null);
-/// <summary>An encrypted artifact's key index: which tenant wrap key sealed it and which recipients its header names. No wrapped key, no key material.</summary>
 public sealed record ArtifactEncryptionView(string Format, string KeyId, int KeyVersion, IReadOnlyList<ArtifactRecipientView> Recipients);
 public sealed record ArtifactRecipientView(string Type, string KeyId, int KeyVersion);
-/// <summary>One physical copy. <see cref="Usable"/> is true while the bytes are intact and may be restored from (Available, or DeletePending inside its grace period).</summary>
 public sealed record BackupReplicaView(Guid Id, string StorageProvider, string StorageTarget, string Key, long SizeBytes, string Checksum, string ChecksumAlgorithm, string VerificationState, string VerificationMethod, DateTimeOffset CreatedAt, DateTimeOffset? VerifiedAt,
     string Status = "Available", bool Usable = true, DateTimeOffset? DeleteRequestedAt = null, DateTimeOffset? DeleteAfter = null, string? DeleteReason = null, DateTimeOffset? DeletedAt = null,
     int DeleteAttempts = 0, string? DeleteFailureCode = null, DateTimeOffset? DeleteNextAttemptAt = null,
     string DeletionExecutor = "Backend", bool WaitingForAgent = false, Guid? StorageConnectionId = null, DateTimeOffset? DeleteAbandonedAt = null);
-/// <summary>
-/// Replication compliance, the backend's authoritative answer to "do the verified copies satisfy the job's policy". It is independent of the run's status and of
-/// the engine's outcome: a run can be Succeeded and Degraded, or Succeeded and InsufficientReplicas. <see cref="Status"/> is Healthy, Degraded, InsufficientReplicas or Unavailable.
-/// <see cref="Destinations"/> lists each snapshot destination (empty on an artifact listing, where only the replicas are known).
-/// </summary>
 public sealed record BackupReplicationView(int RequiredVerifiedReplicas, int VerifiedReplicas, int DestinationCount, string Status, bool PolicySatisfied, IReadOnlyList<BackupDestinationHealthView> Destinations);
 public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, string? FailureReason, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus);
 public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatformStore platformStore, TimeProvider time, BackupSchedulingOptions? scheduling = null, BackupRetentionOptions? retention = null, ITenantWrapKeyPlatformStore? wrapKeys = null,
@@ -65,7 +44,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 {
     public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(120);
 
-    /// <summary>The answer a key the tenant already used gets, decided before any side effect: the original job for the same request, a conflict for another. Null when the key is new.</summary>
     public async Task<BackupJobCreation?> FindReplayAsync(TenantId tenantId, BackupJobIdempotency idempotency, CancellationToken cancellationToken)
     {
         var existing = await store.FindJobByIdempotencyKeyAsync(tenantId, idempotency.Key, cancellationToken);
@@ -76,7 +54,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         ? new(BackupJobCreateOutcome.Replayed, ToView(existing, time.GetUtcNow()))
         : new(BackupJobCreateOutcome.Conflict, null);
 
-    /// <summary>Creates the job under <paramref name="idempotency"/>: of any number of concurrent identical requests (on any node) exactly one creates, audits and wins.</summary>
     public async Task<BackupJobCreation> CreateJobAsync(TenantId tenantId, CreateBackupJobRequest request, BackupJobIdempotency idempotency, CancellationToken cancellationToken, UserId? actor = null)
     {
         var candidate = NewJob(tenantId, request, idempotency);
@@ -109,10 +86,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         return newJob;
     }
 
-    /// <summary>
-    /// Validates everything first, then applies general fields, schedule, retention and enabled state to the job loaded under the agent lock, in one
-    /// transaction. Any invalid part (or a retention change the caller may not make) leaves the job untouched.
-    /// </summary>
     public async Task<BackupJobUpdated?> UpdateJobAsync(TenantId tenantId, Guid jobId, UpdateBackupJobRequest request, CancellationToken cancellationToken, UserId? actor = null)
     {
         var validation = new CreateBackupJobRequest(request.Name, request.AgentId, request.Configuration, request.RetryPolicy, request.OverlapPolicy, request.Schedule, request.Retention);
@@ -192,11 +165,8 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         BackupEncryptionInstruction? encryption = null;
         if (policy != "Off")
         {
-            // A job that asks for encryption is never handed out without a key: silently writing plaintext is the failure this policy exists to prevent.
             var key = await (wrapKeys ?? throw new InvalidOperationException("Encryption requires a tenant wrap key store.")).EnsureActiveAsync(claim.Run.TenantId, cancellationToken);
             var recipients = new List<BackupEncryptionRecipient> { Recipient(BackupRecipientTypes.TenantWrap, key.Version, key.KeyId, key.PublicKeySpki) };
-            // Without a platform recovery key the artifact is still encrypted to the tenant key alone (Required included): the platform logs that at startup, and the artifact's
-            // recipient list shows it, but a missing recovery key never blocks or downgrades a backup.
             if (recovery?.PlatformRecovery is { } platform) recipients.Add(Recipient(BackupRecipientTypes.PlatformRecovery, platform.Version, platform.KeyId, platform.PublicKeySpki));
             if (tenantRecoveryKeys is not null && await tenantRecoveryKeys.GetAsync(claim.Run.TenantId, cancellationToken) is { } tenantKey)
                 recipients.Add(Recipient(BackupRecipientTypes.TenantRecovery, tenantKey.Version, tenantKey.KeyId, tenantKey.PublicKeySpki));
@@ -258,10 +228,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         }
         return mutationResult;
     }
-    /// <summary>
-    /// An encrypted artifact must name a key of THIS tenant. A Required job whose artifact is plain is failed (never published); the copies already uploaded are
-    /// reported as orphans so retention removes them.
-    /// </summary>
     private async Task<BackupTaskCompletionRequest> ApplyEncryptionPolicyAsync(TenantId tenantId, BackupConfiguration configuration, BackupTaskCompletionRequest request, CancellationToken cancellationToken)
     {
         if (request.Artifact is not { } a) return request;
@@ -283,11 +249,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         };
     }
 
-    /// <summary>
-    /// Every recipient the agent reports must be one the backend issues: the platform recovery recipient only as the configured key, the tenant recovery recipient only as the tenant's
-    /// current key. A tenant-wrap recipient was already matched to the tenant's keys by <c>OwnsKeyAsync</c> (shape and the match with the artifact's key are in the input validation).
-    /// A key changed while a backup ran therefore fails that attempt's completion instead of recording a recipient nobody can vouch for.
-    /// </summary>
     private async Task<bool> RecipientsAreIssuedAsync(TenantId tenantId, IReadOnlyList<BackupTaskArtifactRecipient> recipients, CancellationToken cancellationToken)
     {
         var platform = recovery?.PlatformRecovery;
@@ -301,7 +262,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     private static BackupEncryptionRecipient Recipient(string type, int version, string keyId, byte[] spki) =>
         new() { Type = type, KeyVersion = version, KeyId = keyId, PublicKeySpkiBase64 = Convert.ToBase64String(spki) };
 
-    /// <summary>The artifact's recipient index: type, key id and version of each header recipient, no wrapped keys.</summary>
     private static string RecipientIndex(IReadOnlyList<BackupTaskArtifactRecipient> recipients) =>
         System.Text.Json.JsonSerializer.Serialize(recipients.Select(recipient => new { type = recipient.Type, keyId = recipient.KeyId, keyVersion = recipient.KeyVersion }));
 
@@ -326,7 +286,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         : TryParseName<BackupOverlapPolicy>(overlap, out var parsed) ? parsed
         : throw new ArgumentException("Unknown overlap policy.");
 
-    /// <summary>Matches a defined member by name only: <see cref="Enum.TryParse{TEnum}(string?, bool, out TEnum)"/> would also accept numeric text such as "1".</summary>
     private static bool TryParseName<T>(string value, out T result) where T : struct, Enum
     {
         foreach (var name in Enum.GetNames<T>())
@@ -347,10 +306,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     public static BackupRetentionPolicyView ToView(BackupRetentionPolicy policy) => new(policy.Enabled, policy.KeepFor.TotalSeconds, policy.DeleteGracePeriod.TotalSeconds);
 
-    /// <summary>
-    /// The policy a request asks for. <paramref name="basis"/> is what omitted members keep (the job's current policy); null means the platform defaults.
-    /// A policy that is not disabled, and any grace period, must respect the operational minimums of <paramref name="options"/>.
-    /// </summary>
     public static BackupRetentionPolicy ToDomain(BackupRetentionPolicyRequest? request, BackupRetentionOptions options, BackupRetentionPolicy? basis)
     {
         var start = basis ?? options.DefaultPolicy();
@@ -369,7 +324,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     private static TimeSpan RetentionSeconds(double value) =>
         double.IsFinite(value) && value > 0 && value <= BackupRetentionPolicy.MaximumKeepForLimit.TotalSeconds ? TimeSpan.FromSeconds(value) : throw new ArgumentException("A retention duration is out of range.");
 
-    /// <summary>The artifact as the API shows it. <paramref name="runId"/> and <paramref name="jobId"/> are looked up by the caller (they are not on the artifact).</summary>
     public static BackupArtifactView ToView(BackupArtifact artifact, Guid? runId = null, Guid? jobId = null, BackupConfiguration? snapshot = null)
     {
         var waiting = artifact.Replicas.Where(r => r.DeleteAfter is not null && r.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.DeleteFailed or BackupReplicaStatus.Deleting).ToArray();
@@ -403,7 +357,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         schedule.TimeZoneId, schedule.MissedRunGracePeriod.TotalSeconds, job.OverlapPolicy, schedule.EffectiveFrom,
         job.IsScheduled ? schedule.NextOccurrenceAfter(now) : null);
 
-    /// <summary>The overlap policy a create request asks for: the job's, the schedule's, or Skip. Two different answers are a conflict, not a guess.</summary>
     private static BackupOverlapPolicy ResolveOverlap(CreateBackupJobRequest request)
     {
         var job = request.OverlapPolicy is null ? (BackupOverlapPolicy?)null : ToDomain(request.OverlapPolicy);
@@ -431,7 +384,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         { PauseReason = run.CurrentAttempt.PauseReason is { } pauseReason ? Enum.Parse<BackupPauseReasonView>(pauseReason.ToString()) : null, PauseRequested = run.CurrentAttempt.PauseRequested };
     }
 
-    /// <summary>The replication of the attempt that decides the run: the succeeded one if any, else the latest that actually transferred something.</summary>
     private static BackupReplicationHealth? EffectiveReplication(BackupRun run)
     {
         var health = run.Attempts.OrderByDescending(a => a.Status == BackupStatus.Succeeded).ThenByDescending(a => a.Number)

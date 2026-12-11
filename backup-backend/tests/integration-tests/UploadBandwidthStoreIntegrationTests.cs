@@ -11,7 +11,6 @@ using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Limits are tenant-scoped rows and a tenant's total is split among its live uploads in the database, so any backend node agrees.</summary>
 public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const long Limit = 1_000_000;
@@ -28,7 +27,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         return agent;
     }
 
-    /// <summary>A running attempt of a new job on a new agent of the tenant.</summary>
     private async Task<(BackupClaim Claim, StoreAgent Agent, BackupJob Job)> RunningAsync(TenantId tenant, DateTimeOffset at)
     {
         var agent = await AddPacingAgentAsync(tenant);
@@ -80,7 +78,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
 
         await using var context = fixture.CreatePlatformContext();
         var events = await context.AuditEvents.Where(audit => audit.TenantId == one.TenantId && audit.Action == AuditActions.UploadBandwidthLimitChanged).ToListAsync();
-        // tenant set, agent set, job set, job changed, job removed: the repeated identical set and the repeated removal changed nothing and are not events.
         Assert.Equal(5, events.Count);
         var changed = events.Select(audit => (audit.TargetType, Details: System.Text.Json.JsonDocument.Parse(audit.DetailsJson).RootElement))
             .Single(audit => audit.TargetType == "backup_job" && audit.Details.GetProperty("bytesPerSecond").ValueKind == System.Text.Json.JsonValueKind.Number
@@ -121,7 +118,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         var mine = await Bandwidth.GrantAsync(Command(claim, T0.AddSeconds(1)), UploadSliceAction.Renew, Ttl, default);
         Assert.Equal(new AttemptUploadLimits(1_000_000, 2_000_000, null), mine);
         Assert.Equal(new AttemptUploadLimits(9_000_000, null, null), await Bandwidth.GrantAsync(Command(otherClaim, T0.AddSeconds(1)), UploadSliceAction.Renew, Ttl, default));
-        // Observing reads the ceilings of the lease holder and takes no slice (and so locks nothing): it is what an agent does for an upload the backend paces.
         Assert.Equal(mine, await Bandwidth.GrantAsync(Command(claim, T0.AddSeconds(2)), UploadSliceAction.Observe, Ttl, default));
         Assert.Null(await Bandwidth.GrantAsync(Command(claim, T0.AddSeconds(2)) with { AgentId = AgentId.New() }, UploadSliceAction.Observe, Ttl, default));
         Assert.Null(await Bandwidth.GrantAsync(Command(claim, T0.AddSeconds(2)) with { LeaseToken = Guid.NewGuid() }, UploadSliceAction.Observe, Ttl, default));
@@ -146,7 +142,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Guid IdOf(UploadBandwidthScope scope) => scope switch { UploadBandwidthScope.Tenant => tenant.Value, UploadBandwidthScope.Agent => agent.AgentId.Value, _ => job.Id };
         await SetAsync(tenant, ceilingScope, IdOf(ceilingScope), Static);
 
-        // T0 is a Monday 00:00 UTC and the attempt is observed 1 s later: the morning window covers that moment, the afternoon one does not.
         async Task<AttemptUploadLimits> LimitsWithProfileAsync(long windowRate, bool inside = true)
         {
             var window = inside ? new TransferScheduleWindowDto(DayOfWeek.Monday, new TimeOnly(0, 0), new TimeOnly(12, 0), windowRate)
@@ -201,7 +196,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(Limit / 2, await GrantedAsync(second, T0.AddSeconds(4)));
         Assert.Equal(Limit, await TotalGrantedAsync(tenant));
 
-        // The first one ends: its slice returns at once and the other takes the whole limit on its next renewal.
         await Bandwidth.GrantAsync(Command(first, T0.AddSeconds(5)), UploadSliceAction.Release, Ttl, default);
         Assert.Equal(Limit / 2, await TotalGrantedAsync(tenant));
         Assert.Equal(Limit, await GrantedAsync(second, T0.AddSeconds(7)));
@@ -221,8 +215,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(0, await TotalGrantedAsync(tenant));
     }
 
-    // A modified agent (or a multi-destination attempt) may run several uploads of one attempt at once: each is an upload of its own, so the tenant total
-    // still holds. Keying slices by attempt would have let every extra upload run at the whole limit.
     [Fact]
     public async Task Concurrent_uploads_of_one_attempt_each_hold_their_own_slice_and_never_exceed_the_tenant_limit()
     {
@@ -243,7 +235,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(Limit / 2, await TotalGrantedAsync(tenant));
     }
 
-    // Another node's clock may run far ahead of this one's: slices are leases between nodes, so only the database clock decides whether one is still live.
     [Fact]
     public async Task A_node_with_a_clock_far_in_the_future_cannot_see_another_nodes_live_slice_as_expired()
     {
@@ -253,7 +244,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         var (second, _, _) = await RunningAsync(tenant, T0);
         Assert.Equal(Limit, await GrantedAsync(first, T0.AddSeconds(1)));
 
-        // The second upload's node believes it is a minute later than every other node (the attempt lease, judged by the caller's clock, is still valid at T0 + 1 min).
         var skewed = Command(second, T0.AddSeconds(60));
         Assert.Equal(0, (await Bandwidth.GrantAsync(skewed, UploadSliceAction.Renew, Ttl, default))!.TenantShare);
         Assert.True(await TotalGrantedAsync(tenant) <= Limit);
@@ -289,13 +279,9 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         await GrantedAsync(second, T0.AddSeconds(1));
         await GrantedAsync(third, T0.AddSeconds(1));
 
-        // first: the attempt ends (cancelled/failed/succeeded) without ever releasing.
         await CompleteAsync(store, first, Failed("PreCheckFailed"), T0.AddSeconds(2));
-        // second: renewals stop; its slice expires after the ttl even though the attempt is still leased.
-        // third renews every few seconds.
         Assert.Equal(Limit / 2, await GrantedAsync(third, T0.AddSeconds(3)));
         Assert.Equal(Limit / 2, await GrantedAsync(third, T0.AddSeconds(8)));
-        // second never renews: its slice lapses by the DATABASE clock (aged here instead of waiting ten real seconds).
         await using (var db = fixture.CreatePlatformContext())
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE upload_bandwidth_grants SET \"ExpiresAt\" = clock_timestamp() - interval '1 second' WHERE \"AttemptId\" = {second.Attempt.Id}");
         Assert.Equal(Limit, await GrantedAsync(third, T0.AddSeconds(12)));
@@ -317,7 +303,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Assert.Null(await Bandwidth.GrantAsync(command with { Now = T0 + Lease + TimeSpan.FromSeconds(1) }, UploadSliceAction.Renew, Ttl, default));
         Assert.Equal(0, await TotalGrantedAsync(tenant));
 
-        // Claimed but never started: not an upload yet.
         var pending = await AddPacingAgentAsync(tenant);
         var queued = await _kit.AddJobAsync(pending);
         var store = _kit.Store(Limits());
@@ -355,7 +340,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         for (var round = 0; round < 4; round++)
         {
             var at = T0.AddSeconds(1 + round * 3);
-            // Separate store instances: what separate backend processes would hold.
             await Task.WhenAll(claims.Select(claim => new UploadBandwidthStoreFacade(fixture.Options).GrantAsync(Command(claim, at), UploadSliceAction.Renew, Ttl, default)));
             Assert.True(await TotalGrantedAsync(tenant) <= Limit, $"round {round}");
         }

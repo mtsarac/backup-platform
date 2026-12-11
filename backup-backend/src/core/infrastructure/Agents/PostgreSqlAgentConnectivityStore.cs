@@ -8,15 +8,6 @@ using NpgsqlTypes;
 
 namespace BackupPlatform.Infrastructure.Agents;
 
-/// <summary>
-/// Liveness persistence under explicit platform operations; every statement names its tenant.
-/// </summary>
-/// <remarks>
-/// Writes are single-statement upserts so concurrent heartbeats, polls and connects need no read-modify-write and
-/// cannot lose updates. Timestamps only move forward (GREATEST) and reported metadata only changes when the writing
-/// heartbeat is not older than the stored one, which makes replays and reordering harmless. The conflict clause also
-/// requires the tenant to match, so a mismatched pair can never overwrite another tenant's row.
-/// </remarks>
 public sealed class PostgreSqlAgentConnectivityStore(DbContextOptions<PlatformDbContext> options) : IAgentConnectivityStore
 {
     private const string HeartbeatSql = """
@@ -97,7 +88,6 @@ public sealed class PostgreSqlAgentConnectivityStore(DbContextOptions<PlatformDb
                             .Where(credential => credential.TenantId == tenantId && credential.AgentId == agent.Id && credential.Generation == 1)
                             .Select(credential => (DateTimeOffset?)credential.IssuedAt).SingleOrDefault()
                     };
-        // Online is defined as now - lastSeen < timeout, i.e. lastSeen > cutoff; see AgentConnectivityEvaluator.
         query = filter switch
         {
             AgentConnectivityFilter.Online => query.Where(row => row.Record != null && row.Record.LastSeenAt > cutoff),

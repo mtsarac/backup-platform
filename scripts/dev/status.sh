@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Read-only status of the development stack.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/dev/common.sh

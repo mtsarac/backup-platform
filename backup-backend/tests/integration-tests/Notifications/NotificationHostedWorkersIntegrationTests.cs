@@ -6,7 +6,6 @@ using MimeKit;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>The production composition: the API host starts the detection and delivery loops by itself, on real timers, and a failed backup becomes a real email.</summary>
 public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture _database = new();
@@ -43,7 +42,6 @@ public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
         });
         Assert.Equal(HttpStatusCode.OK, policy.StatusCode);
 
-        // A new address first gets a confirmation request and nothing else; opening its link only shows what it would do.
         await WaitForMessagesAsync(smtp, 1);
         var confirmation = ParseMessage(smtp.Messages[0]);
         Assert.Equal("[Backup Platform] E-posta adresinizi doğrulayın", confirmation.Subject);
@@ -57,7 +55,6 @@ public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
         }
         Assert.False(await RecipientVerifiedAsync(scenario, channelPath));
 
-        // Confirming is a POST of the form the page builds from the fragment, without any session; a replay of the same link is harmless.
         for (var attempt = 0; attempt < 2; attempt++)
         {
             using var confirmed = await scenario.World.Anonymous.PostAsync(confirmPath, new FormUrlEncodedContent([new("token", confirmToken)]));
@@ -74,15 +71,14 @@ public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
         var alert = ParseMessage(smtp.Messages[1]);
         Assert.Equal("[Backup Platform] Yedekleme başarısız: Nightly full backup", alert.Subject);
         Assert.Contains("web konsoluna bakın", alert.TextBody);
-        Assert.DoesNotContain("InvalidConfiguration", alert.TextBody); // an internal reason code is never shown
-        Assert.DoesNotContain("sql-server", smtp.Messages[1]); // the job's host is backup metadata a notification has no business carrying
+        Assert.DoesNotContain("InvalidConfiguration", alert.TextBody);
+        Assert.DoesNotContain("sql-server", smtp.Messages[1]);
 
         using var history = await scenario.Admin.GetAsync(notifications + "/deliveries?eventType=backup_failed");
         var item = Assert.Single(JsonDocument.Parse(await history.Content.ReadAsStringAsync()).RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(("sent", "email", "backup_failed", 1), (item.GetProperty("status").GetString(), item.GetProperty("channelKind").GetString(),
             item.GetProperty("eventType").GetString(), item.GetProperty("attempts").GetInt32()));
 
-        // The recipient can walk away without any login: the mail client's one-click POST (token in the header URL's query) unsubscribes and stops the channel.
         var unsubscribe = alert.Headers["List-Unsubscribe"]!.Trim('<', '>');
         Assert.StartsWith(Root + "/api/notifications/recipient/unsubscribe?token=", unsubscribe);
         using var oneClick = await scenario.World.Anonymous.PostAsync(unsubscribe[Root.Length..], new FormUrlEncodedContent([new("List-Unsubscribe", "One-Click")]));
@@ -100,7 +96,6 @@ public sealed class NotificationHostedWorkersIntegrationTests : IAsyncLifetime
 
     private static MimeMessage ParseMessage(string raw) => MimeMessage.Load(new MemoryStream(Encoding.UTF8.GetBytes(raw)));
 
-    /// <summary>The first recipient link of a mail (the confirmation link comes before the unsubscribe link): the page path a browser requests and the token that stays in the fragment.</summary>
     private static (string Path, string Token) PageLink(MimeMessage message)
     {
         var link = message.TextBody!.Split('\n').Select(line => line.Trim()).First(line => line.StartsWith(Root + "/api/notifications/recipient/", StringComparison.Ordinal));

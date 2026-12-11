@@ -124,7 +124,6 @@ public sealed class SqlServerRestoreFileMapperTests
             var name = mapping.TargetPath.Value[(mapping.TargetPath.Value.LastIndexOf('/') + 1)..];
             Assert.Matches("^[A-Za-z0-9_-]+_[1-9][0-9]*\\.(mdf|ndf|ldf)$", name);
             Assert.StartsWith(mapping.Kind == RestoreFileKind.Log ? "/var/opt/mssql/log/" : "/var/opt/mssql/data/", mapping.TargetPath.Value, StringComparison.Ordinal);
-            // Five separators: the four of the directory and the one before the file name; nothing the names contain adds one.
             Assert.Equal(5, mapping.TargetPath.Value.Count(character => character == '/'));
         }
     }
@@ -226,7 +225,6 @@ public sealed class SqlServerRestoreFileMapperTests
         var target = new[]
         {
             Existing("Sales", "Sales", "/mnt/disk2/sales/Sales.mdf"),
-            // Same logical name as a backup data file but a log file in the target: never reused.
             Existing("Sales", "Sales_2", "/mnt/disk3/log/Sales_2.ldf", RestoreFileKind.Log)
         };
 
@@ -261,7 +259,6 @@ public sealed class SqlServerRestoreFileMapperTests
     [Fact]
     public void AGeneratedNameNeverCollidesWithAReusedPath()
     {
-        // The target's own file for "Sales" happens to sit where the generated name for "Other" would go.
         var target = new[] { Existing("Sales", "Sales", "/var/opt/mssql/data/Sales_Other_1.ndf") };
 
         var result = Map([Data("Sales"), Data("Other", group: "FG2")], replace: true, targetFiles: target);

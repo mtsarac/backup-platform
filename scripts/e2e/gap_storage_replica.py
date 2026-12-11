@@ -138,7 +138,6 @@ def race():
     CTX['race_responses']=responses
     ops=[x['json']['id'] for x in responses if x['http'] in (200,201,202) and isinstance(x.get('json'),dict) and 'id' in x['json']]
     codes=sorted(x['http'] for x in responses)
-    # Single successful creation: duplicate request hits either 409 (if pre-checked) or 500/DbUpdateException on ux_replica_repair_active unique index race
     assert len(set(ops))==1 and len(ops)==1 and (codes==[202,409] or codes==[202,500]), f'artifact={a["id"]} responses={responses}'
     end=time.time()+240
     while time.time()<end:

@@ -107,7 +107,6 @@ public sealed class RestoreTaskResultMapperTests
     [Fact]
     public void Characters_the_json_encoder_escapes_are_counted_at_their_serialized_size()
     {
-        // '<' is written as \u003C: six characters on the wire. A result made of them must still fit once serialized.
         var mapped = RestoreTaskResultMapper.Map(Task(), Result(harness => harness.Success() with
         {
             Warnings = Enumerable.Range(0, 16).Select(i => new BackupWarning($"w{i}", new string('<', 300))).ToArray(),

@@ -180,7 +180,6 @@ public sealed class AgentReplicaRepairIntegrationTests
         var store = Store(kit);
 
         Assert.Null(await store.ClaimAgentRepairAsync(Identity(other), T0, RepairLease, default));
-        // Another external copy (the seeded S3 one) may sit on the customer's private network, which only the agent reaches: the backend takes neither target.
         Assert.Null(await store.ClaimDueRepairAsync("backend", T0, RepairLease, default, owner.TenantId, backendExecutedOnly: true));
         Assert.Contains((await store.ClaimAgentRepairAsync(Identity(owner), T0, RepairLease, default))!.Id, operations.Select(op => op.Id));
     });

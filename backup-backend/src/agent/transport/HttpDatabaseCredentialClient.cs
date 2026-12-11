@@ -7,7 +7,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary><see cref="IDatabaseCredentialClient"/> over HTTPS; the reference travels in the body, never in a URL or log.</summary>
 public sealed class HttpDatabaseCredentialClient : IDatabaseCredentialClient
 {
     private readonly AgentHttpClient _client;

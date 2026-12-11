@@ -93,7 +93,7 @@ def download(t, art_id):
 def delete_removes_copy(t, ag, host, agent):
     job, rid, art, d = run_ok(t, agent, f"{host.name}-gdrive-del", fcfg([drive_dest(t)], paths=["docs"]))
     t.call("PUT", f"/backup-jobs/{job['id']}/retention", {"enabled": True, "keepForSeconds": 30, "deleteGracePeriodSeconds": 10})
-    run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {}); rid = run.get("id", run.get("run", {}).get("id"))  # expiry is fixed when the artifact is created
+    run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {}); rid = run.get("id", run.get("run", {}).get("id"))
     d = t.wait(f"/backup-runs/{rid}", timeout=600, stop_on=lib.TERMINAL); assert d["status"] == "Succeeded", d["status"]
     art = fp.artifacts_of(d)[0]
     end = time.time() + 420; a = None

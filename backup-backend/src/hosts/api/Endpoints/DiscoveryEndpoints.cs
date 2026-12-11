@@ -21,10 +21,6 @@ public sealed record DiscoveryInstanceDetailResponse(
     DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, DiscoveryLastChangeView? LastChange, DateTimeOffset? DatabasesCheckedAt,
     DiscoveryDatabaseCounts DatabaseCounts, IReadOnlyList<DiscoveryDatabaseView> Databases);
 
-/// <summary>
-/// Database discovery inventory: the claim/report calls of the agent and the tenant-facing views and requests. Discovery is read-only with
-/// respect to jobs: nothing here creates, changes or runs a backup job.
-/// </summary>
 public static class DiscoveryEndpoints
 {
     public static IEndpointRouteBuilder MapDiscoveryEndpoints(this IEndpointRouteBuilder endpoints)
@@ -100,7 +96,6 @@ public static class DiscoveryEndpoints
         if (await service.GetInstanceAsync(tenant.TenantId!, instanceId, cancellationToken) is not { } detail) return Results.NotFound();
         try
         {
-            // The typed login (or a reference of this instance's agent) is the only accepted source; free text is never a reference.
             request = request with
             {
                 CredentialReference = await vault.PrepareAsync(detail.Instance.AgentId, request.IntegratedSecurity, request.DatabaseLogin, request.CredentialReference, cancellationToken),

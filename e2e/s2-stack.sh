@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Isolated S2 stack (compose project bps2, see e2e/compose/docker-compose.e2e-s2.yml): real S3/SFTP/Central round-trips, Mailpit SMTP, HTTPS webhook/SMS sink, sms+smb flags.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p e2e/.s2-certs
@@ -37,7 +36,6 @@ done
 cd e2e
 E2E_STATE_FILE=.state-s2.json PUBLIC_HOST=localhost E2E_BASE_URL=https://localhost:7473 E2E_API_URL=https://localhost:7473 bun seed.ts
 
-# Re-up api with S2_CENTRAL_TENANT bound to the seeded E2E Tenant id so Central BackendRoundTrip resolves /tmp/s2-central/e2e-s2.
 TENANT_ID=$(bun -e "console.log(JSON.parse(await Bun.file('.state-s2.json').text()).tenantId.replaceAll('-', ''))")
 cd ..
 S2_CENTRAL_TENANT="$TENANT_ID" $DC up -d api

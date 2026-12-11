@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Agent-driven upload grants on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlUploadBandwidthPlatformStore(DbContextOptions<PlatformDbContext> options) : IUploadBandwidthPlatformStore
 {
     private readonly UploadBandwidthStoreCore core = new(_ => PlatformOperationsDbContext.Create(options));

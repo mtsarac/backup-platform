@@ -37,8 +37,8 @@ public sealed class StagingCleanerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(11)]   // younger than the minimum age
-    [InlineData(-72)]  // timestamp in the future
+    [InlineData(11)]
+    [InlineData(-72)]
     public async Task AManagedFileNotOldEnoughIsKept(double ageHours)
     {
         var name = TempStaging.ManagedName();
@@ -261,7 +261,7 @@ public sealed class StagingCleanerTests : IDisposable
         {
             if (CanStillList(_t.StagingPath))
             {
-                return; // running as a user the mode bits do not bind (root): nothing to observe
+                return;
             }
 
             var report = await RunAsync();
@@ -287,7 +287,7 @@ public sealed class StagingCleanerTests : IDisposable
         {
             if (CanStillWrite(_t.StagingPath))
             {
-                return; // running as a user the mode bits do not bind (root): the delete cannot be refused
+                return;
             }
 
             var report = await RunAsync();
@@ -332,7 +332,6 @@ public sealed class StagingCleanerTests : IDisposable
     [Fact]
     public async Task CancellationBetweenFilesKeepsWhatWasDeletedAndLeavesTheRest()
     {
-        // Oldest first: the sweep deletes "first", the log of that deletion cancels, and the next file is never looked at.
         var first = TempStaging.ManagedName("a");
         var second = TempStaging.ManagedName("b");
         var third = TempStaging.ManagedName("c");

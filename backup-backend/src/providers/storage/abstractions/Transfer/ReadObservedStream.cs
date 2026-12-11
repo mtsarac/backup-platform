@@ -1,9 +1,5 @@
 namespace BackupPlatform.StorageProviders.Abstractions.Transfer;
 
-/// <summary>
-/// Wraps a source stream and calls <paramref name="onRead"/> after every read that returned data, so a caller can tell that a transfer still moves bytes.
-/// Length, position and seeking pass through; nothing is buffered.
-/// </summary>
 public sealed class ReadObservedStream(Stream inner, Action onRead, bool leaveOpen = true) : Stream
 {
     public override bool CanRead => inner.CanRead;

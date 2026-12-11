@@ -4,30 +4,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>What one storage sweep found. Every enumerated entry lands in exactly one of the counters below (or is not counted after the sweep was truncated).</summary>
-/// <param name="Examined">Entries the storages returned (they only return entries older than the smaller of the two minimum ages).</param>
-/// <param name="Unrecognized">Not provably ours: a name outside the managed layout, another tenant's key, or an attempt the database does not know. Never touched.</param>
-/// <param name="KeptReferenced">Objects some replica (of any status, any tenant) still references.</param>
-/// <param name="KeptYoung">Younger than the minimum age that applies to their kind.</param>
-/// <param name="KeptActive">Files of work that may still be in flight: a run waiting, leased, running or retrying, a live attempt, or an upload a writer holds open.</param>
-/// <param name="Failed">Deletes that were attempted and failed; the file stays and the next sweep tries again.</param>
-/// <param name="StoragesUnavailable">Storages that could not be enumerated (no capability, or the listing failed).</param>
-/// <param name="Truncated">The sweep stopped at <see cref="BackupRetentionOptions.MaxSweepDeletionsPerRun"/> with more to delete; the next sweep continues.</param>
 public sealed record StorageSweepReport(
     int Examined, int Unrecognized, int KeptReferenced, int KeptYoung, int KeptActive, int OrphansDeleted, int PartialUploadsDeleted, int Failed,
     int StoragesUnavailable, bool Truncated);
 
-/// <summary>
-/// Removes what the platform itself left behind in the storages the operator configured for the backend: stored backup files no replica references
-/// (a completion that never reached the backend, or a replica row that never existed) and unpublished uploads of dead writers.
-/// <para>
-/// Conservative by construction: a file is deleted only when EVERY condition holds, and each decision is made for that one file alone. The
-/// name must be of the managed layout, its tenant must belong to the storage, its attempt must exist in the database under the very tenant, job
-/// and run the key names, the run must be finished, nothing may reference the key, and it must be older than the configured minimum age.
-/// Everything else (user files, unrecognised names, other tenants, unknown attempts) is left exactly as found. Keys only ever come from the
-/// provider's own enumeration, never from a caller, so there is nothing to traverse.
-/// </para>
-/// </summary>
 public sealed class BackupStorageSweeper(
     IBackupRetentionPlatformStore store, IBackupStorageResolver storages, BackupRetentionOptions options, TimeProvider time, ILogger<BackupStorageSweeper> logger)
 {
@@ -56,12 +36,9 @@ public sealed class BackupStorageSweeper(
 
     private async Task SweepStorageAsync(BackupManagedStorage storage, DateTimeOffset now, Tally tally, CancellationToken cancellationToken)
     {
-        // 1. Recover pending cleanups previously committed before crash or retry
         await RecoverPendingCleanupsAsync(storage, now, tally, cancellationToken);
         if (tally.Truncated) return;
 
-        // The provider returns nothing younger than this, so a file that is still being written is never even seen; each entry is checked against
-        // the threshold of its own kind again below.
         var enumerateBefore = now - (options.OrphanMinimumAge < options.PartialUploadMinimumAge ? options.OrphanMinimumAge : options.PartialUploadMinimumAge);
         var chunk = new List<StorageEntry>(ChunkSize);
         IAsyncEnumerator<StorageEntry>? enumerator = null;
@@ -69,8 +46,6 @@ public sealed class BackupStorageSweeper(
         {
             while (true)
             {
-                // Only the storage's own listing is guarded: whatever it throws costs this storage the rest of the sweep, never the other storages
-                // (a failure of the database in ProcessChunkAsync is not a storage failure and propagates).
                 bool more;
                 try
                 {
@@ -99,7 +74,7 @@ public sealed class BackupStorageSweeper(
             if (enumerator is not null)
             {
                 try { await enumerator.DisposeAsync(); }
-                catch (Exception exception) when (exception is not OperationCanceledException) { /* a failing listing is already counted */ }
+                catch (Exception exception) when (exception is not OperationCanceledException) {  }
             }
         }
     }
@@ -119,7 +94,6 @@ public sealed class BackupStorageSweeper(
                 return;
             }
 
-            // Claim the item with lease fencing
             var claimed = await store.ClaimPendingSweptDeletionAsync(
                 item.Id, storage.TenantScope, now, options.DeleteLeaseDuration, cancellationToken);
             if (claimed is null) continue;
@@ -181,7 +155,6 @@ public sealed class BackupStorageSweeper(
                 continue;
             }
 
-            // The attempt must exist AND be the one the key names (tenant, job and run included): a lookalike under invented ids is not ours.
             if (!activity.TryGetValue(key.AttemptId, out var attempt)
                 || attempt.TenantId.Value != key.TenantId || attempt.JobId != key.JobId || attempt.RunId != key.RunId)
             {
@@ -189,7 +162,6 @@ public sealed class BackupStorageSweeper(
                 continue;
             }
 
-            // Whatever its kind, a file of a run that is queued, leased, running or waiting for a retry is left alone until the run is over.
             if (attempt.RunIsActive || attempt.AttemptIsLive || attempt.RepairIsActive)
             {
                 tally.KeptActive++;
@@ -202,7 +174,6 @@ public sealed class BackupStorageSweeper(
                 return;
             }
 
-            // The reference check above is a batch read that may be moments old; a replica can be recorded for this key meanwhile.
             if (!key.IsPartial && (await store.FindReferencedKeysAsync(providerId, [entry.Key.Value], cancellationToken)).Contains(entry.Key.Value))
             {
                 tally.KeptReferenced++;
@@ -215,12 +186,10 @@ public sealed class BackupStorageSweeper(
 
     private async Task DeleteAsync(BackupManagedStorage storage, StorageEntry entry, ManagedStorageKey key, Tally tally, CancellationToken cancellationToken)
     {
-        // Persist cleanup intent before remote I/O
         var claimed = await store.BeginSweptDeletionAsync(
             storage.ProviderId.Value, storage.Name, storage.TenantScope, key, entry.Key.Value, time.GetUtcNow(), options.DeleteLeaseDuration, cancellationToken);
         if (claimed is null)
         {
-            // Another node owns it or it was already completed
             return;
         }
 
@@ -238,7 +207,6 @@ public sealed class BackupStorageSweeper(
                 return;
             }
 
-            // Delete if still present; false return is fine if object already absent
             await storage.Provider.DeleteAsync(storageKey, cancellationToken);
             if (await storage.Provider.ExistsAsync(storageKey, cancellationToken))
             {
@@ -265,7 +233,6 @@ public sealed class BackupStorageSweeper(
         logger.LogInformation("Deleted {Kind} of backup attempt {AttemptId} from storage {Storage}.", cleanup.IsPartial ? "an unpublished upload" : "an orphaned backup file", cleanup.AttemptId, storage.Name);
     }
 
-    /// <summary>A log-safe reason: the failure kind or type, never the message (a provider message may carry a path).</summary>
     private static string Describe(Exception exception) => exception is StorageException storage ? $"storage failure {storage.Kind}" : exception.GetType().Name;
 
     private sealed class Tally

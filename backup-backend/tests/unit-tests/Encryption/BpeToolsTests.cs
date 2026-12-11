@@ -4,7 +4,6 @@ using BackupPlatform.Tools;
 
 namespace BackupPlatform.UnitTests.Encryption;
 
-/// <summary>End-to-end runs of the offline tools against real files: ceremony -> artifact on disk -> manual decryption.</summary>
 public sealed class BpeToolsTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("bp-tools-").FullName;
@@ -153,7 +152,7 @@ public sealed class BpeToolsTests : IDisposable
     {
         var (shares, _, artifact, _, _) = await CeremonyAndArtifactAsync("rk");
         var bytes = await File.ReadAllBytesAsync(artifact);
-        bytes[^100] ^= 1; // inside the final chunk: earlier chunks were already written to the .partial file
+        bytes[^100] ^= 1;
         await File.WriteAllBytesAsync(artifact, bytes);
 
         var result = await Decrypt("--in", artifact, "--out", Path("plain.bin"), "--share", shares[0], "--share", shares[1], "--share", shares[2]);

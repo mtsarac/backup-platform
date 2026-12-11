@@ -4,14 +4,8 @@ using BackupPlatform.Contracts.Backups;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>GET /backup-runs and /backup-jobs/{id}/runs: every sort field both ways, nulls last, stable paging over ties, search with the filters.</summary>
 public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    /// <summary>
-    /// Five runs, oldest first (each starts one minute after the previous one):
-    /// r1 "bravo job" on alpha-host, 30 s, 1024 B; r2 "Alpha job" on Charlie-host, 10 s, 4096 B; r3 "charlie job" on alpha-host, failed after 20 s;
-    /// r4 the same as r1 (it ties r1 on every sortable column but its dates); r5 "Alpha job" on Charlie-host, queued and never started.
-    /// </summary>
     private sealed class Data(BackupApiScenario scenario, Dictionary<string, Guid> runs, Guid bravoJob, EnrolledAgent alpha)
     {
         public BackupApiScenario Scenario { get; } = scenario;
@@ -64,7 +58,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         return AgentWorld.ReadJson(response).GetProperty("id").GetGuid();
     }
 
-    /// <summary>One run that starts a minute after the previous one, lasts <paramref name="seconds"/> and succeeds with <paramref name="size"/> bytes (null: fails).</summary>
     private static async Task<Guid> FinishAsync(BackupApiScenario scenario, Guid job, EnrolledAgent agent, int seconds, long? size)
     {
         scenario.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -81,7 +74,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         return run;
     }
 
-    // Each inner array is a group of rows that tie on the sorted column (their relative order is by id), so it is compared as a set.
     private static void AssertGroups(string what, string[] actual, string[][] groups)
     {
         var index = 0;
@@ -100,7 +92,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         { "createdAt", "desc", [["r5"], ["r4"], ["r3"], ["r2"], ["r1"]] },
         { "startedAt", "asc", [["r1"], ["r2"], ["r3"], ["r4"], ["r5"]] },
         { "startedAt", "desc", [["r4"], ["r3"], ["r2"], ["r1"], ["r5"]] },
-        // The Turkish labels: Başarılı (r1, r2, r4), Başarısız (r3), Sırada bekliyor (r5).
         { "status", "asc", [["r1", "r2", "r4"], ["r3"], ["r5"]] },
         { "status", "desc", [["r5"], ["r3"], ["r1", "r2", "r4"]] },
         { "jobName", "asc", [["r2", "r5"], ["r1", "r4"], ["r3"]] },
@@ -122,7 +113,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         foreach (var (field, dir, groups) in Orders.Select(row => ((string)row[0], (string)row[1], (string[][])row[2])))
         {
             AssertGroups($"{field} {dir}", await data.OrderAsync($"sort={field}&dir={dir}"), groups);
-            // The job-scoped list sorts the same way: bravo job holds r1 and r4 only.
             var scoped = groups.Select(group => group.Where(label => label is "r1" or "r4").ToArray()).Where(group => group.Length > 0).ToArray();
             AssertGroups($"job {field} {dir}", await data.OrderAsync($"sort={field}&dir={dir}", $"/backup-jobs/{data.Bravo}/runs"), scoped);
         }
@@ -138,7 +128,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(["r5", "r4", "r3", "r2", "r1"], data.Labels(all));
         Assert.Equal(5, all.GetProperty("totalCount").GetInt32());
         Assert.Equal(["r1", "r2", "r3", "r4", "r5"], await data.OrderAsync("dir=asc"));
-        // A field alone sorts in the direction that suits it: dates newest first, text and numbers ascending.
         Assert.Equal(["r4", "r3", "r2", "r1", "r5"], await data.OrderAsync("sort=startedAt"));
         AssertGroups("jobName", await data.OrderAsync("sort=jobName"), [["r2", "r5"], ["r1", "r4"], ["r3"]]);
         AssertGroups("size", await data.OrderAsync("sort=size"), [["r1", "r4"], ["r2"], ["r3", "r5"]]);
@@ -197,7 +186,7 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(["r5", "r2"], await data.OrderAsync("search=ALPHA%20JOB"));
         Assert.Equal(["r5", "r3", "r2"], await data.OrderAsync("search=charlie"));
         Assert.Equal(["r5", "r4", "r3", "r2", "r1"], await data.OrderAsync("search=MASTER"));
-        Assert.Equal(["r5", "r4", "r3", "r2", "r1"], await data.OrderAsync("search=%20alpha%20")); // trimmed; the job Alpha job and the computer alpha-host
+        Assert.Equal(["r5", "r4", "r3", "r2", "r1"], await data.OrderAsync("search=%20alpha%20"));
         Assert.Empty(await data.OrderAsync("search=no-such-run"));
         Assert.Empty(await data.OrderAsync("search=%25"));
         Assert.Empty(await data.OrderAsync("search=_"));
@@ -217,7 +206,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(["r4", "r1"], await data.OrderAsync("search=bravo&sort=startedAt", $"/backup-jobs/{data.Bravo}/runs"));
     }
 
-    // Every string of a group is the same search text (the frontend foldSearch test and TextFoldTests use these groups).
     [Theory]
     [InlineData("INDIGO", "İNDİGO", "indigo", "ındıgo")]
     [InlineData("ŞİFRELİ", "ŞİFRELI", "sifreli", "SIFRELI")]

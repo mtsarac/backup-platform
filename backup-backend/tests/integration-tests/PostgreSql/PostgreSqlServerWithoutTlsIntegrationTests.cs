@@ -10,7 +10,6 @@ using BackupPlatform.BackupProviders.PostgreSql;
 
 namespace BackupPlatform.IntegrationTests.PostgreSql;
 
-/// <summary>The stock container offers no TLS: with encryption on, every way of connecting must say "the server offers no TLS", not "unreachable" or "certificate".</summary>
 [Trait("Category", "PostgreSqlProvider")]
 public sealed class PostgreSqlServerWithoutTlsIntegrationTests(PostgreSqlProviderFixture fixture) : IClassFixture<PostgreSqlProviderFixture>
 {
@@ -53,7 +52,6 @@ public sealed class PostgreSqlServerWithoutTlsIntegrationTests(PostgreSqlProvide
         await File.WriteAllBytesAsync(path, [1]);
         var storage = new LocalStorageProvider(new LocalStorageOptions(fixture.DirectoryPath));
         var pipeline = new DatabaseRestorePipeline([fixture.Restore], [storage], NullLogger<DatabaseRestorePipeline>.Instance);
-        // The wizard sends port 5432 by default; a host typed as "localhost:<port>" carries the real one.
         var endpoint = portInHost ? new DatabaseEndpoint($"localhost:{fixture.Settings.Endpoint.Port}", 5432) : new DatabaseEndpoint("localhost", fixture.Settings.Endpoint.Port);
         var connection = new DatabaseConnectionSettings(endpoint, new DatabaseConnectionOptions(requireEncryption: true, trustServerCertificate: false));
         var request = new DatabaseRestorePipelineRequest(DatabaseEngineId.PostgreSql, connection, fixture.Credential, fixture.Name(),

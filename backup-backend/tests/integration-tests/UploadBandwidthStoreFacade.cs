@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both UploadBandwidthStore stores: tenant calls run bound to the tenant the call names, agent and worker calls on the platform-operations store.</summary>
 internal sealed class UploadBandwidthStoreFacade(DbContextOptions<PlatformDbContext> options) : IUploadBandwidthStore, IUploadBandwidthPlatformStore
 {
     private readonly PostgreSqlUploadBandwidthPlatformStore _platform = new(options);

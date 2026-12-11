@@ -40,12 +40,10 @@ internal static class PostgreSqlRestoreExecutor
             PostgreSqlRestoreProvider.ValidateName(request.DatabaseName, request.Mode);
             var path = PostgreSqlRestoreProvider.AgentFile(request.AgentFile);
             var tool = await provider.RestoreToolAsync(token).ConfigureAwait(false);
-            // Re-read the actual staged archive, rather than trusting a supplied plan or stale inspection.
             var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, provider.Clock, token).ConfigureAwait(false);
             target = PostgreSqlConnectionTarget.Create(connection, credential);
             session = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, token).ConfigureAwait(false);
             await session.ExecuteAsync("SET standard_conforming_strings = on; SET statement_timeout = '30s'", MaintenanceTimeout, token).ConfigureAwait(false);
-            // Surviving pg_restore children only know the scratch name. Only this session can publish, so parent death cannot overwrite a target.
             await session.ExecuteAsync("SELECT pg_advisory_lock(hashtextextended(@name, 710842))", MaintenanceTimeout, token, ("name", request.DatabaseName)).ConfigureAwait(false);
             var items = new List<BackupPreCheckItem>();
             await PostgreSqlRestoreProvider.CheckTargetAsync(session, request.DatabaseName, request.Mode, request.TerminateActiveConnections, items, token).ConfigureAwait(false);
@@ -80,7 +78,6 @@ internal static class PostgreSqlRestoreExecutor
             stage = RestoreExecutionStage.Finalizing;
             Report(stage);
             publicationAttempted = true;
-            // Publication is a bounded, non-cancellable transaction. A lost acknowledgement is resolved by database OID, never by deleting either name.
             using var publication = new CancellationTokenSource(MaintenanceTimeout);
             var commands = new List<string> { "BEGIN", "SET LOCAL lock_timeout = '10s'" };
             if (previousOid is not null)
@@ -138,7 +135,6 @@ internal static class PostgreSqlRestoreExecutor
             try
             {
                 await using var clean = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, cleanup.Token).ConfigureAwait(false);
-                // Only this attempt's known OID may be removed; never reap a database discovered after a restart.
                 if (await DatabaseOidAsync(clean, scratch, cleanup.Token).ConfigureAwait(false) == scratchOid)
                 {
                     await clean.ExecuteAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND datid::bigint = @oid",
@@ -176,15 +172,10 @@ internal static class PostgreSqlRestoreExecutor
         void Report(RestoreExecutionStage current)
         {
             try { progress?.Report(new RestoreProgress(current, current == RestoreExecutionStage.Completed ? 100 : null, null, null, provider.Clock.GetUtcNow())); }
-            catch { /* Reporting cannot change data safety or the execution outcome. */ }
+            catch {  }
         }
     }
 
-    /// <summary>
-    /// Restores into a disposable <c>bp_verify_*</c> database with the least privilege that works: the database is created directly under its final name
-    /// (nothing is scratched, renamed or published), and <c>--no-owner --no-acl</c> make every object belong to the restoring login, so CREATEDB suffices.
-    /// A failure leaves the database in place for the caller to drop; the result says whether it may exist.
-    /// </summary>
     private static async Task<DatabaseRestoreResult> ExecuteVerificationAsync(PostgreSqlRestoreProvider provider, DatabaseConnectionSettings connection,
         DatabaseCredential credential, DatabaseRestoreRequest request, IProgress<RestoreProgress>? progress, CancellationToken cancellationToken)
     {
@@ -209,7 +200,6 @@ internal static class PostgreSqlRestoreExecutor
             target = PostgreSqlConnectionTarget.Create(connection, credential);
             session = await PostgreSqlSession.OpenAsync(target, "postgres", provider.Logger, token).ConfigureAwait(false);
             await session.ExecuteAsync("SET standard_conforming_strings = on; SET statement_timeout = '30s'", MaintenanceTimeout, token).ConfigureAwait(false);
-            // Same key as a normal restore to this name: two operations never create or fill one database at once.
             await session.ExecuteAsync("SELECT pg_advisory_lock(hashtextextended(@name, 710842))", MaintenanceTimeout, token, ("name", request.DatabaseName)).ConfigureAwait(false);
             var items = new List<BackupPreCheckItem>();
             await PostgreSqlRestoreProvider.CheckTargetAsync(session, request.DatabaseName, request.Mode, false, items, token).ConfigureAwait(false);
@@ -227,7 +217,6 @@ internal static class PostgreSqlRestoreExecutor
             stage = RestoreExecutionStage.Restoring;
             restoreStarted = provider.Clock.GetUtcNow();
             Report(stage);
-            // Tablespaces are a placement detail of the source server; a CREATEDB-only login may not use them.
             await RunPgRestoreAsync(tool, target, request.DatabaseName, path, ["--exit-on-error", "--no-owner", "--no-acl", "--no-tablespaces"], request.RestoreTimeout, token).ConfigureAwait(false);
             restoreFinished = provider.Clock.GetUtcNow();
         }
@@ -262,11 +251,10 @@ internal static class PostgreSqlRestoreExecutor
         void Report(RestoreExecutionStage current)
         {
             try { progress?.Report(new RestoreProgress(current, current == RestoreExecutionStage.Completed ? 100 : null, null, null, provider.Clock.GetUtcNow())); }
-            catch { /* Reporting cannot change data safety or the execution outcome. */ }
+            catch {  }
         }
     }
 
-    /// <summary>CREATE DATABASE was sent but never acknowledged: look, with a fresh connection, instead of guessing. Not reachable means unknown.</summary>
     private static async Task<DatabaseRestoreTargetState> ProbeAfterUncertainCreateAsync(PostgreSqlRestoreProvider provider, PostgreSqlConnectionTarget? target, string name)
     {
         if (target is null) return DatabaseRestoreTargetState.Unknown;

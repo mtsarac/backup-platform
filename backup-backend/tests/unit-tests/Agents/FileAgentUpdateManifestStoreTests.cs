@@ -29,10 +29,8 @@ public sealed class FileAgentUpdateManifestStoreTests : IDisposable
         var store = new FileAgentUpdateManifestStore(_root);
         await store.SaveManifestAsync(Manifest(PackageSize, sha), source);
 
-        // Memory is bounded by the largest single read the store asked for, not by the package: a buffering implementation would ask for the whole thing.
         Assert.InRange(source.LargestRead, 1, 256 * 1024);
         Assert.Equal(PackageSize, new FileInfo(Path.Combine(_root, "linux-x64", "2.0.0", "package")).Length);
-        // The download side hands the endpoint a file stream positioned at the start, never a byte array of the package.
         await using var served = store.OpenPackage("linux-x64", "2.0.0");
         Assert.IsType<FileStream>(served);
         Assert.Equal(PackageSize, served.Length);
@@ -89,7 +87,6 @@ public sealed class FileAgentUpdateManifestStoreTests : IDisposable
         Assert.Equal(usable, await store.GetLatestManifestAsync("linux-x64"));
     }
 
-    /// <summary>Deterministic bytes of a given length that are never held in memory; not seekable, so nothing can ask for its Length.</summary>
     private sealed class PatternStream(long length) : Stream
     {
         private long _position;

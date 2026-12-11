@@ -9,10 +9,8 @@ using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.SecretProviders.DataProtection;
 
-/// <summary>Short-lived AWS identity read afresh per request; session tokens are signed as well.</summary>
 public sealed record AwsSecretCredentials(string AccessKeyId, string SecretAccessKey, string? SessionToken = null);
 
-/// <summary>AWS Secrets Manager JSON API with SigV4; the stored SecretString is already protected ciphertext.</summary>
 public sealed class AwsSecretsCiphertextRepository : ISecretCiphertextRepository
 {
     private readonly HttpClient http;

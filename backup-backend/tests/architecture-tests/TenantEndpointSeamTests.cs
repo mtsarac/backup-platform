@@ -24,7 +24,6 @@ public sealed partial class TenantEndpointSeamTests
     [Fact]
     public void TenantRoutesAreRegisteredOnlyThroughTheTenantGroup()
     {
-        // Platform admin routes address a tenant by id but resolve no membership; they sit under the platform group or /api/platform.
         var violations = ApiSourceLines()
             .Where(item => item.File != Seam && TenantRoute().IsMatch(item.Line)
                 && !item.Line.TrimStart().StartsWith("platform.", StringComparison.Ordinal) && !item.Line.Contains("/api/platform/", StringComparison.Ordinal))

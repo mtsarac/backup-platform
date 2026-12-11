@@ -9,10 +9,6 @@ using static BackupPlatform.IntegrationTests.RestoreWorld;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// While a restore reads a replica no delete worker may take the replica for physical removal, whatever the clock says: the backend claim and the agent claim
-/// skip a pinned replica, and the database itself refuses the transition. Every way a restore can end releases the pin, after which the replica is deletable.
-/// </summary>
 public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan Grace = TimeSpan.FromHours(24);
@@ -21,7 +17,6 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
 
     private Task<RestoreSeed> SeedAsync() => _world.SeedCentralAsync(RetentionKit.Policy(grace: Grace));
 
-    /// <summary>Everything due at <paramref name="now"/>, as the retention worker of some node would claim it; the replica of <paramref name="seed"/> if it was handed out.</summary>
     private async Task<ClaimedReplicaDeletion?> ClaimDueAsync(RestoreSeed seed, DateTimeOffset now) =>
         RetentionWorld.Mine(await _world.Retention.Store().ClaimDueDeletionsAsync("node-a", now, RetentionWorld.Lease, 500, default), seed.Backup).SingleOrDefault();
 
@@ -53,7 +48,7 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(BackupReplicaStatus.DeletePending, (await _world.ReplicaAsync(seed.ReplicaId)).Status);
 
         await _world.Store().RequestCancellationAsync(seed.TenantId, restore.Id, due + TimeSpan.FromDays(1), default);
-        Assert.Null(await ClaimDueAsync(seed, due + TimeSpan.FromDays(2))); // dispatched to the agent: nothing for the backend to do, but the replica moved
+        Assert.Null(await ClaimDueAsync(seed, due + TimeSpan.FromDays(2)));
         var replica = await _world.ReplicaAsync(seed.ReplicaId);
         Assert.Equal(BackupReplicaStatus.Deleting, replica.Status);
         Assert.True(replica.WaitingForAgent);
@@ -143,7 +138,6 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
         {
             var seed = await SeedAsync();
             var due = await _world.SoftDeleteAsync(seed, Now);
-            // Alternate between asking for the replica by id and letting the store choose it: both must lock and re-read it.
             var replicaId = iteration % 2 == 0 ? seed.ReplicaId : (Guid?)null;
             var gate = new RaceGate();
             var creating = gate.Run(() => _world.Store().CreateAsync(Command(seed, replicaId: replicaId, now: due - TimeSpan.FromSeconds(1)), default));
@@ -266,7 +260,6 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
         var due = await _world.SoftDeleteAsync(seed, Now);
         var store = _world.Store();
         var restore = await _world.CreateAsync(seed, store, due - TimeSpan.FromHours(1));
-        // Only a change made behind the platform's back (the guard trigger switched off) can leave a pinned replica in Deleting; the claim must still not hand it to the agent.
         await _world.ExecuteAsync("ALTER TABLE backup_replicas DISABLE TRIGGER trg_backup_replica_pin_guard");
         try
         {

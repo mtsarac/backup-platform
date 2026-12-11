@@ -3,10 +3,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>
-/// A tenant's optional recovery recipient (the PUBLIC key only; the tenant keeps the private half offline). At most one per tenant: replacing it bumps
-/// <see cref="Version"/>, and artifacts written earlier keep naming the version they were sealed to in their header.
-/// </summary>
 public sealed class TenantRecoveryKey : ITenantOwned
 {
     private TenantRecoveryKey() { TenantId = null!; KeyId = null!; PublicKeySpki = null!; CreatedBy = null!; }
@@ -30,13 +26,11 @@ public sealed class TenantRecoveryKey : ITenantOwned
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public int Version { get; private set; }
-    /// <summary>Hex of the first 16 bytes of SHA-256 over <see cref="PublicKeySpki"/>.</summary>
     public string KeyId { get; private set; }
     public byte[] PublicKeySpki { get; private set; }
     public UserId CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    /// <summary>Swaps in a new public key under the next version. Earlier artifacts are untouched: their headers name the key they were sealed to.</summary>
     public void Replace(string keyId, byte[] publicKeySpki, UserId by, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(publicKeySpki);

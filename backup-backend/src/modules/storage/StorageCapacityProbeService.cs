@@ -108,7 +108,6 @@ public sealed class StorageCapacityProbeService(
         return StorageCapacityResponse.From(unsupportedSnapshot);
     }
 
-    // An S3 bucket has no quota and an SMB share's free space is not exposed to the platform, so there is nothing to measure or to store.
     private static bool IsNotMeasurable(string providerType) =>
         string.Equals(providerType, StorageProviderTypes.S3, StringComparison.OrdinalIgnoreCase)
         || string.Equals(providerType, StorageProviderTypes.Smb, StringComparison.OrdinalIgnoreCase);

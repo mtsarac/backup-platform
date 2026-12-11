@@ -27,8 +27,6 @@ internal static class WindowsEnrollmentCommand
         {
             throw new AgentEnrollmentException(AgentText.Get(AgentMessage.WindowsInstallerMissing));
         }
-        // Only this fixed script is on the child command line. The transient token is passed over redirected stdin,
-        // then remains a local variable in the installer process; it is not a child argument, environment or registry value.
         const string script = """
             $ErrorActionPreference = 'Stop'
             try {

@@ -8,7 +8,6 @@ using BackupPlatform.Contracts.Restores;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>The restore attempt's fenced mutations over HTTP: same transport, authentication and failure mapping as <see cref="HttpBackupTaskClient"/>, under the restore routes.</summary>
 public sealed class HttpRestoreTaskClient : IRestoreTaskClient
 {
     private readonly AgentHttpClient _client;

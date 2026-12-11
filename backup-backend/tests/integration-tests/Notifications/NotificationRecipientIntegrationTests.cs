@@ -4,8 +4,6 @@ using BackupPlatform.Notifications;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>Email recipients must consent before they are mailed, may withdraw by themselves, and a tenant cannot use the relay to spam strangers.</summary>
-/// <remarks>Each test owns its database (a clone of the migrated template).</remarks>
 public sealed class NotificationRecipientIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture _database = new();

@@ -4,10 +4,6 @@ using static BackupPlatform.IntegrationTests.RestoreWorld;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// A restore never runs beside a backup (or another restore) of the same agent, and the other way round. Both claims decide under the agent's row lock,
-/// so whichever commits first holds the agent and the other is refused, never both.
-/// </summary>
 public sealed class RestoreBackupInterplayTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly RestoreWorld _world = new(fixture);
@@ -98,7 +94,6 @@ public sealed class RestoreBackupInterplayTests(PostgreSqlFixture fixture) : ICl
         await RunToAsync(restores, seed.Agent, At(10));
 
         Assert.NotNull(await BackupStoreHarness.ClaimAsync(backups, sibling, At(11)));
-        // The sibling now holds a backup of its own, so its restore waits; the first agent's restore was never the reason.
         Assert.Null(await ClaimAsync(restores, sibling, At(12)));
         Assert.Equal(RestoreStatus.Pending, (await _world.OperationAsync(siblingRestore.Id)).Status);
     }

@@ -11,7 +11,6 @@ public enum CreateEnrollmentTokenStatus
 
 public sealed record CreateEnrollmentTokenResult(CreateEnrollmentTokenStatus Status, NewEnrollmentToken? Issued);
 
-/// <summary>Application-level facts about a policy change, shaped for later auditing; no event bus.</summary>
 public sealed record EnrollmentPolicyChanged(TenantId TenantId, bool PreviousEnabled, bool IsEnabled, UserId ChangedBy, DateTimeOffset At)
 {
     public bool Changed => PreviousEnabled != IsEnabled;
@@ -21,10 +20,6 @@ public sealed record EnrollmentTokenRevoked(TenantId TenantId, Guid TokenId, Use
 
 public sealed record EnrollmentTokenStatus(Guid TokenId, DateTimeOffset ExpiresAt, EnrollmentTokenState State, AgentId? AgentId);
 
-/// <summary>
-/// Policy and token administration. Authorization is the caller's responsibility: platform administrator for
-/// platform policy routes, or administrator membership of the same tenant for tenant policy and token routes.
-/// </summary>
 public sealed class EnrollmentAdministrationService(IAgentEnrollmentStore store, PlatformAgentSettingsService settings, TimeProvider timeProvider)
 {
     public Task<EnrollmentPolicyState?> GetPolicyAsync(TenantId tenantId, CancellationToken cancellationToken)
@@ -41,7 +36,6 @@ public sealed class EnrollmentAdministrationService(IAgentEnrollmentStore store,
         return store.SetPolicyAsync(tenantId, isEnabled, actor, actorKind, timeProvider.GetUtcNow(), cancellationToken);
     }
 
-    /// <summary>Creates a token only while the tenant's enrollment permission is enabled, living for the platform-wide lifetime. The plaintext is returned once.</summary>
     public async Task<CreateEnrollmentTokenResult> CreateTokenAsync(
         TenantId tenantId, UserId createdBy, CancellationToken cancellationToken)
     {
@@ -72,7 +66,6 @@ public sealed class EnrollmentAdministrationService(IAgentEnrollmentStore store,
             token.Id, token.ExpiresAt, token.GetState(timeProvider.GetUtcNow()), token.ConsumedByAgentId);
     }
 
-    /// <summary>Null when the token is unknown to the tenant or can no longer be revoked.</summary>
     public async Task<EnrollmentTokenRevoked?> RevokeTokenAsync(
         TenantId tenantId, Guid tokenId, UserId actor, CancellationToken cancellationToken)
     {

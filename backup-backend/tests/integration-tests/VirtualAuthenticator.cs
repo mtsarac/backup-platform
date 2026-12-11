@@ -31,24 +31,24 @@ public sealed class VirtualAuthenticator
 
         var coseWriter = new CborWriter();
         coseWriter.WriteStartMap(5);
-        coseWriter.WriteInt32(1); // kty
-        coseWriter.WriteInt32(2); // EC2
-        coseWriter.WriteInt32(3); // alg
-        coseWriter.WriteInt32(-7); // ES256
-        coseWriter.WriteInt32(-1); // crv
-        coseWriter.WriteInt32(1); // P-256
-        coseWriter.WriteInt32(-2); // x
+        coseWriter.WriteInt32(1);
+        coseWriter.WriteInt32(2);
+        coseWriter.WriteInt32(3);
+        coseWriter.WriteInt32(-7);
+        coseWriter.WriteInt32(-1);
+        coseWriter.WriteInt32(1);
+        coseWriter.WriteInt32(-2);
         coseWriter.WriteByteString(parameters.Q.X!);
-        coseWriter.WriteInt32(-3); // y
+        coseWriter.WriteInt32(-3);
         coseWriter.WriteByteString(parameters.Q.Y!);
         coseWriter.WriteEndMap();
         var coseKeyBytes = coseWriter.Encode();
 
         var authData = new List<byte>();
         authData.AddRange(rpIdHash);
-        authData.Add(0x45); // UP (0x01) | UV (0x04) | AT (0x40)
-        authData.AddRange(new byte[4]); // Counter 0
-        authData.AddRange(Guid.NewGuid().ToByteArray()); // AAGUID 16 bytes
+        authData.Add(0x45);
+        authData.AddRange(new byte[4]);
+        authData.AddRange(Guid.NewGuid().ToByteArray());
         authData.Add((byte)(CredentialId.Length >> 8));
         authData.Add((byte)(CredentialId.Length & 0xFF));
         authData.AddRange(CredentialId);
@@ -99,8 +99,8 @@ public sealed class VirtualAuthenticator
 
         var authData = new List<byte>();
         authData.AddRange(rpIdHash);
-        byte flags = 0x01; // User Present
-        if (userVerified) flags |= 0x04; // User Verified
+        byte flags = 0x01;
+        if (userVerified) flags |= 0x04;
         authData.Add(flags);
         authData.AddRange(new byte[]
         {

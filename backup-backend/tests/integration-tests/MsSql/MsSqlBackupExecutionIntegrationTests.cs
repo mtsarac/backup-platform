@@ -6,18 +6,11 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>
-/// Full backups against a real SQL Server through the real staging mapping: what is written, what msdb says about it, what a
-/// failure leaves behind, and that cancellation really stops the statement on the server. Every staged file a test creates is
-/// removed again; the fixture sweeps anything a failed test leaves.
-/// </summary>
 [Collection(MsSqlCollection.Name)]
 public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, ITestOutputHelper output) : IDisposable
 {
     private static readonly TimeSpan FastProgress = TimeSpan.FromMilliseconds(100);
 
-    // Random data does not compress: compression keeps CPU busy, so the big database takes seconds to back up and to verify instead of the
-    // fraction of a second a plain copy to a RAM-backed staging directory needs.
     private static readonly FullBackupOptions SlowOptions = new(checksum: BackupOptionMode.Required, compression: BackupOptionMode.Required);
 
     private readonly List<string> _files = [];
@@ -415,7 +408,6 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
             await Task.Delay(10);
         }
 
-        // Cancel while data is flowing and progress messages are streaming: this is the case an asynchronous SqlClient call ignored.
         await Task.Delay(300);
         Assert.False(run.IsCompleted, "The big backup finished before it could be cancelled; make the fixture database bigger.");
         var cancelledAt = System.Diagnostics.Stopwatch.StartNew();
@@ -548,7 +540,6 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
         public void Report(BackupProgress value) => throw new InvalidOperationException("consumer is broken");
     }
 
-    /// <summary>Garbles the staged file the moment verification starts; the provider reports stages synchronously, so this lands between BACKUP and VERIFYONLY.</summary>
     private sealed class DamagingProgress(FullBackupRequest request) : IProgress<BackupProgress>
     {
         public void Report(BackupProgress value)

@@ -2,14 +2,8 @@ using BackupPlatform.Application.Restores;
 
 namespace BackupPlatform.Api.Restores;
 
-/// <summary>What one sweep ended: restores whose agent stopped renewing the lease (AgentLost), and restores no agent claimed in time (Cancelled, NotClaimed).</summary>
 public sealed record RestoreSweepResult(int LeasesExpired, int UnclaimedWithdrawn);
 
-/// <summary>
-/// Ends restores nobody is working on, so their replica pins cannot outlive them and a lost agent never leaves a restore "running" forever. Both rules are
-/// decided by the database against the backend clock; this only chooses when to ask. A restore is never retried: a lost lease ends it AgentLost with the
-/// target state the stage it reached allows, and the user decides what to do next.
-/// </summary>
 public sealed class StaleRestoreDetector(IServiceScopeFactory scopes, RestoreExecutionOptions options, TimeProvider time, ILogger<StaleRestoreDetector> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -27,7 +21,6 @@ public sealed class StaleRestoreDetector(IServiceScopeFactory scopes, RestoreExe
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    /// <summary>One pass at the backend clock's current time. Safe to run from any number of nodes at once: each expiry is decided under the agent's row lock.</summary>
     public async Task<RestoreSweepResult> SweepAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();

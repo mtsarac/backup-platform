@@ -1,6 +1,5 @@
 namespace BackupPlatform.ManagedService.Subscriptions;
 
-/// <summary>A nonempty subscription identity.</summary>
 public sealed record SubscriptionId
 {
     public SubscriptionId(Guid value)

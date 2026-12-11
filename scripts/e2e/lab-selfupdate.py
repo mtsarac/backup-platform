@@ -28,5 +28,5 @@ def set_env(name, value):
 
 
 if __name__ == "__main__":
-    set_env("E2E_UPDATE_PUBLIC_KEY", public_pem().replace("\n", "\\n"))  # compose expands \n inside double quotes
+    set_env("E2E_UPDATE_PUBLIC_KEY", public_pem().replace("\n", "\\n"))
     print("E2E_UPDATE_PUBLIC_KEY set; now recreate the api (runbook compose command)")

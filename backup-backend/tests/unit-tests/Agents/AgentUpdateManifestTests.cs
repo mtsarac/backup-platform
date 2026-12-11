@@ -64,7 +64,6 @@ public sealed class AgentUpdateManifestTests
 
         var signedManifest = AgentUpdateManifestSigner.Sign(manifestData, ecdsa, "key-2026-v1");
 
-        // Tamper with package hash
         var tamperedPayload = signedManifest.Payload with { PackageSha256 = "0000000000000000000000000000000000000000000000000000000000000000" };
         var tamperedManifest = signedManifest with { Payload = tamperedPayload };
 
@@ -82,14 +81,12 @@ public sealed class AgentUpdateManifestTests
         Assert.True(AgentUpdatePolicy.IsEligible(currentVersion, targetVersion, minSupported, out var reason));
         Assert.Equal(AgentUpdateEligibility.Eligible, reason);
 
-        // Already on target or newer
         Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 0, 0), targetVersion, minSupported, out reason));
         Assert.Equal(AgentUpdateEligibility.AlreadyUpToDate, reason);
 
         Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 1, 0), targetVersion, minSupported, out reason));
         Assert.Equal(AgentUpdateEligibility.CurrentIsNewer, reason);
 
-        // Below the oldest supported version: it must be updated, not refused
         Assert.True(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, minSupported, out reason));
         Assert.Equal(AgentUpdateEligibility.Eligible, reason);
     }

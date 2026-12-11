@@ -3,7 +3,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.AgentTests.Support;
 
-/// <summary>Advances to timer deadlines only after every registered consumer reaches an actual suspension point.</summary>
 internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopObserver
 {
     private readonly object _gate = new();
@@ -47,7 +46,6 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
         {
             if (operation is "heartbeat" or "push" or "poll")
             {
-                // Their terminal handoff still resumes RunAsync (WhenAny, cancellation and shutdown).
                 _operations[operation] = null;
             }
             else
@@ -203,8 +201,6 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
                 DueAt = _period > TimeSpan.Zero ? owner.GetUtcNow() + _period : null;
                 if (!_disposed && operation is not null && owner._operations.ContainsKey(operation))
                 {
-                    // Channel cancellation/wake continuations may still be queued while their Task reports pending.
-                    // Keep the timer's exact consumer active until it acknowledges the callback by resuming/rearming.
                     owner._operations[operation] = null;
                 }
                 owner.SignalChanged();

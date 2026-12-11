@@ -264,7 +264,6 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         using var pause = await platform.SendAsync(HttpMethod.Post, $"/api/backups/runs/{runId}/pause").WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(HttpStatusCode.OK, pause.StatusCode);
-        // The operator request returns before the provider flush: another mutation of that attempt must not wait on a held transaction.
         progress = progress with { Checkpoint = progress.Checkpoint! with { VerifiedByteOffset = 456 } };
         using var flushed = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/progress", agent.CredentialId, agent.Secret, body: progress).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(HttpStatusCode.NoContent, flushed.StatusCode);

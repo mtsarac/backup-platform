@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Gives a service scope the verified tenant a request of that tenant would carry, for tests that call tenant-facing services outside a request.</summary>
 internal static class TenantScopeBinding
 {
     public static IServiceProvider ForTenant(this IServiceProvider services, TenantId tenantId)

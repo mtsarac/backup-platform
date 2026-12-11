@@ -56,7 +56,6 @@ public sealed class UploadStallPipelineTests
                 var read = await content.ReadAsync(buffer);
                 if (read == 0) break;
                 total += read;
-                // Each pause is shorter than the stall period; together they are longer than it.
                 time.Advance(TimeSpan.FromSeconds(90));
             }
             return new(new(StorageProviderId.Local, key), total, options.ExpectedChecksum, DateTimeOffset.UtcNow);

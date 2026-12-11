@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Connectivity;
 
-// Log statements never receive credentials, headers or tokens; failure descriptions come from the transport and are secret-free by contract.
 public sealed partial class AgentConnectivityService
 {
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,

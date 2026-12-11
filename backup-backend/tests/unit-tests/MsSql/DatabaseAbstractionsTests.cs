@@ -21,8 +21,6 @@ public sealed class DatabaseAbstractionsTests
     [InlineData("mssql.bäckup")]
     public void CapabilityIdentifiersAcceptExactlyWhatThePlatformIdentifiersAccept(string value)
     {
-        // The provider layer cannot reference the domain project, so it repeats the grammar; this keeps the two from drifting
-        // and guarantees any provider capability can be mapped to a platform capability.
         var platformAccepts = Accepts(() => new CapabilityIdentifier(value));
         var providerAccepts = Accepts(() => new DatabaseCapabilityId(value));
 
@@ -93,7 +91,7 @@ public sealed class DatabaseAbstractionsTests
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
-    [InlineData(-1)] // Timeout.InfiniteTimeSpan
+    [InlineData(-1)]
     [InlineData(500)]
     [InlineData(86_400_000)]
     public void OptionsRejectZeroNegativeInfiniteAndExcessiveTimeouts(int milliseconds)

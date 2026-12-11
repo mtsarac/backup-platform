@@ -56,12 +56,10 @@ public sealed class ReplicaRepairHeartbeatUnitTests
 
         provider.OnVerifyAsync = async ct =>
         {
-            // Advance time in 20s steps past the 10-minute (600s) lease threshold
             for (var i = 0; i < 35; i++)
             {
                 var tcs = new TaskCompletionSource<bool>();
                 store.OnRenewLease = () => tcs.TrySetResult(true);
-                // The heartbeat timer may not be registered yet; keep advancing until a renewal is observed.
                 while (!tcs.Task.IsCompleted)
                 {
                     time.Advance(TimeSpan.FromSeconds(20));
@@ -101,8 +99,8 @@ public sealed class ReplicaRepairHeartbeatUnitTests
     }
 
     [Theory]
-    [InlineData(true)]  // renewal reports the lease was lost
-    [InlineData(false)] // renewal throws (e.g. DB connection failure)
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task Heartbeat_WhenRenewalFailsDuringVerification_StopsSafely_WithoutPublishingDeletingOrCancelling(bool leaseLost)
     {
         var time = new FakeTimeProvider(T0);
@@ -116,7 +114,6 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         {
             var tcs = new TaskCompletionSource<bool>();
             store.OnRenewLease = () => tcs.TrySetResult(true);
-            // The heartbeat timer may not be registered yet; keep advancing until a renewal is observed.
             while (!tcs.Task.IsCompleted)
             {
                 time.Advance(TimeSpan.FromSeconds(20));
@@ -213,7 +210,6 @@ public sealed class ReplicaRepairHeartbeatUnitTests
 
         provider.OnVerifyAsync = async ct =>
         {
-            // Simulate user cancellation through service
             await service.CancelRepairAsync(Tenant, artifact.Id, operationId, CancellationToken.None);
             var delay = 0;
             while (!ct.IsCancellationRequested && delay++ < 50)

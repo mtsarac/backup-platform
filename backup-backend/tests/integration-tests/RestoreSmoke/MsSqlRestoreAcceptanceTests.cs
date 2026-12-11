@@ -9,7 +9,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.RestoreSmoke;
 
-/// <summary>Exercises the real HTTPS API, PostgreSQL persistence, published Agent.Host and SQL Server, not a mocked provider.</summary>
 public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
@@ -20,7 +19,6 @@ public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITes
     {
         var overridden = MsSqlServer.FromEnvironment();
         var sourceServer = MsSqlServer.ForAgentHost;
-        // BACKUP_PLATFORM_TEST_MSSQL_RESTORE_TARGET_PORT names the second instance of an external server; otherwise it is a second container.
         var targetServer = !crossInstance ? sourceServer
             : overridden is null ? TestContainers.MsSqlRestoreTarget
             : overridden with { Port = int.Parse(Environment.GetEnvironmentVariable("BACKUP_PLATFORM_TEST_MSSQL_RESTORE_TARGET_PORT")
@@ -87,7 +85,6 @@ public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITes
             Assert.Equal("ONLINE/MULTI_USER", await target.DatabaseStateAsync(targetName));
             output.WriteLine("Real Agent restore: source dropped; {0} instance -> different database name; checksum + VERIFYONLY; ONLINE/MULTI_USER and exact expected rows.", crossInstance ? "cross" : "same");
 
-            // NewDatabase must not overwrite an existing database, even when its source was already validated.
             var refused = await RequestAsync(tenant, artifactId, "no-implicit-overwrite", request);
             var refusedResult = await WaitAsync(tenant, "restores", refused.GetProperty("id").GetGuid(), agentHost);
             Assert.Equal("Failed", refusedResult.GetProperty("status").GetString());
@@ -115,7 +112,6 @@ public sealed class MsSqlRestoreAcceptanceTests(PostgreSqlFixture database, ITes
             Assert.Equal(encrypted, storedHead.AsSpan().SequenceEqual("BPENC\0"u8));
             output.WriteLine("Stored replica is {0}.", encrypted ? "bpe v2 ciphertext" : "the plain engine backup");
 
-            // Change bytes without changing their length: persisted Verified metadata must not authorize today's corrupt file.
             var physical = Path.Combine(agentHost.StorageDirectory, replica.GetProperty("key").GetString()!.Replace('/', Path.DirectorySeparatorChar));
             await using (var corrupt = new FileStream(physical, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {

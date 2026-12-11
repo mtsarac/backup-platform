@@ -8,10 +8,6 @@ using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>
-/// The detectors against real platform state, through the real engine and store: what the platform's own facts turn into, and that the same fact is
-/// reported once, resolved once and never re-announced by a repeated or concurrent sweep.
-/// </summary>
 public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture _database = new();
@@ -79,7 +75,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         await SweepAsync();
 
         var events = await _world.EventsAsync(agent.TenantId);
-        Assert.Equal(3, events.Count); // two failures and one offline agent
+        Assert.Equal(3, events.Count);
         Assert.Equal(3, events.Select(e => e.DedupKey).Distinct().Count());
         Assert.Equal(3, (await _world.DeliveriesAsync(agent.TenantId)).Count);
         Assert.Equal(3, written.Sum());
@@ -113,7 +109,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     public async Task A_revoked_or_never_seen_agent_is_not_reported_offline()
     {
         var (agent, _) = await AgentWithJobAsync([NotificationEventTypes.AgentOffline]);
-        await Kit.AddAgentToAsync(agent.TenantId); // enrolled but never seen: there is no sign of life to be missing
+        await Kit.AddAgentToAsync(agent.TenantId);
         await _world.HeartbeatAsync(agent, Now.AddHours(-5));
         await using (var context = _database.CreatePlatformContext())
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE agents SET \"Status\" = 4 WHERE \"Id\" = {agent.AgentId.Value}");
@@ -160,7 +156,6 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
 
         Assert.Equal([NotificationPhase.Raised], (await _world.EventsAsync(agent.TenantId)).Select(e => e.Phase));
 
-        // Switched on again and succeeding, the same job is a fresh condition that can recover for real.
         await using (var context = _database.CreatePlatformContext())
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_jobs SET \"Enabled\" = true WHERE \"Id\" = {job.Id}");
         _world.Clock.Advance(TimeSpan.FromMinutes(20));
@@ -190,7 +185,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
 
         Assert.Equal([ghost], agents);
         Assert.Equal([ghost], jobs);
-        Assert.Equal([agent.AgentId.Value], otherTenant); // another tenant's agent is not "in service" for this tenant: isolation holds
+        Assert.Equal([agent.AgentId.Value], otherTenant);
         Assert.Empty(quota);
     }
 
@@ -198,7 +193,6 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     public async Task A_job_without_a_recent_success_is_reported_stale_and_a_new_success_resolves_it()
     {
         var (agent, job) = await AgentWithJobAsync([NotificationEventTypes.BackupStale]);
-        // The job was created long ago (the harness' T0) and has never succeeded.
         Assert.Equal(1, await SweepAsync());
         Assert.Equal(0, await SweepAsync());
 
@@ -346,7 +340,6 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         await FailRunAsync(agent, job, Now.AddMinutes(1));
         _world.Clock.Advance(TimeSpan.FromMinutes(10));
 
-        // No enabled channel exists: the fact is not turned into an event nobody could receive.
         Assert.Equal(0, await SweepAsync());
         await _world.Admin().SetEnabledAsync(agent.TenantId, channel.Id, true, _world.Actor, default);
         Assert.Equal(1, await SweepAsync());

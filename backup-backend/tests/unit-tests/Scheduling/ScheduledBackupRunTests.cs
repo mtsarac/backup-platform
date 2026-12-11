@@ -4,7 +4,6 @@ using static BackupPlatform.UnitTests.BackupRunTestSupport;
 
 namespace BackupPlatform.UnitTests.Scheduling;
 
-/// <summary>A scheduled run: what it records about its occurrence, when it may still start, and the occurrence record that explains a decision.</summary>
 public sealed class ScheduledBackupRunTests
 {
     private static readonly DateTimeOffset Occurrence = new(2026, 10, 5, 10, 0, 0, TimeSpan.Zero);
@@ -81,7 +80,6 @@ public sealed class ScheduledBackupRunTests
         Assert.Throws<ArgumentException>(() => Build("Whatever", null, null));
     }
 
-    // ---- unclaimed scheduled work expires with its grace ------------------------------------------------------------------------
 
     [Fact]
     public void ARunNobodyClaimedBeforeItsDeadlineIsCancelledAsExpiredAndNeverStarts()
@@ -155,7 +153,6 @@ public sealed class ScheduledBackupRunTests
         Assert.Equal(BackupFailureCodes.Cancelled, run.TerminalReason);
     }
 
-    // ---- the occurrence record --------------------------------------------------------------------------------------------------
 
     private static BackupScheduleOccurrence Record(BackupOccurrenceOutcome outcome, Guid? runId) => new(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), Occurrence, outcome,
         BackupOccurrenceReasons.ActiveRun, runId, Occurrence.AddSeconds(7));

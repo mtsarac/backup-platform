@@ -13,7 +13,6 @@ public enum RotationConfirmOutcome
 {
     Activate = 1,
     AlreadyConfirmed = 2,
-    /// <summary>The active credential tried to confirm while a pending one exists; only the pending secret may confirm it.</summary>
     PendingRotationExists = 3,
     NotAuthorized = 4,
     AgentNotActive = 5
@@ -23,15 +22,6 @@ public sealed record RotationBeginDecision(RotationBeginOutcome Outcome, AgentCr
 
 public sealed record RotationConfirmDecision(RotationConfirmOutcome Outcome, AgentCredential? Pending, AgentCredential? Superseded);
 
-/// <summary>
-/// Pure rotation decisions over already-loaded, serialized state; persistence applies and orders the resulting transitions.
-/// </summary>
-/// <remarks>
-/// Lifecycle: Active(N) --begin--&gt; Active(N) + Pending(N+1) --confirm with the pending secret--&gt; Revoked(N) + Active(N+1).
-/// The old credential keeps working until confirmation, so an agent that never persists the new secret is not locked out.
-/// A new begin replaces any existing pending credential, so an interrupted rotation is recovered by starting again, and
-/// at most one pending credential ever exists. Confirmation is idempotent for the credential that is already active.
-/// </remarks>
 public static class AgentCredentialRotation
 {
     public static RotationBeginDecision EvaluateBegin(

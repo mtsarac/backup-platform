@@ -4,7 +4,6 @@ using static BackupPlatform.UnitTests.RestoreFixtures;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>The restore state machine through its public API: every transition, its guard, and the pin that follows the lifecycle.</summary>
 public sealed class RestoreOperationTests
 {
     private static readonly TimeSpan OneTick = TimeSpan.FromTicks(10);
@@ -19,7 +18,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(at, operation.CompletedAt);
     }
 
-    // ---- construction ----
 
     [Fact]
     public void ANewOperationIsPendingWithAnActivePinAndNoAttempt()
@@ -132,7 +130,6 @@ public sealed class RestoreOperationTests
         Assert.Throws<ArgumentException>(() => Operation(databaseName: "master"));
     }
 
-    // ---- overwrite confirmation ----
 
     [Fact]
     public void ReplacingAnExistingDatabaseNeedsAnExplicitConfirmation()
@@ -158,7 +155,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreOverwritePolicy.Forbidden, created.OverwritePolicy);
     }
 
-    // ---- database name ----
 
     public static TheoryData<string> AcceptedNames => new()
     {
@@ -208,7 +204,6 @@ public sealed class RestoreOperationTests
         RestoreOperation.ValidateDatabaseName("postgres", "mssql");
     }
 
-    // ---- target validation ----
 
     [Theory]
     [InlineData(null, true, null)]
@@ -276,7 +271,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(255, new RestoreTarget(new string('h', 255), null, true, null, true, false).Validate().Host.Length);
     }
 
-    // ---- first attempt ----
 
     [Fact]
     public void QueueFirstAttemptCreatesAPendingAttemptNumberOne()
@@ -323,7 +317,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreStatus.Pending, operation.Status);
     }
 
-    // ---- claim ----
 
     [Fact]
     public void ClaimingAPendingRestoreLeasesItToTheAgent()
@@ -372,7 +365,6 @@ public sealed class RestoreOperationTests
         Assert.Null(operation.CurrentAttempt.LeaseToken);
     }
 
-    // ---- start ----
 
     [Fact]
     public void StartingALeasedRestoreMakesItRunning()
@@ -466,7 +458,6 @@ public sealed class RestoreOperationTests
         Assert.Equal("Linux", operation.CurrentAttempt.Platform);
     }
 
-    // ---- renew ----
 
     [Theory]
     [InlineData(RestoreStatus.Leased)]
@@ -522,7 +513,6 @@ public sealed class RestoreOperationTests
         Assert.Throws<InvalidOperationException>(() => operation.Renew(token, Now.AddSeconds(11), Lease));
     }
 
-    // ---- progress ----
 
     public static TheoryData<string> ReportableStages => new()
     {
@@ -621,7 +611,6 @@ public sealed class RestoreOperationTests
         Assert.Null(operation.CurrentAttempt.ProgressStage);
     }
 
-    // ---- completion ----
 
     [Fact]
     public void ASuccessfulCompletionEndsTheRestoreOnlineAndReleasesThePin()
@@ -801,7 +790,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreStatus.Failed, operation.Status);
     }
 
-    // ---- cancellation ----
 
     [Fact]
     public void CancellingAPendingRestoreWithdrawsItAtOnce()
@@ -906,7 +894,6 @@ public sealed class RestoreOperationTests
         Assert.Null(failed.CancellationRequestedAt);
     }
 
-    // ---- expiry ----
 
     [Fact]
     public void ALeasedRestoreWhoseLeaseRanOutIsAgentLostAndTheTargetUntouched()
@@ -962,7 +949,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreFailureCodes.AgentLost, operation.FailureCode);
     }
 
-    // Progress is best effort: even an early stage is no proof the agent had not started RESTORE without delivering another report.
     [Theory]
     [InlineData(RestoreStages.DownloadingArtifact)]
     [InlineData(RestoreStages.PreparingTarget)]
@@ -1008,7 +994,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreStatus.AgentLost, operation.Status);
     }
 
-    // ---- unclaimed ----
 
     [Fact]
     public void APendingRestoreNobodyClaimedIsWithdrawnAfterTheMaximumWait()
@@ -1065,7 +1050,6 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreStatus.Succeeded, done.Status);
     }
 
-    // ---- the pin follows the lifecycle ----
 
     [Fact]
     public void ThePinIsActiveFromCreationThroughEveryActiveState()

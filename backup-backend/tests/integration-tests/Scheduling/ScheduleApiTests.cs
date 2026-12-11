@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>The schedule over HTTP: validation, the read model, authorization, tenant isolation and the explanation of every decision.</summary>
 public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 5, 8, 30, 0, TimeSpan.Zero);
@@ -33,7 +32,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         return (scenario, job.GetProperty("id").GetGuid(), job);
     }
 
-    // ---- create and read --------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ACreatedJobShowsItsScheduleWithTheNextOccurrenceInUtcAndNoSchedulerInternals()
@@ -48,7 +46,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal(5400, schedule.GetProperty("missedRunGraceSeconds").GetDouble());
         Assert.Equal("Queue", schedule.GetProperty("overlapPolicy").GetString());
         Assert.Equal("Queue", created.GetProperty("overlapPolicy").GetString());
-        // 03:00 Istanbul is 00:00 UTC; the clock stands at 2026-10-05 08:30 UTC, so the next one is the following midnight.
         Assert.Equal(new DateTimeOffset(2026, 10, 6, 0, 0, 0, TimeSpan.Zero), schedule.GetProperty("nextOccurrenceAt").GetDateTimeOffset());
 
         using var read = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}");
@@ -89,7 +86,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // ---- validation -------------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("not a cron", "UTC", 1800, "cronExpression", "invalid_cron")]
@@ -135,7 +131,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal("0 3 * * *", AgentWorld.ReadJson(read).GetProperty("schedule").GetProperty("cronExpression").GetString());
     }
 
-    // ---- update, remove, enable, disable ----------------------------------------------------------------------------------------
 
     [Fact]
     public async Task UpdatingTheScheduleChangesWhatIsReadAndLeavesRunHistoryAlone()
@@ -186,7 +181,7 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         using var manual = await scenario.StartRawAsync(jobId, "while-disabled");
         Assert.Equal(HttpStatusCode.NotFound, manual.StatusCode);
 
-        clock.Advance(TimeSpan.FromHours(5)); // 13:30
+        clock.Advance(TimeSpan.FromHours(5));
         using var enabled = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/backup-jobs/{jobId}/enable");
         var on = AgentWorld.ReadJson(enabled);
         Assert.True(on.GetProperty("enabled").GetBoolean());
@@ -208,7 +203,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal(JsonValueKind.Null, schedule.GetProperty("nextOccurrenceAt").ValueKind);
     }
 
-    // ---- authorization and isolation --------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task NonMembersCannotReadOrChangeTheSchedule()
@@ -264,7 +258,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // ---- why a backup did or did not start --------------------------------------------------------------------------------------
 
     private static async Task<BackupScheduleEvaluation> EvaluateAsync(BackupApiScenario scenario, Guid jobId)
     {
@@ -278,8 +271,8 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var clock = new MutableClock(Start);
         var (scenario, jobId, _) = await CreateAsync(Schedule("0 * * * *", "UTC", 7200, "Queue"), clock: clock);
         await using var _ = scenario;
-        clock.Advance(TimeSpan.FromHours(3) + TimeSpan.FromMinutes(5)); // 11:35: 09:00, 10:00 and 11:00 came due while nothing was running
-        using (var poll = await scenario.World.PollAsync(scenario.Agent)) Assert.Equal(HttpStatusCode.OK, poll.StatusCode); // the agent is alive, now
+        clock.Advance(TimeSpan.FromHours(3) + TimeSpan.FromMinutes(5));
+        using (var poll = await scenario.World.PollAsync(scenario.Agent)) Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
 
         var evaluation = await EvaluateAsync(scenario, jobId);
 
@@ -293,7 +286,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
 
         using var history = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}/schedule/occurrences");
         var occurrences = AgentWorld.ReadJson(history).EnumerateArray().ToList();
-        // Newest first: the run, then why the earlier due times did not run.
         Assert.Equal(["RunCreated", "MissedSuperseded", "MissedGraceExpired"], occurrences.Select(o => o.GetProperty("outcome").GetString()));
         var created = occurrences[0];
         Assert.Equal(runId, created.GetProperty("runId").GetGuid());
@@ -303,7 +295,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal("superseded_by_later_occurrence", superseded.GetProperty("reason").GetString());
         Assert.Equal(JsonValueKind.Null, superseded.GetProperty("runId").ValueKind);
 
-        // The agent claims it through the normal pipeline; a retryable failure keeps the SAME run and its durable automatic retry provenance.
         var claim = await scenario.FailNextAsync("DatabaseUnavailable");
         Assert.Equal(runId, claim.RunId);
         clock.Advance(TimeSpan.FromMinutes(10));
@@ -322,7 +313,7 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var (scenario, jobId, _) = await CreateAsync(Schedule("0 * * * *", "UTC", 1800, "Skip"), clock: clock);
         await using var _ = scenario;
         var blocking = await scenario.StartRunAsync(jobId, "long-running");
-        clock.Advance(TimeSpan.FromMinutes(40)); // 09:10: the 09:00 occurrence is due while the manual run is still queued
+        clock.Advance(TimeSpan.FromMinutes(40));
         using (var poll = await scenario.World.PollAsync(scenario.Agent)) Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
 
         var evaluation = await EvaluateAsync(scenario, jobId);

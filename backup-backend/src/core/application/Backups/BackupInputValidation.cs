@@ -19,14 +19,12 @@ public static class BackupInputValidation
         "Preparing", "BackingUp", "Verifying", "HashingSource", "PreparingArtifact", "HashingArtifact", "Uploading", "VerifyingReplica", "Completed", "Failed", "Cancelled"
     };
 
-    /// <summary>Manual keys may not use the scheduler's reserved <c>scheduled-</c> prefix: a manual run could otherwise occupy a future occurrence's unique key.</summary>
     public static bool IsValidKey(string? key) => key is { Length: > 0 and <= 128 } && key.All(c => c is >= '!' and <= '~') && !key.StartsWith("scheduled-", StringComparison.OrdinalIgnoreCase);
     private static bool Text(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && !value.Any(char.IsControl);
     private static bool Reference(string? value) => Text(value, 128) && value!.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
     private static bool SafeKey(string? value) => value == string.Empty || value is { Length: <= StorageObjectKey.MaxLength } && !value.StartsWith('/') && !value.Contains('\\') &&
         !value.Split('/').Any(s => s is "" or "." or "..") && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/');
 
-    /// <summary>Safe field-level errors; never exposes configuration values or parser exception messages.</summary>
     public static void Validate(CreateBackupJobRequest request)
     {
         var c = request.Configuration;
@@ -101,10 +99,6 @@ public static class BackupInputValidation
 
     private const int MaxDestinations = 16;
 
-    /// <summary>
-    /// A completion is accepted only if everything it names is part of the RUN'S SNAPSHOT: every replica and every destination result must be one of the
-    /// snapshot destinations, none twice, and a run with several destinations must account for every one of them. Nothing the agent says can add a destination.
-    /// </summary>
     public static bool IsValidCompletion(BackupTaskCompletionRequest request, BackupConfiguration configuration)
     {
         if (request.LeaseToken == Guid.Empty || request.Destinations is not { Count: <= MaxDestinations } || request.Destinations.Any(d => d is null)) return false;
@@ -143,17 +137,12 @@ public static class BackupInputValidation
             ValidDestinations(request.Destinations, snapshot, a);
     }
 
-    /// <summary>The snapshot destination a report or replica names. An agent that does not name the connection (it predates multi-destination runs) is understood only where the provider is unambiguous.</summary>
     private static BackupDestination? Destination(IReadOnlyList<BackupDestination> snapshot, string? provider, Guid? connectionId)
     {
         var candidates = snapshot.Where(d => d.StorageProvider == provider && (connectionId is null || d.StorageConnectionId == connectionId)).ToArray();
         return candidates.Length == 1 ? candidates[0] : null;
     }
 
-    /// <summary>
-    /// Empty is legal only when nothing was transferred (a failure before the transfer).
-    /// Otherwise every snapshot destination appears exactly once, and a destination is Verified exactly when the artifact has its replica.
-    /// </summary>
     private static bool ValidDestinations(IReadOnlyList<BackupTaskDestinationResult> reported, IReadOnlyList<BackupDestination> snapshot, BackupTaskArtifact? artifact)
     {
         if (reported.Count == 0) return artifact is null;
@@ -174,7 +163,6 @@ public static class BackupInputValidation
             else if (d.Verification == "Verified" || d.FailureCode is null ||
                 (d.State == "Cancelled" ? d.FailureCode != "Cancelled" : !BackupFailureCodes.IsAgentReportable(d.FailureCode))) return false;
         }
-        // Every replica the artifact carries belongs to a destination that reported Verified: nothing is published that was not accounted for.
         return artifact is null ? reported.All(d => d.State != "Verified") : reported.Count(d => d.State == "Verified") == artifact.Replicas.Count;
     }
 
@@ -188,7 +176,6 @@ public static class BackupInputValidation
         _ => false
     };
 
-    /// <summary>One entry per recipient type (at most the three that exist), each with a hex key id, and exactly one tenant-wrap entry that is the artifact's own key.</summary>
     private static bool ValidRecipients(BackupTaskArtifact a) =>
         a.EncryptionRecipients is { Count: >= 1 and <= 3 } recipients &&
         recipients.All(r => r.Type is BackupRecipientTypes.TenantWrap or BackupRecipientTypes.PlatformRecovery or BackupRecipientTypes.TenantRecovery &&

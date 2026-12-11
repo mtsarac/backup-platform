@@ -9,28 +9,13 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
-/// <summary>Timing knobs of an execution; the defaults are the production values, tests shorten them.</summary>
 internal sealed record SqlServerExecutionSettings(TimeSpan StagingVisibilityTimeout, TimeSpan ProgressInterval)
 {
     public static SqlServerExecutionSettings Default { get; } = new(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(1));
 }
 
-/// <summary>The outcome of one <c>RESTORE VERIFYONLY</c>: passed, or failed with a stable reason and a fixed user-safe message.</summary>
 internal sealed record SqlServerVerifyOutcome(bool Passed, string? ReasonCode, string? Message, DateTimeOffset StartedAt, DateTimeOffset FinishedAt);
 
-/// <summary>
-/// One verified full backup: pre-conditions, <c>BACKUP DATABASE</c>, <c>RESTORE VERIFYONLY</c>, and the cleanup of what a failed
-/// or cancelled run leaves behind. Everything runs on one dedicated, non-pooled connection that is always disposed before the
-/// staged file is touched: closing the connection kills any statement still running, so no backup is orphaned on the server.
-/// Expected failures and cancellation are returned as a <see cref="FullBackupResult"/>; only argument errors throw.
-/// <para>
-/// Fast-fail watchdog: the pre-check cannot always prove that the SQL service account can write to the staging directory or that
-/// the agent sees the same directory (a least-privilege login cannot run the probes). So while BACKUP runs, the agent watches for
-/// the staged file; if it has not appeared within <see cref="SqlServerExecutionSettings.StagingVisibilityTimeout"/> while the
-/// statement is still running, the statement is cancelled and the execution fails with <c>staging-mapping-mismatch</c> instead of
-/// writing a backup nobody can find. A BACKUP that fails at once while opening the device fails with <c>staging-write-failed</c>.
-/// </para>
-/// </summary>
 internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimeProvider time, SqlServerExecutionSettings settings)
 {
     public async Task<FullBackupResult> ExecuteAsync(
@@ -60,7 +45,6 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
                 "An unexpected error stopped the backup. Details are in the agent log.");
         }
 
-        // The connection is closed here (disposed inside RunAsync), so SQL Server no longer writes the file.
         var action = StagingCleanupPolicy.Decide(state.End, request.OnFailure, state.BackupIssued);
         var existed = action != StagingCleanupAction.None && agent.FileExists(request.StagedFileName);
         var deleted = action == StagingCleanupAction.Delete && existed && agent.TryDeleteFile(request.StagedFileName);
@@ -73,7 +57,6 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
         return state.ToResult(startedAt, time.GetUtcNow(), cleanup);
     }
 
-    /// <summary>Runs <c>RESTORE VERIFYONLY</c> against a file the server can see, on a fresh connection.</summary>
     public async Task<SqlServerVerifyOutcome> VerifyFileAsync(
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
@@ -157,7 +140,6 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
             return;
         }
 
-        // Verification is part of every backup; a login that cannot run it would only find out after the whole backup.
         SqlServerBackupPermission verifyPermission;
         try
         {
@@ -224,7 +206,6 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
         state.StagedFile = new StagedBackupFile(serverFile, new AgentPath(agent.FilePath(request.StagedFileName)), request.StagedFileName, size);
     }
 
-    /// <summary>Runs the BACKUP statement under the staging watchdog and progress timer. Returns true when it completed and the file is visible to the agent.</summary>
     private async Task<bool> BackUpAsync(
         SqlServerSession session,
         FullBackupRequest request,

@@ -4,10 +4,6 @@ using System.Net.Sockets;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// Loopback TCP forwarder with a controllable outage: while stopped its port is closed (connection refused), once started it pipes bytes
-/// to the real target. Lets a smoke test make the real agent hit a genuine, transient connectivity failure without faking the agent.
-/// </summary>
 internal sealed class TcpForwarder : IAsyncDisposable
 {
     private readonly string _targetHost;
@@ -21,7 +17,6 @@ internal sealed class TcpForwarder : IAsyncDisposable
     {
         _targetHost = targetHost;
         _targetPort = targetPort;
-        // Reserve a free ephemeral port, then release it: it stays closed until Start() re-binds exactly this port.
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
         Port = ((IPEndPoint)probe.LocalEndpoint).Port;
@@ -47,7 +42,7 @@ internal sealed class TcpForwarder : IAsyncDisposable
             {
                 listener?.Stop();
                 listener = null;
-                Thread.Sleep(100); // The OS may briefly keep the just-released port; nothing else can be awaited here.
+                Thread.Sleep(100);
             }
         }
         _listener = listener;
@@ -100,7 +95,6 @@ internal sealed class TcpForwarder : IAsyncDisposable
             var left = client.GetStream();
             var right = upstream.GetStream();
             copies = [left.CopyToAsync(right, cancellationToken), right.CopyToAsync(left, cancellationToken)];
-            // First direction to finish (EOF or reset) tears down both sockets, so neither side lingers after Stop().
             await Task.WhenAny(copies);
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException or SocketException or ObjectDisposedException) { }

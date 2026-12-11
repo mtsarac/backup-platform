@@ -3,7 +3,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>Builders that drive a <see cref="BackupRun"/> through its public domain API only.</summary>
 internal static class BackupRunTestSupport
 {
     public static readonly DateTimeOffset Now = new(2026, 10, 5, 0, 0, 0, TimeSpan.Zero);
@@ -15,7 +14,6 @@ internal static class BackupRunTestSupport
         true, false, "default", "", true, "Preferred", "Preferred")
         { Destinations = [new BackupDestination("local", null, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
 
-    /// <summary>A run with a deterministic policy: 10s initial delay, doubling, no jitter, 10 minute cap.</summary>
     public static BackupRetryPolicy Policy(int maxAttempts = 3, BackupBackoffStrategy backoff = BackupBackoffStrategy.Exponential, double jitter = 0) => new()
     {
         MaxAttempts = maxAttempts,
@@ -33,7 +31,6 @@ internal static class BackupRunTestSupport
         return run;
     }
 
-    /// <summary>Claims and starts the run's current (Pending) attempt at <paramref name="at"/>; returns the lease token.</summary>
     public static Guid Begin(BackupRun run, DateTimeOffset at)
     {
         var token = Guid.NewGuid();
@@ -42,7 +39,6 @@ internal static class BackupRunTestSupport
         return token;
     }
 
-    /// <summary>Runs the current attempt to a Failed outcome with <paramref name="code"/> at <paramref name="at"/>.</summary>
     public static Guid Fail(BackupRun run, string code, DateTimeOffset at, double jitter = 0)
     {
         var token = Begin(run, at);

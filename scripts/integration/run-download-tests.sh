@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# M4-only verification; never runs the full backend/Agent/PostgreSQL suites.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh

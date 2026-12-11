@@ -12,11 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// The whole pipeline against a real SQL Server and real storage providers on the real file system: pre-check, BACKUP, VERIFYONLY,
-/// both checksums, upload, replica verification and staging cleanup. The checksums are re-computed here independently from the
-/// stored bytes, so the assertions do not rely on the pipeline's own arithmetic.
-/// </summary>
 [Collection(MsSqlCollection.Name)]
 public sealed class BackupPipelineSmokeTests(MsSqlFixture fixture) : IDisposable
 {
@@ -74,7 +69,6 @@ public sealed class BackupPipelineSmokeTests(MsSqlFixture fixture) : IDisposable
         Assert.True(result.Options.Applied.Checksum);
         Assert.Equal(BackupVerificationStatus.Passed, result.Verification.Status);
 
-        // Independent proof: hash the bytes that really sit in storage.
         var metadata = await storage.GetMetadataAsync(result.Replica!.Location.Key, CancellationToken.None);
         Assert.NotNull(metadata);
         var physical = Directory.GetFiles(_root, "*.bak", SearchOption.AllDirectories).Single();
@@ -88,7 +82,6 @@ public sealed class BackupPipelineSmokeTests(MsSqlFixture fixture) : IDisposable
         Assert.Equal(StorageVerificationStatus.Verified, result.Replica.VerificationStatus);
         Assert.Equal(storage.Id, result.Replica.Location.Provider);
 
-        // The staged file is gone, and it was gone only because the replica verified.
         Assert.Empty(fixture.StagingEntries("bp_"));
         Assert.Equal(StagingCleanupStatus.Deleted, result.StagingCleanup.Status);
         Assert.Empty(result.CleanupFailures);

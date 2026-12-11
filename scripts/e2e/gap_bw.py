@@ -275,7 +275,6 @@ def zero_pause():
             d=t.wait('/backup-runs/'+rid,timeout=100,interval=1)
             transitions.append(('first_pause',time.time(),d['status'],d['attempts'][-1].get('reasonCode'),d.get('reasonCode')))
             assert d['status']=='Paused',transitions
-            # Observed once: the destination grew by one 64 KiB step right after the status turned Paused, so the baseline is taken 3 s later.
             pause_start=time.time(); time.sleep(3); size0=s.rows[-1][1]; time.sleep(22); size1=s.rows[-1][1]
             d=t.call('GET','/backup-runs/'+rid)
             assert d['status']=='Paused' and size1==size0, {'status':d['status'],'sizes':[size0,size1]}
@@ -458,7 +457,6 @@ def pause_reason_db():
         cleanup(t,j,d); shutil.rmtree(ROOT('bwp')/'files'/'reason',ignore_errors=True)
 
 def remove_cap():
-    # 24 MB ended within ~1 s of the change taking effect (about 3 s after removal, at ~28 MB/s), so the detection window below never contained the burst; 128 MB keeps it visible for several seconds.
     t=G.GT('bw'); j=job(t,'bw','remove',128*MB); d=None; change=[]
     try:
         policy(t,'tenant',256*1024)

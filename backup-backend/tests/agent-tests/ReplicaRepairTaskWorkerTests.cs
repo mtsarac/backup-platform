@@ -311,7 +311,6 @@ public sealed class ReplicaRepairTaskWorkerTests
         Assert.Equal("StorageWriteFailed", completion.FailureCode);
         Assert.False(completion.OrphanQuarantine);
         Assert.Single(harness.Client.CleanupChecks);
-        // Nothing was stored, so the delete reports that no object was removed and the key stays an orphan to reconcile.
         Assert.Equal(ReplicaRepairHarness.ExpectedTargetKey(task, task.Sources[0]), completion.OrphanKey);
     }
 
@@ -340,7 +339,6 @@ public sealed class ReplicaRepairTaskWorkerTests
         Assert.True(harness.Worker.TryPublish(harness.Envelope()));
         await Wait.UntilAsync(() => harness.Client.Renewals.Count == 1, "refused authority request");
 
-        // The single execution slot is free again only after the refused repair is over.
         harness.Client.OnRenew = null;
         var next = harness.Envelope();
         await Wait.UntilAsync(() => harness.Worker.TryPublish(next), "next repair accepted");

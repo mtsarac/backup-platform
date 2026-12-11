@@ -4,12 +4,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Notifications;
 
-/// <summary>
-/// The delivery of one event to one channel, and its history. Unique per (event, channel): that is the idempotency guarantee, however many
-/// workers fan the event out. The channel name and a masked target are snapshotted so the history survives deleting the channel and never holds a
-/// full address. State changes happen in the store through fenced updates (owner + attempt), never by tracked entity writes, so a worker whose lease was
-/// taken over cannot overwrite the new owner's result.
-/// </summary>
 public sealed class NotificationDelivery : ITenantOwned
 {
     private NotificationDelivery()
@@ -54,7 +48,6 @@ public sealed class NotificationDelivery : ITenantOwned
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public Guid EventId { get; private set; }
-    /// <summary>The channel at the time of the fan-out; deliberately not a foreign key so deleting a channel keeps its history.</summary>
     public Guid ChannelId { get; private set; }
     public NotificationChannelKind ChannelKind { get; private set; }
     public string ChannelName { get; private set; }
@@ -67,7 +60,6 @@ public sealed class NotificationDelivery : ITenantOwned
     public DateTimeOffset? LastAttemptAt { get; private set; }
     public DateTimeOffset? SentAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
-    /// <summary>A stable code (<see cref="NotificationDeliveryCodes"/> or a sender's), never provider output.</summary>
     public string? ErrorCode { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }

@@ -6,7 +6,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>The probe against a throw-away listener on an ephemeral loopback port: no real database and no fixed port is involved.</summary>
 public sealed class LoopbackListenerProbeTests
 {
     private static readonly LoopbackListenerProbe Probe = new(TimeSpan.FromSeconds(5));

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Runs the real nginx.conf against a stub API and checks the security headers that a forged X-Forwarded-For never reaches the API, and that X-Client-Cert is always rewritten from the TLS handshake (any client-supplied value is dropped).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 IMAGE=$(sed -n 's/^FROM \(nginx:alpine@sha256:[0-9a-f]*\).*/\1/p' Dockerfile)

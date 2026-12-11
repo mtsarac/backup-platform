@@ -5,11 +5,11 @@ import api, lib, flows
 from lib import ST, CRED, scenario
 
 PFX = "gap-jr-"
-HOST_PG = "postgres"          # host PostgreSQL container (127.0.0.1:5432), db e2e_src is the lab source
+HOST_PG = "postgres"
 HOST_MSSQL = "bpe2e-host-mssql"
-PGQ = "select count(*)||'|'||md5(string_agg(name||payload, ',' order by id)) from items"  # deterministic content digest of the lab table shape
+PGQ = "select count(*)||'|'||md5(string_agg(name||payload, ',' order by id)) from items"
 MSQ = matrix_msq = ("select cast(count(*) as varchar(20))+'|'+convert(varchar(64),hashbytes('SHA2_256',(select string_agg(cast(name as nvarchar(max))+payload, ',') within group (order by id) from items)),2) from items")
-HOST_STORE = os.path.expanduser("~/.local/share/bpe2e-host-agent")  # host agent: local-store/, staging/
+HOST_STORE = os.path.expanduser("~/.local/share/bpe2e-host-agent")
 
 
 class Ctx:

@@ -30,8 +30,6 @@ public sealed class UploadBandwidthDomainTests
         Assert.Equal(1_000_000, new UploadBandwidthLimit(tenant, UploadBandwidthScope.Tenant, tenant.Value, 1_000_000, now).BytesPerSecond);
     }
 
-    // 0 = wait: a lone upload gets the whole limit; the incumbent still holding the whole limit leaves nothing free for a newcomer;
-    // a slice below the minimum is a wait, not a crawl.
     [Theory]
     [InlineData(1_000_000L, 0, 0L, 1_000_000L)]
     [InlineData(1_000_000L, 1, 500_000L, 500_000L)]
@@ -44,8 +42,6 @@ public sealed class UploadBandwidthDomainTests
         Assert.Equal(expected, UploadBandwidth.Share(limit, running, taken));
     }
 
-    // Replays the real protocol (every upload renews in turn) over arbitrary arrivals, departures and limits:
-    // the granted slices may never add up to more than the tenant limit, at any step, and must settle on an equal split.
     [Theory]
     [InlineData(1, 16_000L)]
     [InlineData(2, 1_250_000L)]

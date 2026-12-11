@@ -8,10 +8,6 @@ using static BackupPlatform.IntegrationTests.Quota.UsageTestKit;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>
-/// Quota selectors by provider type, ownership, quota scope label and storage connection, against the roadmap example: one 2 GB artifact stored
-/// on the managed (central) default, on a Google-Drive-like and on an SFTP-like destination. Usage must equal the independent SQL oracle.
-/// </summary>
 public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;
@@ -19,7 +15,6 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
 
     private sealed record Roadmap(StoreAgent Agent, Guid ArtifactId, Guid Central, Guid GoogleDrive, Guid Sftp);
 
-    /// <summary>A tenant (100 GB, default policy) with one 2 GB artifact copied to the managed default and to two stand-in providers, published through the real lifecycle.</summary>
     private async Task<Roadmap> RoadmapAsync()
     {
         var agent = await _world.Quota.AgentAsync(100 * Gb);
@@ -31,7 +26,6 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
         static Guid Id(List<StorageConnection> rows, string provider) => rows.Single(row => row.ProviderType == provider).Id;
     }
 
-    /// <summary>Counts by <paramref name="mode"/> and <paramref name="scope"/> from now on: a new plan whose policy is the new one.</summary>
     private async Task CountByAsync(StoreAgent agent, QuotaAccountingMode mode, QuotaScopeRule scope)
     {
         var policy = await _world.Quota.CreatePolicyAsync(mode, scope);
@@ -52,7 +46,6 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
 
     public static TheoryData<QuotaAccountingMode, QuotaScopeKind, string, long> Cases() => new()
     {
-        // Logical: the artifact is counted once if ANY of its replicas is in scope.
         { QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeKind.All, "", 2 },
         { QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeKind.QuotaScope, "managed", 2 },
         { QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeKind.QuotaScope, "tenant", 2 },
@@ -63,7 +56,6 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
         { QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeKind.ProviderType, "local", 0 },
         { QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeKind.StorageConnection, "@sftp", 2 },
         { QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeKind.StorageConnection, "@unknown", 0 },
-        // Physical: every replica in scope adds its own bytes.
         { QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeKind.All, "", 6 },
         { QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeKind.QuotaScope, "managed", 2 },
         { QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeKind.QuotaScope, "tenant", 4 },
@@ -92,7 +84,6 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
 
         await _world.Quota.AssertUsedAsync(roadmap.Agent.TenantId, expectedGb * Gb);
         await _world.Quota.AssertNoDriftAsync(roadmap.Agent.TenantId);
-        // The independent oracle (joined on the replica's connection row, no accumulator) agrees: one filter per selector value, never summed across replicas twice.
         var oracle = await OracleAsync(roadmap, kind, values);
         Assert.Equal(expectedGb * Gb, mode == QuotaAccountingMode.LogicalArtifactBytes ? oracle.Logical : oracle.Physical);
     }
@@ -116,7 +107,7 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
                 _ => value == "@unknown" ? (0, 0) : await ConnectionWorld.OracleAsync(connection, tenant, providerType: providerOfToken[value])
             };
             physical += p;
-            logical = Math.Max(logical, l); // one artifact in the example: a union of selectors still counts it once
+            logical = Math.Max(logical, l);
         }
         return (logical, physical);
     }
@@ -158,7 +149,6 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
         await MoveAsync(roadmap.Sftp, "managed", 2);
         await MoveAsync(roadmap.GoogleDrive, "managed", 4);
         await MoveAsync(roadmap.Central, "managed", 6);
-        // The physical footprint never moved: only what the policy counts did.
         await _world.Quota.AssertOracleAsync(roadmap.Agent.TenantId, 2 * Gb, 6 * Gb);
     }
 

@@ -4,10 +4,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Backups;
 
-/// <summary>
-/// Physical lifecycle of one stored copy: Available, then DeletePending (soft delete: intact, visible, cancellable), then Deleting
-/// (durably dispatched or leased physical removal: irreversible), then Deleted (absence verified) or DeleteFailed.
-/// </summary>
 public enum BackupReplicaStatus
 {
     Available = 1,
@@ -20,11 +16,6 @@ public enum BackupReplicaStatus
 
 public enum BackupStorageExecutionLocation { Backend = 1, Agent = 2 }
 
-/// <summary>
-/// The one definition of whether a replica still holds bytes in its storage. Everything that totals stored data (quota accounting, the
-/// dashboard) asks here instead of listing statuses itself. A replica occupies storage from the moment it is published until its absence
-/// has been verified (<see cref="BackupReplicaStatus.Deleted"/>): a soft delete, a delete in flight and a failed delete all still occupy it.
-/// </summary>
 public static class BackupReplicaStorage
 {
     public static readonly IReadOnlyList<BackupReplicaStatus> OccupyingStatuses =
@@ -83,10 +74,6 @@ public sealed class BackupReplica : ITenantOwned
     public string StorageTarget { get; private set; }
     public BackupStorageExecutionLocation ExecutionLocation { get; private set; }
     public Guid? OwningAgentId { get; private set; }
-    /// <summary>
-    /// The storage connection (destination) this copy lives on. Always set before a replica is saved (the context refuses to persist one without it);
-    /// <see cref="Guid.Empty"/> only means "not assigned yet" on an object that was never persisted. It never changes the provider, target or key.
-    /// </summary>
     public Guid StorageConnectionId { get; private set; }
     public string Key { get; private set; }
     public long SizeBytes { get; private set; }
@@ -96,59 +83,35 @@ public sealed class BackupReplica : ITenantOwned
     public string VerificationMethod { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? VerifiedAt { get; private set; }
-    /// <summary>When the replica entered the delete lifecycle (retention expiry or an administrator).</summary>
     public DateTimeOffset? DeleteRequestedAt { get; private set; }
     public BackupDeleteReason? DeleteReason { get; private set; }
-    /// <summary>The administrator who asked for a manual delete; null for retention.</summary>
     public Guid? DeleteRequestedByUserId { get; private set; }
-    /// <summary>The earliest instant the physical delete may begin. Until then the replica is intact and the deletion can be cancelled.</summary>
     public DateTimeOffset? DeleteAfter { get; private set; }
-    /// <summary>How many physical delete attempts were started.</summary>
     public int DeleteAttempts { get; private set; }
-    /// <summary>Fences a claimed physical attempt. An unclaimed agent dispatch deliberately has no lease.</summary>
     public Guid? DeleteLeaseToken { get; private set; }
     public string? DeleteLeaseOwner { get; private set; }
-    /// <summary>A crashed owner's lease runs out; only the configured executor may take it over.</summary>
     public DateTimeOffset? DeleteLeaseExpiresAt { get; private set; }
     public DateTimeOffset? LastDeleteAttemptAt { get; private set; }
-    /// <summary>Retry time, or the next bounded check of an unclaimed agent dispatch. Null for terminal failures.</summary>
     public DateTimeOffset? DeleteNextAttemptAt { get; private set; }
     public DateTimeOffset? DeleteAbandonedAt { get; private set; }
-    /// <summary>The last failure, or agent_unavailable while dispatch waits for the owning agent.</summary>
     public string? DeleteFailureCode { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
     public Guid? DeleteOperationId { get; private set; }
-    /// <summary>The last agent to claim deletion; retained with the completion receipt to fence replay by another agent.</summary>
     public Guid? DeleteAgentId { get; private set; }
     public Guid? DeleteCompletionToken { get; private set; }
     public bool? DeleteCompletionAbsenceVerified { get; private set; }
     public string? DeleteCompletionFailureCode { get; private set; }
-    /// <summary>Removal of this replica is performed by an agent: its local disk, or an external provider it can reach directly.</summary>
     public bool AgentExecuted => ExecutionLocation == BackupStorageExecutionLocation.Agent || StorageProviderTypes.AgentExecuted(StorageProvider);
 
     public bool WaitingForAgent => AgentExecuted && Status == BackupReplicaStatus.Deleting && DeleteLeaseToken is null;
 
-    /// <summary>
-    /// Whether the bytes can still be used (a restore, once there is one). A replica waiting out its grace period is intact and
-    /// stays usable: the grace period exists so a mistaken or premature deletion can still be recovered from. Once the physical delete has
-    /// begun the bytes may already be partly gone, so from Deleting on the replica is not usable.
-    /// </summary>
     public bool IsUsable => VerificationState == "Verified" && Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending;
 
-    /// <summary>
-    /// Whether a restore may read this replica at <paramref name="now"/>: Available, or DeletePending while its grace period has not ended.
-    /// The same condition retention uses to decide a replica may still be recovered; once the delete is due, claimable or begun it is not.
-    /// </summary>
     public bool IsRestorable(DateTimeOffset now) => VerificationState == "Verified" &&
         (Status == BackupReplicaStatus.Available || (Status == BackupReplicaStatus.DeletePending && DeleteAfter > now));
 
     public const string MissingVerificationMethod = "ObjectMissing";
 
-    /// <summary>
-    /// A read found the stored object gone. The copy stops being a verified one, so it no longer counts toward replication or serves a restore, download or repair
-    /// source, and a repair may rebuild its destination. The row stays (the object may still occupy quota or be reported by the orphan sweep) until retention removes it.
-    /// False, with no change, when the replica was not verified or is already past the point where its bytes are used.
-    /// </summary>
     public bool MarkMissing()
     {
         if (VerificationState != "Verified" || Status is not (BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending)) return false;
@@ -158,7 +121,6 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <summary>Preserves a conflicting object without authorizing deletion of bytes whose ownership is unknown.</summary>
     public void Quarantine()
     {
         if (Status != BackupReplicaStatus.Available || VerificationState == "Verified")
@@ -166,7 +128,6 @@ public sealed class BackupReplica : ITenantOwned
         Status = BackupReplicaStatus.Quarantined;
     }
 
-    /// <summary>Re-registers an unverified orphan that had previously been deleted or recorded, ensuring unconfirmed late writes remain accounted for retention cleanup.</summary>
     public void ReopenOrphan(DateTimeOffset now)
     {
         if (VerificationState == "Verified") throw new InvalidOperationException("A verified replica cannot become an orphan.");
@@ -185,7 +146,6 @@ public sealed class BackupReplica : ITenantOwned
         DeleteAbandonedAt = null;
     }
 
-    /// <summary>Available to DeletePending. False (and no change) in any other state, so concurrent requesters cannot both win.</summary>
     internal bool RequestDelete(DateTimeOffset now, BackupDeleteReason reason, TimeSpan grace, Guid? requestedBy)
     {
         if (Status != BackupReplicaStatus.Available) return false;
@@ -198,7 +158,6 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <summary>DeletePending to Available. A delete that has begun (or finished, or failed) is never taken back. <paramref name="onlyReason"/> limits it to deletes of that reason.</summary>
     internal bool CancelDelete(BackupDeleteReason? onlyReason = null)
     {
         if (Status != BackupReplicaStatus.DeletePending || VerificationState != "Verified" || (onlyReason is not null && DeleteReason != onlyReason)) return false;
@@ -210,7 +169,6 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <summary>Whether grace, retry, dispatch recheck or crash recovery is due. This never authorizes a backend to physically delete an agent-owned object.</summary>
     public bool IsDeletionDue(DateTimeOffset now) => Status switch
     {
         BackupReplicaStatus.DeletePending => DeleteAfter <= now,
@@ -220,10 +178,8 @@ public sealed class BackupReplica : ITenantOwned
         _ => false
     };
 
-    /// <summary>Claims only a backend-owned physical delete under a fresh lease, and only when due.</summary>
     public bool BeginDelete(Guid leaseToken, string owner, DateTimeOffset now, TimeSpan lease)
     {
-        // A removal already dispatched to an agent is never taken over by a backend node.
         if (ExecutionLocation != BackupStorageExecutionLocation.Backend || DeleteOperationId is not null || !IsDeletionDue(now)) return false;
         BackupGuard.Id(leaseToken);
         BackupGuard.Text(owner, 128);
@@ -238,7 +194,6 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <summary>The bytes are gone and absence was verified. Accepted from the lease holder even after the lease ran out, as long as nobody took the delete over.</summary>
     public bool CompleteDelete(Guid leaseToken, DateTimeOffset now)
     {
         if (ExecutionLocation != BackupStorageExecutionLocation.Backend || DeleteOperationId is not null || Status != BackupReplicaStatus.Deleting || DeleteLeaseToken != leaseToken) return false;
@@ -302,7 +257,6 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <param name="agentId">The claiming agent. Omitted, the owning agent of an agent-local replica; an external replica has no owner and always needs it.</param>
     public bool ClaimAgentDeletion(Guid operationId, Guid token, DateTimeOffset now, TimeSpan lease, Guid? agentId = null)
     {
         if (!AgentExecuted || Status != BackupReplicaStatus.Deleting ||
@@ -351,7 +305,6 @@ public sealed class BackupReplica : ITenantOwned
         return true;
     }
 
-    /// <summary>The lease owner an agent claim records; the store fences renewals and completions of external replicas with it.</summary>
     public static string AgentLeaseOwner(Guid agentId) => $"agent:{agentId:N}";
 
     public bool SameAgentCompletion(Guid operationId, Guid token, bool absenceVerified, string? failureCode) =>

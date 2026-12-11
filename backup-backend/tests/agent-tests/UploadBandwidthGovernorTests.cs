@@ -32,7 +32,6 @@ public sealed class UploadBandwidthGovernorTests
     private static AgentBackendResult<UploadPolicyResponse> Failure(AgentBackendFailureKind kind) =>
         AgentBackendResult<UploadPolicyResponse>.Fail(new AgentBackendFailure(kind, "test"));
 
-    // How many bytes one read may return is the visible effect of the rate: a slice while a limit applies, the whole buffer when unlimited.
     private static async Task<int> ReadAsync(IUploadBandwidthSession session, TimeSpan? timeout = null) =>
         await session.Wrap(new MemoryStream(new byte[1 << 20])).ReadAsync(new byte[1 << 20]).AsTask().WaitAsync(timeout ?? TimeSpan.FromSeconds(10));
 

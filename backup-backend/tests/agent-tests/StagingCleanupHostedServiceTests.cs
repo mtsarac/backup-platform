@@ -57,8 +57,6 @@ public sealed class StagingCleanupHostedServiceTests : IDisposable
 
         Assert.True(File.Exists(first), "nothing may be swept before the initial delay");
 
-        // The host may start ExecuteAsync after StartAsync returned, so the initial delay's timer can appear after this point: keep moving the
-        // fake clock past the delay until the sweep shows.
         await Wait.UntilAsync(
             () =>
             {

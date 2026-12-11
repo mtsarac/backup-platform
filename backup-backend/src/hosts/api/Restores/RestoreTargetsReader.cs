@@ -18,10 +18,6 @@ public sealed record RestoreTargetJob(Guid JobId, string JobName, Guid AgentId, 
 public sealed record RestoreTargets(Guid ArtifactId, string SourceDatabase, string BackupType, long SizeBytes, IReadOnlyList<RestoreTargetAgent> Agents, IReadOnlyList<RestoreTargetJob> Targets,
     string Engine = DatabaseEngines.MsSql);
 
-/// <summary>
-/// What a restore of one artifact can be aimed at: the tenant's agents (with what each can do and whether it can read the backup) and the SQL Servers its
-/// backup jobs point at. One composition for the tenant restore wizard and for support restores, so both always agree on eligibility.
-/// </summary>
 public sealed class RestoreTargetsReader(IBackupRetentionStore retentionStore, IBackupUiStore uiStore, AgentConnectivityQueryService agentService, TimeProvider time)
 {
     public async Task<RestoreTargets?> ReadAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)

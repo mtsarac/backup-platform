@@ -4,10 +4,6 @@ using static BackupPlatform.UnitTests.RestoreFixtures;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>
-/// The invariants of an isolated restore verification and of the cleanup it owes: the backend names the disposable database before anything exists, a lost agent
-/// can never leave an unknown leftover, removal is leased, fenced and bounded, and a rollback copy is never removed without an operator.
-/// </summary>
 public sealed class RestoreVerificationDomainTests
 {
     private static RestoreOperation Verification(string? name = null, RestoreMode mode = RestoreMode.NewDatabase, bool queue = true)
@@ -118,7 +114,6 @@ public sealed class RestoreVerificationDomainTests
         Assert.Equal(1, operation.Cleanup.Attempts);
         Assert.False(operation.TryLeaseCleanup(Guid.NewGuid(), at.AddMinutes(1), TimeSpan.FromMinutes(5)));
 
-        // The first agent stalls; the lease expires and the removal is offered again under a new token.
         var second = Guid.NewGuid();
         Assert.True(operation.TryLeaseCleanup(second, at.AddMinutes(6), TimeSpan.FromMinutes(5)));
         Assert.Equal(2, operation.Cleanup.Attempts);
@@ -127,7 +122,6 @@ public sealed class RestoreVerificationDomainTests
 
         operation.ReportCleanup(second, true, null, at.AddMinutes(7));
         Assert.Equal(RestoreCleanupState.Completed, operation.Cleanup.State);
-        // A late repeat, even a failed one, changes nothing.
         operation.ReportCleanup(first, false, "drop-failed", at.AddMinutes(8));
         Assert.Equal(RestoreCleanupState.Completed, operation.Cleanup.State);
     }
@@ -190,7 +184,6 @@ public sealed class RestoreVerificationDomainTests
         Assert.False(Queued().RequestCleanup(Now, RequestedUserId));
     }
 
-    // ---- the rollback copy of a replace restore -----------------------------------------------------------------------------
 
     private const string Rollback = "bp_old_0123456789abcdef0123456789abcdef";
 
@@ -209,7 +202,6 @@ public sealed class RestoreVerificationDomainTests
         Assert.Equal(RestoreCleanupKind.RollbackCopy, operation.Cleanup.Kind);
         Assert.Equal(Rollback, operation.Cleanup.DatabaseName);
         Assert.Equal(RestoreCleanupState.Retained, operation.Cleanup.State);
-        // Nothing leases a retained copy, however long it stays.
         Assert.False(operation.TryLeaseCleanup(Guid.NewGuid(), Now.AddYears(5), TimeSpan.FromMinutes(5)));
 
         Assert.True(operation.RequestCleanup(Now.AddDays(8), RequestedUserId));

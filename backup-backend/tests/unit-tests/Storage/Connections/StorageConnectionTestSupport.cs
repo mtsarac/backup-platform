@@ -19,7 +19,6 @@ internal sealed class FakeClock(DateTimeOffset start) : TimeProvider
     public void Advance(TimeSpan by) => _now += by;
 }
 
-/// <summary>An ordered log shared by the fakes, so a test can prove which side effect happened before which.</summary>
 internal sealed class EventLog
 {
     public List<string> Entries { get; } = [];
@@ -57,10 +56,6 @@ internal sealed class InMemorySecretStore(EventLog? log = null) : ISecretStore
     public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(Values.ContainsKey(reference.Name));
 }
 
-/// <summary>
-/// A faithful in-memory store: case-insensitive name uniqueness per tenant, per-provider limit, tenant-scoped lookups, audit captured next to the
-/// change, and the mutation result handled the way the real store handles it (Rejected / Unchanged / Changed).
-/// </summary>
 internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : IStorageConnectionStore, IStorageConnectionPlatformStore
 {
     private readonly Dictionary<Guid, StorageConnection> _connections = [];
@@ -71,12 +66,10 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
 
     public HashSet<Guid> InUse { get; } = [];
 
-    /// <summary>Throws from <see cref="MutateAsync"/> before applying anything.</summary>
     public bool ThrowOnMutate { get; set; }
 
     public bool ThrowOnCreate { get; set; }
 
-    /// <summary>Makes <see cref="MutateAsync"/> report this outcome without applying the mutation (a concurrent delete, a lost race).</summary>
     public StorageConnectionOutcome? MutateOutcomeOverride { get; set; }
 
     public IReadOnlyCollection<StorageConnection> All => _connections.Values;
@@ -135,7 +128,6 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
         {
             return Task.FromResult(new StorageConnectionResult(forced, Code: forced == StorageConnectionOutcome.Rejected ? "concurrent_rejection" : null));
         }
-        // Evaluate on an isolated entity so a rejected write never changes the stored entity.
         var candidate = Copy(connection);
         var result = mutation(candidate, now);
         if (result.RejectionCode is not null)
@@ -207,7 +199,6 @@ internal sealed class ScriptedTester(string providerType, Func<StorageConnection
     }
 }
 
-/// <summary>Custom provider descriptors the service tests run against; nothing here is a built-in provider.</summary>
 internal static class TestProviders
 {
     public const string Fake = "fake";
@@ -245,7 +236,6 @@ internal static class TestProviders
     public static StorageProviderCatalog Catalog() => new([FakeDescriptor, PlatformOnlyDescriptor, PlannedDescriptor, PlainDescriptor, BuiltInStorageProviders.Central]);
 }
 
-/// <summary>Everything a service test needs, wired with the fakes.</summary>
 internal sealed class ServiceHarness
 {
     public static readonly DateTimeOffset Start = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
@@ -283,7 +273,6 @@ internal sealed class ServiceHarness
         return connection;
     }
 
-    /// <summary>Creates a fake-provider connection with a secret as the tenant and returns the stored entity.</summary>
     public async Task<StorageConnection> CreateFakeAsync(string name = "Archive", string password = "pw-initial")
     {
         var result = await Service.CreateAsync(

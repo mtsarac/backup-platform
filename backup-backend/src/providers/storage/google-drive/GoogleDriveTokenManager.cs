@@ -90,7 +90,6 @@ public sealed class GoogleDriveTokenManager
         {
             if (_onTokenRotated is null)
                 throw new StorageException(StorageFailureKind.AuthenticationFailed, "Google Drive refresh token rotation could not be persisted.");
-            // Rotation has already happened at Google; caller cancellation must not discard its replacement.
             await _onTokenRotated(newRefreshToken, CancellationToken.None).ConfigureAwait(false);
         }
 
@@ -114,7 +113,6 @@ public sealed class GoogleDriveTokenManager
         }
         catch
         {
-            // Revocation is best-effort
         }
     }
 

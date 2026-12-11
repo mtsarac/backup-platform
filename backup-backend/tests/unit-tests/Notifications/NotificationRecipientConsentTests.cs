@@ -6,7 +6,6 @@ using static BackupPlatform.UnitTests.Notifications.Support.NotificationTestData
 
 namespace BackupPlatform.UnitTests.Notifications;
 
-/// <summary>Who may receive what: an email address is only sent alerts after its owner confirmed it, and stops when its owner says so.</summary>
 public sealed class NotificationRecipientConsentTests
 {
     [Fact]

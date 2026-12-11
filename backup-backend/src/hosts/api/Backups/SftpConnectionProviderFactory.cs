@@ -7,7 +7,6 @@ using BackupPlatform.StorageProviders.Sftp;
 
 namespace BackupPlatform.Api.Backups;
 
-/// <summary>Builds from the supplied definition, including uncommitted test candidates. Credentials are read only when an operation connects.</summary>
 public sealed class SftpConnectionProviderFactory(SftpNetworkOptions network)
 {
     private readonly SftpNetworkOptions _network = network ?? throw new ArgumentNullException(nameof(network));
@@ -60,7 +59,6 @@ public sealed class SftpConnectionProviderFactory(SftpNetworkOptions network)
         }
         catch (Exception)
         {
-            // Secret stores and JSON parsers can include credential material in their exception messages or inner exceptions.
             throw InvalidCredentials();
         }
     }

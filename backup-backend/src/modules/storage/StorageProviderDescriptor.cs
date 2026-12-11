@@ -7,22 +7,15 @@ namespace BackupPlatform.Storage;
 
 public enum StorageProviderAvailability
 {
-    /// <summary>The platform can write, read and delete through this provider today.</summary>
     Available = 1,
-    /// <summary>Known and described for capability display only. No connection can be created for it and no test of it can succeed.</summary>
     Planned = 2
 }
 
-/// <summary>How a connection of this provider type can be checked from the backend.</summary>
 public enum StorageTestMode
 {
-    /// <summary>Nothing can be tested (the provider is not implemented).</summary>
     None = 0,
-    /// <summary>The backend writes, verifies and deletes a probe object itself.</summary>
     BackendRoundTrip = 1,
-    /// <summary>Only the agent can reach the storage; the backend cannot look, so a test reports NotTestable instead of claiming success.</summary>
     AgentSide = 2,
-    /// <summary>Authenticated access and protection settings, without writing an unaccounted WORM probe.</summary>
     BackendReadAccess = 3
 }
 
@@ -33,16 +26,10 @@ public enum StorageFieldKind
     Boolean = 3
 }
 
-/// <summary>A non-secret configuration field a provider type accepts. Credentials are never configuration fields (see <see cref="StorageSecretFieldDefinition"/>).</summary>
 public sealed record StorageFieldDefinition(string Name, string Label, StorageFieldKind Kind, bool Required, int MaxLength = 128);
 
 public sealed record StorageSecretFieldDefinition(string Name, string Label, bool Required);
 
-/// <summary>
-/// Everything the platform knows about a provider type BEFORE any connection exists: what it can do, who may create connections of it, which
-/// fields they carry and how they are tested. Adding a provider means adding one descriptor (and a tester); connection management, quota
-/// scopes, views and permissions are written against this shape and never against a provider name.
-/// </summary>
 public sealed record StorageProviderDescriptor
 {
     public StorageProviderDescriptor(
@@ -91,13 +78,11 @@ public sealed record StorageProviderDescriptor
 
     public bool IsAvailable => Availability == StorageProviderAvailability.Available;
 
-    /// <summary>The ownership a connection gets when the creator does not choose one: the first supported.</summary>
     public StorageOwnership DefaultOwnership => SupportedOwnerships[0];
 
     public static IReadOnlyList<string> CapabilityNames(StorageCapabilities capabilities) => [.. capabilities.Select(capability => capability.Value)];
 }
 
-/// <summary>The providers this build knows. Planned ones are listed so capability status is visible, never so they can be used.</summary>
 public static class BuiltInStorageProviders
 {
     public static StorageProviderDescriptor Local { get; } = new(
@@ -160,7 +145,6 @@ public static class BuiltInStorageProviders
 }
 
 
-/// <summary>Descriptor lookup. A new provider is registered by adding its descriptor to the composition; nothing else here changes.</summary>
 public interface IStorageProviderCatalog
 {
     IReadOnlyList<StorageProviderDescriptor> Descriptors { get; }

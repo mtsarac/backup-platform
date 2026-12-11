@@ -24,17 +24,12 @@ using DomainCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>
-/// Tenant-facing run and job operations of the request's tenant, on the filtered context. The tenant's own writes and their audit rows commit together;
-/// agent and worker flows (claim, lease, expiry, retries) are <see cref="PostgreSqlBackupRunPlatformStore"/>.
-/// </summary>
 public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, IBackupAdmissionPolicy admission, FeatureFlags? flags = null) : IBackupRunStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
 
     public async Task<BackupJob?> CreateJobAsync(BackupJob job, CancellationToken cancellationToken, UserId? actor = null)
     {
-        // A key already used by this tenant answers with its job before anything else is looked at (the agent may have been revoked since).
         if (job.IdempotencyKey is not null && await FindJobByIdempotencyKeyAsync(job.TenantId, job.IdempotencyKey, cancellationToken) is { } replayed) return replayed;
         await using var context = Open(job.TenantId);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -46,7 +41,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (job.IdempotencyKey is not null && BackupRunQueries.IsUniqueViolation(exception))
         {
-            // Another request (any node) won the unconditional (tenant, key) index: this one creates and audits nothing and answers with the winner.
             await transaction.RollbackAsync(CancellationToken.None);
             return await FindJobByIdempotencyKeyAsync(job.TenantId, job.IdempotencyKey, cancellationToken);
         }
@@ -85,11 +79,8 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         if (secondAgent != firstAgent && !await BackupRunQueries.LockAgentAsync(context, tenantId, secondAgent, cancellationToken)) return (null, false);
         var job = await context.BackupJobs.SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
         if (job is null) return (null, false);
-        // Another edit moved the job to a different agent after the owner was read: start over under the current owner's locks.
         if (job.AgentId != owner) return (null, true);
-        // The target must be Active only when the job moves to it: an unchanged owner that was since disabled or revoked must not block editing (or disabling) the job.
         if (update.AgentId != owner && !await context.Agents.AnyAsync(agent => agent.Id == update.AgentId && agent.TenantId == tenantId && agent.Status == AgentStatus.Active, cancellationToken)) return (null, false);
-        // Omitted policies keep the values committed so far, read under the lock rather than from an earlier snapshot.
         await StorageTargetGate.EnsureJobTargetAsync(context, tenantId, update.Configuration, cancellationToken);
         var before = BackupAudit.Capture(job);
         update.ObserveBeforeUpdate?.Invoke(job);
@@ -109,7 +100,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
             if (result is not null) return result;
         }
     }
-    /// <summary>Null when the job moved to another agent between reading its owner and locking it; the caller starts over.</summary>
     private async Task<BackupStartResult?> StartRunOnceAsync(TenantId tenantId, Guid jobId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor)
     {
         await using var context = Open(tenantId);
@@ -117,7 +107,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         if (owner is null) return new BackupStartResult(BackupStartOutcome.NotFound, null);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, tenantId, owner, cancellationToken)) return new BackupStartResult(BackupStartOutcome.NotFound, null);
-        // The key is checked first: replaying a request must return its original run even when the job has since become busy.
         var existing = await BackupRunQueries.Runs(context).SingleOrDefaultAsync(run => run.TenantId == tenantId && run.JobId == jobId && run.IdempotencyKey == idempotencyKey, cancellationToken);
         if (existing is not null) return new BackupStartResult(BackupStartOutcome.Replayed, existing);
         var job = await context.BackupJobs.SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId && job.Enabled, cancellationToken);
@@ -126,20 +115,17 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
             return new BackupStartResult(BackupStartOutcome.NotFound, null);
         if (job.OverlapPolicy == BackupOverlapPolicy.Skip && await BackupRunQueries.ActiveRunIdAsync(context, tenantId, jobId, null, cancellationToken) is { } active)
             return new BackupStartResult(BackupStartOutcome.SkippedOverlap, null, active);
-        // The destination of a NEW run: refused while its storage connection is disabled (or missing), resolved and snapshotted otherwise. No reservation exists yet to give back.
         var target = await StorageTargetGate.ForNewRunAsync(context, tenantId, owner, job.Configuration, now, cancellationToken, flags);
         if (!target.Allowed)
         {
             await transaction.CommitAsync(cancellationToken);
             return new BackupStartResult(BackupStartOutcome.AdmissionDenied, null, null, target.DenialCode);
         }
-        // The gate for a NEW run, after everything that makes the request a no-op (replay, skip) and before anything is created. A retry attempt never comes through here.
         var runId = Guid.NewGuid();
         var decision = await BackupAdmissionGate.AdmitAsync(admission, context,
             new BackupAdmissionRequest(tenantId, job.Id, runId, BackupTriggerTypes.Manual, now) { Configuration = target.Configuration }, cancellationToken);
         if (!decision.Allowed)
         {
-            // Nothing was created; committing keeps the maintenance the gate did on the way (stale reservations released, a missing projection computed).
             await transaction.CommitAsync(cancellationToken);
             return new BackupStartResult(BackupStartOutcome.AdmissionDenied, null, null, decision.DenialCode);
         }
@@ -155,7 +141,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
             try { await context.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException exception) when (BackupRunQueries.IsUniqueViolation(exception))
             {
-                // The unique index on active Skip runs is the backstop behind the agent lock.
                 await BackupAdmissionGate.ReleaseAfterFailureAsync(admission, tenantId, runId);
                 return new BackupStartResult(BackupStartOutcome.SkippedOverlap, null, await BackupRunQueries.ActiveRunIdAsync(context, tenantId, jobId, null, cancellationToken));
             }
@@ -164,7 +149,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         }
         catch
         {
-            // Admitted but never created: give the reservation back now instead of waiting for it to lapse.
             await BackupAdmissionGate.ReleaseAfterFailureAsync(admission, tenantId, runId);
             throw;
         }
@@ -187,7 +171,6 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         if (owner is null) return null;
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         if (!await BackupRunQueries.LockAgentAsync(context, tenantId, owner, cancellationToken)) return null;
-        // Loaded under the lock, so a failure or retry that committed first is already visible and cancellation wins from here on.
         var run = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == runId && run.AgentId == owner, cancellationToken);
         var wasTerminal = run.IsTerminal;
         var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
@@ -248,7 +231,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
             BackupManualRetryResult.AttemptsExhausted => BackupRetryOutcome.AttemptsExhausted,
             _ => reopens ? BackupRetryOutcome.OverlapActive : BackupRetryOutcome.Started
         };
-        if (outcome != BackupRetryOutcome.Started) return new BackupRetryResult(outcome, run); // nothing is saved: the transaction rolls back
+        if (outcome != BackupRetryOutcome.Started) return new BackupRetryResult(outcome, run);
         context.RecordAudit(AuditEvent.Record(
             now, actor ?? UserId.System, BackupAudit.ActorKind(actor), AuditActions.BackupRunRetryRequested, tenantId,
             "backup_run", runId.ToString("D"),

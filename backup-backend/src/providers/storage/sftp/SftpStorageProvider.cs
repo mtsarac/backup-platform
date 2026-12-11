@@ -87,13 +87,11 @@ public sealed class SftpStorageProvider : IStorageProvider
         try
         {
             client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
-            // Verify existing target
             var existing = await TryGetItemAsync(client, finalRemotePath, cancellationToken).ConfigureAwait(false);
             if (existing is not null)
             {
                 if (options.Overwrite == StorageOverwritePolicy.Fail)
                 {
-                    // Check if existing file matches expected checksum (idempotency)
                     if (options.ExpectedChecksum is not null)
                     {
                         var verified = await VerifyInternalAsync(client, key, finalRemotePath, new StorageVerificationExpectation(existing.Attributes.Size, options.ExpectedChecksum), cancellationToken).ConfigureAwait(false);
@@ -116,7 +114,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                 }
             }
 
-            // A retained partial is trusted only after comparing every prefix byte with the immutable source.
             var existingTemp = await TryGetItemAsync(client, tempRemotePath, cancellationToken).ConfigureAwait(false);
             if (existingTemp is not null)
             {
@@ -128,11 +125,9 @@ public sealed class SftpStorageProvider : IStorageProvider
                 if (options.RecordCheckpointAsync is null) await client.DeleteFileAsync(tempRemotePath, cancellationToken).ConfigureAwait(false);
             }
 
-            // Ensure parent directory exists
             var directoryPath = finalRemotePath[..finalRemotePath.LastIndexOf('/')];
             await EnsureDirectoryRecursiveAsync(client, directoryPath, cancellationToken).ConfigureAwait(false);
 
-            // Stream content to tempRemotePath with SHA256 computation
             using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             long totalWritten = 0;
             if (options.RecordCheckpointAsync is not null && existingTemp is not null)
@@ -178,8 +173,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                             await remoteStream.WriteAsync(buffer.AsMemory(0, bytesRead), linkedCts.Token).ConfigureAwait(false);
                             hasher.AppendData(buffer, 0, bytesRead);
                             totalWritten += bytesRead;
-                            // Each checkpoint is a flush plus a backend round trip, so it is taken per interval, not per buffer; resume trusts the remote
-                            // partial's size after a full prefix comparison, so a coarse checkpoint loses no progress.
                             if (options.RecordCheckpointAsync is { } checkpoint && totalWritten - lastCheckpoint >= CheckpointIntervalBytes)
                             {
                                 await remoteStream.FlushAsync(linkedCts.Token).ConfigureAwait(false);
@@ -214,7 +207,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                     $"Uploaded checksum {actualChecksum} does not match expected checksum {options.ExpectedChecksum}.");
             }
 
-            // Independent readback verification of temp file before publish
             using (var readbackCts = new CancellationTokenSource(_network.TransferTimeout))
             using (var linkedReadbackCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, readbackCts.Token))
             {
@@ -228,7 +220,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                 }
             }
 
-            // Atomic rename onto final name
             if (options.Overwrite == StorageOverwritePolicy.Replace && existing is not null)
             {
                 await client.DeleteFileAsync(finalRemotePath, cancellationToken).ConfigureAwait(false);
@@ -260,7 +251,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                 }
                 catch
                 {
-                    // Retain the exact temporary key when cleanup cannot prove absence.
                 }
             }
 
@@ -405,7 +395,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                 return deleted;
             }
 
-            // A crashed upload may retain the atomic-publish alternative instead of the final object.
             var deletedPartial = await DeleteFileIfPresentAsync(client,
                 SftpPathResolver.DeterministicTempPath(finalRemotePath), cancellationToken).ConfigureAwait(false);
             return deleted || deletedPartial;
@@ -437,7 +426,6 @@ public sealed class SftpStorageProvider : IStorageProvider
         }
         catch (SftpPathNotFoundException)
         {
-            // A concurrent remover already established absence.
         }
         if (await TryGetItemAsync(client, remotePath, token).ConfigureAwait(false) is not null)
             throw new StorageException(StorageFailureKind.Io, "File still exists after deletion.");
@@ -506,7 +494,6 @@ public sealed class SftpStorageProvider : IStorageProvider
 
         try
         {
-            // OPENDIR may report generic failure for a missing parent; LSTAT distinguishes absence from denial.
             if (!await client.ExistsAsync(parentDir, cancellationToken).ConfigureAwait(false))
             {
                 return null;
@@ -556,7 +543,6 @@ public sealed class SftpStorageProvider : IStorageProvider
                 }
                 catch (Exception)
                 {
-                    // Check if created concurrently
                     try
                     {
                         var attrs = await client.GetAttributesAsync(current, cancellationToken).ConfigureAwait(false);

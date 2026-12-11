@@ -54,9 +54,6 @@ public sealed record AgentResponse(
     string? OsDescription, string? RuntimeVersion, DateTimeOffset? EnrolledAt,
     string? CapabilitiesRevision, DateTimeOffset? CapabilitiesReportedAt, IReadOnlyList<AgentCapabilityResponse> Capabilities);
 
-/// <summary>
-/// Platform enrollment operations require PlatformAdmin. Tenant agent operations require tenant access.
-/// </summary>
 public static class AgentAdministrationEndpoints
 {
     public static IEndpointRouteBuilder MapAgentAdministrationEndpoints(this IEndpointRouteBuilder endpoints)
@@ -172,7 +169,6 @@ public static class AgentAdministrationEndpoints
         return revoked is null ? Results.NotFound() : Results.NoContent();
     }
 
-    /// <summary>Revoked agents are history, not choices: they are listed only when <paramref name="includeRevoked"/> is set. Every other reader keeps resolving them by id.</summary>
     private static async Task<IResult> ListAgentsAsync(
         string? connectivity, bool? includeRevoked, ITenantContext tenantContext, AgentConnectivityQueryService service, CancellationToken cancellationToken)
     {

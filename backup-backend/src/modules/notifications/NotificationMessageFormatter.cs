@@ -3,20 +3,14 @@ using BackupPlatform.Domain.Notifications;
 
 namespace BackupPlatform.Notifications;
 
-/// <summary>The text of one notification. <see cref="Short"/> fits one SMS-sized line.</summary>
 public sealed record RenderedMessage(string Subject, string Text, string Short);
 
-/// <summary>The language of a rendered message. Turkish is the product default, matching the web console.</summary>
 public enum NotificationLanguage { Turkish, English }
 
 public static class NotificationLanguages
 {
     public const NotificationLanguage Default = NotificationLanguage.Turkish;
 
-    /// <summary>
-    /// Reads a language tag or an Accept-Language header value ("tr", "en-US", "en;q=0.9, tr;q=0.8"). The first entry with the highest quality
-    /// that is Turkish or English wins; anything else, or nothing, is the default.
-    /// </summary>
     public static NotificationLanguage Parse(string? header)
     {
         if (string.IsNullOrWhiteSpace(header)) return Default;
@@ -41,11 +35,6 @@ public static class NotificationLanguages
     }
 }
 
-/// <summary>
-/// Turns an event into text. Only the event's own message-safe values are used (type, severity, subject display name, a few scalar facts): never a
-/// path, a connection detail, a database or server name, or provider output. Free text (the subject name) is flattened to a single line first, so
-/// it cannot break a header or forge a second paragraph. Internal keys (reason codes, states, severities) are translated, never shown raw.
-/// </summary>
 public static class NotificationMessageFormatter
 {
     public const string Product = "Backup Platform";
@@ -54,7 +43,6 @@ public static class NotificationMessageFormatter
     public static RenderedMessage Render(NotificationEventSnapshot e, NotificationLanguage language = NotificationLanguages.Default)
     {
         var tr = language == NotificationLanguage.Turkish;
-        // A confirmation request goes to an address nobody has agreed for yet, so it is fixed text: no tenant-chosen name can turn it into someone else's message.
         if (e.Type == NotificationEventTypes.RecipientVerification)
         {
             var subject = tr ? $"[{Product}] E-posta adresinizi doğrulayın" : $"[{Product}] Confirm your email address";
@@ -81,7 +69,6 @@ public static class NotificationMessageFormatter
         return new RenderedMessage($"[{Product}] {title}", text, shortText.Length <= ShortLimit ? shortText : Truncate(shortText, ShortLimit - 1) + "…");
     }
 
-    /// <summary>The footer lines of an email: how to confirm a recipient address, and how to stop receiving mail.</summary>
     public static string ConfirmLine(NotificationLanguage language) => language == NotificationLanguage.Turkish ? "Bu adresi doğrulamak için şu bağlantıyı açın:" : "To confirm this address, open:";
 
     public static string UnsubscribeLine(NotificationLanguage language) => language == NotificationLanguage.Turkish ? "Bu e-postaları almayı bırakmak için şu bağlantıyı açın:" : "To stop receiving these emails, open:";
@@ -167,7 +154,6 @@ public static class NotificationMessageFormatter
             : ($"Resolved: {name}", $"The condition for \"{name}\" has ended.")
     };
 
-    /// <summary>A reason code is an internal key: known codes read as a sentence fragment, unknown ones are not shown at all.</summary>
     private static string ReasonText(string? code, bool tr) => code switch
     {
         "agent_lost" => tr ? "yedekleme bilgisayarıyla bağlantı kesildi" : "the backup computer lost contact",
@@ -183,7 +169,6 @@ public static class NotificationMessageFormatter
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };
 
-    /// <summary>One line, no control characters, bounded; applied to every free-text value that reaches a message.</summary>
     public static string Flatten(string value)
     {
         var chars = value.Select(character => char.IsControl(character) ? ' ' : character).ToArray();

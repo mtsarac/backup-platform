@@ -3,9 +3,6 @@ using System.Text;
 
 namespace BackupPlatform.Contracts.Agents;
 
-/// <summary>
-/// Cryptographically signed release metadata specifying version, package digest, minimum supported version, and signature for agent fleet self-update.
-/// </summary>
 public sealed record AgentUpdateManifest
 {
     public required AgentUpdateManifestPayload Payload { get; init; }
@@ -25,7 +22,6 @@ public sealed record AgentUpdateManifestPayload
 
     public byte[] ComputeCanonicalBytes()
     {
-        // Deterministic string byte encoding for signature signing and verification
         var canonical = $"{Platform}:{Version}:{MinimumSupportedVersion}:{PackageSha256.ToLowerInvariant()}:{PackageSize}:{DownloadUrl}:{PublishedAt.ToUnixTimeSeconds()}";
         return Encoding.UTF8.GetBytes(canonical);
     }

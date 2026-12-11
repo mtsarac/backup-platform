@@ -5,10 +5,6 @@ using Xunit;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>
-/// Resume from a retained SFTP partial against a real server: the Testcontainers one, or the one <see cref="SftpServer.Current"/> names.
-/// Set BACKUP_PLATFORM_TEST_SFTP_PRIVATE_KEY_FILE (with an external server) to authenticate with a key instead of the password.
-/// </summary>
 public sealed class SftpResumeIntegrationTests
 {
     private static readonly string[] AllowedNetworks = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
@@ -59,7 +55,6 @@ public sealed class SftpResumeIntegrationTests
 
         Assert.Equal(content.Length, stored.SizeBytes);
         Assert.Equal(retained, checkpoints[0]);
-        // A restart from zero would report 64 KiB first; resuming reports bytes past the verified prefix.
         Assert.InRange(progress[0], retained + 1, retained + 64 * 1024);
         await using (var read = await _provider.OpenReadAsync(_key, CancellationToken.None))
         {

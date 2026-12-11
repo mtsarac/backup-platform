@@ -6,11 +6,6 @@ using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The orphan and unpublished-upload sweep over real directories and the real database: a backup file a replica references, anything the
-/// platform did not write, anything that may still be in use and anything outside the storage root is never deleted; only an old managed leftover of a
-/// finished attempt is. File times are set explicitly against the clock the sweeper reads, so nothing sleeps.
-/// </summary>
 public sealed class StorageSweeperIntegrationTests
 {
     private static readonly DateTimeOffset Now = RetentionServiceWorld.Accepted + TimeSpan.FromDays(1);
@@ -20,7 +15,6 @@ public sealed class StorageSweeperIntegrationTests
     private const string ThirdName = "Sales_20261002T000000Z_bbbbbbbb_FULL.bak";
     private const string PartialName = ".Sales_20261005T053015Z_a1b2c3d4_FULL.bak.0123456789abcdef0123456789abcdef.partial";
 
-    /// <summary>A backup that is never expired automatically, so only the sweeper is in play.</summary>
     private static Task<SeededWorld> SeedAsync(RetentionServiceWorld world) => world.SeedAsync(RetentionKit.Policy(enabled: false));
 
     private static async Task<SeededAttempt> RunningAttemptAsync(RetentionServiceWorld world, DateTimeOffset at)
@@ -57,13 +51,11 @@ public sealed class StorageSweeperIntegrationTests
             Assert.Equal(1, available.KeptReferenced);
             Assert.Equal(0, available.OrphansDeleted);
 
-            // Soft deleted: still referenced and still there.
             var requested = await world.Artifacts(clock).RequestDeleteAsync(backup.TenantId, backup.ArtifactId, Guid.NewGuid(), CancellationToken.None);
             Assert.Equal(BackupArtifactDeleteKind.Requested, requested.Kind);
             Assert.Equal(1, (await sweeper.SweepAsync(CancellationToken.None)).KeptReferenced);
             Assert.True(world.Exists(backup.Key));
 
-            // Physically deleted by retention, then something puts a file under the same key again: the Deleted replica still names it.
             var later = new MutableClock(Now + TimeSpan.FromDays(2));
             var cycle = await world.Service("node-a", later).RunCycleAsync(CancellationToken.None);
             Assert.Equal(1, cycle.Deleted);
@@ -100,7 +92,6 @@ public sealed class StorageSweeperIntegrationTests
 
             Assert.Equal(before, Fingerprint(world.Root));
             Assert.All(files, key => Assert.True(world.Exists(key), key));
-            // The seeded replica's own file is referenced and the strangers are not ours: nothing is an orphan.
             Assert.Equal(0, report.OrphansDeleted + report.PartialUploadsDeleted);
             Assert.Equal(files.Length, report.Unrecognized);
         });
@@ -115,7 +106,6 @@ public sealed class StorageSweeperIntegrationTests
             var backup = seeded.Backup;
             var ended = await EndedAttemptAsync(world);
             world.Backdate(backup.Key, Now - Old);
-            // An older sibling file of the SUCCEEDED attempt that no replica names, and a leftover of a failed attempt.
             var staleOfSucceeded = $"{backup.Key[..backup.Key.LastIndexOf('/')]}/{OtherName}";
             world.Place(staleOfSucceeded, modified: Now - Old);
             var staleOfFailed = ended.Key();
@@ -131,7 +121,6 @@ public sealed class StorageSweeperIntegrationTests
             Assert.True(world.Exists(backup.Key));
             Assert.Equal(2, report.OrphansDeleted);
             Assert.Equal(1, report.KeptReferenced);
-            // The history behind the files is never touched by a sweep.
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(backup.ReplicaId)).Status);
             Assert.Equal(BackupArtifactState.Available, (await world.ArtifactAsync(backup.ArtifactId)).State);
         });
@@ -146,7 +135,6 @@ public sealed class StorageSweeperIntegrationTests
             var running = await RunningAttemptAsync(world, RetentionServiceWorld.Accepted);
             var store = world.Store();
             var activity = await store.GetAttemptActivityAsync([retrying.AttemptId, running.AttemptId], CancellationToken.None);
-            // Guards the setup: the retrying attempt itself is over but its run is not.
             Assert.Equal(BackupStatus.RetryPending, activity[retrying.AttemptId].RunStatus);
             Assert.Equal(BackupStatus.Failed, activity[retrying.AttemptId].AttemptStatus);
             Assert.Equal(BackupStatus.Running, activity[running.AttemptId].RunStatus);
@@ -203,7 +191,6 @@ public sealed class StorageSweeperIntegrationTests
         {
             var ended = await EndedAttemptAsync(world);
             var outside = world.NewDirectory();
-            // Were the link followed, this would be an old managed leftover of a finished attempt below the prefix "linked": exactly what is deleted.
             var inside = ended.Key();
             world.Place(inside, root: outside, modified: Now - Old);
             var linkPath = Path.Combine(world.Root, "linked");
@@ -240,7 +227,6 @@ public sealed class StorageSweeperIntegrationTests
         {
             var ended = await EndedAttemptAsync(world);
             var sibling = world.NewDirectory();
-            // Same layout, same finished attempt, old: a file in a directory BESIDE the root must survive a sweep that deletes the one inside it.
             world.Place(ended.Key(), root: sibling, modified: Now - Old);
             world.Place("neighbour.txt", root: sibling, modified: Now - Old);
             var inside = ended.Key(OtherName);
@@ -268,7 +254,6 @@ public sealed class StorageSweeperIntegrationTests
             var ourScope = Path.Combine(central, "tenants", ours.TenantId.Value.ToString("N"));
             var theirScope = Path.Combine(central, "tenants", theirs.TenantId.Value.ToString("N"));
             var own = ours.Key();
-            // Another tenant's managed-looking file in OUR area, and in THEIR own area.
             var impostor = theirs.Key();
             var theirOwn = theirs.Key(OtherName);
             world.Place(own, root: ourScope, modified: Now - Old);

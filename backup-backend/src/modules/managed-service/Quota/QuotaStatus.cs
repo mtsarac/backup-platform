@@ -4,7 +4,6 @@ using BackupPlatform.ManagedService.Subscriptions;
 
 namespace BackupPlatform.ManagedService.Quota;
 
-/// <summary>The single place used + reserved bytes become a <see cref="QuotaState"/>.</summary>
 public static class QuotaStateResolver
 {
     public static QuotaState Resolve(
@@ -19,7 +18,6 @@ public static class QuotaStateResolver
         {
             return QuotaState.OverQuota;
         }
-        // 128-bit products: neither committed * 100 nor limit * percent can overflow.
         var scaled = (UInt128)(ulong)committed * 100;
         if (scaled >= (UInt128)(ulong)limitBytes * (ulong)criticalPercent)
         {
@@ -28,7 +26,6 @@ public static class QuotaStateResolver
         return scaled >= (UInt128)(ulong)limitBytes * (ulong)warningPercent ? QuotaState.Warning : QuotaState.Normal;
     }
 
-    /// <summary>Used plus reserved, clamped at <see cref="long.MaxValue"/> and never negative.</summary>
     public static long Committed(long usedBytes, long reservedBytes)
     {
         var used = Math.Max(0, usedBytes);
@@ -37,7 +34,6 @@ public static class QuotaStateResolver
     }
 }
 
-/// <summary>Whether a NEW BackupRun may be created, by tenant standing and quota. Retry attempts of an admitted run never reach this.</summary>
 public sealed record QuotaAdmissionDecision(bool Allowed, string? DenialCode, QuotaState State)
 {
     public const string QuotaExceededCode = "quota_exceeded";
@@ -56,7 +52,6 @@ public sealed record QuotaAdmissionDecision(bool Allowed, string? DenialCode, Qu
         {
             return new QuotaAdmissionDecision(true, null, state);
         }
-        // Admission reserves the expected contribution atomically; execution enforces the corresponding artifact byte bound.
         var limit = entitlement.StorageLimit!.Value.Bytes!.Value;
         var committed = QuotaStateResolver.Committed(usedBytes, reservedBytes);
         var projected = committed > long.MaxValue - Math.Max(0, estimatedBytes) ? long.MaxValue : committed + Math.Max(0, estimatedBytes);
@@ -66,20 +61,14 @@ public sealed record QuotaAdmissionDecision(bool Allowed, string? DenialCode, Qu
     }
 }
 
-/// <summary>What the tenant is subscribed to, for display next to its quota. Resolved by the reader that has the plan row; never part of a quota decision.</summary>
 public sealed record TenantPlanSummary(string Name, bool IsSystem, string? SystemKey, DateTimeOffset? SubscriptionEndsAt);
 
-/// <summary>
-/// The tenant's storage standing, ready for an API: the effective limit (M1), the policy (how to count), the projected usage and the derived
-/// state. <see cref="RemainingBytes"/> is the limit less used and reserved bytes, never below zero; null when there is no limit.
-/// </summary>
 public sealed record TenantQuotaStatus(
     TenantId TenantId, EntitlementStatus EntitlementStatus, long? LimitBytes, bool IsUnlimited, long UsedBytes, long ReservedBytes, long? RemainingBytes,
     QuotaState State, int WarningThresholdPercent, int CriticalThresholdPercent, QuotaAccountingMode AccountingMode, QuotaEnforcementMode EnforcementMode,
     QuotaPolicyId PolicyId, string PolicyKey, int PolicyVersion, DateTimeOffset UsageCalculatedAt, bool NewBackupsAllowed, string? DenialCode,
     QuotaScopeRule IncludedStorageScopes)
 {
-    /// <summary>Null when the tenant has no subscription.</summary>
     public TenantPlanSummary? Plan { get; init; }
 
     public static TenantQuotaStatus Resolve(TenantEntitlement entitlement, QuotaPolicy policy, long usedBytes, long reservedBytes, DateTimeOffset calculatedAt)

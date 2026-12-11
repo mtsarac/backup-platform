@@ -21,7 +21,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Restores;
 
-/// <summary>Restores of the request's tenant. Every context it opens is the filtered one of that tenant.</summary>
 public sealed class PostgreSqlRestoreStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, IBackupStorageResolver? storage = null) : IRestoreStore
 {
     private readonly RestoreStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId), options, storage);

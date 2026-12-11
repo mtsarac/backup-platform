@@ -103,11 +103,6 @@ public sealed record FailedDeliveryResponse(
 
 public sealed record NotificationHistoryRetentionResponse(int RetentionDays);
 
-/// <summary>
-/// Notification administration. Tenant routes are tenant-administrator only and bind every lookup to the member's own tenant, so another tenant's id is
-/// not found; platform routes (the SMTP relay and the SMS gateway) are PlatformAdmin only. A response never contains a secret value or a full target:
-/// only whether a credential is set and a masked display of the destination.
-/// </summary>
 public static class NotificationEndpoints
 {
     public static IEndpointRouteBuilder MapNotificationEndpoints(this IEndpointRouteBuilder endpoints)
@@ -157,7 +152,6 @@ public static class NotificationEndpoints
         return endpoints;
     }
 
-    // ---- shared -------------------------------------------------------------------------------------------------------------------------
 
     private static NotificationActor TenantActor(ICurrentUser user) => new(user.UserId!, AuditActorKind.UserAdmin);
 
@@ -179,7 +173,6 @@ public static class NotificationEndpoints
         }
     }
 
-    // SMS shares routes with email and webhook (channel create, transport secrets), so those handlers ask the flag too; `name` is a channel kind or a transport key.
     private static bool SmsOff(FeatureFlags flags, string? name) => string.Equals(name, NotificationTransports.Sms, StringComparison.OrdinalIgnoreCase) && !flags.IsEnabled(Features.Sms);
 
     private static IResult FeatureDisabled => Results.NotFound(new { error = "feature_disabled" });
@@ -202,7 +195,6 @@ public static class NotificationEndpoints
         : created ? Results.Json(result.Value!, statusCode: StatusCodes.Status201Created)
         : Results.Ok(result.Value!);
 
-    // ---- policy -------------------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> GetPolicyAsync(FeatureFlags flags, ITenantContext tenant, NotificationAdministrationService service, CancellationToken cancellationToken) =>
         await service.GetPolicyAsync(tenant.TenantId!, cancellationToken) is { } view ? Results.Ok(ToResponse(view, flags)) : Failure(NotificationOutcome.TenantNotFound);
@@ -231,7 +223,6 @@ public static class NotificationEndpoints
         view.ReminderIntervalHours, view.MaxNotificationsPerHour, view.UpdatedAt,
         new NotificationTransportsAvailability(new NotificationTransportAvailability(view.EmailAvailable), new NotificationTransportAvailability(flags.IsEnabled(Features.Sms) && view.SmsAvailable)));
 
-    // ---- channels -----------------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> ListChannelsAsync(FeatureFlags flags, ITenantContext tenant, NotificationAdministrationService service, CancellationToken cancellationToken) =>
         await service.ListChannelsAsync(tenant.TenantId!, cancellationToken) is { } items ? Results.Ok(new NotificationChannelListResponse(items.Where(item => !SmsOff(flags, item.Kind)).ToList())) : Failure(NotificationOutcome.TenantNotFound);
@@ -271,7 +262,6 @@ public static class NotificationEndpoints
             return result.Succeeded ? Results.Json(new NotificationTestResponse(result.Value!.DeliveryId), statusCode: StatusCodes.Status202Accepted) : Failure(result.Outcome);
         });
 
-    // ---- history ------------------------------------------------------------------------------------------------------------------------
 
     private static Task<IResult> ListDeliveriesAsync(
         string? status, string? kind, string? eventType, [AsParameters] ListParams list, ITenantContext tenant, NotificationAdministrationService service, CancellationToken cancellationToken) =>
@@ -311,7 +301,6 @@ public static class NotificationEndpoints
             return Results.Ok(new NotificationHistoryRetentionResponse(days));
         });
 
-    // ---- platform transports ------------------------------------------------------------------------------------------------------------
 
     private static async Task<IResult> ListTransportsAsync(FeatureFlags flags, NotificationTransportService service, CancellationToken cancellationToken)
     {

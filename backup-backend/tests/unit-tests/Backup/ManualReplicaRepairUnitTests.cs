@@ -49,7 +49,6 @@ public sealed class ManualReplicaRepairUnitTests
         var wrongToken = Guid.NewGuid();
         Assert.Throws<InvalidOperationException>(() => op.Succeed(wrongToken, Guid.NewGuid(), T0.AddMinutes(1)));
 
-        // Expired lease
         Assert.Throws<InvalidOperationException>(() => op.Succeed(token1, Guid.NewGuid(), T0.AddMinutes(6)));
     }
 
@@ -131,7 +130,6 @@ public sealed class ManualReplicaRepairUnitTests
         artifact.AddReplica(central);
         artifact.Seal(T0, new BackupRetentionPolicy { Enabled = true, KeepFor = TimeSpan.FromDays(30), DeleteGracePeriod = TimeSpan.FromDays(1) });
 
-        // Request delete moves to DeletePending
         central.RequestDelete(T0, BackupDeleteReason.RetentionExpired, TimeSpan.FromHours(1), null);
         Assert.Equal(BackupReplicaStatus.DeletePending, central.Status);
 
@@ -143,8 +141,8 @@ public sealed class ManualReplicaRepairUnitTests
     [InlineData(1, 0.0, 30)]
     [InlineData(2, 0.0, 60)]
     [InlineData(3, 0.0, 120)]
-    [InlineData(1, 1.0, 24)] // jitter reduces the delay by up to 20%
-    [InlineData(10, 0.0, 3600)] // capped at 1 hour
+    [InlineData(1, 1.0, 24)]
+    [InlineData(10, 0.0, 3600)]
     public void Scenario5_RetryPolicy_exponential_backoff_and_jitter_bounds(int attempt, double jitter, int expectedSeconds) =>
         Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), ReplicaRepairRetryPolicy.CalculateDelay(attempt, jitter));
 
@@ -237,7 +235,6 @@ public sealed class ManualReplicaRepairUnitTests
         Assert.Equal(1, op.AttemptCount);
         Assert.Equal(ReplicaRepairStatus.InProgress, op.Status);
 
-        // Worker crashed, lease expired at T0 + 2m
         var now = T0.AddMinutes(3);
         op.RecoverStale("lease_expired", "Worker lost", now.AddSeconds(30), now);
 
@@ -245,7 +242,6 @@ public sealed class ManualReplicaRepairUnitTests
         Assert.Equal(now.AddSeconds(30), op.NextRetryAt);
         Assert.False(op.IsExhausted);
 
-        // If max attempts reached, recovers to Failed
         var token2 = Guid.NewGuid();
         op.Claim(token2, "worker-2", now.AddSeconds(30), TimeSpan.FromMinutes(2));
         var token3 = Guid.NewGuid();

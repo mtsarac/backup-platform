@@ -7,7 +7,7 @@ from lib import scenario, TERMINAL
 
 MB = g.MB; AN = "quota"
 ADM = api.login()
-PLANS = {}  # name -> plan id, plans created by this script (disabled again by cleanup)
+PLANS = {}
 
 
 def tb(t): return f"{api.BASE}/api/platform/tenants/{t.id}"
@@ -94,18 +94,15 @@ def admit_expect(t, job, want_code, limit, extra=None):
     return {"http": st, "body": txt, "runsBefore": n0, "runsAfter": n1, "reserved": q1["reservedBytes"]}
 
 
-# ------------------------------------------------------------------ POL-03
 @scenario("gap/POL-03/below-equal-above-boundary")
 def pol03_boundary(t, ag):
     ov(t, "none")
     job = mkjob(t, ag, "b64", 64, name="pol03-b")
     E = seed(t, job); out = {"E0": E}
     q = settle(t); U = q["usedBytes"]; out["U0"] = U
-    # --- L = U+E-1 -> refused
     L = U + E - 1; ov(t, "limited", L); q = Q(t)
     assert q["limitBytes"] == L and q["remainingBytes"] == L - U and q["reservedBytes"] == 0, q
     out["below"] = {"limit": L, "U": U, "E": E, "state": q["state"], "newBackupsAllowed": q["newBackupsAllowed"], **admit_expect(t, job, "quota_exceeded", L)}
-    # --- L = U+E -> equal: the code refuses only when used+reserved+estimate > limit
     L = U + E; ov(t, "limited", L)
     st, txt, rid = post_run(t, job); assert rid, f"equal boundary refused: {st} {txt}"
     d, s = watch(t, rid)
@@ -119,8 +116,6 @@ def pol03_boundary(t, ag):
     else:
         assert d["status"] == "Failed" and d["attempts"][-1].get("reasonCode") == "QuotaExceeded" and q2["usedBytes"] == U, out["equal"]
     out["afterEqualRefusal"] = admit_expect(t, job, "quota_exceeded", L) if q2["usedBytes"] > U else None
-    # Admission reserves the estimate (the previous artifact's size). The archive size varies by a few bytes between identical runs
-    # (manifest.json carries a UTC timestamp whose text length varies), so the hold may grow to the real size, but only while it fits the limit.
     E = est(t, job); U = q2["usedBytes"]; L = U + E + 1; ov(t, "limited", L)
     st, txt, rid = post_run(t, job); assert rid, f"above boundary refused: {st} {txt}"
     d, s = watch(t, rid); q3 = settle(t)
@@ -129,13 +124,12 @@ def pol03_boundary(t, ag):
     assert q3["reservedBytes"] == 0, out["above"]
     assert max(x[2] + x[3] for x in s) <= L, f"used+reserved exceeded the hard limit {L}: {max(x[2] + x[3] for x in s)}"
     if d["status"] == "Succeeded":
-        assert A3 <= E + 1, out["above"]  # the hold could only grow while U + actual <= L = U + E + 1
+        assert A3 <= E + 1, out["above"]
         assert E <= peak(s) <= max(E, A3), out["above"]
     else:
-        assert peak(s) == E, out["above"]  # a refused growth leaves the admission hold untouched
+        assert peak(s) == E, out["above"]
     if d["status"] == "Succeeded": assert q3["usedBytes"] - U == A3, out["above"]
     else: assert d["attempts"][-1].get("reasonCode") == "QuotaExceeded" and q3["usedBytes"] == U, out["above"]
-    # tenant view == platform view
     pq = PQ(t); assert {k: pq[k] for k in ("limitBytes", "usedBytes", "reservedBytes", "state", "newBackupsAllowed", "denialCode")} == {k: q3[k] for k in ("limitBytes", "usedBytes", "reservedBytes", "state", "newBackupsAllowed", "denialCode")}, (pq, q3)
     ov(t, "none")
     return out
@@ -153,9 +147,7 @@ def _pol03_concurrent(t, ag):
     E1 = seed(t, j1); E2 = seed(t, j2); out = {"E1": E1, "E2": E2, "rounds": []}
     for rnd, (a, b) in enumerate([(j1, j2), (j2, j1), (j1, j2)]):
         U = settle(t)["usedBytes"]; E1 = est(t, j1); E2 = est(t, j2)
-        # headroom for exactly one: limit = U + E1 + E2 - 1; the third round gives headroom for both (limit = U+E1+E2)
         both = rnd == 2; L = U + E1 + E2 - (0 if both else 1); ov(t, "limited", L)
-        # Freeze execution at the exact admission limit because staged archives can grow by a few bytes
         if both:
             rc, _ = g.stop_agent(AN)
             assert rc == 0, "could not stop the private quota agent"
@@ -203,7 +195,6 @@ def pol03_two_dest(t, ag):
     reps = [(r["storageProvider"], r["sizeBytes"], r["status"]) for r in full["replicas"]]
     assert len(full["replicas"]) == 2, reps
     q = settle(t); U = q["usedBytes"]; out = {"artifactSize": E, "replicas": reps, "U": U}
-    # LogicalArtifactBytes: the artifact counts once (2 replicas) -> estimate = E, not 2E
     L = U + E - 1; ov(t, "limited", L); out["below"] = admit_expect(t, job, "quota_exceeded", L)
     L = U + E; ov(t, "limited", L)
     st, txt, rid = post_run(t, job); assert rid, f"U+E refused for 2 destinations (copies counted as 2?): {st} {txt}"
@@ -235,8 +226,6 @@ def pol03_thresholds(t, ag):
     case("just below 90% (limit+1)", c + 1, "Warning", True)
     case("limit=U+1 (99.99..%)", U + 1, "Critical", True)
     case("limit=U (100%)", U, "OverQuota", False)
-    # exact-percent cases when U is divisible
-    # Warning/Critical do not block admission by themselves: Critical limit admits the small job while headroom >= its estimate
     ov(t, "limited", c); head = c - U
     st, txt, rid = post_run(t, js)
     out["criticalAdmission"] = {"limit": c, "headroom": head, "estimate": Es, "http": st}
@@ -250,7 +239,6 @@ def pol03_thresholds(t, ag):
     return out
 
 
-# ------------------------------------------------------------------ POL-04
 def store_files():
     """Every file under the private agent's local store and staging directory: path -> size."""
     out = {}
@@ -272,7 +260,7 @@ def run_limited(t, job, limit, interval=0.1):
 @scenario("gap/POL-04/real-size-grows-hold-fits")
 def pol04_grow_fits(t, ag):
     ov(t, "none"); job = mkjob(t, ag, "g1", 2, name="pol04-g1"); E = seed(t, job)
-    g.put_file(AN, "g1/f.bin", 6 * MB)  # real artifact ~6 MiB > estimate ~2 MiB
+    g.put_file(AN, "g1/f.bin", 6 * MB)
     U = settle(t)["usedBytes"]; L = U + 10 * MB
     st, txt, d, s = run_limited(t, job, L); assert d, f"admission refused: {st} {txt}"
     q = settle(t); A = art_of(d)
@@ -294,7 +282,6 @@ def pol04_exceeds(t, ag):
            "reservedAfter": q["reservedBytes"], "usedDelta": q["usedBytes"] - U, "artifacts": len(g.arts(d)), "newFilesInStore": new_files(before)}
     assert d["status"] == "Failed" and at.get("reasonCode") == "QuotaExceeded", out
     assert q["reservedBytes"] == 0 and q["usedBytes"] == U and not out["newFilesInStore"] and not out["artifacts"], out
-    # raise the limit: the same job succeeds
     L2 = U + 60 * MB; st, txt, d2, s2 = run_limited(t, job, L2); assert d2, f"after raising the limit: {st} {txt}"
     q2 = settle(t); out["afterRaise"] = {"limit": L2, "run": d2["status"], "peakReserved": peak(s2), "usedDelta": q2["usedBytes"] - U, "reservedAfter": q2["reservedBytes"]}
     assert d2["status"] == "Succeeded" and q2["usedBytes"] - U == art_of(d2)["sizeBytes"] and q2["reservedBytes"] == 0, out
@@ -311,7 +298,6 @@ def pol04_equal_bytes(t, ag):
     q = settle(t); at = d["attempts"][-1]
     out = {"estimate": E, "U": U, "limit": L, "run": d["status"], "reason": reason(d), "reservedAfter": q["reservedBytes"], "usedDelta": q["usedBytes"] - U,
            "artifactSize": art_of(d) and art_of(d)["sizeBytes"], "newFilesInStore": new_files(before)}
-    # either outcome is consistent as long as nothing is half-counted: report which one the code does
     if d["status"] == "Failed": assert at.get("reasonCode") == "QuotaExceeded" and q["usedBytes"] == U and not out["newFilesInStore"], out
     else: assert q["usedBytes"] - U == out["artifactSize"] <= E, out
     ov(t, "none"); return out
@@ -361,7 +347,7 @@ def pol04_agent_stop(t, ag):
             if d["status"] in TERMINAL and q["reservedBytes"] == 0: break
             time.sleep(10)
     finally:
-        g.ensure_agent(AN, AN)  # restart own agent (stopped transient unit is recreated)
+        g.ensure_agent(AN, AN)
     d = t.call("GET", f"/backup-runs/{rid}"); q2 = settle(t, 300)
     comp = [timeline[0]] + [b for a, b in zip(timeline, timeline[1:]) if b[1:3] != a[1:3]]
     out = {"estimate": E, "U": U, "limit": L, "mid": mid, "run": d["status"], "reasons": [f"{a['status']}/{a.get('reasonCode')}" for a in d["attempts"]], "timeline(s,status,reserved,used)": comp,
@@ -538,7 +524,6 @@ def suspended_download(t, ag, provider):
     try:
         p = t.call("POST", f"/backup-artifacts/{a['id']}/downloads", {"replicaId": a["replicas"][0]["id"]})
         if p["direct"]:
-            # An agent-held replica (private SFTP) is not streamed by the API: GET .../content is only the WebRTC signalling endpoint, so the bytes are taken by a real browser.
             import gap_art
             gap_art.T = t; owner = g._load()[AN]
             got = gap_art.direct(a, {"login": owner["login"], "password": owner["password"]})
@@ -618,7 +603,6 @@ def pol06_cleanup(t, ag):
     return {"jobsDisabled": len(disabled), "deleteRequested": len(deletes), "finalQuota": {"used": q["usedBytes"], "reserved": q["reservedBytes"]}, "connections": connections, "remainingPartialFiles": partials, "subscription": {"plan": sub(t)["planName"], "override": sub(t)["storageLimitOverride"]}}
 
 
-# ------------------------------------------------------------------ driver
 def setup():
     t = g.ensure_tenant(AN); ag = g.ensure_agent(AN, AN)
     return t, ag
@@ -626,6 +610,6 @@ def setup():
 
 if __name__ == "__main__":
     t, ag = setup(); fns = [v for k, v in list(globals().items()) if k.startswith("pol0") and hasattr(v, "scenario")]
-    for sel in sys.argv[1:] or ["pol03"]:  # prefix of the function name (pol03, pol04_cancel, ...)
+    for sel in sys.argv[1:] or ["pol03"]:
         for fn in [f for f in fns if f.__name__.startswith(sel)]:
             print("==", fn.scenario, flush=True); fn(t, ag)

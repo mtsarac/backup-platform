@@ -6,10 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>
-/// One row per agent, written only by atomic monotonic upserts. Online/Offline is derived from LastSeenAt, never
-/// stored, so an offline agent produces no writes. Connection identifiers are ephemeral and have no column.
-/// </summary>
 internal sealed class AgentConnectivityRecordConfiguration : IEntityTypeConfiguration<AgentConnectivityRecord>
 {
     public void Configure(EntityTypeBuilder<AgentConnectivityRecord> builder)
@@ -30,9 +26,6 @@ internal sealed class AgentConnectivityRecordConfiguration : IEntityTypeConfigur
         builder.Property(record => record.ReportedOsDescription).HasMaxLength(256);
         builder.Property(record => record.ReportedRuntimeVersion).HasMaxLength(256);
         builder.Property(record => record.CapabilityRevision).HasMaxLength(64);
-        // Deliberately WithMany: a one-to-one mapping adds a second unique index on (AgentId, TenantId), and a unique
-        // index other than the upsert's ON CONFLICT arbiter (the primary key) can raise duplicate-key errors when two
-        // first writes for one agent race. The primary key alone enforces one row per agent.
         builder.HasOne<Agent>().WithMany()
             .HasForeignKey(record => new { record.AgentId, record.TenantId })
             .HasPrincipalKey(agent => new { agent.Id, agent.TenantId })

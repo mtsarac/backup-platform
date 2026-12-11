@@ -269,7 +269,6 @@ def art10():
             for v in x: collect(v,k)
         elif isinstance(x,str) and len(x)>=8 and any(z in k.lower() for z in ('password','secret','token')): known.append(x.encode())
     collect(ST); collect(lib.CRED); collect(api.env)
-    # The lab database password equals the public engine name, making substring matches ambiguous.
     known=[v for v in known if v != b'postgres']
     for session in (T.s,B.s,ADMIN):
         known.extend(c.value.encode() for c in session.cookies if len(c.value)>=16)

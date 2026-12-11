@@ -5,11 +5,6 @@ using Microsoft.Win32;
 
 namespace BackupPlatform.Agent.Platform.Windows.Discovery;
 
-/// <summary>
-/// Finds PostgreSQL services from <c>HKLM\SOFTWARE\PostgreSQL\Installations</c> (the EDB installer) and from <c>postgresql*</c> Windows
-/// service registrations, whose <c>ImagePath</c> names the data directory. The port is read from <c>postgresql.conf</c> when
-/// the file is readable, otherwise it is the default 5432. Registry and file reads only.
-/// </summary>
 public sealed partial class WindowsPostgreSqlDetector : IInstanceDetector
 {
     private const string InstallationsPath = @"SOFTWARE\PostgreSQL\Installations";
@@ -23,7 +18,6 @@ public sealed partial class WindowsPostgreSqlDetector : IInstanceDetector
     {
     }
 
-    /// <summary>Reads from another root (a test hive) and another file source; the detector disposes what <paramref name="openRoot"/> returns.</summary>
     internal WindowsPostgreSqlDetector(Func<RegistryKey> openRoot, Func<string, string?> readFile)
     {
         _openRoot = openRoot;
@@ -38,7 +32,6 @@ public sealed partial class WindowsPostgreSqlDetector : IInstanceDetector
         return Task.FromResult(WindowsRegistry.Detect(_openRoot, Read));
     }
 
-    /// <summary>The <c>-D</c> argument of a service command line, quoted or not; null when there is none.</summary>
     internal static string? ParseDataDirectory(string imagePath)
     {
         var match = DataDirectoryArgument().Match(imagePath);

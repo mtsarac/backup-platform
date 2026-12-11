@@ -6,7 +6,6 @@ using BackupPlatform.Identity;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>The shared list contract (search, sort, dir, paging) proven on GET /api/platform/users.</summary>
 public sealed class PlatformUserListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private sealed record Seed(string Name, string? Login = null, string? Email = null, UserRole Role = UserRole.UserAdmin, int Memberships = 0, bool Disabled = false);
@@ -153,7 +152,6 @@ public sealed class PlatformUserListIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal(1_000_000, page.GetProperty("page").GetInt32());
     }
 
-    // Every string of a group is the same search text (TextFoldTests and the frontend foldSearch test use these groups).
     [Theory]
     [InlineData("ŞİFRELİ", "sifreli", "SIFRELI", "Şifreli")]
     [InlineData("İNDİGO", "indigo", "INDIGO", "ındıgo")]

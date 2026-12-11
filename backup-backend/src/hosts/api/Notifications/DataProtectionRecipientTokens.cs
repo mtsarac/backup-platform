@@ -5,11 +5,6 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace BackupPlatform.Api.Notifications;
 
-/// <summary>
-/// Recipient link tokens sealed with the platform's Data Protection keys (shared by every node), so a link minted by one node is honoured by any other
-/// and nothing is stored. A confirmation link is short-lived; an unsubscribe link stays valid for a year, because someone digging an old alert out of
-/// their mailbox must still be able to stop it.
-/// </summary>
 public sealed class DataProtectionRecipientTokens(IDataProtectionProvider protection, TimeProvider time) : IRecipientTokens
 {
     private static readonly TimeSpan ConfirmLifetime = TimeSpan.FromDays(7);

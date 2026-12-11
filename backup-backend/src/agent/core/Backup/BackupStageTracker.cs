@@ -2,12 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.Agent.Core.Backup;
 
-/// <summary>
-/// The stage state machine of one execution. Stages only move forward; a terminal stage (Completed, Failed, Cancelled) closes the
-/// timeline and nothing can follow it. Every transition is also reported as progress. The consumer of progress is untrusted for
-/// the purpose of execution: whatever it throws is swallowed, so reporting can never change an outcome. Providers report from
-/// their own threads, so every member takes the same lock; reports reach the consumer one at a time, in order.
-/// </summary>
 internal sealed class BackupStageTracker
 {
     private readonly object _gate = new();
@@ -45,7 +39,6 @@ internal sealed class BackupStageTracker
         }
     }
 
-    /// <summary>Moves to <paramref name="stage"/>, which must come after the current one. Entering the current stage again is a no-op (a provider reports its stages itself).</summary>
     public void Enter(BackupExecutionStage stage)
     {
         if (!Enum.IsDefined(stage))
@@ -60,7 +53,6 @@ internal sealed class BackupStageTracker
                 return;
             }
 
-            // Uploading again after VerifyingReplica is the next destination of the same artifact; any other backward move is a bug.
             var nextDestination = stage == BackupExecutionStage.Uploading && _current == BackupExecutionStage.VerifyingReplica;
             if (IsTerminal(_current) || (_current is { } current && stage < current && !IsTerminal(stage) && !nextDestination))
             {
@@ -79,7 +71,6 @@ internal sealed class BackupStageTracker
         }
     }
 
-    /// <summary>Reports progress inside the current stage. Ignored for any other stage and once the timeline is closed.</summary>
     public void Report(BackupExecutionStage stage, double? percent, long? bytes, long? totalBytes)
     {
         lock (_gate)
@@ -98,10 +89,6 @@ internal sealed class BackupStageTracker
         }
     }
 
-    /// <summary>
-    /// Forwards a provider's own progress: its stage changes are recorded (a provider owns Preparing, BackingUp and Verifying) and
-    /// its numbers are passed on. Terminal stages belong to the pipeline and are ignored, as are stages that would go backwards.
-    /// </summary>
     public void Forward(BackupProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
@@ -136,7 +123,6 @@ internal sealed class BackupStageTracker
         {
             _consumer.Report(progress);
         }
-        // Progress consumers are untrusted: nothing they throw may reach the execution.
         catch (Exception)
         {
         }

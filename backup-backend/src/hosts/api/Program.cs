@@ -16,7 +16,6 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     Args = isBootstrap ? args.Where(argument => argument != "--bootstrap-user").ToArray() : args,
     EnvironmentName = isDocumentGeneration ? Environments.Development : null
 });
-// Hosting's request-start messages include the query string: OAuth callback credentials and the one-click unsubscribe token (NotificationRecipientApiIntegrationTests pins this).
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 if (isDocumentGeneration) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Platform"] = "Host=openapi-generation" });
 builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, context, _) =>
@@ -46,13 +45,11 @@ if (builder.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
     builder.WebHost.ConfigureKestrel(server => server.ConfigureHttpsDefaults(https =>
     {
         https.ClientCertificateMode = Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.AllowCertificate;
-        // AgentAuthentication validates the private CA and live credential generation, not the host trust store.
         https.ClientCertificateValidation = (_, _, _) => true;
     }));
 }
 
 var app = builder.Build();
-// The hosting startup filter would otherwise process forwarded headers a second time.
 app.Configuration["ForwardedHeaders_Enabled"] = "false";
 _ = app.Services.GetRequiredService<DbContextOptions<PlatformDbContext>>();
 _ = app.Services.GetRequiredService<BackupPlatform.Notifications.NotificationOptions>();

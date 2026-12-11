@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>A channel name's stored key must satisfy the database's own lower(); names with Turkish letters used to answer 500.</summary>
 public sealed class NotificationChannelNameIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture fixture = new();

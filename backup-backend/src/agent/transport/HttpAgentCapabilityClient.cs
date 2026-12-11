@@ -6,7 +6,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary><see cref="IAgentCapabilityClient"/> over HTTPS; authentication and failure mapping are shared with the other agent clients.</summary>
 public sealed class HttpAgentCapabilityClient : IAgentCapabilityClient
 {
     private const string CapabilitiesPath = "api/agent/capabilities";

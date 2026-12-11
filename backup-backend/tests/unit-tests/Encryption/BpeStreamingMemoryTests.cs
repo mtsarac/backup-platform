@@ -10,10 +10,6 @@ public sealed class StreamingMemoryCollection
     public const string Name = "bpe-streaming-memory";
 }
 
-/// <summary>
-/// Plan E1 section 5: a stream larger than 4 GiB must flow through encrypt and decrypt with memory bounded by the chunk size. Runs alone (no
-/// other test allocates concurrently) so the process-wide allocation counter is attributable to the streaming code.
-/// </summary>
 [Collection(StreamingMemoryCollection.Name)]
 [Trait("Category", "Slow")]
 public sealed class BpeStreamingMemoryTests
@@ -43,7 +39,6 @@ public sealed class BpeStreamingMemoryTests
                 server.Dispose();
             }
         });
-        // Awaiting both reports an encryptor failure instead of the reader's misleading EOF error.
         await Task.WhenAll(encrypt, BpeDecryptor.DecryptAsync(client, sink, recipient));
 
         var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
@@ -52,10 +47,8 @@ public sealed class BpeStreamingMemoryTests
         Assert.True(allocated < AllocationBudget, $"Streaming {PlaintextSize} bytes allocated {allocated} bytes; expected < {AllocationBudget}.");
     }
 
-    /// <summary>Deterministic read-only stream that produces its bytes on demand and hashes what it handed out.</summary>
     private sealed class PatternStream(long length) : Stream
     {
-        // A block length that is not a multiple of the chunk size keeps consecutive chunks different without per-byte generation cost.
         private static readonly byte[] Block = MakeBlock();
         private readonly IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         private long position;
@@ -110,7 +103,6 @@ public sealed class BpeStreamingMemoryTests
         }
     }
 
-    /// <summary>Write-only null sink that only hashes and counts.</summary>
     private sealed class HashingSink : Stream
     {
         private readonly IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

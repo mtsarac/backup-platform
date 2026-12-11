@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace BackupPlatform.Agent.Core.Updates;
 
-/// <summary>Journaled symlink cutover; the supervised launcher rolls back an unacknowledged release.</summary>
 public static class AgentReleaseActivation
 {
     public static void BeginLinux(string root, string version)
@@ -54,7 +53,6 @@ public static class AgentReleaseActivation
         try
         {
             File.CreateSymbolicLink(temporary, target);
-            // File.Move rejects symlinks to directories before reaching rename(2)
             if (Rename(temporary, destination) != 0)
                 throw new IOException("Cannot atomically replace the release link.", new Win32Exception(Marshal.GetLastPInvokeError()));
         }

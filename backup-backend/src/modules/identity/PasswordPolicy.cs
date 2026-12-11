@@ -1,12 +1,5 @@
 namespace BackupPlatform.Identity;
 
-/// <summary>
-/// Enforces password policy:
-/// - Minimum length: 12 characters.
-/// - Maximum length: 1024 characters.
-/// - No composition rules (lowercase-only is valid).
-/// - Rejects common, predictable and breached passwords without requiring external network calls.
-/// </summary>
 public static class PasswordPolicy
 {
     public const int MinimumLength = 12;

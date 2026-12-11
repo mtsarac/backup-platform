@@ -8,10 +8,6 @@ using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSu
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// GET /api/platform/storage-usage: search, sort and paging done by the database over the DERIVED standing (used, limit, state, subscription status).
-/// The sort expectations are computed from the values the same response reports, so the SQL restatement of the resolver cannot drift unnoticed.
-/// </summary>
 public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;
@@ -24,7 +20,6 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         var tag = $"u{Guid.NewGuid():N}"[..12];
         var ids = new Dictionary<string, Guid>();
 
-        // A policy that never enforces: a tenant under it is Unlimited however full it is.
         var policyKey = $"none-{Guid.NewGuid():N}";
         var policy = await CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", new
         {
@@ -49,22 +44,21 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
             ids[label] = tenant.Id.Value;
         }
 
-        await AddAsync("aa", 10 * Gb, 1 * Gb);                                              // Normal
-        await AddAsync("bb", 5 * Gb, 4 * Gb, reserved: 1 * Gb);                             // OverQuota (used + reserved reach the limit)
-        await AddAsync("cc", null, 2 * Gb);                                                 // Unlimited plan
-        await AddAsync("dd", null, -1, subscribe: false);                                   // no subscription, no usage record
-        await AddAsync("ee", 10 * Gb, 8_500_000_000);                                       // Warning
-        await AddAsync("ff", 10 * Gb, 9_500_000_000);                                       // Critical
-        await AddAsync("gg", 4 * Gb, 1 * Gb);                                               // Expired: zero limit, so OverQuota
-        await AddAsync("hh", 10 * Gb, 1 * Gb);                                              // ties with aa on every figure
-        await AddAsync("ii", 10 * Gb, 3 * Gb);                                              // Suspended below
-        await AddAsync("jj", 50 * Gb, 1_500_000_000, limitOverride: StorageLimitOverride.Limited(2 * Gb));   // override beats the plan
-        await AddAsync("kk", 5 * Gb, 4_900_000_000, key: policyKey);                         // the plan's own policy: never enforces
-        await AddAsync("ll", 5 * Gb, -1);                                                     // subscribed, nothing stored yet: assigning a plan starts its projection at zero
+        await AddAsync("aa", 10 * Gb, 1 * Gb);
+        await AddAsync("bb", 5 * Gb, 4 * Gb, reserved: 1 * Gb);
+        await AddAsync("cc", null, 2 * Gb);
+        await AddAsync("dd", null, -1, subscribe: false);
+        await AddAsync("ee", 10 * Gb, 8_500_000_000);
+        await AddAsync("ff", 10 * Gb, 9_500_000_000);
+        await AddAsync("gg", 4 * Gb, 1 * Gb);
+        await AddAsync("hh", 10 * Gb, 1 * Gb);
+        await AddAsync("ii", 10 * Gb, 3 * Gb);
+        await AddAsync("jj", 50 * Gb, 1_500_000_000, limitOverride: StorageLimitOverride.Limited(2 * Gb));
+        await AddAsync("kk", 5 * Gb, 4_900_000_000, key: policyKey);
+        await AddAsync("ll", 5 * Gb, -1);
 
         await using (var context = fixture.CreatePlatformContext())
         {
-            // An open row whose end has passed is Expired for every reader before any writer stores it.
             var gg = ids["gg"];
             var started = new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero);
             var ended = started.AddDays(1);
@@ -84,7 +78,6 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
     private static string[] Labels(JsonElement page, string tag) =>
         page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantName").GetString()![..^(tag.Length + 1)]).ToArray();
 
-    // The states in the order of their Turkish labels: Kota aşıldı, Kritik, Normal, Sınırsız, Uyarı.
     private static readonly string[] States = ["OverQuota", "Critical", "Normal", "Unlimited", "Warning"];
 
     [Fact]
@@ -164,11 +157,11 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         var byStateDesc = Labels(await GetAsync(admin, tag, "pageSize=100&sort=state&dir=desc"), tag);
         var byUsed = Labels(await GetAsync(admin, tag, "pageSize=100&sort=used&dir=desc"), tag);
 
-        Assert.Equal(new[] { "bb", "gg" }.OrderBy(label => ids[label]).ToArray(), byState[..2]);   // both OverQuota, ties by tenant id
-        Assert.Equal("ee", byStateDesc[0]);                   // Warning is the last label
-        Assert.Equal("dd", byState[^1]);                      // no usage record: last, in both directions
+        Assert.Equal(new[] { "bb", "gg" }.OrderBy(label => ids[label]).ToArray(), byState[..2]);
+        Assert.Equal("ee", byStateDesc[0]);
+        Assert.Equal("dd", byState[^1]);
         Assert.Equal("dd", byStateDesc[^1]);
-        Assert.Equal(["ff", "ee"], byUsed[..2]);              // 9.5 GB, 8.5 GB
+        Assert.Equal(["ff", "ee"], byUsed[..2]);
         Assert.Equal("dd", byUsed[^1]);
     }
 
@@ -204,7 +197,7 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         Assert.Equal(5, normal.GetProperty("totalCount").GetInt64());
         Assert.Equal([ids["gg"]], expired.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
         Assert.Equal([ids["ii"]], suspended.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
-        Assert.Equal(0, none.GetProperty("totalCount").GetInt64());   // a tenant without a record has no state to match
+        Assert.Equal(0, none.GetProperty("totalCount").GetInt64());
         Assert.Equal([ids["hh"]], narrowed.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
     }
 

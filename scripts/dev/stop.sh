@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Stops the development processes (Agent, frontend, API) and the dedicated bp-dev-mssql container.
-# Deliberately keeps everything persistent: PostgreSQL database, accounts, Google connection, Data Protection keys, MSSQL data, agent identity.
-# Never touches any other container.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/dev/common.sh

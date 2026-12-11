@@ -97,7 +97,6 @@ def parse():
     return args
 
 
-# --- read-only PostgreSQL / SQL Server / local filesystem probes ---------------------------------------------------------------------------------------------
 def pg(query):
     """Read-only SELECT through the postgres container (the session is forced read-only)."""
     done = subprocess.run(['docker', 'exec', '-e', 'PGOPTIONS=-c default_transaction_read_only=on', os.environ.get('POSTGRES_CONTAINER', 'postgres'), 'psql', '-U', 'postgres',
@@ -166,11 +165,10 @@ class Sampler(threading.Thread):
         return {'grantSamples': self.samples, 'peakGrantSumBytesPerSecond': self.peak_sum, 'peakGrantRows': self.peak_rows}
 
 
-# --- the bench: databases, jobs, limits, runs ----------------------------------------------------------------------------------------------------------------
 class Bench:
     def __init__(self, args):
         self.args = args
-        self.drive = a1d.Drive()  # tenant session, Drive connection, online dev-windows-agent
+        self.drive = a1d.Drive()
         self.api, self.tenant, self.connection = self.drive.api, self.drive.tenant, self.drive.connection
         self.tenant_id = self.tenant.rsplit('/', 1)[1]
         agents = self.api.call('GET', self.tenant + '/agents')[1]
@@ -184,7 +182,6 @@ class Bench:
     def settings(self):
         return self.api.call('GET', self.tenant + '/upload-bandwidth')[1]
 
-    # databases: ~8192 B per random row (one page each), so rows = MB / 8192
     def db(self, kind, mb):
         key = (kind, mb)
         if key not in self.dbs:
@@ -243,7 +240,7 @@ class Bench:
 
     def finish(self, run_id):
         detail = self.drive.wait_run(run_id, lambda x: x['status'] in a1d.TERMINAL, self.args.run_timeout, 1)
-        self.artifacts += [x['id'] for a in detail['attempts'] if a['status'] == 'Succeeded' for x in a['artifacts']]  # cleaned up even if an assertion fails
+        self.artifacts += [x['id'] for a in detail['attempts'] if a['status'] == 'Succeeded' for x in a['artifacts']]
         return detail
 
     def window(self, attempt_id):
@@ -280,14 +277,12 @@ class Bench:
 
     def assert_paced(self, d, limit):
         a = self.args
-        # Judged on the upload alone (relay log), not on the destination window that also contains the read-back.
         size, seconds = d['relayBytes'], d['relayUploadSeconds']
         low, high = (size - a.burst) / limit - a.tolerance, a.upper_factor * size / limit + a.overhead
         d.update(limitBytesPerSecond=limit, percentOfLimit=round(100 * d['relayUploadBytesPerSecond'] / limit, 1), minSeconds=round(low, 2), maxSeconds=round(high, 2))
         need(seconds >= low, f'The upload took {seconds}s, faster than the limit allows (>= {low:.1f}s): the pace was not enforced.')
         need(seconds <= high, f'The upload took {seconds}s, more than {a.upper_factor}x the ideal (<= {high:.1f}s).')
 
-    # --- scenarios ---
     def baseline(self, d):
         job = self.job('w', self.db('w', self.args.big_mb), 'baseline')
         d.update(self.measure(self.finish(self.start(job))))
@@ -342,19 +337,19 @@ class Bench:
     def cancel(self, d):
         a = self.args
         job = self.job('w', self.db('w', a.small_mb), 'cancel', a.cancel_limit)
-        with self.tenant_limit(a.cancel_limit * 2):  # exercises a grant row; the job limit stays the tighter one
+        with self.tenant_limit(a.cancel_limit * 2):
             before = locks()
             run = self.start(job)
             self.upload_started(run, d)
             d['grantsDuringUpload'] = grants(self.tenant_id)[1]
-            during = locks()  # the paced relay upload runs for minutes: it must hold a lease row, never a session advisory lock
+            during = locks()
             d['advisoryLocksDuringUpload'], d['liveTransferLeasesDuringUpload'] = during
             need(during[0] <= before[0], 'A session advisory lock is held while the upload runs.')
             need(during[1] is None or during[1] >= 1, 'No live transfer lease while the upload runs.')
             self.api.call('POST', f'{self.tenant}/backup-runs/{run}/cancel', {}, headers={'Idempotency-Key': 'bw-' + uuid.uuid4().hex}, expect=(200, 202, 204))
             detail = self.finish(run)
             deadline = time.monotonic() + a.settle_timeout
-            while True:  # grants (TTL 10 s), advisory locks and leases are released asynchronously
+            while True:
                 rows, after, states = grants(self.tenant_id)[1], locks(), self.drive.states(self.drive.run(run))
                 settled = rows == 0 and after[0] <= before[0] and (after[1] is None or after[1] <= (before[1] or 0)) and all(s[2] == 'Deleted' for s in states)
                 if settled or time.monotonic() > deadline:
@@ -374,7 +369,7 @@ class Bench:
         job = self.job('w', self.db('w', a.small_mb), 'retry', a.retry_limit)
         run = self.start(job)
         self.upload_started(run, d)
-        a1d.restart_service()  # Restart-Service (not a bare stop): the Agent must come back for the retry attempt
+        a1d.restart_service()
         d['interruption'] = 'Restart-Service BackupAgent -Force'
         detail = self.finish(run)
         states = self.drive.states(detail)
@@ -390,7 +385,6 @@ class Bench:
         need(sha == good['artifactChecksum'].lower() and size == d['sizeBytes'], 'The backend download differs from the artifact checksum/size.')
         need(not a1d.staging(), 'Staging files remain on the Windows Agent.')
 
-    # --- cleanup, also after failures / Ctrl-C ---
     def sweep_leftovers(self):
         """Interrupted earlier run: drop bp_bw_* databases, disable + un-limit 'BW accept *' jobs. Artifacts of such jobs are not touched."""
         swept = {'databases': 0, 'jobs': 0}
@@ -455,7 +449,6 @@ def summary():
     return 1 if counts['FAIL'] else 2 if counts['NOT RUN'] else 0
 
 
-# --- preflight -------------------------------------------------------------------------------------------------------------------------------------------------
 def preflight():
     global label
     label, state = 'check', {}

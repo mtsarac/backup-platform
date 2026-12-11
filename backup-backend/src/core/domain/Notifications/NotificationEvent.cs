@@ -5,7 +5,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Notifications;
 
-/// <summary>The durable outbox record, written in the same transaction as its recipients and channel deliveries.</summary>
 public sealed class NotificationEvent
 {
     public const int MaximumFacts = 8;
@@ -53,9 +52,7 @@ public sealed class NotificationEvent
     public string SubjectKind { get; private set; }
     public Guid? SubjectId { get; private set; }
     public string SubjectName { get; private set; }
-    /// <summary>Scalar, message-safe values (a percentage, an hour count, a stable failure code).</summary>
     public IReadOnlyDictionary<string, string> Facts { get; private set; }
-    /// <summary>Unique within the tenant, or globally for an event without a tenant.</summary>
     public string DedupKey { get; private set; }
     public DateTimeOffset OccurredAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }

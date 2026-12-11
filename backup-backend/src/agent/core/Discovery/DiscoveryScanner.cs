@@ -6,13 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Discovery;
 
-/// <summary>
-/// One discovery scan: passive detection (service managers, Docker CLI), a credential-free loopback handshake per candidate port, and
-/// enrichment of the instances a user bound a credential reference to, through the engine's own
-/// <see cref="IDatabaseBackupProvider.DiscoverAsync"/>. Everything is bounded: detector, probe and enrichment concurrency, every
-/// connection's timeout, and the whole scan by the plan's budget. Provider and credential failures are reduced to fixed reason codes;
-/// no exception text, connection string or secret ever reaches the report or a log line.
-/// </summary>
 public sealed partial class DiscoveryScanner
 {
     private const int DetectorConcurrency = 3;
@@ -23,7 +16,6 @@ public sealed partial class DiscoveryScanner
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(20);
 
-    // Ports probed even when no detector reported them; the only ports never taken from a detector.
     private static readonly (string Engine, int Port)[] WellKnownPorts =
     [
         (DiscoveryEngines.MsSql, DiscoveryParsers.MssqlDefaultPort),
@@ -59,10 +51,6 @@ public sealed partial class DiscoveryScanner
         _logger = logger;
     }
 
-    /// <summary>
-    /// Runs the scan within the plan's budget. Throws only <see cref="OperationCanceledException"/> when <paramref name="cancellationToken"/>
-    /// fires; an expired budget yields a <see cref="DiscoveryOutcomes.Partial"/> (or, before any source finished, <see cref="DiscoveryOutcomes.Failed"/>) report.
-    /// </summary>
     public async Task<AgentDiscoveryReport> ScanAsync(AgentDiscoveryPlan plan, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -104,10 +92,6 @@ public sealed partial class DiscoveryScanner
         return report;
     }
 
-    /// <summary>
-    /// A database list that would not fit in one report is omitted, never truncated: the backend replaces a stored list by the reported one, so a
-    /// truncated list would turn the databases beyond the cut into "missing".
-    /// </summary>
     private static List<AgentDiscoveredInstance> WithinReportBudget(IEnumerable<AgentDiscoveredInstance> instances)
     {
         var remaining = DiscoveryProtocol.MaximumDatabasesPerReport;
@@ -125,7 +109,6 @@ public sealed partial class DiscoveryScanner
         return result;
     }
 
-    // ---- detection --------------------------------------------------------------------------------------------------
 
     private async Task<(string Source, DetectionResult Result)> DetectAsync(IInstanceDetector detector, DiscoveryDetectionContext context, ScanState scan)
     {
@@ -145,11 +128,6 @@ public sealed partial class DiscoveryScanner
         }
     }
 
-    /// <summary>
-    /// One status per source from the statuses of its detectors. The worst one wins (Failed, Unavailable, Scanned, Disabled): a source is
-    /// reported <see cref="DiscoverySourceStates.Scanned"/> only when every detector of it could look, because the backend treats an
-    /// instance absent from a scanned source as missing.
-    /// </summary>
     private AgentDiscoverySourceStatus Combine(string source, IEnumerable<DetectionResult> results)
     {
         var worst = results.OrderByDescending(result => StateRank(result.Status)).First();
@@ -172,10 +150,6 @@ public sealed partial class DiscoveryScanner
         _ => 2,
     };
 
-    /// <summary>
-    /// One instance per loopback port and engine: a service registration wins the identity, other sources only fill what it lacks. Instances
-    /// without a port cannot collide and stay as they are. The result is ordered and capped to what one report may carry.
-    /// </summary>
     private static List<DetectedInstance> MergeByPort(IEnumerable<DetectedInstance> found)
     {
         var ordered = found.DistinctBy(instance => instance.Key, StringComparer.Ordinal)
@@ -198,7 +172,6 @@ public sealed partial class DiscoveryScanner
             .Take(DiscoveryProtocol.MaximumInstancesPerReport)];
     }
 
-    // ---- listener probe ---------------------------------------------------------------------------------------------
 
     private async Task<(Dictionary<(string Engine, int Port), ListenerProbeResult> Answers, AgentDiscoverySourceStatus Status)> ProbeAsync(
         List<DetectedInstance> instances, ScanState scan)
@@ -237,7 +210,6 @@ public sealed partial class DiscoveryScanner
         return (answers, status);
     }
 
-    /// <summary>Applies what the handshakes learned: reachability for every instance with a port, plus the instances only a handshake found.</summary>
     private static List<DetectedInstance> AddReachability(List<DetectedInstance> instances, Dictionary<(string Engine, int Port), ListenerProbeResult> answers)
     {
         var result = new List<DetectedInstance>(instances.Count);
@@ -267,7 +239,6 @@ public sealed partial class DiscoveryScanner
         return result;
     }
 
-    // ---- enrichment -------------------------------------------------------------------------------------------------
 
     private async Task<AgentDiscoveredInstance> EnrichAsync(DetectedInstance instance, AgentDiscoveryBinding? binding, string? onlyInstanceKey, ScanState scan)
     {
@@ -288,7 +259,6 @@ public sealed partial class DiscoveryScanner
             Reachability = instance.Reachability,
         };
 
-        // A targeted scan verifies one instance; the others keep whatever the backend knows about their access.
         if (onlyInstanceKey is not null && !string.Equals(onlyInstanceKey, instance.Key, StringComparison.Ordinal))
         {
             return basic;
@@ -336,7 +306,6 @@ public sealed partial class DiscoveryScanner
         }
         catch (DatabaseProviderException exception)
         {
-            // A server whose handshake just answered is not unreachable: the connection failed for another reason (typically TLS on a server without it).
             var answered = basic.Reachability == DiscoveryReachability.Reachable;
             var (access, reason) = exception.Kind switch
             {
@@ -362,13 +331,11 @@ public sealed partial class DiscoveryScanner
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // The type only: a provider message can quote the connection or the login.
             LogEnrichmentFailed(instance.Key, exception.GetType().Name);
             return basic with { Access = DiscoveryAccess.Error, AccessReasonCode = "unexpected" };
         }
     }
 
-    /// <summary>Integrated security needs no secret; a reference is resolved at use time. Null when the reference cannot be resolved.</summary>
     private async Task<DatabaseCredential?> ResolveCredentialAsync(AgentDiscoveryBinding binding, CancellationToken cancellationToken)
     {
         if (binding.IntegratedSecurity)
@@ -427,9 +394,7 @@ public sealed partial class DiscoveryScanner
             _ => DiscoverySupportNames.Unknown,
         }, capabilities.TryGet(id, out var capability) ? capability.ReasonCode : null);
 
-    // ---- plumbing ---------------------------------------------------------------------------------------------------
 
-    /// <summary>Runs <paramref name="work"/> for every item with at most <paramref name="concurrency"/> in flight, keeping the input order. The work handles its own cancellation.</summary>
     private static async Task<TResult[]> BoundedAsync<TItem, TResult>(IReadOnlyCollection<TItem> items, int concurrency, Func<TItem, Task<TResult>> work)
     {
         using var gate = new SemaphoreSlim(concurrency);
@@ -449,10 +414,8 @@ public sealed partial class DiscoveryScanner
 
     private sealed class ScanState(CancellationToken caller, CancellationToken token)
     {
-        /// <summary>Shutdown: stops everything and propagates.</summary>
         public CancellationToken Caller { get; } = caller;
 
-        /// <summary>Shutdown or the plan's budget.</summary>
         public CancellationToken Token { get; } = token;
 
         public volatile bool TimedOut;

@@ -4,14 +4,6 @@ using System.Text;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Platform.Windows.Identity;
 
-// Commands (one line of output each; secrets are never printed, only their SHA-256):
-//   whoami                                         -> OK <sid>
-//   save <dir> <agentId> <installationId> <credentialId> <secret> <generation> [<pendingCredentialId> <pendingSecret>]
-//   load <dir>                                     -> OK none | OK <agentId> <credentialId> <generation> <secretSha256> <pendingGeneration|none>
-//   delete <dir>
-//   unprotect <file>                               -> OK <plaintextLength> | DPAPI-REFUSED   (the store's own entropy, the caller's own DPAPI scope)
-//   mkdir <dir>                                    -> OK   (plain Directory.CreateDirectory: the caller becomes the owner)
-// Exit codes: 0 success, 10 the store refused (AgentCredentialStoreException), 11 anything else, 12 DPAPI refused, 2 bad usage.
 return await Run(args);
 
 static async Task<int> Run(string[] args)

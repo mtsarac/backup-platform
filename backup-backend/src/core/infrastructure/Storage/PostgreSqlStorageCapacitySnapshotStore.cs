@@ -77,7 +77,6 @@ public sealed class PostgreSqlStorageCapacitySnapshotStore(DbContextOptions<Plat
         await notifications.ApplyAsync(session, [new ObservationSet(NotificationEventTypes.StorageCapacityCritical, true, observations)], time.GetUtcNow(), cancellationToken);
     }
 
-    /// <summary>Drops this connection's snapshots past the retention window, always keeping the one just saved and the newest measured one.</summary>
     private static async Task PruneAsync(PlatformDbContext db, StorageCapacitySnapshot saved, CancellationToken cancellationToken)
     {
         var cutoff = saved.ReportedAt - StorageCapacityStatus.SnapshotRetention;

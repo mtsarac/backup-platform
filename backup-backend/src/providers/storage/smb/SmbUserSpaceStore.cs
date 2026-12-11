@@ -8,18 +8,11 @@ using SmbAttributes = SMBLibrary.FileAttributes;
 
 namespace BackupPlatform.StorageProviders.Smb;
 
-/// <summary>
-/// Reads and writes objects on an SMB share with a managed client, so the agent needs no mount privilege (Linux). Semantics mirror the
-/// file-system provider used for Windows UNC paths: content goes to a hidden <c>.name.guid.partial</c> sibling, is validated against the expected
-/// length and checksum and only then renamed onto the final name; reparse points are never followed; messages never contain a path or credential.
-/// Every operation opens its own session (like the former mount-per-operation), a read stream owns its session until it is disposed.
-/// The client uses SMB 3 encryption whenever the server offers or requires it; a server without encryption is accepted.
-/// </summary>
 internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProviderId id)
 {
     private const int BlockSize = 1024 * 1024;
-    private const AccessMask ReadAttributes = (AccessMask)0x80;   // FILE_READ_ATTRIBUTES
-    private const AccessMask AddSubdirectory = (AccessMask)0x4;   // FILE_ADD_SUBDIRECTORY
+    private const AccessMask ReadAttributes = (AccessMask)0x80;
+    private const AccessMask AddSubdirectory = (AccessMask)0x4;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
     private readonly string[] _prefix = ["tenants", options.TenantId.ToString("N"), "connections", options.ConnectionId.ToString("N")];
 
@@ -31,7 +24,6 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         EnsureDirectories(session.Store, directory, create: true);
         var finalPath = Join(segments);
         if (Probe(session.Store, finalPath) is not null) { if (put.Overwrite == StorageOverwritePolicy.Fail || IsDirectory(session.Store, finalPath)) throw AlreadyExists(); }
-        // No resume: a retained prefix from an earlier attempt is ignored and the upload starts over under a fresh name.
         var temporaryName = $".{key.FileName}.{Guid.NewGuid():N}.partial";
         var temporaryPath = Join([.. directory, temporaryName]);
         if (put.RecordCheckpointAsync is { } record) await record(new(0, temporaryName), token).ConfigureAwait(false);
@@ -114,7 +106,6 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         var all = new List<string>(_prefix);
         foreach (var segment in key.Segments)
         {
-            // Characters Windows servers treat specially; the key rules already forbid dot segments and separators.
             if (segment.IndexOfAny(['\\', ':', '*', '?', '"', '<', '>', '|', '\0']) >= 0 || segment.EndsWith('.') || segment.EndsWith(' '))
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage key is not valid on an SMB share.");
             all.Add(segment);
@@ -126,7 +117,6 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
     private static StorageException AlreadyExists() => new(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
 
-    /// <summary>Opens every directory of the path without following reparse points; with <paramref name="create"/> missing ones are created.</summary>
     private static bool EnsureDirectories(INTFileStore store, string[] directories, bool create)
     {
         for (var i = 1; i <= directories.Length; i++)
@@ -245,7 +235,6 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
         _ => new(StorageFailureKind.Io, "The SMB share could not be read or written.")
     };
 
-    /// <summary>An authenticated session on one share; disposing it logs off and closes the socket.</summary>
     internal sealed class SmbSession : IDisposable
     {
         private readonly SMB2Client _client;
@@ -289,12 +278,11 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
 
         public void Dispose()
         {
-            try { Store.Disconnect(); _client.Logoff(); } catch (Exception) { /* the socket is closed next either way */ }
+            try { Store.Disconnect(); _client.Logoff(); } catch (Exception) {  }
             try { _client.Disconnect(); } catch (Exception) { }
         }
     }
 
-    /// <summary>Sequential read stream over an open SMB handle; the session stays open until the stream is disposed.</summary>
     private sealed class SmbReadStream : Stream
     {
         private readonly SmbSession _session;
@@ -319,7 +307,6 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             if (_bufferOffset == _buffer.Length)
             {
                 if (_position >= _length) return 0;
-                // One network round trip per block, however small the caller's reads are.
                 var want = (int)Math.Min(Math.Min(BlockSize, _length - _position), Math.Max(4096u, _session.MaxReadSize));
                 Check(_session.Store.ReadFile(out var data, _handle, _position, want));
                 if (data.Length == 0) return 0;

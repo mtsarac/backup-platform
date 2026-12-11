@@ -4,49 +4,31 @@ using BackupPlatform.BackupProviders.MSSQL.Backup;
 
 namespace BackupPlatform.BackupProviders.MSSQL.PreChecks;
 
-/// <summary>What the server-side probe of the staging directory found. See <see cref="SqlServerStagingProbe"/>.</summary>
 internal enum SqlServerStagingProbeOutcome
 {
-    /// <summary>The probe directory was created by SQL Server and the agent saw it, then removed it.</summary>
     CreatedAndVisible = 0,
 
-    /// <summary>As <see cref="CreatedAndVisible"/>, but the agent could not remove the probe directory afterwards.</summary>
     CreatedAndVisibleLeftover,
 
-    /// <summary>SQL Server created the directory and the agent does not see it: the two sides do not name the same storage.</summary>
     CreatedNotVisible,
 
-    /// <summary>The login may not run the probe (least-privilege logins lack the right to execute the extended procedure).</summary>
     PermissionDenied,
 
-    /// <summary>The operating system refused the creation for the SQL Server service account (no such path, access denied, read-only).</summary>
     ServerOsFailure,
 
-    /// <summary>
-    /// The staging directory itself does not exist on the server. Reported before the probe runs: <c>xp_create_subdir</c> creates
-    /// every missing parent, so probing a mistyped path would silently build it on the server and let the backup land there.
-    /// </summary>
     ServerDirectoryMissing,
 
-    /// <summary>The probe failed for a reason that proves neither writability nor its absence.</summary>
     Failed
 }
 
-/// <summary>An estimate of the backup's size. An upper bound (allocated file sizes) may overstate the real size considerably.</summary>
 internal sealed record SqlServerBackupSizeEstimate(long Bytes, bool IsUpperBound);
 
-/// <summary>Everything the staging checks learned, gathered separately so their decisions are pure.</summary>
 internal sealed record SqlServerStagingFacts(
     StagingAgentAccess AgentAccess,
     SqlServerStagingProbeOutcome? Probe,
     SqlServerBackupSizeEstimate? Estimate,
     bool CompressionRequested);
 
-/// <summary>
-/// The decisions of the staging pre-checks (agent access, server-side writability, mapping, disk space). Pure. The agent-side
-/// check says nothing about the SQL Server service account; the server-side probe is the only evidence for it, and where a login
-/// cannot run the probe the answer is a Warning ("unverifiable"), never a silent Pass. Messages never contain paths.
-/// </summary>
 internal static class SqlServerStagingPreCheck
 {
     public static IReadOnlyList<BackupPreCheckItem> Evaluate(SqlServerStagingFacts facts)
@@ -65,7 +47,6 @@ internal static class SqlServerStagingPreCheck
         return items;
     }
 
-    /// <summary>The ids of the checks <see cref="Evaluate"/> produces, in order; used to report them as skipped.</summary>
     public static IReadOnlyList<string> CheckIds { get; } =
     [
         BackupPreCheckIds.StagingAgentAccess,
@@ -155,10 +136,6 @@ internal static class SqlServerStagingPreCheck
         }
     }
 
-    /// <summary>
-    /// Compares the free space measured on the agent's side with the estimated backup size. A shortage is only a failure when the
-    /// estimate is the used-pages figure and compression is not requested; an upper bound or a compressed backup may well fit.
-    /// </summary>
     public static BackupPreCheckItem CheckDiskSpace(StagingAgentAccess access, SqlServerBackupSizeEstimate? estimate, bool compressionRequested)
     {
         ArgumentNullException.ThrowIfNull(access);

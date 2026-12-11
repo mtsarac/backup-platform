@@ -46,7 +46,6 @@ public sealed class BackupExecutionOptionsTests
         Assert.Single(new BackupExecutionOptions { TenantOverrides = { [""] = 2 } }.Validate());
         Assert.Single(new BackupExecutionOptions { TenantOverrides = { [tenant] = 0 } }.Validate());
         Assert.Single(new BackupExecutionOptions { TenantOverrides = { [tenant] = -3 } }.Validate());
-        // Both defects in one entry, and several defective entries, are all reported.
         Assert.Equal(2, new BackupExecutionOptions { TenantOverrides = { ["nope"] = 0 } }.Validate().Count);
         var several = new BackupExecutionOptions { TenantOverrides = { ["a"] = 1, [Guid.NewGuid().ToString()] = 0 } };
         Assert.Equal(2, several.Validate().Count);
@@ -86,7 +85,6 @@ public sealed class BackupExecutionOptionsTests
         var key = tenant.Value.ToString(format);
         if (upper) key = key.ToUpperInvariant();
         var options = new BackupExecutionOptions { TenantMaxConcurrentBackups = 5, TenantOverrides = { [key] = 2 } };
-        // Either validation refuses the spelling at startup, or the limit applies. Silently ignoring a validated override is the bug.
         if (options.Validate().Count == 0) Assert.Equal(2, options.TenantLimit(tenant));
     }
 

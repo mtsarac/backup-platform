@@ -34,7 +34,6 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.Empty(_h.Store.Audit);
     }
 
-    // ---- ownership and provider rules --------------------------------------------------------------------------------------
 
     [Fact]
     public async Task TenantCreatesATenantManagedConnectionWithTheTenantDefaultQuotaScope()
@@ -150,7 +149,6 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.Equal("provider_not_available", exception.Code);
     }
 
-    // ---- name --------------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(null)]
@@ -198,7 +196,6 @@ public sealed class StorageConnectionServiceCreateTests
     [Fact]
     public async Task ThePerTenantProviderLimitIsEnforcedByTheStoreAndReported()
     {
-        // The fake descriptor allows two connections per tenant.
         await TenantCreate(Command(TestProviders.Fake, "A", Map(("host", "h")), Map(("password", "p"))));
         await TenantCreate(Command(TestProviders.Fake, "B", Map(("host", "h")), Map(("password", "p"))));
 
@@ -210,7 +207,6 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.DoesNotContain(_h.Secrets.Values.Values, value => value.Contains(DistinctivePlaintext, StringComparison.Ordinal));
     }
 
-    // ---- configuration -----------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task UnknownConfigurationFieldIsRefusedNotStored()
@@ -271,7 +267,6 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.Equal(new Dictionary<string, string> { ["host"] = "h" }, blankOptional.Value!.Configuration);
     }
 
-    // ---- secrets -----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task SecretForAProviderWithoutSecretFieldsIsNotSupported()
@@ -334,7 +329,6 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.DoesNotContain(DistinctivePlaintext, auditJson, StringComparison.Ordinal);
         Assert.DoesNotContain(DistinctivePlaintext, rowJson, StringComparison.Ordinal);
         Assert.NotEmpty(_h.Store.Audit);
-        // ...yet the secret really is retrievable through the secret store by the row's reference.
         var resolved = await _h.Secrets.ResolveAsync(new BackupPlatform.SecretProviders.Abstractions.SecretReference(stored.SecretReference!), CancellationToken.None);
         Assert.Contains(DistinctivePlaintext, resolved.Reveal(), StringComparison.Ordinal);
     }
@@ -391,7 +385,6 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.Equal(StorageConnectionOutcome.NameTaken, clash.Outcome);
     }
 
-    // ---- tenant boundary ---------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ATenantScopedCallerCannotCreateInAnotherTenant()

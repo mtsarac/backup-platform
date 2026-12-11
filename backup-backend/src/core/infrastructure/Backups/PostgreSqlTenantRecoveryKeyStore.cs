@@ -8,7 +8,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>The recovery key of the request's tenant on the filtered context.</summary>
 public sealed class PostgreSqlTenantRecoveryKeyStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, TimeProvider time) : ITenantRecoveryKeyStore
 {
     private readonly TenantRecoveryKeyStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId), time);

@@ -115,7 +115,6 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(HttpStatusCode.OK, await CallAsync(HttpMethod.Post, $"{user}/enable"));
         var update = new { username = target.Identifier, email = $"new-{Guid.NewGuid():N}@example.com", displayName = "Agent test user", role = "UserAdmin" };
         Assert.Equal(HttpStatusCode.OK, await CallAsync(HttpMethod.Put, user, update));
-        // The same address again changes nothing and notifies nobody.
         Assert.Equal(HttpStatusCode.OK, await CallAsync(HttpMethod.Put, user, update));
         Assert.Equal(HttpStatusCode.NoContent, await CallAsync(HttpMethod.Delete, $"/api/platform/tenants/{tenant.Id.Value}/memberships/{target.UserId.Value}"));
         Assert.Equal(HttpStatusCode.Created, await CallAsync(HttpMethod.Post, $"/api/platform/tenants/{tenant.Id.Value}/memberships", new { userId = target.UserId.Value }));
@@ -193,7 +192,6 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
             return await context.UserNotifications.CountAsync(row => (row.UserId == verified.UserId || row.UserId == unverified.UserId) && row.EmailHandledAt == null);
         }
 
-        // Clear whatever other tests of this fixture left pending, without sending.
         mailer.Available = false;
         while (await worker.ProcessAsync(default) > 0) { }
         mailer.Notices.Clear();
@@ -248,7 +246,6 @@ public sealed class SecurityNotificationIntegrationTests(PostgreSqlFixture fixtu
             new { enabled = false, eventTypes = new[] { NotificationEventTypes.SecurityPasswordChanged }, minimumSeverity = "critical" });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
-        // A disabled tenant policy does not touch the category either.
         var now = world.Clock.GetUtcNow();
         await WithStoreAsync(world, store => store.ChangePasswordAsync(setup.Account.UserId, "another-hash", Guid.Empty, now, default));
         Assert.Contains(NotificationEventTypes.SecurityPasswordChanged, await TypesForAsync(setup.Account.UserId));

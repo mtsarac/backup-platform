@@ -4,11 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>
-/// Sweeps the agent's staging directory for files a crashed process left behind: once shortly after start, then every
-/// <see cref="StagingCleanupOptions.ScanInterval"/>. The sweep is housekeeping, so nothing it does may take the agent down: a failed
-/// sweep is logged by its exception type only (never its message, which can name a path) and the next one runs on schedule.
-/// </summary>
 internal sealed partial class AgentStagingCleanupHostedService(
     StagingCleaner cleaner,
     LocalPartialCleaner partials,
@@ -16,7 +11,6 @@ internal sealed partial class AgentStagingCleanupHostedService(
     TimeProvider time,
     ILogger<AgentStagingCleanupHostedService> logger) : BackgroundService
 {
-    /// <summary>Lets start-up finish (and an interrupted task be picked up again) before the first directory scan.</summary>
     internal static readonly TimeSpan InitialDelay = TimeSpan.FromSeconds(30);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

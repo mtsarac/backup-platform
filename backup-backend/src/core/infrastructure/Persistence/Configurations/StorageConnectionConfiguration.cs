@@ -7,11 +7,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>
-/// Storage connections. The database backs the domain's rules: provider type and quota scope are well-formed labels, a tenant has at most one
-/// system default per provider type and one connection per (case-insensitive) name, and a replica can only point at a connection of its own
-/// tenant AND its own provider (composite foreign key), so no write path can attach a replica to someone else's destination.
-/// </summary>
 internal sealed class StorageConnectionConfiguration : IEntityTypeConfiguration<StorageConnection>
 {
     public void Configure(EntityTypeBuilder<StorageConnection> builder)
@@ -28,7 +23,6 @@ internal sealed class StorageConnectionConfiguration : IEntityTypeConfiguration<
         });
         builder.Property(connection => connection.Name).HasMaxLength(StorageConnection.MaximumNameLength).IsRequired();
         builder.Property(connection => connection.NormalizedName).HasMaxLength(StorageConnection.MaximumNameLength).IsRequired();
-        // Same width as backup_replicas.StorageProvider so the composite foreign key joins like-for-like columns.
         builder.Property(connection => connection.ProviderType).HasMaxLength(128).IsRequired();
         builder.Property(connection => connection.Ownership).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(connection => connection.QuotaScope).HasMaxLength(StorageQuotaScopes.MaximumLength).IsRequired();
@@ -63,7 +57,6 @@ internal sealed class StorageConnectionConfiguration : IEntityTypeConfiguration<
         builder.Property(connection => connection.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(connection => connection.StateChangedAt).HasColumnType("timestamp with time zone");
         builder.Ignore(connection => connection.HasSecret);
-        // The composite key replicas reference: tenant AND provider type travel with the id.
         builder.HasAlternateKey(connection => new { connection.Id, connection.TenantId, connection.ProviderType }).HasName("ak_storage_connections_target");
         builder.HasIndex(connection => new { connection.TenantId, connection.NormalizedName }).IsUnique().HasDatabaseName("ux_storage_connections_name");
         builder.HasIndex(connection => new { connection.TenantId, connection.ProviderType }).IsUnique().HasDatabaseName("ux_storage_connections_default").HasFilter("\"IsDefault\"");
@@ -71,7 +64,6 @@ internal sealed class StorageConnectionConfiguration : IEntityTypeConfiguration<
     }
 }
 
-/// <summary>Opaque ciphertext of the secret provider, by reference name. Holds nothing a database dump could use without the host's Data Protection keys.</summary>
 internal sealed class SecretCiphertextConfiguration : IEntityTypeConfiguration<SecretCiphertextRecord>
 {
     public void Configure(EntityTypeBuilder<SecretCiphertextRecord> builder)

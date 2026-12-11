@@ -32,18 +32,13 @@ public sealed class SftpPathResolver
             throw new StorageException(StorageFailureKind.AccessDenied, "Invalid key: empty key.");
         }
 
-        // Must match either:
-        // 1) {tenant:N}/... (pipeline ManagedBackupLayout attempt key)
-        // 2) tenants/{tenant:N}/... (parent probe key)
         if (segments[0].Equals(_tenantId.ToString("N"), StringComparison.OrdinalIgnoreCase))
         {
-            // Valid tenant-scoped attempt key
         }
         else if (segments.Count >= 2 &&
                  segments[0].Equals("tenants", StringComparison.OrdinalIgnoreCase) &&
                  segments[1].Equals(_tenantId.ToString("N"), StringComparison.OrdinalIgnoreCase))
         {
-            // Valid tenants/{tenantId:N}/... key
         }
         else
         {

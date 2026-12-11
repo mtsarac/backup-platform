@@ -4,11 +4,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Restores;
 
-/// <summary>
-/// A restore's hold on the replica it reads. While an unreleased pin exists, retention may still move the replica to DeletePending but no
-/// delete worker (backend or agent) may claim it for physical removal. The pin is created with the operation and released by the same
-/// state change that ends it, so a terminal operation can never keep a replica alive and a live one can never lose it.
-/// </summary>
 public sealed class RestoreReplicaPin : ITenantOwned
 {
     private RestoreReplicaPin() { TenantId = null!; }

@@ -4,10 +4,6 @@ using BackupPlatform.BackupProviders.FileSystem;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>
-/// Negative contract for restore ACLs: access granted on the destination parent never reaches a restored file or directory.
-/// Every ACL is read back through <see cref="FileSystemSecurity"/>, independently of the production capture code.
-/// </summary>
 public sealed class WindowsRestoreAclNegativeTests
 {
     private static readonly SecurityIdentifier Everyone = new(WellKnownSidType.WorldSid, null);
@@ -38,7 +34,6 @@ public sealed class WindowsRestoreAclNegativeTests
             await File.WriteAllTextAsync(Path.Combine(source, "private", "nested", "deep.txt"), "deeper data");
             await File.WriteAllTextAsync(Path.Combine(source, "top.txt"), "top data");
 
-            // Precondition: neither destination principal has any access to the source, so any allow for them on a restored item came from the destination.
             foreach (var path in Directory.EnumerateFileSystemEntries(source, "*", SearchOption.AllDirectories).Append(source))
             {
                 var allowed = Acl.AllowedPrincipals(Security(path));
@@ -73,7 +68,6 @@ public sealed class WindowsRestoreAclNegativeTests
                 var allowed = Acl.AllowedPrincipals(security);
                 Assert.DoesNotContain(Everyone, allowed);
                 Assert.DoesNotContain(AuthenticatedUsers, allowed);
-                // The restored allow set is exactly what the source had.
                 Assert.Equal(Acl.AllowedPrincipals(Security(Path.Combine(source, entry.RelativePath.Replace('/', Path.DirectorySeparatorChar)))), allowed);
             }
         }
@@ -101,7 +95,6 @@ public sealed class WindowsRestoreAclNegativeTests
             broadSecurity.AddAccessRule(new FileSystemAccessRule(Everyone, FileSystemRights.FullControl,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
             broadInfo.SetAccessControl(broadSecurity);
-            // A file created under the broad parent now inherits Everyone; that is the exposure restore must not copy.
             File.Delete(broadFile);
             File.WriteAllText(broadFile, "x");
             Assert.Contains(Everyone, Acl.AllowedPrincipals(Security(broadFile)));

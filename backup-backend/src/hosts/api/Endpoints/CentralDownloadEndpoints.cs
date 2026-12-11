@@ -99,7 +99,6 @@ public static class CentralDownloadEndpoints
                     var nextLength = await FillAsync(source, next, cancellationToken);
                     if (nextLength == 0)
                     {
-                        // The last block is held back until the whole object has been checked against the recorded evidence: a mismatch aborts the response.
                         var intact = total == replica.SizeBytes
                             && string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), replica.Checksum, StringComparison.OrdinalIgnoreCase);
                         if (!intact) { request.HttpContext.Abort(); return Results.Empty; }

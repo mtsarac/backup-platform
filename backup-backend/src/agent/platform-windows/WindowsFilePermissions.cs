@@ -5,28 +5,22 @@ using BackupPlatform.BackupProviders.Abstractions;
 
 namespace BackupPlatform.Agent.Platform.Windows;
 
-/// <summary>Preserves Windows access restrictions independently of the restore destination's inherited ACL.</summary>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsFilePermissions : IWindowsFilePermissions
 {
-    /// <inheritdoc />
     public string CaptureAccessControl(string path, bool isDirectory)
     {
         FileSystemSecurity security = isDirectory
             ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access)
             : new FileInfo(path).GetAccessControl(AccessControlSections.Access);
-        // Freeze effective inherited rules; another parent must never broaden access to restored data.
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
         var raw = new RawSecurityDescriptor(security.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
-        // A protected DACL has no parent link, and applying it makes the OS store every inherited ACE as explicit.
-        // Record that explicit form so a restored file captures back to the identical descriptor.
         if (raw.DiscretionaryAcl is { } dacl) foreach (var ace in dacl) ace.AceFlags &= ~AceFlags.Inherited;
         var descriptor = raw.GetSddlForm(AccessControlSections.Access);
         ValidateAccessControl(descriptor);
         return descriptor;
     }
 
-    /// <inheritdoc />
     public void ValidateAccessControl(string descriptor)
     {
         try
@@ -44,7 +38,6 @@ public sealed class WindowsFilePermissions : IWindowsFilePermissions
         }
     }
 
-    /// <inheritdoc />
     public void ApplyAccessControl(string path, bool isDirectory, string descriptor)
     {
         ValidateAccessControl(descriptor);
@@ -62,7 +55,6 @@ public sealed class WindowsFilePermissions : IWindowsFilePermissions
         }
     }
 
-    /// <inheritdoc />
     public void CreatePrivateDirectory(string path)
     {
         using var identity = WindowsIdentity.GetCurrent();

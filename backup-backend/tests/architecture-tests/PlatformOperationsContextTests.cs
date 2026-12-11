@@ -1,9 +1,5 @@
 namespace BackupPlatform.ArchitectureTests;
 
-/// <summary>
-/// Only these files may open the unfiltered platform-operations context. The list is a ratchet: it may shrink as stores are
-/// split into tenant-scoped and platform parts, and growing it needs a reviewed reason (tenant code uses the filtered context).
-/// </summary>
 public sealed class PlatformOperationsContextTests
 {
     private static readonly string[] Allowed =

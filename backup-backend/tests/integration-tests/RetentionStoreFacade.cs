@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both RetentionStore stores: tenant calls run bound to the tenant the call names, agent and worker calls on the platform-operations store.</summary>
 internal sealed class RetentionStoreFacade(DbContextOptions<PlatformDbContext> options, BackupRetentionOptions? retention = null) : IBackupRetentionStore, IBackupRetentionPlatformStore
 {
     private readonly PostgreSqlBackupRetentionPlatformStore _platform = new(options, retention);

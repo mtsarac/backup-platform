@@ -6,14 +6,6 @@ using BackupPlatform.SnapshotProviders.Abstractions;
 
 namespace BackupPlatform.Agent.Platform.Windows.Vss;
 
-/// <summary>
-/// Point-in-time view of a volume through the native VSS requester API, so the agent service never needs administrator rights: Backup Operators
-/// is enough. The snapshot is created with the auto-release context (VSS_CTX_BACKUP): the requester object owns it and removes it when the lease
-/// is disposed. Only a snapshot this agent created is ever deleted; no other shadow copy is touched.
-/// Every COM call of one snapshot runs on one dedicated MTA thread that lives as long as the lease.
-/// A killed agent does NOT take its snapshot with it (observed on Windows 11), so ownership is written to a ledger file in the snapshot directory
-/// before the snapshot is taken, and <see cref="SweepLeftoversAsync"/> deletes exactly the ledger's snapshots that no live lease owns.
-/// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSweeper
 {
@@ -21,8 +13,7 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
     private const string LedgerExtension = ".owned";
     private static readonly Regex VolumeRoot = new("^[A-Za-z]:[\\\\/]$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     private static readonly Regex SnapshotName = new("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
-    private static readonly Lazy<int> ProcessSecurity = new(() => VssNative.CoInitializeSecurity(IntPtr.Zero, -1, IntPtr.Zero, IntPtr.Zero, 6 /* PKT_PRIVACY */, 2 /* IDENTIFY */, IntPtr.Zero, 0, IntPtr.Zero));
-    // Snapshots a lease of this process still owns: a sweep never deletes one of them.
+    private static readonly Lazy<int> ProcessSecurity = new(() => VssNative.CoInitializeSecurity(IntPtr.Zero, -1, IntPtr.Zero, IntPtr.Zero, 6 , 2 , IntPtr.Zero, 0, IntPtr.Zero));
     private static readonly ConcurrentDictionary<Guid, byte> Live = new();
 
     public SnapshotKind Kind => SnapshotKind.Vss;
@@ -46,16 +37,11 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
         return lease;
     }
 
-    /// <summary>
-    /// Deletes the snapshots in the ledger that no live lease owns: what a killed agent left behind. A ledger entry whose snapshot is already gone is dropped.
-    /// A failure on one entry does not stop the others; all are rethrown together. Returns the number of snapshots removed.
-    /// </summary>
     public Task<int> SweepLeftoversAsync(string snapshotDirectory, CancellationToken cancellationToken)
     {
         if (!Path.IsPathFullyQualified(snapshotDirectory)) throw new ArgumentException("Snapshot directory must be absolute.", nameof(snapshotDirectory));
         var ledger = Path.Combine(snapshotDirectory, LedgerDirectory);
         if (!Directory.Exists(ledger)) return Task.FromResult(0);
-        // A ledger anybody else could write is not proof of ownership: refuse to act on it at all.
         ProtectedLedger.Verify(ledger);
         return OnComThread(() =>
         {
@@ -85,7 +71,7 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         new Thread(() =>
         {
-            var apartment = VssNative.CoInitializeEx(IntPtr.Zero, 0 /* COINIT_MULTITHREADED */) >= 0;
+            var apartment = VssNative.CoInitializeEx(IntPtr.Zero, 0 ) >= 0;
             try { _ = ProcessSecurity.Value; done.SetResult(work()); }
             catch (Exception exception) { done.SetException(exception); }
             finally { if (apartment) VssNative.CoUninitialize(); }
@@ -93,7 +79,6 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
         return done.Task;
     }
 
-    /// <summary>One initialized requester; releasing it releases (and, for the auto-release context, deletes) its snapshots.</summary>
     private sealed class Requester : IDisposable
     {
         private readonly IVssBackupComponents components;
@@ -121,10 +106,6 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             catch { Marshal.FinalReleaseComObject(components); throw; }
         }
 
-        /// <summary>
-        /// Tells the writers the backup finished; only called when the consumer reported success. This is a copy backup with no components selected, so it truncates nothing; it is the protocol's closing
-        /// notification and its failure never fails a backup that already read its data.
-        /// </summary>
         public void Complete()
         {
             try
@@ -140,10 +121,8 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             catch (COMException) { }
         }
 
-        /// <summary>Tells the writers the backup did not finish (creation failed or was cancelled).</summary>
         public void Abort() { try { _ = components.AbortBackup(); } catch (COMException) { } }
 
-        /// <summary>Deletes one snapshot by id; false when it no longer exists.</summary>
         public bool Delete(Guid snapshot)
         {
             var result = components.DeleteSnapshots(snapshot, VssNative.ObjectSnapshot, true, out var deleted, out _);
@@ -171,7 +150,6 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             return created.Task;
         }
 
-        /// <summary>Deletes the snapshot and waits for the owning thread; a failed deletion is reported to the caller.</summary>
         public Task ReleaseAsync(bool succeeded)
         {
             this.succeeded = succeeded;
@@ -186,10 +164,10 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             string? entry = null;
             Exception? cleanupFailure = null;
             var failed = false;
-            var apartment = VssNative.CoInitializeEx(IntPtr.Zero, 0 /* COINIT_MULTITHREADED */) >= 0;
+            var apartment = VssNative.CoInitializeEx(IntPtr.Zero, 0 ) >= 0;
             try
             {
-                _ = ProcessSecurity.Value; // already set by another component of the process is fine: RPC_E_TOO_LATE is ignored
+                _ = ProcessSecurity.Value;
                 requester = Requester.Open(VssNative.ContextBackup);
                 var path = Create(requester.Components, id =>
                 {
@@ -207,7 +185,6 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             {
                 if (requester is not null)
                 {
-                    // Explicit delete (not only the auto-release of the context): the result is reported to the caller and the ledger entry is dropped only once the snapshot is gone.
                     try { if (failed || !succeeded) requester.Abort(); else requester.Complete(); if (snapshot != default) requester.Delete(snapshot); if (entry is not null) File.Delete(entry); }
                     catch (Exception exception) { cleanupFailure = exception; }
                     finally { requester.Dispose(); }
@@ -224,7 +201,7 @@ public sealed class WindowsVssSnapshotProvider : ISnapshotProvider, ISnapshotSwe
             Check(components.GatherWriterMetadata(out var gather), "gather writers"); Await(gather, "gather writers");
             Check(components.StartSnapshotSet(out _), "start set");
             Check(components.AddToSnapshotSet(volume, Guid.Empty, out var snapshot), "add volume");
-            owned(snapshot); // ledger first: a kill from here on is swept at the next start
+            owned(snapshot);
             Check(components.PrepareForBackup(out var prepare), "prepare"); Await(prepare, "prepare");
             Check(components.DoSnapshotSet(out var take), "take snapshot"); Await(take, "take snapshot");
             Check(components.GetSnapshotProperties(snapshot, out var properties), "read snapshot");

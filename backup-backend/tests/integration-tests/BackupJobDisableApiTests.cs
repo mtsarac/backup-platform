@@ -5,7 +5,6 @@ using BackupPlatform.Domain.Audit;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Disabling a backup job: its queued runs are cancelled and its failed runs are not retried; a run already executing on the agent finishes.</summary>
 public sealed class BackupJobDisableApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 5, 8, 30, 0, TimeSpan.Zero);

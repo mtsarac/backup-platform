@@ -26,21 +26,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Persistence;
 
-/// <summary>PostgreSQL persistence with a tenant scope fixed for the context's entire lifetime. This class is the filtered tenant context; platform-wide work uses <see cref="PlatformOperationsDbContext"/>.</summary>
-/// <remarks>
-/// Global filters protect ordinary LINQ queries, not raw SQL or IgnoreQueryFilters. This context
-/// belongs to trusted infrastructure; it is not an authorization or database RLS boundary.
-/// Audit rows of a tenant operation go through <see cref="RecordAudit"/>: the filtered context never tracks them (ValidateTrackedWrites rejects them),
-/// a platform-operations companion on the same connection and transaction writes them, so they commit or roll back with the tenant's own changes.
-/// Do not expose it directly to modules or untrusted callers, and do not use context pooling.
-/// SaveChanges guards tracked writes; bulk LINQ operations retain query filters but bypass those guards.
-/// Agent.Capabilities is not persisted with the agent row; writing agents with nonempty capabilities is rejected. Reported
-/// capability snapshots live in AgentCapabilityRecord rows, replaced as a whole by the capability store.
-/// Mutable rows use PostgreSQL's system xmin as a shadow concurrency token. Tenant ownership also
-/// participates in update/delete predicates, including writes of disconnected entities.
-/// Global users remain tenant-independent; their future access rules belong to application authorization.
-/// Created/updated timestamps are intentionally deferred until their domain or audit semantics are defined.
-/// </remarks>
 public class PlatformDbContext : DbContext
 {
     private readonly DbContextOptions<PlatformDbContext> _options;
@@ -63,7 +48,6 @@ public class PlatformDbContext : DbContext
         _platformOperations = true;
     }
 
-    /// <summary>The filtered context of a tenant request. Unresolved tenants and a tenant other than <paramref name="expected"/> are programming errors, not empty results.</summary>
     public static PlatformDbContext ForTenant(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, TenantId? expected = null)
     {
         if (tenant.TenantId is not { } id)
@@ -150,10 +134,6 @@ public class PlatformDbContext : DbContext
     public DbSet<DiscoveredInstance> DiscoveredInstances => Set<DiscoveredInstance>();
     public DbSet<DiscoveredDatabase> DiscoveredDatabases => Set<DiscoveredDatabase>();
 
-    /// <summary>
-    /// Platform-owned rows a tenant operation writes alongside its own (notifications, usage). The companion shares this context's connection and open transaction,
-    /// and <see cref="SaveChangesAsync(bool, CancellationToken)"/> saves it after this context's own changes, so both commit or roll back together.
-    /// </summary>
     public PlatformOperationsDbContext PlatformCompanion()
     {
         if (_platformOperations || CurrentTenantId is null)
@@ -170,13 +150,8 @@ public class PlatformDbContext : DbContext
         return _companion;
     }
 
-    /// <summary>The platform side of this operation: itself when it is a platform-operations context, else its companion. Platform-owned rows (notifications, storage connections, discovery inventory) and platform-wide reads (capacity across tenants) go through it.</summary>
     internal PlatformDbContext PlatformSide() => _platformOperations ? this : PlatformCompanion();
 
-    /// <summary>
-    /// Records an audit row for the operation this context performs. A platform-operations context tracks it like any entity; a tenant context
-    /// keeps it for <see cref="SaveChangesAsync(bool, CancellationToken)"/>, which writes it through a platform-operations companion in the same transaction.
-    /// </summary>
     public void RecordAudit(AuditEvent auditEvent)
     {
         if (_platformOperations)
@@ -259,12 +234,6 @@ public class PlatformDbContext : DbContext
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    /// <summary>
-    /// A save that changes what a tenant stores (a replica published, changing status or removed) or ends a run that may hold a reservation also
-    /// updates the tenant's usage projection, in the same transaction and under the tenant lock (taken after the rows are written), from the
-    /// before/after of exactly those rows. It is idempotent by construction: the adjustment is the difference between the saved state and the same
-    /// state with this save reverted, so a save that changes nothing adjusts nothing. Every other save is untouched.
-    /// </summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ValidateTrackedWrites();

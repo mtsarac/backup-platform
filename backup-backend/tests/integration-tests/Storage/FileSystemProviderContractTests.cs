@@ -3,10 +3,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>
-/// The behaviour every file-system backed provider must show against a real file system. The Local and Central providers run the
-/// same tests through thin subclasses; each test works in its own <c>bp_test_*</c> temp directory and touches nothing else.
-/// </summary>
 public abstract partial class FileSystemProviderContractTests : IDisposable
 {
     private const int MiB = 1024 * 1024;
@@ -17,10 +13,8 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         Directory.CreateDirectory(Root);
     }
 
-    /// <summary>The configured storage root (exists).</summary>
     protected string Root { get; }
 
-    /// <summary>The directory below which the provider physically places key paths.</summary>
     protected abstract string ObjectsDirectory { get; }
 
     protected abstract IStorageProvider CreateProvider(string root);
@@ -581,7 +575,6 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         return path;
     }
 
-    /// <summary>Runs <paramref name="action"/>, expects a <see cref="StorageException"/> of <paramref name="kind"/>, and proves its message leaks no path of this test.</summary>
     protected async Task<StorageException> ExpectFailure(StorageFailureKind kind, Func<Task> action, params string[] extraPaths)
     {
         var failure = await Assert.ThrowsAsync<StorageException>(action);

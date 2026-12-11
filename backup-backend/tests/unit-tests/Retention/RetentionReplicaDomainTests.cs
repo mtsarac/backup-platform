@@ -2,7 +2,6 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>The replica's physical-delete lifecycle: who may move it, when it is due, and which holder may finish it.</summary>
 public sealed class RetentionReplicaDomainTests
 {
     private static readonly DateTimeOffset Requested = RetentionDomain.Accepted.AddDays(2);

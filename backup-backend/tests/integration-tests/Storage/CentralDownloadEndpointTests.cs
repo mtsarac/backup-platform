@@ -133,7 +133,6 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
             received = await response.Content.ReadAsByteArrayAsync();
         });
 
-        // The tampered last block is held back: the reader either fails or ends short, and never receives the whole altered object.
         Assert.True(failure is not null || received!.Length < tampered.Length, "A tampered object must not be delivered in full.");
     }
 
@@ -217,7 +216,6 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
         await stream.CopyToAsync(buffer);
         Assert.Equal(a.Data, buffer.ToArray());
 
-        // The restore may read only the object it was given.
         var foreign = await Assert.ThrowsAsync<StorageException>(() => provider.OpenReadAsync(new StorageObjectKey("other/tenant/object.bak"), CancellationToken.None));
         Assert.Equal(StorageFailureKind.AccessDenied, foreign.Kind);
     }

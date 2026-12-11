@@ -3,7 +3,6 @@ using static BackupPlatform.UnitTests.BackupRunTestSupport;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>A central upload the agent stopped sending is discarded by recovery; nobody cancelled the run, so it must not read as cancelled.</summary>
 public sealed class BackupRunAbandonedUploadTests
 {
     private static readonly DateTimeOffset Later = Now.AddHours(7);

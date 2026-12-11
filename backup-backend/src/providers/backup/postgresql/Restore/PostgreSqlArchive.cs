@@ -5,7 +5,6 @@ using BackupPlatform.BackupProviders.PostgreSql.Tools;
 
 namespace BackupPlatform.BackupProviders.PostgreSql.Restore;
 
-/// <summary>Only custom archives are accepted. SQL generation reads and decompresses every data block without executing it.</summary>
 internal sealed partial class PostgreSqlArchive
 {
     internal const string DatabaseSqlKey = "postgres.database-sql";
@@ -46,7 +45,6 @@ internal sealed partial class PostgreSqlArchive
             if (tool.Major < metadata._dumpMajor)
                 throw Failure(PostgreSqlReasons.ArchiveVersionUnsupported, "Install pg_restore at least as new as the pg_dump that wrote the archive.");
 
-            // Select actual TOC objects before SQL generation: function bodies and object comments are not metadata to execute.
             var selection = Path.GetTempFileName();
             try
             {
@@ -57,7 +55,7 @@ internal sealed partial class PostgreSqlArchive
             finally
             {
                 try { File.Delete(selection); }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { /* Harmless selection metadata, never archive bytes. */ }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {  }
             }
             if (metadata._limitExceeded || metadata._databaseSql.Count == 0 || !metadata._databaseSql[0].StartsWith("CREATE DATABASE ", StringComparison.Ordinal))
                 throw Failure(PostgreSqlReasons.ArchiveInvalid, "The archive database metadata cannot be safely interpreted.");
@@ -148,11 +146,6 @@ internal sealed partial class PostgreSqlArchive
         throw Failure(PostgreSqlReasons.ArchiveInvalid, "The archive database statement cannot be safely interpreted.");
     }
 
-    /// <summary>
-    /// The archive's <c>CREATE DATABASE</c> under a verification name, without <c>OWNER</c> and <c>TABLESPACE</c>: a verification keeps neither owners nor ACLs, and
-    /// the login that creates it (CREATEDB only) may not be allowed to assign another owner or create in the archive's tablespace. Encoding, locale and
-    /// template stay exactly as archived, so collation-dependent data restores identically.
-    /// </summary>
     public static string RewriteVerificationCreateStatement(string statement, string source, string target) =>
         DropOption(DropOption(RewriteDatabaseStatement(statement, source, target), "OWNER"), "TABLESPACE");
 

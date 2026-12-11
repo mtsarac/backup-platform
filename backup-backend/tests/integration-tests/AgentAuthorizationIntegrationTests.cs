@@ -298,7 +298,6 @@ public sealed class AgentAuthorizationIntegrationTests(PostgreSqlFixture fixture
         Assert.False(AgentWorld.ReadJson(me).GetProperty("isPlatformAdmin").GetBoolean());
         Assert.Equal("UserAdmin", AgentWorld.ReadJson(me).GetProperty("role").GetString());
         using var memberships = await session.GetAsync("/api/me/tenants");
-        // A membership carries no role of its own: the account role is the only role.
         var membership = Assert.Single(AgentWorld.ReadJson(memberships).EnumerateArray());
         Assert.Equal(tenant.Id.Value, membership.GetProperty("tenantId").GetGuid());
         Assert.False(membership.TryGetProperty("role", out _));

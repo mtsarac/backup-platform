@@ -8,7 +8,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Heartbeat directive, claim/report fencing, inventory merge, tenant isolation and role checks of database discovery, through real HTTP.</summary>
 public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string ScansPath = "/api/agent/discovery/scans";
@@ -103,7 +102,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         using var malformed = await ReportAsync(world, agent, scanId, SqlServerReport() with { Outcome = "Done" });
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
 
-        // The malformed report did not consume the claim.
         using var accepted = await ReportAsync(world, agent, scanId, SqlServerReport());
         Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
         using var replay = await ReportAsync(world, agent, scanId, SqlServerReport());
@@ -175,7 +173,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
             Assert.Equal(HttpStatusCode.Accepted, verify.StatusCode);
         using (var tooSoon = await setup.Admin.SendAsync(HttpMethod.Post, $"{Root(setup)}/agents/{agent.AgentId}/rescan"))
             Assert.Equal(HttpStatusCode.TooManyRequests, tooSoon.StatusCode);
-        // A corrected credential is verified at once, not refused by the rescan throttle.
         using (var again = await setup.Admin.SendAsync(HttpMethod.Post, $"{Root(setup)}/instances/{instanceId}/verify"))
             Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
 
@@ -226,7 +223,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         await using (var context = fixture.CreatePlatformContext())
         {
-            // The scenario's agent already declares the backup capabilities directly in the database; discovery is declared the same way.
             context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), new TenantId(scenario.Agent.TenantId),
                 DiscoveryProtocol.Capability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
             await context.SaveChangesAsync();

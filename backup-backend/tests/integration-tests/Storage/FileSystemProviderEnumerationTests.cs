@@ -2,7 +2,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>Enumeration (the sweep's view of the storage) against a real file system, for every file-system backed provider.</summary>
 public abstract partial class FileSystemProviderContractTests
 {
     private static DateTimeOffset InTheFuture => DateTimeOffset.UtcNow.AddHours(1);

@@ -7,7 +7,7 @@ SRC = "e2efiles"
 FED_ROOT, WIN_ROOT = "/srv/e2e/files", r"C:\e2e\files"
 CONN = ST["connections"]
 GROUPS = []
-SECRET_MARKERS = []  # filled by load_secrets(): every secret value that must never appear in an API response or failure reason
+SECRET_MARKERS = []
 
 
 def load_secrets():
@@ -69,9 +69,7 @@ def artifact(t, aid):
     return t.call("GET", f"/backup-artifacts/{aid}")
 
 
-# ---- remote file trees -------------------------------------------------------------------------------------------------------------------------
 def fed_tree(path):
-    # restored directories are private to the agent user (0700), so read them through sudo
     rc, out = lib.fedora(f"sudo bash -c \"cd '{path}' && find . -type f -print0 | sort -z | xargs -0 sha256sum | sed 's# \\./# #' | sort -k2\"")
     assert rc == 0, out
     return out.strip()
@@ -87,7 +85,6 @@ def winx(ps, timeout=600):
 
 
 def win_tree(path):
-    # .NET enumeration with the \\?\ prefix: Windows PowerShell 5.1 cmdlets fail on paths over 260 characters
     rc, out = winx(f"""$p='\\\\?\\{path}'; $n=$p.Length
 $sha=[Security.Cryptography.SHA256]::Create()
 foreach ($f in [IO.Directory]::EnumerateFiles($p,'*',[IO.SearchOption]::AllDirectories)) {{ $h=[BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f))).Replace('-','').ToLower(); "$h  " + $f.Substring($n+1).Replace('\\','/') }}""")
@@ -115,7 +112,6 @@ class Host:
         self.sh = (lambda c: lib.fedora(c)) if name == "fedora" else winx
 
     def rm(self, rel):
-        # restores land inside the source root (product design): always clean the throwaway directory afterwards
         if self.name == "fedora": self.sh(f"sudo rm -rf '{self.root}/{rel}'")
         else: self.sh(f"Remove-Item -LiteralPath '{self.root}\\{rel}' -Recurse -Force -ErrorAction SilentlyContinue")
 
@@ -166,7 +162,6 @@ def diff(want, got):
     return f"missing={sorted(w - g)[:3]} extra={sorted(g - w)[:3]} (want {len(w)} files, got {len(g)})"
 
 
-# ---- 3. file backups ----------------------------------------------------------------------------------------------------------------------
 def group_files(c, only):
     t, ag = c["t"], c["ag"]
     fa, wa = ag["fedora-e2e"], ag["win11-e2e"]
@@ -186,7 +181,6 @@ def run_all(only, items):
 GROUPS.append(group_files)
 
 
-# ---- 3.2 - 3.4 file specifics ---------------------------------------------------------------------------------------------------------------
 import re
 
 
@@ -236,7 +230,6 @@ def subpaths(t, host, agent):
     art = backup_only(t, agent, f"{host.name}-sub2", paths=["nested", "docs/f1.txt"])
     got = restore_tree(t, host, agent, art["id"], "s2"); want = subset(src, ["nested", "docs/f1.txt"]); assert got == want, "paths=[nested, docs/f1.txt]: " + diff(want, got); out["nested+f1"] = len(got.splitlines())
     art = backup_only(t, agent, f"{host.name}-sub3", paths=["docs", "nested"])
-    # restore-side selection of a subset of one backup, into a nested new directory
     rel = f"zz-restore-sel-{uuid.uuid4().hex[:6]}/a/b"
     try:
         file_restore(t, agent, art["id"], rel, paths=["docs/f2.txt", "nested"])
@@ -244,13 +237,11 @@ def subpaths(t, host, agent):
         assert got == want, "restore selection: " + diff(want, got); out["restoreSelection"] = len(got.splitlines())
     finally:
         host.rm(rel.split("/")[0])
-    # selecting something that is not in the backup must fail, not succeed empty
     rel2 = f"zz-restore-nosel-{uuid.uuid4().hex[:6]}"
     try:
         d = file_restore(t, agent, art["id"], rel2, paths=["does/not/exist"], expect="Failed"); out["selectNonexistent"] = d.get("failureCode") or d.get("reasonCode")
     finally:
         host.rm(rel2)
-    # a backup of a path that does not exist must fail
     job = t.call("POST", "/backup-jobs", {"name": f"fp nopath {uuid.uuid4().hex[:5]}", "agentId": agent["agentId"], "overlapPolicy": "Skip", "configuration": fcfg([dest("local")], paths=["no-such-dir"])})
     run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {}); d, att = first_failure(t, run.get("id", run.get("run", {}).get("id")), timeout=240)
     assert att["status"] == "Failed", "backup of a missing path did not fail"; out["missingPath"] = att["reasonCode"]
@@ -262,7 +253,7 @@ def restore_existing(t, host, agent):
     rel = f"zz-restore-ex-{uuid.uuid4().hex[:6]}"
     try:
         file_restore(t, agent, art["id"], rel)
-        d = file_restore(t, agent, art["id"], rel, expect="Failed")  # NewDatabase mode over existing files must refuse
+        d = file_restore(t, agent, art["id"], rel, expect="Failed")
         out = {"secondRestoreRefused": d.get("failureCode") or d.get("reasonCode")}
         victim = full(host, rel + "/docs/f1.txt")
         host.sh(f"sudo bash -c \"echo tampered > '{victim}'\"") if host.name == "fedora" else host.sh(f"Set-Content -LiteralPath '{victim}' -Value tampered")
@@ -320,7 +311,6 @@ echo ok > {R2}/plain.txt; ln -s ../../../../etc/hostname {R2}/escape-link; ln -s
                 assert links.strip().endswith("hello"), "preserved relative link does not resolve to content"
         finally:
             host.rm(rel)
-        # a link pointing outside the source: Skip ignores it; Preserve must refuse the backup cleanly
         job = t.call("POST", "/backup-jobs", {"name": f"fp symesc {policy} {rid}", "agentId": agent["agentId"], "overlapPolicy": "Skip", "configuration": fcfg([dest("local")], paths=[R2], symlinks=policy)})
         run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {}); d, att = first_failure(t, run.get("id", run.get("run", {}).get("id")), timeout=240)
         out["escapingLinks"] = {"run": d["status"], "attempt": att["status"], "reasonCode": att["reasonCode"], "reason": att["reason"]}
@@ -395,7 +385,6 @@ def group_files2(c, only):
 GROUPS.append(group_files2)
 
 
-# ---- 4. storage providers ------------------------------------------------------------------------------------------------------------------
 def base_conn(t, provider):
     return next(c for c in t.call("GET", "/storage-connections")["items"] if c["id"] == CONN[provider])
 
@@ -516,7 +505,6 @@ def s3_object_lock(t, ag, fed):
         out[label] = r.status_code
         if r.status_code in (200, 201): del_conn(t, r.json()["id"])
         assert r.status_code == 400, f"invalid object-lock settings accepted ({label}): {r.status_code}"
-    # lock requested on a bucket that has no Object Lock: must be detected, never silently written unprotected
     c1 = new_conn(t, "s3", "lock-nolock", cfg={"objectLockMode": "GOVERNANCE", "retentionDays": "1"})
     try:
         tr = t.call("POST", f"/storage-connections/{c1['id']}/test", {})["test"]; out["testOnUnlockedBucket"] = (tr["status"], tr["code"], tr["message"][:80])
@@ -617,7 +605,6 @@ def secrets_never_returned(t):
 GROUPS.append(group_providers)
 
 
-# ---- 4.6 multi destination, 3-2-1 ------------------------------------------------------------------------------------------------------------
 def subset(tree, paths):
     """Lines of a SHA-256 tree that a backup of `paths` (relative to the source root, '.' = all) covers; scratch dirs of concurrent tests are excluded."""
     keep = lambda p: not p.startswith("zz-") and (paths in (None, ["."]) or any(p == q or p.startswith(q + "/") for q in paths))
@@ -646,7 +633,7 @@ def multi_dest(t, host, agent, name, dests, paths=("docs", "nested"), **cfg):
     assert len(reps) == len(dests) and all(r["verificationState"] == "Verified" for r in reps), f"replicas: {[(r['storageProvider'], r['status'], r['verificationState']) for r in art['replicas']]}"
     assert art["replication"]["status"] == "Healthy" and art["replication"]["policySatisfied"], f"replication {art['replication']}"
     counts = {}
-    for r in reps:  # every copy must be independently restorable
+    for r in reps:
         counts[r["storageProvider"]] = restore_and_compare(t, host, agent, art["id"], "m" + r["storageProvider"], list(paths), replica_id=r["id"])
     return {"artifactId": art["id"], "replicas": [r["storageProvider"] for r in reps], "restoredFiles": counts, "reruns": d["_reruns"]}
 
@@ -671,7 +658,6 @@ def required_replicas(t, host, agent, required, expect):
             art = artifacts_of(d)[0]; out["restoredFiles"] = restore_and_compare(t, host, agent, art["id"], "req", ["nested"])
             out["artifactId"] = art["id"]; out["degradedStatus"] = artifact(t, art["id"])["replication"]["status"]
         elif expect == "Insufficient":
-            # RequiredVerifiedReplicaCount is replication compliance (FP-5): the run stays usable and reports InsufficientReplicas
             assert d["status"] == "Succeeded" and d["replication"]["status"] == "InsufficientReplicas" and not d["replication"]["policySatisfied"], out
             out["artifactId"] = artifacts_of(d)[0]["id"]
         else:
@@ -679,7 +665,6 @@ def required_replicas(t, host, agent, required, expect):
             assert ra, f"required={required}: no failed attempt, run {d['status']} {out}"
             out["reasonCode"] = ra[0]["reasonCode"]; out["reason"] = ra[0]["reason"]
             assert ra[0]["reasonCode"] not in ("Unexpected",), out
-            # what is left behind: the local copy must be an explicit orphan, not a usable replica of a failed run
             out["artifactsOfFailedRun"] = [(a["id"], a["state"]) for a in artifacts_of(d)]
         return out
     finally:
@@ -702,7 +687,7 @@ def three_two_one(t, host, agent, case):
             art = artifacts_of(d)[0]; a = artifact(t, art["id"])
             assert len(a["replicas"]) == 3 and a["replication"]["policySatisfied"], a["replication"]
             return {"replication": {k: a["replication"][k] for k in ("status", "verifiedReplicas", "policySatisfied")}, "artifactId": art["id"]}
-        if case == "no-offsite-site":  # same sftp but no site metadata: nothing is offsite
+        if case == "no-offsite-site":
             plain = dests[:1] + [dest("sftp", primary=False), dest("s3", primary=False)]
             job = t.call("POST", "/backup-jobs", {"name": f"fp 321 nosite {uuid.uuid4().hex[:4]}", "agentId": agent["agentId"], "overlapPolicy": "Skip", "configuration": {**cfg, "destinations": plain}})
             r = t.raw("POST", f"/backup-jobs/{job['id']}/runs", {})
@@ -746,7 +731,6 @@ def group_multi(c, only):
 GROUPS.append(group_multi)
 
 
-# ---- 4.7 / 4.8 replica repair and tampering -------------------------------------------------------------------------------------------------
 import subprocess
 
 
@@ -802,17 +786,15 @@ def repair_missing(t, host, agent, prov):
     phys_delete(prov, paths[0]); assert not phys(prov, name), "object still present"
     out = {"artifactId": art["id"], "replicaId": rep["id"]}
     state0 = (rep["status"], rep["verificationState"]); changed = None
-    for _ in range(9):  # about 90 s for any background check to notice
+    for _ in range(9):
         time.sleep(10)
         cur = replica_of(artifact(t, art["id"]), prov) if any(r["id"] == rep["id"] and r["status"] == "Available" for r in artifact(t, art["id"])["replicas"]) else None
         if cur is None or (cur["status"], cur["verificationState"]) != state0: changed = cur; break
     out["noticedWithoutUse"] = changed is not None
-    # restore from the damaged copy must fail cleanly
     d = file_restore(t, agent, art["id"], f"zz-restore-miss-{uuid.uuid4().hex[:6]}", replica_id=rep["id"], expect="Failed")
     out["restoreFromMissingCopy"] = {"failureCode": d.get("failureCode") or d.get("reasonCode"), "message": (d.get("failureMessage") or d.get("reason") or "")[:140]}
     after = next(r for r in artifact(t, art["id"])["replicas"] if r["id"] == rep["id"])
     out["replicaAfterRestoreAttempt"] = (after["status"], after["verificationState"], after.get("usable"))
-    # repair
     body = {"storageConnectionId": rep["storageConnectionId"]}
     r = t.raw("POST", f"/backup-artifacts/{art['id']}/repairs", body)
     out["repairHttp"] = r.status_code
@@ -839,7 +821,7 @@ def tamper(t, host, agent, prov):
     paths = phys(prov, fname(rep)); assert len(paths) == 1, paths
     before = phys_sha(prov, paths[0]); phys_flip_byte(prov, paths[0])
     assert phys_sha(prov, paths[0]) != before, "test bug: the stored object was not modified"
-    if prov == "smb": time.sleep(50)  # the Windows SMB client caches file data; out-of-band changes become visible after its cache lifetime
+    if prov == "smb": time.sleep(50)
     out = {"artifactId": art["id"]}
     rel = f"zz-restore-tamper-{uuid.uuid4().hex[:6]}"
     try:
@@ -848,16 +830,13 @@ def tamper(t, host, agent, prov):
         assert not host.exists(rel) or host.tree(f"{host.root}/{rel}" if host.name == "fedora" else f"{host.root}\\{rel}") == "", "tampered restore left files behind"
     finally:
         host.rm(rel)
-    # a verification-style check: the restore pre-check must refuse too
     req = {"agentId": agent["agentId"], "target": {"host": "localhost", "port": None, "integratedSecurity": True, "databaseCredentialReference": None, "encrypt": False, "trustServerCertificate": False},
            "databaseName": SRC, "mode": "NewDatabase", "replicaId": rep["id"], "options": {"files": {"relativeDirectory": rel + "p"}}}
     p = t.call("POST", f"/backup-artifacts/{art['id']}/restore-precheck", req)
     pd = t.wait(f"/restores/{p.get('id', p.get('restoreId'))}", timeout=300)
     out["precheckOnTamperedCopy"] = pd["status"]
     host.rm(rel + "p")
-    # the untouched copy still works
     out["restoredFilesFromGoodCopy"] = restore_and_compare(t, host, agent, art["id"], "tg", ["docs", "nested"], replica_id=good["id"])
-    # direct (browser) download of the tampered backend-relayed copy must not deliver bad bytes
     if prov != "local":
         av = t.call("GET", f"/backup-artifacts/{art['id']}/download-availability")
         out["downloadAvailability"] = [(x["storageProvider"], x["available"]) for x in av["replicas"]]
@@ -931,11 +910,10 @@ def group_repair(c, only):
 GROUPS.append(group_repair)
 
 
-# ---- 5. encryption, recovery, download ---------------------------------------------------------------------------------------
 import os, shutil, tempfile
 import matrix
 
-KEEP = {}  # artifact ids shared between the encryption scenarios
+KEEP = {}
 REF = api.ROOT / "scripts/bpe-reference/bpe_decrypt.py"
 
 
@@ -1026,7 +1004,6 @@ def recovery_offline(t, ag, fed, fa):
         tam = bytearray(blob); tam[len(tam) // 2] ^= 1
         rc3, msg3, plain3 = decrypt_offline(bytes(tam), priv, wd)
         assert rc3 != 0 and plain3 is None, "tampered ciphertext decrypted"; out["tampered"] = msg3.strip().splitlines()[-1][:120]
-        # the platform's online path is unaffected by the tenant key
         out["onlineRestoreFiles"] = restore_and_compare(t, fed, fa, a["id"], "encrec", ["docs", "nested"])
         KEEP["rec_art"] = a["id"]
         return out
@@ -1052,7 +1029,6 @@ def wrap_keys(t):
         assert r.status_code == code, f"{r.request.method} {r.url.split('/api')[1]} -> {r.status_code} {r.text[:200]} (wanted {code})"
         return r
     out = {}
-    # an artifact sealed with the key that is about to be rotated away
     job, rid, art, d = run_ok(t, fa, "enc-pre-rotate", fcfg([dest("local")], paths=["docs"], encryptionPolicy="Required"))
     pre = artifact(t, art["id"]); old_key = pre["encryption"]["keyId"]; old_ver = pre["encryption"]["keyVersion"]
     before = ok(adm.get(base), 200).json()["items"]
@@ -1067,11 +1043,11 @@ def wrap_keys(t):
     out["oldArtifactRestoreAfterRotation"] = restore_and_compare(t, fed, fa, pre["id"], "rot", ["docs"])
     job, rid, art2, d = run_ok(t, fa, "enc-after-rotate", fcfg([dest("local")], paths=["docs"], encryptionPolicy="Required"))
     na = artifact(t, art2["id"]); assert na["encryption"]["keyVersion"] == old_ver + 1 and na["encryption"]["keyId"] != old_key, na["encryption"]
-    ok(adm.post(f"{base}/{old_ver + 1}/retire"), 409)  # the active key cannot be retired
+    ok(adm.post(f"{base}/{old_ver + 1}/retire"), 409)
     ok(adm.post(f"{base}/9999/retire"), 404)
     count = next(k for k in adm.get(base).json()["items"] if k["version"] == old_ver)["artifactCount"]
     mine = [a for a in all_artifacts(t) if (a.get("encryption") or {}).get("keyId") == old_key and a["jobName"].startswith("fp ")]
-    if count == len(mine):  # only this test's artifacts depend on the key
+    if count == len(mine):
         ok(adm.post(f"{base}/{old_ver}/retire"), 200); ok(adm.post(f"{base}/{old_ver}/retire"), 409)
         out["retired"] = old_ver
         d2 = file_restore(t, fa, pre["id"], f"zz-restore-ret-{uuid.uuid4().hex[:6]}", expect="Failed")

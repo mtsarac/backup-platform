@@ -6,23 +6,9 @@ using Microsoft.Data.SqlClient;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>
-/// Checks the capability rules against the live server without ever writing a backup file. The harness (never the provider)
-/// sends BACKUP statements whose destination directory does not exist. The engine validates statement options and the target
-/// database first and only then opens the device, so the first error identifies how far the engine got:
-/// <list type="bullet">
-/// <item>Supported: the engine accepted the feature and failed only at the first later step (opening the device, or the "no base
-/// backup yet" precondition of differential and log backups), identified by <c>acceptedError</c>.</item>
-/// <item>Unsupported: the engine rejected the statement earlier, so <c>acceptedError</c> is absent.</item>
-/// <item>Unknown: no claim is made, nothing is asserted.</item>
-/// </list>
-/// The error numbers were measured on SQL Server 2025 Developer (Linux); BACKUP to /dev/null no longer works there, so it cannot be the oracle.
-/// </summary>
 [Collection(MsSqlCollection.Name)]
 public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
 {
-    // 3201: cannot open backup device. 3035/4214: no current (full) database backup, which differential/log check right after the options.
-    // 15151: server certificate not found, reached only after the ENCRYPTION option itself was accepted.
     private const int CannotOpenDevice = 3201;
     private const int NoBaseBackupForDifferential = 3035;
     private const int NoBaseBackupForLog = 4214;
@@ -65,7 +51,6 @@ public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
             await AssertClaimAsync(capabilities, id, statement, acceptedError);
         }
 
-        // The rules must make a claim for these on a Developer/Enterprise server; an all-Unknown result would pass the loop above vacuously.
         if (instance.Edition.Engine == SqlServerEngineEdition.Enterprise)
         {
             Assert.All(claims, claim => Assert.Equal(DatabaseCapabilitySupport.Supported, capabilities.SupportOf(claim.Id)));

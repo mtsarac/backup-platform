@@ -13,14 +13,12 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>The whole scheduler runtime in a real API host: Quartz, the database and the sweep, against a real clock.</summary>
 public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly Dictionary<string, string?> Quick = new()
     {
         ["Backups:Scheduling:Enabled"] = "true",
         ["Backups:Scheduling:AllowSecondPrecisionCron"] = "true",
-        // The sweep is parked: a run that appears here was woken by Quartz alone.
         ["Backups:Scheduling:ReconcileInterval"] = "00:30:00"
     };
 
@@ -105,7 +103,6 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
                 probe.ReleaseReconciliation();
                 await probe.WaitAsync("quartz-stopping-callback");
 
-                // This second stop must join the held first shutdown, not return through Quartz's atomic no-op path.
                 var repeatedStop = runtime.StopAsync(CancellationToken.None);
                 Assert.False(repeatedStop.IsCompleted, probe.Trace);
                 Assert.False(disposal.IsCompleted, probe.Trace);
@@ -215,7 +212,6 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
         Assert.Empty(await QuartzNode.JobDetailsAsync(database, jobId));
         var runsWhenDisabled = await RunCountAsync(jobId);
 
-        // A wake-up that was already in flight when the job was disabled: it is evaluated against the job as it is now.
         await using var scope = scenario.World.Factory.Services.CreateAsyncScope();
         var late = await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().EvaluateAsync(scenario.Setup.Tenant.Id, jobId, default);
         Assert.Null(late.CreatedRunId);
@@ -230,7 +226,6 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
         await WaitAsync(async () => await RunCountAsync(jobId) >= 1 ? "ready" : null);
         var first = (await RunsAsync(scenario, jobId)).OrderBy(run => run.CreatedAt).First();
 
-        // Far in the future: hourly at minute 17. Nothing may fire from the old every-2-seconds trigger any more.
         using var changed = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/schedule",
             new { cronExpression = "17 * * * *", timeZone = "UTC", missedRunGraceSeconds = 60, overlapPolicy = "Queue" });
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);

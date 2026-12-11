@@ -11,7 +11,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Wrap keys of the request's tenant. Every context it opens is the filtered one of that tenant.</summary>
 public sealed class PostgreSqlTenantWrapKeyStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, ISecretStore secrets, TimeProvider time) : ITenantWrapKeyStore
 {
     private readonly TenantWrapKeyStoreCore core = new(tenantId => PlatformDbContext.ForTenant(options, tenant, tenantId), secrets, time);

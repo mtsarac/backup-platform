@@ -28,7 +28,6 @@ public sealed class BackupJobFingerprintTests
     {
         var withA = BackupJobFingerprint.Compute(KeyA, Tenant, "k", Request()).Fingerprint;
         Assert.NotEqual(withA, BackupJobFingerprint.Compute(KeyB, Tenant, "k", Request()).Fingerprint);
-        // Not a plain digest of the public inputs either: an attacker who knows tenant, key and a guessed password cannot reproduce it without the key.
         var unkeyed = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"job-login-v1:{Tenant.Value:N}:k:sa\0pw")));
         Assert.NotEqual(unkeyed, withA);
     }

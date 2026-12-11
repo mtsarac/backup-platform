@@ -125,7 +125,6 @@ public sealed class PostgreSqlBackupSharePlatformStore(DbContextOptions<Platform
         var utcNow = now.ToUniversalTime();
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // One lock for the setting and the pruning on every API node: a prune always runs with a committed setting, never across a change of it.
         await context.Database.ExecuteSqlRawAsync(RetentionLock, cancellationToken);
 
         var row = await context.PlatformAuditRetentionSettings
@@ -175,7 +174,6 @@ public sealed class PostgreSqlBackupSharePlatformStore(DbContextOptions<Platform
         var utcNow = now.ToUniversalTime();
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        // One lock for the setting and the pruning on every API node: a prune always runs with a committed setting, never across a change of it.
         await context.Database.ExecuteSqlRawAsync(RetentionLock, cancellationToken);
 
         var retentionDays = (await context.PlatformAuditRetentionSettings
@@ -200,8 +198,6 @@ public sealed class PostgreSqlBackupSharePlatformStore(DbContextOptions<Platform
                 && !context.DownloadSessions.Any(d => d.ShareId == s.Id))
             .ExecuteDeleteAsync(cancellationToken);
 
-        // Sessions that survived the step above and are older than the cutoff are exactly the protected ones (running, or of an active share);
-        // their audit trail, including refusals recorded against them, stays with them.
         var protectedSessions = context.DownloadSessions.Where(d => d.ReleasedAt == null || (d.ShareId != null && activeShareIdsQuery.Contains(d.ShareId.Value)));
         var auditEventsRemoved = await context.AuditEvents
             .Where(e => e.At < cutoff

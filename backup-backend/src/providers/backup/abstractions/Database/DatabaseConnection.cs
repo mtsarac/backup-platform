@@ -1,6 +1,5 @@
 namespace BackupPlatform.BackupProviders.Abstractions.Database;
 
-/// <summary>Where a database instance listens. Carries no secret and no engine-specific connection string.</summary>
 public sealed record DatabaseEndpoint
 {
     public DatabaseEndpoint(string host, int? port = null, string? instanceName = null)
@@ -43,20 +42,11 @@ public sealed record DatabaseEndpoint
     public string Host { get; }
     public int? Port { get; }
 
-    /// <summary>A named instance resolved by the engine's own listener service; null for the default instance or an explicit port.</summary>
     public string? InstanceName { get; }
 
-    /// <summary>
-    /// The instance the caller meant, when it named one (<see cref="InstanceName"/> or a <c>host\instance</c> host); null when it addressed the default instance or a bare port,
-    /// which a provider cannot compare against what answered. A provider uses it to refuse a connection that reached a different instance.
-    /// </summary>
     public string? ExpectedInstanceName => InstanceName ?? (Host.IndexOf('\\') is var slash and >= 0 && slash < Host.Length - 1 ? Host[(slash + 1)..] : null);
 }
 
-/// <summary>
-/// Connection behaviour for short-lived diagnostic sessions. Every timeout is finite so an agent shutdown cannot be held
-/// up by an unresponsive server.
-/// </summary>
 public sealed record DatabaseConnectionOptions
 {
     public static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(15);
@@ -77,16 +67,12 @@ public sealed record DatabaseConnectionOptions
         TrustServerCertificate = trustServerCertificate;
     }
 
-    /// <summary>Whole seconds, at least one.</summary>
     public TimeSpan ConnectTimeout { get; }
 
-    /// <summary>Whole seconds, at least one. An infinite command timeout is deliberately not expressible.</summary>
     public TimeSpan CommandTimeout { get; }
 
-    /// <summary>Encrypt the transport. Defaults to true; turning it off is an explicit decision.</summary>
     public bool RequireEncryption { get; }
 
-    /// <summary>Accept a server certificate that does not chain to a trusted root (self-signed development servers). Defaults to false.</summary>
     public bool TrustServerCertificate { get; }
 
     private static TimeSpan Validate(TimeSpan value, TimeSpan maximum, string parameterName)
@@ -96,12 +82,10 @@ public sealed record DatabaseConnectionOptions
             throw new ArgumentOutOfRangeException(parameterName, value, $"Timeouts must be between 1 second and {maximum}.");
         }
 
-        // Providers express timeouts in whole seconds; round up so the configured value is never shortened.
         return TimeSpan.FromSeconds(Math.Ceiling(value.TotalSeconds));
     }
 }
 
-/// <summary>Non-secret connection configuration: the endpoint and how to talk to it. Credentials travel separately.</summary>
 public sealed record DatabaseConnectionSettings
 {
     public DatabaseConnectionSettings(DatabaseEndpoint endpoint, DatabaseConnectionOptions? options = null)

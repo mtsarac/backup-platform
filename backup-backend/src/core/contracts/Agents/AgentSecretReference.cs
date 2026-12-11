@@ -2,10 +2,6 @@ using System.Globalization;
 
 namespace BackupPlatform.Contracts.Agents;
 
-/// <summary>
-/// Wire grammar shared by enrollment tokens and agent credentials: <c>&lt;32 hex public id&gt;.&lt;43 base64url secret&gt;</c>.
-/// The public identifier selects a stored record; only the secret authenticates and is never stored by the backend.
-/// </summary>
 public static class AgentSecretReference
 {
     public const int SecretLength = 43;
@@ -21,7 +17,6 @@ public static class AgentSecretReference
         return string.Create(CultureInfo.InvariantCulture, $"{publicId:N}.{secret}");
     }
 
-    /// <summary>Strictly parses a reference without allocating diagnostics that could echo the secret.</summary>
     public static bool TryParse(string? value, out Guid publicId, out string secret)
     {
         publicId = Guid.Empty;

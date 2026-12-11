@@ -3,11 +3,6 @@ using BackupPlatform.BackupProviders.MSSQL.Discovery;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Capabilities;
 
-/// <summary>
-/// Evaluates capabilities from discovered metadata only; nothing is executed. Instance evaluation applies the edition matrix
-/// in <see cref="SqlServerCapabilityRules"/> to version, engine edition and edition family. Database evaluation narrows an
-/// instance result by restrictions that belong to a specific database (system databases, snapshots, recovery model).
-/// </summary>
 public static class SqlServerCapabilityEvaluator
 {
     public static DatabaseCapabilitySet EvaluateInstance(SqlServerInstanceInfo instance)
@@ -33,7 +28,6 @@ public static class SqlServerCapabilityEvaluator
                 "The server version could not be determined.");
         }
 
-        // Azure SQL Database reports a legacy 12.x version; its rows answer before any version gate would misjudge it.
         var edition = instance.Edition;
         var row = rule.Rows.FirstOrDefault(candidate =>
             candidate.Engine == edition.Engine && (candidate.Family is null || candidate.Family == edition.Family));
@@ -66,7 +60,6 @@ public static class SqlServerCapabilityEvaluator
         new(id, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.VersionTooOld,
             $"This edition provides the feature from SQL Server {minimum.Major}.{minimum.Minor}.");
 
-    // A database restriction is a definite negative, or an Unknown when the metadata needed to decide is missing.
     private static DatabaseCapability? Restrict(DatabaseCapability capability, SqlServerDatabaseInfo database)
     {
         var id = capability.Id;
@@ -104,8 +97,6 @@ public static class SqlServerCapabilityEvaluator
         return null;
     }
 
-    // A restriction never upgrades a result. A definite negative replaces anything but an existing negative (which keeps its own,
-    // usually more fundamental, reason); an Unknown restriction only weakens a Supported result.
     private static DatabaseCapability Narrow(DatabaseCapability current, DatabaseCapability restriction) =>
         current.Support == DatabaseCapabilitySupport.Unsupported ? current
         : restriction.Support == DatabaseCapabilitySupport.Unsupported ? restriction

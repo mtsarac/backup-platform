@@ -2,13 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
-/// <summary>
-/// The stage state machine of one restore execution; the same rules as <see cref="Backup.BackupStageTracker"/> with the restore vocabulary.
-/// Stages only move forward; a terminal stage (Completed, Failed, Cancelled) closes the timeline and nothing can follow it. Every transition
-/// is also reported as progress. The consumer of progress is untrusted for the purpose of execution: whatever it throws is swallowed, so
-/// reporting can never change an outcome. Providers report from their own threads, so every member takes the same lock; reports reach the
-/// consumer one at a time, in order.
-/// </summary>
 internal sealed class RestoreStageTracker
 {
     private readonly object _gate = new();
@@ -46,7 +39,6 @@ internal sealed class RestoreStageTracker
         }
     }
 
-    /// <summary>Moves to <paramref name="stage"/>, which must come after the current one. Entering the current stage again is a no-op (a provider reports its stages itself).</summary>
     public void Enter(RestoreExecutionStage stage)
     {
         if (!Enum.IsDefined(stage))
@@ -78,7 +70,6 @@ internal sealed class RestoreStageTracker
         }
     }
 
-    /// <summary>Reports progress inside the current stage. Ignored for any other stage and once the timeline is closed.</summary>
     public void Report(RestoreExecutionStage stage, double? percent, long? bytes, long? totalBytes)
     {
         lock (_gate)
@@ -97,10 +88,6 @@ internal sealed class RestoreStageTracker
         }
     }
 
-    /// <summary>
-    /// Forwards a provider's own progress: its stage changes are recorded (a provider owns PreparingTarget, Restoring and Finalizing) and its
-    /// numbers are passed on. Terminal stages belong to the pipeline and are ignored, as are stages that would go backwards.
-    /// </summary>
     public void Forward(RestoreProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
@@ -135,7 +122,6 @@ internal sealed class RestoreStageTracker
         {
             _consumer.Report(progress);
         }
-        // Progress consumers are untrusted: nothing they throw may reach the execution.
         catch (Exception)
         {
         }

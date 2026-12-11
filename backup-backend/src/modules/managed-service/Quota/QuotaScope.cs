@@ -5,32 +5,17 @@ namespace BackupPlatform.ManagedService.Quota;
 
 public enum QuotaScopeKind
 {
-    /// <summary>Every replica.</summary>
     All = 1,
-    /// <summary>Replicas on a storage connection whose provider type is one of the listed keys.</summary>
     ProviderType = 2,
-    /// <summary>Replicas on a storage connection whose <see cref="StorageOwnership"/> is one of the listed values.</summary>
     OwnershipType = 3,
-    /// <summary>Replicas on a storage connection whose quota scope label is one of the listed labels.</summary>
     QuotaScope = 4,
-    /// <summary>Replicas on one of the listed storage connections (by id).</summary>
     StorageConnection = 5
 }
 
-/// <summary>
-/// What a scope rule can see of one replica: the properties of the storage connection it lives on. Every selector kind reads one of these; a new
-/// provider type adds a value, never a branch here.
-/// </summary>
 public readonly record struct ReplicaStorageFacts(string ProviderType, StorageOwnership Ownership, string QuotaScope, Guid ConnectionId);
 
-/// <summary>One rule of a scope. <see cref="Values"/> are canonical (trimmed, ordinal-sorted, distinct) and empty for <see cref="QuotaScopeKind.All"/>.</summary>
 public sealed record QuotaScopeSelector(QuotaScopeKind Kind, IReadOnlyList<string> Values);
 
-/// <summary>
-/// Which replicas a policy counts: the union of its selectors. It is data (stored as JSON on the policy), so narrowing quota to
-/// platform-managed storage is a policy update and a rebuild, never a code change. Selectors match properties of the replica's storage connection
-/// (provider type, ownership, quota scope label, or the connection itself), so adding a provider needs no condition in the quota engine.
-/// </summary>
 public sealed class QuotaScopeRule : IEquatable<QuotaScopeRule>
 {
     public const int MaximumSelectors = 8;
@@ -72,7 +57,6 @@ public sealed class QuotaScopeRule : IEquatable<QuotaScopeRule>
         return false;
     }
 
-    /// <summary>Validates and canonicalizes. Two rules that select the same replicas have the same JSON.</summary>
     public static QuotaScopeRule Create(IEnumerable<QuotaScopeSelector>? selectors)
     {
         var list = selectors?.ToList() ?? [];
@@ -132,7 +116,6 @@ public sealed class QuotaScopeRule : IEquatable<QuotaScopeRule>
             values.Sort(StringComparer.Ordinal);
             canonical.Add(new QuotaScopeSelector(selector.Kind, values));
         }
-        // All already selects everything: keeping other selectors next to it would only hide what the rule really says.
         if (canonical.Any(selector => selector.Kind == QuotaScopeKind.All))
         {
             canonical = [new QuotaScopeSelector(QuotaScopeKind.All, [])];
@@ -146,7 +129,6 @@ public sealed class QuotaScopeRule : IEquatable<QuotaScopeRule>
         return new QuotaScopeRule(canonical, Serialize(canonical));
     }
 
-    /// <summary>Reads the stored (or requested) JSON form: <c>[{"kind":"providerType","values":["central"]}]</c>.</summary>
     public static QuotaScopeRule FromJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -199,7 +181,6 @@ public sealed class QuotaScopeRule : IEquatable<QuotaScopeRule>
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    /// <summary>Names only: numeric text such as "1" is rejected.</summary>
     public static QuotaScopeKind ParseKind(string? name) => name switch
     {
         "all" => QuotaScopeKind.All,
@@ -229,7 +210,6 @@ public sealed class QuotaScopeRule : IEquatable<QuotaScopeRule>
     private static string CanonicalOwnership(string value) =>
         Enum.GetNames<StorageOwnership>().FirstOrDefault(name => string.Equals(name, value, StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
 
-    /// <summary>The canonical lowercase hyphenated form; anything that is not exactly a non-empty GUID is empty (and so rejected).</summary>
     private static string CanonicalConnectionId(string value) =>
         Guid.TryParseExact(value, "D", out var id) && id != Guid.Empty ? id.ToString("D") : string.Empty;
 }

@@ -4,15 +4,6 @@ using System.Text;
 
 namespace BackupPlatform.Encryption;
 
-/// <summary>
-/// Constants and header codec of the <c>bpe</c> v2 artifact format (see docs/plan/E1_Artifact_Sifreleme_Plani.md section 4.1).
-/// The format uses only standard primitives so an artifact can be decrypted without this library or a backend.
-/// </summary>
-/// <remarks>
-/// Layout: magic(6) | version u16 BE | header_len u32 BE | header | chunk*.
-/// Header: core(33) | recipients_len u32 BE | recipients JSON (UTF-8, MAC'd as stored) | recipients_mac(32).
-/// Core: artifact_id(16) | alg u8 | chunk_size u32 BE | nonce_prefix(4) | source_size u64 BE.
-/// </remarks>
 internal static class BpeFormat
 {
     public static ReadOnlySpan<byte> Magic => "BPENC\0"u8;
@@ -99,7 +90,6 @@ internal static class BpeFormat
         return aad;
     }
 
-    /// <summary>Key id: first 16 bytes of SHA-256 over the SubjectPublicKeyInfo DER, lowercase hex.</summary>
     public static string KeyId(RSA key) =>
         Convert.ToHexStringLower(SHA256.HashData(key.ExportSubjectPublicKeyInfo())[..16]);
 
@@ -133,9 +123,7 @@ public enum BpeRecipientType
 
 public static class BpeRecipientTypes
 {
-    /// <summary>The wire name of the type (<c>tenant-wrap</c>, <c>platform-recovery</c>, <c>tenant-recovery</c>).</summary>
     public static string WireName(this BpeRecipientType type) => BpeFormat.TypeName(type);
 }
 
-/// <summary>The input is not a valid <c>bpe</c> v2 artifact, or it was tampered with or truncated.</summary>
 public sealed class BpeFormatException(string message) : Exception(message);

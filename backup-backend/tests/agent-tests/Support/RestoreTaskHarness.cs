@@ -12,7 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.AgentTests.Support;
 
-/// <summary>The real restore worker on a deterministic clock with a fake client and a fake pipeline; the only thing under test is the worker's own behaviour.</summary>
 internal sealed class RestoreTaskHarness : IAsyncDisposable
 {
     private readonly CancellationTokenSource _stop = new();
@@ -67,7 +66,6 @@ internal sealed class RestoreTaskHarness : IAsyncDisposable
 
     public void Start() => _running = Worker.RunAsync(_stop.Token);
 
-    /// <summary>A leased removal of a platform database, as the poll would hand it out.</summary>
     public AgentTaskEnvelope CleanupEnvelope(string? databaseName = null, string kind = "VerificationDatabase", string engine = "mssql", bool integrated = true)
     {
         var task = new RestoreCleanupSnapshot
@@ -195,7 +193,6 @@ internal sealed class RestoreClient(TimeProvider time) : IRestoreTaskClient
     }
 }
 
-/// <summary>An engine provider that only knows how to drop and verify: the cleanup worker never touches the restore surface.</summary>
 internal sealed class VerificationProviderFake : IDatabaseRestoreProvider, IRestoreVerificationProvider
 {
     public DatabaseEngineId Engine => DatabaseEngineId.MsSql;

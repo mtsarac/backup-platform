@@ -11,12 +11,12 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
-    [InlineData("short123456", false, "password_too_short")] // 11 characters
-    [InlineData("validlowercase123", true, null)] // 17 characters, lowercase + numbers only (no composition rules)
-    [InlineData("password1234", false, "password_common_or_breached")] // 12 characters, but common/breached
-    [InlineData("qwertyuiop12", false, "password_common_or_breached")] // 12 characters, common keyboard sequence
-    [InlineData("backupplatform", false, "password_common_or_breached")] // predictable
-    [InlineData("correct-horse-battery-staple-2026", true, null)] // valid passphrase
+    [InlineData("short123456", false, "password_too_short")]
+    [InlineData("validlowercase123", true, null)]
+    [InlineData("password1234", false, "password_common_or_breached")]
+    [InlineData("qwertyuiop12", false, "password_common_or_breached")]
+    [InlineData("backupplatform", false, "password_common_or_breached")]
+    [InlineData("correct-horse-battery-staple-2026", true, null)]
     public void PasswordPolicy_BoundaryAndBreachedListValidation(string password, bool expectedValid, string? expectedReason)
     {
         var valid = PasswordPolicy.Validate(password, out var reason);
@@ -31,7 +31,6 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         var adminAccount = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(adminAccount);
 
-        // 1. PlatformAdmin creates a new user with an initial password (sets MustChangePassword = true)
         var username = $"user_{Guid.NewGuid():N}"[..16];
         var initialPassword = "Initial-Password-123!";
         using var userResp = await admin.SendAsync(HttpMethod.Post, "/api/platform/users", new
@@ -47,7 +46,6 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         var createdUser = AgentWorld.ReadJson(userResp);
         var userId = createdUser.GetProperty("userId").GetGuid();
 
-        // 2. User logs in with initial password -> gets passwordChangeRequired = true
         var userSession = new BrowserSession(world.Factory.CreateBrowser());
         using var loginResp = await userSession.SendAsync(HttpMethod.Post, "/api/auth/login", new
         {
@@ -58,14 +56,12 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         var loginJson = AgentWorld.ReadJson(loginResp);
         Assert.True(loginJson.GetProperty("passwordChangeRequired").GetBoolean());
 
-        // 4. Restricted session is FORBIDDEN on tenant and platform endpoints
         using var platformResp = await userSession.GetAsync("/api/platform/summary");
         Assert.Equal(HttpStatusCode.Forbidden, platformResp.StatusCode);
 
         using var sessionsResp = await userSession.GetAsync("/api/auth/sessions");
         Assert.Equal(HttpStatusCode.Forbidden, sessionsResp.StatusCode);
 
-        // 5. Attempting to change password to the same initial password fails
         using var samePasswordResp = await userSession.SendAsync(HttpMethod.Post, "/api/auth/change-password", new
         {
             currentPassword = initialPassword,
@@ -74,7 +70,6 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         Assert.Equal(HttpStatusCode.BadRequest, samePasswordResp.StatusCode);
         Assert.Equal("password_same_as_current", AgentWorld.ReadJson(samePasswordResp).GetProperty("error").GetString());
 
-        // 6. Attempting to change password to a breached/short password fails
         using var breachedResp = await userSession.SendAsync(HttpMethod.Post, "/api/auth/change-password", new
         {
             currentPassword = initialPassword,
@@ -83,7 +78,6 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         Assert.Equal(HttpStatusCode.BadRequest, breachedResp.StatusCode);
         Assert.Equal("password_common_or_breached", AgentWorld.ReadJson(breachedResp).GetProperty("error").GetString());
 
-        // 7. Successful password change promotes session and enables access
         var newPassword = "New-Secure-Password-2026!";
         using var changeResp = await userSession.SendAsync(HttpMethod.Post, "/api/auth/change-password", new
         {
@@ -92,11 +86,9 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         });
         Assert.Equal(HttpStatusCode.OK, changeResp.StatusCode);
 
-        // 8. Now session CAN reach platform APIs
         using var promotedSummary = await userSession.GetAsync("/api/platform/summary");
         Assert.Equal(HttpStatusCode.OK, promotedSummary.StatusCode);
 
-        // 9. Verify password change was audited without logging password
         await using var context = fixture.CreatePlatformContext();
         var audit = await context.AuditEvents
             .Where(e => e.Action == "user.password_changed" && e.ActorUserId == new UserId(userId))
@@ -113,14 +105,12 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         var adminAccount = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(adminAccount);
 
-        // 1. Create a platform user and establish an active session
         var targetAccount = await world.SeedUserAsync(platformAdmin: true);
         var targetSession = await world.SignInAsync(targetAccount);
 
         using var initialMe = await targetSession.GetAsync("/api/platform/summary");
         Assert.Equal(HttpStatusCode.OK, initialMe.StatusCode);
 
-        // 2. PlatformAdmin assigns a temporary password
         var tempPassword = "Temporary-Password-456!";
         using var tempResp = await admin.SendAsync(HttpMethod.Post, $"/api/platform/users/{targetAccount.UserId.Value}/temporary-password", new
         {
@@ -128,11 +118,9 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         });
         Assert.Equal(HttpStatusCode.OK, tempResp.StatusCode);
 
-        // 3. Target user's existing session is IMMEDIATELY revoked (cannot reach APIs anymore)
         using var revokedReq = await targetSession.GetAsync("/api/platform/summary");
         Assert.True(revokedReq.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
 
-        // 4. Target user logs in with the temporary password -> forced change
         var newSession = new BrowserSession(world.Factory.CreateBrowser());
         using var loginResp = await newSession.SendAsync(HttpMethod.Post, "/api/auth/login", new
         {
@@ -143,7 +131,6 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         var loginJson = AgentWorld.ReadJson(loginResp);
         Assert.True(loginJson.GetProperty("passwordChangeRequired").GetBoolean());
 
-        // 5. Verify temporary password assignment audit was written with acting PlatformAdmin and without password
         await using var context = fixture.CreatePlatformContext();
         var tempAudit = await context.AuditEvents
             .Where(e => e.Action == "user.temporary_password_assigned" && e.ActorUserId == adminAccount.UserId)

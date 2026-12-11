@@ -98,7 +98,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             Assert.Null(await store.RenewLeaseAsync(command with { Now = Now.AddSeconds(140) }, Lease, default));
             Assert.Equal(BackupMutationResult.Conflict, await store.CompleteAttemptAsync(command with { Now = Now.AddSeconds(140) }, new Completion("Failed", "InternalError", null), default));
             var persisted = (await store.GetRunAsync(seed.TenantId, run.Id, default))!;
-            // The attempt keeps the truth (the agent vanished); the run keeps the operator's decision.
             Assert.Equal(BackupStatus.Cancelled, persisted.Status);
             Assert.Equal(BackupFailureCodes.Cancelled, persisted.TerminalReason);
             Assert.Equal(BackupRetryState.None, persisted.RetryState);
@@ -111,7 +110,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             Assert.Contains(persisted.Facts, fact => fact.Kind == "BackupCancellationRequested");
             Assert.Single(persisted.Facts, fact => fact.Kind == "BackupRunCancelled");
             Assert.DoesNotContain(persisted.Facts, fact => fact.Kind is "BackupRetryScheduled" or "BackupRetryStarted" or "BackupRunFailed");
-            // Nothing is scheduled, claimable or manually retryable afterwards, however much time passes.
             Assert.Empty(await store.StartDueRetriesAsync(Now.AddDays(1), 100, default));
             Assert.Equal(BackupRetryOutcome.Cancelled, (await store.RetryRunAsync(seed.TenantId, run.Id, Now.AddDays(1), default)).Outcome);
             Assert.Null(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now.AddSeconds(141), Lease, default));
@@ -170,7 +168,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(BackupMutationResult.Accepted, await store.StartAttemptAsync(command, default));
         var completion = Success(Now);
         var first = completion.Artifact!.Replicas[0];
-        // One live verified copy per destination: the second physical copy is on another storage.
         var second = first with { StorageProvider = "central", StorageTarget = "secondary", Key = "tenant/job/run/attempt/second.bak" };
         completion = completion with { Artifact = completion.Artifact with { Replicas = [first, second] } };
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command, completion, default));
@@ -208,7 +205,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(2, updatedJob.Configuration.Destinations.Count);
         Assert.Equal(2, updatedJob.Configuration.RequiredVerifiedReplicaCount);
 
-        // Start a run under single destination configuration
         var singleConfig = Configuration() with
         {
             Destinations =
@@ -225,10 +221,8 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Single(run.Configuration.Destinations);
         Assert.Equal(1, run.Configuration.RequiredVerifiedReplicaCount);
 
-        // Now modify job configuration to multi destination
         await store.UpdateJobAsync(seed.TenantId, seed.JobId, updateCommand, default);
 
-        // Verify that the run's persisted snapshot is unchanged
         var persistedRun = (await store.GetRunAsync(seed.TenantId, run.Id, default))!;
         Assert.Single(persistedRun.Configuration.Destinations);
         Assert.Equal(1, persistedRun.Configuration.RequiredVerifiedReplicaCount);
@@ -314,7 +308,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         var store = Store();
         var postgres = Configuration() with { Engine = "postgres", IntegratedSecurity = false, DatabaseCredentialReference = "pg-credential", CopyOnly = false };
         await store.UpdateJobAsync(seed.TenantId, seed.JobId, new BackupJobUpdate("PG", seed.AgentId, postgres, BackupRetryPolicy.Default, BackupOverlapPolicy.Queue), default);
-        // Admission needs the engine reported; the agent then loses it (e.g. reconfigured) before it claims.
         await using (var context = fixture.CreatePlatformContext())
         {
             context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId,
@@ -361,7 +354,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             _ => throw new ArgumentOutOfRangeException(nameof(relationship))
         };
         await using var context = fixture.CreatePlatformContext();
-        // Identifiers are selected exclusively from the fixed cases above; values remain parameters.
         var connection = (NpgsqlConnection)context.Database.GetDbConnection();
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand($"UPDATE {table} SET \"{column}\" = $1 WHERE \"Id\" = $2", connection);
@@ -398,10 +390,8 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(first.Id, claim.Run.Id);
         var pending = second.CurrentAttempt.Id;
         await using var context = fixture.CreatePlatformContext();
-        // Both attempts are number 1 of their own run; moving one under the other run would duplicate (Tenant, Run, Number).
         await AssertViolationAsync(context, PostgresErrorCodes.UniqueViolation, "IX_backup_run_attempts_TenantId_RunId_Number",
             $"UPDATE backup_run_attempts SET \"RunId\" = {first.Id} WHERE \"Id\" = {pending}");
-        // A lease token identifies exactly one attempt, so a stolen or duplicated token cannot fence two attempts at once.
         await AssertViolationAsync(context, PostgresErrorCodes.UniqueViolation, "IX_backup_run_attempts_LeaseToken",
             $"UPDATE backup_run_attempts SET \"Status\" = 2, \"LeaseToken\" = {claim.Attempt.LeaseToken}, \"LeaseExpiresAt\" = {Now.AddMinutes(2)} WHERE \"Id\" = {pending}");
         var token = Guid.NewGuid();
@@ -411,7 +401,6 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             $"UPDATE backup_run_attempts SET \"Status\" = 3, \"LeaseToken\" = {token}, \"LeaseExpiresAt\" = {Now.AddMinutes(2)} WHERE \"Id\" = {pending}");
         await AssertViolationAsync(context, PostgresErrorCodes.CheckViolation, "ck_backup_attempt_terminal",
             $"UPDATE backup_run_attempts SET \"Status\" = 5 WHERE \"Id\" = {pending}");
-        // RetryPending describes a run waiting for its next attempt; an attempt itself is never in it.
         await AssertViolationAsync(context, PostgresErrorCodes.CheckViolation, "ck_backup_run_attempts_status",
             $"UPDATE backup_run_attempts SET \"Status\" = 8 WHERE \"Id\" = {pending}");
         Assert.Equal(BackupStatus.Pending, (await store.GetRunAsync(seed.TenantId, second.Id, default))!.CurrentAttempt.Status);

@@ -83,7 +83,6 @@ public sealed class NotificationConditionTests
 
         Assert.Equal(NotificationConditionDecision.None, Active(condition, Start.AddMinutes(5)));
         Assert.Equal(1, condition.SuppressedCount);
-        // It is still down after the cooldown: the withheld notification is sent now, not lost.
         Assert.Equal(NotificationConditionDecision.Raise, Active(condition, Start.AddMinutes(16)));
         Assert.Equal("agent_offline:1#2.1", condition.EventKey(NotificationConditionDecision.Raise));
     }

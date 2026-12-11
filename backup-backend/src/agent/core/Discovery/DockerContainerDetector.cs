@@ -4,10 +4,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.Agent.Core.Discovery;
 
-/// <summary>
-/// Finds database containers through Docker's read-only local Engine API. Only published loopback-reachable TCP ports
-/// become backup endpoints; container environment variables and credentials are never requested.
-/// </summary>
 public sealed class DockerContainerDetector : IInstanceDetector
 {
     private const int MaximumOutputCharacters = 256 * 1024;
@@ -77,7 +73,6 @@ public sealed class DockerContainerDetector : IInstanceDetector
             .ToList();
         if (classified.Count == 0 && DiscoveryParsers.EngineOfImage(container.Image) is { } engineByImage)
         {
-            // No exposed port at all: the image still says what runs inside, on that engine's well-known container port.
             var port = engineByImage == DiscoveryEngines.MsSql ? DiscoveryParsers.MssqlDefaultPort : DiscoveryParsers.PostgreSqlDefaultPort;
             classified = [(new DockerPortMapping(null, port), engineByImage)];
         }

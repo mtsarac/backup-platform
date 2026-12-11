@@ -3,7 +3,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.StorageProviders.Central;
 
-/// <summary>Checks the configured central mount before operations and across writes.</summary>
 public sealed partial class CentralMountGuard
 {
     public static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
@@ -36,7 +35,6 @@ public sealed partial class CentralMountGuard
         _uuidDirectory = uuidDirectory;
     }
 
-    /// <exception cref="StorageException"><see cref="StorageFailureKind.InvalidConfiguration"/> when the mount is missing, unreadable or stale.</exception>
     public void EnsureMounted() => _ = GetMount();
 
     public Action BeginWrite()
@@ -131,7 +129,6 @@ public sealed partial class CentralMountGuard
 
     internal sealed record MountEntry(string MountId, string Device, string FsType, string Source);
 
-    /// <summary>The last entry for <paramref name="mountPoint"/>: a later mount hides an earlier one.</summary>
     internal static MountEntry? Find(string mountInfo, string mountPoint)
     {
         MountEntry? found = null;

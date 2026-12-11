@@ -63,7 +63,6 @@ public sealed class PostgreSqlPlatformAgentSettingsStore(DbContextOptions<Platfo
             }
             catch (DbUpdateException) when (attempt < MaximumAttempts)
             {
-                // A concurrent insert or update won; re-read and re-apply.
             }
         }
     }

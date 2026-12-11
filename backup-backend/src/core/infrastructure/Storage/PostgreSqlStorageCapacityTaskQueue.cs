@@ -30,7 +30,6 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         var pending = await PendingAsync(db, tenantId, connectionId, now, cancellationToken);
         if (pending.Count > 0)
         {
-            // Settling a round may have saved a snapshot or pruned tasks; keep that.
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return Pending(pending[0]);
@@ -137,7 +136,6 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         var json = JsonSerializer.Serialize(result);
         if (task.CompletedAt is not null) return task.CompletionJson is { } saved && JsonSerializer.Deserialize<CapacityProbeTaskResult>(saved) == result ? BackupMutationResult.Accepted : BackupMutationResult.Conflict;
         if (!await IsLiveAsync(db, identity, task, request.LeaseToken, now, cancellationToken)) return BackupMutationResult.Conflict;
-        // Agent free text can contain provider credentials; only a bounded public failure code is ever kept.
         task.Complete(now, json);
         await SettleRoundAsync(db, task, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -145,7 +143,6 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         return BackupMutationResult.Accepted;
     }
 
-    /// <summary>The probes of this connection that can still be answered. The others are closed here, and a round none of whose probes remains is settled into a snapshot.</summary>
     private async Task<IReadOnlyList<StorageCapacityTask>> PendingAsync(PlatformDbContext db, TenantId tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tasks = await db.StorageCapacityTasks.Where(t => t.TenantId == tenantId && t.ConnectionId == connectionId && t.CompletedAt == null)
@@ -166,10 +163,6 @@ public sealed class PostgreSqlStorageCapacityTaskQueue(DbContextOptions<Platform
         return live;
     }
 
-    /// <summary>
-    /// Saves the outcome of a round once none of its tasks is pending: the lowest free space any agent measured (the worst case), otherwise the first failure,
-    /// otherwise that no agent answered in time.
-    /// </summary>
     private async Task SettleRoundAsync(PlatformDbContext db, StorageCapacityTask finished, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var round = await db.StorageCapacityTasks.Where(t => t.TenantId == finished.TenantId && t.ConnectionId == finished.ConnectionId && t.RoundId == finished.RoundId)

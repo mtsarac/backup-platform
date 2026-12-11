@@ -1,6 +1,5 @@
 namespace BackupPlatform.ManagedService.Quota;
 
-/// <summary>A nonempty quota policy identity.</summary>
 public sealed record QuotaPolicyId
 {
     public QuotaPolicyId(Guid value)

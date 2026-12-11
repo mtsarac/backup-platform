@@ -6,11 +6,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// Retry and cancellation against the real backend, the real published Agent.Host and a real SQL Server. Transient failures are produced
-/// by pointing the job at a <see cref="TcpForwarder"/> whose port is closed (connection refused) until the test opens it: the real agent
-/// pre-check fails for real and the real agent classifies it. Missing runtime configuration fails explicitly (see MsSqlManualAgentSmokeTests).
-/// </summary>
 public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan BackoffSeconds = TimeSpan.FromSeconds(3);
@@ -31,7 +26,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         var trace = new Trace();
         await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
 
-        // Attempt 1 hits a closed port: a real, retryable connectivity failure that schedules a retry instead of ending the run.
         var scheduled = await WaitAsync(tenant, runId, host, trace, detail => Retry(detail).GetProperty("state").GetString() == "Scheduled");
         Assert.Equal("RetryPending", scheduled.GetProperty("status").GetString());
         var first = Assert.Single(Attempts(scheduled));
@@ -49,7 +43,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         Assert.InRange((nextAttemptAt - first.GetProperty("completedAt").GetDateTimeOffset()).TotalSeconds,
             BackoffSeconds.TotalSeconds - 0.01, BackoffSeconds.TotalSeconds + 0.01);
 
-        // The outage ends during the backoff window; the scheduled retry must now succeed.
         forwarder.Start();
         var detail = await WaitAsync(tenant, runId, host, trace, IsTerminal);
         Assert.Equal("Succeeded", detail.GetProperty("status").GetString());
@@ -82,7 +75,7 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
     {
         await using var sql = new OrchestrationSqlSource();
         await sql.InitializeAsync();
-        await using var forwarder = new TcpForwarder(sql.Host, sql.Port); // never started: every attempt is refused
+        await using var forwarder = new TcpForwarder(sql.Host, sql.Port);
         await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true);
         var tenant = await world.CreateTenantAsync();
         await world.EntitleAsync(tenant.Tenant);
@@ -115,7 +108,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         });
         Assert.True(attempts[1].GetProperty("createdAt").GetDateTimeOffset() >= nextAttemptAt);
 
-        // Several retry-scan intervals (5s each by default) later nothing may have changed, and the agent has nothing to claim.
         await AssertStableAsync(tenant, runId, host, TimeSpan.FromSeconds(8), current =>
         {
             Assert.Equal("Failed", current.GetProperty("status").GetString());
@@ -163,7 +155,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         Assert.NotEqual(JsonValueKind.Null, cancelled.GetProperty("completedAt").ValueKind);
         trace.Observe(cancelled);
 
-        // The outage ends and well over a retry-scan interval passes: a cancelled run must never be revived by the scheduler or a poll.
         forwarder.Start();
         await AssertStableAsync(tenant, runId, host, TimeSpan.FromSeconds(8), current =>
         {
@@ -185,7 +176,7 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
     [Fact]
     public async Task ManualRetryOfNonRetryableFailureRunsANewAttemptOnTheSameRun()
     {
-        await using var sql = new OrchestrationSqlSource(); // deliberately not initialised yet: the database does not exist
+        await using var sql = new OrchestrationSqlSource();
         await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true);
         var tenant = await world.CreateTenantAsync();
         await world.EntitleAsync(tenant.Tenant);
@@ -204,7 +195,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         Assert.False(first.GetProperty("retryable").GetBoolean());
         await AssertStableAsync(tenant, runId, host, TimeSpan.FromSeconds(6), current => Assert.Single(Attempts(current)));
 
-        // The operator fixes the cause and asks for a retry: same run, new attempt, monotonic number.
         await sql.InitializeAsync();
         using var retried = await tenant.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{tenant.Tenant.Id.Value}/backup-runs/{runId}/retry");
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
@@ -277,7 +267,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         }
     }
 
-    /// <summary>Negative assertions need a bounded observation window: poll the run for <paramref name="window"/> and check the invariant every time.</summary>
     private static async Task AssertStableAsync(TenantSetup tenant, Guid runId, AgentHostSmokeProcess host, TimeSpan window, Action<JsonElement> invariant)
     {
         var until = DateTimeOffset.UtcNow + window;
@@ -290,7 +279,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         while (DateTimeOffset.UtcNow < until);
     }
 
-    // A capacity probe of the agent's local storage connection is not backup work; the background probe scan may hand one out at any time.
     private static async Task AssertNoTaskAsync(AgentWorld world, EnrolledAgent agent)
     {
         using var poll = await world.PollAsync(agent);
@@ -298,7 +286,6 @@ public sealed class MsSqlRetryAgentSmokeTests(PostgreSqlFixture database, ITestO
         Assert.All(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray(), task => Assert.Equal("capacity-probe", task.GetProperty("type").GetString()));
     }
 
-    /// <summary>Distinct consecutive run statuses observed while polling, for diagnostics ("Pending -> Running -> RetryPending -> ...").</summary>
     private sealed class Trace
     {
         private readonly List<string> _states = ["Pending"];

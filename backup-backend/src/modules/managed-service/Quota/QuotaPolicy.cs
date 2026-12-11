@@ -1,18 +1,8 @@
 namespace BackupPlatform.ManagedService.Quota;
 
-/// <summary>
-/// HOW usage is counted and enforced; the limit itself comes from the plan or the subscription override. A policy is data: the seeded
-/// default (<see cref="DefaultKey"/>) holds the first commercial behaviour, and changing what is counted or when runs are refused is an update
-/// of a row, never a code change. Plans point at a policy by its <see cref="Key"/>; a plan without one uses the default policy.
-/// </summary>
-/// <remarks>
-/// <see cref="Version"/> grows on every change. A stored usage projection records the policy version it was computed under, so a projection
-/// computed under an older version is recognised as stale and recomputed before anyone relies on it.
-/// </remarks>
 public sealed class QuotaPolicy
 {
     public const string DefaultKey = "default";
-    /// <summary>Fixed so the migration's seed row and the code agree without a lookup.</summary>
     public static readonly QuotaPolicyId DefaultId = new(Guid.Parse("14e8fce9-11ed-47a9-aa04-b6ead7a8cd3d"));
     public const int DefaultWarningThresholdPercent = 80;
     public const int DefaultCriticalThresholdPercent = 90;
@@ -47,7 +37,6 @@ public sealed class QuotaPolicy
     }
 
     public QuotaPolicyId Id { get; private set; }
-    /// <summary>The reference a plan stores in <c>QuotaPolicyReference</c>; lowercase, unique, never changed after creation.</summary>
     public string Key { get; private set; }
     public string Name { get; private set; }
     public string NormalizedName { get; private set; }
@@ -57,9 +46,7 @@ public sealed class QuotaPolicy
     public QuotaEnforcementMode EnforcementMode { get; private set; }
     public int WarningThresholdPercent { get; private set; }
     public int CriticalThresholdPercent { get; private set; }
-    /// <summary>A disabled policy is no longer picked by plans; tenants that referenced it use the default policy.</summary>
     public bool Enabled { get; private set; }
-    /// <summary>Exactly one policy is the default; it is the one the migration seeds, it is always enabled and applies to every plan without a reference.</summary>
     public bool IsDefault { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -77,7 +64,6 @@ public sealed class QuotaPolicy
         return effective;
     }
 
-    /// <summary>Returns false, leaving <see cref="Version"/> and <see cref="UpdatedAt"/> untouched, when every value is already current.</summary>
     public bool Update(
         string name, QuotaAccountingMode accountingMode, QuotaScopeRule includedStorageScopes, QuotaEnforcementMode enforcementMode,
         int warningThresholdPercent, int criticalThresholdPercent, bool enabled, DateTimeOffset now)

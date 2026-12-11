@@ -249,7 +249,7 @@ public sealed class DeleteReplicaTaskWorkerTests
     {
         if (OperatingSystem.IsWindows())
         {
-            return; // Creating symlinks on Windows requires an OS privilege not guaranteed to test processes.
+            return;
         }
         await using var harness = new DeleteReplicaHarness();
         var envelope = harness.Envelope();

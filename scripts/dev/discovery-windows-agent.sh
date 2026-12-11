@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Disposable Windows console Agent on the VM for the Database Auto Discovery acceptance, enrolled into the stack of discovery-stack.sh
-# (which must listen on BP_DISC_PUBLIC_HOST, default 192.168.122.1). The VM's own BackupAgent service and identity are never touched: the agent is a hidden
-# console process inside its own owned BackupAgentSmoke-<hex> root (scripts/windows/R1-Console-Agent.ps1), removed by 'down' together with the temporary
-# trust anchor. The VM's SQL login is entered through the API (database-logins), never injected into the agent.
-#   discovery-windows-agent.sh up | down | stop | start | log
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -62,7 +57,7 @@ PY
     "${console[@]}" -Action start -RootDirectory "$windows_root" -BackendUri "$SERVER"
     printf 'Windows discovery agent running (root %s)\n' "$windows_root" ;;
 stop) "${console[@]}" -Action stop -RootDirectory "$(root)" ;;
-refresh-secret)  # replaces the SQL login file of an existing root and restarts the agent
+refresh-secret)
     BP_MSSQL_PROFILE=windows load_local_env
     "$0" stop
     python3 - "$RUNTIME_DIR/sql.json" <<'PY'

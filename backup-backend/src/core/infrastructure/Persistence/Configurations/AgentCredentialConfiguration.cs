@@ -6,11 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BackupPlatform.Infrastructure.Persistence.Configurations;
 
-/// <summary>
-/// Credential generations keep their history (revoked rows are never deleted) and never hold plaintext.
-/// Partial unique indexes bound each agent to at most one active and one pending credential, so rotation can
-/// never leave an unbounded set of valid secrets even if application logic regressed.
-/// </summary>
 internal sealed class AgentCredentialConfiguration : IEntityTypeConfiguration<AgentCredential>
 {
     public void Configure(EntityTypeBuilder<AgentCredential> builder)

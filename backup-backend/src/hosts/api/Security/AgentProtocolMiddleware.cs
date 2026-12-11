@@ -5,17 +5,10 @@ using BackupPlatform.Contracts.Protocol;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>Endpoint metadata: the caller must declare a compatible protocol in <see cref="AgentProtocolHeader"/>.</summary>
 public sealed class RequiresAgentProtocol { }
 
-/// <summary>The protocol version the current request declared; set only after the gate accepted it.</summary>
 public sealed record AgentProtocolFeature(ProtocolVersion Version);
 
-/// <summary>
-/// Enforces the protocol window on heartbeat, poll and push-channel requests, after authentication and rate limiting
-/// (so an unauthenticated caller learns nothing about the window and a mismatched agent cannot bypass throttling).
-/// Rejection is a 400 with a machine-readable code and action so an agent can tell "upgrade me" from "retry later".
-/// </summary>
 public sealed class AgentProtocolMiddleware(RequestDelegate next, AgentProtocolGate gate, AgentSecurityOptions options)
 {
     public async Task InvokeAsync(HttpContext context)

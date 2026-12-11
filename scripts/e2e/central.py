@@ -25,7 +25,7 @@ def backend_file(key):
 @scenario("storage/central-backup-hash-download-restore")
 def central(t):
     tg = matrix.targets(t, t.agents())["fedora-pg"]
-    res = matrix.db_roundtrip(t, tg, "central", [central_dest(t)], tag="central-")  # backup, restore into a new database, source vs restored row count + hash
+    res = matrix.db_roundtrip(t, tg, "central", [central_dest(t)], tag="central-")
     art = t.call("GET", f"/backup-artifacts/{res['artifactId']}")
     assert sorted({r["storageProvider"] for r in art["replicas"]}) == ["central"], f"replicas {[r['storageProvider'] for r in art['replicas']]}"
     rep = art["replicas"][0]

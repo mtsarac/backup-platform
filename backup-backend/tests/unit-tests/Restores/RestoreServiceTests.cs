@@ -13,7 +13,6 @@ using static BackupPlatform.UnitTests.RestoreFixtures;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>The restore service against a recording fake store: request mapping, store commands, view and snapshot projection and the fixed sentences.</summary>
 public sealed class RestoreServiceTests
 {
     private static readonly TenantId Tenant = TenantId.New();
@@ -69,7 +68,6 @@ public sealed class RestoreServiceTests
         return Terminal(completion);
     }
 
-    // ---- StartAsync: mapping of store outcomes ----
 
     [Fact]
     public async Task ACreatedRestoreIsStartedAndReturnedWithoutItsResult()
@@ -191,7 +189,6 @@ public sealed class RestoreServiceTests
     public void AnUnknownRejectionFallsBackToTheNoAccessibleReplicaMessage() =>
         Assert.Equal(RestoreService.RejectionMessage(RestoreSourceRejection.NoAccessibleReplica), RestoreService.RejectionMessage((RestoreSourceRejection)99));
 
-    // ---- StartAsync: what the store is asked ----
 
     [Fact]
     public async Task TheStoreReceivesAFullyValidatedCommand()
@@ -320,7 +317,6 @@ public sealed class RestoreServiceTests
         Assert.Empty(h.Store.Calls);
     }
 
-    // ---- reading and cancelling ----
 
     [Fact]
     public async Task GettingARestoreReturnsTheDetailViewWithItsResult()
@@ -388,7 +384,6 @@ public sealed class RestoreServiceTests
         Assert.NotNull(view.Result);
     }
 
-    // ---- listing ----
 
     [Fact]
     public async Task ListingPassesTheFiltersThroughUnchanged()
@@ -433,7 +428,6 @@ public sealed class RestoreServiceTests
         Assert.Equal(0, page.TotalCount);
     }
 
-    // ---- the target agent ----
 
     [Fact]
     public async Task ClaimingPassesTheIdentityTheClockAndTheConfiguredDurations()
@@ -621,7 +615,6 @@ public sealed class RestoreServiceTests
         Assert.Empty(h.Store.Calls);
     }
 
-    // ---- the fixed sentences ----
 
     private static List<string> AllFailureCodeConstants() => typeof(RestoreFailureCodes)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -703,7 +696,6 @@ public sealed class RestoreServiceTests
     public void AnUndefinedTargetStateIsTreatedAsUnknownNeverAsHealthy() =>
         Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.Unknown), RestoreService.TargetStateSummary((RestoreTargetState)99));
 
-    // ---- ToSnapshot ----
 
     private static (RestoreOperation Operation, BackupReplica Replica, RestoreClaim Claim) Claimed(bool agentLocal = false, RestoreOptions? options = null)
     {
@@ -813,11 +805,9 @@ public sealed class RestoreServiceTests
         Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("secret", json, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(replica.Key, json);
-        // The only filesystem-shaped value is the relative storage key.
         Assert.DoesNotContain("\\\\", json);
     }
 
-    // ---- ToView ----
 
     [Fact]
     public void APendingRestoreIsProjectedWithNoOutcomeYet()

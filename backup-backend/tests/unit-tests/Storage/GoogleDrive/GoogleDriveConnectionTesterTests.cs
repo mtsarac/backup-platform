@@ -110,7 +110,7 @@ public sealed class GoogleDriveConnectionTesterTests
         public Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken)
         {
             ExistsCalled = true;
-            return Task.FromResult(false); // absence verified
+            return Task.FromResult(false);
         }
 
         public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) => Task.FromResult<StorageObjectMetadata?>(null);

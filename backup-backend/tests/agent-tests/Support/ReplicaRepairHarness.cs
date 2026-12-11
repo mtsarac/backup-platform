@@ -69,7 +69,6 @@ internal sealed class ReplicaRepairHarness : IAsyncDisposable
         ]
     };
 
-    /// <summary>The only name the backend accepts for this lease: the lease-specific repair file beside the source object.</summary>
     public static string ExpectedTargetKey(ReplicaRepairTaskSnapshot task, ReplicaRepairSourceContract source) =>
         source.StorageKey[..source.StorageKey.LastIndexOf('/')] + "/" + ManagedBackupLayout.RepairFileName(task.OperationId, task.LeaseToken);
 
@@ -145,7 +144,6 @@ internal sealed class RepairClient(TimeProvider time, ConcurrentQueue<string> ev
     }
 }
 
-/// <summary>Hands out the registered provider for a scope's connection and records every scope, as the real factory binds them to a lease.</summary>
 internal sealed class RepairStorage : ITaskStorageProviderFactory
 {
     private readonly Dictionary<Guid, IStorageProvider> _providers = [];
@@ -172,7 +170,6 @@ internal sealed class MemoryRepairProvider(string providerId, string name, Concu
     public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read, StorageCapabilityIds.Delete]);
     public Func<StorageException>? PutFailure { get; set; }
     public Func<StorageException>? OpenFailure { get; set; }
-    /// <summary>Runs after the bytes are stored and before the put returns, like a transfer that is still in flight.</summary>
     public Func<CancellationToken, Task>? DuringPut { get; set; }
     public long[] ReportedProgress { get; set; } = [];
     public bool CorruptOnPut { get; set; }

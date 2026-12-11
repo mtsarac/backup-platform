@@ -6,7 +6,6 @@ namespace BackupPlatform.AgentTests;
 
 public sealed class DiscoveryParserTests
 {
-    // ---- docker -------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("mcr.microsoft.com/mssql/server:2022-latest", 1433, DiscoveryEngines.MsSql)]
@@ -30,7 +29,6 @@ public sealed class DiscoveryParserTests
         Assert.Equal(DiscoverySourceStates.Disabled, result.Status);
     }
 
-    // ---- TDS / PostgreSQL handshake -----------------------------------------------------------------------------
 
     [Fact]
     public void The_prelogin_request_is_a_well_formed_47_byte_tds_packet()
@@ -46,7 +44,6 @@ public sealed class DiscoveryParserTests
     [Fact]
     public void A_prelogin_answer_yields_the_server_version()
     {
-        // SQL Server 16.0.4135: header, VERSION option (offset 6, length 6) then ENCRYPTION option, terminator, data.
         byte[] response =
         [
             0x04, 0x01, 0x00, 0x20, 0x00, 0x00, 0x01, 0x00,
@@ -57,7 +54,6 @@ public sealed class DiscoveryParserTests
             0x00,
         ];
 
-        // Offsets are relative to the payload, which starts after the 8-byte header.
         Assert.True(DiscoveryParsers.TryParsePreLoginResponse(response, out var version));
         Assert.Equal("16.0.4135", version);
     }
@@ -71,7 +67,6 @@ public sealed class DiscoveryParserTests
         Assert.Null(version);
         Assert.False(DiscoveryParsers.TryParsePreLoginResponse([0x45, 0, 0, 0, 0, 0, 0, 0, 0], out _));
         Assert.False(DiscoveryParsers.TryParsePreLoginResponse([0x04, 0x01], out _));
-        // An offset pointing past the packet is ignored, not read.
         Assert.True(DiscoveryParsers.TryParsePreLoginResponse([0x04, 0x01, 0x00, 0x0F, 0, 0, 1, 0, 0x00, 0x00, 0xF0, 0x00, 0x06, 0xFF, 0x00], out var bogus));
         Assert.Null(bogus);
     }
@@ -86,7 +81,6 @@ public sealed class DiscoveryParserTests
         Assert.False(DiscoveryParsers.IsPostgreSqlSslAnswer((byte)'E'));
     }
 
-    // ---- configuration files and tools --------------------------------------------------------------------------
 
     [Theory]
     [InlineData("port = 5433", 5433)]

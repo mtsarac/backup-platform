@@ -112,7 +112,7 @@ public sealed class DownloadTaskWorkerTests
     [Fact]
     public async Task A_provider_symlink_escape_cannot_read_an_outside_file()
     {
-        if (OperatingSystem.IsWindows()) return; // Creating links requires an elevated privilege on Windows; containment is shared by both platforms.
+        if (OperatingSystem.IsWindows()) return;
         await using var harness = new DownloadTaskHarness();
         var outside = Path.Combine(Path.GetTempPath(), "download-outside-" + Guid.NewGuid().ToString("N"));
         await File.WriteAllBytesAsync(outside, [1, 2, 3]);

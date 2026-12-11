@@ -12,11 +12,6 @@ using static BackupPlatform.IntegrationTests.RestoreWorld;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Isolated restore verification and the cleanup it owes, through the real store and database: the backend names the disposable database before anything exists, an
-/// agent that dies leaves a tracked removal rather than an unknown leftover, removal is leased, fenced, tenant-bound and bounded, and a rollback copy is only ever removed
-/// after its guarded retention and an explicit request.
-/// </summary>
 public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string RollbackName = "bp_old_0123456789abcdef0123456789abcdef";
@@ -108,7 +103,6 @@ public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : I
         await CreateVerificationAsync(seed, store, At(0));
         var claim = await RunToAsync(store, seed.Agent, At(1));
 
-        // No report, or a failed check, cannot be a success; the lease stays and the agent may report the truth.
         Assert.Equal(BackupMutationResult.Conflict, await CompleteAsync(store, claim, At(30), new RestoreCompletion(RestoreStatus.Succeeded, null, RestoreTargetState.NotModified, null, true)));
         var failedCheck = "{\"verification\":{\"checks\":[{\"checkId\":\"integrity\",\"status\":\"Failed\",\"reasonCode\":\"x\",\"message\":\"m\"}],\"cleanup\":\"Dropped\"}}";
         Assert.Equal(BackupMutationResult.Conflict, await CompleteAsync(store, claim, At(30), new RestoreCompletion(RestoreStatus.Succeeded, null, RestoreTargetState.NotModified, failedCheck, true)));
@@ -125,8 +119,6 @@ public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : I
         var operation = await CreateVerificationAsync(seed, store, At(0));
         var claim = await RunToAsync(store, seed.Agent, At(1));
 
-        // The agent never reports; the lease expires.
-        // The database is shared by this class's tests, so other tests' expired leases may be swept too.
         Assert.True(await store.ExpireStaleAsync(At(1) + Lease + TimeSpan.FromSeconds(1), default) >= 1);
         var lost = await _world.OperationAsync(operation.Id);
         Assert.Equal((RestoreStatus.AgentLost, RestoreCleanupState.Pending), (lost.Status, lost.Cleanup.State));
@@ -137,7 +129,6 @@ public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : I
         Assert.Equal(operation.Id, cleanup.Operation.Id);
         Assert.Equal(operation.DatabaseName, cleanup.Operation.Cleanup.DatabaseName);
         Assert.Equal("mssql", cleanup.Engine);
-        // Leased once: a second poll gets nothing, and a wrong token or another operation's id is refused.
         Assert.Null(await _world.Store().ClaimCleanupAsync(seed.TenantId, seed.AgentId, leasedAt.AddSeconds(1), CleanupLease, default));
         Assert.Equal(BackupMutationResult.Conflict, await store.CompleteCleanupAsync(seed.TenantId, seed.AgentId, operation.Id, Guid.NewGuid(), true, null, leasedAt.AddSeconds(2), default));
         Assert.Equal(BackupMutationResult.NotFound, await store.CompleteCleanupAsync(seed.TenantId, seed.AgentId, Guid.NewGuid(), cleanup.LeaseToken, true, null, leasedAt.AddSeconds(2), default));
@@ -167,7 +158,6 @@ public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : I
             var row = await _world.OperationAsync(operation.Id);
             Assert.Equal((attempt, "database-in-use"), (row.Cleanup.Attempts, row.Cleanup.LastFailureCode));
             if (attempt == RestoreCleanup.MaxAutomaticAttempts) break;
-            // Not due yet: nothing is offered before the backoff has passed.
             Assert.Null(await store.ClaimCleanupAsync(seed.TenantId, seed.AgentId, clock.AddSeconds(2), CleanupLease, default));
             clock = row.Cleanup.NextAttemptAt!.Value;
         }
@@ -202,7 +192,6 @@ public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : I
         Assert.Equal(RestoreCleanupRequestOutcome.NotFound, (await store.RequestCleanupAsync(other.TenantId, operation.Id, At(60), TimeSpan.Zero, null, default)).Outcome);
         Assert.Equal(BackupMutationResult.NotFound, await store.CompleteCleanupAsync(other.TenantId, other.AgentId, operation.Id, Guid.NewGuid(), true, null, At(60), default));
 
-        // The owning agent is busy with a live restore: housekeeping waits.
         await _world.CreateAsync(seed, store, At(20));
         await MustClaimAsync(store, seed.Agent, At(21));
         Assert.Null(await store.ClaimCleanupAsync(seed.TenantId, seed.AgentId, At(22), CleanupLease, default));
@@ -244,7 +233,6 @@ public sealed class RestoreVerificationStoreTests(PostgreSqlFixture fixture) : I
         Assert.Empty((await store.ListAsync(other.TenantId, new RestoreQuery(new ListQuery(), ArtifactId: seed.ArtifactId, Purpose: RestorePurpose.Verification), default)).Items);
     }
 
-    // ---- the rollback copy -------------------------------------------------------------------------------------------------
 
     private async Task<RestoreOperation> ReplacedWithRollbackAsync(RestoreSeed seed, RestoreStoreFacade store)
     {

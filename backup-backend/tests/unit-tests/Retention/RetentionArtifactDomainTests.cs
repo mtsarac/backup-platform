@@ -2,7 +2,6 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>What the artifact does to its replicas: automatic expiry, manual delete, cancel, and the state derived from them.</summary>
 public sealed class RetentionArtifactDomainTests
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(10);
@@ -12,7 +11,6 @@ public sealed class RetentionArtifactDomainTests
 
     private static BackupArtifact Artifact(int replicas = 1) => RetentionDomain.Artifact(RetentionDomain.Policy(Keep, Grace), replicas);
 
-    /// <summary>Claims one replica's physical delete once its grace period is over and returns the lease token.</summary>
     private static Guid Claim(BackupReplica replica)
     {
         var token = Guid.NewGuid();
@@ -20,7 +18,6 @@ public sealed class RetentionArtifactDomainTests
         return token;
     }
 
-    // ---- derived state ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void ASingleReplicaArtifactFollowsItsReplicaThroughTheWholeLifecycle()
@@ -75,14 +72,12 @@ public sealed class RetentionArtifactDomainTests
         var claimed = artifact.Replicas[0];
         Claim(claimed);
 
-        // The administrator cancels: the two replicas still in their grace period come back, the one being deleted does not.
         Assert.Equal(2, artifact.CancelDelete(Expiry));
 
         Assert.Equal(BackupArtifactState.Available, artifact.State);
         Assert.Equal(BackupReplicaStatus.Deleting, claimed.Status);
     }
 
-    // ---- automatic retention ----------------------------------------------------------------------------------------------------
 
     [Fact]
     public void RetentionDoesNothingOneTickBeforeExpiryAndActsAtTheExactExpiry()
@@ -111,7 +106,6 @@ public sealed class RetentionArtifactDomainTests
             Assert.Equal(BackupDeleteReason.RetentionExpired, replica.DeleteReason);
             Assert.Null(replica.DeleteRequestedByUserId);
             Assert.Equal(scanAt, replica.DeleteRequestedAt);
-            // Counted from when retention acted, so a scan that runs late never shortens the time the backup stays recoverable.
             Assert.Equal(scanAt + Grace, replica.DeleteAfter);
             Assert.True(replica.IsUsable);
         });
@@ -136,7 +130,6 @@ public sealed class RetentionArtifactDomainTests
     public void RetentionMovesOnlyAvailableReplicasAndLeavesALiveDeleteAlone()
     {
         var artifact = Artifact(replicas: 3);
-        // An administrator started a delete earlier; one replica is already being deleted when the others are cancelled back to Available.
         artifact.RequestDelete(Expiry.AddDays(-1), Guid.NewGuid());
         var running = artifact.Replicas[0];
         var token = Guid.NewGuid();
@@ -184,7 +177,6 @@ public sealed class RetentionArtifactDomainTests
         Assert.Equal(BackupArtifactState.Available, artifact.State);
     }
 
-    // ---- cancel -----------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void CancellingBeforeExpiryRestoresTheReplicasWithoutPinningAndLeavesNoDeleteBookkeeping()
@@ -203,7 +195,6 @@ public sealed class RetentionArtifactDomainTests
             Assert.Null(replica.DeleteRequestedByUserId);
             Assert.Null(replica.DeleteAfter);
         });
-        // Still subject to automatic retention once it expires for real.
         Assert.Equal(2, artifact.ApplyRetention(Expiry));
     }
 
@@ -252,7 +243,6 @@ public sealed class RetentionArtifactDomainTests
         Assert.Equal(first, artifact.RetentionPinnedAt);
     }
 
-    // ---- manual delete ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void ManualDeleteSoftDeletesWithTheArtifactsGraceTheRequesterAndNoPhysicalDelete()
@@ -324,7 +314,6 @@ public sealed class RetentionArtifactDomainTests
         artifact.RequestDelete(RetentionDomain.Accepted.AddDays(1), null);
         var gone = artifact.Replicas[0];
         Assert.True(gone.CompleteDelete(Claim(gone), gone.DeleteAfter!.Value));
-        // The other replica comes back through a cancel (the gone one stays gone) and is then deleted manually again.
         var goneAt = gone.DeleteAfter!.Value;
         Assert.Equal(1, artifact.CancelDelete(goneAt));
         var back = artifact.Replicas[1];

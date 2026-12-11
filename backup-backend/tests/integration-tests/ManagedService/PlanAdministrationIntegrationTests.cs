@@ -39,7 +39,6 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
             var reply = await CallAsync(setup.Admin, method, path, body);
             Assert.True(reply.Status == HttpStatusCode.Forbidden, $"{method} {path} returned {reply.Status}.");
         }
-        // Rejected calls changed nothing and recorded nothing for the caller.
         Assert.Equal(plansBefore, (await CallAsync(platform, HttpMethod.Get, "/api/platform/plans?pageSize=100")).Json.GetProperty("totalCount").GetInt32());
         Assert.Empty(await RowsOfAsync(fixture, setup.Tenant.Id));
         await using var context = fixture.CreatePlatformContext();
@@ -97,7 +96,6 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
         var admin = await world.SignInAsync(account);
         var name = UniqueName("Custom");
 
-        // A custom 50 GB plan and an unlimited plan are plain new rows.
         var created = await CallAsync(admin, HttpMethod.Post, "/api/platform/plans", new { name = $"  {name.ToUpperInvariant()}  ", storageLimitBytes = 50 * Gb });
         Assert.Equal(HttpStatusCode.Created, created.Status);
         var planId = created.Json.GetProperty("planId").GetGuid();
@@ -126,11 +124,9 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
             Assert.Equal(HttpStatusCode.BadRequest, rejected.Status);
             Assert.Equal((field, code), (rejected.Json.GetProperty("field").GetString(), rejected.Json.GetProperty("code").GetString()));
         }
-        // Case and whitespace do not make a different plan.
         var duplicate = await CallAsync(admin, HttpMethod.Post, "/api/platform/plans", new { name = $" {name.ToLowerInvariant()} ", storageLimitBytes = Gb });
         Assert.Equal((HttpStatusCode.Conflict, "plan_name_taken"), (duplicate.Status, duplicate.Error));
 
-        // A plan may only name a quota policy that exists.
         var unknownPolicy = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{planId}", new { name, storageLimitBytes = 50 * Gb, quotaPolicyReference = "std-1" });
         Assert.Equal((HttpStatusCode.NotFound, "quota_policy_not_found"), (unknownPolicy.Status, unknownPolicy.Error));
         var policy = await CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", new
@@ -144,7 +140,6 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
         var edited = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{planId}", new { name = name + " v2", storageLimitBytes = 60 * Gb, quotaPolicyReference = "std-1" });
         Assert.Equal(HttpStatusCode.OK, edited.Status);
         Assert.Equal((60_000_000_000L, "std-1"), (edited.Json.GetProperty("storageLimitBytes").GetInt64(), edited.Json.GetProperty("quotaPolicyReference").GetString()));
-        // Identical values: success, nothing written, nothing audited.
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{planId}", new { name = name + " v2", storageLimitBytes = 60 * Gb, quotaPolicyReference = "std-1" })).Status);
         var clash = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{planId}", new { name = "5 GB", storageLimitBytes = Gb });
         Assert.Equal((HttpStatusCode.Conflict, "plan_name_taken"), (clash.Status, clash.Error));

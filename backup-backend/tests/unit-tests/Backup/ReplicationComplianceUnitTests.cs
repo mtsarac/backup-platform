@@ -8,7 +8,6 @@ using BackupCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>Replication compliance is a projection of stored facts, independent of the run's status; completion validation is bounded by the run's snapshot.</summary>
 public sealed class ReplicationComplianceUnitTests
 {
     private static readonly DateTimeOffset At = new(2026, 10, 10, 0, 0, 0, TimeSpan.Zero);
@@ -34,7 +33,6 @@ public sealed class ReplicationComplianceUnitTests
 
     private sealed record Scenario(BackupRun Run, Guid Token);
 
-    /// <summary>A run whose attempt succeeded with verified copies on <paramref name="verified"/> and a recorded failure on every other destination.</summary>
     private static BackupRun SucceededRun(int required, params string[] verified)
     {
         var snapshot = Snapshot(required);
@@ -95,11 +93,9 @@ public sealed class ReplicationComplianceUnitTests
     }
 
     [Theory]
-    // 3 destinations, 2 required: the four rows of the specification.
     [InlineData(2, new[] { "central", "sftp", "google-drive" }, "Healthy", true)]
     [InlineData(2, new[] { "central", "sftp" }, "Degraded", true)]
     [InlineData(2, new[] { "central" }, "InsufficientReplicas", false)]
-    // One required: a lone copy satisfies the policy but is still Degraded, never Healthy.
     [InlineData(1, new[] { "sftp" }, "Degraded", true)]
     public void Compliance_follows_verified_copies_against_the_required_count(int required, string[] verified, string status, bool satisfied)
     {
@@ -112,7 +108,6 @@ public sealed class ReplicationComplianceUnitTests
         Assert.Equal(verified.Length, health.VerifiedReplicas);
         Assert.Equal(3, health.DestinationCount);
         Assert.Equal(required, health.RequiredVerifiedReplicas);
-        // The run itself is a success in every one of these rows: replication compliance is a separate answer.
         Assert.Equal(BackupStatus.Succeeded, run.Status);
         var artifactHealth = BackupReplicationEvaluator.ForArtifact(required, 3, run.CurrentAttempt.Artifacts.Single().Replicas);
         Assert.Equal(status, artifactHealth.Status);
@@ -184,7 +179,6 @@ public sealed class ReplicationComplianceUnitTests
         var artifact = run.CurrentAttempt.Artifacts.Single();
         artifact.RequestDelete(At, null);
 
-        // Soft-deleted copies are still usable inside their grace period: compliance does not flap on a pending deletion.
         Assert.Equal("Healthy", BackupReplicationEvaluator.ForArtifact(2, 3, artifact.Replicas).Status);
     }
 
@@ -249,18 +243,17 @@ public sealed class ReplicationComplianceUnitTests
     }
 
     [Theory]
-    [InlineData("Verified", "Succeeded", "Verified", null, false, false)]  // verified, no replica reference
-    [InlineData("Failed", "Failed", "NotRun", null, false, false)]         // failed without a reason
-    [InlineData("Failed", "Succeeded", "Verified", "X", false, false)]     // failed yet "verified"
-    [InlineData("Failed", "Failed", "NotRun", "X", false, true)]           // may remain without an uploaded object
-    [InlineData("Cancelled", "NotAttempted", "NotRun", "StorageUnavailable", false, false)] // cancelled must say Cancelled
+    [InlineData("Verified", "Succeeded", "Verified", null, false, false)]
+    [InlineData("Failed", "Failed", "NotRun", null, false, false)]
+    [InlineData("Failed", "Succeeded", "Verified", "X", false, false)]
+    [InlineData("Failed", "Failed", "NotRun", "X", false, true)]
+    [InlineData("Cancelled", "NotAttempted", "NotRun", "StorageUnavailable", false, false)]
     public void An_inconsistent_destination_outcome_is_rejected(string state, string upload, string verification, string? code, bool withReplica, bool mayRemain)
     {
         Assert.Throws<ArgumentException>(() => new BackupDestinationOutcome(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), Guid.NewGuid(), "sftp", Sftp, false,
             BackupStorageExecutionLocation.Backend, state, upload, verification, code, state == "Verified" ? Key : null, mayRemain, At, At, withReplica ? Guid.NewGuid() : null));
     }
 
-    // ---- completion validation against the run's snapshot -------------------------------------------------------------------------------------
 
     private static string Metadata => JsonSerializer.Serialize(new
     {

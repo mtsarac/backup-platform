@@ -18,7 +18,6 @@ internal sealed class GoogleDriveRefreshSession(NpgsqlConnection connection, Pla
         TimeSpan waitTimeout, CancellationToken cancellationToken)
     {
         await using var configuration = PlatformOperationsDbContext.Create(options);
-        // Session locks must not return to a pool
         var settings = new NpgsqlConnectionStringBuilder(configuration.Database.GetConnectionString())
         {
             Pooling = false,
@@ -69,7 +68,6 @@ internal sealed class GoogleDriveRefreshSession(NpgsqlConnection connection, Pla
         }
         finally
         {
-            // Closing this nonpooled session releases the lock even after a failed transaction.
             await connection.DisposeAsync();
         }
     }

@@ -12,7 +12,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>Tenant wrap key rotation, retirement and listing: states, the one-Active rule, tenant isolation, what the audit and the views may contain.</summary>
 public sealed class TenantWrapKeyLifecycleIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly InMemorySecretStore _secrets = new();
@@ -49,7 +48,6 @@ public sealed class TenantWrapKeyLifecycleIntegrationTests(PostgreSqlFixture fix
 
         Assert.Equal((2, TenantWrapKeyState.Active), (rotation.Key.Version, rotation.Key.State));
         Assert.Equal((1, TenantWrapKeyState.DecryptOnly, first.KeyId), (rotation.PreviousKey!.Version, rotation.PreviousKey.State, rotation.PreviousKey.KeyId));
-        // New artifacts seal to the new key, old ones keep opening with the old one.
         var active = await store.EnsureActiveAsync(tenant, default);
         Assert.Equal((2, rotation.Key.KeyId), (active.Version, active.KeyId));
         Assert.NotEqual(first.KeyId, active.KeyId);
@@ -95,7 +93,6 @@ public sealed class TenantWrapKeyLifecycleIntegrationTests(PostgreSqlFixture fix
         var oldSecret = $"twk-{tenant.Value:N}-1";
         Assert.Contains(oldSecret, _secrets.Names);
 
-        // The Active key is never retired directly: the tenant keeps one key that seals new artifacts.
         Assert.Equal(TenantWrapKeyRetireOutcome.ActiveKey, (await store.RetireAsync(tenant, 2, _admin, default)).Outcome);
 
         var retired = await store.RetireAsync(tenant, 1, _admin, default);
@@ -105,7 +102,6 @@ public sealed class TenantWrapKeyLifecycleIntegrationTests(PostgreSqlFixture fix
         Assert.Contains(oldSecret, _secrets.Destroyed);
         await Assert.ThrowsAsync<TenantWrapKeyUnavailableException>(() => store.UnwrapDekAsync(tenant, "restore_attempt", Guid.NewGuid(), first.KeyId, wrapped, default));
         Assert.False(await store.OwnsKeyAsync(tenant, first.KeyId, 1, default));
-        // The active key is untouched.
         Assert.Equal(TenantWrapKeyState.Active, (await store.ListAsync(tenant, default)).Single(key => key.Version == 2).State);
     }
 
@@ -145,7 +141,6 @@ public sealed class TenantWrapKeyLifecycleIntegrationTests(PostgreSqlFixture fix
         Assert.Equal((keyB.KeyId, TenantWrapKeyState.Active), (only.KeyId, only.State));
         Assert.DoesNotContain(keyA.KeyId, listB.Select(key => key.KeyId));
         await store.UnwrapDekAsync(b, "restore_attempt", Guid.NewGuid(), keyB.KeyId, wrappedB, default);
-        // Another tenant's version number is not found: retirement is scoped by tenant.
         Assert.Equal(TenantWrapKeyRetireOutcome.NotFound, (await store.RetireAsync(b, 2, _admin, default)).Outcome);
         Assert.Equal(TenantWrapKeyRetireOutcome.ActiveKey, (await store.RetireAsync(b, 1, _admin, default)).Outcome);
     }

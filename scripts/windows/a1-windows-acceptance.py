@@ -26,7 +26,7 @@ shared = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shared)
 Api, FixtureFailure = shared.Api, shared.FixtureFailure
 
-VM_DOMAIN, VM_INTERFACE = 'win11', '52:54:00:c5:fd:46'  # libvirt accepts the NIC's MAC address
+VM_DOMAIN, VM_INTERFACE = 'win11', '52:54:00:c5:fd:46'
 DB_NAME = re.compile(r'bp_a1_win_(big_)?[0-9a-f]{12}(_restored)?')
 TERMINAL = ('Succeeded', 'Failed', 'Cancelled', 'AgentLost', 'Skipped')
 results = []

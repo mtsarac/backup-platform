@@ -1,11 +1,5 @@
 namespace BackupPlatform.Domain.Capabilities;
 
-/// <summary>
-/// A canonical, case-sensitive capability name with grammar
-/// <c>[a-z0-9-]+(\.[a-z0-9-]+)+</c>: at least two nonempty dot-separated
-/// segments containing only ASCII lowercase letters, digits, and hyphens.
-/// Names are validated, never trimmed or normalized.
-/// </summary>
 public sealed record CapabilityIdentifier
 {
     public CapabilityIdentifier(string value)

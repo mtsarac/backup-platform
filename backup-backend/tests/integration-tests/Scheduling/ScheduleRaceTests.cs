@@ -4,11 +4,6 @@ using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>
-/// Every logical occurrence makes at most one run, however many nodes, wake-ups, sweeps and edits meet at once. Each test builds independent
-/// services (a separate node each, with its own connections) and lets them collide on the same job; Queue is used where overlap
-/// would otherwise hide a duplicate.
-/// </summary>
 public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const int Rounds = 8;
@@ -44,7 +39,6 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
         await _kit.SeenAsync(agent, H(1, 10));
         var job = await _kit.AddJobAsync(agent, overlap: BackupOverlapPolicy.Queue);
 
-        // The same wake-up delivered again and again by retries and misfire handling, each node believing it is a slightly different time.
         var results = await RunAllAsync(Enumerable.Range(0, 12).Select<int, Func<Task<BackupScheduleEvaluation>>>(index =>
             () => _kit.Store().EvaluateAsync(job.TenantId, job.Id, H(1, 1, index), default)));
 
@@ -102,13 +96,11 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
             Assert.Equal("30 * * * *", current.Schedule!.CronExpression);
             if (runs.Count == 1)
             {
-                // The wake-up won the lock: it ran the OLD schedule's 01:00 occurrence, and the edit left that run alone.
                 Assert.Equal(H(1), runs[0].ScheduledOccurrence);
                 Assert.Equal(BackupTriggerTypes.Scheduled, runs[0].TriggerType);
                 ran++;
             }
             else dropped++;
-            // Either way, the new schedule starts from the edit: 01:30 is the first occurrence it ever produces.
             Assert.Equal(H(1, 30), current.Schedule.NextOccurrenceAfter(H(0)));
             await _kit.SeenAsync(agent, H(1, 31));
             var next = await _kit.Store().EvaluateAsync(job.TenantId, job.Id, H(1, 31), default);
@@ -139,7 +131,6 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
             Assert.Equal(occurrence.Outcome == BackupOccurrenceOutcome.RunCreated ? 1 : 0, runs.Count);
             Assert.Contains(occurrence.Outcome, new[] { BackupOccurrenceOutcome.RunCreated, BackupOccurrenceOutcome.JobDisabled });
             Assert.False((await _kit.JobAsync(job)).Enabled);
-            // Once disabled, no later wake-up or sweep starts anything.
             await _kit.SeenAsync(agent, H(5, 5));
             Assert.Null((await _kit.Store().EvaluateAsync(job.TenantId, job.Id, H(5, 5), default)).CreatedRunId);
             Assert.Equal(runs.Count, await _kit.Runs.CountRunsAsync(job.Id));
@@ -154,7 +145,7 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
         for (var round = 0; round < Rounds; round++)
         {
             var job = await _kit.AddJobAsync(agent, grace: TimeSpan.FromMinutes(90), overlap: BackupOverlapPolicy.Queue);
-            var clock = new MutableClock(H(3, 20)); // 01:00, 02:00 and 03:00 all passed while every backend was down
+            var clock = new MutableClock(H(3, 20));
 
             var reports = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => _kit.Service(clock).SweepAsync(default))));
 

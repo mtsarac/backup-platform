@@ -5,13 +5,11 @@ using BackupPlatform.ManagedService.Plans;
 
 namespace BackupPlatform.ManagedService;
 
-/// <summary>Field validation shared by the entities and the administration service so the rules exist exactly once.</summary>
 public static partial class ManagedServiceValidation
 {
     public const int MaximumPlanNameLength = 100;
     public const int MaximumQuotaPolicyReferenceLength = 64;
 
-    /// <summary>Trimmed display form (inner whitespace collapsed) and the case-insensitive key used for uniqueness.</summary>
     public static (string Display, string Normalized) PlanName(string? value, string field = "name")
     {
         var builder = new StringBuilder();
@@ -46,10 +44,8 @@ public static partial class ManagedServiceValidation
         return (display, NameKey.Of(display));
     }
 
-    /// <summary>Policy names follow the plan-name rules (trimmed display form, case-insensitive key).</summary>
     public static (string Display, string Normalized) PolicyName(string? value, string field = "name") => PlanName(value, field);
 
-    /// <summary>Null means no reference. A reference is an opaque, lowercase key that a later slice resolves; it is never interpreted here.</summary>
     public static string? QuotaPolicyReference(string? value, string field = "quotaPolicyReference")
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -64,7 +60,6 @@ public static partial class ManagedServiceValidation
         return trimmed;
     }
 
-    /// <summary>Null is the unlimited plan limit; an explicit limit must be positive and within <see cref="StorageLimits.MaximumBytes"/>.</summary>
     public static long? PlanStorageLimit(long? bytes, string field = "storageLimit")
     {
         if (bytes is { } value && !StorageLimits.IsValid(value))

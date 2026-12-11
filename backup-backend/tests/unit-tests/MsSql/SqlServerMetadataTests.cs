@@ -63,7 +63,7 @@ public sealed class SqlServerMetadataTests
     [InlineData(10, 50, "SQL Server 2008 R2")]
     [InlineData(16, 0, "SQL Server 2022")]
     [InlineData(17, 0, "SQL Server 2025")]
-    [InlineData(42, 0, null)] // future releases are representable without a name
+    [InlineData(42, 0, null)]
     public void KnownReleasesHaveNames(int major, int minor, string? expected) =>
         Assert.Equal(expected, new SqlServerVersion(major, minor, 0).ReleaseName);
 
@@ -165,7 +165,6 @@ public sealed class SqlServerMetadataTests
     [Fact]
     public void SystemNamedUserDatabaseIsNotASystemDatabase()
     {
-        // A name is not an identity: only the reserved ids mark system databases.
         Assert.False(SqlServerMetadataMapper.MapDatabase(Row(id: 9, name: "master")).IsSystem);
     }
 

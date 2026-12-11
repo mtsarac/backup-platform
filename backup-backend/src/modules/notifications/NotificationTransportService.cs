@@ -4,11 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Notifications;
 
-/// <summary>
-/// The platform operator's configuration of the SMTP relay and the SMS gateway. PlatformAdmin-only (the endpoints are the gate). Same secret rules as
-/// channels: the credential is written before the row references it, replaced credentials are deleted after the commit, and a view only says whether
-/// a credential is set.
-/// </summary>
 public sealed class NotificationTransportService(INotificationStore store, ISecretStore secrets, NotificationOptions options, TimeProvider time, ILogger<NotificationTransportService> logger)
 {
     public async Task<IReadOnlyList<NotificationTransportView>> ListAsync(CancellationToken cancellationToken) =>
@@ -37,7 +32,6 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
         var now = time.GetUtcNow();
         var result = await store.MutateTransportAsync(key, actor, settings =>
         {
-            // Enabling a transport that cannot work yet (credentials configured but no stored password) is refused, not silently inert.
             var changed = settings.Apply(command.Enabled, values, now);
             if (command.Enabled && NotificationTransportRules.ReadEmail(settings) is null && NotificationTransportRules.ReadSms(settings) is null)
                 throw new InvalidNotificationException("enabled", "incomplete_configuration");
@@ -68,7 +62,6 @@ public sealed class NotificationTransportService(INotificationStore store, ISecr
         {
             var previous = settings.DetachSecret(now);
             if (previous is null) return null;
-            // Credentials are required by the transport's own configuration: clearing them switches it off rather than leaving it enabled and broken.
             if (settings.Enabled && NotificationTransportRules.ReadEmail(settings) is null && NotificationTransportRules.ReadSms(settings) is null)
                 settings.Apply(false, settings.Configuration, now);
             return new TransportChange(NotificationAuditActions.TransportSecretCleared, previous);

@@ -2,7 +2,6 @@ using BackupPlatform.Application.Downloads;
 
 namespace BackupPlatform.Api.Downloads;
 
-/// <summary>Abandoned browsers and crashed workers cannot keep a replica pinned indefinitely.</summary>
 public sealed class DownloadExpiryWorker(IServiceScopeFactory scopes, TimeProvider time, ILogger<DownloadExpiryWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

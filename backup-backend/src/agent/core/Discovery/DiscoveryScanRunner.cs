@@ -5,22 +5,15 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Discovery;
 
-/// <summary>
-/// Talks to the backend about discovery scans. Same contract as <see cref="IAgentCapabilityClient"/>: the identity is passed per call,
-/// every non-success outcome (including network errors) is an <see cref="AgentBackendFailure"/>, and only cancellation throws.
-/// </summary>
 public interface IAgentDiscoveryClient
 {
-    /// <summary>Claims a due scan: a success with a null value means nothing is due (or a scan already runs).</summary>
     Task<AgentBackendResult<AgentDiscoveryPlan?>> ClaimAsync(AgentLocalIdentity identity, CancellationToken cancellationToken);
 
     Task<AgentBackendResult<bool>> ReportAsync(AgentLocalIdentity identity, Guid scanId, AgentDiscoveryReport report, CancellationToken cancellationToken);
 }
 
-/// <summary>What the connectivity service starts when a heartbeat answer asks for a discovery scan.</summary>
 public interface IDiscoveryScanRunner
 {
-    /// <summary>Claims, scans and reports one scan. Never throws except for cancellation; a failure is logged and, once claimed, reported.</summary>
     Task RunAsync(AgentLocalIdentity identity, CancellationToken cancellationToken);
 }
 
@@ -32,7 +25,6 @@ public sealed partial class DiscoveryScanRunner : IDiscoveryScanRunner
     private readonly TimeProvider _time;
     private int _running;
 
-    /// <summary>Attempts at delivering one report; a scan is expensive and an unreported claim only expires after ten minutes.</summary>
     private const int ReportAttempts = 4;
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromSeconds(60);
@@ -51,7 +43,6 @@ public sealed partial class DiscoveryScanRunner : IDiscoveryScanRunner
     public async Task RunAsync(AgentLocalIdentity identity, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        // Single flight: a second request while a scan runs is dropped, the backend asks again on a later heartbeat.
         if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
         {
             return;
@@ -76,7 +67,6 @@ public sealed partial class DiscoveryScanRunner : IDiscoveryScanRunner
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // The type only: the message could quote a connection string.
                 LogScanFailed(plan.ScanId, exception.GetType().Name);
                 report = new AgentDiscoveryReport { Outcome = DiscoveryOutcomes.Failed, FailureCode = "scan_failed" };
             }
@@ -101,7 +91,6 @@ public sealed partial class DiscoveryScanRunner : IDiscoveryScanRunner
         }
     }
 
-    /// <summary>Only a throttled or transient failure is retried; a refusal (stale scan, bad request, credential) cannot succeed later.</summary>
     private async Task<AgentBackendResult<bool>> ReportWithRetryAsync(AgentLocalIdentity identity, Guid scanId, AgentDiscoveryReport report, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)

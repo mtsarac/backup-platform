@@ -7,7 +7,6 @@ using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>Boundary validation of the user's start request and of what the target agent reports.</summary>
 public sealed class RestoreInputValidationTests
 {
     private static readonly Guid ArtifactId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
@@ -25,7 +24,6 @@ public sealed class RestoreInputValidationTests
 
     private static string Fingerprint(StartRestoreRequest request, Guid? artifactId = null) => RestoreInputValidation.Validate(artifactId ?? ArtifactId, request).Fingerprint;
 
-    // ---- defaults and modes ----
 
     [Fact]
     public void AMinimalRequestTakesTheCarefulDefaults()
@@ -149,7 +147,6 @@ public sealed class RestoreInputValidationTests
         }
     }
 
-    // ---- target ----
 
     [Theory]
     [InlineData("sql01")]
@@ -257,7 +254,6 @@ public sealed class RestoreInputValidationTests
     public void ANullRequestIsAProgrammingError() =>
         Assert.Throws<ArgumentNullException>(() => RestoreInputValidation.Validate(ArtifactId, null!));
 
-    // ---- database name and identifiers ----
 
     [Theory]
     [InlineData("")]
@@ -326,7 +322,6 @@ public sealed class RestoreInputValidationTests
         Assert.Equal("mode", Rejected(everythingWrong).Field);
     }
 
-    // ---- fingerprint ----
 
 
 
@@ -375,7 +370,6 @@ public sealed class RestoreInputValidationTests
     public void TheFingerprintIsCaseSensitiveInTheDatabaseName() =>
         Assert.NotEqual(Fingerprint(Base with { DatabaseName = "sales" }), Fingerprint(Base with { DatabaseName = "Sales" }));
 
-    // ---- agent reports: start and progress ----
 
     private static BackupTaskStartRequest Start(Guid? token = null, string software = "1.0", string protocol = "1.0", string platform = "Linux") =>
         new() { LeaseToken = token ?? Token, SoftwareVersion = software, ProtocolVersion = protocol, Platform = platform };
@@ -440,7 +434,6 @@ public sealed class RestoreInputValidationTests
     public void OnlyProgressPercentagesInsideTheRangeAreValid(double? percent, bool valid) =>
         Assert.Equal(valid, RestoreInputValidation.IsValidProgress(Progress(RestoreStages.Restoring, percent)));
 
-    // ---- agent reports: completion ----
 
     private static RestoreTaskCompletionRequest Completion(string status, string? code, string targetState, RestoreTaskResult? result = null, Guid? token = null) =>
         new() { LeaseToken = token ?? Token, Status = status, FailureCode = code, TargetState = targetState, Result = result };
@@ -567,7 +560,6 @@ public sealed class RestoreInputValidationTests
     [Fact]
     public void ANullCompletionIsAProgrammingError() => Assert.Throws<ArgumentNullException>(() => RestoreInputValidation.ToCompletion(null!));
 
-    // ---- agent reports: result ----
 
     private static RestoreTaskResult ValidResult() => new()
     {
@@ -894,7 +886,6 @@ public sealed class RestoreInputValidationTests
     public void AnInvalidResultIsRejectedBeforeAnythingIsStored() =>
         Assert.Throws<ArgumentException>(() => RestoreInputValidation.ToCompletion(Completion("Failed", RestoreFailureCodes.InternalError, "Unknown", new RestoreTaskResult { DatabaseState = "bad\0state" })));
 
-    // ---- ReadResult ----
 
     [Theory]
     [InlineData(null)]

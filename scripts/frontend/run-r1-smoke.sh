@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# R1 isolated restore verification: disposable MSSQL + PostgreSQL -> real Linux Agents -> real central storage -> API acceptance
-# (scripts/frontend/r1-acceptance.py), then (without --acceptance-only) the owned stack stays up for the browser smoke.
-# Only containers and databases created by this run are touched. Agent processes run under a supervisor so a SIGKILL is a real crash.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -74,9 +71,7 @@ cleanup_smoke() {
 rc=0
 trap 'rc=$?; cleanup_rc=0; cleanup_smoke "$rc" || cleanup_rc=1; if (( rc == 0 && cleanup_rc != 0 )); then rc=1; fi; cleanup_runtime "$rc"' EXIT
 export BP_SMOKE_POSTGRES_CONTAINER=$POSTGRES_CONTAINER
-# The VM must reach the API: opt in to the libvirt host address (adds it to the disposable certificate and binds the listener to all interfaces).
 $windows && export BP_SMOKE_PUBLIC_HOST=${BP_SMOKE_PUBLIC_HOST:-192.168.122.1}
-# Only this owned stack shortens the guard on a replaced database's rollback copy, so the removal rules can be exercised in minutes instead of days.
 export Restores__RollbackRetention=00:00:45
 "$REPO_ROOT/scripts/frontend/browser-smoke-env.sh" "${stack_options[@]}" >"$work/stack.log" 2>&1 &
 stack_pid=$!
@@ -99,7 +94,6 @@ PY
 )
 scope=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tenantScope"])' "$state")
 suffix=$(python3 -c 'import uuid; print(uuid.uuid4().hex[:8])')
-# Roles and a foreign tenant for the isolation scenarios (the M5 restore fixture already creates them).
 python3 "$REPO_ROOT/scripts/frontend/restore-smoke-fixture.py" --server "$server" --certificate "$certificate" --state "$state" --credentials-file "$credentials" \
     setup --source-database "bp_m5_source_000000000000" --target-database "bp_m5_target_000000000000" >/dev/null
 driver=(python3 "$REPO_ROOT/scripts/frontend/r1-acceptance.py")
@@ -108,7 +102,6 @@ common=(--server "$server" --certificate "$certificate" --state "$state" --work 
 
 run_redacted dotnet publish "$REPO_ROOT/backup-backend/src/hosts/agent" -c Release -r linux-x64 --self-contained true -p:AgentPlatform=Linux -o "$work/agent-bin" >"$work/publish.log"
 
-# A least-privilege PostgreSQL login: CREATEDB only, no superuser. Verification runs as this role; backups use the superuser.
 verifier_password=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
 docker exec -i -e PGPASSWORD="$BACKUP_PLATFORM_TEST_POSTGRES_PASSWORD" "$POSTGRES_CONTAINER" psql -U postgres -X -q -v ON_ERROR_STOP=1 \
     -c "CREATE ROLE bp_r1_verifier LOGIN CREATEDB NOSUPERUSER NOCREATEROLE NOREPLICATION PASSWORD '$verifier_password'" >/dev/null
@@ -120,7 +113,6 @@ print(match.group(1))
 PY
 )
 
-# start_agent NAME STAGING_AGENT_DIR [MAPPING] [STAGING_SERVER_DIR] [tmpfs-size]: enrolls once, then runs under a supervisor that restarts it after a crash unless a hold file exists.
 start_agent() {
     local name=$1 staging=$2 mapping=${3:-SameHost} server_staging=${4:-} tmpfs=${5:-}
     local dir="$work/agents/$name"
@@ -158,7 +150,6 @@ export SSL_CERT_FILE=$certificate
 export Agent__Backend__BaseUri=$server
 export Agent__Connectivity__HeartbeatInterval=00:00:05 Agent__Connectivity__PollInterval=00:00:05 Agent__Connectivity__MinimumPollSpacing=00:00:01
 export Agent__Backup__CentralStorage__RootDirectory=$central_root Agent__Backup__CentralStorage__TenantScope=$scope
-# The client libraries must never reach the agent itself (their OpenSSL would replace the one .NET uses): only the tools get them, through wrappers.
 mkdir -p "$work/pg-tools"
 for tool in pg_dump pg_restore; do
     printf '#!/usr/bin/env bash\nLD_LIBRARY_PATH=%q exec %q "$@"\n' "$pg_libs" "$pg_tools/$tool" > "$work/pg-tools/$tool"
@@ -166,7 +157,6 @@ for tool in pg_dump pg_restore; do
 done
 export Agent__Backup__PostgreSql__ClientToolsDirectory=$work/pg-tools
 sql_secret() { python3 -c 'import json, sys; print(json.dumps({"userName": sys.argv[1], "password": sys.argv[2]}))' "$1" "$2"; }
-# Logins the acceptance driver stores through the API (BACKUP_SMOKE_LOGIN_<alias>); agents never receive them from the environment.
 export BACKUP_SMOKE_LOGIN_sql_smoke BACKUP_SMOKE_LOGIN_sql_bad BACKUP_SMOKE_LOGIN_pg_smoke BACKUP_SMOKE_LOGIN_pg_verify BACKUP_SMOKE_LOGIN_pg_bad
 BACKUP_SMOKE_LOGIN_sql_smoke="$(sql_secret "$BACKUP_PLATFORM_TEST_MSSQL_USER" "$BACKUP_PLATFORM_TEST_MSSQL_PASSWORD")"
 BACKUP_SMOKE_LOGIN_sql_bad="$(sql_secret "$BACKUP_PLATFORM_TEST_MSSQL_USER" "wrong-$verifier_password")"
@@ -174,11 +164,8 @@ BACKUP_SMOKE_LOGIN_pg_smoke="$(sql_secret postgres "$BACKUP_PLATFORM_TEST_POSTGR
 BACKUP_SMOKE_LOGIN_pg_verify="$(sql_secret bp_r1_verifier "$verifier_password")"
 BACKUP_SMOKE_LOGIN_pg_bad="$(sql_secret bp_r1_verifier "wrong-$verifier_password")"
 
-# MSSQL agent: mapped staging shared with the disposable container; a good and a bad credential.
 start_agent mssql "$BACKUP_PLATFORM_TEST_MSSQL_STAGING_AGENT_DIR" Mapped "$BACKUP_PLATFORM_TEST_MSSQL_STAGING_SERVER_DIR"
-# PostgreSQL agent: SameHost staging; superuser for backups, the CREATEDB-only role for verification, and a wrong password.
 start_agent pg "$work/pg-staging" SameHost
-# The same PostgreSQL credentials, but a 6 MB staging volume: a real insufficient-capacity agent.
 start_agent pg-small "$work/pg-small-staging" SameHost "" 6m
 
 win_args=()
@@ -195,7 +182,6 @@ with zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED) as archive:
     for file in root.rglob('*'):
         if file.is_file(): archive.write(file, file.relative_to(root))
 PY
-    # The VM keeps its own BackupAgent service untouched: the acceptance agent is a hidden console process inside its own owned root.
     windows_prepared=true
     "${console_agent[@]}" -Action prepare -RootDirectory "$windows_root"
     "$REPO_ROOT/scripts/windows/copy-to-vm.sh" "$work/agent.zip" "$windows_root\\agent.zip"

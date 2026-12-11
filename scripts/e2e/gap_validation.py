@@ -4,7 +4,6 @@ import json, requests, api, lib
 from lib import scenario
 
 BAD_TEXT = ["adm\u0000in", "\u0000", "a\u0000b" * 5, "admin\u0001", "admin\n", "ad\ud800min"]
-# The lab API runs ASPNETCORE_ENVIRONMENT=Development, where the framework prints its own BadHttpRequestException text for ANY malformed JSON body; only database details are asserted here.
 LEAKS = ("npgsql", "postgres", "sqlstate", "22021", "dbupdateexception", "identity must not be empty")
 ZERO = "00000000-0000-0000-0000-000000000000"
 

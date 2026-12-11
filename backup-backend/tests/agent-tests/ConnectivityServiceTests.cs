@@ -32,7 +32,6 @@ public sealed class ConnectivityServiceTests
         await harness.DrainAsync();
     }
 
-    // ---- startup ---------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task Missing_identity_fails_startup_with_a_clear_error_and_makes_no_requests()
@@ -61,7 +60,6 @@ public sealed class ConnectivityServiceTests
         Assert.IsType<AgentCredentialStoreException>(error.InnerException);
     }
 
-    // ---- hybrid channel --------------------------------------------------------------------------------------
 
     [Fact]
     public async Task Connected_push_channel_stops_polling_after_one_catch_up_poll()
@@ -153,7 +151,7 @@ public sealed class ConnectivityServiceTests
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(55));
 
-        Assert.Equal(2, h.Client.Polls.Count); // at 20 s and 50 s, not every 5 s
+        Assert.Equal(2, h.Client.Polls.Count);
     }
 
     [Fact]
@@ -195,7 +193,6 @@ public sealed class ConnectivityServiceTests
     public async Task Restored_push_channel_returns_polling_to_idle()
     {
         await using var h = new ConnectivityHarness();
-        // With half-ceiling delays the 8th attempt lands at about 61 s, well after polling became active at 20 s.
         h.Channel.OnConnect = (n, _) => n <= 7 ? PushFailed() : AgentPushConnectResult.Connected;
         await h.StartAndDrainAsync();
 
@@ -235,7 +232,7 @@ public sealed class ConnectivityServiceTests
 
         Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
         Assert.False(h.Snapshot.PollingActive);
-        Assert.Equal(3, h.Client.Polls.Count); // one catch-up poll after the reconnect
+        Assert.Equal(3, h.Client.Polls.Count);
         await h.AdvanceAsync(TimeSpan.FromMinutes(2));
         Assert.Equal(3, h.Client.Polls.Count);
     }
@@ -264,7 +261,7 @@ public sealed class ConnectivityServiceTests
 
         h.Channel.Listener!.OnPollHint(new AgentPollHint { Reason = "work" });
         await h.AdvanceAsync(TimeSpan.FromMilliseconds(500));
-        Assert.Single(h.Client.Polls); // inside the 2 s spacing
+        Assert.Single(h.Client.Polls);
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(2, h.Client.Polls.Count);
@@ -276,7 +273,7 @@ public sealed class ConnectivityServiceTests
         await h.AdvanceAsync(TimeSpan.FromSeconds(10));
 
         var gaps = Gaps(h.Client.Polls.Select(p => p.At).ToList());
-        Assert.Equal(3, h.Client.Polls.Count); // a burst of hints is one poll
+        Assert.Equal(3, h.Client.Polls.Count);
         Assert.All(gaps, gap => Assert.True(gap >= 2, $"poll gap {gap}s is below the minimum spacing"));
     }
 
@@ -316,7 +313,6 @@ public sealed class ConnectivityServiceTests
         Assert.Single(h.Client.Polls);
     }
 
-    // ---- authentication and protocol failures ----------------------------------------------------------------
 
     [Fact]
     public async Task Rejected_credential_pauses_everything_until_the_slow_retry_and_reloads_the_identity()
@@ -382,7 +378,7 @@ public sealed class ConnectivityServiceTests
         Assert.Equal(AgentChannelState.Unauthorized, h.Snapshot.State);
         Assert.Single(h.Client.Polls);
         var connectsAtPause = h.Channel.ConnectTimes.Count;
-        await h.AdvanceAsync(TimeSpan.FromSeconds(15)); // the pause starts at 20 s and lasts 63 s
+        await h.AdvanceAsync(TimeSpan.FromSeconds(15));
         Assert.Equal(connectsAtPause, h.Channel.ConnectTimes.Count);
         Assert.Single(h.Client.Polls);
     }
@@ -576,7 +572,6 @@ public sealed class ConnectivityServiceTests
         Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
     }
 
-    // ---- heartbeat -------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task Heartbeat_runs_on_its_own_period_whatever_the_channel_does()
@@ -627,10 +622,10 @@ public sealed class ConnectivityServiceTests
     }
 
     [Theory]
-    [InlineData(10, 10)]   // server recommends faster: follow it
-    [InlineData(2, 5)]     // but never below the 5 s minimum
-    [InlineData(120, 30)]  // server slower than configured: configured wins
-    [InlineData(0, 30)]    // no recommendation
+    [InlineData(10, 10)]
+    [InlineData(2, 5)]
+    [InlineData(120, 30)]
+    [InlineData(0, 30)]
     public async Task Effective_heartbeat_interval_is_the_smaller_of_configured_and_server_advertised(int serverSeconds, int expectedSeconds)
     {
         await using var h = new ConnectivityHarness(random: 0);
@@ -679,7 +674,6 @@ public sealed class ConnectivityServiceTests
         Assert.Equal("rev-7", h.Client.Heartbeats[1].Request.CapabilityRevision);
     }
 
-    // ---- capability sync -------------------------------------------------------------------------------------
 
     private static AgentBackendResult<AgentHeartbeatResponse> Acknowledged(bool capabilitySyncRequested) =>
         AgentBackendResult<AgentHeartbeatResponse>.Success(new AgentHeartbeatResponse
@@ -738,7 +732,6 @@ public sealed class ConnectivityServiceTests
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(125));
 
-        // The backend keeps asking, so every heartbeat retries the sync, and the cadence is untouched.
         Assert.True(h.Client.Heartbeats.Count >= 4);
         Assert.Equal(h.Client.Heartbeats.Count, h.Capabilities.SyncCount);
         Assert.All(Gaps(h.Client.Heartbeats.Select(b => b.At).ToList()), gap => Assert.Equal(30, gap));
@@ -798,7 +791,6 @@ public sealed class ConnectivityServiceTests
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
-    // ---- shutdown --------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(true)]

@@ -17,7 +17,6 @@ using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Hostile input at the API edge: refused with a controlled status, never a 500, never a database or exception detail in the body.</summary>
 public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Nul = "a\u0000b";
@@ -34,7 +33,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
         public string Pattern => Endpoint.RoutePattern.RawText!;
         public MethodInfo? Handler => Endpoint.Metadata.GetMetadata<MethodInfo>();
 
-        /// <summary>The pattern with <paramref name="value"/> in <paramref name="target"/> and a plausible value everywhere else; null target fills them all.</summary>
         public string Fill(Guid tenantId, string? target, string value) => Regex.Replace(Pattern, @"\{\*?(\w+)(?::(\w+))?\??\}", match =>
         {
             var name = match.Groups[1].Value;
@@ -63,7 +61,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
 
     private sealed record Actors(AgentWorld World, TenantSetup Tenant, BrowserSession Platform, EnrolledAgent Agent)
     {
-        /// <summary>The in-memory host rethrows an unhandled exception where Kestrel would answer 500; report it as that 500.</summary>
         public async Task<HttpResponseMessage> SendAsync(Route route, string path, object? body = null)
         {
             var method = new HttpMethod(route.Method);
@@ -143,7 +140,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("GET", "/api/auth/email-recovery"), ("POST", "/api/auth/password-reset/request"),
             ("POST", "/api/auth/password-reset/complete"), ("POST", "/api/auth/email-verification/confirm"), ("POST", "/api/demo-requests/")
         };
-        // These browser routes resolve the tenant inside their handlers, or operate on the current session.
         var authenticated = new HashSet<(string Method, string Pattern)>
         {
             ("POST", "/api/auth/logout"), ("GET", "/api/auth/sessions"),
@@ -261,7 +257,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
         foreach (var route in Routes(world.Factory.Services))
         {
             if (route.BodyType is not { } type || Poisoned(type) is not JsonObject json) continue;
-            // Agent routes validate their own payload (and name the field); for them a NUL only has to be a controlled answer, never a 500.
             var agentRoute = route.Pattern.StartsWith("/api/agent/", StringComparison.Ordinal);
             if (!agentRoute)
             {
@@ -283,7 +278,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
     [InlineData("/api/notifications/recipient/a%00b")]
     public async Task A_NUL_in_a_text_route_value_is_a_400_before_any_handler_runs(string path)
     {
-        // The in-memory host throws on such a path; only a real listener shows what a client gets.
         await using var world = await AgentWorld.CreateAsync(fixture, kestrel: true);
 
         using var response = await world.Anonymous.GetAsync(path);
@@ -353,7 +347,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
                 covered++;
                 var path = route.Fill(actors.Tenant.Tenant.Id.Value, parameter, Guid.Empty.ToString());
                 using var response = await actors.SendAsync(route, path, EmptyBodyFor(route));
-                // A zero tenant id is refused by tenant resolution before routing reaches a resource; every other id names a resource that cannot exist.
                 if (response.StatusCode != (parameter == "tenantId" && !route.Pattern.StartsWith("/api/platform/", StringComparison.Ordinal) ? HttpStatusCode.BadRequest : HttpStatusCode.NotFound)) failures.Add($"{route.Method} {route.Pattern} [{parameter}]: {(int)response.StatusCode} {response.ReasonPhrase}");
                 await AssertNoLeakAsync(response);
             }
@@ -390,7 +383,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
-    // Routes that deliberately serve anyone: the email recipient links carry their own token.
     private static bool AnonymousAllowed(Route route) => route.Endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null;
 
     private static bool Throws(Type type, JsonObject json, JsonSerializerOptions options)
@@ -399,7 +391,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
         catch (JsonException) { return true; }
     }
 
-    /// <summary>A JSON value for <paramref name="type"/> built from <paramref name="leaf"/> values (null leaves are left out); null when no leaf is reachable.</summary>
     private static JsonNode? Shape(Type type, Func<Type, JsonNode?> leaf, string key, int depth = 0)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;

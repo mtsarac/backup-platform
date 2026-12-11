@@ -1,6 +1,5 @@
 namespace BackupPlatform.Contracts.Backups;
 
-/// <summary>Portable task-scoped storage relay. No endpoint address or credential is carried by a task.</summary>
 public static class TaskStorageProtocol
 {
     public const string Capability = "storage.backend-relay";
@@ -8,7 +7,6 @@ public static class TaskStorageProtocol
     public const string LeaseHeader = "X-Task-Lease";
     public const string KeyHeader = "X-Storage-Key";
     public const string ChecksumHeader = "X-Storage-Sha256";
-    /// <summary>Names the snapshot destination (a storage connection id) a backup transfer targets. The backend authorizes it against the run snapshot; it is never trusted as a location.</summary>
     public const string DestinationHeader = "X-Storage-Destination";
     public const string RestoreHeader = "X-Restore-Operation";
 }
@@ -28,12 +26,10 @@ public sealed record TaskStorageResponse
 
 public sealed record TaskStorageVerifyRequest(long SizeBytes, string Checksum);
 
-/// <summary>What the server computed and stored for one central upload. This, never an agent-side figure, is the evidence of the stored object.</summary>
 public sealed record CentralUploadResponse(string Key, long SizeBytes, string Checksum);
 
 public sealed record CentralUploadStatusResponse(string Key, long OffsetBytes, bool Published = false, long? SizeBytes = null, string? Checksum = null);
 
-/// <summary>Error codes of the central upload route (<c>PUT api/agent/tasks/{attemptId}/central-upload</c>).</summary>
 public static class CentralUploadErrors
 {
     public const string QuotaExceeded = "quota_exceeded";

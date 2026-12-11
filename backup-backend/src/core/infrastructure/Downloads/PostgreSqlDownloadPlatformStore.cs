@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Downloads;
 
-/// <summary>Agent-served downloads and the session expiry sweep, on the unfiltered platform-operations context.</summary>
 public sealed class PostgreSqlDownloadPlatformStore(DbContextOptions<PlatformDbContext> options, ICentralAuthorizationService centralAuth, TimeProvider? time = null) : IDownloadPlatformStore
 {
     private readonly DownloadStoreCore core = new(_ => PlatformOperationsDbContext.Create(options), centralAuth, time);

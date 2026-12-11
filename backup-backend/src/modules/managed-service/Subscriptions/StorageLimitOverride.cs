@@ -4,16 +4,11 @@ namespace BackupPlatform.ManagedService.Subscriptions;
 
 public enum StorageLimitOverrideKind
 {
-    /// <summary>No override: the plan limit applies. The default value of the type.</summary>
     None = 0,
     Limited = 1,
     Unlimited = 2
 }
 
-/// <summary>
-/// A tenant-specific storage limit. "Unlimited" is its own kind instead of a null byte count, so an absent override
-/// and an explicit unlimited override can never be confused.
-/// </summary>
 public readonly record struct StorageLimitOverride
 {
     private StorageLimitOverride(StorageLimitOverrideKind kind, long? bytes)
@@ -23,7 +18,6 @@ public readonly record struct StorageLimitOverride
     }
 
     public StorageLimitOverrideKind Kind { get; }
-    /// <summary>Decimal bytes; set only for <see cref="StorageLimitOverrideKind.Limited"/>.</summary>
     public long? Bytes { get; }
 
     public static StorageLimitOverride None => default;
@@ -39,7 +33,6 @@ public readonly record struct StorageLimitOverride
         return new StorageLimitOverride(StorageLimitOverrideKind.Limited, bytes);
     }
 
-    /// <summary>Rebuilds a stored pair; used by persistence, which has already been constrained by the database.</summary>
     public static StorageLimitOverride From(StorageLimitOverrideKind kind, long? bytes) => kind switch
     {
         StorageLimitOverrideKind.None when bytes is null => None,

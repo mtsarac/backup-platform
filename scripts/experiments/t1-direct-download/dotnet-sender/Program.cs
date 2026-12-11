@@ -24,7 +24,6 @@ await builder.Build().RunAsync();
 
 internal sealed record LabOptions(Uri ControlUrl);
 
-// Synthetic transport/service experiment only. No enrollment, product authorization, or provider secrets.
 internal sealed class LabSender(LabOptions options, IHostApplicationLifetime lifetime) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -49,7 +48,6 @@ internal sealed class LabSender(LabOptions options, IHostApplicationLifetime lif
         }
         catch (Exception error)
         {
-            // No remote exception body or signaling material is logged.
             Console.WriteLine($"T1_DOTNET_FAILED {error.GetType().Name}");
             Environment.ExitCode = 1;
         }

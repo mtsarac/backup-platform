@@ -9,7 +9,6 @@ public sealed class WindowsNetworkSession : IWindowsNetworkSession
 {
     public async Task<T> RunAsync<T>(string userName, string password, string? domain, Func<Task<T>> operation)
     {
-        // NEW_CREDENTIALS isolates outbound authentication without changing global share sessions.
         if (!LogonUser(userName, domain, password, 9, 3, out var identity))
             throw new StorageException(StorageFailureKind.AuthenticationFailed, "SMB network authentication failed.");
         using (identity)

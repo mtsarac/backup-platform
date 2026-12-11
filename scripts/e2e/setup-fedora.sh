@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Runs ON the Fedora VM as root: PostgreSQL test data, a file tree and an SFTP target user. Passwords come from the environment.
 set -euo pipefail
 : "${PG_PASSWORD:?}" "${SFTP_PASSWORD:?}"
 sed -i 's/^#\?listen_addresses.*/listen_addresses = '"'"'127.0.0.1'"'"'/' /var/lib/pgsql/data/postgresql.conf

@@ -6,11 +6,9 @@ namespace BackupPlatform.Domain.Discovery;
 
 public sealed record DatabaseObservation(string Name, bool IsSystem, string State, string FullBackup, string? FullBackupReasonCode);
 
-/// <summary>A database of a discovered instance. One that disappears from a successful enumeration is kept as <see cref="DiscoveryPresence.Missing"/>.</summary>
 public sealed class DiscoveredDatabase : ITenantOwned
 {
     public const int MaximumNameLength = 256;
-    /// <summary>How long a database that has not been seen stays listed before it is purged.</summary>
     public static readonly TimeSpan MissingRetention = TimeSpan.FromDays(30);
 
     private DiscoveredDatabase() { TenantId = null!; Name = null!; State = null!; FullBackup = null!; }

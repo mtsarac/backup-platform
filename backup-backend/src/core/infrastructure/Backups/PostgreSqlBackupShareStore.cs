@@ -18,7 +18,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-/// <summary>Shares and download attempts of the request's tenant on the filtered context. Platform-wide administration, audit retention and pruning are <see cref="PostgreSqlBackupSharePlatformStore"/>.</summary>
 public sealed class PostgreSqlBackupShareStore(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, ActiveDownloadRegistry? activeDownloads = null) : IBackupShareStore
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);

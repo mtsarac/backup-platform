@@ -22,29 +22,14 @@ public sealed record StorageResult<T>(StorageConnectionOutcome Outcome, T? Value
     public bool Succeeded => Outcome is StorageConnectionOutcome.Changed or StorageConnectionOutcome.Unchanged;
 }
 
-/// <summary>The codes a rejected operation reports (<see cref="StorageConnectionOutcome.Rejected"/>).</summary>
 public static class StorageRejections
 {
-    /// <summary>A tenant tried to change something only the platform operates.</summary>
     public const string PlatformManaged = "platform_managed";
-    /// <summary>The platform tried to change something only the owning tenant operates (credentials, configuration).</summary>
     public const string TenantManaged = "tenant_managed";
-    /// <summary>A tenant tried to create a connection of a provider only the platform offers.</summary>
     public const string PlatformManagedProvider = "platform_managed_provider";
-    /// <summary>The platform tried to create a connection of a provider only tenants own.</summary>
     public const string TenantManagedProvider = "tenant_managed_provider";
 }
 
-/// <summary>
-/// Connection management for tenants and for the platform, written against <see cref="StorageProviderDescriptor"/> only: nothing here knows a
-/// provider by name. Credentials enter through <see cref="ISecretStore"/> and leave only as a reference and field NAMES; a view, an audit event
-/// and a log line never carry a value.
-/// </summary>
-/// <remarks>
-/// Secret/row consistency: a new secret is written under a fresh reference BEFORE the row points at it, and the previous secret is deleted only
-/// AFTER the row's change committed. A failure in between leaves, at worst, an unreferenced ciphertext, never a connection pointing at a missing or
-/// half-rotated secret.
-/// </remarks>
 public sealed class StorageConnectionService(
     IStorageConnectionStore tenantStore, IStorageConnectionPlatformStore platformStore, IStorageProviderCatalog catalog, ISecretStore secrets, IEnumerable<IStorageConnectionTester> testers, TimeProvider time,
     ILogger<StorageConnectionService> logger)
@@ -53,7 +38,6 @@ public sealed class StorageConnectionService(
 
     public IReadOnlyList<StorageProviderDescriptor> Providers => catalog.Descriptors;
 
-    /// <summary>A tenant scope runs on the tenant store (the request's tenant context), the platform scope on the platform-operations store.</summary>
     private IStorageConnectionOperations Store(StorageScope scope) => scope.IsPlatform ? platformStore : tenantStore;
 
     public async Task<IReadOnlyList<StorageConnectionView>?> ListAsync(StorageScope scope, TenantId tenantId, CancellationToken cancellationToken)
@@ -350,7 +334,6 @@ public sealed class StorageConnectionService(
         }
         var result = await Store(scope).MutateAsync(id, scope.TenantId, (connection, now) =>
         {
-            // Recheck under the tenant lock: a prefetched view must not let an enable race bypass a platform lock.
             if (!scope.IsPlatform && enabled && connection.AdministrativelyDisabled)
                 return StorageMutationResult.Rejected("administratively_disabled");
             var changed = scope.IsPlatform
@@ -448,14 +431,12 @@ public sealed class StorageConnectionService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // Provider exceptions can contain credentials; log only their type and the connection identity.
             logger.LogWarning("Storage connection test for {ConnectionId} ({ProviderType}) failed unexpectedly ({ExceptionType}).",
                 connection.Id, connection.ProviderType, exception.GetType().Name);
             return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.Unexpected, StorageTestMessages.For(StorageTestCodes.Unexpected));
         }
     }
 
-    /// <summary>What the caller may do with this connection from this scope. Computed here once so no client has to derive it.</summary>
     public static StorageConnectionPermissions PermissionsFor(StorageScope scope, StorageConnection connection, StorageProviderDescriptor? descriptor)
     {
         if (!scope.CanManage)
@@ -496,7 +477,6 @@ public sealed class StorageConnectionService(
     private StorageResult<StorageConnectionView> Map(StorageScope scope, StorageConnectionResult result) =>
         new(result.Outcome, result.Record is null ? null : ToView(scope, result.Record), result.Code);
 
-    /// <summary>A private-network SFTP server cannot be tried from the platform; the agent that reaches it checks the new credentials on the next backup.</summary>
     private static bool CanProceed(StorageTestResult test) =>
         test.Status == StorageTestStatus.Succeeded || test is { Status: StorageTestStatus.NotTestable, Code: StorageTestCodes.AgentSideStorage };
 
@@ -554,7 +534,6 @@ public sealed class StorageConnectionService(
         return label;
     }
 
-    /// <summary>Only fields the descriptor declares, typed and bounded. Anything else (above all anything named like a credential the descriptor does not declare) is refused, never stored.</summary>
     public static Dictionary<string, string> ValidateConfiguration(StorageProviderDescriptor descriptor, IReadOnlyDictionary<string, string>? values)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -643,13 +622,11 @@ public sealed class StorageConnectionService(
         }
         catch (Exception exception)
         {
-            // Only an unreferenced, encrypted value is left behind; it must not turn a committed change into a failure.
             logger.LogWarning("A superseded or abandoned storage secret could not be deleted ({ExceptionType}).", exception.GetType().Name);
         }
     }
 }
 
-/// <summary>Fixed, safe sentences for the stable test codes. Provider output is never repeated.</summary>
 public static class StorageTestMessages
 {
     public static string For(string? code) => code switch

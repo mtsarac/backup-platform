@@ -77,10 +77,6 @@ public sealed record StorageUsageRowResponse(
 public sealed record StorageUsageListResponse(
     IReadOnlyList<StorageUsageRowResponse> Items, long TotalCount, int Page, int PageSize, long SoldBytes, CentralVolumeCapacity CentralCapacity);
 
-/// <summary>
-/// Quota: PlatformAdmin-only policy and usage administration (never tenant-scoped, so a tenant Owner/Admin membership grants nothing there) and
-/// one read-only tenant route that gives the tenant's own storage standing to any member of that tenant.
-/// </summary>
 public static class QuotaEndpoints
 {
     public static IEndpointRouteBuilder MapQuotaEndpoints(this IEndpointRouteBuilder endpoints)
@@ -258,7 +254,6 @@ public static class QuotaEndpoints
         {
             return true;
         }
-        // By name only: numeric text such as "1" is not a name.
         foreach (var name in Enum.GetNames<T>())
         {
             if (string.Equals(name, text.Trim(), StringComparison.OrdinalIgnoreCase))

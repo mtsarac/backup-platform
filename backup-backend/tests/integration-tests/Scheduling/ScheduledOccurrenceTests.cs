@@ -8,10 +8,6 @@ using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>
-/// What the platform decides for each scheduled instant: grace and missed-run rules, an unavailable agent, overlap, disabled jobs and the
-/// durable record of every decision. The scheduler library plays no part here: these are the database decisions it only wakes up.
-/// </summary>
 public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly ScheduleKit _kit = new(fixture);
@@ -19,7 +15,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
     private static async Task<BackupScheduleEvaluation> EvaluateAsync(ScheduleKit kit, BackupJob job, DateTimeOffset now) =>
         await kit.Store().EvaluateAsync(job.TenantId, job.Id, now, default);
 
-    // ---- a due occurrence becomes one scheduled run ----------------------------------------------------------------------------
 
     [Fact]
     public async Task ADueOccurrenceCreatesOneScheduledRunThroughTheNormalPendingPipeline()
@@ -93,7 +88,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         await CompleteAsync(store, claim, Success(H(1, 2, 30)), H(1, 2, 30));
         Assert.Equal(BackupStatus.Succeeded, (await _kit.RunAsync(job, created.CreatedRunId!.Value)).Status);
 
-        // The job is idle again, so overlap cannot be what stops a second run: only the recorded occurrence does.
         var refire = await EvaluateAsync(_kit, job, H(1, 10));
 
         Assert.Null(refire.CreatedRunId);
@@ -127,7 +121,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(1, await _kit.Runs.CountRunsAsync(job.Id));
     }
 
-    // ---- missed-run grace -------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task BackendReturnsInsideGraceTheMissedOccurrenceRuns()
@@ -157,7 +150,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var missed = Assert.Single(await _kit.OccurrencesAsync(job));
         Assert.Equal((H(1), BackupOccurrenceOutcome.MissedGraceExpired, BackupOccurrenceReasons.GraceElapsed), (missed.ScheduledAt, missed.Outcome, missed.Reason));
         Assert.Equal(0, await _kit.Runs.CountRunsAsync(job.Id));
-        // The next occurrence is unaffected by the miss.
         await _kit.SeenAsync(agent, H(2, 5));
         Assert.NotNull((await EvaluateAsync(_kit, job, H(2, 5))).CreatedRunId);
     }
@@ -190,7 +182,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.NotNull(evaluation.CreatedRunId);
         Assert.Equal(1, await _kit.Runs.CountRunsAsync(job.Id));
         Assert.True((await _kit.OccurrencesAsync(job)).Count <= BackupScheduleEvaluator.MaximumResolutionsPerEvaluation + 1);
-        // Nothing older is revisited on the next evaluation either.
         Assert.Null((await EvaluateAsync(_kit, job, H(24, 1, 30))).CreatedRunId);
         Assert.Equal(1, await _kit.Runs.CountRunsAsync(job.Id));
     }
@@ -201,11 +192,10 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent, grace: TimeSpan.FromMinutes(90));
         var clock = new MutableClock(H(0, 30));
-        // Backend A ran, then stopped; its scheduler state, wherever it was, is gone. 01:00 and 02:00 pass with nobody home.
         var firstBackend = _kit.Service(clock);
         Assert.Equal(0, (await firstBackend.SweepAsync(default)).RunsCreated);
 
-        clock.Advance(TimeSpan.FromMinutes(100)); // 02:10: backend B starts, empty memory, fresh scheduler
+        clock.Advance(TimeSpan.FromMinutes(100));
         await _kit.SeenAsync(agent, clock.GetUtcNow());
         var secondBackend = _kit.Service(clock);
         var report = await secondBackend.SweepAsync(default);
@@ -216,12 +206,10 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var run = Assert.Single(runs);
         Assert.Equal(H(2), run.ScheduledOccurrence);
         Assert.Equal(BackupStatus.Pending, run.Status);
-        // A later sweep, or a third backend, has nothing left to do for it.
         Assert.Equal(0, (await _kit.Service(clock).SweepAsync(default)).RunsCreated);
         Assert.Single(await _kit.RunsOfAsync(job));
     }
 
-    // ---- disabled jobs ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ADisabledJobFiringAStaleWakeUpCreatesNoRunAndTheReasonIsRecorded()
@@ -262,7 +250,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var job = await _kit.AddJobAsync(agent, grace: TimeSpan.FromHours(6));
         await _kit.DisableAsync(job);
 
-        await _kit.EnableAsync(job, H(5, 20)); // 01:00 .. 05:00 passed while off
+        await _kit.EnableAsync(job, H(5, 20));
         await _kit.SeenAsync(agent, H(5, 25));
         Assert.Empty((await EvaluateAsync(_kit, job, H(5, 25))).Recorded);
         Assert.Equal(0, await _kit.Runs.CountRunsAsync(job.Id));
@@ -275,7 +263,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(H(7), (await _kit.JobAsync(job)).Schedule!.NextOccurrenceAfter(H(6, 5)));
     }
 
-    // ---- an unavailable agent ---------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AnAgentThatHasNeverBeenSeenDefersTheOccurrenceInsteadOfCreatingAnUnclaimableRun()
@@ -290,7 +277,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.Empty(evaluation.Recorded);
         Assert.Equal(0, await _kit.Runs.CountRunsAsync(job.Id));
         Assert.Empty(await _kit.OccurrencesAsync(job));
-        Assert.Contains(await _kit.Store().FindDueJobsAsync(H(1, 11), 1000, default), due => due.JobId == job.Id); // still due: it will be retried
+        Assert.Contains(await _kit.Store().FindDueJobsAsync(H(1, 11), 1000, default), due => due.JobId == job.Id);
     }
 
     [Fact]
@@ -336,7 +323,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent, grace: TimeSpan.FromMinutes(90));
         Assert.True((await EvaluateAsync(_kit, job, H(1, 10))).Deferred);
-        Assert.True((await EvaluateAsync(_kit, job, H(2, 10))).Deferred); // 01:00 is now superseded, 02:00 waits
+        Assert.True((await EvaluateAsync(_kit, job, H(2, 10))).Deferred);
         await _kit.SeenAsync(agent, H(3, 10));
 
         var back = await EvaluateAsync(_kit, job, H(3, 10));
@@ -353,12 +340,10 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var job = await _kit.AddJobAsync(agent, grace: TimeSpan.FromMinutes(30));
         var timeout = new AgentConnectivityOptions().OfflineTimeout;
 
-        // Last seen just inside the offline timeout: still online, the run is created on time.
         await _kit.SeenAsync(agent, H(1, 1) - timeout + TimeSpan.FromSeconds(1));
         var onTime = await EvaluateAsync(_kit, job, H(1, 1));
         Assert.NotNull(onTime.CreatedRunId);
 
-        // A second job whose agent last spoke a moment beyond the timeout: deferred, not lost, and it runs as soon as the agent speaks.
         var lateAgent = await _kit.Runs.AddAgentAsync();
         var lateJob = await _kit.AddJobAsync(lateAgent, grace: TimeSpan.FromMinutes(30));
         await _kit.SeenAsync(lateAgent, H(1, 1) - timeout - TimeSpan.FromSeconds(1));
@@ -368,7 +353,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(H(1), Assert.Single(await _kit.RunsOfAsync(lateJob)).ScheduledOccurrence);
     }
 
-    // ---- overlap ----------------------------------------------------------------------------------------------------------------
 
     private async Task<(StoreAgent Agent, BackupJob Job, BackupRun Active)> ActiveRunAsync(BackupOverlapPolicy overlap, string state, string cron = "0 * * * *", TimeSpan? grace = null)
     {
@@ -439,19 +423,18 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var job = await _kit.AddJobAsync(agent, overlap: BackupOverlapPolicy.Skip);
         var store = _kit.Runs.Store(Limits(agent: 5));
         await _kit.SeenAsync(agent, H(1, 1));
-        var nine = await EvaluateAsync(_kit, job, H(1, 1)); // the "09:00" run
+        var nine = await EvaluateAsync(_kit, job, H(1, 1));
         var claim = (await _kit.ClaimAndStartAsync(store, agent, H(1, 2)))!;
         await CompleteAsync(store, claim, Failed(BackupFailureCodes.DatabaseUnavailable), H(1, 3));
         Assert.Equal(BackupStatus.RetryPending, (await _kit.RunAsync(job, nine.CreatedRunId!.Value)).Status);
 
         await _kit.SeenAsync(agent, H(2, 1));
-        var ten = await EvaluateAsync(_kit, job, H(2, 1)); // the "10:00" occurrence
+        var ten = await EvaluateAsync(_kit, job, H(2, 1));
 
         Assert.Null(ten.CreatedRunId);
         var skipped = Assert.Single(await _kit.OccurrencesAsync(job), o => o.ScheduledAt == H(2));
         Assert.Equal((BackupOccurrenceOutcome.SkippedOverlap, nine.CreatedRunId), (skipped.Outcome, skipped.RunId));
         Assert.Equal(1, await _kit.Runs.CountRunsAsync(job.Id));
-        // The retry attempt itself is not an occurrence: it stays on the same run.
         Assert.Single((await _kit.RunAsync(job, nine.CreatedRunId.Value)).Attempts);
     }
 
@@ -489,7 +472,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.DoesNotContain(await _kit.OccurrencesAsync(job), o => o.Outcome == BackupOccurrenceOutcome.SkippedOverlap);
     }
 
-    // ---- concurrency limits and grace of unclaimed work -------------------------------------------------------------------------
 
     [Fact]
     public async Task ScheduledRunsObeyTheAgentConcurrencyLimitLikeAnyOther()
@@ -506,7 +488,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var second = await ClaimAsync(store, agent, H(1, 2));
 
         Assert.NotNull(first);
-        Assert.Null(second); // two scheduled runs exist, the agent may run one
+        Assert.Null(second);
         await StartAttemptAsync(store, first!, H(1, 2, 5));
         await CompleteAsync(store, first!, Success(H(1, 2, 30)), H(1, 2, 30));
         Assert.NotNull(await ClaimAsync(store, agent, H(1, 5)));
@@ -542,16 +524,15 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var created = await EvaluateAsync(_kit, job, H(1, 1));
         var store = _kit.Runs.Store(Limits(agent: 5));
 
-        // Past the deadline the claim itself refuses the work, before any sweep has run.
         Assert.Null(await ClaimAsync(store, agent, H(1, 31)));
         Assert.Equal(BackupStatus.Pending, (await _kit.RunAsync(job, created.CreatedRunId!.Value)).Status);
-        await _kit.Store().ExpireUnclaimedRunsAsync(H(1, 30), 100, default); // the deadline itself is still inside the grace
+        await _kit.Store().ExpireUnclaimedRunsAsync(H(1, 30), 100, default);
         Assert.Equal(BackupStatus.Pending, (await _kit.RunAsync(job, created.CreatedRunId.Value)).Status);
         Assert.True(await _kit.Store().ExpireUnclaimedRunsAsync(H(1, 31), 100, default) >= 1);
 
         var expired = await _kit.RunAsync(job, created.CreatedRunId.Value);
         Assert.Equal((BackupStatus.Cancelled, BackupFailureCodes.ScheduleGraceExpired), (expired.Status, expired.TerminalReason));
-        await _kit.Store().ExpireUnclaimedRunsAsync(H(1, 32), 100, default); // already ended: a second sweep leaves it exactly as it was
+        await _kit.Store().ExpireUnclaimedRunsAsync(H(1, 32), 100, default);
         Assert.Equal(expired.CompletedAt, (await _kit.RunAsync(job, created.CreatedRunId.Value)).CompletedAt);
         Assert.Null(await ClaimAsync(store, agent, H(1, 33)));
     }
@@ -572,7 +553,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(BackupStatus.Running, (await _kit.RunAsync(job, created.CreatedRunId!.Value)).Status);
     }
 
-    // ---- daylight saving, end to end through the store --------------------------------------------------------------------------
 
     [Fact]
     public async Task FallBackTheRepeatedHourProducesOneRunNotTwo()
@@ -580,8 +560,8 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent, cron: "30 1 * * *", zone: "America/New_York", grace: TimeSpan.FromHours(3), from: new DateTimeOffset(2026, 10, 31, 12, 0, 0, TimeSpan.Zero),
             overlap: BackupOverlapPolicy.Queue);
-        var firstPass = new DateTimeOffset(2026, 11, 1, 5, 31, 0, TimeSpan.Zero);  // 01:31 EDT
-        var secondPass = new DateTimeOffset(2026, 11, 1, 6, 31, 0, TimeSpan.Zero); // 01:31 EST: the same wall-clock time again
+        var firstPass = new DateTimeOffset(2026, 11, 1, 5, 31, 0, TimeSpan.Zero);
+        var secondPass = new DateTimeOffset(2026, 11, 1, 6, 31, 0, TimeSpan.Zero);
         await _kit.SeenAsync(agent, firstPass);
         var first = await EvaluateAsync(_kit, job, firstPass);
         await _kit.SeenAsync(agent, secondPass);

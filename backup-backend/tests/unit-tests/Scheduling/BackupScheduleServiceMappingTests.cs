@@ -5,7 +5,6 @@ using static BackupPlatform.UnitTests.BackupRunTestSupport;
 
 namespace BackupPlatform.UnitTests.Scheduling;
 
-/// <summary>Request-to-domain mapping, the wake-up a job needs, and the read model, with no store and no scheduler involved.</summary>
 public sealed class BackupScheduleServiceMappingTests
 {
     private static readonly DateTimeOffset Clock = new(2026, 10, 5, 8, 30, 0, TimeSpan.Zero);

@@ -34,7 +34,6 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         return await context.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from platform_secrets where \"Name\" like {prefix}").SingleAsync();
     }
 
-    /// <summary>The fixture database is shared by every test of the class and claims are global: start from an empty ledger.</summary>
     private async Task ClearClaimsAsync()
     {
         await using var context = fixture.CreatePlatformContext();
@@ -47,7 +46,6 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         return await context.Database.SqlQuery<int>($"select count(*)::int as \"Value\" from job_credential_claims").SingleAsync();
     }
 
-    /// <summary>Holds the agent row lock the job insert needs, so a creation request stalls right after it stored the credential.</summary>
     private async Task<NpgsqlConnection> LockAgentAsync(Guid agentId)
     {
         var connection = new NpgsqlConnection(fixture.ConnectionString);
@@ -98,7 +96,7 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         await locked.DisposeAsync();
         using var used = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + "/backup-jobs", Body(agent), headers: Key("used"));
         Assert.Equal(HttpStatusCode.Created, used.StatusCode);
-        Assert.Equal(2, await SecretsAsync(agent)); // the orphan and the used one (distinct keys, distinct references)
+        Assert.Equal(2, await SecretsAsync(agent));
 
         var sweep = scenario.World.Factory.Services.GetRequiredService<JobCredentialSweepWorker>();
         Assert.Equal(0, await sweep.SweepAsync(default));
@@ -127,7 +125,6 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(1, await ClaimsAsync());
         scenario.Clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
 
-        // Node A's sweep has selected the stale claim (row locked) and is about to delete the credential; the gate stands in for that window.
         var claims = services.GetRequiredService<IJobCredentialClaims>();
         var vault = services.GetRequiredService<DatabaseCredentialVault>();
         var selected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -140,7 +137,6 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         }, default));
         await selected.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
-        // Node B: the retry of the same request arrives now. It must not get past its claim until the sweep is done with that row.
         var retry = Task.Run(() => scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + "/backup-jobs", Body(agent), headers: Key("race")));
         await Task.WhenAny(retry, Task.Delay(TimeSpan.FromSeconds(2)));
         Assert.False(retry.IsCompleted, "the retry overtook the sweep's lock on the claim");
@@ -156,7 +152,6 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(("sa", Password), (resolved!.UserName, resolved.Password));
         Assert.Equal(1, await SecretsAsync(agent));
 
-        // The finished creation leaves only a claim a job references: the next sweep drops it and keeps the credential.
         scenario.Clock.Advance(JobCredentialSweepWorker.Grace + TimeSpan.FromMinutes(1));
         Assert.Equal(0, await services.GetRequiredService<JobCredentialSweepWorker>().SweepAsync(default));
         Assert.Equal(0, await ClaimsAsync());

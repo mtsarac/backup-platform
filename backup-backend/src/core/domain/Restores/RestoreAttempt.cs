@@ -4,7 +4,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Restores;
 
-/// <summary>One lease-fenced execution of a <see cref="RestoreOperation"/> by its target agent.</summary>
 public sealed class RestoreAttempt : ITenantOwned
 {
     private RestoreAttempt() { TenantId = null!; AgentId = null!; }
@@ -95,7 +94,6 @@ public sealed class RestoreAttempt : ITenantOwned
         ProgressAt = now;
     }
 
-    /// <summary>False (and no change) when the same outcome was already recorded; throws when a terminal attempt is asked to change.</summary>
     internal bool Complete(Guid token, DateTimeOffset now, RestoreCompletion completion)
     {
         if (IsTerminal)
@@ -116,11 +114,9 @@ public sealed class RestoreAttempt : ITenantOwned
         Finish(RestoreStatus.Cancelled, reason, RestoreTargetState.NotModified, now);
     }
 
-    /// <summary>Expired lease: only a claim that never started proves the target was untouched.</summary>
     internal bool Expire(DateTimeOffset now, RestorePurpose purpose = RestorePurpose.Execution)
     {
         if (Status is not (RestoreStatus.Leased or RestoreStatus.Running) || LeaseExpiresAt > now) return false;
-        // Progress is advisory and may be stale or undelivered; a running agent could have reached RESTORE without reporting it.
         var state = purpose != RestorePurpose.Execution || Status == RestoreStatus.Leased ? RestoreTargetState.NotModified : RestoreTargetState.Unknown;
         Finish(RestoreStatus.AgentLost, RestoreFailureCodes.AgentLost, state, now);
         return true;
@@ -149,10 +145,6 @@ public sealed class RestoreAttempt : ITenantOwned
     }
 }
 
-/// <summary>
-/// What an agent reports when it ends an attempt. <paramref name="TemporaryDatabaseRemoved"/> is the agent's statement that a verification's disposable database is gone (or
-/// was never created); anything else leaves its removal owed. <paramref name="RetainedDatabaseName"/> is the rollback copy a replace restore kept, if any.
-/// </summary>
 public sealed record RestoreCompletion(RestoreStatus Status, string? FailureCode, RestoreTargetState TargetState, string? ResultJson,
     bool TemporaryDatabaseRemoved = false, string? RetainedDatabaseName = null)
 {

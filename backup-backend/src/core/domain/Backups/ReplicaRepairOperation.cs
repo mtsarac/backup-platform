@@ -71,13 +71,8 @@ public sealed class ReplicaRepairOperation : ITenantOwned
     public DateTimeOffset? CompletedAt { get; private set; }
     public DateTimeOffset? CancellationRequestedAt { get; private set; }
 
-    /// <summary>
-    /// Counted storage bytes held against the tenant's quota for this repair. The hold exists only while the operation is Pending or InProgress:
-    /// its status is the single authority, so no terminal path has to release it.
-    /// </summary>
     public long ReservedQuotaBytes { get; private set; }
 
-    /// <summary>The lease owner recorded for a repair an agent executes; the only identity its lease-fenced calls are accepted from.</summary>
     public static string AgentLeaseOwner(Guid agentId) => $"agent:{agentId:N}";
 
     public bool IsTerminal => Status is ReplicaRepairStatus.Succeeded or ReplicaRepairStatus.Failed or ReplicaRepairStatus.Cancelled;

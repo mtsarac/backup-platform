@@ -3,10 +3,6 @@ using BackupPlatform.Domain.Discovery;
 
 namespace BackupPlatform.Application.Discovery;
 
-/// <summary>
-/// Advisory duplicate detection: which existing job already backs up a discovered database. A job only counts when it sits on the same agent (the
-/// caller filters by agent), uses the same engine, port and database name, and addresses the local machine. Never blocks job creation.
-/// </summary>
 public static class DiscoveryJobMatcher
 {
     private static readonly HashSet<string> LoopbackHosts = new(StringComparer.OrdinalIgnoreCase) { "localhost", "127.0.0.1", "::1", "[::1]", "." };

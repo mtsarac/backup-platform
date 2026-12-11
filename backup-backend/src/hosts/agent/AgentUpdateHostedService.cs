@@ -113,7 +113,6 @@ internal sealed class AgentUpdateHostedService(IAgentUpdateClient client, IAgent
                 File.Move(temporary, Path.Combine(settings.Staging, "manifest.json"), true);
                 File.Delete(Path.Combine(settings.Staging, "healthy"));
                 await AgentUpdateCommands.RunProcessAsync("schtasks.exe", ["/Run", "/TN", AgentInstance.WindowsUpdateTaskName(settings.Instance)], token).ConfigureAwait(false);
-                // The fixed SYSTEM task waits for our identity lease to close before touching SCM.
                 restart = true;
                 lifetime.StopApplication();
             }

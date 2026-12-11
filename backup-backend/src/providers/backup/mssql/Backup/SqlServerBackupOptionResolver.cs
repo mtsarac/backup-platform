@@ -3,7 +3,6 @@ using BackupPlatform.BackupProviders.MSSQL.Capabilities;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 
-/// <summary>Machine-readable codes of the warnings option resolution can raise.</summary>
 public static class SqlServerBackupWarningCodes
 {
     public const string CopyOnlyUnsupportedFallback = "copy-only-unsupported-fallback";
@@ -20,19 +19,12 @@ public static class SqlServerBackupWarningCodes
     public const string VerifyPermissionUnknown = "verify-permission-unknown";
 }
 
-/// <summary>What option resolution decided: the requested/applied pair, the warnings that explain every difference, and any required option the engine cannot provide.</summary>
 internal sealed record SqlServerOptionResolution(
     BackupOptionsOutcome Outcome,
     IReadOnlyList<BackupWarning> Warnings,
     IReadOnlyList<string> UnsupportedRequired,
     bool CompressionCapabilitySupported);
 
-/// <summary>
-/// Decides, from the requested mode and the capability the engine reports, whether each option is applied. Pure. The policy is
-/// the one documented on <see cref="BackupOptionMode"/>: an option is never used silently and never skipped silently. An
-/// Unsupported + Required option is not applied here and is reported in <see cref="SqlServerOptionResolution.UnsupportedRequired"/>;
-/// the pre-check rejects that case earlier, so execution treats it as a failed precondition and never starts the backup.
-/// </summary>
 internal static class SqlServerBackupOptionResolver
 {
     public static SqlServerOptionResolution Resolve(FullBackupOptions requested, DatabaseCapabilitySet capabilities)

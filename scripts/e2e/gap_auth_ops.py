@@ -10,9 +10,9 @@ from lib import ST, scenario
 BASE, TA, TB = api.BASE, ST["a"]["tenantId"], ST["b"]["tenantId"]
 PFX = "gap-authops-"
 guid = lambda: str(uuid.uuid4())
-FX = {}          # shared fixtures (filled lazily)
-OBS = []         # non-failing observations, reported with the scenario that made them
-PG = "post" + "gres"   # the literal word is masked by the harness when it appears in source text
+FX = {}
+OBS = []
+PG = "post" + "gres"
 
 
 def note(name, status, **detail):
@@ -76,7 +76,6 @@ def api_logs(since):
     return out
 
 
-# ---- fixtures -----------------------------------------------------------------------------------------------------------------------------------
 def file_cfg(source, paths):
     cfg = flows.file_job_config(source, [flows.local_dest()], paths=paths)
     cfg["files"].update(includes=["**"], excludes=[], symlinkPolicy="Skip"); return cfg
@@ -141,7 +140,6 @@ def cleanup_fixtures():
         if k == "a": lib.fedora(f"sudo rm -rf '/srv/e2e/files/{d['rel']}'")
     return out
 
-# ---- AUTH-01 / 02 / 03 --------------------------------------------------------------------------------------------------------------------------
 @scenario("gap/AUTH-01 login API: right/wrong credentials, no token/secret/hash exposure, odd identifiers")
 def auth01():
     since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 5)) + "Z"
@@ -160,7 +158,6 @@ def auth01():
     me = s.get(BASE + "/api/me"); check(me.status_code == 200, f"/api/me {me.status_code}")
     check(not any(k in me.text.lower() for k in ("password", "hash", "token", "secret", u["pw"].lower())), f"/api/me exposes sensitive field: {me.text[:200]}")
     notes["me_fields"] = sorted(me.json().keys())
-    # wrong password / unknown user / odd identifiers: always the same generic 401, never 5xx, no set-cookie, no echo
     odd = ["' OR '1'='1' --", "admin'--", "\"; DROP TABLE users;--", "a" * 5000, "ｕｓｅｒ", "İ" + u["login"], "../../etc/passwd", "${jndi:ldap://x}", "{{7*7}}", " " * 10]
     for ident in [u["login"]] + odd:
         a = anon(); r = attempt(a, ident, wrong)
@@ -168,11 +165,9 @@ def auth01():
         if r.status_code == 401: check(r.json() == {"error": "Invalid login identifier or password."}, f"non generic body {r.text[:120]}")
         check("set-cookie" not in r.headers or "Auth=" not in r.headers.get("set-cookie", ""), "cookie on failed login")
         check(wrong not in r.text and "at Backup" not in r.text and "Exception" not in r.text, "error leaks")
-    # password never echoed anywhere: API log of the last minutes
     time.sleep(2); logs = api_logs(since)
     for secret_value, what in ((u["pw"], "right password"), (wrong, "wrong password")):
         check(secret_value not in logs, f"{what} found in bp-api/bp-api2 logs")
-    # body shape errors
     for body in (None, {}, {"loginIdentifier": u["login"]}, {"password": "x"}, "garbage", [1]):
         a = anon(); t = a.get(BASE + "/api/auth/antiforgery").json()
         rr = a.post(BASE + "/api/auth/login", data=body if isinstance(body, str) else None, json=None if isinstance(body, str) else body, headers={t["headerName"]: t["requestToken"], **({"Content-Type": "application/json"} if isinstance(body, str) else {})})
@@ -203,12 +198,10 @@ def lockout_run():
     check(r6.status_code == 429, f"6th attempt -> {r6.status_code}"); ra = int(r6.headers.get("Retry-After", "0"))
     notes["retry_after_s"] = ra; check(200 <= ra <= 300, f"Retry-After {ra}")
     notes["lock_seconds_total"] = round(ra + (t_lock - t_first))
-    # correct password, case/padding variants and a spoofed client address do not get around the lock; other accounts are unaffected
     for label, ident, extra in (("correct pw", u["login"], None), ("upper-case id", u["login"].upper(), None), ("padded id", f"  {u['login']}  ", None), ("spoofed XFF", u["login"], {"X-Forwarded-For": "203.0.113.77"})):
         r = attempt(anon(), ident, u["pw"], extra); check(r.status_code == 429, f"{label} while locked -> {r.status_code}")
     other = mk_user("lock-other"); check(attempt(anon(), other["login"], other["pw"]).status_code == 204, "other account affected by the lock")
     me_before = None
-    # wait: lock ends Window (5 min) after the FIRST failure
     end = t_first + 300
     while time.time() < end - 8: time.sleep(5)
     r = attempt(anon(), u["login"], u["pw"]); notes["status_8s_before_end"] = r.status_code; check(r.status_code == 429, f"unlocked early: {r.status_code}")
@@ -241,13 +234,10 @@ def auth03():
     res = {k: with_cookie(v).status_code for k, v in cases.items()}; notes["tampered"] = res
     check(all(v == 401 for v in res.values()), f"tampered cookie accepted: {res}")
     body = with_cookie(cases["flipped middle"]); check(TA not in body.text and "tenantId" not in body.text, "tenant data in the 401 body")
-    # cookie of user X cannot be re-targeted by naming another user/tenant elsewhere
     r = s.get(f"{BASE}/api/tenants/{TA}/agents"); check(r.status_code == 403, f"user without membership on tenant A -> {r.status_code}")
-    # session lifetime as stored (read-only DB): 8 h, cookie itself is a session cookie
     rows = psql(f"select \"Id\", \"ExpiresAt\", extract(epoch from (\"ExpiresAt\" - now())) from user_sessions where \"UserId\" = '{u['id']}'")
     check(len(rows) == 1, f"session rows {rows}")
     left = float(rows[0][2]); notes["server_session_seconds_left"] = round(left); check(28000 < left <= 28800, f"session lifetime {left}s is not 8 h")
-    # logout kills it server-side; the old cookie (and its CSRF token) cannot do anything, not even a mutation
     saved = dict(s.headers)
     check(call(s, "POST", "/api/auth/logout").status_code == 204, "logout failed")
     check(psql(f"select count(*) from user_sessions where \"UserId\" = '{u['id']}'")[0][0] == "0", "session row survived the logout")
@@ -273,7 +263,6 @@ def auth03_expiry():
     return {"beforeExpiry": still, "afterExpiry": gone}
 
 
-# ---- local throwaway agents (this PC) --------------------------------------------------------------------------------------------------------------
 AGENT_BIN = "/home/msarac/.local/share/bpe2e-host-agent/pkg/backup-agent-linux-x64-1.0.0/bin"
 WORK = pathlib.Path("/home/msarac/.cache/gap-authops")
 
@@ -303,7 +292,6 @@ def stop_local_agent(unit, tag):
     subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True); shutil.rmtree(WORK / tag, ignore_errors=True)
 
 
-# ---- BOLA / role escalation ---------------------------------------------------------------------------------------------------------------------
 def extra_probes(d):
     j, a, ag, inst, prof, dl = d["job"]["id"], d["art"], d["synth"], d["inst"], d["profile"], d["dl"]
     return [("profile.get", "GET", f"/bandwidth-profiles/{prof}", None), ("profile.put", "PUT", f"/bandwidth-profiles/{prof}", {"name": "pwn", "timeZoneId": "UTC", "windows": []}),
@@ -361,7 +349,6 @@ def bola(attacker, victim, label):
     for r_ in (call(A["t"].s, "POST", f"/api/backups/runs/{V['run']}/pause", {}), call(A["t"].s, "POST", f"/api/v1/storage/connections/{V['conn']}/probe", {})):
         n += 1
         if r_.status_code not in (403, 404): bad.append(f"tenant-less mutation -> {r_.status_code}")
-    # malformed / hostile ids: never a 5xx
     for hostile in ("not-a-guid", "1' OR '1'='1", "%00", "../" * 3, "0" * 300):
         for p in ("/backup-jobs/", "/backup-artifacts/", "/restores/", "/agents/", "/storage-connections/"):
             r = call(A["t"].s, "GET", f"/api/tenants/{ta}{p}{hostile}"); n += 1
@@ -391,12 +378,11 @@ def bola_refs():
     mutate("B job on A agent", tb.raw("POST", "/backup-jobs", body(A["real_agent"], B["cfg"], "agent")))
     cfg = json.loads(json.dumps(B["cfg"])); cfg["destinations"] = [{"storageProvider": "s3", "storageConnectionId": A["conn"], "storageExecutionLocation": "Backend", "isPrimary": True}]
     r = tb.raw("POST", "/backup-jobs", body(B["real_agent"], cfg, "conn"))
-    if r.status_code == 201:  # accepted at definition time: it must still never run against the foreign connection
+    if r.status_code == 201:
         jid = r.json()["id"]; rr = tb.raw("POST", f"/backup-jobs/{jid}/runs", {}); res["B job with A connection: run start"] = [rr.status_code, rr.text[:120]]
         if rr.status_code == 200: tb.raw("POST", f"/backup-runs/{rr.json()['id']}/cancel", {}); bad.append("run started against another tenant's storage connection")
         tb.raw("POST", f"/backup-jobs/{jid}/disable", {})
     else: mutate("B job with A connection", r)
-    # credential reference of one agent in another tenant's job / discovery binding
     ref = ta.call("POST", f"/agents/{A['synth']}/database-logins", {"userName": "gap-fake", "password": secrets.token_urlsafe(12)})["reference"]
     pg = {"engine": PG, "host": "127.0.0.1", "port": 5432, "database": "e2e_src", "integratedSecurity": False, "databaseCredentialReference": ref, "trustServerCertificate": True, "encrypt": True,
           "stagingReference": "default", "storageTarget": "default", "storagePrefix": "", "copyOnly": True, "checksumPolicy": "Required", "compressionPolicy": "Preferred", "requiredVerifiedReplicaCount": 1,
@@ -410,7 +396,7 @@ def bola_refs():
     mutate("A assigns B's bandwidth profile to its job", ta.raw("PUT", f"/upload-bandwidth/jobs/{A['job']['id']}/profile", {"profileId": B["profile"]}))
     mutate("A enrolment token id of B in A's token API", ta.raw("DELETE", f"/agent-enrollment-tokens/{B['tok']}"))
     mutate("A discovery credential bind with B's ref", ta.raw("PUT", f"/discovery/instances/{A['inst']}/credential", {"integratedSecurity": False, "credentialReference": ref}), want=(200, 400, 403, 404))
-    for k in "ab":  # nothing may have been created
+    for k in "ab":
         now = len(FX[k]["t"].call("GET", "/backup-jobs"))
         if now != jobs_before[k] + (1 if k == "b" and "B job with A connection: run start" in res else 0): bad.append(f"tenant {k} job count {jobs_before[k]} -> {now}")
     bad += [f"INTEGRITY A {x}" for x in integrity(A)] + [f"INTEGRITY B {x}" for x in integrity(B)]
@@ -428,7 +414,6 @@ def role_escalation():
         if r.status_code != 403: bad.append(f"{lbl} with spoofed role headers -> {r.status_code}")
     ctx = call(vs, "GET", f"/api/tenants/{TA}/context", None, spoof).json()
     if ctx.get("membershipRole") != "Viewer": bad.append(f"context role changed by headers: {ctx.get('membershipRole')}")
-    # privilege-bearing JSON fields never grant anything
     r = call(vs, "POST", "/api/platform/users", {"loginIdentifier": f"gap-auth-esc-{uuid.uuid4().hex[:5]}", "displayName": "x", "password": "Aa1!" + secrets.token_urlsafe(12), "isPlatformAdmin": True, "role": "Owner"}); res["viewer creates platform user"] = r.status_code
     if r.status_code != 403: bad.append(f"viewer created a user: {r.status_code}")
     uid = ST["roles"]["viewer-a"]["userId"]
@@ -438,18 +423,15 @@ def role_escalation():
         s_ = vs if lbl.startswith("viewer") else ops if lbl.startswith("operator") else ads
         r = call(s_, m, p, body); res[lbl] = r.status_code
         if r.status_code != 403: bad.append(f"{lbl} -> {r.status_code}")
-    # Operator / Admin limits on REAL objects (objects must survive)
     for lbl, s_, m, p, body, want in (("operator revoke agent", ops, "POST", f"/agents/{A['synth']}/revoke", {}, 403), ("operator delete connection", ops, "DELETE", f"/storage-connections/{A['conn']}", None, 403),
                                       ("operator delete artifact", ops, "DELETE", f"/backup-artifacts/{A['art']}", None, 403), ("operator create token", ops, "POST", "/agent-enrollment-tokens", {}, 403),
                                       ("operator download", ops, "POST", f"/backup-artifacts/{A['art']}/downloads", {}, 403), ("operator edit retention", ops, "PUT", f"/backup-jobs/{A['job']['id']}/retention", {"enabled": False}, 403),
                                       ("admin owner-security-recipient", ads, "POST", f"/notifications/channels/{A['chan']}/owner-security-recipient", {"enabled": True}, 403)):
         r = call(s_, m, f"/api/tenants/{TA}{p}", body); res[lbl] = r.status_code
         if r.status_code != want: bad.append(f"{lbl} -> {r.status_code}")
-    # a tenant role in A gives nothing in B
     for key in ("admin-a", "operator-a", "viewer-a"):
         r = call(role_session(key), "GET", f"/api/tenants/{TB}/backup-jobs"); res[key + " on tenant B"] = r.status_code
         if r.status_code != 403: bad.append(f"{key} on tenant B -> {r.status_code}")
-    # platform admin: no tenant secrets through any platform route
     P = platform(); blob = ""
     for p in ("/api/platform/storage-connections", f"/api/platform/tenants/{TA}/storage-connections", f"/api/platform/storage-connections/{A['conn']}", f"/api/platform/tenants/{TA}/wrap-keys",
               "/api/platform/notification-transports", "/api/platform/agent-settings", "/api/platform/tenants", f"/api/platform/tenants/{TA}", "/api/platform/users", "/api/platform/agents", "/api/platform/audit?pageSize=100"):
@@ -467,7 +449,6 @@ def role_escalation():
     check(not bad, " | ".join(bad)); return res
 
 
-# ---- AUTH-05 / 07 / 08 / 09 / 10, AGT-03 / 06 ------------------------------------------------------------------------------------------------
 @scenario("gap/AUTH-05 Viewer: job create, backup start, restore, download, delete all refused on REAL objects; allowed reads work; nothing changed")
 def auth05():
     A = FX["a"]; vs = role_session("viewer-a"); t = A["t"]; bad = []; res = {}
@@ -559,7 +540,7 @@ def agt06b():
             if d["status"] in lib.TERMINAL: break
             time.sleep(0.5)
         check(seen, f"run never observed Running (status {d['status']})")
-        time.sleep(3)  # let the transfer actually start
+        time.sleep(3)
         d = tb.call("GET", f"/backup-runs/{rid}"); check(d["status"] == "Running", f"run finished before the revoke ({d['status']}): payload too small")
         t0 = time.time(); check(tb.raw("POST", f"/agents/{ag['agentId']}/revoke", {}).status_code in (200, 204), "revoke failed")
         final = tb.wait(f"/backup-runs/{rid}", timeout=240)
@@ -601,7 +582,6 @@ def auth07():
     me = call(s, "GET", "/api/me/tenants"); res["tenants after removal"] = me.status_code
     if TA in me.text: bad.append("tenant still listed after membership removal")
     check(call(s, "GET", "/api/me").status_code == 200, "user session itself should survive a membership removal")
-    # re-adding restores access with the SAME session (no stale deny cache)
     call(P, "POST", f"/api/platform/tenants/{TA}/memberships", {"userId": u["id"], "role": "Viewer"})
     r = call(s, "GET", f"/api/tenants/{TA}/backup-jobs"); res["re-added"] = r.status_code
     if r.status_code != 200: bad.append(f"re-added member -> {r.status_code}")
@@ -637,7 +617,6 @@ def auth08():
         except Exception as e: res["key " + lbl] = f"client-refused {type(e).__name__}"; continue
         res["key " + lbl] = rr.status_code
         if rr.status_code != 400: bad.append(f"Idempotency-Key {lbl} -> {rr.status_code}")
-    # restore: same key twice -> one restore; same key with a different body -> not a silent replay
     rk = uuid.uuid4().hex; rel1, rel2 = f"zz-{PFX}idem-{uuid.uuid4().hex[:4]}", f"zz-{PFX}idem-{uuid.uuid4().hex[:4]}"
     mk = lambda rel: {**B["restore_req"], "options": {"files": {"relativeDirectory": rel}}}
     n0 = len(tb.call("GET", "/restores")["items"] if isinstance(tb.call("GET", "/restores"), dict) else tb.call("GET", "/restores"))
@@ -647,7 +626,6 @@ def auth08():
     rb = tb.s.post(tb.base + f"/backup-artifacts/{B['art']}/restore", json=mk(rel2), headers={"Idempotency-Key": rk}); res["same key other body"] = [rb.status_code, rb.text[:100]]
     if rb.status_code in (200, 201, 202) and rb.json().get("id", rb.json().get("restoreId")) in rids: bad.append("same key with a different body silently replayed the first restore (no conflict)")
     for x in rids: tb.wait(f"/restores/{x}", timeout=300)
-    # job creation: key required but ignored (observation / defect candidate)
     K2 = uuid.uuid4().hex; body = {"name": f"{PFX}idem-create-{uuid.uuid4().hex[:4]}", "agentId": B["real_agent"], "overlapPolicy": "Skip", "configuration": file_cfg("gapfiles", ["docs"])}
     cr = [tb.s.post(tb.base + "/backup-jobs", json=body, headers={"Idempotency-Key": K2}) for _ in range(2)]
     dup = {r.json()["id"] for r in cr if r.status_code == 201}; res["job create same key x2"] = [r.status_code for r in cr], len(dup)
@@ -668,20 +646,17 @@ def auth09():
         acao = {k: v for k, v in r.headers.items() if k.lower().startswith("access-control-")}; res[lbl] = [r.status_code, acao]
         if acao: bad.append(f"{lbl} returned CORS headers {acao}")
     t = lib.Tenant("a"); s = t.s
-    # simulated cross-site forgeries with the victim's cookie: no header, wrong content types, form post
     target = f"/api/tenants/{TA}/backup-jobs/{guid()}/disable"
     for lbl, kw in (("cookie only, json", dict(json={}, headers=evil)), ("cookie only, form", dict(data={"a": "b"}, headers=evil)), ("cookie only, text/plain", dict(data="{}", headers={**evil, "Content-Type": "text/plain"})),
                     ("bogus token", dict(json={}, headers={**evil, "X-CSRF-TOKEN": "A" * 120}))):
         n = requests.Session(); n.verify = False; n.cookies.update(s.cookies)
         r = n.post(BASE + target, **kw); res[lbl] = r.status_code
         if r.status_code not in (400, 401, 415): bad.append(f"{lbl} -> {r.status_code}")
-    # a valid token+cookie from the real origin still works (baseline) and the antiforgery token is not accepted for another cookie jar
     r = call(s, "POST", target, {}, evil); res["valid session+token, foreign Origin header"] = r.status_code
     OBS.append(f"server does not check Origin/Referer; a request carrying a valid token+cookie is accepted regardless of Origin (status {r.status_code}); protection relies on the antiforgery token (no CORS => origin cannot read it)")
-    sc = requests.post(BASE + "/api/auth/login", json={}, verify=False)  # cookie flags of the antiforgery cookie
+    sc = requests.post(BASE + "/api/auth/login", json={}, verify=False)
     af = requests.get(BASE + "/api/auth/antiforgery", verify=False); res["antiforgery set-cookie"] = re.sub(r"=[^;]+", "=<v>", af.headers.get("set-cookie", ""), count=1)
     samesite = re.search(r"samesite=(\w+)", api.login(ST["a"]["login"], ST["a"]["password"]).cookies.__repr__(), re.I)
-    # redirects
     for lbl, url, hdrs in (("http UI port", f"http://{api.env['PUBLIC_HOST']}:5174/", {}), ("http UI port, hostile Host", f"http://{api.env['PUBLIC_HOST']}:5174/", {"Host": "evil.example"}),
                            ("API login w/ returnUrl", f"{BASE}/api/me?returnUrl=https://evil.example&ReturnUrl=//evil.example", {}), ("oauth callback bogus state", f"{BASE}/api/platform/google-drive/oauth/callback?code=x&state=https://evil.example", {})):
         try: r = requests.get(url, headers=hdrs, verify=False, allow_redirects=False, timeout=15)
@@ -748,19 +723,16 @@ def auth10():
     for k, v in exp.items():
         res[k] = sorted({e["action"] for e in v})
         if not v: bad.append(f"no audit row: {k}")
-    # actor / tenant / time correctness of rows that have them
     for k in ("job created", "storage connection created", "artifact delete requested"):
         for e in exp[k]:
             at = __import__("datetime").datetime.fromisoformat(e["at"]).timestamp()
             if e["tenantId"] != TA or e["actorUserId"] != u["id"] or not (t0 - 5 <= at <= t1 + 5): bad.append(f"{k}: wrong actor/tenant/time {e['actorUserId'][:8]} {e['tenantId']} {at - t0:.0f}s")
-    # nothing sensitive in ANY audit row of this period
     blob = json.dumps(list(seen))
     for what, val in (("user password", u["pw"]), ("connection secret key", mark["conn"]), ("channel secret", mark["chan"]), ("db login password", mark["dbpw"]), ("owner-a password", ST["a"]["password"]), ("sftp password", ST["fedora"]["sftp_password"])):
         if val in blob: bad.append(f"audit contains {what}")
     for pat in ("Bearer ", "BackupAgent ", "BEGIN PRIVATE KEY"):
         if pat in blob: bad.append(f"audit contains pattern {pat}")
     for st_ in ("Webhook", "https://example.invalid/" + PFX): pass
-    # tenant isolation of what we just did: tenant B's audit view has none of it
     bb = json.dumps(audit_rows(TB, 3))
     for m in (job["id"], conn["id"], u["id"], rid): 
         if m in bb: bad.append(f"tenant B audit contains tenant A id {m[:8]}")
@@ -851,7 +823,6 @@ def sftp_ssrf():
             r = t.call("POST", f"/storage-connections/{c['id']}/test", {})
             test = r["test"]
             out[label] = [test["status"], test["code"]]
-            # AgentSideStorage is the expected non-leak design: private networks are refused at probe and delegated to the agent
             check((test["status"] == "NotTestable" and test["code"] == "agent_side_storage") or "denied" in str(test.get("code")).lower(), f"{label}: {out[label]}")
         finally:
             t.raw("DELETE", f"/storage-connections/{c['id']}")
@@ -958,7 +929,7 @@ def sftp_traversal():
     return out
 
 
-STEPS = []  # (name, fn, needs fixtures); extended by the sections below
+STEPS = []
 
 
 def main(only=None):

@@ -1,6 +1,5 @@
 namespace BackupPlatform.SecretProviders.Abstractions;
 
-/// <summary>A provider-local name, not secret material and not an arbitrary file path.</summary>
 public sealed record SecretReference
 {
     public SecretReference(string name)
@@ -16,7 +15,6 @@ public sealed record SecretReference
     public string Name { get; }
 }
 
-/// <summary>Resolved only for the operation that needs it. Never log or serialize its revealed value.</summary>
 public sealed class SecretValue(string value)
 {
     private readonly string _value = value ?? throw new ArgumentNullException(nameof(value));
@@ -24,7 +22,6 @@ public sealed class SecretValue(string value)
     public override string ToString() => "[redacted]";
 }
 
-/// <summary>On-demand resolution; consumers must not persist or cache credential material.</summary>
 public interface ISecretProvider
 {
     ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken);

@@ -199,7 +199,6 @@ public sealed class BackupShareService(
         return platformStore.GetAuditRetentionAsync(cancellationToken);
     }
 
-    /// <summary>Null when the value is outside the allowed range. The caller is a PlatformAdmin (endpoint policy).</summary>
     public async Task<AuditRetentionSettingsView?> UpdateAuditRetentionAsync(UserId actor, int retentionDays, CancellationToken cancellationToken)
     {
         if (retentionDays is < PlatformAuditRetentionSettings.MinimumRetentionDays or > PlatformAuditRetentionSettings.MaximumRetentionDays) return null;

@@ -86,7 +86,6 @@ def restricted_read():
         script="""d=/tmp/$1; trap 'rm -rf "$d"' EXIT; mc --config-dir "$d" --insecure alias set restricted https://localhost:9000 "$2" "$3" >/dev/null 2>&1 && mc --config-dir "$d" --insecure cat "restricted/bpe2e/$4" """
         result=subprocess.run(['docker','exec','bpe2e-minio','sh','-c',script,'sh',user,user,pw,key],capture_output=True,text=True)
         denied = (result.stderr + result.stdout).lower()
-        # mc words a 403 as "Insufficient permissions"; MinIO's own S3 error is AccessDenied.
         assert result.returncode != 0 and ('access denied' in denied or 'insufficient permissions' in denied), 'restricted read did not return access denied: ' + denied.replace(pw.lower(), '***')[:200]
         return {'read':'access_denied','ownObject':True,'layer':'MinIO policy enforcement only; the platform read path is not exercised'}
     finally:
@@ -152,7 +151,6 @@ def smb_case(host, share, expected):
 
 def ssrf(url):
     c=conn('s3',s3cfg(url),credentials()); status,code=test(c)
-    # A refused address answers like SFTP does (the agent reaches private storage), the same for every port; a refusal that came from a real connection attempt would be network_unavailable or a hang.
     assert (status, code) in (('NotTestable', 'agent_side_storage'), ('Failed', 'network_denied')), 'endpoint not denied '+str((status,code))
     return {'test':status,'code':code}
 
@@ -172,7 +170,6 @@ def main():
     T=g.ensure_tenant('sec'); A=g.ensure_agent('sec','sec',sftp_allow=['192.168.122.0/24'])
     (g.agent_root('sec')/'files'/'gap-sp-sec.txt').write_text('gap-sp-sec test\n')
     try:
-        # A closed port on the allow-listed lab network: a loopback endpoint is now refused (STO-14), which is not the "wrong endpoint" case.
         run('STO-03/wrong-endpoint',lambda:negative_s3('https://'+api.env['PUBLIC_HOST']+':1'))
         run('STO-03/wrong-access-key',lambda:negative_s3(secret={'accessKey':'gap-sp-sec-invalid','secretKey':secrets.token_urlsafe(20)}))
         run('STO-03/restricted-write',restricted)

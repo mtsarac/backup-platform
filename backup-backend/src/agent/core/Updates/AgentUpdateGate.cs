@@ -1,6 +1,5 @@
 namespace BackupPlatform.Agent.Core.Updates;
 
-/// <summary>Reserves queued work through completion, so activation cannot race a new claim.</summary>
 public sealed class AgentUpdateGate
 {
     private readonly object _sync = new();

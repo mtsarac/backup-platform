@@ -13,7 +13,6 @@ public sealed class StorageConnectionTests
         string? quotaScope = null, IReadOnlyDictionary<string, string>? configuration = null) =>
         new(Guid.NewGuid(), TenantId.New(), name, providerType, ownership, quotaScope, configuration, isDefault: false, T0);
 
-    // ---- names -------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void NameIsTrimmedAndNormalizedToLowerCaseForUniqueness()
@@ -45,7 +44,6 @@ public sealed class StorageConnectionTests
         Assert.Throws<ArgumentException>(() => Create(name!));
     }
 
-    // ---- construction: provider type / quota scope -------------------------------------------------------------------------
 
     [Theory]
     [InlineData("local", true)]
@@ -123,7 +121,6 @@ public sealed class StorageConnectionTests
         Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenant, "x", "fake", StorageOwnership.TenantManaged, "Bad Scope", null, false, T0));
     }
 
-    // ---- configuration snapshot ---------------------------------------------------------------------------------------------
 
     [Fact]
     public void ConfigurationIsASnapshotThatLaterChangesToTheCallersDictionaryCannotReach()
@@ -199,7 +196,6 @@ public sealed class StorageConnectionTests
         Assert.Throws<ArgumentException>(() => Create(configuration: Entries(StorageConnection.MaximumConfigurationEntries + 1)));
     }
 
-    // ---- Rename / Reconfigure / ChangeQuotaScope / SetEnabled --------------------------------------------------------------
 
     [Fact]
     public void RenameToTheSameNameReportsNoChangeAndTouchesNothing()
@@ -359,7 +355,6 @@ public sealed class StorageConnectionTests
         Assert.Null(connection.StateChangedAt);
     }
 
-    // ---- secrets -----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void AttachSecretSortsAndDeduplicatesFieldNamesAndStampsTheTime()
@@ -446,7 +441,6 @@ public sealed class StorageConnectionTests
         Assert.Equal(T0, connection.UpdatedAt);
     }
 
-    // ---- RecordTest --------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(StorageTestStatus.Succeeded, "ok")]
@@ -502,7 +496,6 @@ public sealed class StorageConnectionTests
         Assert.Null(connection.LastTestStatus);
     }
 
-    // ---- defaults ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void DefaultConnectionsAreLocalTenantManagedAndCentralPlatformManaged()

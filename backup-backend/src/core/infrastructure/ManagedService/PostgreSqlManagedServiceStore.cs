@@ -16,18 +16,6 @@ using Npgsql;
 
 namespace BackupPlatform.Infrastructure.ManagedService;
 
-/// <summary>
-/// Plan and subscription administration under explicit platform operations; the PlatformAdmin-only endpoints are the
-/// authorization boundary. Every write adds its <see cref="AuditEvent"/> to the same transaction as the change.
-/// </summary>
-/// <remarks>
-/// Concurrency: every subscription write takes a row lock on the tenant (<c>FOR NO KEY UPDATE</c>, which does not block the
-/// foreign-key checks of unrelated inserts) before it reads, so writers for one tenant run one at a time on any node. Assignment
-/// also takes <c>FOR SHARE</c> on the plan row, so a concurrent disable either completes first (and the assignment is refused)
-/// or waits. The partial unique index on open subscriptions is the independent backstop: should the lock ever be bypassed, the
-/// second writer fails with a unique violation, which is reported as a concurrent update and never leaves two open rows.
-/// The previous row is closed and flushed before the new one is inserted, because a unique index is checked per statement.
-/// </remarks>
 public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbContext> options, IStorageUsageService usage, TimeProvider time, BackupDeletionOptions deletionOptions) : IManagedServiceStore, IBackupDeletionStateStore
 {
     private sealed class PlanRow
@@ -113,7 +101,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             return new(ManagedServiceOutcome.PlanNameTaken);
         }
         var requestedReference = ManagedServiceValidation.QuotaPolicyReference(quotaPolicyReference);
-        // A plan that keeps its (since disabled) policy may still be renamed or re-priced; only pointing at a different policy is checked.
         if (!string.Equals(plan.QuotaPolicyReference, requestedReference, StringComparison.Ordinal)
             && await CheckPolicyReferenceAsync(context, requestedReference, cancellationToken) is { } referenceProblem)
         {
@@ -156,8 +143,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             outcome = ManagedServiceOutcome.Changed;
             if (!string.Equals(previousReference, plan.QuotaPolicyReference, StringComparison.Ordinal))
             {
-                // The plan's tenants now count usage by another policy. Their projections are recognised as stale by their recorded policy
-                // anyway; this makes the new figures available now instead of at each tenant's next read.
                 await RecalculateTenantsOfPlanAsync(context, plan.Id, now, cancellationToken);
             }
         }
@@ -210,7 +195,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         return (true, row is null ? null : (await ToRecordsAsync(context, [row], cancellationToken))[0]);
     }
 
-    /// <summary>The effective status users see (<see cref="TenantSubscription.EffectiveStatusAt"/>): an open row past its end is Expired.</summary>
     private static Expression<Func<Row, SubscriptionStatus>> EffectiveStatus(DateTimeOffset now) => row =>
         (row.Subscription.Status == SubscriptionStatus.Active || row.Subscription.Status == SubscriptionStatus.Suspended) && row.Subscription.EndsAt != null && row.Subscription.EndsAt <= now
             ? SubscriptionStatus.Expired : row.Subscription.Status;
@@ -280,13 +264,11 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             {
                 previous.Expire(now);
             }
-            // Flushed alone: the unique index on open rows is checked per statement, so the old row must be closed first.
             await context.SaveChangesAsync(cancellationToken);
         }
         var subscription = TenantSubscription.Start(tenantId, planId, limitOverride, now, endsAt, actor);
         var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
         tenant.ScheduleBackupDeletion(subscription.EndsAt, deletionOptions.GracePeriod);
-        // A package assigned before any physical delete began takes pending deletions back, newest first, while the package limit holds; one already running is not stopped.
         await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken, EffectiveStorageLimit.Resolve(plan.StorageLimitBytes, subscription.Override));
         context.TenantSubscriptions.Add(subscription);
         var details = new Dictionary<string, object?>
@@ -309,8 +291,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         try
         {
             await context.SaveChangesAsync(cancellationToken);
-            // The new plan may count usage by another policy. Brought up to date here, under the tenant lock this transaction already holds,
-            // so there is no instant at which the subscription has changed but the projection still describes the old policy.
             var effectivePolicy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
             await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, effectivePolicy, now, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -332,7 +312,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
 
     public async Task<BackupDeletionState?> SetBackupDeletionPausedAsync(TenantId tenantId, bool paused, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // A delete worker may claim a replica between the read and the write; the retry then sees the committed state.
         for (var attempt = 1; ; attempt++)
         {
             await using var context = PlatformOperationsDbContext.Create(options);
@@ -341,7 +320,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             var tenant = await context.Tenants.SingleAsync(row => row.Id == tenantId, cancellationToken);
             if (tenant.BackupDeletionPaused == paused) return DeletionState(tenant, now);
             tenant.SetBackupDeletionPaused(paused);
-            // Pausing also takes back deletions still waiting out their grace period, newest first while the package limit holds; resuming lets the next worker pass request them again.
             var cancelled = paused ? await CancelPendingExpiryDeletionsAsync(context, tenantId, now, cancellationToken, await PackageLimitAsync(context, tenantId, cancellationToken)) : 0;
             context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin,
                 paused ? "backup_deletion.paused" : "backup_deletion.resumed", tenantId,
@@ -480,11 +458,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
                 : null;
         }, cancellationToken);
 
-    /// <summary>
-    /// Runs one state change on the tenant's current subscription under the tenant lock. The change callback applies the
-    /// domain transition and returns extra audit details, or null when it changed nothing beyond the status. A call that changes
-    /// neither (an override identical to the stored one) writes nothing and records no audit event.
-    /// </summary>
     private async Task<ManagedServiceChange<SubscriptionRecord>> TransitionAsync(
         TenantId tenantId, UserId actor, DateTimeOffset now, string action, Func<TenantSubscription, Dictionary<string, object?>?> change, CancellationToken cancellationToken)
     {
@@ -547,7 +520,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
     private static Task<bool> LockTenantAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
         TenantUsageEngine.LockTenantAsync(context, tenantId, cancellationToken);
 
-    /// <summary>Null when the reference is absent or names an enabled policy; otherwise why the plan cannot use it.</summary>
     private static async Task<ManagedServiceOutcome?> CheckPolicyReferenceAsync(PlatformDbContext context, string? reference, CancellationToken cancellationToken)
     {
         if (reference is null)
@@ -582,7 +554,6 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         context.TenantSubscriptions.CountAsync(
             row => row.PlanId == planId && (row.Status == SubscriptionStatus.Active || row.Status == SubscriptionStatus.Suspended), cancellationToken);
 
-    /// <summary>Member-initialized (not a constructor projection) so ordering over its members translates to SQL.</summary>
     private sealed class Row
     {
         public required TenantSubscription Subscription { get; init; }

@@ -1,9 +1,5 @@
 namespace BackupPlatform.Contracts.Protocol;
 
-/// <summary>
-/// Declares an inclusive compatibility window within one protocol major version.
-/// This data primitive does not negotiate a version or define runtime compatibility policy.
-/// </summary>
 public sealed record ProtocolVersionRange
 {
     public ProtocolVersionRange(ProtocolVersion minimum, ProtocolVersion maximum)

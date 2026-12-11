@@ -130,11 +130,6 @@ public sealed class HttpTaskStorageProviderFactory(
         }
     }
 
-    /// <summary>
-    /// The central destination over HTTPS: the artifact is streamed to the platform, which stores it under the tenant's own area. The platform
-    /// computes the size and SHA-256 itself and answers with them; that answer is the only evidence this provider ever reports, and the agent
-    /// never hashes or vouches for the stored copy. The expected checksum is sent only as a check the platform may refuse on.
-    /// </summary>
     private sealed class CentralUploadProvider(HttpClient http, AgentBackendEndpoint endpoint, IAgentCredentialStore identities, Guid attemptId, Guid lease, bool resumeTransfer) : IStorageProvider
     {
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CentralUploadResponse> _stored = new(StringComparer.Ordinal);
@@ -226,7 +221,6 @@ public sealed class HttpTaskStorageProviderFactory(
         public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
             Task.FromResult(_stored.TryGetValue(key.Value, out var stored) ? Metadata(key, stored) : null);
 
-        /// <summary>Compares the platform's own evidence with the expectation; nothing is read back and nothing is hashed here.</summary>
         public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected, CancellationToken cancellationToken)
         {
             var location = new StorageLocation(Id, key);
@@ -536,7 +530,6 @@ public sealed class HttpTaskStorageProviderFactory(
                         connectionId,
                         folderId: access.FolderId,
                         stagingDirectory: stagingDirectory);
-                    // A delete or repair scope has no attempt catalog: the provider works from an in-memory one and finds objects by their Drive properties.
                     IGoogleDriveFileCatalog catalog = scopedAccessPath is null
                         ? new BackendGoogleDriveFileCatalog(http, endpoint, identities, attemptId, lease, connectionId, restoreOperationId)
                         : _scopedCatalog = new InMemoryGoogleDriveFileCatalog();

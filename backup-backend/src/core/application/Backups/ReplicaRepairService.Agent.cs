@@ -8,13 +8,8 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Application.Backups;
 
-/// <summary>The connection a lease-fenced agent call may be given access to: the operation's own target, or the pinned source replica's connection.</summary>
 public readonly record struct ReplicaRepairAccessTarget(Guid ConnectionId, string StorageProvider);
 
-/// <summary>
-/// Repair of an SFTP or Google Drive target, of any external target whose source is an agent's local replica, and of a missing copy on an agent's own local volume (from an external copy), runs on an agent. The backend keeps every decision (admission, quota reservation, source pin, orphan ledger,
-/// the replica itself); the agent only moves bytes, and each of its calls is fenced by the operation's lease token and the lease owner recorded at claim.
-/// </summary>
 public sealed partial class ReplicaRepairService
 {
     private const int MaxFailureReasonLength = 512;
@@ -49,8 +44,6 @@ public sealed partial class ReplicaRepairService
                 return null;
             }
 
-            // The agent reads a source straight from its provider or from its own local store: a central replica, or another agent's local replica, has no such path,
-            // and nothing is relayed or copied through the backend.
             var candidates = admission.CandidateSources ?? [];
             var localTarget = claimed.StorageProvider == StorageProviderTypes.Local;
             var sources = candidates
@@ -104,7 +97,6 @@ public sealed partial class ReplicaRepairService
             : null;
     }
 
-    /// <summary>The agent proposes a source and target key; the key is accepted only if it is the lease-specific repair name next to the source object.</summary>
     public async Task<BackupMutationResult> PinForAgentAsync(AgentIdentity identity, Guid operationId, ReplicaRepairPinRequest request, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
@@ -144,10 +136,6 @@ public sealed partial class ReplicaRepairService
             && await platformStore.CanCleanupTargetAsync(identity.TenantId, operationId, request.LeaseToken, request.TargetKey, now, cancellationToken);
     }
 
-    /// <summary>
-    /// Applies the agent's report with the semantics of the backend's own execution. A Drive target's object record is saved through <paramref name="saveDriveRecord"/>
-    /// (connection, key, record) before the replica is published, so a replica never exists without the record that can find its file.
-    /// </summary>
     public async Task<BackupMutationResult> CompleteForAgentAsync(
         AgentIdentity identity,
         Guid operationId,
@@ -188,7 +176,6 @@ public sealed partial class ReplicaRepairService
         }
     }
 
-    /// <summary>Which connection an agent may be handed credentials for; null unless the caller holds this operation's live lease.</summary>
     public async Task<ReplicaRepairAccessTarget?> ResolveAccessAsync(AgentIdentity identity, Guid operationId, Guid leaseToken, bool source, CancellationToken cancellationToken)
     {
         var operation = await LiveOperationAsync(identity, operationId, leaseToken, time.GetUtcNow(), cancellationToken);
@@ -198,7 +185,6 @@ public sealed partial class ReplicaRepairService
                 ? new ReplicaRepairAccessTarget(operation.StorageConnectionId, operation.StorageProvider)
                 : null;
 
-        // The source is only reachable once the repair pinned it: the agent cannot ask for a replica it was never given.
         if (operation.TargetKey is null || operation.SourceReplicaId is not { } sourceId) return null;
         var replica = (await platformStore.FindArtifactAsync(operation.TenantId, operation.ArtifactId, cancellationToken))?.Replicas.FirstOrDefault(r => r.Id == sourceId);
         return replica is { StorageConnectionId: var connectionId } && connectionId != Guid.Empty
@@ -263,7 +249,6 @@ public sealed partial class ReplicaRepairService
         return BackupMutationResult.Accepted;
     }
 
-    /// <summary>Records the target object the agent could not prove removed. Only the operation's own target (or a partial sibling of it) is accepted: an orphan is later physically deleted.</summary>
     private async Task<bool> RecordAgentOrphanAsync(ReplicaRepairOperation operation, ReplicaRepairCompletionRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (request.OrphanKey is not { } orphanKey) return true;
@@ -279,7 +264,6 @@ public sealed partial class ReplicaRepairService
         return true;
     }
 
-    /// <summary>The operation when it is in progress under this lease, held by this very agent; one read serves every fenced call.</summary>
     private async Task<ReplicaRepairOperation?> LiveOperationAsync(AgentIdentity identity, Guid operationId, Guid leaseToken, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var operation = await platformStore.FindOperationAsync(identity.TenantId, operationId, cancellationToken);
@@ -289,7 +273,6 @@ public sealed partial class ReplicaRepairService
                 : null;
     }
 
-    /// <summary>The replica's storage target: a connection id, or for a local copy the agent volume, which the run snapshot (not the agent) names.</summary>
     private async Task<string> ReplicaTargetAsync(ReplicaRepairOperation operation, CancellationToken cancellationToken) =>
         operation.StorageProvider == StorageProviderTypes.Local
             ? (await platformStore.FindRunDestinationAsync(operation.TenantId, operation.ArtifactId, operation.StorageConnectionId, cancellationToken))?.StorageTarget ?? StorageProviderTypes.Local
@@ -298,7 +281,6 @@ public sealed partial class ReplicaRepairService
     private static bool IsExternalSource(BackupReplica replica) =>
         replica.ExecutionLocation == BackupStorageExecutionLocation.Backend && replica.StorageConnectionId != Guid.Empty && StorageProviderTypes.External(replica.StorageProvider);
 
-    /// <summary>A replica on the local store of this very agent: only it can read the bytes.</summary>
     private static bool IsLocalSourceOf(BackupReplica replica, Guid agentId) =>
         replica.ExecutionLocation == BackupStorageExecutionLocation.Agent && replica.OwningAgentId == agentId;
 

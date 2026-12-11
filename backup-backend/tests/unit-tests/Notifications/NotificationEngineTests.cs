@@ -7,7 +7,6 @@ using static BackupPlatform.UnitTests.Notifications.Support.NotificationTestData
 
 namespace BackupPlatform.UnitTests.Notifications;
 
-/// <summary>The decisions of the engine against an in-memory tenant: what becomes an event, to whom, and what is held back.</summary>
 public sealed class NotificationEngineTests
 {
     private static readonly NotificationOptions Options = new();
@@ -96,7 +95,6 @@ public sealed class NotificationEngineTests
         await ApplyAsync(Offline("agent_offline:a"));
         _time.Advance(TimeSpan.FromMinutes(30));
 
-        // A detector that failed reports no set at all (rather than an empty one): nothing is resolved.
         await ApplyAsync();
 
         Assert.Single(_session.Events);

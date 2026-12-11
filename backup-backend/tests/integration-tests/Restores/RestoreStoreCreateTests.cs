@@ -8,10 +8,6 @@ using static BackupPlatform.IntegrationTests.RestoreWorld;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Creating a restore through the real store: what is persisted (operation, first attempt, replica pin), what is refused and why, tenant isolation and
-/// idempotency, including the same key arriving from several nodes at once.
-/// </summary>
 public sealed class RestoreStoreCreateTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private readonly RestoreWorld _world = new(fixture);
@@ -311,7 +307,6 @@ public sealed class RestoreStoreCreateTests(PostgreSqlFixture fixture) : IClassF
 
             var results = await Task.WhenAll(first, other);
 
-            // Different agents hold different locks, so only the unique key decides: one wins, the other sees the winner's request as a different one.
             Assert.Equal(1, results.Count(result => result.Outcome == RestoreCreateOutcome.Created));
             Assert.Equal(1, results.Count(result => result.Outcome == RestoreCreateOutcome.IdempotencyConflict));
             Assert.Equal(1, await _world.CountOperationsAsync(seed.ArtifactId));

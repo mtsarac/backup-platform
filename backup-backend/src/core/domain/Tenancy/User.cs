@@ -2,7 +2,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Domain.Tenancy;
 
-/// <summary>A global identity with an account role; tenant permissions belong exclusively to memberships.</summary>
 public sealed class User
 {
     public User(UserId id, string displayName, UserRole role = UserRole.UserAdmin)

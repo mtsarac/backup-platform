@@ -3,7 +3,6 @@ using BackupPlatform.Agent.Core.Connectivity;
 
 namespace BackupPlatform.Agent.Transport;
 
-/// <summary>Maps transport errors to core failures. Descriptions contain status codes and exception type/message only, never request headers.</summary>
 internal static class AgentTransportFailures
 {
     public static AgentBackendFailure FromStatus(HttpStatusCode status) => status switch

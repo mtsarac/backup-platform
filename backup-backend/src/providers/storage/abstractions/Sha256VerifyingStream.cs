@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 
 namespace BackupPlatform.StorageProviders.Abstractions;
 
-/// <summary>Hashes exactly the bytes a provider reads; <see cref="Position"/> stays zero when the provider never read the stream.</summary>
 public sealed class Sha256VerifyingStream(Stream inner) : Stream
 {
     private readonly IncrementalHash _hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

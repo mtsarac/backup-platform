@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>A staging directory on the real file system plus a fake engine provider and an in-memory storage, wired into the real pipeline.</summary>
 internal sealed class PipelineHarness : IDisposable
 {
     public const string Database = "Sales";
@@ -34,7 +33,6 @@ internal sealed class PipelineHarness : IDisposable
 
     private readonly List<IDisposable> _held = [];
 
-    /// <summary>Keeps a resource (for example an open file handle) alive until the harness is disposed.</summary>
     public void Hold(IDisposable resource) => _held.Add(resource);
 
     public string[] StagedFiles => Directory.GetFileSystemEntries(StagingDirectory).Select(Path.GetFileName).Order().ToArray()!;
@@ -168,7 +166,6 @@ internal sealed class FakeBackupProvider(PipelineHarness harness) : IDatabaseBac
         return Task.FromResult(WriteBackup(request, progress));
     }
 
-    /// <summary>What a real provider does on success: leaves a file in the staging directory and reports its own stages.</summary>
     public FullBackupResult WriteBackup(FullBackupRequest request, IProgress<BackupProgress>? progress, byte[]? content = null)
     {
         var bytes = content ?? PipelineHarness.BackupBytes;
@@ -200,7 +197,6 @@ internal sealed class InMemoryStorage(PipelineHarness harness) : IStorageProvide
         return AbortFailure?.Invoke() is { } failure ? Task.FromException(failure) : Task.CompletedTask;
     }
 
-    /// <summary>The staged files that existed at the moment the replica was verified.</summary>
     public string[]? StagedFilesDuringVerify { get; private set; }
 
     public IReadOnlyDictionary<string, byte[]> Objects => _objects;

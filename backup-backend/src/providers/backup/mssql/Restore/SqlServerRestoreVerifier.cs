@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.BackupProviders.MSSQL.Restore;
 
-/// <summary>Stable reason codes of an isolated restore verification on SQL Server; the sentences are fixed and never carry engine text.</summary>
 internal static class SqlServerVerificationReasons
 {
     public const string Ok = "ok";
@@ -35,13 +34,8 @@ internal static class SqlServerVerificationReasons
     };
 }
 
-/// <summary>
-/// Proves a restored <c>bp_verify_*</c> database usable and removes platform-created databases. Both run on one short-lived session against
-/// master: the database is addressed by its three-part names, so no connection ever holds it open and the drop never has to evict its own session.
-/// </summary>
 internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvider time, SqlServerRestoreSettings settings)
 {
-    /// <summary>The most tables whose rows are read; a database with more is still verified on this many.</summary>
     internal const int MaxTablesRead = 500;
 
     private const int DatabaseDoesNotExist = 3701;
@@ -108,7 +102,6 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         DatabaseDropRequest request,
         CancellationToken cancellationToken)
     {
-        // SQL Server never keeps a rollback copy, so there is nothing of that kind to drop; the name check is repeated here rather than trusted from the request.
         if (request.Kind != DatabaseDropKind.VerificationDatabase || !RestoreDatabaseNames.IsVerificationName(request.DatabaseName))
         {
             return new DatabaseDropResult(DatabaseDropOutcome.Failed, SqlServerVerificationReasons.UnsupportedKind);
@@ -139,7 +132,6 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
 
                 if (observed.State == SqlServerDatabaseState.Online)
                 {
-                    // Best effort: it only evicts stray sessions. A database that cannot be switched is still dropped, and DROP reports what is wrong.
                     await TryAsync(session, SqlServerRestoreCommandBuilder.BuildSetSingleUser(request.DatabaseName), Remaining(settings.AccessChangeTimeout), cancellationToken).ConfigureAwait(false);
                 }
 
@@ -191,10 +183,6 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         }
     }
 
-    /// <summary>
-    /// A full <c>DBCC CHECKDB</c> (never PHYSICAL_ONLY: the point is to catch logical damage too). Any error it raises, or a connection it
-    /// takes down, fails the check; the engine's own text stays in the log.
-    /// </summary>
     private async Task<RestoreVerificationCheck> CheckIntegrityAsync(SqlServerSession session, string database, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var sql = $"DBCC CHECKDB({SqlServerBackupCommandBuilder.QuoteStringLiteral(database)}) WITH NO_INFOMSGS, ALL_ERRORMSGS;";
@@ -224,10 +212,6 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         }
     }
 
-    /// <summary>
-    /// <c>COUNT_BIG(*)</c> of every user table (at most <see cref="MaxTablesRead"/>). Together with CHECKDB this proves the data pages can be scanned by an
-    /// ordinary query, which a restore alone does not.
-    /// </summary>
     private async Task<(RestoreVerificationCheck Check, int? Total, int? Read)> ReadTablesAsync(
         SqlServerSession session, string database, Func<TimeSpan> remaining, CancellationToken cancellationToken)
     {
@@ -235,7 +219,6 @@ internal sealed partial class SqlServerRestoreVerifier(ILogger logger, TimeProvi
         IReadOnlyList<(string Schema, string Table, int Total)> tables;
         try
         {
-            // Identifiers are bracket-quoted by QuoteIdentifier; there is no parameter form for a database or table name.
             tables = await session.QueryAsync(
                 "verify-list-tables",
                 $"SELECT TOP ({MaxTablesRead}) s.name, t.name, CONVERT(int, COUNT(*) OVER ()) FROM {quoted}.sys.tables AS t " +

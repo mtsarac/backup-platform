@@ -11,7 +11,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <remarks>Each test owns its database (a clone of the migrated template): claiming deliveries is global by design, so tests must not see each other's.</remarks>
 public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture fixture = new();
@@ -70,7 +69,6 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
             ids.Add(created.Value!.Id);
         }
         var foreign = await _world.Admin().CreateChannelAsync(other, new CreateChannelCommand("sms", "Yabancı", "+15551234999", null, null), _world.Actor, default);
-        // Channel 0 gets three deliveries at different times, channel 1 one, channel 2 none.
         foreach (var channel in new[] { ids[0], ids[0], ids[1], ids[0] })
         {
             _world.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -159,7 +157,6 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
 
         Assert.True(created.HasSecret);
         Assert.Equal("https://hooks.example.com/…", created.TargetDisplay);
-        // Replaced and cleared secrets are deleted: exactly the current one remains.
         Assert.Equal(["final-token-000111"], _world.Secrets.Values);
         var rows = System.Text.Json.JsonSerializer.Serialize(new object[] { created, rotated.Value!, await _world.Admin().GetChannelAsync(tenant, created.Id, default) ?? throw new InvalidOperationException() });
         var audit = string.Join("\n", (await _world.AuditAsync(tenant)).Select(row => row.DetailsJson + row.TargetId));
@@ -273,14 +270,12 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         Assert.True((await transports.UpdateAsync(NotificationTransports.Email, new TransportCommand(false, credentials), _world.PlatformActor, default)).Succeeded);
         Assert.True((await transports.SetSecretAsync(NotificationTransports.Email, "smtp-password", _world.PlatformActor, default)).Succeeded);
         Assert.True((await transports.UpdateAsync(NotificationTransports.Email, new TransportCommand(true, credentials), _world.PlatformActor, default)).Value!.Enabled);
-        // Taking the credential away switches the transport off instead of leaving it enabled and unable to authenticate.
         var cleared = await transports.ClearSecretAsync(NotificationTransports.Email, _world.PlatformActor, default);
         Assert.False(cleared.Value!.Enabled);
         Assert.Empty(_world.Secrets.Values);
         Assert.DoesNotContain("smtp-password", string.Join("\n", (await _world.AuditAsync(null)).Select(row => row.DetailsJson)));
     }
 
-    // ---- delivery claims ----------------------------------------------------------------------------------------------------------------
 
     private async Task<(TenantId Tenant, NotificationChannelView Channel)> SeedDueAsync(int count)
     {

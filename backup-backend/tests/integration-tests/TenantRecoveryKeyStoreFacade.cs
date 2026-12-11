@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both recovery-key stores: calls run bound to the tenant they name.</summary>
 internal sealed class TenantRecoveryKeyStoreFacade(DbContextOptions<PlatformDbContext> options, TimeProvider time) : ITenantRecoveryKeyStore, ITenantRecoveryKeyPlatformStore
 {
     private readonly PostgreSqlTenantRecoveryKeyPlatformStore _platform = new(options, time);

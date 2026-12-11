@@ -31,8 +31,6 @@ require_command dotnet
 for name in BACKUP_PLATFORM_TEST_CONNECTION_STRING BACKUP_PLATFORM_TEST_MSSQL_HOST BACKUP_PLATFORM_TEST_MSSQL_USER BACKUP_PLATFORM_TEST_MSSQL_PASSWORD BACKUP_PLATFORM_TEST_MSSQL_STAGING_SERVER_DIR BACKUP_PLATFORM_TEST_MSSQL_STAGING_AGENT_DIR; do
     [[ -n "${!name:-}" ]] || fail "Set $name."
 done
-# The agent path is local to the test process; never turn a Windows server path
-# into a guessed Linux mount. SQL Server must already have access to its path.
 agent_staging=$BACKUP_PLATFORM_TEST_MSSQL_STAGING_AGENT_DIR
 [[ "$agent_staging" == /* && "$agent_staging" != *\\* ]] || fail 'STAGING_AGENT_DIR must be an explicit absolute Linux path visible to the local test process.'
 mkdir -p -- "$agent_staging"

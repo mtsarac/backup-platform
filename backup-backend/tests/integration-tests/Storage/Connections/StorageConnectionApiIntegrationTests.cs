@@ -13,10 +13,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>
-/// The storage-connections HTTP API surface under real authentication, antiforgery cookies and roles: tenant and platform routes,
-/// permission matrix, secret-safety, the test probe against real central storage, and end-to-end admission through the API.
-/// </summary>
 public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     internal sealed class ApiWorld : IAsyncDisposable
@@ -54,7 +50,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
                 configureServices?.Invoke(services);
             });
 
-            // Seed tenant and admin user
             var tenant = new Tenant(tenantId, $"API Tenant {tenantId.Value:N}");
             await using (var context = database.CreatePlatformContext())
             {
@@ -96,7 +91,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         }
     }
 
-    // ---- providers list shape --------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ProvidersListReturnsAvailableAndPlannedProvidersWithTheirFullContractShape()
@@ -120,7 +114,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             sftp.GetProperty("tenantCreatable").GetBoolean(), sftp.GetProperty("platformCreatable").GetBoolean()));
     }
 
-    // ---- list auto-provisions and computes permissions -------------------------------------------------------------------------
 
     [Fact]
     public async Task ListAutoProvisionsBothDefaultsWithTheExpectedPermissionsPerRole()
@@ -129,7 +122,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         var admin = env.Admin;
         var platform = await env.PlatformAdminAsync();
 
-        // 1. UserAdmin member reads: can manage TenantManaged (Local) but not PlatformManaged (Central)
         using var adminList = await admin.GetAsync(env.TenantRoot + "/storage-connections");
         Assert.Equal(HttpStatusCode.OK, adminList.StatusCode);
         var adminItems = AgentWorld.ReadJson(adminList).GetProperty("items").EnumerateArray().ToList();
@@ -142,7 +134,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.False(central.GetProperty("permissions").GetProperty("canToggle").GetBoolean());
         Assert.False(central.GetProperty("permissions").GetProperty("canDelete").GetBoolean());
 
-        // 2. PlatformAdmin reads: can manage PlatformManaged (Central) fully; for TenantManaged (Local) can only toggle and set quotaScope
         using var platformList = await platform.GetAsync($"/api/platform/tenants/{env.Tenant.Id.Value}/storage-connections");
         var platformItems = AgentWorld.ReadJson(platformList).GetProperty("items").EnumerateArray().ToList();
         var pLocal = platformItems.Single(item => item.GetProperty("providerType").GetString() == "local");
@@ -157,7 +148,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canDelete").GetBoolean());
     }
 
-    // ---- authorization matrix --------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task NonMembersAreForbiddenOnTenantRoutes()
@@ -165,7 +155,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         await using var env = await ApiWorld.CreateAsync(fixture);
         var nonMember = await env.NonMemberAsync();
 
-        // Non-member -> 403 or 404 on tenant routes
         using var nmList = await nonMember.GetAsync(env.TenantRoot + "/storage-connections");
         Assert.True(nmList.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
     }
@@ -215,7 +204,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         using var list = await platform.GetAsync($"/api/platform/tenants/{env.Tenant.Id.Value}/storage-connections");
         var localId = AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("providerType").GetString() == "local").GetProperty("id").GetGuid();
 
-        // Platform cannot rename or delete TenantManaged
         using var rename = await platform.SendAsync(HttpMethod.Put, $"/api/platform/storage-connections/{localId}", new { name = "Platform Rename" });
         using var delete = await platform.SendAsync(HttpMethod.Delete, $"/api/platform/storage-connections/{localId}");
         Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
@@ -223,7 +211,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(HttpStatusCode.Conflict, delete.StatusCode);
         Assert.Equal("tenant_managed", AgentWorld.ReadJson(delete).GetProperty("error").GetString());
 
-        // Platform CAN toggle and set quotaScope
         using var disable = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{localId}/disable");
         using var setScope = await platform.SendAsync(HttpMethod.Put, $"/api/platform/storage-connections/{localId}", new { quotaScope = "custom-scope" });
         Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
@@ -285,13 +272,11 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
     {
         await using var env = await ApiWorld.CreateAsync(fixture);
 
-        // Central -> 403 platform_managed_provider
         using var central = await env.Admin.SendAsync(HttpMethod.Post, env.TenantRoot + "/storage-connections", new { providerType = "central", name = "My Central" });
         Assert.Equal(HttpStatusCode.Forbidden, central.StatusCode);
         Assert.Equal("platform_managed_provider", AgentWorld.ReadJson(central).GetProperty("code").GetString());
     }
 
-    // ---- secret safety and test probe ------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task SecretsNeverAppearInResponsesAndProbeExecutesCorrectly()
@@ -299,23 +284,19 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         await using var env = await ApiWorld.CreateAsync(fixture);
         var secretValue = "super-secret-pass-42";
 
-        // Create vault connection
         using var create = await env.Admin.SendAsync(HttpMethod.Post, env.TenantRoot + "/storage-connections",
             new { providerType = VaultProvider.Type, name = "Safe Vault", configuration = new { host = "vault.internal" }, secret = new { password = secretValue } });
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         var created = AgentWorld.ReadJson(create);
         var id = created.GetProperty("id").GetGuid();
 
-        // Assert secret value never in response
         Assert.DoesNotContain(secretValue, await create.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.True(created.GetProperty("hasSecret").GetBoolean());
         Assert.Equal([VaultProvider.Password], created.GetProperty("secretFieldNames").EnumerateArray().Select(s => s.GetString()!).ToArray());
 
-        // GET view also safe
         using var get = await env.Admin.GetAsync(env.TenantRoot + $"/storage-connections/{id}");
         Assert.DoesNotContain(secretValue, await get.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-        // Test endpoint runs VaultTester -> Succeeded
         using var test = await env.Admin.SendAsync(HttpMethod.Post, env.TenantRoot + $"/storage-connections/{id}/test");
         Assert.Equal(HttpStatusCode.OK, test.StatusCode);
         var testResult = AgentWorld.ReadJson(test);
@@ -326,7 +307,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task CentralConnectionTestReflectsWhetherStorageIsConfiguredAndCleansUpProbe()
     {
-        // 1. Without central storage configured -> Failed / storage_not_configured
         await using (var unconfigured = await ApiWorld.CreateAsync(fixture, withCentralStorage: false))
         {
             var platform = await unconfigured.PlatformAdminAsync();
@@ -340,7 +320,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(StorageTestCodes.StorageNotConfigured, result.GetProperty("code").GetString());
         }
 
-        // 2. With central storage configured -> Succeeded and probe file is cleaned up
         await using (var configured = await ApiWorld.CreateAsync(fixture, withCentralStorage: true))
         {
             var platform = await configured.PlatformAdminAsync();
@@ -353,7 +332,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal("Succeeded", result.GetProperty("status").GetString());
             Assert.Equal(StorageTestCodes.Ok, result.GetProperty("code").GetString());
 
-            // Assert no .probe file left behind anywhere under CentralRoot
             Assert.Empty(Directory.GetFiles(configured.CentralRoot, "*.probe", SearchOption.AllDirectories));
         }
     }
@@ -373,7 +351,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(StorageTestCodes.AgentSideStorage, result.GetProperty("code").GetString());
     }
 
-    // ---- platform search and pagination ----------------------------------------------------------------------------------------
 
     [Fact]
     public async Task PlatformSearchFiltersByOwnershipProviderTypeTenantAndSearchTerm()
@@ -382,29 +359,24 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         var platform = await env.PlatformAdminAsync();
         var tenantId = env.Tenant.Id.Value;
 
-        // Auto-provision tenant defaults by listing
         using var _ = await env.Admin.GetAsync(env.TenantRoot + "/storage-connections");
 
-        // Filter by tenantId
         using var byTenant = await platform.GetAsync($"/api/platform/storage-connections?tenantId={tenantId}");
         Assert.Equal(HttpStatusCode.OK, byTenant.StatusCode);
         var items = AgentWorld.ReadJson(byTenant).GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(2, items.Count);
 
-        // Filter by ownership
         using var byOwnership = await platform.GetAsync($"/api/platform/storage-connections?tenantId={tenantId}&ownership=PlatformManaged");
         var platformManaged = AgentWorld.ReadJson(byOwnership).GetProperty("items").EnumerateArray().ToList();
         Assert.Single(platformManaged);
         Assert.Equal("central", platformManaged[0].GetProperty("providerType").GetString());
 
-        // Filter by providerType
         using var byProvider = await platform.GetAsync($"/api/platform/storage-connections?tenantId={tenantId}&providerType=local");
         var localManaged = AgentWorld.ReadJson(byProvider).GetProperty("items").EnumerateArray().ToList();
         Assert.Single(localManaged);
         Assert.Equal("local", localManaged[0].GetProperty("providerType").GetString());
     }
 
-    // ---- admission disable / enable end-to-end through API --------------------------------------------------------------------
 
     [Fact]
     public async Task DisablingAConnectionBlocksRunStartViaHttpAndReEnablingPermitsIt()
@@ -415,22 +387,18 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
 
         var platform = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
 
-        // The shared job fixture uses the default Local provider.
         using var disable = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{local.Id}/disable");
         Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
 
-        // 2. Start run -> 409 admission_denied / storage_connection_disabled
         using var denied = await scenario.StartRawAsync(jobId, "run-denied-key");
         Assert.Equal(HttpStatusCode.Conflict, denied.StatusCode);
         var error = AgentWorld.ReadJson(denied);
         Assert.Equal("admission_denied", error.GetProperty("error").GetString());
         Assert.Equal(BackupAdmissionDenialCodes.StorageConnectionDisabled, error.GetProperty("code").GetString());
 
-        // Re-enable the job's actual destination.
         using var enable = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{local.Id}/enable");
         Assert.Equal(HttpStatusCode.OK, enable.StatusCode);
 
-        // 4. Start run -> 200 OK
         using var allowed = await scenario.StartRawAsync(jobId, "run-allowed-key");
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }

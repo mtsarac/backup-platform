@@ -4,10 +4,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// A run is admitted only once the agent has reported that it can execute it (fail-closed). A freshly started real host reports its capabilities after its first
-/// heartbeat; until then a run start is refused with the explicit admission code, and it succeeds on its own shortly after, without any fixture help.
-/// </summary>
 public sealed class MsSqlCapabilitySyncSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     [Fact]

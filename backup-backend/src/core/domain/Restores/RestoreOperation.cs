@@ -4,20 +4,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Restores;
 
-/// <summary>
-/// One request to restore a verified backup artifact into a SQL Server. It is NOT a backup run: it produces no artifact, has its own
-/// lifecycle and its own agent work item, and it never retries on its own, because a restore changes the target and repeating one is a
-/// decision. It pins the replica it reads from its creation until it ends, so retention cannot remove the bytes under it.
-/// <code>
-/// Pending ──claim──▶ Leased ──start──▶ Running ──┬─ online ───────▶ Succeeded
-///   │                                            ├─ failure ──────▶ Failed        (target state reported)
-///   │                                            ├─ cancelled ────▶ Cancelled     (target state reported)
-///   │                                            └─ lease lost ───▶ AgentLost     (target state Unknown once it may have been altered)
-///   ├─ cancel ─▶ Cancelled (NotModified)        Leased / Running ──cancel──▶ cooperative: the agent ends it
-///   └─ unclaimed too long ─▶ Cancelled (NotClaimed)
-/// </code>
-/// A terminal outcome is immutable. Every terminal transition releases the replica pin in the same change.
-/// </summary>
 public sealed class RestoreOperation : ITenantOwned
 {
     public const int MaxResultJsonLength = 65536;
@@ -49,13 +35,11 @@ public sealed class RestoreOperation : ITenantOwned
         if (!Enum.IsDefined(purpose)) throw new ArgumentException("Unknown restore purpose.");
         if (purpose == RestorePurpose.Verification)
         {
-            // The backend names the disposable database before anything exists, so a lost agent can never leave an unknown leftover; only a new database may ever be created.
             ValidateDatabaseName(databaseName, engine, verification: true);
             if (mode != RestoreMode.NewDatabase) throw new ArgumentException("A verification only creates a new disposable database.");
         }
         else if (purpose != RestorePurpose.Discovery) ValidateDatabaseName(databaseName, engine);
         else if (databaseName != string.Empty) throw new ArgumentException("Discovery has no target database.");
-        // Only an execution can acknowledge an overwrite; read-only preparation never does.
         if (purpose == RestorePurpose.Execution && mode == RestoreMode.ReplaceExistingDatabase && !overwriteConfirmed)
             throw new ArgumentException("Replacing an existing database requires explicit confirmation.");
         if (mode == RestoreMode.NewDatabase && overwriteConfirmed)
@@ -96,35 +80,27 @@ public sealed class RestoreOperation : ITenantOwned
     public RestorePurpose Purpose { get; private set; }
     public Guid? PrecheckId { get; private set; }
     public Guid ArtifactId { get; private set; }
-    /// <summary>The replica this restore reads; chosen when the request was accepted and pinned from then on.</summary>
     public Guid ReplicaId { get; private set; }
     public RestoreSourceAccess SourceAccess { get; private set; }
-    /// <summary>The target agent: the one that executes the restore next to the target SQL Server.</summary>
     public AgentId AgentId { get; private set; }
     public RestoreTarget Target { get; private set; }
-    /// <summary>The name of the database to create or replace on the target.</summary>
     public string DatabaseName { get; private set; }
     public RestoreMode Mode { get; private set; }
     public RestoreOverwritePolicy OverwritePolicy { get; private set; }
     public RestoreOptions Options { get; private set; }
     public string IdempotencyKey { get; private set; }
-    /// <summary>Digest of the request body, so a replayed key with a different request is detected instead of silently answered with the first one.</summary>
     public string RequestFingerprint { get; private set; }
     public Guid? RequestedByUserId { get; private set; }
     public RestoreStatus Status { get; private set; }
     public int CurrentAttemptNumber { get; private set; }
-    /// <summary>When the request was accepted.</summary>
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
     public DateTimeOffset? CancellationRequestedAt { get; private set; }
     public string? FailureCode { get; private set; }
-    /// <summary>The condition the target database was left in; null until the operation ends.</summary>
     public RestoreTargetState? TargetState { get; private set; }
-    /// <summary>The agent's typed result (pre-check items, file mappings, warnings, header summary) as JSON; opaque to the domain.</summary>
     public string? ResultJson { get; private set; }
     public RestoreReplicaPin Pin { get; private set; }
-    /// <summary>The platform-created database this operation owes the target's cleanup for (a verification's disposable database, or a retained rollback copy).</summary>
     public RestoreCleanup Cleanup { get; private set; }
     public IReadOnlyList<RestoreAttempt> Attempts => _attemptView ??= _attempts.AsReadOnly();
     public RestoreAttempt CurrentAttempt => _attempts.Single(attempt => attempt.Number == CurrentAttemptNumber);
@@ -140,7 +116,6 @@ public sealed class RestoreOperation : ITenantOwned
             BackupGuard.Reference(name!);
             return;
         }
-        // The platform's own prefixes are reserved: a user restore can never name a database the cleanup would later treat as disposable or as a rollback copy.
         if (verification ? !PlatformDatabaseNames.IsVerification(name) : PlatformDatabaseNames.IsReserved(name))
             throw new ArgumentException("This database name is reserved for the platform.");
         if (engine == DatabaseEngines.MsSql && SystemDatabases.Contains(name!)) throw new ArgumentException("A system database cannot be a restore target.");
@@ -209,10 +184,6 @@ public sealed class RestoreOperation : ITenantOwned
         EndTerminal(attempt.Status, attempt.FailureCode, attempt.TargetState!.Value, completion.ResultJson, now, completion.TemporaryDatabaseRemoved, completion.RetainedDatabaseName);
     }
 
-    /// <summary>
-    /// Pending: withdrawn at once, the target was never touched. Leased or Running: only recorded; the agent sees it on lease renewal, stops
-    /// the SQL statement and reports the real condition of the target. Terminal: no change.
-    /// </summary>
     public void RequestCancellation(DateTimeOffset now)
     {
         if (IsTerminal || CancellationRequestedAt.HasValue) return;
@@ -222,7 +193,6 @@ public sealed class RestoreOperation : ITenantOwned
         EndTerminal(RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, RestoreTargetState.NotModified, null, now);
     }
 
-    /// <summary>An expired lease ends the attempt AgentLost. False (and no change) when nothing expired.</summary>
     public bool Expire(DateTimeOffset now)
     {
         var attempt = CurrentAttempt;
@@ -231,7 +201,6 @@ public sealed class RestoreOperation : ITenantOwned
         return true;
     }
 
-    /// <summary>Withdraws a restore no agent claimed within <paramref name="maximumWait"/>, so a pin cannot outlive a request nobody is executing.</summary>
     public bool ExpireUnclaimed(DateTimeOffset now, TimeSpan maximumWait)
     {
         if (Status != RestoreStatus.Pending || CreatedAt + maximumWait > now) return false;
@@ -252,7 +221,6 @@ public sealed class RestoreOperation : ITenantOwned
         Cleanup = retainedDatabaseName is not null ? RestoreCleanup.Retain(retainedDatabaseName, now) : Cleanup.Ended(temporaryDatabaseRemoved, now);
     }
 
-    /// <summary>An operator asks for the removal of the retained rollback copy, or for a retry now of a cleanup that is backing off or parked. False when there is nothing to request.</summary>
     public bool RequestCleanup(DateTimeOffset now, Guid? userId)
     {
         if (!IsTerminal || !Cleanup.TryRequest(now, userId, out var next)) return false;
@@ -260,7 +228,6 @@ public sealed class RestoreOperation : ITenantOwned
         return true;
     }
 
-    /// <summary>Leases the owed removal to the agent. The lease token fences the report; an earlier lease that expired can no longer report.</summary>
     public bool TryLeaseCleanup(Guid token, DateTimeOffset now, TimeSpan duration)
     {
         if (!IsTerminal || !Cleanup.CanLease(now)) return false;
@@ -268,6 +235,5 @@ public sealed class RestoreOperation : ITenantOwned
         return true;
     }
 
-    /// <exception cref="InvalidOperationException">The lease is not the current one.</exception>
     public void ReportCleanup(Guid token, bool removed, string? failureCode, DateTimeOffset now) => Cleanup = Cleanup.Reported(token, removed, failureCode, now);
 }

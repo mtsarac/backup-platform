@@ -8,11 +8,6 @@ using BackupPlatform.Contracts.Backups;
 
 namespace BackupPlatform.Agent.Host;
 
-/// <summary>
-/// The capabilities this agent build advertises, with the revision derived from them. The content is static and
-/// honest: it states what the product implements, not what a particular SQL Server instance allows. Instance-level
-/// support is still decided by the provider's pre-check when a backup or restore runs.
-/// </summary>
 public sealed class AgentCapabilityCatalog
 {
     private const string ScopeKey = "scope";
@@ -27,15 +22,10 @@ public sealed class AgentCapabilityCatalog
 
     public IReadOnlyList<AgentCapabilityReport> Capabilities { get; }
 
-    /// <summary>Revision of <see cref="Capabilities"/>, shared with the backend's verification.</summary>
     public string Revision { get; }
 
     public static AgentCapabilityCatalog CreateDefault() => Create(sqlServer: true);
 
-    /// <summary>
-    /// <paramref name="sqlServer"/> is whether this agent's configuration can run SQL Server work at all (see <see cref="SqlServerEligibility"/>). When it cannot,
-    /// the SQL Server capabilities are reported Unsupported so the backend refuses SQL Server jobs for this agent up front.
-    /// </summary>
     public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false)
     {
         Func<string, AgentCapabilityReport> sql = sqlServer ? Supported : Unsupported;
@@ -81,7 +71,6 @@ public sealed class AgentCapabilityCatalog
         Supported(DiscoveryProtocol.Capability),
         Supported(BackupPlatform.Contracts.Storage.CapacityProbeProtocol.Capability),
         Supported(BackupPlatform.Contracts.Files.FileBrowseProtocol.Capability),
-        // Not implemented in this product yet, whatever the SQL Server instance could do.
         Unsupported(SqlServerCapabilityIds.DifferentialBackup.Value),
         Unsupported(SqlServerCapabilityIds.LogBackup.Value)
     ]);

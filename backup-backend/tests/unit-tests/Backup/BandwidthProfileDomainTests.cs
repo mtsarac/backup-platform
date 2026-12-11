@@ -25,13 +25,11 @@ public sealed class BandwidthProfileDomainTests
     public void Window_creation_validates_day_time_and_rate()
     {
         var profileId = Guid.NewGuid();
-        // Rate range check
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new TransferScheduleWindow(Guid.NewGuid(), profileId, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 10)); // < Min
+            new TransferScheduleWindow(Guid.NewGuid(), profileId, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 10));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new TransferScheduleWindow(Guid.NewGuid(), profileId, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 200_000_000_000)); // > Max
+            new TransferScheduleWindow(Guid.NewGuid(), profileId, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 200_000_000_000));
 
-        // Equal endpoints cannot distinguish an empty window from a full day.
         Assert.Throws<ArgumentException>(() =>
             new TransferScheduleWindow(Guid.NewGuid(), profileId, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(9, 0), 500_000));
 
@@ -60,19 +58,15 @@ public sealed class BandwidthProfileDomainTests
     public void Evaluate_inside_window_returns_rate_and_window_end_transition()
     {
         var profile = new BandwidthProfile(Guid.NewGuid(), _tenant, "Office", "Europe/London", DateTimeOffset.UtcNow);
-        // Monday 09:00 to 17:00 London time, 1 MB/s
         profile.SetWindows([
             new TransferScheduleWindow(Guid.NewGuid(), profile.Id, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 1_000_000)
         ]);
 
-        // 2026-06-15 is a Monday. London is in BST (UTC+1).
-        // 10:00 BST is 09:00 UTC.
         var nowUtc = new DateTimeOffset(2026, 6, 15, 9, 0, 0, TimeSpan.Zero);
         var (limit, nextTransition) = profile.Evaluate(nowUtc);
 
         Assert.Equal(1_000_000, limit);
         Assert.NotNull(nextTransition);
-        // 17:00 BST is 16:00 UTC.
         Assert.Equal(new DateTimeOffset(2026, 6, 15, 16, 0, 0, TimeSpan.Zero), nextTransition.Value);
     }
 
@@ -84,7 +78,6 @@ public sealed class BandwidthProfileDomainTests
             new TransferScheduleWindow(Guid.NewGuid(), profile.Id, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 1_000_000)
         ]);
 
-        // 2026-06-15 Monday 08:00 BST is 07:00 UTC. Window starts at 09:00 BST (08:00 UTC).
         var nowUtc = new DateTimeOffset(2026, 6, 15, 7, 0, 0, TimeSpan.Zero);
         var (limit, nextTransition) = profile.Evaluate(nowUtc);
 
@@ -96,18 +89,15 @@ public sealed class BandwidthProfileDomainTests
     [Fact]
     public void Evaluate_across_dst_transition_respects_timezone_offset()
     {
-        // London clocks fall back on Sunday, October 25, 2026 (BST UTC+1 -> GMT UTC+0 at 02:00 BST)
         var profile = new BandwidthProfile(Guid.NewGuid(), _tenant, "Office", "Europe/London", DateTimeOffset.UtcNow);
         profile.SetWindows([
             new TransferScheduleWindow(Guid.NewGuid(), profile.Id, DayOfWeek.Monday, new TimeOnly(9, 0), new TimeOnly(17, 0), 2_000_000)
         ]);
 
-        // Before fall-back: Monday Oct 19, 2026 (BST = UTC+1). 09:00 BST -> 08:00 UTC
         var oct19Utc = new DateTimeOffset(2026, 10, 19, 7, 0, 0, TimeSpan.Zero);
         var (_, next19) = profile.Evaluate(oct19Utc);
         Assert.Equal(new DateTimeOffset(2026, 10, 19, 8, 0, 0, TimeSpan.Zero), next19!.Value);
 
-        // After fall-back: Monday Oct 26, 2026 (GMT = UTC+0). 09:00 GMT -> 09:00 UTC
         var oct26Utc = new DateTimeOffset(2026, 10, 26, 7, 0, 0, TimeSpan.Zero);
         var (_, next26) = profile.Evaluate(oct26Utc);
         Assert.Equal(new DateTimeOffset(2026, 10, 26, 9, 0, 0, TimeSpan.Zero), next26!.Value);

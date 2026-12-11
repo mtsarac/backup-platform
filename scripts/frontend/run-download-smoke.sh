@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Real MSSQL -> Central (Linux Agent) and Agent-Local (Windows service) -> HTTP downloads.
-# Keeps the owned browser stack alive for native browser download verification.
 set +x
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -95,7 +93,6 @@ windows_prepared=true
 "$REPO_ROOT/scripts/windows/copy-to-vm.sh" "$certificate" "$windows_root\\certificate.pem"
 "$REPO_ROOT/scripts/windows/run-powershell.sh" --file "$REPO_ROOT/scripts/windows/Onboarding-Smoke.ps1" -Action stage -RootDirectory "$windows_root"
 "$REPO_ROOT/scripts/windows/copy-to-vm.sh" "$(dirname "$state")/local-token.json" "$windows_root\\token.json"
-# Mark before enrollment, so a partial service install is also safely uninstalled.
 windows_installed=true
 "$REPO_ROOT/scripts/windows/run-powershell.sh" --file "$REPO_ROOT/scripts/windows/Onboarding-Smoke.ps1" -Action install -RootDirectory "$windows_root" -BackendUri "$agent_server" -TokenFile "$windows_root\\token.json" -AgentName "Local download smoke $suffix"
 read -r windows_sql_host windows_sql_port < <(python3 - "$REPO_ROOT/scripts/lib/local-env.py" "$BP_CREDENTIAL_FILE" "$work/windows-sql.json" <<'PY'

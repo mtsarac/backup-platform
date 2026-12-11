@@ -7,7 +7,6 @@ using static BackupPlatform.UnitTests.Notifications.Support.NotificationTestData
 
 namespace BackupPlatform.UnitTests.Notifications;
 
-/// <summary>What happens to a claimed delivery: retry with backoff, permanent failure, give-up, lost lease, and a sender that misbehaves.</summary>
 public sealed class NotificationDeliveryProcessorTests
 {
     private static readonly NotificationOptions Options = new() { MaxAttempts = 4, BackoffBase = TimeSpan.FromSeconds(30), BackoffMax = TimeSpan.FromMinutes(10) };
@@ -30,7 +29,6 @@ public sealed class NotificationDeliveryProcessorTests
 
         public override Task<bool> CompleteAsync(Guid deliveryId, string owner, int attempt, DeliveryResult result, DateTimeOffset now, CancellationToken cancellationToken)
         {
-            // The processor completes deliveries concurrently; an unsynchronised List.Add loses entries.
             lock (Completed) Completed.Add((deliveryId, attempt, result));
             return Task.FromResult(!LeaseLost);
         }
@@ -71,7 +69,6 @@ public sealed class NotificationDeliveryProcessorTests
             delays.Add(result.NextAttemptAt!.Value - _time.GetUtcNow());
         }
 
-        // 30 s, 60 s, 120 s with +-20% jitter.
         Assert.InRange(delays[0].TotalSeconds, 24, 36);
         Assert.InRange(delays[1].TotalSeconds, 48, 72);
         Assert.InRange(delays[2].TotalSeconds, 96, 144);
@@ -162,8 +159,8 @@ public sealed class NotificationDeliveryProcessorTests
             int seen;
             while (now > (seen = Volatile.Read(ref peak))) Interlocked.CompareExchange(ref peak, now, seen);
             if (now == 3) limitReached.TrySetResult();
-            await limitReached.Task.WaitAsync(TimeSpan.FromSeconds(10)); // the first three sends overlap until the third is in
-            for (var i = 0; i < 50; i++) await Task.Yield(); // lets a send beyond the limit start while three are held
+            await limitReached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            for (var i = 0; i < 50; i++) await Task.Yield();
             Interlocked.Decrement(ref running);
             return SendOutcome.Sent;
         }, options).ProcessAsync("w1", CancellationToken.None);

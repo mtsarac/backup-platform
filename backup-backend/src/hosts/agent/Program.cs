@@ -39,7 +39,6 @@ if (args.FirstOrDefault() == "--service-enroll")
 }
 #endif
 
-// A service starts with an arbitrary working directory; configuration must come from the install directory.
 string? storeOverride = null;
 if (args.Length == 2 && args[0] == "--store-directory")
 {

@@ -9,10 +9,6 @@ public sealed class QuotaAccountingTests
     private const long Gb = 1_000_000_000;
     private static readonly DateTimeOffset Now = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
 
-    /// <summary>
-    /// The facts of the connection a test replica lives on. Ownership and scope are plain data of the connection: a central connection on the backend is
-    /// platform-managed (label "managed"), everything else tenant-managed (label "tenant") — the same properties the system default connections have.
-    /// </summary>
     private static ReplicaStorageFacts Facts(string provider, BackupStorageExecutionLocation location = BackupStorageExecutionLocation.Backend)
     {
         var platform = provider == "central" && location == BackupStorageExecutionLocation.Backend;
