@@ -33,18 +33,17 @@ window.__dlSha256 = async () => [...new Uint8Array(await crypto.subtle.digest('S
 @scenario("download/agent-direct-webrtc-bytes-equal-artifact-hash")
 def webrtc_direct(t):
     fa = t.agents()["fedora-e2e"]
-    _, _, made, _ = flows.run_backup(t, fa, "webrtc-direct", flows.file_job_config("e2efiles", [flows.local_dest()], paths=["bin"]))
+    _, run_id, made, _ = flows.run_backup(t, fa, "webrtc-direct", flows.file_job_config("e2efiles", [flows.local_dest()], paths=["bin"]))
     art = t.call("GET", f"/backup-artifacts/{made['id']}")
     assert [r["storageProvider"] for r in art["replicas"]] == ["local"], "the artifact must live on the agent's local volume (the agent serves it directly)"
     b = browser.Browser()
     try:
         b.init_script(SINK)
         b.goto(UI + "/login")
-        b.type("input[autocomplete=username]", ST["a"]["login"]); b.type("input[type=password]", ST["a"]["password"]); b.click_text("Sign In")
+        b.type("input[autocomplete=username]", ST["a"]["login"]); b.type("input[type=password]", ST["a"]["password"]); b.click_text("Sign in")
         b.wait("location.pathname !== '/login'", what="the login to finish")
-        b.goto(f"{UI}/tenants/{t.id}/artifacts/{art['id']}")
-        b.click_text("Download"); b.click_text("Download Backup")
-        b.click_text("Save file")
+        b.goto(f"{UI}/tenants/{t.id}/backup-runs/{run_id}")
+        b.click_text("Download"); b.click_text("Download backup")
         outcome = b.wait("window.__dl.closed ? 'saved' : window.__dl.aborted ? 'aborted' : false", timeout=300, what="the direct transfer to end")
         assert outcome == "saved", f"the browser peer aborted the download; page says: {b.eval('document.body.innerText')[-400:]!r}"
         b.wait("document.body.innerText.includes('Verified and saved to disk.')", what="the UI to confirm the verified save")
