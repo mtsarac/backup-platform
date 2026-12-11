@@ -34,7 +34,6 @@ public static class AgentStorageTransferEndpoints
         var backup = endpoints.MapGroup("/api/agent/tasks/{attemptId:guid}/storage")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
             .RequireAuthorization(AuthorizationPolicies.Agent);
-        // Compatibility responses never bind or read a payload body, including calls from an already-leased legacy task.
         backup.MapPut("/content", RelayRetired).DisableAntiforgery();
         backup.MapGet("/content", RelayRetired);
         backup.MapGet("/metadata", RelayRetired);
@@ -61,10 +60,6 @@ public static class AgentStorageTransferEndpoints
         return endpoints;
     }
 
-    /// <summary>
-    /// No body in, nothing logged: the agent names no key and no wrapped DEK. The backend unwraps only what it stored for the operation's artifact, so a
-    /// compromised agent cannot use this route as a decryption oracle for arbitrary ciphertext.
-    /// </summary>
     private static async Task<IResult> UnwrapArtifactKeyAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore restoreStore,
         IDownloadPlatformStore downloadStore, ITenantWrapKeyPlatformStore keys, CancellationToken cancellationToken)
     {
@@ -176,11 +171,6 @@ public static class AgentStorageTransferEndpoints
             == BackupMutationResult.Accepted ? Results.Ok() : Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The upload intent could not be recorded." });
     }
 
-    /// <summary>
-    /// The one route a TERMINAL attempt keeps, because its lease (and the lease-bound <c>/access</c>) is gone while remote multipart parts may remain. Served only to the agent
-    /// that owns the attempt, only for a direct S3 destination of the run's own snapshot, and only once the attempt is terminal: a live attempt is fenced by its lease and gets
-    /// no second path. The agent uses the credential for one thing, aborting its own journaled upload.
-    /// </summary>
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
         IStorageConnectionPlatformStore connections, ISecretProvider secrets,
@@ -198,7 +188,6 @@ public static class AgentStorageTransferEndpoints
         if (destination is not { StorageProvider: "s3", Direct: true, StorageConnectionId: { } connectionId })
             return Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct S3 destination of this run." });
 
-        // Not required to be enabled: aborting is clean-up, and a disabled connection must not keep an upload's parts alive.
         var connection = (await connections.FindAsync(connectionId, agent.Identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != agent.Identity.TenantId || connection.ProviderType != destination.StorageProvider)
             return Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." });
@@ -226,7 +215,6 @@ public static class AgentStorageTransferEndpoints
         return await ResolveAccessResponseAsync(request, fence.Connection!, secrets, driveFactory, cancellationToken);
     }
 
-    /// <summary>Conflict unless the key is a managed key of exactly this tenant, job, run and attempt; shared by catalog get, save and delete.</summary>
     private static IResult? CatalogKeyConflict(string key, Guid attemptId, Guid tenantId, Guid runId, Guid jobId) =>
         ManagedBackupLayout.TryParseStorageKey(key, out var layout) && layout is not null
         && layout.TenantId == tenantId && layout.AttemptId == attemptId && layout.RunId == runId && layout.JobId == jobId

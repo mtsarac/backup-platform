@@ -66,7 +66,6 @@ public static class SecurityServiceCollectionExtensions
             options.ForwardLimit = null;
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
-            // An empty known-proxy list trusts every source; the broadcast address cannot be a TCP peer.
             options.KnownProxies.Add(System.Net.IPAddress.None);
             var configured = configuration.GetSection("Authentication:TrustedProxies");
             var entries = configured.GetChildren().Select(child => child.Value).Prepend(configured.Value)
@@ -206,11 +205,6 @@ public static class SecurityServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>
-    /// Storage connections: the provider catalog (one descriptor per provider type; adding a provider adds a descriptor and a tester here), the secret
-    /// store credentials go through (Data Protection encryption over PostgreSQL ciphertext), the persistence and the service the endpoints use.
-    /// Data Protection keeps its host-level defaults unless <c>Secrets:DataProtection:KeysDirectory</c> names a key ring directory (shared across nodes); the ring is encrypted by <see cref="DataProtectionKeyRing"/>.
-    /// </summary>
     private static void AddStorageConnections(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.AddSingleton(provider =>
@@ -330,10 +324,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<BackupPlatform.Application.Storage.IStorageCapacityProbeTrigger>(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>());
     }
 
-    /// <summary>
-    /// Quota: the admission gate backup orchestration asks (it sees only <see cref="IBackupAdmissionPolicy"/>), usage reads and recomputation,
-    /// policy administration, and the maintenance loop. Operational settings come from <c>ManagedService:Quota</c>; policy values are rows.
-    /// </summary>
     private static void AddQuota(IServiceCollection services)
     {
         services.TryAddSingleton(provider =>
@@ -368,10 +358,6 @@ public static class SecurityServiceCollectionExtensions
         return builder.Options;
     }
 
-    /// <summary>
-    /// Backend-owned retention: options, the storages the backend may reach, the delete/sweep/prune services and the worker that drives them.
-    /// The worker is registered even when disabled; it then does nothing, so the API and its views work either way.
-    /// </summary>
     private static void AddBackupRetention(IServiceCollection services)
     {
         services.TryAddSingleton(provider =>
@@ -386,7 +372,6 @@ public static class SecurityServiceCollectionExtensions
             options.ThrowIfInvalid();
             return options;
         });
-        // One identity per process: every call to ResolveNodeId without a configured id returns a different value.
         services.TryAddSingleton(provider => new BackupNodeIdentity(provider.GetRequiredService<BackupRetentionOptions>().ResolveNodeId()));
         services.TryAddSingleton<IBackupStorageResolver, ConfiguredBackupStorageResolver>();
         services.AddScoped<IBackupRetentionStore, PostgreSqlBackupRetentionStore>();
@@ -412,7 +397,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddHostedService(provider => provider.GetRequiredService<BackupRetentionWorker>());
     }
 
-    /// <summary>Restores: policy (configuration section <c>Restores</c>), the store, the service and the sweep that ends restores nobody is working on.</summary>
     private static void AddRestores(IServiceCollection services)
     {
         services.TryAddSingleton(provider =>
@@ -429,10 +413,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddHostedService(provider => provider.GetRequiredService<StaleRestoreDetector>());
     }
 
-    /// <summary>
-    /// Notifications: operator limits (configuration section <c>Notifications</c>), the persistence, the detectors, the senders and the two background
-    /// loops. Nothing here is referenced by backup or restore code; the loops are registered even when disabled and then do nothing.
-    /// </summary>
     private static void AddNotifications(IServiceCollection services)
     {
         services.TryAddSingleton(provider =>
@@ -492,7 +472,6 @@ public static class SecurityServiceCollectionExtensions
         }).AddScheme<AgentAuthenticationOptions, AgentAuthenticationHandler>(AgentAuthentication.Scheme, _ => { });
     }
 
-    /// <summary>Agent identity services; deliberately shares no types or storage with user password authentication.</summary>
     private static void AddAgentSecurity(IServiceCollection services)
     {
         services.TryAddSingleton(new AgentSecurityOptions());
@@ -507,10 +486,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<ICurrentAgent, HttpCurrentAgent>();
     }
 
-    /// <summary>
-    /// Heartbeat, polling, push channel, rate limits and liveness queries. The connection registry and push dispatcher
-    /// are ephemeral per-process delivery aids; liveness lives in the database.
-    /// </summary>
     private static void AddAgentConnectivity(IServiceCollection services)
     {
         services.TryAddSingleton(provider =>

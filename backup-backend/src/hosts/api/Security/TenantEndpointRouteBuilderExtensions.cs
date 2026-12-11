@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>The only place a <c>{tenantId}</c> route is declared: tenant resolution and the TenantAccess policy come with the group.</summary>
 public static class TenantEndpointRouteBuilderExtensions
 {
     public static RouteGroupBuilder MapTenantGroup(this IEndpointRouteBuilder endpoints, string path = "") =>

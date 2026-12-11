@@ -8,10 +8,6 @@ public enum PlatformRecoveryKitOutcome { Generated, AlreadyPresent, KeyConfigure
 
 public sealed record PlatformRecoveryKitResult(PlatformRecoveryKitOutcome Outcome, string KeyId);
 
-/// <summary>
-/// Ensures the install has an offline recovery kit in <c>Encryption:PlatformRecoveryKitDirectory</c>. It generates one only when neither a kit nor a configured
-/// recovery key exists: an existing kit is never replaced, because its shares are the only way to open artifacts already sealed to it.
-/// </summary>
 public static class PlatformRecoveryKit
 {
     public static async Task<PlatformRecoveryKitResult> EnsureAsync(string directory, ArtifactRecoveryOptions configured, TextWriter output, CancellationToken cancellationToken = default)

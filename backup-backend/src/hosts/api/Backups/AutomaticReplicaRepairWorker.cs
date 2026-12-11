@@ -27,7 +27,6 @@ public sealed class AutomaticReplicaRepairWorker(
 
     public int RunningCount => _runningTasks.Count;
 
-    /// <summary>Signals the worker to perform an immediate repair scan pass.</summary>
     public void TriggerScan()
     {
         if (_wakeSignal.CurrentCount == 0)
@@ -36,7 +35,6 @@ public sealed class AutomaticReplicaRepairWorker(
         }
     }
 
-    /// <summary>Waits for all tracked active repair tasks to complete. Useful for deterministic testing.</summary>
     public async Task WaitForRunningTasksAsync(CancellationToken cancellationToken = default)
     {
         var active = _runningTasks.Values.ToArray();
@@ -48,7 +46,6 @@ public sealed class AutomaticReplicaRepairWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Read once at start like the routes; a provider without flags (hand-built in tests) keeps repair on.
         using (var scope = scopes.CreateScope())
             if (scope.ServiceProvider.GetService<FeatureFlags>() is { } flags && !flags.IsEnabled(Features.ReplicaRepair)) return;
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, _workerStoppingCts.Token);
@@ -103,14 +100,12 @@ public sealed class AutomaticReplicaRepairWorker(
         }
     }
 
-    /// <summary>Performs one scan pass. Public so tests can drive it deterministically.</summary>
     public async Task<int> TickAsync(TenantId? tenantId = null, CancellationToken cancellationToken = default)
     {
         var now = time.GetUtcNow();
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IReplicaRepairPlatformStore>();
 
-        // 1. Stale recovery scan
         if (now - _lastStaleCheck >= StaleCheckInterval)
         {
             try
@@ -128,7 +123,6 @@ public sealed class AutomaticReplicaRepairWorker(
             _lastStaleCheck = now;
         }
 
-        // 2. Discover missing replicas on recent artifacts
         if (now - _lastDiscovery >= DiscoveryInterval)
         {
             try
@@ -146,7 +140,6 @@ public sealed class AutomaticReplicaRepairWorker(
             _lastDiscovery = now;
         }
 
-        // 3. Claim and execute due repairs subject to concurrency limits
         var executed = 0;
         while (!cancellationToken.IsCancellationRequested && !_workerStoppingCts.IsCancellationRequested)
         {
@@ -161,7 +154,6 @@ public sealed class AutomaticReplicaRepairWorker(
                 ReplicaRepairService.DefaultLeaseDuration,
                 cancellationToken,
                 tenantId,
-                // External-to-external repair is pulled by agents; central-involving repair keeps its backend path.
                 backendExecutedOnly: true);
             if (claimed is null)
             {

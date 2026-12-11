@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Antiforgery;
 
 namespace BackupPlatform.Api.Security;
 
-// Only endpoints that authorize exclusively with an explicit request token may use this marker
 public sealed class TokenOnlyEndpoint { }
 
 public sealed class ApiAntiforgeryMiddleware(RequestDelegate next)

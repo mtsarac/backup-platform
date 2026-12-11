@@ -12,10 +12,9 @@ using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.Api.Backups;
 
-/// <summary>A short global advisory transaction admits bytes; no transaction or database connection spans streaming or upload.</summary>
 public sealed class PostgreSqlGoogleDriveStagingStore : BackgroundService, IGoogleDriveStagingStore
 {
-    public const long AdmissionLockKey = 4778394325016135425L; // 0x4250_4452_5354_4701
+    public const long AdmissionLockKey = 4778394325016135425L;
     private const int BufferSize = 1024 * 1024;
     private const int CleanupBatchSize = 128;
     private readonly Meter _meter = new("BackupPlatform.GoogleDrive.Staging");
@@ -152,7 +151,6 @@ public sealed class PostgreSqlGoogleDriveStagingStore : BackgroundService, IGoog
         }
         await UpdateMetricsAsync(context, now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        // Locked stale owners must not starve crash remnants later in the scan.
         _cleanupOffset = candidates.Count < CleanupBatchSize || _cleanupOffset > int.MaxValue - retained ? 0 : _cleanupOffset + retained;
     }
 

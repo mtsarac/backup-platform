@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>Platform administrators verify the audit seal across every tenant: a platform operation, not a tenant request.</summary>
 internal static class AuditIntegrityEndpoint
 {
     internal static IEndpointRouteBuilder MapAuditIntegrityEndpoint(this IEndpointRouteBuilder endpoints)

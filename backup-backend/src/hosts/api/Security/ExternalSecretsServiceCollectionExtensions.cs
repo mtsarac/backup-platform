@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>Selects external ciphertext storage while preserving the platform's name-bound secret encryption boundary.</summary>
 public static class ExternalSecretsServiceCollectionExtensions
 {
     public static IServiceCollection AddExternalSecrets(this IServiceCollection services, IConfiguration configuration, FeatureFlags flags)

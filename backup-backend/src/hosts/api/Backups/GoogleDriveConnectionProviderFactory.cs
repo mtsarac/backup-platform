@@ -197,7 +197,6 @@ public sealed class GoogleDriveConnectionProviderFactory(
                 logger?.LogWarning("Google Drive reliability finding: {Kind}", "RotationFenceChanged");
                 throw InvalidCredentials();
             }
-            // A new immutable reference fences generic secret changes and reauthorization on every node.
             current!.AttachSecret(reference, ["refreshToken"], DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
             await db.SaveChangesAsync(timeout.Token);
             await transaction.CommitAsync(timeout.Token);
@@ -206,7 +205,6 @@ public sealed class GoogleDriveConnectionProviderFactory(
         }
         catch
         {
-            // A failed commit may have succeeded: cleanup checks the committed reference before deleting.
             await GoogleDriveOAuthService.DiscardSecretAsync(dbOptions, secretStore, connection.TenantId, reference, operationTimeout);
             throw;
         }

@@ -12,7 +12,6 @@ public static class AgentUpdateEndpoints
 {
     public static IEndpointRouteBuilder MapAgentUpdateEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        // Platform Admin can publish updates
         var platform = endpoints.MapGroup("/api/platform/agent-updates")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
 
@@ -20,7 +19,6 @@ public static class AgentUpdateEndpoints
         platform.MapPut("/{platform}/{version}/retirement", RetireUpdateAsync);
         platform.MapDelete("/{platform}/{version}/retirement", RestoreUpdateAsync);
 
-        // Agents can check for manifest and download package
         var agent = endpoints.MapGroup("/api/agent/updates")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
             .RequireAuthorization(AuthorizationPolicies.Agent);
@@ -31,7 +29,6 @@ public static class AgentUpdateEndpoints
         return endpoints;
     }
 
-    /// <summary>Header carrying the signed manifest, base64 of its JSON; the request body is the raw package, streamed to disk without being held in memory.</summary>
     public const string ManifestHeader = "X-Agent-Update-Manifest";
 
     private static async Task<IResult> PublishUpdateAsync(

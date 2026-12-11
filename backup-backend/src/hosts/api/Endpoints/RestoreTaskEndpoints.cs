@@ -8,11 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// The target agent's side of a claimed restore attempt. Every call is fenced by the attempt id, the lease token and the agent's own identity: an attempt of
-/// another agent or tenant is simply not found, a lost or stale lease is a conflict, and a malformed report is a bad request. Start, lease and progress reuse the
-/// backup task messages (they carry nothing backup-specific); the completion is restore's own.
-/// </summary>
 public static class RestoreTaskEndpoints
 {
     public static IEndpointRouteBuilder MapRestoreTaskEndpoints(this IEndpointRouteBuilder endpoints)
@@ -24,7 +19,6 @@ public static class RestoreTaskEndpoints
         restores.MapPost("/lease", RenewAsync);
         restores.MapPost("/progress", ProgressAsync);
         restores.MapPost("/complete", CompleteAsync);
-        // The removal of a platform-created database is leased to its agent from the poll and reported here, fenced by the lease token the poll handed out.
         endpoints.MapGroup("/api/agent/restore-cleanups/{operationId:guid}")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol(), new RequestSizeLimitAttribute(4 * 1024))
             .RequireAuthorization(AuthorizationPolicies.Agent)

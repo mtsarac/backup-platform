@@ -11,15 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>
-/// Agent-only authentication boundary: <c>Authorization: BackupAgent &lt;credential-id&gt;.&lt;secret&gt;</c> over TLS.
-/// </summary>
-/// <remarks>
-/// Entirely separate from <see cref="BrowserAuthentication"/>: it is never the default scheme, only agent endpoints
-/// name it, it ignores cookies, and its claim types do not overlap the user claims, so an agent principal can never
-/// satisfy a user check (and vice versa). Every request re-validates the credential against the database, so
-/// revocation and rotation take effect immediately. Failures are opaque to the caller and log only the failure kind.
-/// </remarks>
 public static class AgentAuthentication
 {
     public const string Scheme = "BackupPlatform.Agent";
@@ -61,15 +52,12 @@ public static class AgentAuthentication
     }
 }
 
-/// <summary>Endpoint metadata: the endpoint also accepts a pending rotation credential (rotation confirmation only).</summary>
 public sealed class AllowPendingAgentCredential { }
 
-/// <summary>Endpoint metadata: accepts a bearer credential without a client certificate even when certificates are required (certificate issuance and the enrollment identity check only).</summary>
 public sealed class AllowBearerBootstrap { }
 
 public sealed class AllowTenantCleanup { }
 
-/// <summary>Endpoint metadata: protected by agent or enrollment-token credentials, so browser antiforgery does not apply.</summary>
 public sealed class AgentApiEndpoint { }
 
 public sealed class AgentAuthenticationOptions : AuthenticationSchemeOptions { }
@@ -134,7 +122,6 @@ public sealed class AgentAuthenticationHandler(
         {
             return AuthenticateResult.NoResult();
         }
-        // The key is the network client, never anything derived from the presented credential.
         if (services.GetService<AgentMtlsPolicy>() is { RequireCertificate: true }
             && Context.GetEndpoint()?.Metadata.GetMetadata<AllowBearerBootstrap>() is null)
         {

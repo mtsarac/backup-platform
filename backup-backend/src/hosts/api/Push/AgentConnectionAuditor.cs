@@ -3,11 +3,6 @@ using BackupPlatform.Domain.Agents;
 
 namespace BackupPlatform.Api.Push;
 
-/// <summary>
-/// Authentication happens when a connection opens, but a connection can outlive the agent's authorization (disabled,
-/// revoked on another node or by direct database change). Periodically dropping connections of agents that are no
-/// longer Active bounds that window; the agent's next connect is then refused by authentication.
-/// </summary>
 public sealed class AgentConnectionAuditor(
     AgentConnectionRegistry registry,
     IServiceScopeFactory scopes,

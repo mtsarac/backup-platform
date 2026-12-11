@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace BackupPlatform.Api.Push;
 
-/// <summary>SignalR implementation of <see cref="IAgentPushDispatcher"/>; lives in the host so the module stays transport-free.</summary>
 public sealed class SignalRAgentPushDispatcher(IHubContext<AgentHub, IAgentHubClient> hub, AgentConnectionRegistry registry) : IAgentPushDispatcher
 {
     public IReadOnlyCollection<AgentId> ConnectedAgents => registry.ConnectedAgents;

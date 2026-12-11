@@ -12,16 +12,11 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>Test seam: runs after the object is published and before the server-owned evidence is persisted, the crash point recovery exists for.</summary>
 public sealed class CentralUploadFaults
 {
     public Func<CancellationToken, Task>? AfterPublish { get; set; }
 }
 
-/// <summary>
-/// The central destination's upload path: the agent streams one artifact to the platform. The tenant comes from the agent identity only, the
-/// size and SHA-256 recorded as evidence are computed here while writing, and the declared size is the quota reservation the stream may not exceed.
-/// </summary>
 public static class CentralUploadEndpoints
 {
     private static readonly TimeSpan SessionLease = TimeSpan.FromMinutes(5);
@@ -186,7 +181,6 @@ public static class CentralUploadEndpoints
             };
         }
 
-        // Deliberately outside the handler above: a failure from here on leaves the session Publishing and recovery adopts or removes the object.
         if (faults.AfterPublish is { } hook) await hook(cancellationToken);
         var checksum = stored.Checksum!.Hex;
         if (!await sessions.PublishAsync(tenant.Value, sessionId, stored.SizeBytes, checksum, DateTimeOffset.UtcNow, CancellationToken.None))

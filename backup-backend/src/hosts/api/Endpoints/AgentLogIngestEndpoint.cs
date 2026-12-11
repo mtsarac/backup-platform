@@ -10,7 +10,6 @@ using NpgsqlTypes;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>An agent's log upload: the agent's identity names the tenant, so this is a platform operation and never a tenant request.</summary>
 internal static class AgentLogIngestEndpoint
 {
     internal static IEndpointRouteBuilder MapAgentLogIngest(this IEndpointRouteBuilder endpoints)

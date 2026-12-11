@@ -112,7 +112,6 @@ public static class BackupTaskEndpoints
         return lease is null ? Mutation(BackupMutationResult.Conflict) : Results.Ok(lease);
     }
 
-    /// <summary>Releases the connection's access only to the agent that holds the live lease of this very removal; the client names neither connection nor key.</summary>
     private static async Task<IResult> GetDeletionStorageAccessAsync(Guid replicaId, HttpRequest request, ICurrentAgent agent, AgentReplicaDeletionService service,
         IStorageConnectionPlatformStore connections, ISecretProvider secrets, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {

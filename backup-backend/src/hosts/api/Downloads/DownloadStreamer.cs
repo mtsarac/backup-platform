@@ -10,7 +10,6 @@ using Microsoft.Net.Http.Headers;
 
 namespace BackupPlatform.Api.Downloads;
 
-/// <summary>One bounded buffer and awaited writes; a leased hold survives backpressure and is released on every terminal outcome.</summary>
 public sealed class DownloadStreamer(IDownloadStore store, DownloadService service, TimeProvider time, ILogger<DownloadStreamer> logger, AgentDownloadSpool spool,
     ITenantWrapKeyStore? keys = null, ActiveDownloadRegistry? registry = null)
 {
@@ -54,7 +53,7 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
             {
                 session = activeSession;
                 context.Response.ContentType = "application/octet-stream";
-                if (!session.Decrypted) context.Response.ContentLength = session.SizeBytes; // a decrypted stream's plaintext size is not known up front
+                if (!session.Decrypted) context.Response.ContentLength = session.SizeBytes;
                 context.Response.Headers.CacheControl = "no-store";
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 context.Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = session.Filename, FileNameStar = session.Filename }.ToString();
@@ -86,7 +85,6 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
                         if (readBytes == session.SizeBytes) buffer[0] = buffer[read - 1];
                     }
 
-                    // Withhold the final byte until EOF and SHA-256 agree, so corrupt data cannot satisfy Content-Length.
                     if (await source.ReadAsync(buffer.AsMemory(1, 1), transfer.Token) != 0 ||
                         !string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), session.Checksum, StringComparison.Ordinal)) throw IntegrityFailure();
                     await context.Response.Body.WriteAsync(buffer.AsMemory(0, 1), transfer.Token);
@@ -142,7 +140,6 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         }
     }
 
-    /// <summary>Verify the full stored copy before unwrapping, then verify private plaintext staging before exposing any plaintext response byte.</summary>
     private async Task DecryptToResponseAsync(HttpContext context, DownloadSession session, Stream source, byte[] buffer, Action<int> onBytesWritten, CancellationToken cancellationToken)
     {
         var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken) ?? throw new DownloadUnavailableException("artifact_not_found");
@@ -171,7 +168,6 @@ public sealed class DownloadStreamer(IDownloadStore store, DownloadService servi
         var checksum = Convert.ToHexStringLower(await SHA256.HashDataAsync(plaintext, cancellationToken));
         if (!string.Equals(checksum, artifact.SourceChecksum, StringComparison.Ordinal)) throw IntegrityFailure();
         plaintext.Position = 0;
-        // Revalidate the hold after staging, before the first plaintext byte; renewal also fences long staging and backpressured responses.
         if (await store.TransitionAsync(session.Id, new DownloadTransition(DownloadState.Streaming, DownloadState.Streaming, session.LeaseOwner, session.LeaseOwner,
             time.GetUtcNow(), DownloadService.LeaseDuration), cancellationToken) is null) throw new DownloadUnavailableException("download_interrupted");
         int plaintextRead;

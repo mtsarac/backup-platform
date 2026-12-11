@@ -76,7 +76,6 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         if (session is null) return null;
         if (request.Sdp is null) return new DownloadSignal(signals.Offer(sessionId));
         if (session.State != DownloadState.Preparing || signals.Offer(sessionId) is null || !DirectDownloadSignals.ValidSdp(request.Sdp)) return null;
-        // Re-enter the existing streaming gate: tenant administrator role is checked before peer bytes can flow.
         var ready = await store.TransitionAsync(sessionId, new DownloadTransition(DownloadState.Preparing, DownloadState.Ready,
             session.LeaseOwner, null, time.GetUtcNow()), cancellationToken);
         if (ready is null) return null;
@@ -101,7 +100,6 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
             FailureCode: state == DownloadState.Completed ? null : SafeFailure(request.FailureCode)), cancellationToken);
         if (completed is null) return false;
         signals.Release(sessionId);
-        // The agent read the stored object and it was not there: the replica is no longer a verified copy.
         if (state == DownloadState.Failed && request.FailureCode == DownloadAgentFailureCodes.SourceMissing)
             await missing.ReportMissingAsync(session.TenantId, session.ReplicaId, cancellationToken);
         return true;

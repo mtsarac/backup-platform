@@ -2,11 +2,6 @@ using BackupPlatform.Application.Lists;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// Binds the shared list query string once: take <c>[AsParameters] ListParams list</c>, call <c>list.ToQuery()</c> and pass
-/// the <see cref="ListQuery"/> to the store; chain <see cref="ListEndpointExtensions.WithListQuery{TBuilder}"/> on the route
-/// so a bad <c>page</c>, <c>pageSize</c>, <c>sort</c> or <c>dir</c> answers 400 <c>invalid_request</c> with that <c>field</c>.
-/// </summary>
 public sealed class ListParams
 {
     public string? Page { get; init; }

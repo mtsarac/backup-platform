@@ -9,10 +9,6 @@ using BackupPlatform.Application.Tenancy;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// Stored backups and their deletion. Deleting is destructive, so only tenant administrators may request or cancel it, and a request never
-/// deletes anything itself: it starts the grace period, and the retention worker removes the replicas once it is over. No route accepts a path or a storage key.
-/// </summary>
 public static class BackupArtifactEndpoints
 {
     public static IEndpointRouteBuilder MapBackupArtifactEndpoints(this IEndpointRouteBuilder endpoints)
@@ -58,7 +54,6 @@ public static class BackupArtifactEndpoints
         var response = await service.RequestDeleteAsync(tenant.TenantId!, artifactId, actor.Value, cancellationToken);
         return response.Kind switch
         {
-            // Asking again while the delete is already pending or under way is the same request: idempotent, not an error.
             BackupArtifactDeleteKind.Requested or BackupArtifactDeleteKind.AlreadyInProgress =>
                 Results.Accepted($"/api/tenants/{tenant.TenantId!.Value}/backup-artifacts/{artifactId}", response.Artifact),
             BackupArtifactDeleteKind.AlreadyDeleted =>

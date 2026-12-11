@@ -13,7 +13,6 @@ public static class AuthorizationPolicies
     public const string TenantAccess = "TenantAccess";
     public const string PlatformAdmin = "PlatformAdmin";
     public const string ArtifactContentAccess = "ArtifactContentAccess";
-    /// <summary>Agent-scheme only; never satisfied by a browser session.</summary>
     public const string Agent = "Agent";
 }
 
@@ -119,7 +118,6 @@ internal sealed class ArtifactContentAuthorizationHandler(ICurrentUser currentUs
             }
             else if (refusedSessionId is { } refused && downloadStore is not null)
             {
-                // The stream of a prepared download is refused here, before the endpoint runs; the history must still show that attempt as refused.
                 await downloadStore.RecordRefusalAsync(new DownloadRefusalCommand(tenantId, artifactId, userId.Value, shareId, auth.RefusalReason ?? "forbidden",
                     httpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow(), true, refused), httpContext.RequestAborted);
             }

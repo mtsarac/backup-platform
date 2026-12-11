@@ -8,7 +8,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Api.Downloads;
 
-/// <summary>Process-private verified copies, held by delete-on-close handles. A restart cannot reuse an unauthenticated or half-written spool.</summary>
 public sealed class AgentDownloadSpool(TimeProvider time, ILogger<AgentDownloadSpool> logger) : IDisposable
 {
     private readonly ConcurrentDictionary<Guid, Entry> _entries = new();

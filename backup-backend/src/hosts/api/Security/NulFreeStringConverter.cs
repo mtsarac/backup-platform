@@ -3,10 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>
-/// Every JSON string and dictionary key a user-facing route reads: PostgreSQL text cannot store a NUL, so one must stop here as a 400 instead of failing in the database as a 500.
-/// Agent routes (<c>/api/agent/</c>) are skipped: they validate their own payload and answer with the offending field (a capability snapshot, a discovery report), which a bare 400 here would hide.
-/// </summary>
 public sealed class NulFreeStringConverter(IHttpContextAccessor accessor) : JsonConverter<string>
 {
     public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => NulFree(reader.GetString());

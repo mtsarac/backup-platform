@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>The body of a limit change: null removes the limit (unlimited).</summary>
 public sealed record UploadBandwidthLimitRequest(long? BytesPerSecond);
 public sealed record BandwidthProfileAssignmentRequest(Guid? ProfileId);
 public sealed record SaveBandwidthProfileRequest(string Name, string TimeZoneId, List<TransferScheduleWindowDto> Windows);
@@ -23,7 +22,6 @@ public sealed record UploadBandwidthResponse(
 public sealed record UploadBandwidthLimitResponse(string Scope, Guid ScopeId, long? BytesPerSecond);
 public sealed record UploadBandwidthAssignmentResponse(string Scope, Guid ScopeId, Guid? ProfileId);
 
-/// <summary>Tenant-facing management of upload bandwidth limits, and the lease-fenced call an agent makes to learn the limits it must obey.</summary>
 public static class UploadBandwidthEndpoints
 {
     public static IEndpointRouteBuilder MapUploadBandwidthEndpoints(this IEndpointRouteBuilder endpoints)
@@ -37,7 +35,6 @@ public static class UploadBandwidthEndpoints
         limits.MapPut("/jobs/{jobId:guid}", (Guid jobId, UploadBandwidthLimitRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
             SetAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthLimitResponse>();
 
-        // Profile assignments
         limits.MapPut("/tenant/profile", (BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
             AssignProfileAsync(UploadBandwidthScope.Tenant, tenant.TenantId!.Value, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
         limits.MapPut("/agents/{agentId:guid}/profile", (Guid agentId, BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
@@ -45,7 +42,6 @@ public static class UploadBandwidthEndpoints
         limits.MapPut("/jobs/{jobId:guid}/profile", (Guid jobId, BandwidthProfileAssignmentRequest request, ITenantContext tenant, ICurrentUser user, UploadBandwidthService service, CancellationToken cancellationToken) =>
             AssignProfileAsync(UploadBandwidthScope.Job, jobId, request, tenant, user, service, cancellationToken)).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<UploadBandwidthAssignmentResponse>();
 
-        // Bandwidth profiles CRUD
         var profiles = endpoints.MapTenantGroup("/bandwidth-profiles");
         profiles.MapGet("", ListProfilesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView[]>();
         profiles.MapGet("/{profileId:guid}", GetProfileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BandwidthProfileView>();

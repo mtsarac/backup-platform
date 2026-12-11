@@ -7,7 +7,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>Issues client-auth-only certificates bound to the existing revocable agent credential generation.</summary>
 public sealed class AgentCertificateAuthority(X509Certificate2 issuer, TimeProvider time, TimeSpan lifetime) : IDisposable
 {
     private const string IdentityOid = "1.3.6.1.4.1.57264.1.1";
@@ -56,10 +55,8 @@ public sealed class AgentCertificateAuthority(X509Certificate2 issuer, TimeProvi
     }
 }
 
-/// <summary>With <see cref="RequireCertificate"/> an agent route authenticates only by client certificate; a bearer credential alone is refused except where <see cref="AllowBearerBootstrap"/> is set.</summary>
 public sealed record AgentMtlsPolicy(bool RequireCertificate);
 
-/// <summary>Explicit mTLS issuer configuration; private-key material is loaded at runtime, never copied into configuration.</summary>
 public static class AgentCertificateServiceCollectionExtensions
 {
     public static IServiceCollection AddAgentCertificates(this IServiceCollection services, IConfiguration configuration)

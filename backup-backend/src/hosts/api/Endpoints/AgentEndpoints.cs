@@ -18,10 +18,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace BackupPlatform.Api.Endpoints;
 
-/// <summary>
-/// Agent-facing API. Enrollment is anonymous at the HTTP layer and authorized solely by the enrollment token;
-/// every other route requires the agent authentication scheme and never accepts a browser session.
-/// </summary>
 public static class AgentEndpoints
 {
     public static IEndpointRouteBuilder MapAgentEndpoints(this IEndpointRouteBuilder endpoints)
@@ -91,7 +87,6 @@ public static class AgentEndpoints
         AgentEnrollmentRequest request, HttpContext context, AgentEnrollmentService service, AgentSecurityOptions options,
         EnrollmentTokenThrottle tokenThrottle, CancellationToken cancellationToken)
     {
-        // The token identifier is the public half of the token: limiting by it never keys on a secret.
         if (AgentSecretReference.TryParse(request.EnrollmentToken, out var tokenId, out _) && !tokenThrottle.TryAcquire(tokenId))
         {
             await AgentRateLimiting.WriteRateLimitedAsync(context, tokenThrottle.RetryAfter, cancellationToken);
@@ -146,7 +141,6 @@ public static class AgentEndpoints
         try { scanReason = await discovery.GetScanReasonAsync(currentAgent.Identity!, cancellationToken); }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // Discovery is optional work: its failure must never fail the heartbeat that keeps backups and restores scheduled.
             logger.LogWarning("Discovery scan state unavailable: Agent={AgentId} Code=discovery_state_failed Type={ExceptionType}.",
                 currentAgent.Identity!.AgentId.Value, exception.GetType().Name);
         }
@@ -195,11 +189,8 @@ public static class AgentEndpoints
             });
         }
         var repair = await repairs.ClaimForAgentAsync(currentAgent.Identity!, cancellationToken);
-        // A restore is explicit user work on a target and never runs beside a backup of the same agent: it is claimed first, and when one was claimed the backup claim is
-        // skipped (the store would refuse it anyway while the restore holds the agent).
         var restore = await restores.ClaimAsync(currentAgent.Identity!, cancellationToken);
         var backup = restore is null ? await backups.ClaimAsync(currentAgent.Identity!, cancellationToken) : null;
-        // Housekeeping only when nothing else was claimed: the store also refuses it while the agent holds a live restore or backup attempt.
         var cleanup = restore is null && backup is null ? await restores.ClaimCleanupAsync(currentAgent.Identity!, cancellationToken) : null;
         DownloadTaskSnapshot? download;
         try { download = await downloads.ClaimAsync(currentAgent.Identity!, cancellationToken); }

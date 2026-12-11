@@ -6,14 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Api.Databases;
 
-/// <summary>
-/// The HMAC key of job-creation fingerprints: 32 random bytes, created once and kept as a platform secret, so every API node and every restart uses the
-/// same one. The first creation is serialised across nodes by a PostgreSQL advisory lock (the secret store itself only knows "replace").
-/// </summary>
 public sealed class IdempotencyFingerprintKey(ISecretStore secrets, DbContextOptions<PlatformDbContext> database) : IIdempotencyFingerprintKey
 {
     public const string SecretName = "platform-job-idempotency-key-v1";
-    private const long LockKey = 0x4250_4944_454D_5001; // arbitrary, unique to this lock
+    private const long LockKey = 0x4250_4944_454D_5001;
     private readonly SemaphoreSlim gate = new(1, 1);
     private byte[]? cached;
 

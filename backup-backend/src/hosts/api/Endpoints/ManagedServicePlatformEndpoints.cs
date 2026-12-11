@@ -67,10 +67,6 @@ public sealed record TenantSubscriptionResponse(Guid TenantId, SubscriptionRespo
 
 public sealed record AssignSubscriptionResponse(string Outcome, SubscriptionResponse Subscription, Guid? PreviousSubscriptionId);
 
-/// <summary>
-/// Plan and tenant-subscription administration. Every route requires the PlatformAdmin policy and none is tenant-scoped: a
-/// tenant Owner/Admin membership grants nothing here. They manage the commercial records and audit every change; the quota policies a plan references are administered in QuotaEndpoints.
-/// </summary>
 public static class ManagedServicePlatformEndpoints
 {
     public static IEndpointRouteBuilder MapManagedServicePlatformEndpoints(this IEndpointRouteBuilder endpoints)

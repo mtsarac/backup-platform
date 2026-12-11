@@ -9,11 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>
-/// Encrypts the Data Protection key ring at rest with an X.509 certificate (<c>Secrets:DataProtection:CertificatePath</c>, optional
-/// <c>CertificatePassword</c>). <c>PreviousCertificatePaths</c> are accepted for decryption only, so a certificate can be rotated.
-/// Keys written before a certificate was configured are rewrapped once, in place, when the key ring is first opened.
-/// </summary>
 public static class DataProtectionKeyRing
 {
     private static readonly XNamespace Ns = "http://schemas.asp.net/2015/03/dataProtection";
@@ -43,7 +38,6 @@ public static class DataProtectionKeyRing
     private static X509Certificate2 Load(string path, string? password) =>
         X509CertificateLoader.LoadPkcs12FromFile(path, string.IsNullOrEmpty(password) ? null : password, X509KeyStorageFlags.EphemeralKeySet);
 
-    /// <summary>Encrypts every key file that still holds its master key in clear text. Returns how many files were rewritten; already encrypted files are left untouched.</summary>
     public static int Rewrap(DirectoryInfo directory, X509Certificate2 certificate, ILoggerFactory loggerFactory)
     {
         var encryptor = new CertificateXmlEncryptor(certificate, loggerFactory);

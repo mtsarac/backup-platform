@@ -128,17 +128,14 @@ public static class AuthenticationEndpoints
         auth.MapDelete("/sessions/{id:guid}", EndSessionAsync).RequireAuthorization();
         auth.MapDelete("/sessions", EndAllSessionsAsync).RequireAuthorization();
 
-        // Second factor verification at sign-in (RestrictedSessionAllowed)
         auth.MapPost("/second-factor/totp", VerifyTotpSecondFactorAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
         auth.MapPost("/second-factor/recovery-code", VerifyRecoveryCodeSecondFactorAsync).RequireAuthorization().WithMetadata(new RestrictedSessionAllowed());
 
-        // Security settings & factor management (FullyAuthenticated)
         auth.MapGet("/security", GetSecurityStatusAsync).RequireAuthorization().Produces<SecurityStatusResponse>();
         auth.MapPost("/security/totp/setup", SetupTotpAsync).RequireAuthorization().Produces<TotpSetupResponse>();
         auth.MapPost("/security/totp/enroll", EnrollTotpAsync).RequireAuthorization().Produces<RecoveryCodesResponse>();
         auth.MapPost("/security/totp/remove", RemoveTotpAsync).RequireAuthorization();
         auth.MapPost("/security/recovery-codes/regenerate", RegenerateRecoveryCodesAsync).RequireAuthorization().Produces<RecoveryCodesResponse>();
-        // Passkey endpoints
         auth.MapGet("/passkeys", ListPasskeysAsync).RequireAuthorization().Produces<PasskeyResponse[]>();
         auth.MapPost("/passkeys/register/options", CreatePasskeyRegistrationOptionsAsync).RequireAuthorization().Produces<PasskeyOptionsResponse>();
         auth.MapPost("/passkeys/register", RegisterPasskeyAsync).RequireAuthorization().Produces<RegisteredPasskeyResponse>(StatusCodes.Status201Created);
@@ -205,7 +202,6 @@ public static class AuthenticationEndpoints
         if (session is null)
         {
             await throttle.FailedAsync("login", account, ip, context.RequestAborted);
-            // The attempt that trips the progressive limiter for a real account is reported to its owner.
             if (credential is not null && await throttle.RetryAfterAsync("login", account, null, context.RequestAborted) is not null)
                 await identityStore.RecordRepeatedLoginFailuresAsync(credential.UserId, clock.GetUtcNow(), context.RequestAborted);
             return Results.Json(new { error = "Invalid login identifier or password." }, statusCode: StatusCodes.Status401Unauthorized);
@@ -389,7 +385,6 @@ public static class AuthenticationEndpoints
     private static async Task<IResult> GetEmailRecoveryAsync(AccountEmailService service, CancellationToken cancellationToken) =>
         Results.Ok(new EmailRecoveryResponse(await service.IsAvailableAsync(cancellationToken)));
 
-    /// <summary>Answers the same way for known, unverified and unknown accounts; every request counts against the account and IP limits.</summary>
     private static async Task<IResult> RequestPasswordResetAsync(PasswordResetRequest? request, HttpContext context, AccountEmailService service, ILoginThrottle throttle)
     {
         if (!await service.IsAvailableAsync(context.RequestAborted)) return EmailRecoveryUnavailable;
@@ -552,7 +547,6 @@ public static class AuthenticationEndpoints
             return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
         }
 
-        // Security verification: current password required
         if (string.IsNullOrWhiteSpace(request.CurrentPassword))
         {
             return Results.Json(new { error = "current_password_required" }, statusCode: StatusCodes.Status400BadRequest);
@@ -571,7 +565,6 @@ public static class AuthenticationEndpoints
             return Results.Json(new { error = "totp_already_enrolled" }, statusCode: StatusCodes.Status409Conflict);
         }
 
-        // Unpack setup token
         var setupProtector = dataProtection.CreateProtector("BackupPlatform.Identity.TotpSetup.v1");
         string secretBase32;
         try
@@ -637,7 +630,6 @@ public static class AuthenticationEndpoints
         var account = credential.NormalizedLoginIdentifier;
         var ip = context.Connection.RemoteIpAddress?.ToString();
 
-        // Security verification: current password OR existing factor code
         var verified = false;
         if (!string.IsNullOrWhiteSpace(request.CurrentPassword))
         {
@@ -715,7 +707,6 @@ public static class AuthenticationEndpoints
         var account = credential.NormalizedLoginIdentifier;
         var ip = context.Connection.RemoteIpAddress?.ToString();
 
-        // Security verification: current password OR existing factor code
         var verified = false;
         if (!string.IsNullOrWhiteSpace(request.CurrentPassword))
         {

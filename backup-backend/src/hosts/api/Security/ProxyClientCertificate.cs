@@ -4,15 +4,10 @@ using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.Api.Security;
 
-/// <summary>
-/// A TLS-terminating proxy forwards the presented client certificate without validating its chain.
-/// The header is honoured only from a trusted proxy and only becomes the connection's client certificate; <see cref="AgentCertificateAuthority"/> still validates it against the issuer CA.
-/// </summary>
 public static class ProxyClientCertificate
 {
     public const string HeaderName = "X-Client-Cert";
 
-    /// <summary>Must run before forwarded-header processing: that rewrites RemoteIpAddress to the end client, and trust is decided on the TCP peer.</summary>
     public static IApplicationBuilder UseProxyClientCertificate(this IApplicationBuilder app)
     {
         var configuration = app.ApplicationServices.GetRequiredService<IConfiguration>();

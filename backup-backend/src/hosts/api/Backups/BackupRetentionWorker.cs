@@ -2,12 +2,6 @@ using BackupPlatform.Application.Backups;
 
 namespace BackupPlatform.Api.Backups;
 
-/// <summary>
-/// Drives the backend-owned retention lifecycle: expiring backups and physically deleting due replicas, sweeping storages for orphans and
-/// abandoned uploads, and pruning old schedule occurrences. Every decision is made by the database inside the services it calls, so this class
-/// only notices that time has passed: a restart loses nothing, a late tick merely acts late, and any number of backend nodes may run it.
-/// The three loops are independent so a slow storage sweep can never delay deletions that are due.
-/// </summary>
 public sealed class BackupRetentionWorker(IServiceScopeFactory scopes, BackupRetentionOptions options, TimeProvider time, ILogger<BackupRetentionWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -22,7 +16,6 @@ public sealed class BackupRetentionWorker(IServiceScopeFactory scopes, BackupRet
         await Task.WhenAll(loops);
     }
 
-    /// <summary>Once at startup, then on every tick. A failed iteration is logged and the loop carries on; only shutdown ends it.</summary>
     private async Task RunLoopAsync(string name, TimeSpan interval, Func<CancellationToken, Task> iteration, CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(interval, time);
@@ -39,7 +32,6 @@ public sealed class BackupRetentionWorker(IServiceScopeFactory scopes, BackupRet
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    /// <summary>One retention cycle in its own scope. Public so hosts and tests can drive it without waiting for the timer.</summary>
     public async Task<RetentionCycleResult> RunRetentionOnceAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -52,7 +44,6 @@ public sealed class BackupRetentionWorker(IServiceScopeFactory scopes, BackupRet
         return result;
     }
 
-    /// <summary>One storage sweep in its own scope.</summary>
     public async Task<StorageSweepReport> RunStorageSweepOnceAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -65,7 +56,6 @@ public sealed class BackupRetentionWorker(IServiceScopeFactory scopes, BackupRet
         return report;
     }
 
-    /// <summary>One occurrence-pruning pass in its own scope; returns the rows removed.</summary>
     public async Task<int> RunPruneOnceAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
