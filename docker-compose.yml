@@ -34,6 +34,8 @@ services:
       Authentication__TrustedProxies: ${TRUSTED_PROXIES:-172.29.0.10}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
+      AgentSecurity__Mtls__Enabled: "true"
+      AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca
       GoogleDrive__ClientId: ${GOOGLE_CLIENT_ID:-}
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       GoogleDrive__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
@@ -46,6 +48,7 @@ services:
       - api_dp_keys:/app/dp-keys
       - api_gdrive_staging:/app/gdrive-staging
       - recovery_kit:/app/recovery-kit
+      - agent_ca:/app/agent-ca
 
   bootstrap:
     profiles: ["bootstrap"]
@@ -60,12 +63,14 @@ services:
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
       BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
+      AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca
     command: ["--bootstrap-user"]
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - recovery_kit:/app/recovery-kit
+      - agent_ca:/app/agent-ca
 
   frontend:
     build:
@@ -99,3 +104,4 @@ volumes:
   api_gdrive_staging:
   frontend_certs:
   recovery_kit:
+  agent_ca:

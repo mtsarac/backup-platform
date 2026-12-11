@@ -66,8 +66,19 @@ public static class AgentCertificateServiceCollectionExtensions
     {
         var section = configuration.GetSection("AgentSecurity:Mtls");
         if (!section.GetValue<bool>("Enabled")) return services;
-        var path = section["IssuerPfxPath"];
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) throw new InvalidOperationException("mTLS requires an absolute issuer PFX path.");
+        var configuredPath = section["IssuerPfxPath"];
+        var issuerDirectory = section["IssuerDirectory"];
+        string? path;
+        string? passwordDirectory = null;
+        if (!string.IsNullOrWhiteSpace(configuredPath)) path = configuredPath;
+        else if (!string.IsNullOrWhiteSpace(issuerDirectory))
+        {
+            if (!Path.IsPathFullyQualified(issuerDirectory)) throw new InvalidOperationException("mTLS requires an absolute issuer directory.");
+            path = Path.Combine(issuerDirectory, AgentIssuerProvisioning.IssuerFileName);
+            passwordDirectory = issuerDirectory;
+        }
+        else path = null;
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) throw new InvalidOperationException("mTLS requires an absolute issuer PFX path or issuer directory.");
         TimeSpan lifetime;
         if (section["Lifetime"] is { Length: > 0 } configuredLifetime)
         {
@@ -84,7 +95,7 @@ public static class AgentCertificateServiceCollectionExtensions
         services.AddSingleton(new AgentMtlsPolicy(section.GetValue<bool>("RequireCertificate")));
         services.AddSingleton(sp =>
         {
-            var issuer = X509CertificateLoader.LoadPkcs12FromFile(path, Environment.GetEnvironmentVariable("AGENT_MTLS_ISSUER_PASSWORD"), X509KeyStorageFlags.EphemeralKeySet);
+            var issuer = X509CertificateLoader.LoadPkcs12FromFile(path, AgentIssuerProvisioning.ResolvePassword(passwordDirectory), X509KeyStorageFlags.EphemeralKeySet);
             if (!issuer.HasPrivateKey || issuer.Extensions.OfType<X509BasicConstraintsExtension>().SingleOrDefault()?.CertificateAuthority != true)
                 throw new InvalidOperationException("The mTLS issuer must be a CA certificate with a private key.");
             return new AgentCertificateAuthority(issuer, sp.GetRequiredService<TimeProvider>(), lifetime);
