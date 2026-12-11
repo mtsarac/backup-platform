@@ -6,7 +6,9 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Agent.Host;
 
-internal sealed class AgentEnrollmentException(string message) : Exception(message);
+internal class AgentEnrollmentException(string message) : Exception(message);
+
+internal sealed class AgentIdentityRejectedException() : AgentEnrollmentException(AgentText.Get(AgentMessage.IdentityVerifyFailed));
 
 internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore store)
 {
@@ -55,8 +57,22 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
         await EnrollAsync(ValidateServer(requestedServer), token, name, cancellationToken).ConfigureAwait(false);
     }
 
+    internal async Task<AgentLocalIdentity> ReEnrollAsync(string server, string? token, string? name, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            throw new AgentEnrollmentException(AgentText.Get(AgentMessage.TokenMalformed));
+        }
+        ValidateInput(token, name);
+        var uri = ValidateServer(server);
+        var rejected = await store.LoadAsync(cancellationToken).ConfigureAwait(false)
+            ?? throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
+        await store.DeleteAsync(cancellationToken).ConfigureAwait(false);
+        return await EnrollAsync(uri, token, name, cancellationToken, rejected.InstallationId).ConfigureAwait(false);
+    }
+
     // The caller holds the secured cross-process enrollment lease before checking the store or contacting the backend.
-    internal async Task<AgentLocalIdentity> EnrollAsync(Uri server, string token, string? name, CancellationToken cancellationToken)
+    internal async Task<AgentLocalIdentity> EnrollAsync(Uri server, string token, string? name, CancellationToken cancellationToken, Guid? installationId = null)
     {
         server = ValidateServer(server.AbsoluteUri);
         ValidateInput(token, name);
@@ -65,13 +81,13 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
             throw new AgentEnrollmentException(AgentText.Get(AgentMessage.AlreadyEnrolled));
         }
         var software = AgentSoftwareInfo.Detect(typeof(AgentEnrollment).Assembly);
-        var installationId = Guid.NewGuid();
+        var installationIdValue = installationId ?? Guid.NewGuid();
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(server, "api/agent/enroll"))
         {
             Content = JsonContent.Create(new AgentEnrollmentRequest
             {
                 EnrollmentToken = token,
-                InstallationId = installationId,
+                InstallationId = installationIdValue,
                 HostName = name ?? Environment.MachineName,
                 AgentVersion = software.Version,
                 ProtocolVersion = AgentProtocol.Current.Version.ToString(),
@@ -91,7 +107,7 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
         try
         {
             var credential = enrolled.Credential ?? throw new ArgumentException("The enrollment credential is missing.");
-            identity = new AgentLocalIdentity(enrolled.AgentId, server, installationId,
+            identity = new AgentLocalIdentity(enrolled.AgentId, server, installationIdValue,
                 new AgentStoredCredential(credential.CredentialId, credential.Secret, credential.Generation));
         }
         catch (ArgumentException)
@@ -119,12 +135,16 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
         request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            throw new AgentIdentityRejectedException();
+        }
         var verified = response.IsSuccessStatusCode
             ? await ReadAsync<AgentIdentityResponse>(response, cancellationToken).ConfigureAwait(false) : null;
         if (verified is null || verified.AgentId != identity.AgentId || verified.CredentialId != identity.Current.CredentialId
             || verified.CredentialGeneration != identity.Current.Generation || verified.TenantId == Guid.Empty)
         {
-            throw new AgentEnrollmentException(AgentText.Get(AgentMessage.IdentityVerifyFailed));
+            throw new AgentIdentityRejectedException();
         }
     }
 
