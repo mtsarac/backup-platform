@@ -54,7 +54,6 @@ if [[ ${1:-} == --checksums && $# -eq 2 ]]; then
   real_curl=$(command -v curl)
   marker=$(mktemp -d)
   trap 'rm -rf -- "$marker"' EXIT
-  # Passes everything to the real curl except the one download the scenario falsifies
   cat > "$marker/curl" <<SH
 #!/usr/bin/env bash
 args=("\$@"); out=''; url=''

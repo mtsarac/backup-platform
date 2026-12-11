@@ -1,21 +1,4 @@
-﻿<#
-.SYNOPSIS
-Installs the agent using its real Windows Service enrollment (DPAPI CurrentUser).
-.DESCRIPTION
-Run in elevated Windows PowerShell. Use -Interactive for guided installation, or
--NonInteractive -Server HTTPS_URL -Token TOKEN for unattended installation.
-For a published binary directory, use -BinaryDirectory with -BackendUri and
--EnrollmentToken, or omit the token to verify an existing identity.
-An existing installation (BackupAgent service, %ProgramFiles%\BackupAgent, %ProgramData%\BackupAgent) is never removed implicitly.
--Instance NAME installs a separate agent beside it: service BackupAgent-NAME, update task BackupAgentUpdate-NAME,
-%ProgramFiles%\BackupAgent-NAME, %ProgramData%\BackupAgent-NAME and %ProgramData%\BackupAgentData-NAME. Use the same -Instance for reruns and upgrades.
-A rerun on an enrolled host keeps its identity, verifies it against the requested server and starts the service; the token is not used.
-A newer package is validated first and then swapped in; the previous version, service configuration and identity are restored when
-the upgrade fails. A different server, or an installation registered with another identity store, fails without changing anything.
--ReplaceExisting is the explicit purge: it removes the service, binaries and the agent identity and enrolls again with the token.
-Backups already stored in backup storage locations are never deleted. -NoPrompt declares that nobody can answer (a hidden console,
-as in the setup wizard, looks like a terminal but is not one).
-#>
+﻿
 [CmdletBinding()]
 param(
     [string] $Server,
@@ -84,7 +67,6 @@ function Select-UpdateKeys([hashtable] $Explicit, [hashtable] $Saved, [hashtable
     return $Packaged
 }
 $PackagedUpdateKeys = if ($PSScriptRoot) { Read-PackagedUpdateKeys (Join-Path $PSScriptRoot 'trusted-update-keys.json') } else { @{} }
-# Exactly one well-formed sha256sum line for the file name, else an empty string
 function Get-PackageChecksum([string] $List, [string] $FileName) {
     $hits = @(($List -split "`n") | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -cmatch '^[0-9a-f]{64}  \S+$' -and $_.Substring(66) -ceq $FileName })
     if ($hits.Count -eq 1) { return $hits[0].Substring(0, 64) }
@@ -96,7 +78,6 @@ function Get-InstallPlan([string] $InstalledVersion, [string] $PackageVersion, [
     if ([Version] $PackageVersion -gt [Version] $InstalledVersion) { return 'upgrade' }
     return 'rerun'
 }
-# The running release: update-control\active.json (the self-updater moves it), else the packaged executable.
 function Get-InstalledVersion([string] $InstallPath) {
     $executable = Join-Path $InstallPath 'bin\BackupPlatform.Agent.Host.exe'
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { return }
@@ -125,7 +106,6 @@ function Get-AgentNames([string] $Instance, [string] $ProgramFiles, [string] $Pr
     $suffix = if ($Instance) { "-$Instance" } else { '' }
     @{ Service = "BackupAgent$suffix"; Task = "BackupAgentUpdate$suffix"; Install = "$ProgramFiles\BackupAgent$suffix"; Store = "$ProgramData\BackupAgent$suffix"; Data = "$ProgramData\BackupAgentData$suffix" }
 }
-# Same protections as Uninstall-BackupAgentService.ps1 -RemoveIdentity: only the agent credential store files may be present.
 function Assert-PurgeStore([string] $Path) {
     $full = (Assert-SafePath $Path).TrimEnd('\')
     $forbidden = @([IO.Path]::GetPathRoot($full).TrimEnd('\'), $env:WINDIR, $env:ProgramFiles, ${env:ProgramFiles(x86)}, [Environment]::GetFolderPath('CommonApplicationData'), $env:USERPROFILE)
@@ -143,7 +123,6 @@ function Assert-PurgeStore([string] $Path) {
     }
     return $full
 }
-# The update staging directory the service installer creates next to the store ("<store>.updates"): only the agent's own staged releases, so refuse reparse points anywhere inside it.
 function Assert-PurgeUpdateStage([string] $Path) {
     $full = (Assert-SafePath $Path).TrimEnd('\')
     if (Test-Path -LiteralPath $full) {
@@ -160,7 +139,6 @@ function Get-ServiceSetting([string] $Name) {
     if ($setting) { return $setting.Substring($Name.Length + 1) }
 }
 function Remove-ExistingAgent([string] $InstallPath, [string] $StorePath) {
-    # Validate every target before touching the service so a failed check removes nothing.
     $stores = @($StorePath)
     $registered = Get-ServiceSetting 'Agent__CredentialStoreDirectory'
     if ($registered -and -not $registered.Equals($StorePath, [StringComparison]::OrdinalIgnoreCase)) { $stores += $registered }
@@ -204,8 +182,6 @@ $script:PreviousService = $null
 $account = "NT SERVICE\$ServiceName"
 
 function Set-ServiceExecutable([string] $Path) {
-    # CIM passes the exact command line to SCM. Windows PowerShell 5 native argument
-    # marshalling strips embedded quotes, making sc.exe binPath unsafe for paths with spaces.
     $service = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
     $result = Invoke-CimMethod -InputObject $service -MethodName Change -Arguments @{ PathName = $Path }
     if ($result.ReturnValue -ne 0) { throw 'Windows Service executable configuration failed.' }
@@ -241,13 +217,11 @@ function Assert-OutsideBinaries([string] $Path) {
         throw 'Mutable identity/update staging paths must be separate from the protected binary tree.'
     }
 }
-# Local SQL Server services; LocalSystem is skipped because SYSTEM already has access to every agent directory.
 function Get-SqlServerServiceSid {
     foreach ($service in @(Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'sqlservr\.exe' -and $_.StartName })) {
         try { (New-Object Security.Principal.NTAccount $service.StartName).Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
     }
 }
-# The newest PostgreSQL client tools installed in the default location (pg_dump and pg_restore side by side); empty when there are none.
 function Find-PostgreSqlTools {
     $bins = @(Get-ChildItem -Path (Join-Path $env:ProgramFiles 'PostgreSQL\*\bin') -Directory -ErrorAction SilentlyContinue |
         Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName 'pg_dump.exe')) -and (Test-Path -LiteralPath (Join-Path $_.FullName 'pg_restore.exe')) } |
@@ -268,7 +242,6 @@ $null = Assert-SafePath $executable
 $activeFile = Join-Path $binary 'update-control\active.json'
 $keepActive = $false
 if (Test-Path -LiteralPath $activeFile -PathType Leaf) {
-    # A self-updated release newer than the packaged one stays the running release
     $active = Get-Content -LiteralPath $activeFile -Raw | ConvertFrom-Json
     $activeVersion = $null
     $packagedVersion = [Version] [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
@@ -278,7 +251,6 @@ if (Test-Path -LiteralPath $activeFile -PathType Leaf) {
         $keepActive = $true
     }
 }
-# Refuse executable replacement by an ordinary account rather than quietly installing a privileged service over it.
 $installerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $trustedBinaryOwners = @('S-1-5-18', 'S-1-5-32-544', $installerSid)
 $trustedBinaryOwners += (New-Object Security.Principal.NTAccount 'NT SERVICE\TrustedInstaller').Translate([Security.Principal.SecurityIdentifier]).Value
@@ -361,27 +333,21 @@ if ($EnableVss) {
     if ($already.Count -eq 0) {
         & net.exe localgroup $backupOperators $account /add | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'The service account could not be added to Backup Operators.' }
-        # Armed before anything else can fail, so the finally block always knows this installer owns the membership.
         $addedBackupOperators = $true
-        # Remembered so that uninstall removes only a membership this installer created.
         Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name BackupOperatorsAddedByInstaller -Type DWord -Value 1
     }
 }
-    # Existing store protection is checked by the service itself, not rewritten by the interactive installer.
     if (-not (Test-Path -LiteralPath $store)) { New-ProtectedDirectory $store $serviceSid }
     New-ProtectedDirectory $stage $serviceSid
-    # Grant only read/execute on published binaries; do not grant the service write access to its executable.
     & icacls.exe $binary /grant "${account}:(OI)(CI)RX" /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'The service could not be granted read/execute access to the published binaries.' }
     $updateStage = Assert-SafePath "$store.updates"
     Assert-OutsideBinaries $updateStage
     New-ProtectedDirectory $updateStage $serviceSid
-    # Backup working folders. Created once and never deleted by uninstall: the backups folder holds the backups stored on this machine.
     foreach ($directory in @($data, $stagingDirectory, $backupsDirectory)) {
         $null = Assert-SafePath $directory
         if (-not (Test-Path -LiteralPath $directory)) { New-ProtectedDirectory $directory $serviceSid }
     }
-    # A local SQL Server writes its backup files into the staging folder, so its service account needs to reach and write there (and only there).
     $sqlAccounts = @(Get-SqlServerServiceSid)
     foreach ($sid in $sqlAccounts) {
         & icacls.exe $data /grant "*${sid}:(RX)" /Q | Out-Null
@@ -396,7 +362,6 @@ if ($EnableVss) {
     $null = Assert-SafePath $releases
     $null = New-Item -ItemType Directory -Path $control -Force
     $null = New-Item -ItemType Directory -Path $releases -Force
-    # These inherit only the binary tree's administrator/SYSTEM writes and the service's RX.
     $settingsPath = Join-Path $control 'update-settings.json'
     $savedKeys = @{}
     if (Test-Path -LiteralPath $settingsPath) {
@@ -438,7 +403,6 @@ if ($EnableVss) {
     if ($BackendUri) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
     if ($Instance) { $managed += "Agent__Instance=$Instance" }
     if (Test-Path -LiteralPath $certificateFile) { $managed += "AGENT_MTLS_CERTIFICATE_PATH=$certificateFile" }
-    # Settings the operator added (feature flags, file sources) survive a rerun or an upgrade
     $previousEnvironment = if ($script:PreviousService) { $script:PreviousService.Environment } else { @() }
     $environment = Merge-ServiceEnvironment $previousEnvironment $managed
     Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -Type MultiString -Value $environment
@@ -455,7 +419,6 @@ if ($EnableVss) {
     $service.Dispose()
     $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
     if (-not $result.success) { throw $result.message }
-    # The service account just obtained its client certificate (or already had one): the running service presents it and bearer-only access is refused
     if (Test-Path -LiteralPath $certificateFile) {
         $environment = Merge-ServiceEnvironment $environment @("AGENT_MTLS_CERTIFICATE_PATH=$certificateFile")
         Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment -Type MultiString -Value $environment
@@ -471,17 +434,14 @@ if ($EnableVss) {
     Write-Host "$ServiceName identity verified and service started as $account. The backend will show Online after heartbeat and capability sync."
 }
 finally {
-    # A failed install must not leave the extra group membership behind; one that was already there (not added here) is never touched.
     if ($addedBackupOperators -and -not $completed) {
         & net.exe localgroup $backupOperators $account /delete | Out-Null
         if ($LASTEXITCODE -ne 0) {
-            # Keep the marker so uninstall retries the removal; the operator must know the account is still privileged.
             Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name BackupOperatorsAddedByInstaller -Type DWord -Value 1 -ErrorAction SilentlyContinue
             Write-Error "Install failed AND $account could not be removed from $backupOperators. Remove it manually (net localgroup `"$backupOperators`" `"$account`" /delete) or run Uninstall-BackupAgentService.ps1." -ErrorAction Continue
         }
         else { Remove-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name BackupOperatorsAddedByInstaller -ErrorAction SilentlyContinue }
     }
-    # Remove the secret staging request even on failure; retain identity and the stopped service for diagnosis/reinstall.
     if ($registered -and (Test-Path -LiteralPath $stage)) {
         $running = Get-Service $ServiceName -ErrorAction SilentlyContinue
         if ($running -and $running.Status -ne 'Stopped' -and -not (Test-Path -LiteralPath (Join-Path $stage 'result.json'))) {
@@ -514,7 +474,6 @@ if ($Interactive -and $NonInteractive) { Fail 'Choose only one interaction mode.
 $installPath = Assert-SafePath $names.Install
 $storePath = Assert-SafePath $names.Store
 $hasIdentity = Test-Path -LiteralPath (Join-Path $storePath 'agent-identity.bin')
-# SSH/ConPTY has a real console even when Windows reports no interactive desktop session. A hidden console (setup wizard) also looks like one, hence -NoPrompt.
 $canPrompt = -not $NoPrompt -and -not [Console]::IsInputRedirected
 $guided = $Interactive -or (-not $NonInteractive -and $canPrompt -and ([string]::IsNullOrWhiteSpace($Server) -or ([string]::IsNullOrWhiteSpace($Token) -and -not $hasIdentity)))
 if ($guided -and -not $canPrompt) { Fail 'Interactive mode requires a terminal.' 'Etkilesimli kip icin terminal gerekir.' }
@@ -558,7 +517,6 @@ $Server = $uri.AbsoluteUri.TrimEnd('/')
 $existing = [bool]((Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $installPath) -or (Test-Path -LiteralPath $storePath))
 $installedServer = Get-ServiceSetting 'Agent__Backend__BaseUri'
 $registeredStore = Get-ServiceSetting 'Agent__CredentialStoreDirectory'
-# Refused before anything is downloaded or touched
 if ($existing -and -not $ReplaceExisting) {
     if ($registeredStore -and -not $registeredStore.Equals($storePath, [StringComparison]::OrdinalIgnoreCase)) {
         Fail 'The installed agent uses another identity store; nothing was changed. Use Uninstall-BackupAgentService.ps1 -RemoveIdentity, or add -ReplaceExisting to purge it explicitly.' 'Kurulu ajan baska bir kimlik deposu kullaniyor; hicbir sey degistirilmedi. Uninstall-BackupAgentService.ps1 -RemoveIdentity calistirin veya acikca silmek icin -ReplaceExisting ekleyin.'
@@ -584,8 +542,6 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     try { Invoke-WebRequest -Uri "$Server/api/agent-dist/packages/win-x64" -OutFile $archivePath -UseBasicParsing -MaximumRedirection 0 }
     catch { Fail 'Package download failed; verify HTTPS trust and package availability.' 'Paket indirilemedi; HTTPS guvenini ve paket kullanilabilirligini denetleyin.' }
-    # Without -Sha256 the expected hash comes from the same server: it detects corruption and mismatches, not a compromised server.
-    # Pin the hash from the release SHA256SUMS.txt (-Sha256) to authenticate the package independently. TLS validation is never relaxed.
     $expectedHash = $Sha256.ToLowerInvariant()
     if (-not $expectedHash) {
         try {
@@ -618,7 +574,6 @@ try {
         if ($roots.Count -ne 1) { throw 'Expected one archive root.' }
         $root = @($roots)[0]
         if ($root -cnotmatch '^backup-agent-win-x64-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$' -or -not $paths.Contains("$root/bin/BackupPlatform.Agent.Host.exe") -or -not $paths.Contains("$root/install.ps1")) { throw 'Invalid release layout.' }
-        # Strip exactly the validated release root; never search or flatten nested directories.
         $package = Join-Path $work 'package'
         New-ProtectedDirectory $package
         foreach ($entry in $entries) {
@@ -643,7 +598,6 @@ try {
             if (-not $archiveKeys.ContainsKey($key) -or $archiveKeys[$key] -cne $PackagedUpdateKeys[$key]) { throw 'Packaged update trust does not match the installer.' }
         }
     }
-    # The new package is valid; only now may anything on the machine change.
     if ($existing -and $ReplaceExisting) {
         Write-Host (Text 'Removing the existing agent installation...' 'Mevcut ajan kurulumu kaldiriliyor...')
         Remove-ExistingAgent $installPath $storePath
@@ -668,11 +622,9 @@ try {
                 $backup = "$installPath.previous-$([Guid]::NewGuid().ToString('N'))"
                 [IO.Directory]::Move($installPath, $backup)
             }
-            # Directory.Move refuses an existing destination; keep the protected ACL on the binary tree.
             [IO.Directory]::Move($package, $installPath)
             $savedSettings = if ($backup) { Join-Path $backup 'bin\update-control\update-settings.json' }
             if ($savedSettings -and (Test-Path -LiteralPath $savedSettings -PathType Leaf)) {
-                # Keeps the trusted update keys of the previous installation
                 $control = Join-Path $installPath 'bin\update-control'
                 $null = [IO.Directory]::CreateDirectory($control)
                 Copy-Item -LiteralPath $savedSettings -Destination $control
