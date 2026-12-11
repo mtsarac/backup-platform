@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Text.Json;
 using BackupPlatform.Contracts.Downloads;
+using BackupPlatform.Agent.Core.Connectivity;
 
 namespace BackupPlatform.Agent.Core.Tasks;
 
@@ -38,9 +39,26 @@ public sealed partial class DownloadTaskWorker
 
     private async Task<string?> SendDirectAsync(DownloadTaskSnapshot task, FileStream file, string checksum, CancellationToken token)
     {
-        var offer = await BackupTaskLease.CallAsync(identities, null, identity => client.SignalAsync(identity, task.SessionId,
-            new DownloadSignalRequest { LeaseToken = task.LeaseToken }, token), token).ConfigureAwait(false);
-        if (!offer.IsSuccess || offer.Value.Sdp is null) return DownloadAgentFailureCodes.DirectPathUnavailable;
+        string? offerSdp = null;
+        using var offerWait = CancellationTokenSource.CreateLinkedTokenSource(token);
+        offerWait.CancelAfter(_offerWaitTimeout);
+        while (offerSdp is null)
+        {
+            AgentBackendResult<DownloadSignal> offer;
+            try
+            {
+                offer = await BackupTaskLease.CallAsync(identities, null, identity => client.SignalAsync(identity, task.SessionId,
+                    new DownloadSignalRequest { LeaseToken = task.LeaseToken }, offerWait.Token), offerWait.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { return DownloadAgentFailureCodes.DirectPathUnavailable; }
+            if (!offer.IsSuccess) return DownloadAgentFailureCodes.DirectPathUnavailable;
+            offerSdp = offer.Value.Sdp;
+            if (offerSdp is not null) break;
+            try { await Task.Delay(TimeSpan.FromMilliseconds(200), offerWait.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) { return DownloadAgentFailureCodes.DirectPathUnavailable; }
+        }
         await file.FlushAsync(token).ConfigureAwait(false);
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "backup-direct-download.exe" : "backup-direct-download"))
         {
@@ -58,7 +76,7 @@ public sealed partial class DownloadTaskWorker
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
         {
-            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { type = "offer", sdp = offer.Value.Sdp }).AsMemory(), token).ConfigureAwait(false);
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { type = "offer", sdp = offerSdp }).AsMemory(), token).ConfigureAwait(false);
             process.StandardInput.Close();
             using var negotiation = CancellationTokenSource.CreateLinkedTokenSource(token);
             negotiation.CancelAfter(TimeSpan.FromSeconds(25));

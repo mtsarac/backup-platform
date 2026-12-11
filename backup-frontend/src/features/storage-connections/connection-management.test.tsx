@@ -509,6 +509,15 @@ describe('Enablement, test, deletion and editing', () => {
     expect(api.testTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-local')
   })
 
+  it('shows a successful test result on the detail page even when the refreshed row is unchanged', async () => {
+    const untested = makeConnection({ permissions: { ...tenantAdminPermissions } })
+    serve([untested])
+    vi.mocked(api.testTenantConnection).mockResolvedValue({ connection: untested, test: { status: 'Succeeded', code: 'ok', message: 'Wrote, verified and deleted a probe object.', testedAt: '2026-10-06T10:00:00Z', durationMs: 12 } })
+    mount(detail())
+    await userEvent.click(await screen.findByRole('button', { name: 'Test et - Yerel disk' }))
+    expect(await screen.findByText('Yazma, doğrulama ve silme sınaması başarılı.')).toBeInTheDocument()
+  })
+
   it('shows the agent-side wording on the row after "Test et" from the row menu', async () => {
     const tested = makeConnection({ permissions: { ...tenantAdminPermissions }, lastTest: { status: 'NotTestable', code: 'agent_side_storage', message: '', testedAt: new Date().toISOString() } })
     vi.mocked(api.getTenantConnections).mockResolvedValueOnce({ items: [makeConnection({ permissions: { ...tenantAdminPermissions } })] }).mockResolvedValue({ items: [tested] })

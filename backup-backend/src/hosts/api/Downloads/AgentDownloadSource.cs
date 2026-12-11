@@ -43,7 +43,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         if (sessions.Any(session => session.LeaseOwner is not null && session.LeaseExpiresAt > time.GetUtcNow())) return null;
         foreach (var session in sessions)
         {
-            if (session.LeaseOwner is not null || signals.Offer(session.Id) is null || await ValidateAsync(agent, session, cancellationToken) is null) continue;
+            if (session.LeaseOwner is not null || await ValidateAsync(agent, session, cancellationToken) is null) continue;
             var owner = Guid.NewGuid();
             var claimed = await store.TransitionAsync(session.Id, new DownloadTransition(DownloadState.Preparing, DownloadState.Preparing,
                 null, owner.ToString("D"), time.GetUtcNow(), LeaseDuration), cancellationToken);
@@ -75,7 +75,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         var session = await GetFencedAsync(agent, sessionId, request.LeaseToken, cancellationToken);
         if (session is null) return null;
         if (request.Sdp is null) return new DownloadSignal(signals.Offer(sessionId));
-        if (session.State != DownloadState.Preparing || !DirectDownloadSignals.ValidSdp(request.Sdp)) return null;
+        if (session.State != DownloadState.Preparing || signals.Offer(sessionId) is null || !DirectDownloadSignals.ValidSdp(request.Sdp)) return null;
         // Re-enter the existing streaming gate: tenant administrator role is checked before peer bytes can flow.
         var ready = await store.TransitionAsync(sessionId, new DownloadTransition(DownloadState.Preparing, DownloadState.Ready,
             session.LeaseOwner, null, time.GetUtcNow()), cancellationToken);

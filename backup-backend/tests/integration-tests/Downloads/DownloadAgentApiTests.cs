@@ -70,12 +70,12 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
         Assert.True(created.GetProperty("direct").GetBoolean());
         var id = created.GetProperty("sessionId").GetGuid();
         var url = created.GetProperty("downloadUrl").GetString()!;
+        var task = await ClaimAsync(scenario);
+        var token = task.GetProperty("leaseToken").GetGuid();
         using var offer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp });
         Assert.Equal(HttpStatusCode.OK, offer.StatusCode);
         using var replayOffer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp });
         Assert.Equal(HttpStatusCode.Conflict, replayOffer.StatusCode);
-        var task = await ClaimAsync(scenario);
-        var token = task.GetProperty("leaseToken").GetGuid();
         var sibling = await scenario.World.EnrollAsync(scenario.Backup.Backup.Setup);
         using var wrongAgent = await AgentAsync(scenario, id, "signal", new { leaseToken = token }, sibling);
         Assert.Equal(HttpStatusCode.Conflict, wrongAgent.StatusCode);
@@ -130,15 +130,22 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
     [Theory]
     [InlineData("not SDP")]
     [InlineData(Sdp + "a=candidate:1 1 UDP 1 127.0.0.1 10000 typ relay\r\n")]
-    public async Task InvalidOrRelayedSignalingNeverBecomesClaimable(string sdp)
+    public async Task InvalidOrRelayedSignalingNeverBecomesAnswerable(string sdp)
     {
         await using var scenario = await DownloadApiScenario.CreateAsync(fixture, agentLocal: true);
         await MakeOnlineAsync(scenario);
         var created = await scenario.CreateSessionAsync();
+        var id = created.GetProperty("sessionId").GetGuid();
         using var offer = await scenario.Admin.SendAsync(HttpMethod.Post, created.GetProperty("downloadUrl").GetString()!, new { sdp });
         Assert.Equal(HttpStatusCode.BadRequest, offer.StatusCode);
-        using var poll = await scenario.World.PollAsync(scenario.Backup.Agent);
-        Assert.DoesNotContain(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray(), item => item.GetProperty("type").GetString() == DownloadTaskTypes.BackupDownload);
+        var task = await ClaimAsync(scenario);
+        var token = task.GetProperty("leaseToken").GetGuid();
+        using var fetched = await AgentAsync(scenario, id, "signal", new { leaseToken = token });
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+        Assert.Null(AgentWorld.ReadJson(fetched).GetProperty("sdp").GetString());
+        using var answer = await AgentAsync(scenario, id, "signal", new { leaseToken = token, sdp = Sdp });
+        Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+        Assert.Equal(DownloadState.Preparing, (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, id, default))!.State);
     }
 
     [Fact]

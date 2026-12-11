@@ -23,12 +23,13 @@ internal sealed class DownloadTaskHarness : IAsyncDisposable
     public FakeDownloadClient Client { get; }
     public DownloadTaskWorker Worker { get; }
 
-    public DownloadTaskHarness()
+    public DownloadTaskHarness(TimeSpan? offerWaitTimeout = null)
     {
         Directory.CreateDirectory(Root);
         Client = new FakeDownloadClient(Time);
         Worker = new DownloadTaskWorker(Client, Identities, [new LocalStorageProvider(new LocalStorageOptions(Root))],
-            new AgentSoftwareInfo("1.0.0", "linux", null, null), Time, NullLogger<DownloadTaskWorker>.Instance);
+            new AgentSoftwareInfo("1.0.0", "linux", null, null), Time, NullLogger<DownloadTaskWorker>.Instance,
+            offerWaitTimeout: offerWaitTimeout);
     }
 
     public AgentTaskEnvelope Envelope(byte[] bytes, string key = "tenant/artifact.bak")

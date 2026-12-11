@@ -49,6 +49,21 @@ public sealed class DeleteReplicaTaskWorkerTests
         Assert.True(File.Exists(harness.ObjectPath(envelope.DeleteReplica!)));
     }
 
+    [Fact]
+    public async Task Host_key_mismatch_reports_its_own_code_without_deleting_the_replica()
+    {
+        await using var harness = new DeleteReplicaHarness();
+        var envelope = harness.ExternalEnvelope("sftp");
+        await harness.PutAsync(envelope.DeleteReplica!);
+        harness.Storage.BeforeDelete = _ => throw new StorageException(StorageFailureKind.HostKeyMismatch, "mismatch");
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "host key completion");
+        var completion = Assert.Single(harness.Client.Completions);
+        Assert.Equal(DeleteReplicaFailureCodes.HostKeyMismatch, completion.FailureCode);
+        Assert.True(File.Exists(harness.ObjectPath(envelope.DeleteReplica!)));
+    }
+
     [Theory]
     [InlineData(true, "backups")]
     [InlineData(false, "")]

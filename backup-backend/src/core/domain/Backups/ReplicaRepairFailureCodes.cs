@@ -7,6 +7,7 @@ public static class ReplicaRepairFailureCodes
     public const string DestinationReadbackFailed = "DestinationReadbackFailed";
     public const string StorageWriteFailed = "StorageWriteFailed";
     public const string StorageUnavailable = "StorageUnavailable";
+    public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
     public const string NoVerifiedSourceAvailable = "NoVerifiedSourceAvailable";
     public const string UnsupportedSource = "UnsupportedSource";
     public const string QuotaExceeded = "QuotaExceeded";

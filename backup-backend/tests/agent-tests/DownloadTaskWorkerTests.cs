@@ -10,7 +10,7 @@ public sealed class DownloadTaskWorkerTests
     [Fact]
     public async Task Claimed_local_object_is_verified_once_and_unavailable_peer_never_uses_a_payload_upload()
     {
-        await using var harness = new DownloadTaskHarness();
+        await using var harness = new DownloadTaskHarness(offerWaitTimeout: TimeSpan.FromSeconds(1));
         byte[] bytes = Enumerable.Range(0, 131073).Select(value => (byte)value).ToArray();
         var envelope = harness.Envelope(bytes);
         await harness.PutAsync(envelope, bytes);
@@ -18,10 +18,31 @@ public sealed class DownloadTaskWorkerTests
         Assert.False(harness.Worker.TryPublish(envelope));
         harness.Start();
         await Wait.UntilAsync(() => !harness.Client.Completions.IsEmpty, "explicit direct-path refusal");
-        Assert.Single(harness.Client.Signals);
+        Assert.True(harness.Client.Signals.Count >= 2);
+        Assert.All(harness.Client.Signals, signal => Assert.Null(signal.Sdp));
         Assert.Equal(envelope.Download!.LeaseToken, Assert.Single(harness.Client.Starts).LeaseToken);
         Assert.Equal(DownloadAgentFailureCodes.DirectPathUnavailable, Assert.Single(harness.Client.Completions).FailureCode);
         Assert.False(harness.Worker.TryPublish(envelope));
+    }
+
+    [Fact]
+    public async Task Browser_offer_arriving_after_the_agent_prepared_the_file_is_picked_up_by_polling()
+    {
+        await using var harness = new DownloadTaskHarness(offerWaitTimeout: TimeSpan.FromSeconds(10));
+        var calls = 0;
+        harness.Client.OnSignal = _ =>
+        {
+            var call = Interlocked.Increment(ref calls);
+            return Task.FromResult(AgentBackendResult<DownloadSignal>.Success(
+                new DownloadSignal(call >= 3 ? "v=0 offer" : null)));
+        };
+        var envelope = harness.Envelope([1, 2, 3]);
+        await harness.PutAsync(envelope, [1, 2, 3]);
+        Assert.True(harness.Worker.TryPublish(envelope));
+        harness.Start();
+        await Wait.UntilAsync(() => !harness.Client.Completions.IsEmpty, "direct-path completion after late offer");
+        Assert.True(harness.Client.Signals.Count >= 3);
+        Assert.Equal(DownloadAgentFailureCodes.DirectPathUnavailable, Assert.Single(harness.Client.Completions).FailureCode);
     }
 
     [Theory]

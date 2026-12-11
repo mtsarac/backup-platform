@@ -429,6 +429,7 @@ public sealed partial class ReplicaRepairService(
                     var code = sex.Kind switch
                     {
                         StorageFailureKind.InsufficientSpace => ReplicaRepairFailureCodes.QuotaExceeded,
+                        StorageFailureKind.HostKeyMismatch => ReplicaRepairFailureCodes.StorageHostKeyMismatch,
                         StorageFailureKind.Timeout => ReplicaRepairFailureCodes.OperationTimedOut,
                         StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
                         _ => ReplicaRepairFailureCodes.StorageUnavailable
