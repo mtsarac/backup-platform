@@ -5,6 +5,7 @@ using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BackupPlatform.AgentTests;
@@ -156,6 +157,37 @@ public sealed class BackupExecutionCompositionTests
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
 
         Assert.Contains("Agent:Backup:LocalStorage:RootDirectory must be an absolute path", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnInvalidFileSourceIsSkippedAndLoggedWhileValidOnesRemain()
+    {
+        var logs = new List<string>();
+        var services = new ServiceCollection();
+        services.AddLogging(builder => builder.AddProvider(new CapturingLoggerProvider(logs)));
+        services.AddAgentHost(Configuration(
+            ("Agent:Backup:FileSources:bad:RootDirectory", "relative/dir"),
+            ("Agent:Backup:FileSources:good:RootDirectory", Path.Combine(Root, "good"))));
+        using var provider = services.BuildServiceProvider();
+
+        var browser = provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser>();
+        Assert.Equal("good", Assert.Single(browser.Roots).Reference);
+        Assert.Contains(logs, line => line.Contains("Skipping an invalid file source", StringComparison.Ordinal));
+        Assert.Contains(provider.GetServices<IDatabaseBackupProvider>(), engine => engine.Engine == new DatabaseEngineId("file-system"));
+    }
+
+    private sealed class CapturingLoggerProvider(List<string> logs) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(logs);
+        public void Dispose() { }
+
+        private sealed class CapturingLogger(List<string> logs) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                logs.Add(formatter(state, exception));
+        }
     }
 
     [Theory]

@@ -29,16 +29,25 @@ public sealed class OptionsValidationTests
     [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Lvm, "linuxSnapshots")]
     [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Btrfs, "linuxSnapshots")]
     [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Zfs, "linuxSnapshots")]
-    public void A_snapshot_file_source_is_refused_until_its_feature_is_on(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind kind, string feature)
+    public void A_snapshot_file_source_never_fails_startup_validation(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind kind, string feature)
     {
         var options = new AgentHostOptions { Backend = { BaseUri = "https://backup.example.test/" } };
         options.Backup = new AgentBackupOptions { FileSources = new() { ["data"] = new(AbsoluteDirectory, kind) } };
         FeatureFlags Flags(bool on) => new(key => key == feature ? on : null);
 
-        var off = new AgentHostOptionsValidator(Flags(false)).Validate(null, options);
-        Assert.True(off.Failed);
-        Assert.Contains($"Features:{feature}", off.FailureMessage);
+        Assert.True(new AgentHostOptionsValidator(Flags(false)).Validate(null, options).Succeeded);
         Assert.True(new AgentHostOptionsValidator(Flags(true)).Validate(null, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("relative/dir")]
+    [InlineData("")]
+    public void An_invalid_file_source_never_fails_startup_validation(string root)
+    {
+        var options = new AgentHostOptions { Backend = { BaseUri = "https://backup.example.test/" } };
+        options.Backup = new AgentBackupOptions { FileSources = new() { ["data"] = new(root) } };
+
+        Assert.True(new AgentHostOptionsValidator().Validate(null, options).Succeeded);
     }
 
     [Theory]

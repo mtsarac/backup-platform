@@ -67,8 +67,19 @@ public static class AgentBackupServiceCollectionExtensions
                 new BackupPlatform.SnapshotProviders.Abstractions.NativeSnapshotProvider(kind,
                     provider.GetRequiredService<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner>()));
         }
-        var fileSources = configuration.GetSection("Agent:Backup:FileSources").Get<Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>>();
-        if (fileSources is { Count: > 0 })
+        var configuredFileSources = configuration.GetSection("Agent:Backup:FileSources").Get<Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>>();
+        var flags = new FeatureFlags(key => configuration.GetValue<bool?>($"Features:{key}"));
+        var (fileSources, fileSourceProblems) = AgentBackupOptionsValidation.ValidFileSources(configuredFileSources, flags);
+        services.AddSingleton(provider =>
+        {
+            var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("AgentFileSources");
+            foreach (var problem in fileSourceProblems)
+            {
+                logger.LogWarning("Skipping an invalid file source: {Problem}", problem);
+            }
+            return new BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser(fileSources);
+        });
+        if (fileSources.Count > 0)
         {
 #if AGENT_PLATFORM_WINDOWS
             services.AddSingleton<BackupPlatform.BackupProviders.Abstractions.IWindowsFilePermissions, BackupPlatform.Agent.Platform.Windows.WindowsFilePermissions>();
@@ -219,6 +230,38 @@ internal static class AgentBackupOptionsValidation
         return true;
     }
 
+    public static (IReadOnlyDictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot> Valid, IReadOnlyList<string> Problems) ValidFileSources(
+        IReadOnlyDictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>? sources, FeatureFlags? flags = null)
+    {
+        var prefix = $"{AgentHostOptions.SectionName}:{AgentBackupOptions.SectionName}:";
+        var valid = new Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>(StringComparer.Ordinal);
+        var problems = new List<string>();
+        foreach (var pair in sources ?? new Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>())
+        {
+            if (!LocalVolumes.IsValidName(pair.Key) || pair.Value is null || !IsAbsolute(pair.Value.RootDirectory))
+            {
+                problems.Add(prefix + "FileSources requires simple source references and absolute root directories.");
+                continue;
+            }
+            if (pair.Value.SnapshotKind is { } kind && !Enum.IsDefined(kind))
+            {
+                problems.Add(prefix + "FileSources snapshot kind must be Vss, Lvm, Btrfs or Zfs.");
+                continue;
+            }
+            if (pair.Value.SnapshotKind is { } configured && flags is not null)
+            {
+                var feature = configured == BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Vss ? Features.WindowsVss : Features.LinuxSnapshots;
+                if (!flags.IsEnabled(feature))
+                {
+                    problems.Add($"{prefix}FileSources:{pair.Key} uses a {configured} snapshot, which needs Features:{feature.Key}=true.");
+                    continue;
+                }
+            }
+            valid[pair.Key] = pair.Value;
+        }
+        return (valid, problems);
+    }
+
     /// <summary>One message per problem, each naming the setting. Empty when the section is valid or absent.</summary>
     /// <summary>Without <paramref name="flags"/> (a hand-built validator) no snapshot kind is gated.</summary>
     public static IEnumerable<string> Validate(AgentBackupOptions? options, FeatureFlags? flags = null)
@@ -237,18 +280,6 @@ internal static class AgentBackupOptionsValidation
             yield return prefix + "PostgreSql:StagingSpaceMultiplier must be a number of at least 1.";
         if (!double.IsFinite(options.FileStagingSpaceMultiplier) || options.FileStagingSpaceMultiplier < 1)
             yield return prefix + "FileStagingSpaceMultiplier must be a number of at least 1.";
-        foreach (var pair in options.FileSources ?? [])
-        {
-            if (!LocalVolumes.IsValidName(pair.Key) || !IsAbsolute(pair.Value.RootDirectory))
-                yield return prefix + "FileSources requires simple source references and absolute root directories.";
-            if (pair.Value.SnapshotKind is { } kind && !Enum.IsDefined(kind))
-                yield return prefix + "FileSources snapshot kind must be Vss, Lvm, Btrfs or Zfs.";
-            else if (pair.Value.SnapshotKind is { } configured && flags is not null)
-            {
-                var feature = configured == BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Vss ? Features.WindowsVss : Features.LinuxSnapshots;
-                if (!flags.IsEnabled(feature)) yield return $"{prefix}FileSources:{pair.Key} uses a {configured} snapshot, which needs Features:{feature.Key}=true.";
-            }
-        }
 
         if (options.Staging is { } staging)
         {
