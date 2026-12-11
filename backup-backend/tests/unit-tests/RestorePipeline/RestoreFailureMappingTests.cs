@@ -39,6 +39,7 @@ public sealed class RestoreFailureMappingTests
     [InlineData(BackupFailureCause.StagingInvalid, "StagingInvalid")]
     [InlineData(BackupFailureCause.AgentNotConfigured, "AgentNotConfigured")]
     [InlineData(BackupFailureCause.StorageUnavailable, "StorageUnavailable")]
+    [InlineData(BackupFailureCause.StorageHostKeyMismatch, "StorageHostKeyMismatch")]
     [InlineData(BackupFailureCause.ServerCertificateUntrusted, "ServerCertificateUntrusted")]
     [InlineData(BackupFailureCause.Unclassified, null)]
     public void EveryClassifiedCauseHasItsPlatformCodeAndAnUnclassifiedOneSaysNothing(BackupFailureCause cause, string? expected)
@@ -69,6 +70,7 @@ public sealed class RestoreFailureMappingTests
     [InlineData(StorageFailureKind.IntegrityMismatch, "ChecksumMismatch")]
     [InlineData(StorageFailureKind.NotSupported, "UnsupportedCapability")]
     [InlineData(StorageFailureKind.InvalidConfiguration, "InvalidConfiguration")]
+    [InlineData(StorageFailureKind.HostKeyMismatch, "StorageHostKeyMismatch")]
     [InlineData(StorageFailureKind.AccessDenied, "StorageUnavailable")]
     [InlineData(StorageFailureKind.Io, "StorageUnavailable")]
     [InlineData(StorageFailureKind.AlreadyExists, "StorageUnavailable")]

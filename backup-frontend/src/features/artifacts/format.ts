@@ -3,13 +3,12 @@ import type { BackupArtifact } from './types'
 
 export function artifactState(artifact: { state: string; replicas: { status: string }[] }): string {
   if (artifact.state === 'Deleted') return 'Deleted'
-  if (artifact.replicas.some((replica) => replica.status === 'DeleteFailed')) return 'DeleteFailed'
+  if (['DeletePending', 'Deleting'].includes(artifact.state) && artifact.replicas.some((replica) => replica.status === 'DeleteFailed')) return 'DeleteFailed'
   return artifact.state
 }
 
 export function deletionInProgress(artifact: BackupArtifact): boolean {
-  return artifact.state !== 'Deleted' && artifact.replicas.some((replica) =>
-    ['DeletePending', 'Deleting', 'DeleteFailed'].includes(replica.status))
+  return ['DeletePending', 'Deleting', 'DeleteFailed'].includes(artifact.state)
 }
 
 export function deletionHasScheduledWork(artifact: BackupArtifact): boolean {

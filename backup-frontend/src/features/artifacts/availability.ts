@@ -1,6 +1,6 @@
 import { tx } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
-import { deletionInProgress } from './format'
+import { artifactState, deletionInProgress } from './format'
 import { restoreIneligibility } from './restore-eligibility'
 import type { BackupArtifact } from './types'
 
@@ -8,7 +8,7 @@ export interface ArtifactAvailability { level: StatusLevel; label: string; reaso
 
 export function artifactAvailability(artifact: BackupArtifact): ArtifactAvailability {
   if (artifact.state === 'Deleted') return { level: 'neutral', label: tx('Silindi'), reason: restoreIneligibility(artifact) }
-  if (artifact.state === 'DeleteFailed' || artifact.replicas.some(r => r.status === 'DeleteFailed')) return { level: 'urgent', label: tx('Silme başarısız'), reason: null }
+  if (artifactState(artifact) === 'DeleteFailed') return { level: 'urgent', label: tx('Silme başarısız'), reason: null }
   if (artifact.state === 'DeletePending' || artifact.state === 'Deleting' || deletionInProgress(artifact)) return { level: 'attention', label: tx('Siliniyor'), reason: restoreIneligibility(artifact) }
   if (artifact.state === 'Unverified') return { level: 'attention', label: tx('Doğrulanmadı'), reason: restoreIneligibility(artifact) }
   const reason = restoreIneligibility(artifact)

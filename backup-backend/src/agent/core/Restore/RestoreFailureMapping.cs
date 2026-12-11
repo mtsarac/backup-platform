@@ -14,6 +14,7 @@ public static class RestoreAgentFailureCodes
     public const string ArtifactKeyUnavailable = "ArtifactKeyUnavailable";
     public const string ChecksumMismatch = "ChecksumMismatch";
     public const string StorageUnavailable = "StorageUnavailable";
+    public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
     public const string BackupInvalid = "BackupInvalid";
     public const string BackupTypeUnsupported = "BackupTypeUnsupported";
     public const string IncompatibleVersion = "IncompatibleVersion";
@@ -43,7 +44,7 @@ public static class RestoreAgentFailureCodes
     /// <summary>Every code an agent may report with a Failed outcome.</summary>
     public static IReadOnlyList<string> Reportable { get; } =
     [
-        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable,
+        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable, StorageHostKeyMismatch,
         BackupInvalid, BackupTypeUnsupported, IncompatibleVersion, FileMappingFailed,
         PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
         SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,
@@ -151,6 +152,7 @@ internal static class RestoreFailureMapping
         BackupFailureCause.StagingInvalid => RestoreAgentFailureCodes.StagingInvalid,
         BackupFailureCause.AgentNotConfigured => RestoreAgentFailureCodes.AgentNotConfigured,
         BackupFailureCause.StorageUnavailable => RestoreAgentFailureCodes.StorageUnavailable,
+        BackupFailureCause.StorageHostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
         _ => null
     };
 
@@ -162,6 +164,7 @@ internal static class RestoreFailureMapping
         StorageFailureKind.IntegrityMismatch => RestoreAgentFailureCodes.ChecksumMismatch,
         StorageFailureKind.NotSupported => RestoreAgentFailureCodes.UnsupportedCapability,
         StorageFailureKind.InvalidConfiguration => RestoreAgentFailureCodes.InvalidConfiguration,
+        StorageFailureKind.HostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
         _ => RestoreAgentFailureCodes.StorageUnavailable
     };
 }

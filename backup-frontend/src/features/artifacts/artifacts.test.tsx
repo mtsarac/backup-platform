@@ -10,6 +10,7 @@ import { apiRequest } from '@/lib/api/client'
 import type { BackupArtifact, BackupReplica } from './types'
 import { canCancelDeletion, deletionHasScheduledWork, deletionInProgress } from './format'
 import { getDownloadAvailability } from './api'
+import { failureMessage } from '@/lib/api/failure-messages'
 import type * as ArtifactApi from './api'
 
 vi.mock('@/lib/api/client', () => ({
@@ -170,6 +171,22 @@ describe('Backup dosyaları', () => {
     expect(screen.queryByRole('button', { name: 'Silmeyi iptal et' })).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Silme tamamlanamadı')
     expect(screen.queryByText(/password=hidden/)).not.toBeInTheDocument()
+  })
+
+  it('retention cleanup failure of a failed replica does not headline the artifact as deletion failed', async () => {
+    const current = artifact({
+      replicas: [
+        { ...replica, id: 'replica-central' },
+        { ...replica, id: 'replica-sftp', storageProvider: 'sftp', status: 'DeleteFailed', usable: false, verificationState: 'Failed', deleteReason: 'RetentionExpired', deleteFailureCode: 'host_key_mismatch', deleteAttempts: 2, deleteNextAttemptAt: null },
+      ],
+    })
+    request.mockImplementation(async (path) => answering(path, current))
+    mount()
+    const summary = within(await screen.findByText('Kısaca durum').then(el => el.closest('section')!))
+    expect(summary.getByText('Geri yüklemeye hazır')).toBeInTheDocument()
+    expect(summary.queryByText('Silme başarısız')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Fiziksel silme tamamlanamadı/)).not.toBeInTheDocument()
+    expect(await screen.findByText(failureMessage('host_key_mismatch'), { exact: false })).toBeInTheDocument()
   })
 
   it('stops a retrying replica only after confirmation and shows that storage remains accounted', async () => {
