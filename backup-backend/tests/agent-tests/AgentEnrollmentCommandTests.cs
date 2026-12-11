@@ -113,6 +113,55 @@ public sealed class AgentEnrollmentCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Service_rerun_reports_a_rejected_identity_as_rejected_and_preserves_it()
+    {
+        var previous = TestIdentity.Create();
+        await Store.SaveAsync(previous, CancellationToken.None);
+        _handler.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        await Assert.ThrowsAsync<AgentIdentityRejectedException>(() =>
+            CreateEnrollment().EnrollOrVerifyAsync(null, null, null, CancellationToken.None));
+        Assert.Equal(previous, await Store.LoadAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Re_enrollment_replaces_a_rejected_identity_with_a_fresh_credential()
+    {
+        var previous = TestIdentity.Create();
+        await Store.SaveAsync(previous, CancellationToken.None);
+        var fresh = Guid.NewGuid();
+        RespondSuccessfully();
+        _handler.Respond = (request, _) => Task.FromResult(request.Method == HttpMethod.Post
+            ? FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new AgentEnrollmentResponse
+            {
+                AgentId = TestIdentity.AgentId,
+                Credential = new IssuedAgentCredential { CredentialId = fresh, Secret = TestIdentity.RotatedSecret, Generation = 1 },
+                Protocol = new AgentServerProtocol { Current = "1.0", MinimumSupported = "1.0", MaximumSupported = "1.0" }
+            }, JsonSerializerOptions.Web))
+            : FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new AgentIdentityResponse
+            {
+                AgentId = TestIdentity.AgentId, TenantId = Guid.NewGuid(), CredentialId = fresh, CredentialGeneration = 1
+            }, JsonSerializerOptions.Web)));
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        var replacement = await CreateEnrollment().ReEnrollAsync(Server.AbsoluteUri, Token, "Database host", CancellationToken.None);
+        Assert.Equal(fresh, replacement.Current.CredentialId);
+        Assert.Equal(previous.InstallationId, replacement.InstallationId);
+        Assert.Equal(new[] { HttpMethod.Post, HttpMethod.Get }, _handler.Requests.Select(request => request.Method));
+    }
+
+    [Fact]
+    public async Task Re_enrollment_without_a_token_fails_before_contact_and_preserves_the_identity()
+    {
+        var previous = TestIdentity.Create();
+        await Store.SaveAsync(previous, CancellationToken.None);
+        using var lease = AgentEnrollmentLease.Acquire(_directory);
+        await Assert.ThrowsAsync<AgentEnrollmentException>(() =>
+            CreateEnrollment().ReEnrollAsync(Server.AbsoluteUri, null!, null, CancellationToken.None));
+        Assert.Empty(_handler.Requests);
+        Assert.Equal(previous, await Store.LoadAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Already_enrolled_refuses_before_token_consumption_and_preserves_credential()
     {
         var previous = TestIdentity.Create();
@@ -145,7 +194,7 @@ public sealed class AgentEnrollmentCommandTests : IDisposable
         _handler.Respond = (request, cancellation) => request.Method == HttpMethod.Get
             ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)) : success(request, cancellation);
         using var lease = AgentEnrollmentLease.Acquire(_directory);
-        var error = await Assert.ThrowsAsync<AgentEnrollmentException>(() => CreateEnrollment().EnrollAsync(Server, Token, null, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<AgentIdentityRejectedException>(() => CreateEnrollment().EnrollAsync(Server, Token, null, CancellationToken.None));
         Assert.Contains("preserved", error.Message, StringComparison.Ordinal);
         Assert.Equal(TestIdentity.Secret, (await Store.LoadAsync(CancellationToken.None))!.Current.Secret);
         Assert.DoesNotContain(TestIdentity.Secret, error.Message, StringComparison.Ordinal);

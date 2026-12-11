@@ -46,7 +46,18 @@ internal sealed class WindowsEnrollmentWorker(string requestPath, string storeDi
             using var clientCertificate = AgentCertificateCommand.LoadStored(storeDirectory, password);
             using var http = AgentEnrollmentCommand.CreateHttpClient(clientCertificate);
             var enrollment = new AgentEnrollment(http, store);
-            await enrollment.EnrollOrVerifyAsync(input.Server, input.Token, input.Name, stoppingToken).ConfigureAwait(false);
+            try
+            {
+                await enrollment.EnrollOrVerifyAsync(input.Server, input.Token, input.Name, stoppingToken).ConfigureAwait(false);
+            }
+            catch (AgentIdentityRejectedException) when (!string.IsNullOrEmpty(input.Token))
+            {
+                var saved = await store.LoadAsync(stoppingToken).ConfigureAwait(false)
+                    ?? throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
+                File.Delete(Path.Combine(storeDirectory, AgentCertificateCommand.CertificateFileName));
+                using var freshHttp = AgentEnrollmentCommand.CreateHttpClient();
+                await new AgentEnrollment(freshHttp, store).ReEnrollAsync(saved.ServerUri.AbsoluteUri, input.Token, input.Name, stoppingToken).ConfigureAwait(false);
+            }
             var identity = await store.LoadAsync(stoppingToken).ConfigureAwait(false) ?? throw new AgentEnrollmentException(AgentText.Get(AgentMessage.ServiceIdentityMissing));
             using var certificateHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { BaseAddress = identity.ServerUri, Timeout = TimeSpan.FromSeconds(30) };
             try { await AgentCertificateCommand.EnsureAsync(certificateHttp, store, storeDirectory, password, stoppingToken).ConfigureAwait(false); }

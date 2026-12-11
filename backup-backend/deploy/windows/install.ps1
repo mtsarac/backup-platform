@@ -310,8 +310,6 @@ if ((Test-Path -LiteralPath $savedSettingsPath -PathType Leaf) -and [string] (Ge
 }
 $existingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 $hasIdentity = Test-Path -LiteralPath (Join-Path $store 'agent-identity.bin')
-# An enrolled host never spends a token
-if ($hasIdentity) { $EnrollmentToken = $null }
 if ($BackendUri -or -not $hasIdentity) {
     $uri = $null
     if (-not [Uri]::TryCreate($BackendUri, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https' -or -not $uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
