@@ -97,7 +97,8 @@ class Stack:
                          'trustServerCertificate': True, 'stagingReference': 'default', 'storageTarget': 'default', 'storagePrefix': 'a1-win',
                          'copyOnly': True, 'checksumPolicy': 'Required', 'compressionPolicy': 'Preferred', 'requiredVerifiedReplicaCount': 1,
                          'destinations': [{'storageProvider': 'local', 'storageConnectionId': None, 'storageExecutionLocation': 'Agent', 'isPrimary': True}]}
-        _, job = self.api.call('POST', self.tenant + '/backup-jobs', {'name': name, 'agentId': self.agent_id, 'overlapPolicy': 'Skip', 'configuration': configuration})
+        _, job = self.api.call('POST', self.tenant + '/backup-jobs', {'name': name, 'agentId': self.agent_id, 'overlapPolicy': 'Skip', 'configuration': configuration},
+                               headers={'Idempotency-Key': 'a1-' + uuid.uuid4().hex})
         return job['id']
 
     def start(self, job_id):
