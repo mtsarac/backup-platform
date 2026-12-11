@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>The shared list contract (search, sort, dir, paging) on the platform tenants, tenant members, agents and plans endpoints.</summary>
 public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static string NewTag() => $"tag{Guid.NewGuid():N}"[..14];
@@ -32,7 +31,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
     private static string[] Strings(JsonElement page, string property, string tag) =>
         page.GetProperty("items").EnumerateArray().Select(item => tag.Length == 0 ? item.GetProperty(property).GetString()! : item.GetProperty(property).GetString()!.Replace(tag + " ", "")).ToArray();
 
-    // Each inner set is a group of rows whose relative order is a tie (broken by id), so it is compared as a set.
     private static void AssertGroups(string[] actual, string[][] groups)
     {
         var index = 0;
@@ -69,7 +67,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(all.GetProperty("items").EnumerateArray().Select(item => item.GetProperty(idProperty).GetString()), ids);
     }
 
-    // ---- tenants ----
 
     private async Task<Tenant> SeedTenantAsync(AgentWorld world, string name, int members, int agents, bool enrollment)
     {
@@ -101,7 +98,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         { "memberCount", "desc", [["Bravo"], ["charlie"], ["delta"]] },
         { "agentCount", "asc", [["Bravo"], ["delta"], ["charlie"]] },
         { "agentCount", "desc", [["charlie"], ["delta"], ["Bravo"]] },
-        // "Kayıt açık" before "Kayıt kapalı".
         { "enrollmentEnabled", "asc", [["Bravo"], ["charlie", "delta"]] },
         { "enrollmentEnabled", "desc", [["charlie", "delta"], ["Bravo"]] }
     };
@@ -138,7 +134,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         await AssertRejectsBadListParametersAsync(admin, "/api/platform/tenants");
     }
 
-    // ---- tenant members ----
 
     private sealed record Member(string Name, string? Login = null);
 
@@ -193,7 +188,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         await AssertRejectsBadListParametersAsync(admin, path);
     }
 
-    // ---- agents ----
 
     private async Task SeedAgentAsync(Tenant tenant, string host, AgentStatus status, DateTimeOffset? enrolledAt)
     {
@@ -211,7 +205,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
     {
         { "hostName", "asc", [["Bravo"], ["charlie"], ["delta"]] },
         { "hostName", "desc", [["delta"], ["charlie"], ["Bravo"]] },
-        // The Turkish labels: Devre dışı (charlie), Etkin (delta), İptal edildi (Bravo).
         { "status", "asc", [["charlie"], ["delta"], ["Bravo"]] },
         { "status", "desc", [["Bravo"], ["delta"], ["charlie"]] },
         { "enrolledAt", "asc", [["charlie"], ["Bravo"], ["delta"]] },
@@ -274,7 +267,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(Of(first, second, third), Ids(await GetAsync(admin, path, $"{query}&sort=enrolledAt&dir=asc")));
         Assert.Equal(Of(second, first, third), Ids(await GetAsync(admin, path, $"{query}&sort=lastSeenAt")));
         Assert.Equal(Of(first, second, third), Ids(await GetAsync(admin, path, $"{query}&sort=lastSeenAt&dir=asc")));
-        // By the Turkish label shown: Bilinmiyor (third), Çevrimdışı (first), Çevrimiçi (second).
         Assert.Equal(Of(third, first, second), Ids(await GetAsync(admin, path, $"{query}&sort=connectivity")));
         Assert.Equal(Of(second, first, third), Ids(await GetAsync(admin, path, $"{query}&sort=connectivity&dir=desc")));
         Assert.Equal(Of(second), Ids(await GetAsync(admin, path, $"{query}&connectivity=online&sort=hostName&search=integration")));
@@ -283,7 +275,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         await AssertStablePagingAsync(admin, path, "integration", "hostName", "agentId", 3);
     }
 
-    // ---- plans ----
 
     private sealed record Seed(string Name, long? Bytes, bool Enabled, DateTimeOffset CreatedAt);
 
@@ -365,7 +356,6 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(asc.Reverse(), desc);
     }
 
-    // Every string of a group is the same search text (TextFoldTests and the frontend foldSearch test use these groups).
     [Theory]
     [InlineData("İ", "i", "I", "ı")]
     [InlineData("İNDİGO", "indigo", "INDIGO", "ındıgo")]

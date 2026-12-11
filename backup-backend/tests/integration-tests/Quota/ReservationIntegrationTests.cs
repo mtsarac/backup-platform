@@ -9,17 +9,12 @@ using static BackupPlatform.IntegrationTests.Quota.AdmissionTestKit;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>
-/// The reservation an admitted run holds: created with the admission, keyed by the run, given back by every way a run can end, by expiry, as an
-/// orphan and when a callback was missed, and always reconcilable from the table.
-/// </summary>
 public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly IReadOnlyList<ReplicaSpec> Central = [ReplicaSpec.Central];
     private static readonly DateTimeOffset At = T0.AddMinutes(10);
     private readonly QuotaWorld _world = new(fixture);
 
-    /// <summary>A tenant (5 GB unless told) whose job already has one finished backup, so the job's next run estimates that artifact's size.</summary>
     private sealed record Seed(StoreAgent Agent, BackupJob Job, RunStoreFacade Store, BackupRun HistoryRun);
 
     private async Task<Seed> SeedAsync(QuotaWorld? world = null, long previousBytes = Gb, long limitBytes = 5 * Gb, BackupRetryPolicy? retry = null)
@@ -34,7 +29,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
 
     private static async Task<TenantStorageUsage> UsageAsync(QuotaWorld world, Seed seed) => (await world.StoredUsageAsync(seed.Agent.TenantId))!;
 
-    // ---- creation ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AnAdmittedRunHoldsAReservationKeyedByItsRunIdAndTheStateCountsIt()
@@ -52,7 +46,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(At + _world.QuotaOptions.ReservationTimeToLive, reservation.ExpiresAt);
         var usage = await UsageAsync(_world, seed);
         Assert.Equal((2 * Gb, 2 * Gb), (usage.UsedBytes, usage.ReservedBytes));
-        // 2 GB used + 2 GB reserved of 5 GB is exactly 80%: used alone would be Normal.
         var status = (await _world.Usage().GetQuotaStatusAsync(seed.Agent.TenantId, T0, default))!;
         Assert.Equal((QuotaState.Warning, 2 * Gb, 2 * Gb, Gb), (status.State, status.UsedBytes, status.ReservedBytes, status.RemainingBytes));
 
@@ -62,7 +55,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal((QuotaState.Normal, 2 * Gb, 0L, 3 * Gb), (after.State, after.UsedBytes, after.ReservedBytes, after.RemainingBytes));
     }
 
-    // ---- release by every way a run ends --------------------------------------------------------------------------------------
 
     public enum Ending { Succeeded, FailedWithoutRetry, CancelledWhilePending, CancelledWhileRetryPending, AgentLost }
 
@@ -95,7 +87,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
             case Ending.CancelledWhileRetryPending:
                 await FailNextAsync(seed.Store, seed.Agent, BackupFailureCodes.DatabaseUnavailable, At);
                 Assert.Equal(BackupStatus.RetryPending, (await RunAsync(_world, tenant, run.Id)).Status);
-                // Waiting for its backoff is not the end: the reservation stays until the run really ends.
                 Assert.Null((await ReservationOfAsync(fixture, tenant, run.Id)).ReleasedAt);
                 Assert.Equal(Gb, (await UsageAsync(_world, seed)).ReservedBytes);
                 await seed.Store.RequestCancellationAsync(tenant, run.Id, At.AddMinutes(2), default);
@@ -148,7 +139,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         await BackupStoreHarness.CompleteAsync(seed.Store, claim, completion, At.AddMinutes(1));
         var releasedAt = (await ReservationOfAsync(fixture, tenant, run.Id)).ReleasedAt;
 
-        // The agent did not see the answer and sends the same result again.
         await seed.Store.CompleteAttemptAsync(BackupStoreHarness.Command(claim, At.AddMinutes(2)), completion, default);
 
         var usage = await UsageAsync(_world, seed);
@@ -158,7 +148,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(2 * Gb, (await _world.SourceUsageAsync(tenant)).Logical);
     }
 
-    // ---- duplicates --------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AdmittingTheSameRunTwiceReservesOnceAndReleasingTwiceReleasesOnce()
@@ -202,7 +191,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(Gb, (await UsageAsync(_world, seed)).ReservedBytes);
     }
 
-    // ---- expiry ------------------------------------------------------------------------------------------------------------
 
     private QuotaWorld ShortLived() => new(fixture) { QuotaOptions = new QuotaOptions { ReservationTimeToLive = TimeSpan.FromMinutes(30) } };
 
@@ -241,19 +229,16 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         await world.PublishAsync(store, agent, small, 400_000_000, Central, T0);
         var tenant = agent.TenantId;
 
-        // used 1.4 GB + the big job's 1 GB estimate = 2.4 GB fits; the small job's 0.4 GB on top (2.8 GB) does not.
         var holder = await StartAsync(store, big, "holder", T0.AddMinutes(1));
         var blocked = await store.StartRunAsync(tenant, small.Id, "blocked", T0.AddMinutes(2), default);
         Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.QuotaExceeded), (blocked.Outcome, blocked.DenialCode));
 
-        // Expiry alone cannot free the holder's budget: it can still be claimed without asking admission.
         var later = await store.StartRunAsync(tenant, small.Id, "blocked", T0.AddMinutes(32), default);
         Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.QuotaExceeded), (later.Outcome, later.DenialCode));
         Assert.Null((await ReservationOfAsync(fixture, tenant, holder.Id)).ReleasedAt);
         Assert.Equal(Gb, (await world.StoredUsageAsync(tenant))!.ReservedBytes);
     }
 
-    // ---- orphans and missed callbacks ----------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AReservationWhoseRunWasNeverCreatedIsReleasedAsOrphanedAfterTenMinutesAndOnlyForItsTenant()
@@ -283,7 +268,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
     {
         var seed = await SeedAsync();
         var tenant = seed.Agent.TenantId;
-        // The history run is Succeeded; its release callback "was missed".
         await InsertReservationAsync(fixture, tenant, seed.HistoryRun.Id, 300_000_000, T0, T0.AddHours(6));
         Assert.Equal(BackupStatus.Succeeded, (await RunAsync(_world, tenant, seed.HistoryRun.Id)).Status);
 
@@ -319,7 +303,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(BackupStatus.Running, (await RunAsync(_world, tenant, run.Id)).Status);
         var usage = _world.Usage();
 
-        // The orphan rule is about a run that does not exist; a Running run is older than OrphanGrace here but is still very much there.
         var afterGrace = (await usage.ReconcileAsync(tenant, null, At.AddMinutes(11), default))!;
         await usage.RunMaintenanceAsync(At.AddHours(1), default);
 
@@ -328,7 +311,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(Gb, (await UsageAsync(_world, seed)).ReservedBytes);
     }
 
-    // ---- live runs keep reservations until lifecycle termination --------------------------------------------------------------
 
     private Task<BackupLeaseResult?> RenewAsync(Seed seed, BackupClaim claim, DateTimeOffset at, TimeSpan lease) =>
         seed.Store.RenewLeaseAsync(BackupStoreHarness.Command(claim, at), lease, default);
@@ -365,7 +347,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         var renewedAt = At.AddMinutes(1);
         Assert.NotNull(await RenewAsync(seed, claim, renewedAt, lease));
 
-        // An agent renewing hourly (each renewal arrives before the previous lease lapses): every pass past the six-hour expiry sees a lease that is still valid.
         for (var hour = 1; hour <= 8; hour++)
         {
             renewedAt = At.AddMinutes(1).AddHours(hour);
@@ -375,7 +356,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         }
         Assert.Equal(Gb, (await UsageAsync(_world, seed)).ReservedBytes);
 
-        // A lapsed lease is not terminal: the lifecycle can schedule a retry without admission.
         var lapsed = renewedAt + lease;
         await usage.RunMaintenanceAsync(lapsed.AddSeconds(-1), default);
         Assert.Null((await ReservationOfAsync(fixture, tenant, run.Id)).ReleasedAt);
@@ -396,7 +376,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         await ClaimStartedAsync(seed.Store, seed.Agent, At);
         var expiresAt = At + _world.QuotaOptions.ReservationTimeToLive;
 
-        // The lease lapsed, but until the lifecycle ends the run it could still retry with this reservation.
         await _world.Usage().RunMaintenanceAsync(expiresAt, default);
 
         var reservation = await ReservationOfAsync(fixture, tenant, run.Id);
@@ -418,7 +397,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.NotNull(await RenewAsync(seed, claim, At.AddMinutes(1), TimeSpan.FromHours(8)));
         await BackupStoreHarness.CompleteAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(2)), At.AddMinutes(2));
         Assert.Equal(BackupStatus.Succeeded, (await RunAsync(_world, tenant, run.Id)).Status);
-        // The release callback "was missed": a past-expiry reservation of the finished run is back, while its lease timestamp still lies in the future.
         await using (var context = fixture.CreatePlatformContext())
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -475,7 +453,6 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
 
         Assert.False(clean.Drifted);
         Assert.Single(await AuditAsync(fixture, tenant, ManagedServiceAuditActions.StorageUsageCorrected));
-        // The reservation itself was never touched: it belongs to a live run.
         Assert.Null((await ReservationOfAsync(fixture, tenant, run.Id)).ReleasedAt);
     }
 

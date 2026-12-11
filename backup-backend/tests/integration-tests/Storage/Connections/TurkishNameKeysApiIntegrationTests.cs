@@ -3,7 +3,6 @@ using BackupPlatform.IntegrationTests.ManagedService;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>Names with İ, ı and Ş are created, renamed and de-duplicated by one case-insensitive key on connections, plans and quota policies.</summary>
 public sealed class TurkishNameKeysApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static string Tag() => Guid.NewGuid().ToString("N")[..8];

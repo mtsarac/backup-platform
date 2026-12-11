@@ -8,7 +8,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.PostgreSql;
 
-/// <summary>No platform migrations or shared template: every database and role belongs to this fixture alone.</summary>
 public sealed class PostgreSqlProviderFixture : IAsyncLifetime
 {
     private readonly HashSet<string> _databases = new(StringComparer.Ordinal);
@@ -90,7 +89,6 @@ public sealed class PostgreSqlProviderFixture : IAsyncLifetime
         await ExecuteAsync(null, $"CREATE ROLE {Q(role)} NOLOGIN");
         return role;
     }
-    /// <summary>A login that is neither superuser, replication nor createrole; <paramref name="createDatabase"/> grants exactly CREATEDB. Dropped with the fixture.</summary>
     public async Task<PasswordDatabaseCredential> LoginRoleAsync(bool createDatabase)
     {
         var role = $"bp_pglogin_{Guid.NewGuid():N}";
@@ -150,7 +148,6 @@ public sealed class PostgreSqlProviderFixture : IAsyncLifetime
         Assert.Equal("PGDMP", System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(result.StagedFile!.AgentPath.Value))[..5]));
         return result.StagedFile;
     }
-    /// <summary>Prepare deliberately unsupported archives with the real tool, bypassing the provider's full-backup safety gate.</summary>
     public async Task<StagedBackupFile> NativeDumpAsync(string database)
     {
         var name = $"{Guid.NewGuid():N}.dump";

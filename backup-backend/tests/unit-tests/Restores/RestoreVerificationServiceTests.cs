@@ -7,7 +7,6 @@ using static BackupPlatform.UnitTests.RestoreFixtures;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>What a user can and cannot ask of an isolated verification, and what the agent's report must look like before the backend believes it.</summary>
 public sealed class RestoreVerificationServiceTests
 {
     private static readonly TenantId Tenant = TenantId.New();
@@ -45,7 +44,6 @@ public sealed class RestoreVerificationServiceTests
             Assert.True(PlatformDatabaseNames.IsVerification(command.DatabaseName));
         });
         Assert.NotEqual(store.Created[0].DatabaseName, store.Created[1].DatabaseName);
-        // The name is not part of what makes two requests the same request, so a replayed key is judged on what the caller actually asked for.
         Assert.Equal(store.Created[0].RequestFingerprint, store.Created[1].RequestFingerprint);
         Assert.Equal(RestorePurpose.Verification, first.Restore!.Purpose);
         Assert.Equal(PlatformDatabaseNames.VerificationPrefix, first.Restore.DatabaseName[..PlatformDatabaseNames.VerificationPrefix.Length]);
@@ -65,7 +63,6 @@ public sealed class RestoreVerificationServiceTests
         Assert.False(valid.Options.TerminateActiveConnections);
     }
 
-    // ---- the agent's report ------------------------------------------------------------------------------------------------
 
     private static RestoreTaskCompletionRequest Report(string status, string state, string cleanup, string? failure = null, string? retained = null,
         params RestorePreCheckItemResult[] checks) => new()
@@ -118,7 +115,6 @@ public sealed class RestoreVerificationServiceTests
         Assert.Null(failed.RetainedDatabaseName);
     }
 
-    // ---- operator cleanup ---------------------------------------------------------------------------------------------------
 
     private static RestoreOperation Replaced()
     {
@@ -155,7 +151,6 @@ public sealed class RestoreVerificationServiceTests
         var (service, store) = Create();
         var operation = Replaced();
         store.OnGet = (_, _) => operation;
-        // The routine retry route can never be used to drop a rollback copy, and the rollback route never retries a verification.
         Assert.Equal(RestoreCleanupRequestOutcome.NotApplicable,
             (await service.RequestCleanupAsync(Tenant, operation.Id, RestoreCleanupKind.VerificationDatabase, null, RequestedUserId, CancellationToken.None)).Outcome);
         Assert.Equal(RestoreCleanupRequestOutcome.NotFound,
@@ -172,7 +167,6 @@ public sealed class RestoreVerificationServiceTests
         Assert.Equal((RestoreCleanupKind.RollbackCopy, RestoreCleanupState.Retained, Rollback, false), (early.Kind, early.State, early.DatabaseName, early.CanRequest));
         Assert.Equal(operation.CompletedAt + retention, early.RetainedUntil);
         Assert.True(RestoreService.ToView(operation, false, retention, Now.AddDays(8)).Cleanup!.CanRequest);
-        // The support projection passes neither retention nor a clock: it can see the copy but is never offered its removal.
         Assert.False(RestoreService.ToView(operation, false).Cleanup!.CanRequest);
     }
 
@@ -212,7 +206,6 @@ public sealed class RestoreVerificationServiceTests
         return operation;
     }
 
-    // ---- the agent's lease --------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ACleanupReportIsValidatedBeforeTheStoreSeesIt()

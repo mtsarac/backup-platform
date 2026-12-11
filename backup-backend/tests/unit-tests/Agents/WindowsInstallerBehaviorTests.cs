@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace BackupPlatform.UnitTests.Agents;
 
-/// <summary>A test that needs PowerShell 7 on the PATH. Without it the test is reported as skipped, never as passed.</summary>
 public sealed class PowerShellFactAttribute : FactAttribute
 {
     public PowerShellFactAttribute()
@@ -20,10 +19,6 @@ public sealed class PowerShellTheoryAttribute : TheoryAttribute
     }
 }
 
-/// <summary>
-/// Runs the decision logic of install.ps1 (the pure functions that choose between install, rerun, upgrade and refusal, and merge the service environment)
-/// in PowerShell. The Windows-only parts (service control, DPAPI) are proven on a Windows host, not here.
-/// </summary>
 public sealed class WindowsInstallerBehaviorTests
 {
     internal static string? FindPowerShell() =>
@@ -68,9 +63,7 @@ public sealed class WindowsInstallerBehaviorTests
     [InlineData("1.0.0", "1.0.0", "", "https://backup.example", "rerun")]
     [InlineData("1.0.0", "1.0.1", "https://backup.example", "https://BACKUP.example/", "upgrade")]
     [InlineData("1.0.0", "1.0.1", "", "https://backup.example", "upgrade")]
-    // A self-updated agent is never downgraded by an older package
     [InlineData("1.0.2", "1.0.0", "https://backup.example", "https://backup.example", "rerun")]
-    // A different server fails whatever the versions are, before anything changes
     [InlineData("1.0.0", "1.0.1", "https://backup.example", "https://other.example", "wrong-server")]
     [InlineData("1.0.0", "1.0.0", "https://backup.example", "https://backup.example:8443", "wrong-server")]
     public void Install_plan_keeps_the_identity_upgrades_only_forward_and_refuses_a_different_server(string installed, string package, string installedServer, string requested, string expected) =>
@@ -90,7 +83,6 @@ public sealed class WindowsInstallerBehaviorTests
     [PowerShellTheory]
     [InlineData("{G}  backup-agent-win-x64.zip\n{O}  install.ps1\n", "{G}")]
     [InlineData("{O}  install.ps1\r\n{G}  backup-agent-win-x64.zip\r\n", "{G}")]
-    // Duplicate entries are ambiguous, a different file name, a single space, upper case or a short hash is not a checksum for this package
     [InlineData("{G}  backup-agent-win-x64.zip\n{O}  backup-agent-win-x64.zip\n", "")]
     [InlineData("{G}  xbackup-agent-win-x64.zip\n", "")]
     [InlineData("{G} backup-agent-win-x64.zip\n", "")]
@@ -138,7 +130,6 @@ public sealed class WindowsInstallerBehaviorTests
             ($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) -join ','
             """).Split(',');
 
-        // The setup wizard and the host enroll command call it with these names
         foreach (var name in new[] { "Server", "Token", "AgentName", "NonInteractive", "NoPrompt", "ReplaceExisting", "Language", "Sha256", "BinaryDirectory", "BackendUri", "EnrollmentToken", "StoreDirectory", "EnableVss", "Instance" })
             Assert.Contains(name, parameters);
         Assert.DoesNotMatch(@"[^\x00-\x7F]", File.ReadAllText(Script).TrimStart('\uFEFF'));

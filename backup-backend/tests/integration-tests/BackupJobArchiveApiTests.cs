@@ -8,7 +8,6 @@ using static BackupPlatform.IntegrationTests.RetentionApiSupport;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Archiving a backup job ("Korunan veriyi kaldır") over HTTP: the job leaves its lists and stops running, everything it produced stays readable.</summary>
 public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 5, 8, 30, 0, TimeSpan.Zero);
@@ -52,7 +51,6 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         using var jobHealth = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}/health");
         Assert.Equal(HttpStatusCode.NotFound, jobHealth.StatusCode);
 
-        // Reading the job itself still works: its history is reached through it.
         Assert.Equal(Start, (await ReadAsync(scenario.Admin, scenario.Root + $"/backup-jobs/{jobId}")).GetProperty("archivedAt").GetDateTimeOffset());
         await using var context = fixture.CreatePlatformContext();
         var audit = await context.AuditEvents.AsNoTracking().Where(e => e.Action == AuditActions.BackupJobArchived && e.TargetId == jobId.ToString("D")).ToListAsync();
@@ -148,7 +146,6 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal("Available", (await ArtifactAsync(scenario, artifactId)).GetProperty("state").GetString());
         Assert.Single((await ReadAsync(scenario.Admin, scenario.Root + "/backup-shares")).EnumerateArray());
         Assert.Single((await ReadAsync(scenario.Admin, scenario.Root + $"/backup-artifacts/{artifactId}/shares")).EnumerateArray());
-        // A backup's own server stays offered as a restore target after its job is archived.
         var targets = await ReadAsync(scenario.Admin, scenario.Root + $"/backup-artifacts/{artifactId}/restore-targets");
         Assert.Equal(jobId, Assert.Single(targets.GetProperty("targets").EnumerateArray()).GetProperty("jobId").GetGuid());
         Assert.Equal(JsonValueKind.Object, (await ReadAsync(scenario.Admin, scenario.Root + "/restores")).ValueKind);
@@ -174,7 +171,6 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         {
             var report = await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().SweepAsync(default);
             Assert.Empty(report.Errors);
-            // The control job proves the sweep does start due schedules here; only the archived one is left out.
             Assert.Equal(1, report.RunsCreated);
             var evaluation = await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().EvaluateAsync(scenario.Setup.Tenant.Id, jobId, default);
             Assert.Null(evaluation.CreatedRunId);
@@ -217,7 +213,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal("job_archived", AgentWorld.ReadJson(retry).GetProperty("reason").GetString());
         scenario.Clock.Advance(TimeSpan.FromMinutes(5));
         Assert.Equal(0, await scenario.ScanRetriesAsync());
-        Assert.Equal(controlRun, (await scenario.ClaimAsync()).RunId); // only the job that was not archived is dispatched
+        Assert.Equal(controlRun, (await scenario.ClaimAsync()).RunId);
         Assert.Null(await scenario.PollAsync());
     }
 
@@ -230,7 +226,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         var claim = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(claim);
         await ArchiveOkAsync(scenario, job);
-        Assert.Equal("Running", StatusOf(await scenario.RunAsync(run))); // an attempt already running is not interrupted
+        Assert.Equal("Running", StatusOf(await scenario.RunAsync(run)));
         using (var failure = await scenario.FailRawAsync(claim, "DatabaseUnavailable"))
             Assert.Equal(HttpStatusCode.NoContent, failure.StatusCode);
 
@@ -251,11 +247,11 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         await scenario.StartAttemptAsync(await scenario.ClaimAsync());
         await ArchiveOkAsync(scenario, job);
 
-        scenario.Clock.Advance(TimeSpan.FromSeconds(121)); // the 120 s lease ran out without a renewal
+        scenario.Clock.Advance(TimeSpan.FromSeconds(121));
         await scenario.ExpireStaleAsync();
         var control = await scenario.CreateJobAsync();
         var controlRun = await scenario.StartRunAsync(control);
-        await scenario.StartAttemptAsync(await scenario.ClaimAsync()); // the agent runs one backup at a time: only now is its slot free
+        await scenario.StartAttemptAsync(await scenario.ClaimAsync());
         scenario.Clock.Advance(TimeSpan.FromSeconds(121));
         await scenario.ExpireStaleAsync();
 
@@ -324,7 +320,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
             Assert.Equal("DeletePending", (await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("state").GetString());
             Assert.True(File.Exists(path));
 
-            scenario.Clock.Advance(TimeSpan.FromSeconds(2)); // grace over
+            scenario.Clock.Advance(TimeSpan.FromSeconds(2));
             await RunRetentionAsync(scenario);
 
             Assert.False(File.Exists(path));

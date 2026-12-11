@@ -285,11 +285,9 @@ public sealed class BackupShareDomainTests
         var actor = UserId.New();
         var share = BackupShare.Create(Guid.NewGuid(), artifact, actor, UserRole.UserAdmin, Now, TimeSpan.FromHours(24));
 
-        // Shorter than current expiry
         Assert.Throws<InvalidOperationException>(() =>
             share.Extend(Now.AddHours(12), Now.AddHours(1)));
 
-        // Equal to current expiry
         Assert.Throws<InvalidOperationException>(() =>
             share.Extend(Now.AddHours(24), Now.AddHours(1)));
     }

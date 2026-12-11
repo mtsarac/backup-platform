@@ -11,10 +11,6 @@ using static BackupPlatform.IntegrationTests.BackupStoreHarness;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>
-/// The whole path on real infrastructure: PostgreSQL, the detectors, the engine, the delivery processor and the real SMTP and HTTPS clients talking to
-/// isolated loopback servers. Time is under the test's control, so outages, backoff, restarts and recovery are exercised for real and in order.
-/// </summary>
 public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
 {
     private readonly PostgreSqlFixture _database = new();
@@ -36,7 +32,6 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     private async Task<StoreAgent> OfflineAgentTenantAsync(TestSmtpServer smtp, TestHttpsServer hook, string[]? types = null, int perHour = 30)
     {
         var agent = await Kit.AddAgentAsync();
-        // The address is confirmed before the relay is configured, so no confirmation mail is queued beside the alerts under test.
         await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(agent.TenantId, hook.Url(), authentication: "bearer", secret: "hook-token");
@@ -94,7 +89,6 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         await _world.Engine().SweepAsync(default);
         Assert.Equal(2, await _world.DeliverAsync());
 
-        // The mailbox has its message; the endpoint was down: one failed attempt, scheduled for later, not hammered.
         Assert.Single(smtp.Messages);
         Assert.Contains("Yedekleme bilgisayarı çevrimdışı", Subject(smtp.Messages[0]));
         Assert.Single(hook.Requests);
@@ -103,7 +97,6 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         Assert.Equal(0, await _world.DeliverAsync());
         Assert.Single(hook.Requests);
 
-        // A restarted node (new processor, new owner) picks the retry up when it is due, fails again, and finally succeeds.
         _world.Clock.Advance(TimeSpan.FromMinutes(2));
         await _world.DeliverAsync(_world.Processor(), "worker-after-restart");
         _world.Clock.Advance(TimeSpan.FromMinutes(5));
@@ -112,13 +105,11 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var done = (await _world.DeliveriesAsync(agent.TenantId)).Single(delivery => delivery.ChannelKind == NotificationChannelKind.Webhook);
         Assert.Equal((NotificationDeliveryStatus.Sent, 3, (string?)null), (done.Status, done.AttemptCount, done.ErrorCode));
         Assert.Equal(3, hook.Requests.Count);
-        // Every attempt carries the same idempotency key, and the secret travelled only as the bearer credential.
         Assert.Single(hook.Requests.Select(request => request.Headers["idempotency-key"]).Distinct());
         Assert.All(hook.Requests, request => Assert.Equal("Bearer hook-token", request.Headers["authorization"]));
         Assert.DoesNotContain("hook-token", hook.Requests[2].BodyText);
         Assert.Single(smtp.Messages);
 
-        // The agent comes back: one recovery message to each channel.
         await _world.HeartbeatAsync(agent, Now);
         await SweepAfterAsync(TimeSpan.FromMinutes(1));
         await _world.Engine().SweepAsync(default);
@@ -172,7 +163,6 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         await smtp.DisposeAsync();
         await SweepAfterAsync(TimeSpan.FromMinutes(20));
 
-        // A backup runs to completion while the notification stack is failing around it.
         var job = await Kit.AddJobAsync(agent);
         var store = Kit.Store();
         await Kit.StartRunAsync(store, job, "while-notifications-fail", Now);
@@ -263,7 +253,6 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         await _world.AddWebhookAsync(b.TenantId, hookB.Url());
         await _world.EnableAsync(b.TenantId, [NotificationEventTypes.AgentOffline]);
         await _world.HeartbeatAsync(b, Now);
-        // Only tenant A's agent goes silent: B's agent keeps reporting in.
         _world.Clock.Advance(TimeSpan.FromMinutes(10));
         await _world.HeartbeatAsync(b, Now);
         await SweepAfterAsync(TimeSpan.FromMinutes(10));

@@ -67,7 +67,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
             await scenario.World.GrantAsync(tenantA, userAdminA2);
             var userAdminA2Session = await scenario.World.SignInAsync(userAdminA2);
 
-            // A user whose membership in Tenant A was removed (inactive/revoked access in Tenant A)
             var removedUserAdmin = await scenario.World.SeedUserAsync(platformAdmin: false);
             await scenario.World.GrantAsync(tenantA, removedUserAdmin);
             var removedSession = await scenario.World.SignInAsync(removedUserAdmin);
@@ -78,11 +77,9 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                     .ExecuteDeleteAsync();
             }
 
-            // Another tenant's UserAdmin
             var tenantBSetup = await scenario.World.CreateTenantAsync(enrollmentEnabled: false);
             var userAdminB = tenantBSetup.Account;
 
-            // Two PlatformAdmins
             var platformAdmin1 = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platformSession1 = await scenario.World.SignInAsync(platformAdmin1);
             var platformAdmin2 = await scenario.World.SeedUserAsync(platformAdmin: true);
@@ -98,7 +95,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                     .ToListAsync();
             }
 
-            // 1. UserAdmin creates a share -> notifies all active PlatformAdmins and NO UserAdmins
             using var uaCreateResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
@@ -127,7 +123,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                 Assert.DoesNotContain(removedUserAdmin.UserId, recipients);
             }
 
-            // Verify inbox visibility for UserAdmin-created share
             using (var pa1Inbox = await platformSession1.GetAsync("/api/notifications/in-app"))
             {
                 var items = AgentWorld.ReadJson(pa1Inbox).EnumerateArray().ToList();
@@ -145,7 +140,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                 Assert.Empty(AgentWorld.ReadJson(ua2Inbox).EnumerateArray());
             }
 
-            // 2. PlatformAdmin1 creates a share -> notifies all active UserAdmins of Tenant A, and NO other tenants or PlatformAdmins
             using var paCreateResponse = await platformSession1.SendAsync(
                 HttpMethod.Post,
                 "/api/platform/backup-shares",
@@ -182,7 +176,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                 Assert.Empty(AgentWorld.ReadJson(removedInbox).EnumerateArray());
             }
 
-            // 3. UserAdmin1 extends uaShareId -> notifies all active PlatformAdmins + UserAdminA2, excluding acting UserAdminA1
             using var uaExtendResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{uaShareId}/extend",
@@ -208,7 +201,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                 Assert.DoesNotContain(removedUserAdmin.UserId, recipients);
             }
 
-            // 4. PlatformAdmin1 revokes uaShareId -> notifies all OTHER PlatformAdmins + all active UserAdmins of Tenant A, excluding acting PlatformAdmin1
             using var paRevokeResponse = await platformSession1.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{uaShareId}/revoke",
@@ -256,7 +248,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
             var tenantId = scenario.Setup.Tenant.Id;
             var platformAdmin = await scenario.World.SeedUserAsync(platformAdmin: true);
 
-            // 1. Rolled-back share transaction produces zero notifications
             var rolledBackShareId = Guid.NewGuid();
             var rolledBackDedup = $"{NotificationEventTypes.BackupShareCreated}:{rolledBackShareId:N}";
             await using (var context = fixture.CreatePlatformContext())
@@ -296,7 +287,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                 await transaction.RollbackAsync();
             }
 
-            // Failed share creation (invalid duration) also produces zero notifications
             using var invalidResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
@@ -311,7 +301,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
                 Assert.Empty(await check.UserNotifications.ToListAsync());
             }
 
-            // 2. Duplicate DedupKey processing produces one event and one notification per recipient
             using var createResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
@@ -420,7 +409,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
 
             await Task.Delay(500);
 
-            // UserAdmin creates share on Node A -> PlatformAdmin connected to Node B receives real-time push
             using var createResp = await nodeA.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{nodeA.Root}/backup-artifacts/{artifactId}/shares",
@@ -438,7 +426,6 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
             Assert.Equal("master", pushedCreate.SubjectName);
             Assert.DoesNotContain(uaReceived, m => m.SubjectId == shareId);
 
-            // PlatformAdmin extends share on Node A -> UserAdmin connected to Node B receives real-time push
             var paSessionA = await nodeA.World.SignInAsync(platformAccount);
             using var extendResp = await paSessionA.SendAsync(
                 HttpMethod.Post,

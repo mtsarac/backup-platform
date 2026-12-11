@@ -15,7 +15,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests.ManagedService;
 
-/// <summary>The post-expiry lifecycle against real PostgreSQL, driven with explicit clocks: warnings, deletion through the normal delete path, records, pause and reassignment.</summary>
 public sealed class BackupDeletionLifecycleIntegrationTests
 {
     private sealed record Setup(PostgreSqlFixture Db, QuotaWorld World, StoreAgent Agent, BackupJob Job, Guid ArtifactId, UserId Actor, PlanId Plan, UserId Member, DateTimeOffset End,
@@ -24,7 +23,6 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         public async ValueTask DisposeAsync() => await Db.DisposeAsync();
     }
 
-    // Each test owns a database: the service and the delete workers scan every tenant, so tenants of other tests must not exist.
     private static async Task<Setup> ArrangeAsync(TimeSpan grace)
     {
         var fixture = new PostgreSqlFixture();
@@ -77,7 +75,6 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.Equal(["29", "6"], (await WarningsAsync(s)).Select(w => w.Days).ToArray());
         await using (var context = s.Db.CreatePlatformContext())
         {
-            // The tenant's administrators see both warnings in the app.
             Assert.Equal(2, await context.UserNotifications.AsNoTracking().CountAsync(n => n.UserId == s.Member));
         }
 
@@ -227,7 +224,6 @@ public sealed class BackupDeletionLifecycleIntegrationTests
         Assert.Equal(1, (await s.Service.RunOnceAsync(deadline.AddDays(11), default)).ArtifactsRequested);
         Assert.Equal(BackupReplicaStatus.DeletePending, (await ReplicaAsync(s)).Status);
 
-        // Pausing while the grace period is still running takes the pending deletion back.
         await s.Store.SetBackupDeletionPausedAsync(s.Agent.TenantId, true, s.Actor, deadline.AddDays(11).AddMinutes(1), default);
         Assert.Equal(BackupReplicaStatus.Available, (await ReplicaAsync(s)).Status);
         var retention = new PostgreSqlBackupRetentionPlatformStore(s.World.Options());

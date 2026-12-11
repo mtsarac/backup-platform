@@ -52,7 +52,6 @@ public sealed class AgentCapabilitySyncIntegrationTests(PostgreSqlFixture fixtur
 
         Assert.False(await SyncRequestedAsync(world, agent, Full.Revision));
         Assert.False(await SyncRequestedAsync(world, agent, Full.Revision));
-        // The agent's capabilities changed: a different revision asks again, and syncing it clears the request again.
         Assert.True(await SyncRequestedAsync(world, agent, Reduced.Revision));
         Assert.Equal(HttpStatusCode.OK, (await PutAsync(world, agent, Reduced)).Status);
         Assert.False(await SyncRequestedAsync(world, agent, Reduced.Revision));
@@ -272,7 +271,6 @@ public sealed class AgentCapabilitySyncIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(HttpStatusCode.OK, (await PutAsync(world, a, Full)).Status);
 
         var other = await PutAsync(world, b, Reduced);
-        // The same snapshot revision in two tenants is stored twice, independently.
         var same = await PutAsync(world, b, Full);
 
         Assert.True(other.Json.GetProperty("changed").GetBoolean());

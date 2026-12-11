@@ -1,6 +1,5 @@
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>The limits are backend configuration (the "Backups" section). These tests prove the running API host applies it to what agents receive from a poll.</summary>
 public sealed class BackupConcurrencyLimitApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
@@ -14,17 +13,17 @@ public sealed class BackupConcurrencyLimitApiTests(PostgreSqlFixture fixture) : 
         for (var i = 0; i < 3; i++)
         {
             runs.Add(await scenario.StartRunAsync(job, $"run-{i}"));
-            scenario.Clock.Advance(TimeSpan.FromSeconds(1)); // runs created in the same instant are ordered by id, not by arrival
+            scenario.Clock.Advance(TimeSpan.FromSeconds(1));
         }
 
         var granted = new List<TaskClaim>();
         for (var poll = 0; poll < 4; poll++)
             if (await scenario.PollAsync() is { } claim) granted.Add(claim);
 
-        Assert.Equal(runs.Take(limit), granted.Select(claim => claim.RunId)); // oldest first, never more than the limit
+        Assert.Equal(runs.Take(limit), granted.Select(claim => claim.RunId));
         using var failed = await scenario.FailRawAsync(granted[0], "PreCheckFailed");
         Assert.Equal(System.Net.HttpStatusCode.NoContent, failed.StatusCode);
-        Assert.Equal(runs[limit], (await scenario.ClaimAsync()).RunId); // the freed slot goes to the next run in line
+        Assert.Equal(runs[limit], (await scenario.ClaimAsync()).RunId);
     }
 
     [Fact]
@@ -36,7 +35,7 @@ public sealed class BackupConcurrencyLimitApiTests(PostgreSqlFixture fixture) : 
         var secondRun = await scenario.StartRunAsync(await scenario.CreateJobAsync(agent: second));
 
         var first = await scenario.ClaimAsync();
-        Assert.Null(await scenario.PollAsync(second)); // different agent, same tenant, tenant already at its limit
+        Assert.Null(await scenario.PollAsync(second));
         using var failed = await scenario.FailRawAsync(first, "PreCheckFailed");
         Assert.Equal(System.Net.HttpStatusCode.NoContent, failed.StatusCode);
 
@@ -55,7 +54,7 @@ public sealed class BackupConcurrencyLimitApiTests(PostgreSqlFixture fixture) : 
         var failure = Record.Exception(() => factory.CreateClient());
 
         Assert.NotNull(failure);
-        Assert.Contains(option, failure.ToString()); // the operator is told which setting is wrong
+        Assert.Contains(option, failure.ToString());
     }
 
     private static Dictionary<string, string?> Settings(params (string Option, string Value)[] options) =>

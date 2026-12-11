@@ -10,10 +10,8 @@ using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSu
 
 namespace BackupPlatform.IntegrationTests.ManagedService;
 
-/// <summary>Real PostgreSQL, real parallel writers: the one-open-subscription invariant, atomicity and tenant isolation.</summary>
 public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
-    /// <summary>An existing user: subscriptions reference the assigning administrator by foreign key.</summary>
     private UserId Actor { get; set; } = UserId.New();
 
     public async Task InitializeAsync()
@@ -44,7 +42,6 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
 
         Assert.All(results, result => Assert.Contains(result.Outcome, new[] { ManagedServiceOutcome.Changed, ManagedServiceOutcome.PlanAlreadyAssigned }));
         var rows = await RowsOfAsync(fixture, tenant);
-        // Every successful change produced exactly one row; nothing was lost or duplicated.
         Assert.Equal(results.Count(result => result.Outcome == ManagedServiceOutcome.Changed), rows.Count);
         Assert.Equal(1, rows.Count(row => row.Status == SubscriptionStatus.Active));
         Assert.Equal(1, rows.Count(row => row.IsOpen));
@@ -53,7 +50,6 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
             Assert.Equal(SubscriptionStatus.Superseded, row.Status);
             Assert.NotNull(row.EndsAt);
         });
-        // The chain is coherent: each change superseded exactly the row that was open before it, so all but one row were superseded once.
         var superseded = results.Where(result => result.Value?.SupersededSubscriptionId is not null).Select(result => result.Value!.SupersededSubscriptionId!.Value.ToString()).ToList();
         Assert.Equal(superseded.Count, superseded.Distinct().Count());
         Assert.Equal(rows.Count - 1, superseded.Count);
@@ -134,7 +130,6 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
         var failure = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync());
         Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(failure.InnerException).SqlState);
 
-        // A suspended row is open too, so it blocks a second Active row; closed history rows do not.
         await using var third = fixture.CreatePlatformContext();
         var row = await third.TenantSubscriptions.SingleAsync(item => item.TenantId == tenant);
         row.Suspend(DateTimeOffset.UtcNow);
@@ -153,15 +148,15 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
         const string columns = "\"Id\",\"TenantId\",\"PlanId\",\"Status\",\"StartsAt\",\"EndsAt\",\"StorageLimitOverrideKind\",\"StorageLimitOverrideBytes\",\"CreatedAt\",\"UpdatedAt\"";
         foreach (var (status, endsAt, kind, bytes) in new (int Status, string EndsAt, int Kind, string Bytes)[]
         {
-            (5, "NULL", 0, "NULL"),                           // unknown status
-            (3, "NULL", 0, "NULL"),                           // closed row without an end
-            (4, "now() - interval '1 day'", 0, "NULL"),       // ends before it starts
-            (1, "NULL", 1, "NULL"),                           // limited override without bytes
-            (1, "NULL", 1, "-5"),                             // negative override
-            (1, "NULL", 1, "1000000000000001"),               // override above the maximum
-            (1, "NULL", 2, "5"),                              // unlimited override carrying bytes
-            (1, "NULL", 0, "5"),                              // no override carrying bytes
-            (1, "NULL", 9, "NULL")                            // unknown override kind
+            (5, "NULL", 0, "NULL"),
+            (3, "NULL", 0, "NULL"),
+            (4, "now() - interval '1 day'", 0, "NULL"),
+            (1, "NULL", 1, "NULL"),
+            (1, "NULL", 1, "-5"),
+            (1, "NULL", 1, "1000000000000001"),
+            (1, "NULL", 2, "5"),
+            (1, "NULL", 0, "5"),
+            (1, "NULL", 9, "NULL")
         })
         {
             var statement = $"INSERT INTO tenant_subscriptions ({columns}) VALUES (gen_random_uuid(), '{tenant.Value}', '{plan.Value}', {status}, now(), {endsAt}, {kind}, {bytes}, now(), now())";
@@ -208,7 +203,6 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
             await admin.Database.ExecuteSqlRawAsync("DROP TRIGGER tr_fail_managed_service_audit ON audit_events; DROP FUNCTION fail_managed_service_audit();");
         }
 
-        // The superseding of the old row (flushed first inside the transaction) was rolled back together with the insert and the audit.
         var rows = await RowsOfAsync(fixture, tenant);
         var only = Assert.Single(rows);
         Assert.Equal((SubscriptionStatus.Active, five), (only.Status, only.PlanId));
@@ -237,7 +231,6 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
         {
             Assert.Empty(await unscoped.TenantSubscriptions.AsNoTracking().ToListAsync());
         }
-        // Writes need the explicit platform operations context, even for the tenant's own rows.
         await using var writer = fixture.CreateContext(first);
         writer.TenantSubscriptions.Add(TenantSubscription.Start(first, plan, StorageLimitOverride.None, DateTimeOffset.UtcNow, null, Actor));
         await Assert.ThrowsAsync<InvalidOperationException>(() => writer.SaveChangesAsync());
@@ -274,7 +267,6 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
         Assert.False(suspended.Permits(EntitlementOperation.StartNewBackupRun));
         Assert.All(Enum.GetValues<EntitlementOperation>().Where(operation => operation != EntitlementOperation.StartNewBackupRun), operation => Assert.True(suspended.Permits(operation)));
 
-        // Past the planned end the same row reads as Expired without any writer having touched it.
         var expired = await reader.GetAsync(tenant, now.AddDays(11), default);
         Assert.Equal((EntitlementStatus.Expired, "subscription_required"), (expired.Status, expired.DenialCode(EntitlementOperation.StartNewBackupRun)));
     }

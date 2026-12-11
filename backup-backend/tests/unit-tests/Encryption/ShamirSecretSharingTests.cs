@@ -53,7 +53,6 @@ public sealed class ShamirSecretSharingTests
         var secret = new byte[32];
         var shares = ShamirSecretSharing.Split(secret, 3, 5);
 
-        // An all-zero secret must not produce all-zero (or equal) share data.
         Assert.All(shares, share => Assert.Contains(share.AsSpan(42, 32).ToArray(), value => value != 0));
         Assert.Equal(5, shares.Select(share => Convert.ToHexString(share.AsSpan(42, 32))).Distinct().Count());
     }
@@ -84,7 +83,7 @@ public sealed class ShamirSecretSharingTests
     {
         var shares = ShamirSecretSharing.Split(RandomNumberGenerator.GetBytes(40), 3, 5);
         var forged = (byte[])shares[0].Clone();
-        forged[^9] ^= 0x01; // last data byte
+        forged[^9] ^= 0x01;
         SHA256.HashData(forged.AsSpan(0, forged.Length - 8))[..8].CopyTo(forged.AsSpan(forged.Length - 8));
 
         var failure = Assert.Throws<BpeShareException>(() => ShamirSecretSharing.Combine([forged, shares[1], shares[2]]));

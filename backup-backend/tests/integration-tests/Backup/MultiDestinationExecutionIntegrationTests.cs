@@ -17,10 +17,6 @@ using static BackupPlatform.IntegrationTests.Quota.UsageTestKit;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// One artifact, N replicas, against a real PostgreSQL: admission and claim fencing, per-destination persistence, the replication projection,
-/// quota accounting under partial success, and the invariants the database itself enforces.
-/// </summary>
 public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset T0 = BackupStoreHarness.T0;
@@ -52,7 +48,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         return new Multi(agent, job, central, sftp, drive);
     }
 
-    // The harness declares the capability on every agent; null removes it (an agent that never reported it).
     private async Task SetCapabilityAsync(StoreAgent agent, CapabilitySupport? support)
     {
         await using var context = fixture.CreatePlatformContext();
@@ -71,7 +66,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         ? $"{provider}/tenant/job/run/attempt/db_20261005T000000Z_aaaaaaaa_FULL.bak"
         : $"{ManagedBackupLayout.AttemptScope(claim.Run.TenantId.Value, claim.Run.JobId, claim.Run.Id, claim.Attempt.Id)}/db_20261005T000000Z_aaaaaaaa_FULL.bak";
 
-    /// <summary>The completion an agent reports: a verified copy on each destination in <paramref name="verified"/>, a recorded failure on the rest.</summary>
     private static Completion Report(Multi multi, DateTimeOffset at, long size, ISet<string> verified, ISet<string>? mayRemain = null, BackupClaim? claim = null) => new("Succeeded", null,
         new BackupArtifactResult(size, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", at, "{\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":true}",
             [.. multi.All.Where(d => verified.Contains(d.Provider)).Select(d => new BackupReplicaResult(d.Provider, d.Provider == "central" ? "central" : d.Connection.Id.ToString("D"), Key(d.Provider, claim),
@@ -110,7 +104,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Empty(await store.ListJobsAsync(multi.Agent.TenantId, T0, false, default));
     }
 
-    // ---- admission and claim: manual, scheduled and retry are fenced alike ----
 
     [Fact]
     public async Task Manual_and_scheduled_runs_pass_the_same_gate_and_snapshot_the_same_resolved_destinations()
@@ -209,7 +202,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.NotNull(await BackupStoreHarness.ClaimAsync(store, multi.Agent, T0));
     }
 
-    // ---- completion: independent per-destination results ----
 
     [Fact]
     public async Task A_partial_success_publishes_the_verified_replicas_records_every_destination_and_projects_Degraded()
@@ -237,7 +229,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal(3, replication.Destinations.Count);
         Assert.Equal("Failed", replication.Destinations.Single(d => d.StorageProvider == "google-drive").State);
         Assert.Equal("Degraded", Assert.Single(view.Attempts).Artifacts.Single().Replication!.Status);
-        // The one artifact is counted once logically and once per physical copy, whichever the policy; the reservation did not leak.
         await World.AssertOracleAsync(multi.Agent.TenantId, 100, 200);
         await World.AssertUsedAsync(multi.Agent.TenantId, 100);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
@@ -271,7 +262,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var orphan = Assert.Single(artifact.Replicas, r => r.VerificationState != "Verified");
         Assert.Equal(("google-drive", BackupReplicaStatus.DeletePending, false), (orphan.StorageProvider, orphan.Status, orphan.IsUsable));
         Assert.Equal(BackupArtifactState.Available, artifact.State);
-        // The orphan's bytes are counted (it IS on the disk), but it is not a verified copy: the projection still says two.
         await World.AssertUsedAsync(multi.Agent.TenantId, 300);
         Assert.Equal(2, BackupOrchestrator.ToView(run).Replication!.VerifiedReplicas);
         Assert.True(BackupOrchestrator.ToView(run).Replication!.Destinations.Single(d => d.StorageProvider == "google-drive").ObjectMayRemain);
@@ -392,7 +382,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var slash = finalKey.LastIndexOf('/');
         var partialKey = finalKey[..(slash + 1)] + "." + finalKey[(slash + 1)..] + ".partial";
         var lockId = BackupPlatform.Infrastructure.Backups.BackupTransferLock.Id(multi.Sftp.Id, partialKey);
-        // A remote writer of the partial object still holds a live transfer lease on it.
         await using (var writer = fixture.CreatePlatformContext())
             await writer.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO backup_transfer_leases (\"LockId\",\"OwnerId\",\"ExpiresAt\") VALUES ({lockId}, {Guid.NewGuid()}, clock_timestamp() + interval '5 minutes')");
         var restarted = new RetentionStoreFacade(World.Options());
@@ -506,7 +495,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal("ux_backup_replicas_live_verified_destination", failure.ConstraintName);
     }
 
-    // ---- retention ----
 
     [Fact]
     public async Task Retention_touches_nothing_before_expiry_then_moves_every_replica_including_an_orphan()

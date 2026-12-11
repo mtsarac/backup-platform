@@ -3,10 +3,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The resolver is the backend's whole reach into storage: only what the operator configured resolves, and nothing a persisted replica says
-/// (provider id, target, key) can widen that. (Lives with the API tests because the resolver belongs to the API host.)
-/// </summary>
 public sealed class ConfiguredBackupStorageResolverTests
 {
     private static readonly string Root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "backup-resolver"));
@@ -56,8 +52,8 @@ public sealed class ConfiguredBackupStorageResolverTests
     [InlineData("s3", "s3")]
     [InlineData("local", "../../etc")]
     [InlineData("local", "/var/backups")]
-    [InlineData("local", "central")]       // a target never redirects a provider to another
-    [InlineData("local", "Local")]         // exact, case-sensitive comparison
+    [InlineData("local", "central")]
+    [InlineData("local", "Local")]
     [InlineData("local", "")]
     [InlineData("LOCAL", "local")]
     [InlineData("", "")]

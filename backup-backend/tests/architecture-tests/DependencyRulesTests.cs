@@ -138,8 +138,6 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
     public void ContractsMustNotDependOnBackendInternals()
     {
         AssertForbiddenDependencies("BackupPlatform.Contracts", node => IsBackendInternal(node));
-        // The one cryptographic primitive contracts may use is SHA-256, for AgentCapabilityRevision: the agent and the backend
-        // must compute the same revision with the same code, and the contracts assembly is the only one both reference.
         AssertForbiddenExternalDependencies("BackupPlatform.Contracts",
             name => IsCryptographyDependency(name) && name is not ("System.Security.Cryptography" or "System.Security.Cryptography.SHA256"),
             IsPersistenceDependency);
@@ -318,7 +316,6 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
         || name.StartsWith("System.Data.SqlClient", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("Microsoft.SqlServer", StringComparison.OrdinalIgnoreCase);
 
-    // ---- scheduling: Quartz is wake-up infrastructure at the Infrastructure/host boundary; cron parsing lives in one domain type ----
 
     [Theory]
     [InlineData("BackupPlatform.Domain")]
@@ -369,7 +366,6 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
         name.Equals("Cronos", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("Cronos.", StringComparison.OrdinalIgnoreCase);
 
-    // ---- managed service (plans, subscriptions): a commercial module that backup execution, providers and agents never know ----
 
     private const string ManagedServiceProject = "BackupPlatform.ManagedService";
 
@@ -415,8 +411,6 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
     [Fact]
     public void ManagedServiceMustNotKnowProviderImplementationsAgentsOrOtherFeatureModules()
     {
-        // It builds on the domain and application foundations only (whatever those pull in transitively, such as the storage
-        // abstractions, is theirs). No provider implementation, Agent, host, infrastructure or other feature module is reachable.
         AssertForbiddenDependencies(ManagedServiceProject, node =>
             IsProviderImplementation(node)
             || node.RelativePath.StartsWith("src/agent/", StringComparison.Ordinal)
@@ -497,7 +491,6 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
                 !node.RelativePath.StartsWith("src/hosts/", StringComparison.Ordinal)
                 && !IsProviderImplementation(node)))
             {
-                // Direct external transfers (T1) allow Agent.Transport to compose Sftp and GoogleDrive direct providers.
                 AssertForbiddenDependencies(configuration, graph, node.Name, dep =>
                     IsProviderImplementation(dep)
                     && !(node.Name == "BackupPlatform.Agent.Transport"
@@ -546,9 +539,6 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
     [Fact]
     public void OnlyTheWindowsPlatformProjectMayUseDpapi()
     {
-        // Hosts compose the platform and therefore reach DPAPI through it; everything else must not know it.
-        // SqlClient legitimately brings ProtectedData as a transitive package. Check what each assembly actually uses, not its
-        // dependency's implementation; the Agent.Core/Transport/Linux rule above still forbids even that package dependency.
         foreach (var node in fixture.Graphs["Release"].Values.Where(node =>
             !node.RelativePath.StartsWith("src/hosts/", StringComparison.Ordinal) && node.Name != "BackupPlatform.Agent.Platform.Windows"))
         {

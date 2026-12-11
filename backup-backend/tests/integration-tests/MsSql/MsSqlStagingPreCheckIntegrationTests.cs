@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>The staging pre-checks against a real SQL Server: the server-side probe, what a least-privilege login can and cannot prove, and the wrong-mapping case.</summary>
 [Collection(MsSqlCollection.Name)]
 public sealed class MsSqlStagingPreCheckIntegrationTests(MsSqlFixture fixture)
 {
@@ -52,7 +51,6 @@ public sealed class MsSqlStagingPreCheckIntegrationTests(MsSqlFixture fixture)
             Assert.Equal(SqlServerPreCheckReasons.StagingServerWriteUnverifiable, Item(report, id).ReasonCode);
         }
 
-        // The operator cannot read the used-pages DMV either, so the estimate is the allocated file size (an upper bound) and still fits.
         Assert.Equal(BackupPreCheckStatus.Passed, Item(report, BackupPreCheckIds.StagingDiskSpace).Status);
     }
 
@@ -75,7 +73,6 @@ public sealed class MsSqlStagingPreCheckIntegrationTests(MsSqlFixture fixture)
         }
         finally
         {
-            // The probe directory exists on the server side of the real mapping; it is what the message warns about.
             var agent = new AgentStagingDirectory(fixture.Staging.AgentDirectory);
             foreach (var leftover in fixture.StagingEntries("bp_probe_").Except(before))
             {
@@ -105,8 +102,6 @@ public sealed class MsSqlStagingPreCheckIntegrationTests(MsSqlFixture fixture)
     [Fact]
     public async Task AServerDirectoryThatDoesNotExistFailsWithoutTheProbeCreatingIt()
     {
-        // A sub-directory of the real staging directory that was never created: xp_create_subdir would build it (and every missing
-        // parent) on the server, which is what a mistyped staging path must not cause.
         var missing = fixture.Staging.ServerDirectory.Combine($"bp_it_missing_{fixture.Suffix}");
         var staging = StagingArea.Mapped(missing, fixture.Staging.AgentDirectory);
 

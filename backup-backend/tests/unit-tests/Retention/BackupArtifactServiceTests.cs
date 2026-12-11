@@ -6,10 +6,6 @@ using static BackupPlatform.UnitTests.Retention.RetentionFixtures;
 
 namespace BackupPlatform.UnitTests.Retention;
 
-/// <summary>
-/// What an operator can do with backups and a job's retention: the policy merge over the job's CURRENT values and the platform minimums, tenant
-/// scoping, and that every state decision is handed to the store with the backend's own clock.
-/// </summary>
 public sealed class BackupArtifactServiceTests
 {
     private static readonly string Hash = new('a', 64);
@@ -54,7 +50,6 @@ public sealed class BackupArtifactServiceTests
         return new BackupArtifactRecord(artifact, runId ?? Guid.NewGuid(), jobId ?? Guid.NewGuid());
     }
 
-    // ---- job retention ----
 
     [Fact]
     public async Task OmittedMembersKeepTheJobsCurrentValuesNotThePlatformDefaults()
@@ -169,7 +164,6 @@ public sealed class BackupArtifactServiceTests
         Assert.True(job.RetentionPolicy.Enabled);
     }
 
-    // ---- artifacts ----
 
     [Fact]
     public async Task AnArtifactIsShownWithTheRunAndJobItBelongsTo()

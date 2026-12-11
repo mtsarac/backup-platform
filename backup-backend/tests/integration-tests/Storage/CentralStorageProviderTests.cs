@@ -64,7 +64,6 @@ public sealed class CentralStorageProviderTests : FileSystemProviderContractTest
         var tenantB = new CentralStorageProvider(new CentralStorageOptions(Root, "tenant-b"));
         await tenantB.PutAsync(new StorageObjectKey("secret.bak"), new PatternStream(10), FailIfExists, null, CancellationToken.None);
 
-        // Even a key that spells out the sibling tenant's layout stays inside tenant-a's own area.
         var lookalike = new StorageObjectKey("tenants/tenant-b/secret.bak");
 
         Assert.False(await tenantA.ExistsAsync(lookalike, CancellationToken.None));

@@ -9,11 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Retention end to end: the real database, the real stores of separate "nodes", a real file system storage and the real services. Backups are
-/// accepted at <see cref="RetentionServiceWorld.Accepted"/> and every cycle runs at an explicit instant, so each boundary is exact and nothing sleeps.
-/// Every test has its own database, because a cycle acts on everything that is due in it.
-/// </summary>
 public sealed class RetentionServiceTests
 {
     private sealed class CapturedLogger : ILogger<BackupRetentionService>
@@ -83,7 +78,6 @@ public sealed class RetentionServiceTests
 
     private static readonly DateTimeOffset A = RetentionServiceWorld.Accepted;
 
-    /// <summary>Expires two hours after acceptance; the grace period then lasts one more hour, so the file may go at A + 3h.</summary>
     private static BackupRetentionPolicy Expiring => RetentionKit.Policy(keepFor: TimeSpan.FromHours(2), grace: TimeSpan.FromHours(1));
 
     private static async Task<RetentionCycleResult> CycleAsync(BackupRetentionService service, MutableClock clock, DateTimeOffset at)
@@ -110,11 +104,9 @@ public sealed class RetentionServiceTests
             var clock = new MutableClock(A);
             var service = world.Service("node-a", clock);
 
-            // One second before the expiry nothing happens.
             Assert.Equal(new RetentionCycleResult(0, 0, 0, 0, 0, 0), await CycleAsync(service, clock, A + TimeSpan.FromHours(2) - TimeSpan.FromSeconds(1)));
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(backup.ReplicaId)).Status);
 
-            // The expiry instant itself is expired: the replica is soft deleted with the artifact's own grace period, and stays intact.
             Assert.Equal(new RetentionCycleResult(1, 1, 0, 0, 0, 0), await CycleAsync(service, clock, A + TimeSpan.FromHours(2)));
             var pending = await world.ReplicaAsync(backup.ReplicaId);
             Assert.Equal(BackupReplicaStatus.DeletePending, pending.Status);
@@ -123,12 +115,10 @@ public sealed class RetentionServiceTests
             Assert.True(pending.IsUsable);
             Assert.True(world.Exists(backup.Key));
 
-            // Nothing is deleted before the grace period is over, however often the worker looks.
             Assert.Equal(new RetentionCycleResult(0, 0, 0, 0, 0, 0), await CycleAsync(service, clock, A + TimeSpan.FromHours(3) - TimeSpan.FromSeconds(1)));
             Assert.True(world.Exists(backup.Key));
             Assert.Equal(0, world.Storage.TotalDeleteCalls);
 
-            // The grace period is over: the file is removed and only then is the replica recorded Deleted.
             Assert.Equal(new RetentionCycleResult(0, 0, 1, 1, 0, 0), await CycleAsync(service, clock, A + TimeSpan.FromHours(3)));
             Assert.False(world.Exists(backup.Key));
             var deleted = await world.ReplicaAsync(backup.ReplicaId);
@@ -136,13 +126,11 @@ public sealed class RetentionServiceTests
             Assert.Equal(A + TimeSpan.FromHours(3), deleted.DeletedAt);
             Assert.Equal(1, deleted.DeleteAttempts);
             Assert.False(deleted.IsUsable);
-            // The history stays: the replica keeps its location and checksum, the artifact reads Deleted, runs and attempts are untouched.
             Assert.Equal(backup.Key, deleted.Key);
             Assert.Equal(BackupStoreHarness.ArtifactHash, deleted.Checksum);
             Assert.Equal(BackupArtifactState.Deleted, (await world.ArtifactAsync(backup.ArtifactId)).State);
             await AssertHistoryKeptAsync(world, backup);
 
-            // Further cycles have nothing left to do and never touch the storage again.
             Assert.Equal(new RetentionCycleResult(0, 0, 0, 0, 0, 0), await CycleAsync(service, clock, A + TimeSpan.FromDays(30)));
             Assert.Equal(1, world.Storage.DeleteCalls(backup.Key));
         });
@@ -228,7 +216,6 @@ public sealed class RetentionServiceTests
 
             var clock = new MutableClock(A);
             var service = world.Service("node-a", clock);
-            // At A + 2h the manual delete's grace is over and the other backup has just expired.
             var result = await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
 
             Assert.Equal(new RetentionCycleResult(1, 1, 1, 1, 0, 0), result);
@@ -259,7 +246,6 @@ public sealed class RetentionServiceTests
 
             Assert.Equal(BackupArtifactCancelKind.Restored, cancelled.Kind);
             Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(backup.ReplicaId)).Status);
-            // It had already expired, so it is pinned: the scan must not immediately take it back.
             Assert.Equal(A + TimeSpan.FromMinutes(150), (await world.ArtifactAsync(backup.ArtifactId)).RetentionPinnedAt);
             foreach (var at in new[] { A + TimeSpan.FromHours(3), A + TimeSpan.FromDays(1), A + TimeSpan.FromDays(400) })
             {
@@ -318,7 +304,6 @@ public sealed class RetentionServiceTests
             var backup = await RetentionKit.SeedAsync(world.Harness, agent, job, A, storageProvider: "agent-disk", storageTarget: "D:");
             var newer = await RetentionKit.SeedAsync(world.Harness, agent, job, A.AddSeconds(1));
             world.Place(newer.Key);
-            // The same key exists on the backend's own storage: a delete that guessed a path would remove it.
             world.Place(backup.Key);
             var options = new BackupRetentionOptions { DeleteRetryInitialDelay = TimeSpan.FromMinutes(1), DeleteRetryMaxDelay = TimeSpan.FromMinutes(4) };
             var clock = new MutableClock(A);
@@ -335,7 +320,6 @@ public sealed class RetentionServiceTests
                 Assert.Equal("storage_not_configured", replica.DeleteFailureCode);
                 Assert.Equal(attempt, replica.DeleteAttempts);
                 Assert.Equal(at + TimeSpan.FromMinutes(expectedDelays[attempt - 1]), replica.DeleteNextAttemptAt);
-                // Not due a moment before.
                 Assert.Equal(0, (await CycleAsync(service, clock, replica.DeleteNextAttemptAt!.Value - TimeSpan.FromSeconds(1))).DeletionsClaimed);
                 at = replica.DeleteNextAttemptAt!.Value;
             }
@@ -366,7 +350,6 @@ public sealed class RetentionServiceTests
 
             var first = await CycleAsync(world.Service("node-a", clockA, flaky), clockA, due);
 
-            // The file is gone but the commit failed: the replica is still Deleting, not Deleted and not Failed.
             Assert.Equal(new RetentionCycleResult(0, 0, 1, 0, 0, 0), first);
             Assert.False(world.Exists(backup.Key));
             var stuck = await world.ReplicaAsync(backup.ReplicaId);
@@ -384,7 +367,6 @@ public sealed class RetentionServiceTests
             var deleted = await world.ReplicaAsync(backup.ReplicaId);
             Assert.Equal(BackupReplicaStatus.Deleted, deleted.Status);
             Assert.Equal(2, deleted.DeleteAttempts);
-            // The provider was asked twice; the second time the file was already gone.
             Assert.Equal(2, world.Storage.DeleteCalls(backup.Key));
             Assert.Equal(1, world.Storage.Deletions(backup.Key));
         });
@@ -402,11 +384,9 @@ public sealed class RetentionServiceTests
             var lease = TimeSpan.FromMinutes(10);
             var crashing = world.Store();
 
-            // A node claims the delete and dies before doing anything.
             var claimed = Assert.Single(await crashing.ClaimDueDeletionsAsync("crashed-node", due, lease, 50, CancellationToken.None));
             Assert.Equal(backup.ReplicaId, claimed.ReplicaId);
 
-            // While the lease is alive the delete is refused to everybody, including a cancel.
             var rescueClock = new MutableClock(A);
             var rescuer = world.Service("node-b", rescueClock);
             Assert.Equal(0, (await CycleAsync(rescuer, rescueClock, due + lease - TimeSpan.FromSeconds(1))).DeletionsClaimed);
@@ -421,7 +401,6 @@ public sealed class RetentionServiceTests
             Assert.False(world.Exists(backup.Key));
             var deleted = await world.ReplicaAsync(backup.ReplicaId);
             Assert.Equal((BackupReplicaStatus.Deleted, 2), (deleted.Status, deleted.DeleteAttempts));
-            // The crashed node wakes up late: its token no longer fences anything.
             Assert.False(await crashing.CompleteDeletionAsync(claimed.ReplicaId, claimed.LeaseToken, due + lease + TimeSpan.FromMinutes(5), CancellationToken.None));
             Assert.False(await crashing.FailDeletionAsync(claimed.ReplicaId, claimed.LeaseToken, due + lease + TimeSpan.FromMinutes(5), "unexpected", due + lease + TimeSpan.FromMinutes(10), CancellationToken.None));
             Assert.Equal(due + lease, (await world.ReplicaAsync(backup.ReplicaId)).DeletedAt);
@@ -464,7 +443,6 @@ public sealed class RetentionServiceTests
             var view = await artifacts.ChangeJobRetentionAsync(
                 seeded.Agent.TenantId, seeded.Job.Id, new BackupRetentionPolicyRequest(KeepForSeconds: TimeSpan.FromDays(30).TotalSeconds), CancellationToken.None);
 
-            // Omitted members keep the job's current values.
             Assert.Equal(new BackupRetentionPolicyView(true, TimeSpan.FromDays(30).TotalSeconds, TimeSpan.FromHours(1).TotalSeconds), view!.Retention);
             var later = await world.SeedMoreAsync(seeded, A + TimeSpan.FromHours(1));
             var first = await world.ArtifactAsync(seeded.Backup.ArtifactId);

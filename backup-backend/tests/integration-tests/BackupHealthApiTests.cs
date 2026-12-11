@@ -74,7 +74,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         var stale = await HealthAsync(scenario, job);
         Assert.Equal(20, stale.GetProperty("factors").GetProperty("freshness").GetProperty("score").GetInt32());
         Assert.Equal(0, stale.GetProperty("factors").GetProperty("restoreVerification").GetProperty("score").GetInt32());
-        // A changed future replication policy must not borrow old copies or count unverified copies.
         await using (var db = fixture.CreatePlatformContext())
         {
             var stored = await db.BackupJobs.SingleAsync(row => row.Id == job);
@@ -360,7 +359,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.Equal("Critical", summary.GetProperty("state").GetString());
         Assert.Equal(9, summary.GetProperty("healthy").GetInt32());
         Assert.Equal(1, summary.GetProperty("critical").GetInt32());
-        // The old rule classified this average as Healthy; it stays informational.
         Assert.InRange(summary.GetProperty("averageScore").GetDouble(), 80, 99);
     }
 
@@ -380,7 +378,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
     {
         var job = await scenario.CreateJobAsync();
         if (state == "Critical") return job;
-        // Degraded: an hourly job with a stale backup scoring 79; Healthy: a daily job with full evidence.
         await ConfigureScheduleAsync(scenario, job, state == "Degraded" ? "0 * * * *" : "0 0 * * *");
         await scenario.StartRunAsync(job);
         await scenario.SucceedNextAsync();
@@ -400,7 +397,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
     private async Task<BackupApiScenario> CreateScenarioAsync()
     {
         var scenario = await BackupApiScenario.CreateAsync(fixture);
-        // Health fixtures own measurement timestamps; live capacity transport is tested at its separate consumer seam.
         await scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>().StopAsync(CancellationToken.None);
         var capabilities = AgentWorld.CapabilitySnapshot(
             AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability),

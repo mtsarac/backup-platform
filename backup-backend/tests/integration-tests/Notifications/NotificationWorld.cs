@@ -15,7 +15,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>A secret store held in memory: the platform's own is exercised by its own suites; here only "what does the notification code do with a secret" matters.</summary>
 internal sealed class InMemorySecretStore : ISecretStore
 {
     private readonly Dictionary<string, string> _values = [];
@@ -57,13 +56,8 @@ internal sealed class InMemorySecretStore : ISecretStore
     }
 }
 
-/// <summary>
-/// The notification stack on a real database: real stores, engine, detectors and senders, with the clock under the test's control. Every method returns
-/// independent objects (own pool) so racing callers behave like separate backend nodes.
-/// </summary>
 internal sealed class NotificationWorld(PostgreSqlFixture database)
 {
-    /// <summary>Loopback is reachable and so is every unprivileged port (the isolated test servers listen on random ones); the production default is 443 only.</summary>
     public static readonly NotificationOptions Loopback = new()
     {
         AllowedPrivateNetworks = ["127.0.0.0/8"], AdditionalHttpsPorts = [.. Enumerable.Range(1024, 64512)], PublicBaseUrl = "https://backup.example.com",
@@ -92,7 +86,6 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
     public NotificationEngine Engine(INotificationObservationSource? source = null) =>
         new(Store(), source ?? Source(), Options, Clock, NullLogger<NotificationEngine>.Instance);
 
-    /// <summary>A delivery processor with the real email and webhook senders (the webhook client trusts the test servers' self-signed certificate).</summary>
     public NotificationDeliveryProcessor Processor(NotificationOptions? options = null)
     {
         var store = Store();
@@ -117,7 +110,6 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
         return result.Value!;
     }
 
-    /// <summary>Adds an email channel and, unless <paramref name="confirm"/> is false, has its owner confirm the address (an unconfirmed address receives no alerts).</summary>
     public async Task<NotificationChannelView> AddEmailAsync(TenantId tenant, string address = "ops@example.com", string name = "Ops", bool confirm = true)
     {
         var result = await Admin().CreateChannelAsync(tenant, new CreateChannelCommand("email", name, address, null, null), Actor, default);
@@ -126,7 +118,6 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
         return result.Value!;
     }
 
-    /// <summary>What the owner of <paramref name="address"/> does with the link mailed to it.</summary>
     public Task<RecipientOutcome> RecipientActionAsync(TenantId tenant, Guid channelId, string address, RecipientAction action) =>
         Recipients().ApplyAsync(Tokens.Issue(new RecipientClaim(tenant, channelId, action, RecipientLinks.Fingerprint(address))), default);
 
@@ -137,7 +128,6 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
         return result.Value!;
     }
 
-    /// <summary>Configures the platform SMTP relay to an isolated test server (no encryption, no credentials: the plain-text case the platform allows).</summary>
     public async Task ConfigureSmtpAsync(int port)
     {
         var result = await Transports().UpdateAsync(NotificationTransports.Email, new TransportCommand(true, new Dictionary<string, string?>
@@ -166,7 +156,6 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
         return await context.AuditEvents.AsNoTracking().Where(audit => audit.TenantId == tenant && audit.Action.StartsWith("notification_")).OrderBy(audit => audit.At).ToListAsync();
     }
 
-    /// <summary>Delivers everything that is due now, repeating until nothing is, like the worker does.</summary>
     public async Task<int> DeliverAsync(NotificationDeliveryProcessor? processor = null, string owner = "worker-1")
     {
         processor ??= Processor();
@@ -176,7 +165,6 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
         return total;
     }
 
-    /// <summary>A heartbeat as an agent would produce it: the agent's last sign of life.</summary>
     public async Task HeartbeatAsync(StoreAgent agent, DateTimeOffset at) => await new PostgreSqlAgentConnectivityStore(Quota.Options()).RecordHeartbeatAsync(
         new HeartbeatWrite(agent.AgentId, agent.TenantId, at, "1.0.0", 1, 0, BackupPlatform.Domain.Agents.AgentPlatform.Linux, null, null, null), default);
 }

@@ -292,7 +292,6 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
             Assert.Equal(16, responses.Skip(16).Count(response => response.StatusCode == HttpStatusCode.OK));
             using var read = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{job}");
             var json = AgentWorld.ReadJson(read);
-            // The stored job is exactly one of the submitted edits: name, retention and schedule come from the same request.
             var index = int.Parse(json.GetProperty("name").GetString()!["Edit ".Length..]);
             Assert.Equal(7200 + index, json.GetProperty("retention").GetProperty("keepForSeconds").GetDouble());
             Assert.Equal(index % 2 == 0, json.GetProperty("schedule").ValueKind != System.Text.Json.JsonValueKind.Null);

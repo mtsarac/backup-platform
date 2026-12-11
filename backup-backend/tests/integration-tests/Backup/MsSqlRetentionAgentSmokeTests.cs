@@ -6,11 +6,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// Retention end to end on real parts only: PostgreSQL, the HTTPS API with its retention workers running on their real timers, the published
-/// Agent.Host writing a real SQL Server backup into a real storage directory, and a backend storage configuration that reaches the same
-/// directory. The retention periods are seconds, set through the job's own policy and the platform minimums.
-/// </summary>
 public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
@@ -132,7 +127,6 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
         Assert.Equal("Available", restored.GetProperty("state").GetString());
         Assert.NotEqual(JsonValueKind.Null, restored.GetProperty("retentionPinnedAt").ValueKind);
 
-        // Well past the end of the grace period, with the workers scanning every second.
         while (DateTimeOffset.UtcNow < deleteAfter + TimeSpan.FromSeconds(5))
         {
             await Task.Delay(500);
@@ -148,7 +142,6 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
     [Fact]
     public async Task OnlyOldManagedOrphansAndAbandonedUploadsAreSweptEverythingElseStays()
     {
-        // Retention is off for this job: the real backup must survive, and the only thing under test is the orphan sweep.
         await using var stage = await Stage.StartAsync(database, output, retentionEnabled: false, keepForSeconds: 3600, graceSeconds: 3600);
         var artifact = await stage.RunBackupAsync();
         var real = stage.PathOf(Assert.Single(artifact.GetProperty("replicas").EnumerateArray()));
@@ -160,7 +153,6 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
         var freshOrphan = Plant(Path.Combine(directory, "Fresh_20261006T010101Z_cafebabe_FULL.bak"), DateTime.UtcNow);
         var userFile = Plant(Path.Combine(directory, "operator-notes.txt"), old);
         var operatorBackup = Plant(Path.Combine(stage.StorageRoot, "manual", "operator_backup.bak"), old);
-        // Looks exactly like a managed file but belongs to an attempt the platform has never heard of.
         var strangerDirectory = Path.Combine(stage.StorageRoot, "manual", ManagedBackupLayout.AttemptScope(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()));
         var stranger = Plant(Path.Combine(strangerDirectory, "Orphan_20261005T010101Z_deadbeef_FULL.bak"), old);
 
@@ -262,7 +254,6 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
             }
         }
 
-        /// <summary>Runs one real backup to success and returns its artifact as the API shows it.</summary>
         public async Task<JsonElement> RunBackupAsync()
         {
             var run = await MsSqlManualAgentSmokeTests.StartRunAsync(Tenant, _jobId, Guid.NewGuid().ToString("N"));

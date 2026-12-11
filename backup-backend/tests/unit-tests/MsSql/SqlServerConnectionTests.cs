@@ -101,13 +101,13 @@ public sealed class SqlServerConnectionTests
     [InlineData("Connect", 300, DatabaseFailureKind.PermissionDenied)]
     [InlineData("Connect", 53, DatabaseFailureKind.Unreachable)]
     [InlineData("Connect", 40, DatabaseFailureKind.Unreachable)]
-    [InlineData("Connect", 12345, DatabaseFailureKind.Unreachable)] // an unlisted number stays the generic "unreachable"
-    [InlineData("Connect", -2146893019, DatabaseFailureKind.ServerCertificateUntrusted)] // SEC_E_UNTRUSTED_ROOT: the pre-login TLS handshake rejected the certificate
+    [InlineData("Connect", 12345, DatabaseFailureKind.Unreachable)]
+    [InlineData("Connect", -2146893019, DatabaseFailureKind.ServerCertificateUntrusted)]
     [InlineData("Command", 10054, DatabaseFailureKind.Unreachable)]
     [InlineData("Command", -1, DatabaseFailureKind.Unreachable)]
     [InlineData("Command", -2, DatabaseFailureKind.Timeout)]
     [InlineData("Command", 229, DatabaseFailureKind.PermissionDenied)]
-    [InlineData("Command", 208, DatabaseFailureKind.Unexpected)] // query errors are not connectivity errors
+    [InlineData("Command", 208, DatabaseFailureKind.Unexpected)]
     [InlineData("Command", 102, DatabaseFailureKind.Unexpected)]
     public void ErrorNumbersAreClassifiedPerPhase(string phaseName, int number, DatabaseFailureKind expected) =>
         Assert.Equal(expected, SqlServerFailureClassifier.ClassifyNumber(number, Enum.Parse<SqlServerOperationPhase>(phaseName)).Kind);
@@ -214,7 +214,6 @@ public sealed class SqlServerConnectionTests
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    /// <summary>Accepts TCP connections and never answers, like a server that is up but wedged.</summary>
     private sealed class SilentServer : IDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);

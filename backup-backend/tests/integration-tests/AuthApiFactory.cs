@@ -32,10 +32,8 @@ internal sealed class AuthApiFactory(
         builder.UseEnvironment("Testing");
         if (kestrelCertificate is not null)
         {
-            // A real TLS listener on an ephemeral loopback port, for tests that need real sockets (SignalR).
             builder.ConfigureKestrel(kestrel => kestrel.Listen(System.Net.IPAddress.Loopback, 0, listen => listen.UseHttps(kestrelCertificate)));
         }
-        // Scheduling and retention are off unless a test asks for them: their workers would otherwise start in every API host the suite creates.
         var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Platform"] = connectionString,
@@ -48,7 +46,6 @@ internal sealed class AuthApiFactory(
             ["Authentication:Passkeys:RelyingPartyId"] = "localhost",
             ["Authentication:Passkeys:Origins:0"] = "http://localhost"
         };
-        // Suites exercise the features themselves, so every flag starts on; a test passes Features:{key}=false to cover the off state.
         foreach (var feature in BackupPlatform.Contracts.Flags.Features.All) settings[$"Features:{feature.Key}"] = "true";
         foreach (var (key, value) in configuration ?? new Dictionary<string, string?>()) settings[key] = value;
         builder.ConfigureAppConfiguration((_, builderConfiguration) => builderConfiguration.AddInMemoryCollection(settings));

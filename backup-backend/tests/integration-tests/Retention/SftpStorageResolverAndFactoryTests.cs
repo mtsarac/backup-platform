@@ -81,7 +81,6 @@ public sealed class SftpStorageResolverAndFactoryTests
 
         var key = new StorageObjectKey("tenants/test/backup.bin");
         var exception = await Assert.ThrowsAsync<StorageException>(() => provider.ExistsAsync(key, CancellationToken.None));
-        // Passes connection & secret lookup without disabled rejection; hits network refusal since there is no running SFTP server.
         Assert.NotEqual(StorageFailureKind.InvalidConfiguration, exception.Kind);
     }
 

@@ -11,10 +11,6 @@ using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>
-/// A scheduled occurrence passes the same gate as a manual start. A refusal is a decided occurrence (AdmissionDenied, reason = denial code, no run),
-/// recorded once for its (job, instant) and never re-decided; the next occurrence is decided afresh.
-/// </summary>
 public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly IReadOnlyList<ReplicaSpec> Central = [ReplicaSpec.Central];
@@ -23,7 +19,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
 
     private sealed record Scheduled(StoreAgent Agent, BackupJob Job, CountingAdmission Admission, ScheduleStoreFacade Store);
 
-    /// <summary>A tenant with a hourly scheduled job (30 minute grace) whose evaluations go through a counting wrapper of the real admission.</summary>
     private async Task<Scheduled> ScheduleAsync(BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, bool subscribe = true)
     {
         var agent = await _world.AgentAsync(subscribe: subscribe);
@@ -89,7 +84,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         Assert.Equal((false, code), (scheduled.Admission.Decisions.Single().Allowed, scheduled.Admission.Decisions.Single().DenialCode));
         Assert.Empty(await ReservationsAsync(fixture, tenant));
 
-        // The decision is final for that instant: evaluating again, now or later, neither re-asks nor records anything.
         var sameInstant = await EvaluateAsync(scheduled, H(1, 20));
         var later = await EvaluateAsync(scheduled, H(1, 25));
         Assert.All(new[] { sameInstant, later }, result =>
@@ -100,7 +94,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         Assert.Single(await _kit.OccurrencesAsync(scheduled.Job));
         Assert.Equal(1, scheduled.Admission.Calls);
 
-        // Capacity is back: the NEXT instant is decided on its own and creates a normal scheduled run.
         switch (cause)
         {
             case Cause.Suspended:
@@ -147,7 +140,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         Assert.Equal(3, occurrences.Count);
         if (overlap == BackupOverlapPolicy.Skip)
         {
-            // The first run is still queued: the instant is skipped, and the gate is not even asked.
             Assert.Null(third.CreatedRunId);
             Assert.Equal((BackupOccurrenceOutcome.SkippedOverlap, BackupOccurrenceReasons.ActiveRun, first.CreatedRunId), (occurrences[2].Outcome, occurrences[2].Reason, occurrences[2].RunId));
             Assert.Equal(1, await _world.Harness.CountRunsAsync(scheduled.Job.Id));
@@ -166,7 +158,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
     {
         var scheduled = await ScheduleAsync(BackupOverlapPolicy.Skip);
         var tenant = scheduled.Agent.TenantId;
-        // One finished backup of the job gives the next run an estimate of 1 GB.
         await _world.PublishAsync(_world.RunStore(), scheduled.Agent, scheduled.Job, Gb, Central, T0);
         await _kit.SeenAsync(scheduled.Agent, H(1, 19));
 
@@ -180,7 +171,6 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         Assert.Null(reservation.ReleasedAt);
         Assert.Equal(Gb, (await _world.StoredUsageAsync(tenant))!.ReservedBytes);
 
-        // Nobody claims it before the grace (30 minutes after 01:00) ends.
         Assert.True(await scheduled.Store.ExpireUnclaimedRunsAsync(H(1, 31), 100, default) >= 1);
 
         var run = await _kit.RunAsync(scheduled.Job, runId);

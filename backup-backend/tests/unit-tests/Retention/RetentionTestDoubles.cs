@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.UnitTests.Retention;
 
-/// <summary>A clock a test moves by hand; nothing in the retention tests ever waits for time to pass.</summary>
 internal sealed class SettableClock(DateTimeOffset start) : TimeProvider
 {
     private DateTimeOffset _now = start;
@@ -19,7 +18,6 @@ internal sealed class SettableClock(DateTimeOffset start) : TimeProvider
     public void Advance(TimeSpan by) => _now += by;
 }
 
-/// <summary>Records the order in which the fakes were called, across store and storage.</summary>
 internal sealed class CallJournal
 {
     private readonly object _gate = new();
@@ -39,7 +37,6 @@ internal sealed class CallJournal
     }
 }
 
-/// <summary>Everything logged, formatted, so a test can assert what must never appear in it.</summary>
 internal sealed class CapturingLog<T> : ILogger<T>
 {
     private readonly object _gate = new();
@@ -64,13 +61,11 @@ internal sealed class CapturingLog<T> : ILogger<T>
     }
 }
 
-/// <summary>An in-memory <see cref="IBackupRetentionStore"/>: every answer is scripted by the test, every call is recorded.</summary>
 internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupRetentionStore, IBackupRetentionPlatformStore
 {
     private readonly CallJournal _journal = journal ?? new CallJournal();
     private int _referenceQueries;
 
-    // ---- expiration and deletion ----
     public Queue<BackupRetentionApplication> Applications { get; } = new();
     public List<(DateTimeOffset Now, int Limit)> ApplyCalls { get; } = [];
     public Queue<IReadOnlyList<ClaimedReplicaDeletion>> ClaimBatches { get; } = new();
@@ -81,7 +76,6 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public List<(Guid ReplicaId, Guid Token, DateTimeOffset Now)> Completions { get; } = [];
     public List<(Guid ReplicaId, Guid Token, DateTimeOffset Now, string Code, DateTimeOffset? NextAttemptAt)> Failures { get; } = [];
 
-    // ---- sweeps ----
     public HashSet<(string Provider, string Key)> References { get; } = [];
     public Dictionary<Guid, BackupAttemptActivity> Attempts { get; } = [];
     public List<(string Provider, string[] Keys)> ReferenceQueries { get; } = [];
@@ -93,13 +87,11 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     public List<(Guid Id, Guid Token, DateTimeOffset Now)> CleanupCompletions { get; } = [];
     public List<PendingStorageCleanup> PendingCleanups { get; } = [];
     public Func<string, string, TenantId?, ManagedStorageKey, string, DateTimeOffset, ClaimedStorageCleanup?>? OnBeginSweptDeletion { get; set; }
-    /// <summary>Runs after each reference query is answered (1-based number of the query): lets a test make a reference appear mid-sweep.</summary>
     public Action<int>? AfterReferenceQuery { get; set; }
 
     public Queue<int> PruneResults { get; } = new();
     public List<(DateTimeOffset DecidedBefore, int Limit)> PruneCalls { get; } = [];
 
-    // ---- artifacts ----
     public Func<TenantId, Guid, DateTimeOffset, BackupArtifactDeleteResult> OnRequestDelete { get; set; } = (_, _, _) => throw new NotSupportedException();
     public Func<TenantId, Guid, DateTimeOffset, BackupArtifactCancelResult> OnCancelDelete { get; set; } = (_, _, _) => throw new NotSupportedException();
     public Func<TenantId, Guid, Guid, DateTimeOffset, BackupReplicaAbandonResult> OnAbandonDelete { get; set; } = (_, _, _, _) => throw new NotSupportedException();
@@ -255,7 +247,6 @@ internal sealed class FakeRetentionStore(CallJournal? journal = null) : IBackupR
     }
 }
 
-/// <summary>An in-memory storage that lists what a test put into it and records every delete and existence check.</summary>
 internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvider
 {
     private readonly CallJournal _journal = journal ?? new CallJournal();
@@ -265,25 +256,18 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
     public StorageTopology Topology => StorageTopology.AgentDirect;
     public StorageCapabilities Capabilities { get; set; } = new([StorageCapabilityIds.Delete, StorageCapabilityIds.Enumerate, StorageCapabilityIds.VerifyAbsence]);
 
-    /// <summary>Thrown when a delete of this key is attempted (before anything is removed).</summary>
     public Func<StorageObjectKey, Exception?> DeleteFault { get; set; } = _ => null;
 
-    /// <summary>Runs when a delete of the key starts.</summary>
     public Action<StorageObjectKey>? OnDelete { get; set; }
 
-    /// <summary>Keys the provider claims to delete but keeps (an eventually consistent store).</summary>
     public HashSet<string> KeepAfterDelete { get; } = [];
 
-    /// <summary>Thrown by the enumeration when it is first advanced.</summary>
     public Exception? EnumerateFault { get; set; }
 
-    /// <summary>Throws <see cref="EnumerateFault"/> after this many entries were yielded (null: before the first).</summary>
     public int? FaultAfterEntries { get; set; }
 
-    /// <summary>Whether the listing honours <c>modifiedBefore</c> like a real provider. Off, it also returns young entries, to prove the sweeper checks ages itself.</summary>
     public bool HonourModifiedBefore { get; set; } = true;
 
-    /// <summary>Runs after each entry was yielded (1-based count).</summary>
     public Action<int>? AfterYield { get; set; }
 
     public List<DateTimeOffset> ModifiedBeforeValues { get; } = [];
@@ -293,7 +277,6 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
 
     public bool Has(string key) => _entries.Any(entry => entry.Key.Value == key);
 
-    /// <summary>Removes a file behind the sweeper's back (somebody else deleted it).</summary>
     public void Remove(string key) => _entries.RemoveAll(entry => entry.Key.Value == key);
 
     public FakeStorage AddObject(string key, DateTimeOffset modified, long size = 10) => Add(new StorageEntry(new StorageObjectKey(key), StorageEntryKind.Object, size, modified, null));
@@ -352,7 +335,6 @@ internal sealed class FakeStorage(CallJournal? journal = null) : IStorageProvide
     }
 }
 
-/// <summary>A resolver whose answers the test scripts.</summary>
 internal sealed class FakeResolver : IBackupStorageResolver
 {
     public Func<TenantId, string, string, IStorageProvider?> OnResolve { get; set; } = (_, _, _) => null;
@@ -380,7 +362,6 @@ internal static class RetentionFixtures
     public const string ManagedName = "Sales_20261005T053015Z_a1b2c3d4_FULL.bak";
     public const string PartialName = ".Sales_20261005T053015Z_a1b2c3d4_FULL.bak.0123456789abcdef0123456789abcdef.partial";
 
-    /// <summary>A managed storage key for the attempt of a run of a job of a tenant.</summary>
     public static string KeyOf(Guid tenant, Guid job, Guid run, Guid attempt, string? name = null, string? prefix = null) =>
         (prefix is null ? "" : prefix + "/") + ManagedBackupLayout.AttemptScope(tenant, job, run, attempt) + "/" + (name ?? ManagedName);
 

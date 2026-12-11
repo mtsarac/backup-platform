@@ -4,10 +4,6 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The read side of the retention store: what an administrator sees of a tenant's backups and what the cleanup sweeps are allowed to
-/// conclude about stored files (is this key referenced, may this attempt still be writing).
-/// </summary>
 public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan Grace = TimeSpan.FromHours(6);
@@ -16,7 +12,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
 
     private static BackupRetentionPolicy Policy => RetentionKit.Policy(grace: Grace);
 
-    // ---- get and list -----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AnArtifactIsReturnedWithItsRunJobAndReplicasAndOnlyToItsOwnTenant()
@@ -48,7 +43,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         var agent = await _world.Harness.AddAgentAsync();
         var jobA = await RetentionKit.AddJobAsync(_world.Harness, agent, Policy);
         var jobB = await RetentionKit.AddJobAsync(_world.Harness, agent, Policy);
-        // Accepted out of creation order on purpose: the order must follow acceptance, not insertion.
         var middle = await RetentionKit.SeedAsync(_world.Harness, agent, jobA, T0.AddHours(1));
         var newest = await RetentionKit.SeedAsync(_world.Harness, agent, jobA, T0.AddHours(2));
         var oldest = await RetentionKit.SeedAsync(_world.Harness, agent, jobA, T0);
@@ -66,7 +60,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(elsewhere.RunId, Assert.Single(onlyB).RunId);
         Assert.DoesNotContain(all, record => record.Artifact.Id == stranger.ArtifactId);
         Assert.Equal(new[] { newest.ArtifactId, elsewhere.ArtifactId }, (await store.ListArtifactsAsync(agent.TenantId, null, 2, default)).Select(record => record.Artifact.Id).ToArray());
-        // A limit below one is raised to one rather than rejected or returning everything.
         Assert.Equal(newest.ArtifactId, Assert.Single(await store.ListArtifactsAsync(agent.TenantId, null, 0, default)).Artifact.Id);
         Assert.Equal(newest.ArtifactId, Assert.Single(await store.ListArtifactsAsync(agent.TenantId, null, -5, default)).Artifact.Id);
     }
@@ -80,7 +73,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         var second = await RetentionKit.SeedAsync(_world.Harness, agent, job, T0);
         var third = await RetentionKit.SeedAsync(_world.Harness, agent, job, T0);
         var store = _world.Store();
-        // PostgreSQL compares uuids byte by byte, which is the order of their big-endian hex form (not .NET's Guid order).
         var expected = new[] { first.ArtifactId, second.ArtifactId, third.ArtifactId }
             .OrderBy(id => Convert.ToHexString(id.ToByteArray(bigEndian: true)), StringComparer.Ordinal).ToArray();
 
@@ -183,7 +175,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         Assert.Empty((await store.QueryArtifactsAsync(agent.TenantId, query with { State = "DeleteFailed" }, default)).Items);
     }
 
-    // ---- which stored keys are referenced ---------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AKeyIsReferencedWhateverTheStatusOfTheReplicaAndInWhicheverTenantButOnlyUnderItsOwnProvider()
@@ -191,7 +182,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         var store = _world.Store();
         var available = await _world.SeedAsync(Policy);
         var pending = await _world.SeedAsync(Policy);
-        // Requested far later than the others, so the claims below (which take everything due) never reach it.
         await _world.RequestDeleteAsync(store, pending, RetentionWorld.Accepted.AddDays(5));
         var deleted = await _world.SeedAsync(Policy);
         var deletedDue = await _world.RequestDeleteAsync(store, deleted, RetentionWorld.Accepted.AddDays(1));
@@ -234,7 +224,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         Assert.Empty(await store.FindReferencedKeysAsync("local", [], default));
     }
 
-    // ---- what is known about attempts -------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ACompletedAttemptIsReportedAsNotActiveWithItsRunAndJob()
@@ -282,7 +271,6 @@ public sealed class RetentionStoreQueryTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(BackupStatus.Running, running.AttemptStatus);
         Assert.True(running.AttemptIsLive);
 
-        // A retryable failure: this attempt is over, but its run is not, so the files of the failed attempt must still be protected.
         var retryAgent = await harness.AddAgentAsync();
         var retryJob = await harness.AddJobAsync(retryAgent, retry: new BackupRetryPolicy
         {

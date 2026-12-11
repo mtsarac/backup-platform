@@ -32,9 +32,9 @@ public sealed class S3NetworkPolicyTests
     [InlineData("ff02::1")]
     [InlineData("::ffff:127.0.0.1")]
     [InlineData("::ffff:10.1.1.1")]
-    [InlineData("64:ff9b::7f00:1")]       // NAT64 of 127.0.0.1
-    [InlineData("64:ff9b::a9fe:a9fe")]    // NAT64 of 169.254.169.254
-    [InlineData("2002:7f00:1::1")]        // 6to4 of 127.0.0.1
+    [InlineData("64:ff9b::7f00:1")]
+    [InlineData("64:ff9b::a9fe:a9fe")]
+    [InlineData("2002:7f00:1::1")]
     public void RestrictedAddressesAreRecognised(string address) => Assert.True(S3NetworkPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
@@ -100,7 +100,7 @@ public sealed class S3NetworkPolicyTests
 
         var error = await Assert.ThrowsAsync<StorageException>(() => Provider(http, "127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port).CheckAccessAsync(default));
 
-        Assert.NotEqual(StorageFailureKind.NetworkDenied, error.Kind); // the TLS handshake with a plain listener fails, after the connection was made
+        Assert.NotEqual(StorageFailureKind.NetworkDenied, error.Kind);
         await closer;
         Assert.True(accepted.IsCompleted);
     }

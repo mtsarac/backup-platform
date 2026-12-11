@@ -30,7 +30,6 @@ namespace BackupPlatform.IntegrationTests.Storage;
 [CollectionDefinition("CentralUploadSerial", DisableParallelization = true)]
 public sealed class CentralUploadSerialCollection;
 
-/// <summary>The central upload endpoint end to end on a real API host and PostgreSQL, with real files under a per-tenant central root.</summary>
 [Collection("CentralUploadSerial")]
 public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
@@ -182,7 +181,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(data, await File.ReadAllBytesAsync(a.PathOf(key)));
         Assert.Equal(["Published"], await StatesAsync(a));
 
-        // Whatever the agent claims at completion, the stored artifact carries the server's size and digest.
         using var completed = await a.Scenario.CompleteRawAsync(a.Claim, Completion(a));
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         await using var db = fixture.CreatePlatformContext();
@@ -248,7 +246,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         using var content = new PausingContent(Content((int)(9 * Mb)), Content((int)(3 * Mb)), async () =>
         {
             for (var attempt = 0; attempt < 200 && (await StatesAsync(a)).Count == 0; attempt++) await Task.Delay(25);
-            // The reservation shrinks while the upload is under way: the next progress check must stop it.
             await using var db = fixture.CreatePlatformContext();
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE quota_reservations SET \"Bytes\" = {Mb} WHERE \"RunId\" = {a.Run}");
         });
@@ -271,7 +268,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Task<HttpResponseMessage>? second_response = null;
         using var content = new PausingContent(Content(1024), Content(1024), async () =>
         {
-            // The first upload must hold its session before the second tries: wait for it rather than assume the server is ahead of the client.
             for (var attempt = 0; attempt < 200 && (await StatesAsync(a)).Count == 0; attempt++) await Task.Delay(25);
             second_response = PutAsync(a, new ByteArrayContent(Content(2048)), second);
             using var refused = await second_response;
@@ -704,7 +700,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             var reservationAfter = await dbAfter.QuotaReservations.AsNoTracking().SingleAsync(r => r.RunId == a.Run);
             Assert.NotNull(reservationAfter.ReleasedAt);
             var runAfter = await dbAfter.BackupRuns.AsNoTracking().SingleAsync(r => r.Id == a.Run);
-            // Nobody cancelled it: the agent stopped uploading, and the discarded upload cannot be retried.
             Assert.Equal(BackupPlatform.Domain.Backups.BackupStatus.AgentLost, runAfter.Status);
             Assert.Equal(BackupPlatform.Domain.Backups.BackupFailureCodes.AgentLost, runAfter.TerminalReason);
             Assert.Null(runAfter.CancellationRequestedAt);

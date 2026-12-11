@@ -101,7 +101,6 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
-    /// <summary>The package travels as the raw request body and the signed manifest as a base64 header, the shape the API streams to disk.</summary>
     private static async Task<HttpResponseMessage> PublishAsync(BrowserSession administrator, AgentUpdateManifest manifest, byte[] package)
     {
         using var tokenResponse = await administrator.Client.GetAsync("/api/auth/antiforgery");

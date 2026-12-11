@@ -3,7 +3,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.AgentTests.Support;
 
-/// <summary>A restore provider that answers with canned results, for tests that run the real pipeline and worker around it.</summary>
 internal sealed class CannedRestoreProvider : IDatabaseRestoreProvider
 {
     public DatabaseEngineId Engine => DatabaseEngineId.MsSql;
@@ -42,7 +41,6 @@ internal sealed class CannedRestoreProvider : IDatabaseRestoreProvider
     }
 }
 
-/// <summary>A readable storage holding one object in memory under the <c>local</c> id.</summary>
 internal sealed class MemoryReadableStorage(StorageObjectKey key, byte[] content) : IStorageProvider
 {
     public StorageProviderId Id => StorageProviderId.Local;

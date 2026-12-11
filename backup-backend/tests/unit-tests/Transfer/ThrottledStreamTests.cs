@@ -13,7 +13,6 @@ public sealed class ThrottledStreamTests
     [InlineData(5_000_000L)]
     public async Task Paced_content_is_byte_identical_to_the_source(long? rate)
     {
-        // A real clock with a rate fast enough to finish quickly: the point is that pacing never alters, drops or reorders a byte.
         var source = Content(3 * 1024 * 1024 + 17);
         await using var stream = new ThrottledStream(new MemoryStream(source), new TransferRateLimiter(rate));
 
@@ -43,7 +42,6 @@ public sealed class ThrottledStreamTests
         Assert.Equal(10, await stream.ReadAsync(new byte[1000]));
         Assert.Equal(0, await stream.ReadAsync(new byte[1000]));
 
-        // Had the unused permission been kept, this would have to wait for the bucket to refill.
         Assert.Equal(TransferRateLimiter.Chunk(100_000), await limiter.AcquireAsync(1 << 20, default));
     }
 

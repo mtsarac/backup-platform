@@ -3,7 +3,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>A readable stream that yields a deterministic byte pattern of a fixed length, then optionally runs a hook (to fail or stall) instead of reporting the end.</summary>
 public sealed class PatternStream(long length, Func<CancellationToken, Task>? afterEnd = null) : Stream
 {
     private long _position;
@@ -94,10 +93,6 @@ public sealed class RecordingProgress : IProgress<long>
     }
 }
 
-/// <summary>
-/// Runs the test only where the current account may create symbolic links (always on Linux/macOS; on Windows only with the privilege or
-/// Developer Mode). The probe happens at discovery and the skip reason says so, so a missing capability is visible rather than a silent pass.
-/// </summary>
 public sealed class SymlinkFactAttribute : FactAttribute
 {
     public SymlinkFactAttribute()

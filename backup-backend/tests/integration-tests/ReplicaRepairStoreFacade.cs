@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both repair stores: tenant calls run bound to the tenant the call names, agent and worker calls on the platform-operations store.</summary>
 internal sealed class ReplicaRepairStoreFacade(DbContextOptions<PlatformDbContext> options) : IReplicaRepairStore, IReplicaRepairPlatformStore
 {
     private readonly PostgreSqlReplicaRepairPlatformStore _platform = new(options);

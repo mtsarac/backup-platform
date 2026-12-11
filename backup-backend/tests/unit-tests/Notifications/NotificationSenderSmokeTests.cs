@@ -13,7 +13,6 @@ using static BackupPlatform.UnitTests.Notifications.Support.NotificationTestData
 
 namespace BackupPlatform.UnitTests.Notifications;
 
-/// <summary>Real delivery over real sockets to isolated loopback servers: what actually goes on the wire, and what happens when the far side misbehaves.</summary>
 public sealed class WebhookDeliverySmokeTests : IDisposable
 {
     private readonly InMemorySecrets _secrets = new();
@@ -22,7 +21,6 @@ public sealed class WebhookDeliverySmokeTests : IDisposable
 
     public void Dispose() => _disposables.ForEach(disposable => disposable.Dispose());
 
-    /// <summary>The sender under test, allowed to reach <paramref name="port"/> (a test server's random port) and, unless <paramref name="allowLoopback"/> is false, the loopback range.</summary>
     private WebhookNotificationSender Sender(int port, bool allowLoopback = true)
     {
         var options = new NotificationOptions { AllowedPrivateNetworks = allowLoopback ? ["127.0.0.0/8"] : [], AdditionalHttpsPorts = [port] };
@@ -167,7 +165,6 @@ public sealed class WebhookDeliverySmokeTests : IDisposable
     [Fact]
     public async Task A_proxy_from_the_environment_cannot_be_used_to_bypass_the_guard()
     {
-        // The client ignores HTTPS_PROXY: if it did not, this request would be sent to the "proxy" instead of being refused.
         await using var proxy = new TestHttpsServer();
         var previous = Environment.GetEnvironmentVariable("HTTPS_PROXY");
         Environment.SetEnvironmentVariable("HTTPS_PROXY", proxy.Url("/").TrimEnd('/'));
@@ -272,7 +269,6 @@ public sealed class SmtpDeliverySmokeTests
         var header = message.Headers["List-Unsubscribe"]!;
         Assert.StartsWith("<https://backup.example.com/api/notifications/recipient/unsubscribe?token=", header);
         Assert.Equal("List-Unsubscribe=One-Click", message.Headers["List-Unsubscribe-Post"]);
-        // The person-facing link carries the same unsubscribe token in the fragment, so it is not part of any request line.
         Assert.DoesNotContain("?token=", message.TextBody);
         var page = message.TextBody!.Split('\n').Select(line => line.Trim()).Single(line => line.Contains("/recipient/unsubscribe#token="));
         var expected = new RecipientClaim(work.TenantId, work.ChannelId, RecipientAction.Unsubscribe, RecipientLinks.Fingerprint("ops@example.com"));
@@ -293,7 +289,6 @@ public sealed class SmtpDeliverySmokeTests
         var message = Parse(Assert.Single(server.Messages));
         Assert.Equal("[Backup Platform] E-posta adresinizi doğrulayın", message.Subject);
         Assert.DoesNotContain("bank", message.TextBody);
-        // The link a person opens keeps its token in the fragment (never sent to a server, so in no access log); the body has no query-string token at all.
         Assert.DoesNotContain("?token=", message.TextBody);
         var confirm = message.TextBody!.Split('\n').Select(line => line.Trim()).Single(line => line.Contains("/recipient/confirm#token="));
         Assert.Equal(new RecipientClaim(work.TenantId, work.ChannelId, RecipientAction.Confirm, RecipientLinks.Fingerprint("ops@example.com")), ClaimOf(confirm));
@@ -342,7 +337,6 @@ public sealed class SmtpDeliverySmokeTests
     [Fact]
     public async Task Required_encryption_is_never_silently_dropped()
     {
-        // The server offers no STARTTLS: a client that falls back to plaintext would deliver (and send credentials) in the clear.
         await using var server = new TestSmtpServer(TestSmtpTls.None);
         var (sender, _) = Create(server, SmtpSecurity.StartTls);
 

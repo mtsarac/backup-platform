@@ -10,7 +10,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>The agent's side of multi-destination runs: the request it builds from the snapshot, the result it reports, and the destination it names on the relay.</summary>
 public sealed class MultiDestinationTaskTests
 {
     private static readonly Guid Central = Guid.NewGuid();
@@ -76,7 +75,6 @@ public sealed class MultiDestinationTaskTests
         Assert.Equal(2, request.RequiredVerifiedReplicas);
         Assert.Equal(123L, request.MaxArtifactBytes);
         Assert.Equal([Central, Sftp, Drive], request.Destinations.Select(d => d.ConnectionId!.Value));
-        // Central is written by the agent's own provider; only sftp and Google Drive go through the relay, each bound to ITS destination.
         Assert.Null(request.Destinations[0].StorageOverride);
         Assert.Equal(["sftp", "google-drive"], storage.Destinations.Select(d => d.StorageProvider));
         Assert.Equal([Sftp, Drive], storage.Destinations.Select(d => d.StorageConnectionId!.Value));
@@ -124,7 +122,6 @@ public sealed class MultiDestinationTaskTests
         await Assert.ThrowsAsync<ArgumentException>(async () => await Factory().CreateAsync(snapshot, default));
     }
 
-    // ---- result mapping -----------------------------------------------------------------------------------------------------------------------
 
     private static readonly ContentChecksum SourceChecksum = new(ChecksumAlgorithm.Sha256, new string('a', 64));
     private static readonly ContentChecksum ArtifactChecksum = new(ChecksumAlgorithm.Sha256, new string('b', 64));
@@ -260,7 +257,6 @@ public sealed class MultiDestinationTaskTests
         Assert.Equal("InternalError", completion.FailureCode);
     }
 
-    // ---- relay ---------------------------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task The_relay_names_the_destination_of_each_provider_on_every_call()

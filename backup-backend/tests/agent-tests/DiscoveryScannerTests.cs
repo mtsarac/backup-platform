@@ -14,7 +14,6 @@ public sealed class DiscoveryScannerTests
 {
     private const string Secret = "S3cr3t-Pass-9f2c";
 
-    // ---- fakes ----------------------------------------------------------------------------------------------------
 
     private sealed class FakeDetector(string source, Func<DiscoveryDetectionContext, CancellationToken, Task<DetectionResult>> detect) : IInstanceDetector
     {
@@ -150,7 +149,6 @@ public sealed class DiscoveryScannerTests
 
     private static Task<AgentDiscoveryReport> ScanAsync(Rig rig, AgentDiscoveryPlan? plan = null) => rig.Scanner.ScanAsync(plan ?? new AgentDiscoveryPlan(), default);
 
-    // ---- detection, merge, status ---------------------------------------------------------------------------------
 
     [Fact]
     public async Task Instances_found_by_several_sources_merge_by_loopback_port_and_the_service_keeps_the_identity()
@@ -303,7 +301,6 @@ public sealed class DiscoveryScannerTests
         Assert.Equal(DiscoveryProtocol.MaximumInstancesPerReport, report.Instances.Count);
     }
 
-    // ---- the plan's budget ----------------------------------------------------------------------------------------
 
     [Fact]
     public async Task An_expired_budget_with_one_finished_source_is_partial_and_keeps_what_was_found()
@@ -365,7 +362,6 @@ public sealed class DiscoveryScannerTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan);
     }
 
-    // ---- enrichment and access ------------------------------------------------------------------------------------
 
     [Fact]
     public async Task Without_a_binding_an_instance_is_reported_as_credentials_required_and_no_provider_is_called()
@@ -568,7 +564,7 @@ public sealed class DiscoveryScannerTests
 
         var scan = ScanAsync(rig, plan);
         await twoEnriching.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        for (var i = 0; i < 50; i++) await Task.Yield(); // gives a third enrichment every chance to start while two are held
+        for (var i = 0; i < 50; i++) await Task.Yield();
         release.SetResult();
         var report = await scan;
 
@@ -587,13 +583,11 @@ public sealed class DiscoveryScannerTests
 
         var report = await ScanAsync(rig, new AgentDiscoveryPlan { Bindings = [Binding("mssql|service|default")] });
 
-        // The backend replaces its list by a reported one, so a cut list would turn the databases beyond the cut into "missing".
         var instance = Assert.Single(report.Instances);
         Assert.Null(instance.Databases);
         Assert.Equal("too_many_databases", instance.AccessReasonCode);
     }
 
-    // ---- secrets --------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task Neither_the_report_nor_the_logs_ever_contain_a_secret_connection_text_or_exception_message()

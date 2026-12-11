@@ -51,7 +51,6 @@ public sealed class DiscoveryReportValidatorTests
 
         Assert.False(DiscoveryReportValidator.TryValidate(report, out var field));
         Assert.NotNull(field);
-        // The error names the field, never the offending value.
         Assert.DoesNotContain("login failed", field, StringComparison.OrdinalIgnoreCase);
     }
 

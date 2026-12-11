@@ -8,7 +8,6 @@ using BackupPlatform.Agent.Core.Identity;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>A test that needs Windows. On any other OS it is reported as skipped (never as passed) with this reason.</summary>
 public sealed class WindowsFactAttribute : FactAttribute
 {
     public WindowsFactAttribute()
@@ -20,7 +19,6 @@ public sealed class WindowsFactAttribute : FactAttribute
     }
 }
 
-/// <summary>A test that needs an elevated Windows session (it creates a local account or does something else only an administrator may).</summary>
 public sealed class WindowsAdminFactAttribute : FactAttribute
 {
     public WindowsAdminFactAttribute()
@@ -36,7 +34,6 @@ public sealed class WindowsAdminFactAttribute : FactAttribute
     }
 }
 
-/// <summary>A test that creates symbolic links, which Windows allows only to elevated sessions or when Developer Mode is on.</summary>
 public sealed class WindowsSymlinkFactAttribute : FactAttribute
 {
     public WindowsSymlinkFactAttribute()
@@ -80,10 +77,8 @@ internal static class Capabilities
     });
 }
 
-/// <summary>A private scratch directory below the temp path. Disposing removes it, links included, without ever following a link out of it.</summary>
 internal sealed class TestDirectory : IDisposable
 {
-    /// <param name="baseDirectory">Where the scratch directory goes; the user's temp directory unless the test needs another account to reach it.</param>
     public TestDirectory(string? baseDirectory = null)
     {
         Root = Path.Combine(baseDirectory ?? Path.GetTempPath(), "bp_test_winstore_" + Guid.NewGuid().ToString("N")[..12]);
@@ -92,7 +87,6 @@ internal sealed class TestDirectory : IDisposable
 
     public string Root { get; }
 
-    /// <summary>The names of the entries directly inside <paramref name="directory"/>, ordered.</summary>
     public static string[] Names(string directory) =>
         Directory.GetFileSystemEntries(directory).Select(entry => Path.GetFileName(entry)).Order(StringComparer.Ordinal).ToArray();
 
@@ -133,7 +127,6 @@ internal sealed class TestDirectory : IDisposable
         var attributes = File.GetAttributes(path);
         if ((attributes & FileAttributes.ReparsePoint) != 0)
         {
-            // Removes the link itself, never its target.
             if ((attributes & FileAttributes.Directory) != 0)
             {
                 Directory.Delete(path);
@@ -176,7 +169,6 @@ internal static class Links
         }
     }
 
-    /// <summary>A junction needs no special privilege, so these checks run in every session.</summary>
     public static void Junction(string link, string target)
     {
         var result = Processes.Run("cmd.exe", ["/c", "mklink", "/J", link, target]);
@@ -220,7 +212,6 @@ internal static class Processes
 
 public sealed record ProcessResult(int ExitCode, string Output);
 
-/// <summary>The probe program of this test project, started as its own process (optionally as another local account).</summary>
 internal static class Probe
 {
     public static string Directory => Path.Combine(AppContext.BaseDirectory, "probe");
@@ -238,10 +229,6 @@ internal static class Probe
         AccountProbe.Run(account, Executable(probeDirectory), arguments);
 }
 
-/// <summary>
-/// A throw-away local account (a member of Users only) that exists for the duration of one test class, to prove what another Windows
-/// account can and cannot do. Needs an elevated session. Disposing deletes the account and its profile.
-/// </summary>
 public sealed class LocalAccount : IDisposable
 {
     private readonly string _probeCopy;
@@ -265,7 +252,6 @@ public sealed class LocalAccount : IDisposable
         try
         {
             _logonRight = new AccountLogonRight(Sid);
-            // The account must be able to start the probe; ProgramData grants Users read and execute.
             CopyTree(Probe.Directory, _probeCopy);
         }
         catch
@@ -282,7 +268,6 @@ public sealed class LocalAccount : IDisposable
 
     public SecureString SecurePassword { get; }
 
-    /// <summary>The directory the other account runs the probe from.</summary>
     public string ProbeDirectory => _probeCopy;
 
     public SecurityIdentifier Sid => (SecurityIdentifier)new NTAccount(Name).Translate(typeof(SecurityIdentifier));
@@ -294,7 +279,6 @@ public sealed class LocalAccount : IDisposable
         TestDirectory.DeleteTree(_probeCopy);
         _logonRight.Dispose();
         Processes.Run("net.exe", ["user", Name, "/delete"]);
-        // Removes the profile directory the logon created; best effort, the account itself is already gone.
         Processes.Run(
             "powershell.exe",
             [
@@ -351,7 +335,6 @@ internal static class Acl
         return identity.User!;
     }
 
-    /// <summary>Allows <paramref name="sid"/> to read the directory (inherited by everything in it), leaving the rest of its ACL as it is.</summary>
     public static void GrantRead(string directory, SecurityIdentifier sid)
     {
         var info = new DirectoryInfo(directory);
@@ -367,7 +350,6 @@ internal static class Acl
         file.SetAccessControl(security);
     }
 
-    /// <summary>The identities holding an allow rule, whether set or inherited, read independently of the production code under test.</summary>
     public static IReadOnlySet<SecurityIdentifier> AllowedPrincipals(FileSystemSecurity security) =>
         security.GetAccessRules(true, true, typeof(SecurityIdentifier))
             .Cast<FileSystemAccessRule>()

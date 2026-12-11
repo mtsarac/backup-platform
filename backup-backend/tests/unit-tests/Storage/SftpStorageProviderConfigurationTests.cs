@@ -141,17 +141,14 @@ public sealed class SftpStorageProviderConfigurationTests
         var options = new SftpStorageOptions("sftp.example.internal", 22, "user", "password", "/base", ValidFingerprint, tenantId, Guid.NewGuid());
         var resolver = new SftpPathResolver(options);
 
-        // Attempt scope key (ManagedBackupLayout)
         var attemptKey = new StorageObjectKey($"{tenantId:N}/job1/run1/attempt1/test.bak");
         var resolved = resolver.ResolveCheckedRemotePath(attemptKey);
         Assert.Equal($"/base/backup-platform/tenants/{tenantId:N}/connections/{options.ConnectionId:N}/{tenantId:N}/job1/run1/attempt1/test.bak", resolved);
 
-        // Probe key
         var probeKey = new StorageObjectKey($"tenants/{tenantId:N}/connection-tests/{Guid.NewGuid():N}.probe");
         var probeResolved = resolver.ResolveCheckedRemotePath(probeKey);
         Assert.Equal($"/base/backup-platform/tenants/{tenantId:N}/connections/{options.ConnectionId:N}/{probeKey.Value}", probeResolved);
 
-        // Foreign tenant rejected
         var foreignKey = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/att/test.bak");
         var ex = Assert.Throws<StorageException>(() => resolver.ResolveCheckedRemotePath(foreignKey));
         Assert.Equal(StorageFailureKind.AccessDenied, ex.Kind);

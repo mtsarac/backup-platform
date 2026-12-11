@@ -37,7 +37,6 @@ internal sealed class DeleteReplicaHarness : IAsyncDisposable
             externalFactory ? External : null);
     }
 
-    /// <summary>A delete of an external (SFTP or Drive) replica: the same managed key, addressed by its storage connection.</summary>
     public AgentTaskEnvelope ExternalEnvelope(string provider, string? target = null)
     {
         var envelope = Envelope();
@@ -102,7 +101,6 @@ internal sealed class DeletionTestClock : FakeTimeProvider
 }
 
 
-/// <summary>Hands out the instrumented filesystem provider for any external scope and records what was asked for.</summary>
 internal sealed class DeletionScopedStorageFactory(IStorageProvider provider) : ITaskStorageProviderFactory
 {
     public ConcurrentQueue<DirectStorageScope> Scopes { get; } = new();
@@ -148,7 +146,6 @@ internal sealed class RecordingDeletionResolver(LocalStorageProvider local, Reco
     }
 }
 
-/// <summary>Instrumentation only: storage outcomes always come from the real filesystem provider.</summary>
 internal sealed class RecordingDeletionProvider(IStorageProvider inner) : IStorageProvider
 {
     public ConcurrentQueue<string> Calls { get; } = new();

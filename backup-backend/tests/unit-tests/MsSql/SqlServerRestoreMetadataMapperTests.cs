@@ -7,7 +7,6 @@ public sealed class SqlServerRestoreMetadataMapperTests
 {
     private static readonly Guid Family = Guid.Parse("426B41DB-9CE3-41F8-A9FC-2E386EA17723");
 
-    /// <summary>A header row shaped like SQL Server 2025's (column names as the server sends them, types as the driver hands them over).</summary>
     private static Dictionary<string, object?> HeaderRow() => new(StringComparer.OrdinalIgnoreCase)
     {
         ["BackupName"] = null,
@@ -91,7 +90,6 @@ public sealed class SqlServerRestoreMetadataMapperTests
     [Fact]
     public void AnOldServersHeaderWithoutTheNewerColumnsIsToleratedAndTheMissingValuesAreUnknown()
     {
-        // SQL Server 2008 R2: no KeyAlgorithm, EncryptorThumbprint, EncryptorType, Containment, CompressionAlgorithm, TimeZone.
         var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             ["DatabaseName"] = "Legacy",

@@ -4,7 +4,6 @@ using BackupPlatform.BackupProviders.MSSQL.Restore;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>Isolated restore verification on a real SQL Server: restore into a disposable <c>bp_verify_*</c> database, prove it usable, drop it.</summary>
 [Collection(MsSqlCollection.Name)]
 public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixture) : IAsyncLifetime
 {
@@ -63,7 +62,6 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
         var source = await _harness.FullBackupAsync();
         var name = _harness.NewVerificationName();
         var plan = (await _harness.BuildRequestAsync(source, name, DatabaseRestoreMode.IsolatedVerification)).Plan;
-        // The provider never leaves a database restoring on purpose, so the state a cancelled restore leaves is made with the same statement and NORECOVERY.
         var statement = SqlServerRestoreCommandBuilder.BuildRestoreDatabase(name, source.ServerPath, plan.Mappings, replace: false, withChecksum: true, stats: false)
             .Replace(", RECOVERY", ", NORECOVERY", StringComparison.Ordinal);
         await fixture.ExecuteAsync(statement);
@@ -85,7 +83,6 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
         var page = (await fixture.QueryAsync(
             $"SELECT TOP (1) allocated_page_file_id, allocated_page_page_id FROM sys.dm_db_database_page_allocations(DB_ID({MsSqlRestoreHarness.Literal(name)}), OBJECT_ID({MsSqlRestoreHarness.Literal($"{quoted}.dbo.Notes")}), NULL, NULL, 'DETAILED') "
             + "WHERE page_type_desc = N'DATA_PAGE' ORDER BY allocated_page_page_id"))[0];
-        // Writes straight to the disk image of one data page (bypassing the buffer pool and the page checksum), then takes the database offline and back so nothing cached hides it.
         await fixture.ExecuteAsync($"ALTER DATABASE {quoted} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
         await fixture.ExecuteAsync($"DBCC WRITEPAGE({MsSqlRestoreHarness.Literal(name)}, {page[0]}, {page[1]}, 200, 4, 0xDEADBEEF, 1)");
         await fixture.ExecuteAsync($"ALTER DATABASE {quoted} SET OFFLINE WITH ROLLBACK IMMEDIATE");

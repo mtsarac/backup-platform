@@ -3,10 +3,6 @@ using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.UnitTests.Storage;
 
-/// <summary>
-/// The guard reads mountinfo files, so every case is a synthetic file: no mount is created and nothing outside the test directory is touched.
-/// The real mount behaviour is proved separately in an isolated mount namespace (issue 416).
-/// </summary>
 public sealed class CentralMountGuardTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "bp_test_mountguard_" + Guid.NewGuid().ToString("N"));

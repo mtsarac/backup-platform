@@ -1,10 +1,5 @@
 namespace BackupPlatform.ArchitectureTests;
 
-/// <summary>
-/// Notifications observe the platform; the platform never calls them. Backup and restore execution, the agent side, the other modules and the providers
-/// know nothing about notification delivery, so an SMTP, webhook or SMS failure has no code path into them. The notifications module in turn knows no
-/// other feature module: detectors that read platform facts live in infrastructure.
-/// </summary>
 public sealed class NotificationsBoundaryTests(DependencyGraphFixture fixture) : IClassFixture<DependencyGraphFixture>
 {
     private const string Notifications = "BackupPlatform.Notifications";

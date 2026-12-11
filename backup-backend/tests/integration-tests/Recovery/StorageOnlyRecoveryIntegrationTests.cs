@@ -7,11 +7,6 @@ using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.IntegrationTests.Recovery;
 
-/// <summary>
-/// Total loss with no platform database and no usable dump: the only inputs are the artifacts in central storage and the
-/// offline recovery shares. The artifact must describe itself well enough (engine archive header, recipients) to be
-/// decrypted and restored without any platform row.
-/// </summary>
 public sealed class StorageOnlyRecoveryIntegrationTests(PostgreSqlProviderFixture provider) : IClassFixture<PostgreSqlProviderFixture>, IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("bp643_storage_").FullName;
@@ -47,7 +42,6 @@ public sealed class StorageOnlyRecoveryIntegrationTests(PostgreSqlProviderFixtur
             await storage.PutAsync(key, artifact, new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
         }
 
-        // The server is gone: no platform database, no plaintext dump, no wrap key. Only storage and the shares remain.
         File.Delete(dump.AgentPath.Value);
         Assert.True(await storage.ExistsAsync(key, CancellationToken.None));
         using var recoveredKey = BpeRecoveryKey.FromShares([ceremony.Shares[0], ceremony.Shares[2], ceremony.Shares[4]]);

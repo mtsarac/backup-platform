@@ -8,7 +8,6 @@ namespace BackupPlatform.IntegrationTests;
 
 public sealed class PostgreSqlFixture : IAsyncLifetime
 {
-    // CREATE/DROP DATABASE wait for a checkpoint; on a shared server under a parallel suite that outlasts Npgsql's 30 s default and fails an otherwise passing test in teardown.
     internal const int DatabaseDdlTimeoutSeconds = 300;
 
     private static readonly Lazy<PostgreSqlTemplateDatabase> Template = new(() => new(GetAdministrativeConnectionString()));
@@ -68,7 +67,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public PlatformDbContext CreatePlatformContext() => PlatformOperationsDbContext.Create(Options);
 
-    /// <summary>Migrations belong to <see cref="PlatformDbContext"/> itself, not to the platform-operations subclass.</summary>
     public PlatformDbContext CreateMigrationContext() => CreateContext((TenantId?)null);
 
     public async Task ExecuteAsync(string sql)
@@ -103,7 +101,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 }
 
-// Migrate once per test process; every fixture still owns a separate database, including migration tests.
 internal sealed class PostgreSqlTemplateDatabase : IDisposable
 {
     private readonly string _databaseName = $"backup_platform_template_{Guid.NewGuid():N}";
@@ -144,7 +141,6 @@ internal sealed class PostgreSqlTemplateDatabase : IDisposable
             var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(builder.ConnectionString).Options;
             await using (var context = new PlatformDbContext(options, new MutableTenantContext(null)))
                 await context.Database.MigrateAsync();
-            // No source sessions may remain during cloning, and no test may connect to mutate the template.
             await using (var connection = new NpgsqlConnection(AdministrativeConnectionString))
             {
                 await connection.OpenAsync();
@@ -169,7 +165,6 @@ internal sealed class PostgreSqlTemplateDatabase : IDisposable
                 _disposed = true;
                 return;
             }
-            // ProcessExit cannot await; synchronous cleanup also handles a partially migrated source.
             using var connection = new NpgsqlConnection(AdministrativeConnectionString);
             connection.Open();
             using var command = new NpgsqlCommand($"DROP DATABASE \"{_databaseName}\" WITH (FORCE)", connection) { CommandTimeout = PostgreSqlFixture.DatabaseDdlTimeoutSeconds };

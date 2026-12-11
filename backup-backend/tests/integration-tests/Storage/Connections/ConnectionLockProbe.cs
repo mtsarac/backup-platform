@@ -6,7 +6,6 @@ using BackupPlatform.Storage;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>Only coordinates requests; every lookup, lock, mutation and audit still uses the real PostgreSQL store.</summary>
 internal sealed class ConnectionLockProbe(IStorageConnectionPlatformStore store) : IStorageConnectionPlatformStore, IStorageConnectionStore, IDisposable
 {
     private readonly ManualResetEventSlim _release = new(false);
@@ -41,7 +40,6 @@ internal sealed class ConnectionLockProbe(IStorageConnectionPlatformStore store)
         }
         return store.MutateAsync(id, tenantScope, (connection, changedAt) =>
         {
-            // This delegate is invoked only after the real store has acquired the tenant transaction lock.
             PlatformLocked.TrySetResult();
             if (!_release.Wait(TimeSpan.FromSeconds(20), cancellationToken)) throw new TimeoutException("The platform mutation was not released.");
             return mutation(connection, changedAt);

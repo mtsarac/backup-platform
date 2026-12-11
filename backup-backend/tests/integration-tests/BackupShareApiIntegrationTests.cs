@@ -58,7 +58,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var expiresAt = share.GetProperty("expiresAtUtc").GetDateTimeOffset();
             Assert.Equal(TimeSpan.FromHours(24), expiresAt - createdAt);
 
-            // Verify audit event
             await using var context = fixture.CreatePlatformContext();
             var audit = await context.AuditEvents
                 .AsNoTracking()
@@ -107,7 +106,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
         var (scenario, artifactId) = await SetupScenarioWithArtifactAsync(fixture);
         await using (scenario)
         {
-            // Delete replica to invalidate precondition
             await using (var context = fixture.CreatePlatformContext())
             {
                 var replica = await context.BackupReplicas.SingleAsync(r => r.ArtifactId == artifactId);
@@ -134,14 +132,12 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
         {
             var tenantB = await scenarioA.World.CreateTenantAsync();
 
-            // Tenant B probes Tenant A's artifact -> 404
             using var foreignArtifactProbe = await tenantB.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{BackupApiScenario.RootOf(tenantB)}/backup-artifacts/{artifactA}/shares",
                 new { durationHours = 24 });
             Assert.Equal(HttpStatusCode.NotFound, foreignArtifactProbe.StatusCode);
 
-            // Tenant A creates a share
             using var createShareResponse = await scenarioA.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenarioA.Root}/backup-artifacts/{artifactA}/shares",
@@ -149,17 +145,14 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, createShareResponse.StatusCode);
             var shareId = AgentWorld.ReadJson(createShareResponse).GetProperty("id").GetGuid();
 
-            // Tenant B probes Tenant A's share id -> 404
             using var foreignShareProbe = await tenantB.Admin.GetAsync(
                 $"{BackupApiScenario.RootOf(tenantB)}/backup-shares/{shareId}");
             Assert.Equal(HttpStatusCode.NotFound, foreignShareProbe.StatusCode);
 
-            // Nonexistent share in Tenant B also returns 404 (indistinguishable)
             using var missingShareProbe = await tenantB.Admin.GetAsync(
                 $"{BackupApiScenario.RootOf(tenantB)}/backup-shares/{Guid.NewGuid()}");
             Assert.Equal(HttpStatusCode.NotFound, missingShareProbe.StatusCode);
 
-            // Non-member access to Tenant A's routes -> 403 Forbidden
             var nonMember = await scenarioA.SessionAsync(member: false);
             using var forbiddenList = await nonMember.GetAsync($"{scenarioA.Root}/backup-shares");
             Assert.Equal(HttpStatusCode.Forbidden, forbiddenList.StatusCode);
@@ -172,7 +165,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
         var (scenario, artifactId) = await SetupScenarioWithArtifactAsync(fixture);
         await using (scenario)
         {
-            // Create share 1 (12 hours)
             using var response1 = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
@@ -180,7 +172,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, response1.StatusCode);
             var shareId1 = AgentWorld.ReadJson(response1).GetProperty("id").GetGuid();
 
-            // Create share 2 (48 hours)
             using var response2 = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
@@ -190,7 +181,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
 
             Assert.NotEqual(shareId1, shareId2);
 
-            // List shares for artifact
             using var artifactSharesResponse = await scenario.Admin.GetAsync(
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares");
             Assert.Equal(HttpStatusCode.OK, artifactSharesResponse.StatusCode);
@@ -198,7 +188,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var listForArtifact = artifactSharesDoc.EnumerateArray().ToList();
             Assert.Equal(2, listForArtifact.Count);
 
-            // List shares for tenant
             using var tenantSharesResponse = await scenario.Admin.GetAsync(
                 $"{scenario.Root}/backup-shares");
             Assert.Equal(HttpStatusCode.OK, tenantSharesResponse.StatusCode);
@@ -206,7 +195,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var listForTenant = tenantSharesDoc.EnumerateArray().ToList();
             Assert.True(listForTenant.Count >= 2);
 
-            // Get share detail
             using var detailResponse = await scenario.Admin.GetAsync(
                 $"{scenario.Root}/backup-shares/{shareId1}");
             Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
@@ -226,11 +214,9 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var platformSession = await scenario.World.SignInAsync(platformAccount);
 
-            // 1. Cross-tenant list API denied to UserAdmin (403)
             using var userAdminListAttempt = await scenario.Admin.GetAsync("/api/platform/backup-shares");
             Assert.Equal(HttpStatusCode.Forbidden, userAdminListAttempt.StatusCode);
 
-            // 2. UserAdmin cannot call platform share creation (403)
             using var userAdminCreateAttempt = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 "/api/platform/backup-shares",
@@ -243,7 +229,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
                 });
             Assert.Equal(HttpStatusCode.Forbidden, userAdminCreateAttempt.StatusCode);
 
-            // 3. PlatformAdmin creates share for arbitrary tenant without membership
             var createRequest = new
             {
                 tenantId = scenario.Setup.Tenant.Id.Value,
@@ -267,7 +252,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal("Active", createdShare.GetProperty("status").GetString());
             Assert.Equal("Platform investigation", createdShare.GetProperty("reason").GetString());
 
-            // 4. Distinct audit marking recorded
             await using var context = fixture.CreatePlatformContext();
             var audit = await context.AuditEvents
                 .AsNoTracking()
@@ -284,44 +268,37 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(platformAccount.UserId.ToString(), details.RootElement.GetProperty("actor").GetString());
             Assert.Equal(scenario.Setup.Tenant.Id.Value.ToString("D"), details.RootElement.GetProperty("tenant").GetString());
 
-            // 5. Cross-tenant list API for PlatformAdmin with tenant and status filters
             using var listAllResponse = await platformSession.GetAsync("/api/platform/backup-shares");
             Assert.Equal(HttpStatusCode.OK, listAllResponse.StatusCode);
             var allShares = AgentWorld.ReadJson(listAllResponse).EnumerateArray().ToList();
             Assert.Contains(allShares, s => s.GetProperty("id").GetGuid() == shareId);
 
-            // Filter by tenantId
             using var listTenantResponse = await platformSession.GetAsync($"/api/platform/backup-shares?tenantId={scenario.Setup.Tenant.Id.Value}");
             Assert.Equal(HttpStatusCode.OK, listTenantResponse.StatusCode);
             var tenantShares = AgentWorld.ReadJson(listTenantResponse).EnumerateArray().ToList();
             Assert.All(tenantShares, s => Assert.Equal(scenario.Setup.Tenant.Id.Value, s.GetProperty("tenantId").GetGuid()));
             Assert.Contains(tenantShares, s => s.GetProperty("id").GetGuid() == shareId);
 
-            // Filter by non-existent tenant returns empty
             using var emptyTenantResponse = await platformSession.GetAsync($"/api/platform/backup-shares?tenantId={Guid.NewGuid()}");
             Assert.Equal(HttpStatusCode.OK, emptyTenantResponse.StatusCode);
             Assert.Empty(AgentWorld.ReadJson(emptyTenantResponse).EnumerateArray());
 
-            // Filter by status=Active
             using var listActiveResponse = await platformSession.GetAsync("/api/platform/backup-shares?status=Active");
             Assert.Equal(HttpStatusCode.OK, listActiveResponse.StatusCode);
             var activeShares = AgentWorld.ReadJson(listActiveResponse).EnumerateArray().ToList();
             Assert.Contains(activeShares, s => s.GetProperty("id").GetGuid() == shareId);
 
-            // Filter by status=Expired does not contain our active share
             using var listExpiredResponse = await platformSession.GetAsync("/api/platform/backup-shares?status=Expired");
             Assert.Equal(HttpStatusCode.OK, listExpiredResponse.StatusCode);
             var expiredShares = AgentWorld.ReadJson(listExpiredResponse).EnumerateArray().ToList();
             Assert.DoesNotContain(expiredShares, s => s.GetProperty("id").GetGuid() == shareId);
 
-            // Detail endpoint for PlatformAdmin
             using var platformDetailResponse = await platformSession.GetAsync($"/api/platform/backup-shares/{shareId}");
             Assert.Equal(HttpStatusCode.OK, platformDetailResponse.StatusCode);
             var platformDetail = AgentWorld.ReadJson(platformDetailResponse);
             Assert.Equal(shareId, platformDetail.GetProperty("id").GetGuid());
             Assert.Equal("PlatformAdmin", platformDetail.GetProperty("createdByRole").GetString());
 
-            // 6. Tenant UserAdmin sees PlatformAdmin-created share in Paylaşımlarım
             using var tenantUserAdminListResponse = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares");
             Assert.Equal(HttpStatusCode.OK, tenantUserAdminListResponse.StatusCode);
             var visibleShares = AgentWorld.ReadJson(tenantUserAdminListResponse).EnumerateArray().ToList();
@@ -344,7 +321,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
             var shareId = AgentWorld.ReadJson(createResponse).GetProperty("id").GetGuid();
 
-            // Extend to 48 hours from creation
             using var extendResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
@@ -357,7 +333,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(TimeSpan.FromHours(48), newExpiry - createdAt);
             Assert.Equal("Active", extended.GetProperty("status").GetString());
 
-            // Verify audit event
             await using var context = fixture.CreatePlatformContext();
             var audit = await context.AuditEvents
                 .AsNoTracking()
@@ -388,7 +363,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
             var shareId = AgentWorld.ReadJson(createResponse).GetProperty("id").GetGuid();
 
-            // Cannot shorten to 12 hours
             using var shortenResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
@@ -397,7 +371,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var shortenErr = AgentWorld.ReadJson(shortenResponse);
             Assert.Equal("cannot_shorten", shortenErr.GetProperty("error").GetString());
 
-            // Cannot exceed 72 hours (e.g. 80 hours)
             using var exceedResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
@@ -443,7 +416,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
             var shareId = AgentWorld.ReadJson(createResponse).GetProperty("id").GetGuid();
 
-            // Revoke share
             using var revokeResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/revoke",
@@ -455,7 +427,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.NotNull(revoked.GetProperty("revokedAtUtc").GetString());
             Assert.Equal(scenario.Setup.Account.UserId.Value, revoked.GetProperty("revokedByUserId").GetGuid());
 
-            // Verify audit event
             await using var context = fixture.CreatePlatformContext();
             var audit = await context.AuditEvents
                 .AsNoTracking()
@@ -470,14 +441,12 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal("Inspection complete", details.RootElement.GetProperty("reason").GetString());
             Assert.Equal("revoked", details.RootElement.GetProperty("result").GetString());
 
-            // Revoked share cannot be extended
             using var extendRevokedResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
                 new { durationHours = 48 });
             Assert.Equal(HttpStatusCode.Conflict, extendRevokedResponse.StatusCode);
 
-            // Revoked share cannot be revoked again
             using var revokeAgainResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/revoke",
@@ -492,7 +461,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
         var (scenario, artifactId) = await SetupScenarioWithArtifactAsync(fixture);
         await using (scenario)
         {
-            // Create UserAdmin-created share
             using var uaCreateResp = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-artifacts/{artifactId}/shares",
@@ -500,11 +468,9 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, uaCreateResp.StatusCode);
             var uaShareId = AgentWorld.ReadJson(uaCreateResp).GetProperty("id").GetGuid();
 
-            // Create PlatformAdmin user and session
             var paAccount = await scenario.World.SeedUserAsync(platformAdmin: true);
             var paSession = await scenario.World.SignInAsync(paAccount);
 
-            // Seed a PlatformAdmin-created share directly in DB
             var paShareId = Guid.NewGuid();
             await using (var context = fixture.CreatePlatformContext())
             {
@@ -521,26 +487,21 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
                 await context.SaveChangesAsync();
             }
 
-            // 1. UserAdmin against PlatformAdmin-created share:
-            // - Read GET is ALLOWED
             using var getPaShareResp = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares/{paShareId}");
             Assert.Equal(HttpStatusCode.OK, getPaShareResp.StatusCode);
 
-            // - Extend is FORBIDDEN (403)
             using var uaExtendPaResp = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{paShareId}/extend",
                 new { durationHours = 48 });
             Assert.Equal(HttpStatusCode.Forbidden, uaExtendPaResp.StatusCode);
 
-            // - Revoke is FORBIDDEN (403)
             using var uaRevokePaResp = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{paShareId}/revoke",
                 new { });
             Assert.Equal(HttpStatusCode.Forbidden, uaRevokePaResp.StatusCode);
 
-            // 2. Cross-tenant UserAdmin:
             var otherTenant = await scenario.World.CreateTenantAsync();
             using var crossTenantExtendResp = await otherTenant.Admin.SendAsync(
                 HttpMethod.Post,
@@ -554,14 +515,12 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
                 new { });
             Assert.Equal(HttpStatusCode.NotFound, crossTenantRevokeResp.StatusCode);
 
-            // 3. PlatformAdmin can extend and revoke UserAdmin-created share
             using var paExtendUaResp = await paSession.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{uaShareId}/extend",
                 new { durationHours = 48 });
             Assert.Equal(HttpStatusCode.OK, paExtendUaResp.StatusCode);
 
-            // 4. PlatformAdmin can extend and revoke PlatformAdmin-created share
             using var paExtendPaResp = await paSession.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{paShareId}/extend",
@@ -597,18 +556,15 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, resp2.StatusCode);
             var shareId2 = AgentWorld.ReadJson(resp2).GetProperty("id").GetGuid();
 
-            // Revoke Share 1
             using var revokeResp = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId1}/revoke",
                 new { });
             Assert.Equal(HttpStatusCode.OK, revokeResp.StatusCode);
 
-            // Verify Share 1 is revoked
             using var check1 = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares/{shareId1}");
             Assert.Equal("Revoked", AgentWorld.ReadJson(check1).GetProperty("status").GetString());
 
-            // Verify Share 2 is untouched and still Active
             using var check2 = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares/{shareId2}");
             var share2Doc = AgentWorld.ReadJson(check2);
             Assert.Equal("Active", share2Doc.GetProperty("status").GetString());
@@ -629,7 +585,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
             var shareId = AgentWorld.ReadJson(createResponse).GetProperty("id").GetGuid();
 
-            // Launch parallel extend and revoke requests
             var extendTask = scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
@@ -645,17 +600,14 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             using var extendResult = await extendTask;
             using var revokeResult = await revokeTask;
 
-            // Regardless of whether extend succeeded or failed due to race, revoke MUST succeed
             Assert.Equal(HttpStatusCode.OK, revokeResult.StatusCode);
 
-            // The share in the store MUST be revoked and NEVER active
             using var finalGet = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares/{shareId}");
             Assert.Equal(HttpStatusCode.OK, finalGet.StatusCode);
             var finalDoc = AgentWorld.ReadJson(finalGet);
             Assert.Equal("Revoked", finalDoc.GetProperty("status").GetString());
             Assert.NotNull(finalDoc.GetProperty("revokedAtUtc").GetString());
 
-            // Extending now is strictly rejected
             using var postRevokeExtend = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",

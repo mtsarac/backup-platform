@@ -112,17 +112,14 @@ public sealed class ArtifactEncryptionPolicyTests
     [Fact]
     public async Task RecoveryRecipientsAreOnlyAcceptedAsTheKeysTheBackendIssues()
     {
-        // platform recovery key not configured, a recipient claims one
         var (orchestrator, _, identity, store) = SetupWithStore("Required");
         await Assert.ThrowsAsync<ArgumentException>(() => orchestrator.CompleteAsync(identity, store.Run.CurrentAttempt.Id,
             Success(ArtifactFormats.Bpe2, Wrap, Recipient(BackupRecipientTypes.PlatformRecovery, PlatformKeyId, 1)), default));
-        // configured, but the agent reports another key id or version
         (orchestrator, _, identity, store) = SetupWithStore("Required", Platform());
         await Assert.ThrowsAsync<ArgumentException>(() => orchestrator.CompleteAsync(identity, store.Run.CurrentAttempt.Id,
             Success(ArtifactFormats.Bpe2, Wrap, Recipient(BackupRecipientTypes.PlatformRecovery, TenantKeyId, 1)), default));
         await Assert.ThrowsAsync<ArgumentException>(() => orchestrator.CompleteAsync(identity, store.Run.CurrentAttempt.Id,
             Success(ArtifactFormats.Bpe2, Wrap, Recipient(BackupRecipientTypes.PlatformRecovery, PlatformKeyId, 9)), default));
-        // the tenant has no recovery key, or another one
         await Assert.ThrowsAsync<ArgumentException>(() => orchestrator.CompleteAsync(identity, store.Run.CurrentAttempt.Id,
             Success(ArtifactFormats.Bpe2, Wrap, Recipient(BackupRecipientTypes.TenantRecovery, TenantKeyId, 2)), default));
         (orchestrator, _, identity, store) = SetupWithStore("Required", Platform(), TenantKey());

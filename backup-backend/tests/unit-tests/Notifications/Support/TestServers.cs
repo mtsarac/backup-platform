@@ -9,7 +9,6 @@ namespace BackupPlatform.UnitTests.Notifications.Support;
 
 internal static class TestCertificate
 {
-    /// <summary>A throwaway self-signed certificate for the isolated test servers; clients under test trust it only through an explicit test seam.</summary>
     public static X509Certificate2 Create()
     {
         using var key = RSA.Create(2048);
@@ -30,7 +29,6 @@ internal sealed record ReceivedRequest(string Method, string Path, IReadOnlyDict
 
 internal sealed record TestResponse(int Status, IReadOnlyDictionary<string, string>? Headers = null);
 
-/// <summary>An isolated HTTPS endpoint on loopback: records every request and answers with whatever the test's handler decides.</summary>
 internal sealed class TestHttpsServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -91,7 +89,6 @@ internal sealed class TestHttpsServer : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or SocketException or System.Security.Authentication.AuthenticationException or ObjectDisposedException)
         {
-            // A client that hangs up (or refuses our certificate) is a test scenario, not a server failure.
         }
     }
 
@@ -106,7 +103,6 @@ internal sealed class TestHttpsServer : IAsyncDisposable
 
 public enum TestSmtpTls { None, Implicit, StartTls }
 
-/// <summary>An isolated SMTP server on loopback with scriptable replies. It records accepted messages and authentication attempts.</summary>
 internal sealed class TestSmtpServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -127,7 +123,6 @@ internal sealed class TestSmtpServer : IAsyncDisposable
     public (string User, string Password)? Credentials { get; }
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
     public int Connections => Volatile.Read(ref _connections);
-    /// <summary>The reply to DATA's end, for example <c>451 try later</c>.</summary>
     public string DataReply { get; set; } = "250 queued";
     public List<string> Messages { get; } = [];
     public List<string> AuthAttempts { get; } = [];
@@ -214,7 +209,6 @@ internal sealed class TestSmtpServer : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or SocketException or System.Security.Authentication.AuthenticationException or ObjectDisposedException or FormatException)
         {
-            // The client under test may abort (for example when it refuses our certificate or the missing STARTTLS).
         }
     }
 

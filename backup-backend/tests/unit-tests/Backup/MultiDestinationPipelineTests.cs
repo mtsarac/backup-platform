@@ -6,7 +6,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>One engine backup, one artifact, N independently transferred and verified copies, driven through the real pipeline with fake storages.</summary>
 public sealed class MultiDestinationPipelineTests : IDisposable
 {
     private readonly PipelineHarness _h = new();
@@ -120,7 +119,6 @@ public sealed class MultiDestinationPipelineTests : IDisposable
         Assert.Empty(store.Objects);
     }
 
-    /// <summary>The agent upload ceiling is the aggregate of the agent's uploads only because a run writes its destinations one after another; this fails when they start to overlap.</summary>
     [Fact]
     public async Task Destinations_are_uploaded_one_after_another_never_at_the_same_time()
     {
@@ -174,7 +172,6 @@ public sealed class MultiDestinationPipelineTests : IDisposable
         Assert.Equal(PipelineHarness.BackupBytes, Assert.Single(stores[0].Objects).Value);
         Assert.Empty(stores[1].Objects);
 
-        // Storage refuses to overwrite: the first destination's object from before the pause is verified, never rewritten.
         stores[1].OnPut = null;
         var resumed = await _h.RunAsync(request with { ResumeTransfer = true, PauseToken = default });
 
@@ -231,7 +228,6 @@ public sealed class MultiDestinationPipelineTests : IDisposable
             Assert.Equal(artifact.Checksum, destination.Replica!.Checksum);
             Assert.Equal(artifact.SizeBytes, destination.Replica.SizeBytes);
         });
-        // Every destination received the complete artifact, from a stream of its own.
         Assert.All(stores, store => Assert.Equal(PipelineHarness.BackupBytes, Assert.Single(store.Objects).Value));
         Assert.Equal(destinations.Select(d => d.ConnectionId), result.Destinations.Select(d => d.Destination.ConnectionId));
         Assert.Empty(_h.StagedFiles);
@@ -497,7 +493,6 @@ public sealed class MultiDestinationPipelineTests : IDisposable
         {
             using var buffer = new MemoryStream();
             await content.CopyToAsync(buffer, ct);
-            // Tamper with the shared staged file between destinations.
             var staged = Directory.GetFiles(_h.StagingDirectory).Single();
             await File.AppendAllTextAsync(staged, "tampered", ct);
             return new StorageObjectMetadata(new StorageLocation(first.Id, key), buffer.Length, InMemoryStorage.Checksum(buffer.ToArray()), DateTimeOffset.UtcNow);

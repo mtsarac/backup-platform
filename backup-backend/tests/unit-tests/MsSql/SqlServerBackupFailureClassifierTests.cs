@@ -30,7 +30,6 @@ public sealed class SqlServerBackupFailureClassifierTests
     [Fact]
     public void TheCauseDecidesNotTheGenericTerminatingAbnormallyThatFollowsIt()
     {
-        // Observed shape of a real failure: the cause (3203 or 3201) first, then 3013 "terminating abnormally".
         Assert.Equal(SqlServerBackupReasons.BackupFileUnreadable, SqlServerBackupFailureClassifier.Classify(SqlServerStatement.Verify, [3203, 3013]).Reason);
         Assert.Equal(SqlServerBackupReasons.StagingWriteFailed, SqlServerBackupFailureClassifier.Classify(SqlServerStatement.Backup, [3201, 3013]).Reason);
         Assert.Equal(SqlServerBackupReasons.BackupFailed, SqlServerBackupFailureClassifier.Classify(SqlServerStatement.Backup, [3013]).Reason);

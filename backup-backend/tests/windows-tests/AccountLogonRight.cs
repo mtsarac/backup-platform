@@ -4,7 +4,6 @@ using System.Security.Principal;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>Grants only the disposable test account the batch-logon right needed by Task Scheduler; removes it on disposal.</summary>
 internal sealed class AccountLogonRight : IDisposable
 {
     private readonly byte[] _sid;

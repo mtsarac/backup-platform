@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>With <c>AgentSecurity:Mtls:RequireCertificate</c> every agent route authenticates by client certificate only. The route table is enumerated, so a new agent route cannot slip past.</summary>
 public sealed class AgentCertificateRequiredIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string IdentityOid = "1.3.6.1.4.1.57264.1.1";
@@ -111,7 +110,6 @@ public sealed class AgentCertificateRequiredIntegrationTests(PostgreSqlFixture f
         using var key = RSA.Create(2048);
         var csr = new CertificateRequest("CN=backup-agent", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequestPem();
 
-        // First-time bootstrap: /me works with bearer alone, and a malformed CSR does not lock out bootstrap before a certificate is issued.
         Assert.Equal(200, await CallAsync(world, "GET", "/api/agent/me", null, bearerA));
         using (var badCsr = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", agentA.CredentialId, agentA.Secret, body: new { signingRequestPem = "not-a-valid-csr" }))
         {
@@ -119,13 +117,11 @@ public sealed class AgentCertificateRequiredIntegrationTests(PostgreSqlFixture f
         }
         Assert.Equal(200, await CallAsync(world, "GET", "/api/agent/me", null, bearerA));
 
-        // First valid certificate enrollment succeeds and binds the agent to client certificates.
         using var certA = await IssueAsync(world, agentA);
         using var certB = await IssueAsync(world, agentB);
         using var foreign = SelfSigned("CN=foreign-issuer", identity: null);
         using var forged = SelfSigned("CN=backup-agent-" + agentA.AgentId.ToString("N"), identity: agentA);
 
-        // Stolen active bearer alone is now refused on /me, /certificate/enroll, and /credential/rotate.
         Assert.Equal(401, await CallAsync(world, "GET", "/api/agent/me", null, bearerA));
         using (var stolenEnroll = await world.SendAgentAsync(HttpMethod.Post, "/api/agent/certificate/enroll", agentA.CredentialId, agentA.Secret, body: new { signingRequestPem = csr }))
         {
@@ -133,17 +129,14 @@ public sealed class AgentCertificateRequiredIntegrationTests(PostgreSqlFixture f
         }
         Assert.Equal(401, await CallAsync(world, "POST", "/api/agent/credential/rotate", null, bearerA));
 
-        // Foreign or forged certificate with stolen bearer is also refused on /me and /certificate/enroll.
         Assert.Equal(401, await CallAsync(world, "GET", "/api/agent/me", foreign, bearerA));
         Assert.Equal(401, await CallAsync(world, "GET", "/api/agent/me", forged, bearerA));
         Assert.Equal(401, await CallWithBodyAsync(world, "/api/agent/certificate/enroll", foreign, bearerA, new { signingRequestPem = csr }));
         Assert.Equal(401, await CallWithBodyAsync(world, "/api/agent/certificate/enroll", forged, bearerA, new { signingRequestPem = csr }));
 
-        // Valid certificate continues to work for /me and in-process certificate renewal without bearer.
         Assert.Equal(200, await CallAsync(world, "GET", "/api/agent/me", certA, null));
         Assert.Equal(200, await CallWithBodyAsync(world, "/api/agent/certificate/enroll", certA, null, new { signingRequestPem = csr }));
 
-        // Credential rotation started with certA produces a pending bearer; that pending bearer is still refused without certA or with another agent's cert.
         var rotateResponse = await world.Factory.Server.SendAsync(context =>
         {
             context.Request.Scheme = "https";
@@ -162,7 +155,6 @@ public sealed class AgentCertificateRequiredIntegrationTests(PostgreSqlFixture f
         Assert.Equal(401, await CallWithBodyAsync(world, "/api/agent/certificate/enroll", certA, bearerA, new { signingRequestPem = csr }));
         Assert.Equal(200, await CallWithBodyAsync(world, "/api/agent/certificate/enroll", certA, pendingBearer, new { signingRequestPem = csr }));
 
-        // Pre-existing agent migrated with CertificateBound=false becomes certificate-bound on its first valid certificate authentication.
         await fixture.ExecuteAsync($"UPDATE agents SET \"CertificateBound\" = FALSE WHERE \"Id\" = '{agentB.AgentId:D}'");
         var bearerB = AgentAuthorizationScheme.FormatHeaderValue(agentB.CredentialId, agentB.Secret);
         Assert.Equal(200, await CallAsync(world, "GET", "/api/agent/me", certB, null));

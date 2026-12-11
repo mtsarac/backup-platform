@@ -5,10 +5,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>
-/// The read-only half of a restore against a real SQL Server: HEADERONLY, FILELISTONLY and VERIFYONLY of real backup files, and how a file
-/// the server cannot use is reported. Every file a test creates is removed again; the fixture sweeps anything a failed test leaves.
-/// </summary>
 [Collection(MsSqlCollection.Name)]
 public sealed class MsSqlRestoreInspectionIntegrationTests(MsSqlFixture fixture, ITestOutputHelper output) : IAsyncLifetime
 {

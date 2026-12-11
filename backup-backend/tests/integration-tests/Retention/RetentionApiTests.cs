@@ -6,16 +6,11 @@ using static BackupPlatform.IntegrationTests.RetentionApiSupport;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Retention policy, artifact views and the manual delete/cancel-delete endpoints as operators see them over HTTP. The retention worker is
-/// disabled in this suite (the default of the test host): nothing here may depend on a background process, and a delete request must never be physical.
-/// </summary>
 public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan DefaultKeep = TimeSpan.FromDays(30);
     private static readonly TimeSpan DefaultGrace = TimeSpan.FromHours(24);
 
-    // ---- policy on jobs and runs ----
 
     [Fact]
     public async Task AJobWithoutAPolicyGetsThePlatformDefaultsAndItsRunSnapshotsThem()
@@ -47,8 +42,8 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
     }
 
     [Theory]
-    [InlineData(60d, null)]      // keep below the platform minimum (one hour)
-    [InlineData(null, 60d)]      // a window to undo a deletion below the minimum
+    [InlineData(60d, null)]
+    [InlineData(null, 60d)]
     [InlineData(0d, null)]
     [InlineData(-5d, null)]
     [InlineData(null, 0d)]
@@ -130,7 +125,6 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(second.AcceptedAt + TimeSpan.FromHours(10), ArtifactOf(secondRun).GetProperty("retentionExpiresAt").GetDateTimeOffset());
     }
 
-    // ---- what a run shows about its backup ----
 
     [Fact]
     public async Task ExpirationIsTheBackendAcceptanceTimePlusKeepForNotTheAgentsOwnTimestamp()
@@ -139,13 +133,12 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         await using var scenario = await CreateAsync(fixture, clock: clock);
         var jobId = await CreateJobAsync(scenario, Policy(true, 7200, 3600));
 
-        // Inside the 2-minute lease: a completion that arrives after the lease ran out is rightly refused.
         var backup = await AcceptBackupAsync(scenario, jobId, agentWorkTakes: TimeSpan.FromSeconds(90));
 
         var artifact = ArtifactOf(await scenario.RunAsync(backup.RunId));
         Assert.Equal(backup.AcceptedAt, artifact.GetProperty("acceptedAt").GetDateTimeOffset());
         Assert.Equal(backup.AcceptedAt + TimeSpan.FromHours(2), artifact.GetProperty("retentionExpiresAt").GetDateTimeOffset());
-        Assert.True(artifact.GetProperty("createdAt").GetDateTimeOffset() < backup.AcceptedAt); // the agent's own time is earlier and ignored
+        Assert.True(artifact.GetProperty("createdAt").GetDateTimeOffset() < backup.AcceptedAt);
         Assert.Equal("Available", artifact.GetProperty("state").GetString());
         var replica = ReplicaOf(artifact);
         Assert.Equal("Available", replica.GetProperty("status").GetString());
@@ -154,7 +147,6 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(backup.Key, replica.GetProperty("key").GetString());
     }
 
-    // ---- who may do what ----
 
     [Fact]
     public async Task ViewersReadArtifactsButOnlyAdministratorsMayDeleteCancelOrChangeRetention()
@@ -205,11 +197,10 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(HttpStatusCode.NotFound, cancel.StatusCode);
         Assert.Empty(AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray());
         Assert.Equal(0, AgentWorld.ReadJson(list).GetProperty("totalCount").GetInt64());
-        Assert.Equal(HttpStatusCode.Forbidden, viaVictimRoute.StatusCode); // not a member of that tenant at all
+        Assert.Equal(HttpStatusCode.Forbidden, viaVictimRoute.StatusCode);
         Assert.Equal("Available", (await ArtifactAsync(scenario, backup.ArtifactId)).GetProperty("state").GetString());
     }
 
-    // ---- listing ----
 
     [Fact]
     public async Task ListingFiltersByJobValidatesTheLimitAndNeverDropsAnArtifactThatIsBeingDeleted()
@@ -227,7 +218,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         using var tooMany = await scenario.Admin.GetAsync(scenario.Root + "/backup-artifacts?pageSize=101");
         using var none = await scenario.Admin.GetAsync(scenario.Root + "/backup-artifacts?pageSize=0");
 
-        Assert.Equal(new[] { b.ArtifactId, a.ArtifactId }, AgentWorld.ReadJson(all).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToArray()); // newest first
+        Assert.Equal(new[] { b.ArtifactId, a.ArtifactId }, AgentWorld.ReadJson(all).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToArray());
         Assert.Equal(2, AgentWorld.ReadJson(all).GetProperty("totalCount").GetInt64());
         Assert.Equal(1, AgentWorld.ReadJson(all).GetProperty("page").GetInt32());
         Assert.Equal(25, AgentWorld.ReadJson(all).GetProperty("pageSize").GetInt32());
@@ -275,7 +266,6 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal(1, AgentWorld.ReadJson(empty).GetProperty("totalCount").GetInt64());
     }
 
-    // ---- manual delete and cancel ----
 
     [Fact]
     public async Task ADeleteRequestOnlyStartsTheGracePeriodAndRepeatingItChangesNothing()
@@ -293,7 +283,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         Assert.Equal("Manual", artifact.GetProperty("deleteReason").GetString());
         var replica = ReplicaOf(artifact);
         Assert.Equal("DeletePending", replica.GetProperty("status").GetString());
-        Assert.True(replica.GetProperty("usable").GetBoolean()); // still intact and restorable during the grace period
+        Assert.True(replica.GetProperty("usable").GetBoolean());
         Assert.Equal(backup.Key, replica.GetProperty("key").GetString());
         Assert.Equal(requestedAt, replica.GetProperty("deleteRequestedAt").GetDateTimeOffset());
         Assert.Equal(requestedAt + DefaultGrace, replica.GetProperty("deleteAfter").GetDateTimeOffset());
@@ -303,7 +293,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         using var second = await DeleteArtifactAsync(scenario, backup.ArtifactId);
 
         Assert.Equal(HttpStatusCode.Accepted, second.StatusCode);
-        Assert.Equal(requestedAt + DefaultGrace, ReplicaOf(AgentWorld.ReadJson(second)).GetProperty("deleteAfter").GetDateTimeOffset()); // the grace is not extended
+        Assert.Equal(requestedAt + DefaultGrace, ReplicaOf(AgentWorld.ReadJson(second)).GetProperty("deleteAfter").GetDateTimeOffset());
     }
 
     [Fact]
@@ -325,7 +315,7 @@ public sealed class RetentionApiTests(PostgreSqlFixture fixture) : IClassFixture
         var replica = ReplicaOf(artifact);
         Assert.Equal("Available", replica.GetProperty("status").GetString());
         Assert.True(IsNull(replica, "deleteAfter"));
-        Assert.True(IsNull(artifact, "retentionPinnedAt")); // it had not expired: nothing to pin
+        Assert.True(IsNull(artifact, "retentionPinnedAt"));
 
         using var again = await CancelDeleteAsync(scenario, backup.ArtifactId);
         using var unknown = await CancelDeleteAsync(scenario, Guid.NewGuid());

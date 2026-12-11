@@ -54,7 +54,6 @@ public sealed class ReplicaRepairDurableIntentUnitTests
         var store = new FakeRepairStore();
         var provider = new FakeStorageProvider(ArtifactData, Checksum)
         {
-            // Simulate SFTP/Google Drive idempotent PUT returning metadata without reading content stream
             SimulateIdempotentPutWithoutConsumingStream = true
         };
 
@@ -123,9 +122,9 @@ public sealed class ReplicaRepairDurableIntentUnitTests
     }
 
     [Theory]
-    [InlineData(false, false, 1, 0)] // deletion could not be confirmed: a durable orphan is recorded
-    [InlineData(true, false, 0, 1)]  // deletion succeeded: nothing to track
-    [InlineData(false, true, 0, 0)]  // object already gone (NotFound): absence counts as verified
+    [InlineData(false, false, 1, 0)]
+    [InlineData(true, false, 0, 1)]
+    [InlineData(false, true, 0, 0)]
     public async Task VerifyAsync_WhenThrowsException_PerformsFencedCleanup_And_RecordsDurableOrphan_OnlyIfDeletionUnconfirmed(bool deleteResult, bool deleteNotFound, int expectedOrphans, int expectedDeletes)
     {
         var time = new FakeTimeProvider(T0);
@@ -199,7 +198,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
         };
         var provider = new FakeStorageProvider(ArtifactData, Checksum)
         {
-            DeleteResult = false // Cannot confirm delete
+            DeleteResult = false
         };
 
         var resolver = new FakeStorageResolver(provider);
@@ -231,7 +230,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
         var (artifact, sourceReplica, admission) = CreateSetup(targetConnId);
         var store = new FakeRepairStore
         {
-            CanCleanupResult = false // Fenced: another worker owns lease or verified replica exists
+            CanCleanupResult = false
         };
         var provider = new FakeStorageProvider(ArtifactData, Checksum)
         {
@@ -255,7 +254,7 @@ public sealed class ReplicaRepairDurableIntentUnitTests
 
         Assert.NotNull(result);
         Assert.True(store.CanCleanupChecked);
-        Assert.Empty(provider.DeletedKeys); // DeleteAsync was NEVER called!
+        Assert.Empty(provider.DeletedKeys);
         Assert.Equal(0, store.RecordedOrphanCount);
     }
 

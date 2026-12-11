@@ -4,7 +4,6 @@ using Xunit;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>Runs the real VSS requester: needs Backup Operators or Administrators, so it is opt-in with the other frozen tests.</summary>
 [Trait("Category", "Frozen")]
 public sealed class VssSnapshotLifecycleTests
 {
@@ -122,7 +121,7 @@ public sealed class VssSnapshotLifecycleTests
             var security = new DirectoryInfo(ledger).GetAccessControl();
             security.SetOwner(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null));
             try { new DirectoryInfo(ledger).SetAccessControl(security); }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException) { return; } // the account lacks SeRestorePrivilege: it cannot assign that owner, nothing to test
+            catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException) { return; }
             Assert.Throws<UnauthorizedAccessException>(() => BackupPlatform.Agent.Platform.Windows.Vss.ProtectedLedger.Verify(ledger));
         }
         finally { try { Directory.Delete(ledger, true); } catch (UnauthorizedAccessException) { } }

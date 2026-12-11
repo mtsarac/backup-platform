@@ -5,10 +5,6 @@ using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Pruning decided schedule occurrences. The statement is global (it looks at every tenant), so each test runs against a database of its own and
-/// can assert exact row counts. Occurrences are real entities with explicit decision times; no clock is involved.
-/// </summary>
 public sealed class RetentionStorePruneTests
 {
     private static readonly DateTimeOffset T0 = BackupStoreHarness.T0;
@@ -35,7 +31,6 @@ public sealed class RetentionStorePruneTests
     public async Task TheNewestOccurrenceOfAJobIsNeverPrunedHoweverOldItsDecisionIsBecauseItIsTheSchedulersWatermark() => await RunAsync(async world =>
     {
         var (agent, job) = await world.NewJobAsync();
-        // The newest scheduled instant carries the OLDEST decision time: age of the decision must not matter, only recency of the instant.
         var watermark = await world.AddAsync(agent, job, T0.AddHours(3), T0.AddDays(-30));
         var older = new List<BackupScheduleOccurrence>();
         for (var index = 0; index < 3; index++) older.Add(await world.AddAsync(agent, job, T0.AddHours(index), T0.AddDays(-20 + index)));
@@ -52,7 +47,6 @@ public sealed class RetentionStorePruneTests
     public async Task AnOccurrenceWhoseRunHasNotFinishedIsKeptAndPrunedOnceTheRunEnds() => await RunAsync(async world =>
     {
         var (agent, job) = await world.NewJobAsync();
-        // The finished run goes first: claiming always takes the agent's oldest queued run.
         var finished = await world.FinishRunAsync(agent, job, "finished");
         var active = await world.QueueRunAsync(job, "active");
         await world.AddAsync(agent, job, T0.AddHours(1), T0.AddHours(1), finished);
@@ -96,7 +90,6 @@ public sealed class RetentionStorePruneTests
         var (agentA, jobA) = await world.NewJobAsync();
         var (agentB, jobB1) = await world.NewJobAsync();
         var jobB2 = await RetentionKit.AddJobAsync(world.Harness, agentB);
-        // Tenant A has by far the most recent instants; they must not make anything of tenant B look superseded or protected.
         var newestA = await world.AddAsync(agentA, jobA, T0.AddDays(10), T0.AddDays(10));
         await world.AddAsync(agentA, jobA, T0.AddDays(9), T0.AddDays(9));
         await world.AddAsync(agentA, jobA, T0.AddDays(8), T0.AddDays(8));
@@ -128,7 +121,6 @@ public sealed class RetentionStorePruneTests
         Assert.Equal(new[] { rows[10].Id }, await world.RemainingAsync(agent));
     });
 
-    /// <summary>One isolated database with the helpers to build tenants, jobs, runs and occurrences in it.</summary>
     private sealed class PruneWorld(BackupStoreHarness harness)
     {
         private readonly RetentionWorld _retention = new(harness.Database);
@@ -160,7 +152,6 @@ public sealed class RetentionStorePruneTests
             return occurrence;
         }
 
-        /// <summary>The ids of the tenant's remaining occurrences, in the order they were scheduled.</summary>
         public async Task<Guid[]> RemainingAsync(StoreAgent agent)
         {
             await using var context = Harness.Database.CreatePlatformContext();
@@ -170,7 +161,6 @@ public sealed class RetentionStorePruneTests
 
         public async Task<Guid> QueueRunAsync(BackupJob job, string key) => (await Harness.StartRunAsync(Harness.Store(), job, key, T0)).Id;
 
-        /// <summary>Queues a run and takes it to a terminal Failed state (not retryable).</summary>
         public async Task<Guid> FinishRunAsync(StoreAgent agent, BackupJob job, string key)
         {
             var runId = await QueueRunAsync(job, key);
@@ -178,10 +168,8 @@ public sealed class RetentionStorePruneTests
             return runId;
         }
 
-        /// <summary>Claims the agent's oldest queued run, which must be <paramref name="runId"/>, and ends it as Failed.</summary>
         public Task FinishQueuedRunAsync(StoreAgent agent, Guid runId) => RunToCompletionAsync(agent, runId, BackupStoreHarness.Failed(BackupFailureCodes.DatabaseNotFound));
 
-        /// <summary>A run that ended successfully and published an artifact with one replica.</summary>
         public async Task<Guid> SucceedRunAsync(StoreAgent agent, BackupJob job, string key)
         {
             var runId = await QueueRunAsync(job, key);

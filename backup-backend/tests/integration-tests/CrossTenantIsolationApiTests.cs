@@ -5,11 +5,6 @@ using Xunit;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Tenant A owns a job, a run, an artifact, a share, a restore and an agent; a member of tenant B (an administrator of tenant B, with a valid session)
-/// tries to read and change every one of them, through tenant A's routes (not a member: 403) and through tenant B's own routes with A's ids (not found: 404).
-/// Afterwards tenant A's data is exactly as it was.
-/// </summary>
 public sealed class CrossTenantIsolationApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private sealed record Owned(Guid Job, Guid Run, Guid Artifact, Guid Share, Guid Restore, Guid Agent);
@@ -49,11 +44,9 @@ public sealed class CrossTenantIsolationApiTests(PostgreSqlFixture fixture) : IC
             Assert.True(foreign.StatusCode == HttpStatusCode.Forbidden, $"GET {a.Root + path} answered {(int)foreign.StatusCode}, expected 403.");
         }
 
-        // Listing the shares of a foreign artifact is a filtered list, not a lookup: it answers with nothing.
         using var foreignShares = await b.Admin.GetAsync($"{bRoot}/backup-artifacts/{owned.Artifact}/shares");
         Assert.Empty(Items(AgentWorld.ReadJson(foreignShares)));
 
-        // Lists of the intruder's own tenant never contain the owner's rows.
         foreach (var list in new[] { "/backup-jobs", "/backup-runs", "/backup-artifacts", "/backup-shares", "/restores", "/agents" })
         {
             using var response = await b.Admin.GetAsync(bRoot + list);
@@ -101,7 +94,6 @@ public sealed class CrossTenantIsolationApiTests(PostgreSqlFixture fixture) : IC
             Assert.True(foreign.StatusCode == HttpStatusCode.Forbidden, $"{method} {a.Root + path} answered {(int)foreign.StatusCode}, expected 403.");
         }
 
-        // The owner's data is untouched.
         using var job = await a.Admin.GetAsync($"{a.Root}/backup-jobs/{owned.Job}");
         var jobView = AgentWorld.ReadJson(job);
         Assert.True(jobView.GetProperty("enabled").GetBoolean());
@@ -136,7 +128,6 @@ public sealed class CrossTenantIsolationApiTests(PostgreSqlFixture fixture) : IC
             Assert.True(!response.IsSuccessStatusCode, $"{action} by another tenant's agent answered {(int)response.StatusCode}.");
         }
 
-        // The legitimate agent still owns the attempt: nothing the intruder did moved it.
         await a.Backup.StartAttemptAsync(claim);
     }
 }

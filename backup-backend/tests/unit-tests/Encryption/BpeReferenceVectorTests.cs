@@ -5,10 +5,6 @@ using BackupPlatform.Encryption;
 
 namespace BackupPlatform.UnitTests.Encryption;
 
-/// <summary>
-/// The committed vectors under scripts/bpe-reference/vectors are the cross-implementation contract of the bpe v2 format: this library must keep
-/// reproducing and opening them, and the independent Python reference decryptor must open them byte-exact.
-/// </summary>
 public sealed class BpeReferenceVectorTests
 {
     private static readonly string ReferenceDirectory = FindReferenceDirectory();
@@ -90,9 +86,8 @@ public sealed class BpeReferenceVectorTests
             new BpeEncryptOptions(vector.GetProperty("chunk_size").GetInt32(), Hex(vector.GetProperty("dek")), Hex(vector.GetProperty("artifact_id")), Hex(vector.GetProperty("nonce_prefix"))));
         var fresh = rebuilt.ToArray();
 
-        // RSA-OAEP wraps (hence recipients_mac and, through JSON escaping of '+', even the header length) are randomized; core and every chunk byte are not.
         static int HeaderEnd(byte[] artifact) => 12 + (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(artifact.AsSpan(8));
-        Assert.Equal(committed[..8], fresh[..8]); // magic + version; header_len varies
+        Assert.Equal(committed[..8], fresh[..8]);
         Assert.Equal(committed[12..(12 + BpeFormat.CoreLength)], fresh[12..(12 + BpeFormat.CoreLength)]);
         Assert.Equal(committed[HeaderEnd(committed)..], fresh[HeaderEnd(fresh)..]);
     }
@@ -162,10 +157,6 @@ public sealed class BpeReferenceVectorTests
     }
 }
 
-/// <summary>
-/// Runs only when a Python 3 interpreter with the <c>cryptography</c> package is available (override the interpreter with BPE_PYTHON);
-/// otherwise the skip reason names what is missing, so a green run never silently omits the cross-implementation check.
-/// </summary>
 public sealed class PythonFactAttribute : FactAttribute
 {
     private static readonly Lazy<(string? Interpreter, string Reason)> Probe = new(FindInterpreter);
@@ -208,7 +199,6 @@ public sealed class PythonFactAttribute : FactAttribute
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                // Candidate is not installed; try the next one.
             }
         }
 

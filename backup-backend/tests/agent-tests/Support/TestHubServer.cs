@@ -18,14 +18,12 @@ namespace BackupPlatform.AgentTests.Support;
 
 internal sealed record ReceivedConnection(string Path, string? Authorization, string? Protocol, string Query, string? ClientCertificateSerial = null);
 
-/// <summary>Shared by every incarnation of the server so tests can stop and restart it on the same port.</summary>
 internal sealed class TestHubState
 {
     public Guid HelloAgentId { get; set; } = TestIdentity.AgentId;
 
     public string? RequiredAuthorization { get; set; }
 
-    /// <summary>When set, every request to the hub path is answered with this status before reaching SignalR.</summary>
     public int? RejectStatus { get; set; }
 
     public ConcurrentQueue<ReceivedConnection> Received { get; } = new();
@@ -54,7 +52,6 @@ internal sealed class TestAgentHub(TestHubState state) : Hub
     }
 }
 
-/// <summary>A real Kestrel server on loopback hosting a throwaway hub that speaks the agent push contract (no client-to-server methods).</summary>
 internal sealed class TestHubServer : IAsyncDisposable
 {
     private WebApplication? _app;
@@ -160,7 +157,6 @@ internal sealed class TestHubServer : IAsyncDisposable
     public Task SendPollHintAsync(string reason = "work") =>
         SendAsync(AgentPushChannelContract.PollHintMethod, new AgentPollHint { Reason = reason });
 
-    /// <summary>Server-side abort of every connection, as when a newer connection of the same agent replaces them.</summary>
     public void AbortAll()
     {
         foreach (var context in State.Connections.Values)

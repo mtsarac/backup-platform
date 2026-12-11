@@ -10,7 +10,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>Real HTTPS API, real published Agent.Host and real SQL Server. Missing runtime configuration fails explicitly. The agent's capability row is declared by the fixture: a run is admitted only once the agent has reported its capabilities (<see cref="MsSqlCapabilitySyncSmokeTests"/> covers the real sync).</summary>
 public sealed class MsSqlManualAgentSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     [Fact]
@@ -98,7 +97,6 @@ public sealed class MsSqlManualAgentSmokeTests(PostgreSqlFixture database, ITest
         output.WriteLine("Actual invalid database: Run Failed (NotRetryable) -> Attempt Failed / DatabaseNotFound; no artifact or storage output.");
     }
 
-    /// <summary>Stores a SQL login for the agent through the API and returns the reference a restore target uses.</summary>
     internal static async Task<string> StoreSqlLoginAsync(TenantSetup tenant, Guid agentId, string user, string password)
     {
         using var response = await tenant.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{tenant.Tenant.Id.Value}/agents/{agentId}/database-logins",

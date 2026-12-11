@@ -20,10 +20,8 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Controllable clock that starts at the real time so cookie and database defaults stay coherent.</summary>
 internal sealed class MutableClock(DateTimeOffset? start = null, bool live = false) : TimeProvider
 {
-    // Whole seconds: PostgreSQL stores microseconds, so sub-microsecond ticks would not round-trip in assertions.
     private DateTimeOffset _now = start ?? DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
     public override DateTimeOffset GetUtcNow() => live ? DateTimeOffset.UtcNow : _now;
     public void Advance(TimeSpan by) => _now += by;
@@ -33,7 +31,6 @@ internal sealed record Account(UserId UserId, string Identifier, string Password
 
 internal sealed record EnrolledAgent(Guid AgentId, Guid CredentialId, string Secret, Guid TenantId, Guid InstallationId);
 
-/// <summary>A cookie-authenticated user; unsafe requests fetch a fresh antiforgery token first, as the frontend does.</summary>
 internal sealed class BrowserSession(HttpClient client)
 {
     public HttpClient Client { get; } = client;
@@ -41,7 +38,6 @@ internal sealed class BrowserSession(HttpClient client)
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, bool includeAntiforgery = true, IEnumerable<KeyValuePair<string, string>>? headers = null, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(method, path);
-        // Job creation requires an Idempotency-Key. A caller that passes its own header list (even an empty one) is in charge of it; every other caller gets a fresh key.
         headers ??= method == HttpMethod.Post && path.EndsWith("/backup-jobs", StringComparison.Ordinal) ? [new("Idempotency-Key", Guid.NewGuid().ToString("N"))] : [];
         foreach (var (name, value) in headers) request.Headers.Add(name, value);
         if (body is not null)
@@ -72,7 +68,6 @@ internal sealed class AgentWorld : IAsyncDisposable
         Certificate = certificate;
         if (certificate is not null)
         {
-            // Must precede any client or service access so the factory hosts real Kestrel instead of TestServer.
             factory.UseKestrel();
             factory.StartServer();
             ServerAddress = new Uri(factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
@@ -81,7 +76,6 @@ internal sealed class AgentWorld : IAsyncDisposable
     }
 
     public X509Certificate2? Certificate { get; }
-    /// <summary>Base address of the real Kestrel listener; null when the world runs on the in-memory TestServer.</summary>
     public Uri? ServerAddress { get; }
 
     public PostgreSqlFixture Database { get; }
@@ -117,7 +111,6 @@ internal sealed class AgentWorld : IAsyncDisposable
         return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null);
     }
 
-    /// <summary>A client for the real listener that accepts the test's self-signed certificate.</summary>
     public static HttpClient CreateTrustingClient(Uri address, bool handleCookies, System.Net.CookieContainer? cookies = null) => new(new HttpClientHandler
     {
         ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
@@ -134,7 +127,6 @@ internal sealed class AgentWorld : IAsyncDisposable
         Certificate?.Dispose();
     }
 
-    /// <summary>A heartbeat body any real agent would send.</summary>
     public static AgentHeartbeatRequest Heartbeat(string agentVersion = "1.2.3", string? capabilityRevision = null) => new()
     {
         AgentVersion = agentVersion,
@@ -168,7 +160,6 @@ internal sealed class AgentWorld : IAsyncDisposable
     public Task<HttpResponseMessage> SyncCapabilitiesAsync(EnrolledAgent agent, object body, string? protocol = "1.0") =>
         SendAgentAsync(HttpMethod.Put, "/api/agent/capabilities", agent.CredentialId, agent.Secret, protocol, body);
 
-    /// <summary>A sync body whose revision matches its capabilities, as the real agent builds it.</summary>
     public static AgentCapabilitySyncRequest CapabilitySnapshot(params AgentCapabilityReport[] capabilities) => new()
     {
         Revision = AgentCapabilityRevision.Compute(capabilities),
@@ -208,7 +199,6 @@ internal sealed class AgentWorld : IAsyncDisposable
         return document.RootElement.Clone();
     }
 
-    // A production-strength PBKDF2 hash costs ~160 ms of CPU. Accounts are told apart by identifier, so one salted hash of one password serves every seeded account.
     private static readonly (string Password, string Hash) SharedCredential = CreateSharedCredential();
 
     private static (string Password, string Hash) CreateSharedCredential()
@@ -247,10 +237,6 @@ internal sealed class AgentWorld : IAsyncDisposable
         await context.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// The legacy unlimited subscription, so the tenant's new backup runs are admitted. A new tenant has none, and that denies new runs by design;
-    /// suites about running backups (not about the commercial layer) call this once after creating the tenant.
-    /// </summary>
     public Task EntitleAsync(Tenant tenant) => ManagedService.ManagedServiceTestSupport.GrantLegacyUnlimitedAsync(Database, tenant.Id);
 
     public async Task<BrowserSession> SignInAsync(Account account, System.Net.CookieContainer? cookies = null)
@@ -263,7 +249,6 @@ internal sealed class AgentWorld : IAsyncDisposable
         return session;
     }
 
-    /// <summary>A tenant with enrollment enabled and a signed-in administrator, the common starting point.</summary>
     public async Task<TenantSetup> CreateTenantAsync(bool enrollmentEnabled = true)
     {
         var tenant = await AddTenantAsync();
@@ -328,16 +313,13 @@ internal sealed class AgentWorld : IAsyncDisposable
             credential.GetProperty("secret").GetString()!, setup.Tenant.Id.Value, request.InstallationId);
     }
 
-    /// <summary>Declares the destination-list capability every new backup run requires; tests about the capability itself do not call this.</summary>
     public async Task<EnrolledAgent> DeclareBackupCapabilityAsync(EnrolledAgent agent)
     {
         await using var context = Database.CreatePlatformContext();
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
-        // A fixture agent transfers external storage itself: the backend relays nothing, so a run on SFTP or Drive is admitted only for such an agent.
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
-        // A fixture agent can pace its uploads, so a limit never keeps a test run from being claimed (the store tests cover the agent that cannot).
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.UploadBandwidthLimitCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
@@ -367,7 +349,6 @@ internal sealed class AgentWorld : IAsyncDisposable
     public Task<HttpResponseMessage> AgentMeAsync(Guid credentialId, string secret) =>
         AgentCallAsync(HttpMethod.Get, "/api/agent/me", credentialId, secret);
 
-    /// <summary>Starts a rotation with the supplied credential and returns the pending credential.</summary>
     public async Task<(Guid CredentialId, string Secret, int Generation)> BeginRotationAsync(Guid credentialId, string secret)
     {
         using var response = await AgentCallAsync(HttpMethod.Post, "/api/agent/credential/rotate", credentialId, secret);

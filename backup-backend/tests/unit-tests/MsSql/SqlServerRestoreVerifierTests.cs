@@ -26,7 +26,6 @@ public sealed class SqlServerRestoreVerifierTests
     {
         var provider = new SqlServerRestoreProvider(NullLogger<SqlServerRestoreProvider>.Instance);
 
-        // The unreachable endpoint proves the refusal comes before any connection is attempted.
         var result = await provider.DropDatabaseAsync(
             Unreachable, Credential, new DatabaseDropRequest("bp_old_0123456789abcdef0123456789abcdef", DatabaseDropKind.RollbackCopy), CancellationToken.None);
 

@@ -11,7 +11,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>The one door for recovery public keys (platform configuration and tenant API): what passes, what is refused, and that nothing secret is stored, audited or echoed.</summary>
 public sealed class RecoveryKeyConfigurationAndStoreTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static string PublicPem(int bits, out string keyId)
@@ -86,7 +85,6 @@ public sealed class RecoveryKeyConfigurationAndStoreTests(PostgreSqlFixture fixt
         Assert.Equal("not_a_public_key", Refused(pem + "\n" + PublicPem(4096, out _)).Code);
     }
 
-    // ---- platform recovery configuration ----------------------------------------------------------------------------------------------------
 
     private static IConfiguration Config(params (string Key, string? Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
@@ -134,7 +132,6 @@ public sealed class RecoveryKeyConfigurationAndStoreTests(PostgreSqlFixture fixt
         Assert.Contains("must be at least 1", versionFailure.Message);
     }
 
-    // ---- tenant recovery key store ------------------------------------------------------------------------------------------------------------
 
     private TenantRecoveryKeyStoreFacade Store() => new(fixture.Options, TimeProvider.System);
 

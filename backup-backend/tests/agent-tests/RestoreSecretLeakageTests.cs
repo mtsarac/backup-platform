@@ -12,10 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>
-/// Runs the real restore worker, the real pipeline and a real staging directory through success and failure and asserts that neither what the
-/// agent logs nor what it sends back contains the database password, the agent credential, a connection string or a staging path.
-/// </summary>
 public sealed class RestoreSecretLeakageTests : IAsyncLifetime
 {
     private const string Password = "local-only-password";
@@ -112,7 +108,6 @@ public sealed class RestoreSecretLeakageTests : IAsyncLifetime
         AssertNoSecrets(Wire(completion), "the completion");
         Assert.DoesNotContain(_root, Wire(completion), StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(_root));
-        // The agent's own log is where diagnostics belong; the credential it holds must still never be in it.
         Assert.DoesNotContain(Password, _logs.AllText, StringComparison.Ordinal);
         Assert.DoesNotContain(TestIdentity.Secret, _logs.AllText, StringComparison.Ordinal);
     }

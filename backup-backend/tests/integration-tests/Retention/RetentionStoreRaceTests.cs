@@ -3,11 +3,6 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The retention store under real concurrency: every racer has its own store (a separate backend node as far as the database can tell) and all
-/// start together behind a barrier. Each test repeats its race many times with a fresh backup and asserts only what must hold for EVERY outcome
-/// the race may produce: exactly one winner, and a final state that is the committed truth of that winner.
-/// </summary>
 public sealed class RetentionStoreRaceTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const int Iterations = 20;
@@ -81,7 +76,6 @@ public sealed class RetentionStoreRaceTests(PostgreSqlFixture fixture) : IClassF
                 Assert.Equal(BackupArtifactDeleteKind.AlreadyInProgress, manualResult.Kind);
                 Assert.Null(replica.DeleteRequestedByUserId);
             }
-            // A scan that skipped the artifact because the manual delete held it picks it up next time and must change nothing.
             await scanner.ApplyExpiredRetentionAsync(scanAt, 1000, default);
             var settled = await _world.ReplicaAsync(backup.ReplicaId);
             Assert.Equal(replica.DeleteReason, settled.DeleteReason);
@@ -240,7 +234,6 @@ public sealed class RetentionStoreRaceTests(PostgreSqlFixture fixture) : IClassF
 
             var results = await Task.WhenAll(racers);
 
-            // Whoever got to an artifact first moved it; the others either skipped it or found nothing left to move.
             Assert.Equal(backups.Count, results.Sum(result => result.ReplicasMoved));
             foreach (var backup in backups)
             {

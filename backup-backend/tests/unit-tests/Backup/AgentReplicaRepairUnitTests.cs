@@ -9,7 +9,6 @@ using Xunit;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>Backend half of an agent-executed SFTP/Google Drive repair: what is handed to the agent, and how its report is applied.</summary>
 public sealed class AgentReplicaRepairUnitTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 10, 24, 10, 0, 0, TimeSpan.Zero);

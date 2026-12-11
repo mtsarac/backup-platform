@@ -202,11 +202,9 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.False(serviceWorld.Exists(key));
             Assert.True(ManagedBackupLayout.TryParseStorageKey(key, out var parsed));
 
-            // Second attempt to begin the same deletion recognizes completed status and yields null
             var claimedAgain = await serviceWorld.Store().BeginSweptDeletionAsync("local", "local:local", null, parsed!, key, clock.GetUtcNow(), TimeSpan.FromMinutes(10), default);
             Assert.Null(claimedAgain);
 
-            // Cross-tenant mismatch is rejected
             var crossTenant = await serviceWorld.Store().BeginSweptDeletionAsync("local", "local:local", TenantId.New(), parsed!, key, clock.GetUtcNow(), TimeSpan.FromMinutes(10), default);
             Assert.Null(crossTenant);
 
@@ -230,12 +228,10 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
             serviceWorld.Place(key, modified: Now.AddDays(-2));
             Assert.True(ManagedBackupLayout.TryParseStorageKey(key, out var parsed));
 
-            // 1. Crash BEFORE physical delete: intent was persisted, lease expired
             var firstClaim = await serviceWorld.Store().BeginSweptDeletionAsync("local", "local:default", null, parsed!, key, clock.GetUtcNow().AddMinutes(-15), TimeSpan.FromMinutes(10), default);
             Assert.NotNull(firstClaim);
             Assert.True(serviceWorld.Exists(key));
 
-            // 2. Next sweep cycle picks up ledger item, performs delete, verifies absence and completes
             var report = await serviceWorld.Sweeper(clock).SweepAsync(default);
             Assert.Equal(1, report.OrphansDeleted);
             Assert.False(serviceWorld.Exists(key));
@@ -257,15 +253,12 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
             var filePath = serviceWorld.Place(key, modified: Now.AddDays(-2));
             Assert.True(ManagedBackupLayout.TryParseStorageKey(key, out var parsed));
 
-            // 1. Intent persisted
             var firstClaim = await serviceWorld.Store().BeginSweptDeletionAsync("local", "local:local", null, parsed!, key, clock.GetUtcNow().AddMinutes(-15), TimeSpan.FromMinutes(10), default);
             Assert.NotNull(firstClaim);
 
-            // 2. Physical delete happened, then node crashed before completing ledger/audit
             File.Delete(filePath);
             Assert.False(serviceWorld.Exists(key));
 
-            // 3. File is gone from enumeration! Sweeper recovers from ledger directly, verifies absence and audits atomically
             var report = await serviceWorld.Sweeper(clock).SweepAsync(default);
             Assert.Equal(1, report.OrphansDeleted);
 
@@ -290,10 +283,8 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
             var claim = await failingStore.BeginSweptDeletionAsync("local", "local:default", null, parsed!, key, clock.GetUtcNow(), TimeSpan.FromMinutes(10), default);
             Assert.NotNull(claim);
 
-            // Audit failure rolls back CompleteSweptDeletionAsync
             await Assert.ThrowsAsync<AuditCommitFailure>(() => failingStore.CompleteSweptDeletionAsync(claim!.Id, claim.LeaseToken, clock.GetUtcNow(), default));
 
-            // Ledger row remains Pending
             await using (var context = serviceWorld.Harness.Database.CreatePlatformContext())
             {
                 var row = await context.BackupStorageCleanups.SingleAsync(c => c.Id == claim!.Id);
@@ -302,7 +293,6 @@ public sealed class RetentionAuditIntegrationTests(PostgreSqlFixture fixture) : 
                 Assert.False(await context.AuditEvents.AnyAsync(e => e.Action == AuditActions.BackupStorageOrphanDeleteCompleted));
             }
 
-            // Normal store can now complete it successfully
             Assert.True(await serviceWorld.Store().CompleteSweptDeletionAsync(claim!.Id, claim.LeaseToken, clock.GetUtcNow(), default));
 
             await using (var context = serviceWorld.Harness.Database.CreatePlatformContext())

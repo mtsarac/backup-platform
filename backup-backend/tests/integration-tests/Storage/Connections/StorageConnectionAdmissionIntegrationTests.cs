@@ -18,17 +18,12 @@ using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>
-/// Proves admission, gating and replica publication against real PostgreSQL: disabling a connection blocks new runs only; runs admitted earlier
-/// still finish and publish; stored replicas remain available, downloadable and subject to retention; jobs naming mismatched connections are rejected.
-/// </summary>
 public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;
     private readonly ConnectionWorld _world = new(fixture);
     private readonly ScheduleKit _schedule = new(fixture);
 
-    // ---- disabled connection denies new runs -----------------------------------------------------------------------------------
 
     [Fact]
     public async Task Disabled_smb_blocks_existing_job_before_admission()
@@ -65,7 +60,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         Assert.Equal(0, await _world.Quota.Harness.CountRunsAsync(job.Id));
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
 
-        // Re-enabling lets runs start again normally.
         await _world.SetEnabledAsync(central.Id, agent.TenantId, true);
         var recovered = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-allowed", ConnectionWorld.Now, default);
         Assert.Equal(BackupStartOutcome.Started, recovered.Outcome);
@@ -91,7 +85,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         var agent = await _world.Quota.AgentAsync();
         var job = await _schedule.AddJobAsync(agent);
-        var (local, _) = await _world.DefaultsAsync(agent.TenantId); // schedule kit uses local/agent
+        var (local, _) = await _world.DefaultsAsync(agent.TenantId);
         await _world.SetEnabledAsync(local.Id, agent.TenantId, false);
         await _schedule.SeenAsync(agent, H(1, 19));
         var admission = new CountingAdmission(_world.Quota.Admission());
@@ -106,11 +100,9 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         Assert.Equal((H(1), BackupOccurrenceOutcome.AdmissionDenied, BackupAdmissionDenialCodes.StorageConnectionDisabled, H(1, 20)),
             (occurrence.ScheduledAt, occurrence.Outcome, occurrence.Reason, occurrence.DecidedAt));
         Assert.Null(occurrence.RunId);
-        // The storage gate refused the run before quota admission was ever asked.
         Assert.Equal(0, admission.Calls);
     }
 
-    // ---- a run admitted BEFORE the disable keeps running and publishes replicas ------------------------------------------------
 
     [Fact]
     public async Task ARunAdmittedBeforeTheDisableStillCompletesPublishesReplicasAndCountsInUsage()
@@ -120,7 +112,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-pre-disable", ConnectionWorld.Now, default);
         var (_, central) = await _world.DefaultsAsync(agent.TenantId);
 
-        // Connection is disabled while the run executes.
         await _world.SetEnabledAsync(central.Id, agent.TenantId, false);
 
         var claim = await BackupStoreHarness.ClaimAsync(_world.Quota.RunStore(), agent, ConnectionWorld.Now);
@@ -135,7 +126,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         Assert.Equal((central.Id, "central", BackupReplicaStatus.Available), (replica.StorageConnectionId, replica.StorageProvider, replica.Status));
     }
 
-    // ---- replicas on a disabled connection stay available, counted and subject to retention and download -----------------------
 
     [Fact]
     public async Task ReplicasOnADisabledConnectionStayAvailableAndKeepCountingInUsage()
@@ -160,7 +150,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var scenario = download.Backup;
         var (_, central) = await _world.DefaultsAsync(new TenantId(scenario.TenantId));
 
-        // Disable through platform admin.
         var platform = await scenario.Backup.World.SignInAsync(await scenario.Backup.World.SeedUserAsync(platformAdmin: true));
         using var disabled = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{central.Id}/disable");
         Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
@@ -168,14 +157,12 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var replica = Assert.Single(await _world.ReplicasAsync(download.Accepted.ArtifactId));
         Assert.Equal((download.ReplicaId, central.Id, BackupReplicaStatus.Available), (replica.Id, replica.StorageConnectionId, replica.Status));
 
-        // Download availability still says available.
         using var availability = await download.Admin.GetAsync(download.ArtifactPath + "/download-availability");
         Assert.Equal(HttpStatusCode.OK, availability.StatusCode);
         var available = AgentWorld.ReadJson(availability);
         Assert.True(available.GetProperty("available").GetBoolean());
         Assert.True(available.GetProperty("replicas").EnumerateArray().Single().GetProperty("available").GetBoolean());
 
-        // And the bytes can still be downloaded.
         var session = await download.CreateSessionAsync();
         using var content = await download.Admin.Client.GetAsync(session.GetProperty("downloadUrl").GetString()!);
         Assert.Equal(HttpStatusCode.OK, content.StatusCode);
@@ -224,7 +211,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         }
     }
 
-    // ---- explicit connection validation on job and run --------------------------------------------------------------------------
 
     [Fact]
     public async Task CreatingAJobTargetingAnotherTenantsConnectionIsRejected()
@@ -245,7 +231,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         var agent = await _world.Quota.AgentAsync();
         var (local, _) = await _world.DefaultsAsync(agent.TenantId);
-        // The job's provider is central, but the connection is the local one.
         var configuration = BackupStoreHarness.Configuration("central", BackupStorageExecutionLocation.Backend, local.Id);
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Mismatch", agent.AgentId, configuration, ConnectionWorld.Now, null, BackupOverlapPolicy.Queue);
 
@@ -278,7 +263,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var targeted = await _world.Quota.RunStore().UpdateJobAsync(agent.TenantId, job.Id,
             new BackupJobUpdate(job.Name, job.AgentId, BackupStoreHarness.Configuration("central", BackupStorageExecutionLocation.Backend, target.Id), null, null), default);
         Assert.Equal(target.Id, targeted!.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
-        // Simulate a stale imported job reference without bypassing the store's in-use deletion guard.
         await ConnectionWorld.ExecuteAsync(fixture.ConnectionString,
             """UPDATE backup_jobs SET "Configuration" = jsonb_set("Configuration", '{Destinations,0,StorageConnectionId}', to_jsonb(@id::text)) WHERE "Id" = @job""",
             ("id", Guid.NewGuid().ToString("D")), ("job", job.Id));

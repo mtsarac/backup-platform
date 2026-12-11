@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both ScheduleStore stores: tenant calls run bound to the tenant the call names, agent and worker calls on the platform-operations store.</summary>
 internal sealed class ScheduleStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, AgentConnectivityOptions? connectivity = null, FeatureFlags? flags = null) : IBackupScheduleStore, IBackupSchedulePlatformStore
 {
     private readonly PostgreSqlBackupSchedulePlatformStore _platform = new(options, admission, connectivity, flags);

@@ -7,7 +7,6 @@ using BackupPlatform.ManagedService.Quota;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>What a tenant is charged for, end to end: real run lifecycle publishes, real saves delete, and every figure is compared with an independent SQL oracle.</summary>
 public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     private const long Gb = QuotaWorld.Gb;
@@ -28,7 +27,6 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         var physical = await _world.CreatePolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
         await _world.AssignAsync(agent.TenantId, await _world.PlanAsync(10 * Gb, physical.Key));
 
-        // The assignment brings the projection current in its own transaction: there is no instant with the new plan and the old figure.
         var stored = await _world.StoredUsageAsync(agent.TenantId);
         Assert.NotNull(stored);
         Assert.Equal(6 * Gb, stored.UsedBytes);
@@ -59,7 +57,6 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         Assert.Equal(ManagedServiceOutcome.Changed, change.Outcome);
         Assert.Equal(2, change.Value!.Policy.Version);
         Assert.Equal(1, change.Value.TenantsRecalculated);
-        // Already recomputed when UpdateAsync returns, before anybody reads: only the artifact with a central replica is platform-managed.
         var stored = await _world.StoredUsageAsync(agent.TenantId);
         Assert.Equal(2, stored!.PolicyVersion);
         Assert.Equal(2 * Gb, stored.UsedBytes);
@@ -77,7 +74,6 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         Assert.Equal(2, details.GetProperty("version").GetInt32());
         Assert.Equal("""[{"kind":"all"}]""", details.GetProperty("previousIncludedStorageScopes").GetString());
         Assert.Equal("""[{"kind":"ownershipType","values":["PlatformManaged"]}]""", details.GetProperty("includedStorageScopes").GetString());
-        // The automatic recomputation is not an administrator's action on the tenant.
         Assert.Empty(await _world.AuditOfTenantUsageAsync("tenant_storage_usage.reconcile_corrected", agent.TenantId));
     }
 
@@ -122,7 +118,6 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [InlineData("all", "all3", QuotaAccountingMode.PhysicalReplicaBytes, 6)]
     public async Task OnlyReplicasInTheScopeOfThePolicyAreCounted(string scopeName, string layout, QuotaAccountingMode mode, long expectedGb)
     {
-        // The oracle only filters by one provider, so the expectation is rebuilt from per-provider oracle figures of this single artifact.
         var (scope, providers) = scopeName switch
         {
             "all" => (QuotaScopeRule.All, (string[]?)null),
@@ -199,13 +194,11 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
 
         await ExpectAsync(2, 6);
 
-        // The delete request releases every byte (asking again changes nothing): the tenant gave the data up, grace only keeps it restorable.
         await _world.ChangeArtifactAsync(artifactId, artifact => Assert.Equal(BackupArtifactDeleteOutcome.Requested, artifact.RequestDelete(QuotaWorld.T0, null)));
         await ExpectAsync(0, 0);
         await _world.ChangeArtifactAsync(artifactId, artifact => Assert.Equal(BackupArtifactDeleteOutcome.AlreadyInProgress, artifact.RequestDelete(QuotaWorld.T0, null)));
         await ExpectAsync(0, 0);
 
-        // Once grace is over the bytes are really being removed, so a copy counts again until its absence is verified, whether it fails or not.
         var first = Guid.NewGuid();
         await _world.ChangeArtifactAsync(artifactId, artifact => Assert.True(UsageTestKit.ReplicaOf(artifact, "central").BeginDelete(first, "node-a", Due, Lease)));
         await ExpectAsync(2, 2);
@@ -342,7 +335,6 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);
         Assert.Equal(1, await _world.Harness.CountArtifactsAsync(started.Run!.Id));
 
-        // A different result for an already finished attempt is refused and changes nothing.
         Assert.Equal(BackupMutationResult.Conflict,
             await store.CompleteAttemptAsync(command, QuotaWorld.Success(5 * Gb, UsageTestKit.AllThree, QuotaWorld.T0), default));
         await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);
@@ -428,7 +420,6 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         await Task.WhenAll(tokens.Select(pair => _world.ChangeArtifactAsync(artifactId, artifact =>
             Assert.True(UsageTestKit.ReplicaOf(artifact, pair.Key).CompleteDelete(pair.Value, Due)))));
 
-        // The other artifact still counts; the deleted one left once, however the three completions interleaved.
         await _world.AssertUsedAsync(agent.TenantId, Gb);
         await _world.AssertOracleAsync(agent.TenantId, Gb, Gb);
         await _world.AssertNoDriftAsync(agent.TenantId);

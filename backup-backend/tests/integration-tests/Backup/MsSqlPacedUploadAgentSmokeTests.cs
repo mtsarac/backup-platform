@@ -9,10 +9,6 @@ using Xunit.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-/// <summary>
-/// Real HTTPS API, real published Agent.Host (policy call, governor, paced file stream, local storage) and real SQL Server: a job limit set through the API
-/// paces the agent's upload, and the stored artifact is still byte-identical to what SQL Server wrote.
-/// </summary>
 public sealed class MsSqlPacedUploadAgentSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
     private const long Limit = 250_000;
@@ -25,7 +21,6 @@ public sealed class MsSqlPacedUploadAgentSmokeTests(PostgreSqlFixture database, 
         await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true);
         var tenant = await world.CreateTenantAsync();
         await world.EntitleAsync(tenant.Tenant);
-        // The fixture declares what the host's capability sync will also declare, so admission does not depend on the sync having run yet.
         var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
         var root = $"/api/tenants/{tenant.Tenant.Id.Value}";
         await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
@@ -38,7 +33,6 @@ public sealed class MsSqlPacedUploadAgentSmokeTests(PostgreSqlFixture database, 
         output.WriteLine("artifact {0} bytes; unlimited upload {1:F2} s; limited to {2} B/s ({3:F1} Mbit/s): {4:F2} s (the ceiling allows no less than {5:F2} s)",
             limited.Size, unlimited.Upload.TotalSeconds, Limit, Limit * 8 / 1e6, limited.Upload.TotalSeconds, floor.TotalSeconds);
         Assert.True(limited.Upload >= floor, $"{limited.Size} bytes were uploaded in {limited.Upload}, faster than {Limit} B/s allows ({floor})");
-        // Relative, not absolute: a stalled host slows both runs, but only a wrongly shared limit makes the unlimited one as slow as the paced one (flake: 4.29 s vs 7.49 s).
         Assert.True(unlimited.Upload < limited.Upload, $"the unlimited upload ({unlimited.Upload}) should be quicker than the limited one ({limited.Upload})");
     }
 

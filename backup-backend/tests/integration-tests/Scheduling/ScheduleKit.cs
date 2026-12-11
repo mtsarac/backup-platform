@@ -10,10 +10,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>
-/// The real scheduling store and use-case against a real database, driven with explicit times. Every call that builds a store or a service returns
-/// an independent instance with its own options, i.e. what a separate backend node would hold.
-/// </summary>
 internal sealed class ScheduleKit(PostgreSqlFixture database)
 {
     private const int MaxConnections = 16;
@@ -42,7 +38,6 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
         return (await Runs.Store().CreateJobAsync(job, default))!;
     }
 
-    /// <summary>Records a sign of life for the agent at <paramref name="at"/> (what a heartbeat or poll does).</summary>
     public async Task SeenAsync(StoreAgent agent, DateTimeOffset at)
     {
         await using var connection = new NpgsqlConnection(Database.ConnectionString);
@@ -71,7 +66,6 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
 
     public Task EnableAsync(BackupJob job, DateTimeOffset now) => Store().ModifyJobAsync(job.TenantId, job.Id, target => target.Enable(now), default);
 
-    /// <summary>Claims and starts the agent's next attempt, as the Agent.Host does; null when nothing is claimable.</summary>
     public async Task<BackupClaim?> ClaimAndStartAsync(RunStoreFacade store, StoreAgent agent, DateTimeOffset at)
     {
         var claim = await BackupStoreHarness.ClaimAsync(store, agent, at);
@@ -80,7 +74,6 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
     }
 }
 
-/// <summary>A scheduler stand-in that remembers what it was asked to hold; can be told to fail, like an unreachable Quartz store.</summary>
 internal sealed class RecordingCoordinator : IBackupScheduleCoordinator
 {
     public Dictionary<Guid, BackupScheduleTarget> Held { get; } = [];

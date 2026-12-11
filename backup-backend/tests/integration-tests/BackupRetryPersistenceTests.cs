@@ -11,11 +11,6 @@ using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The retry lifecycle exercised through the real store and database: durable scheduling, the exactly-once start of a due retry
-/// under concurrent workers, races against cancellation and manual retries, stale results of superseded attempts and the
-/// database guards behind all of it. Time is a plain value passed to the store, so every scenario is deterministic.
-/// </summary>
 public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 5, 0, 0, 0, TimeSpan.Zero);
@@ -25,13 +20,10 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
     private static readonly DateTimeOffset Due = FailedAt + Delay;
     private static readonly string SourceHash = new('a', 64);
     private static readonly string ArtifactHash = new('b', 64);
-    // Three attempts in total, 30s then 60s between them; jitter is neutralised by the store's sampler (() => 0).
     private static readonly BackupRetryPolicy Policy = new()
     {
         MaxAttempts = 3, InitialDelay = Delay, MaxDelay = TimeSpan.FromMinutes(10), Backoff = BackupBackoffStrategy.Exponential, Jitter = 0.2
     };
-    // The GLOBAL limit counts live attempts of every tenant in the database; this suite shares one database and leaves leases
-    // behind, so it opts out of that limit and relies on the default agent limit (1) only.
     private static readonly BackupExecutionOptions Limits = new() { GlobalMaxConcurrentBackups = 1_000_000, TenantMaxConcurrentBackups = 1_000 };
 
     [Fact]
@@ -53,13 +45,11 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal("DatabaseUnavailable", failed.TerminalReason);
         Assert.Single(scheduled.Facts, fact => fact.Kind == "BackupRetryScheduled" && fact.AttemptId == failed.Id);
 
-        // Before the backoff elapsed nothing is created and nothing can be claimed.
         Assert.Empty(Mine(await store.StartDueRetriesAsync(Due.AddMilliseconds(-1), 500, default), run.Id));
         Assert.Null(await store.ClaimNextAsync(world.TenantId, world.AgentId, Due.AddMilliseconds(-1), Lease, default));
         Assert.Equal(BackupStatus.RetryPending, (await env.LoadAsync(world, run.Id)).Status);
         await AssertAttemptNumbersAsync(env, run.Id, 1);
 
-        // Late scanners still anchor the attempt to the time it became eligible, not to when the scan got to it.
         var scanAt = Due.AddSeconds(7);
         var started = Assert.Single(Mine(await store.StartDueRetriesAsync(scanAt, 500, default), run.Id));
         Assert.Equal(world.AgentId, started.AgentId);
@@ -90,7 +80,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
     public async Task PersistedRetryScheduleFollowsPolicyBackoffCapAndJitter(BackupBackoffStrategy backoff, int firstSeconds, int secondSeconds, int thirdSeconds)
     {
         var env = new Env(fixture);
-        // A sample of 0.5 against Jitter 0.2 shortens every delay by 10%; the cap (100s) applies before jitter.
         var store = env.Store(() => 0.5);
         var policy = new BackupRetryPolicy { MaxAttempts = 4, InitialDelay = Delay, MaxDelay = TimeSpan.FromSeconds(100), Backoff = backoff, Jitter = 0.2 };
         var world = await env.SeedAsync(policy);
@@ -116,7 +105,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var world = await env.SeedAsync();
         var run = (await ScheduleRetryAsync(env.Store(), world)).Run;
 
-        // A restarted backend has no memory and its own connections: the schedule is nothing but a row.
         var restartedConnection = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { ApplicationName = "restarted-backend" }.ConnectionString;
         var restarted = Env.StoreFor(restartedConnection);
         Assert.Empty(Mine(await restarted.StartDueRetriesAsync(Due.AddMilliseconds(-1), 500, default), run.Id));
@@ -187,7 +175,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var env = new Env(fixture);
         var world = await env.SeedAsync(overlap: overlap);
         var store = env.Store();
-        // Either a run waiting for its backoff ("retry now") or a run that ended Failed and is reopened by the operator.
         var run = fromTerminalFailure
             ? await FailedTerminallyAsync(store, world)
             : (await ScheduleRetryAsync(store, world)).Run;
@@ -202,7 +189,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Null(persisted.NextAttemptAt);
         Assert.Null(persisted.CompletedAt);
         Assert.Equal(retryAt, persisted.CurrentAttempt.EligibleAt);
-        // The scheduled retry that "retry now" replaced must not fire a second time later.
         Assert.Empty(Mine(await env.Store().StartDueRetriesAsync(Due.AddDays(1), 500, default), run.Id));
         await AssertAttemptNumbersAsync(env, run.Id, 2);
     }
@@ -267,7 +253,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             var retriesStarted = results.OfType<IReadOnlyList<BackupRetryStarted>>().SelectMany(list => list).Count(item => item.RunId == run.Id)
                 + manual.Count(outcome => outcome == BackupRetryOutcome.Started);
 
-            // Whoever got the agent lock first, cancellation takes effect and nothing stays alive under it.
             var final = await env.LoadAsync(world, run.Id);
             Assert.Equal(BackupStatus.Cancelled, final.Status);
             Assert.Equal(BackupRetryState.None, final.RetryState);
@@ -280,7 +265,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             Assert.DoesNotContain(attempts, attempt => attempt.Status is BackupStatus.Pending or BackupStatus.Leased or BackupStatus.Running);
             if (retriesStarted == 1) Assert.Equal(BackupStatus.Cancelled, attempts[1].Status);
 
-            // Afterwards no path can bring the run back.
             Assert.Empty(Mine(await env.Store().StartDueRetriesAsync(Due.AddDays(1), 500, default), run.Id));
             Assert.Equal(BackupRetryOutcome.Cancelled, (await env.Store().RetryRunAsync(world.TenantId, run.Id, Due.AddDays(1), default)).Outcome);
             Assert.Null(await env.Store().ClaimNextAsync(world.TenantId, world.AgentId, Due.AddDays(1), Lease, default));
@@ -329,7 +313,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             var results = await RaceAsync<object?>(3, index => index == 1
                 ? Box(env.Store().CompleteAttemptAsync(command with { Now = FailedAt }, new Completion("Failed", "DatabaseUnavailable", null), default))
                 : Box(env.Store().RequestCancellationAsync(world.TenantId, run.Id, FailedAt, default)));
-            // Completion first: RetryPending, which the cancellation then withdraws. Cancellation first: the failure ends the run Cancelled.
             Assert.Equal(BackupMutationResult.Accepted, Assert.Single(results.OfType<BackupMutationResult>()));
             Assert.Equal(2, results.OfType<BackupRun>().Count());
             var persisted = await env.LoadAsync(world, run.Id);
@@ -450,7 +433,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var claim = await ClaimAsync(store, world, Now);
         await StartAttemptAsync(store, claim, Now);
 
-        // The agent comes back after its lease ran out: the poll itself flips the dead attempt and schedules the retry.
         var pollAt = Now + Lease;
         Assert.Null(await store.ClaimNextAsync(world.TenantId, world.AgentId, pollAt, Lease, default));
         var lost = await env.LoadAsync(world, run.Id);
@@ -517,7 +499,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             if (attempt == Policy.MaxAttempts) break;
             var scheduled = await env.LoadAsync(world, run.Id);
             Assert.Equal(BackupStatus.RetryPending, scheduled.Status);
-            // Exponential: 30s after the first failure, 60s after the second.
             Assert.Equal(at + Delay * Math.Pow(2, attempt - 1), scheduled.NextAttemptAt);
             at = scheduled.NextAttemptAt!.Value;
             Assert.Single(Mine(await store.StartDueRetriesAsync(at, 500, default), run.Id));
@@ -630,7 +611,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             Assert.Null(reopened.CompletedAt);
             Assert.Null(reopened.TerminalReason);
             Assert.Equal(attempt, reopened.CurrentAttemptNumber);
-            // The operator's retry is immediate: no backoff applies.
             Assert.Equal(at, reopened.CurrentAttempt.EligibleAt);
             var claim = await ClaimAsync(store, world, at);
             Assert.Equal(run.Id, claim.Run.Id);
@@ -722,7 +702,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var run = await StartAsync(store, world);
         var first = await ClaimAsync(store, world, Now);
         var firstCommand = await StartAttemptAsync(store, first, Now);
-        // A failed attempt can never publish an artifact, however the agent words the result.
         var forged = new Completion("Failed", "DatabaseUnavailable", Success(FailedAt).Artifact);
         Assert.Equal(BackupMutationResult.Conflict, await store.CompleteAttemptAsync(firstCommand with { Now = FailedAt }, forged, default));
         Assert.Equal(BackupStatus.Running, (await env.LoadAsync(world, run.Id)).Status);
@@ -760,7 +739,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var scheduled = await env.LoadAsync(world, run.Id);
         Assert.Equal(Due, scheduled.NextAttemptAt);
         Assert.Single(scheduled.Facts, fact => fact.Kind == "BackupRetryScheduled");
-        // A late retransmission must not push the schedule out, and a contradictory late result must not flip it.
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command with { Now = FailedAt.AddMinutes(10) }, failure, default));
         Assert.Equal(BackupMutationResult.Conflict, await store.CompleteAttemptAsync(command with { Now = FailedAt.AddMinutes(10) }, new Completion("Failed", "PreCheckFailed", null), default));
         var unchanged = await env.LoadAsync(world, run.Id);
@@ -786,7 +764,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(1, await store.ExpireStaleAsync(lostAt, default));
         var due = lostAt + Delay;
 
-        // Phase 1: attempt 1 is AgentLost and the retry is merely scheduled.
         var lateAt = lostAt.AddSeconds(5);
         await AssertRejectedAsync(store, old with { Now = lateAt });
         var scheduled = await env.LoadAsync(world, run.Id);
@@ -795,18 +772,15 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(BackupStatus.AgentLost, Assert.Single(scheduled.Attempts).Status);
         Assert.Empty(await env.ArtifactOwnersAsync(run.Id));
 
-        // Phase 2: attempt 2 exists but is not claimed yet.
         Assert.Single(await store.StartDueRetriesAsync(due, 500, default));
         var pending = (await env.LoadAsync(world, run.Id)).CurrentAttempt;
         await AssertRejectedAsync(store, old with { Now = due });
         Assert.Equal(AttemptState.Of(pending), AttemptState.Of((await env.LoadAsync(world, run.Id)).CurrentAttempt));
 
-        // Phase 3: attempt 2 is running with its own token.
         var second = await ClaimAsync(store, world, due);
         var current = await StartAttemptAsync(store, second, due);
         var before = AttemptState.Of((await env.LoadAsync(world, run.Id)).CurrentAttempt);
         await AssertRejectedAsync(store, old with { Now = due.AddSeconds(1) });
-        // Mixing the two identities never works either: new attempt with the old token, old attempt with the new token.
         await AssertRejectedAsync(store, current with { LeaseToken = old.LeaseToken, Now = due.AddSeconds(1) });
         await AssertRejectedAsync(store, current with { AttemptId = old.AttemptId, Now = due.AddSeconds(1) });
         var during = await env.LoadAsync(world, run.Id);
@@ -814,7 +788,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(before, AttemptState.Of(during.CurrentAttempt));
         Assert.Empty(await env.ArtifactOwnersAsync(run.Id));
 
-        // The legitimate owner is unaffected and finishes the run.
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(current with { Now = due.AddSeconds(2) }, Success(due), default));
         await AssertRejectedAsync(store, old with { Now = due.AddSeconds(3) });
         var finished = await env.LoadAsync(world, run.Id);
@@ -839,17 +812,14 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
 
         await AssertRejectedAsync(store, command with { LeaseToken = Guid.NewGuid(), Now = at });
         await AssertRejectedAsync(store, command with { LeaseToken = Guid.Empty, Now = at });
-        // Another agent of the SAME tenant and another tenant's agent both see no such attempt at all.
         await AssertRejectedAsync(store, command with { AgentId = sameTenantAgent, Now = at }, BackupMutationResult.NotFound);
         await AssertRejectedAsync(store, command with { TenantId = other.TenantId, Now = at }, BackupMutationResult.NotFound);
         await AssertRejectedAsync(store, command with { TenantId = other.TenantId, AgentId = other.AgentId, Now = at }, BackupMutationResult.NotFound);
-        // An expired lease cannot be renewed back to life, and acting on it changes nothing until the stale detection runs.
         await AssertRejectedAsync(store, command with { Now = Now + Lease });
         await AssertRejectedAsync(store, command with { Now = Now + Lease + TimeSpan.FromHours(1) });
         Assert.Equal(untouched, AttemptState.Of((await env.LoadAsync(world, run.Id)).CurrentAttempt));
         Assert.Equal(BackupStatus.Running, (await env.LoadAsync(world, run.Id)).Status);
 
-        // A live lease is still renewable, and once the attempt is terminal its lease is dead for every callback.
         var renewed = await store.RenewLeaseAsync(command with { Now = at }, Lease, default);
         Assert.Equal(at + Lease, renewed!.LeaseExpiresAt);
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command with { Now = at }, Success(at), default));
@@ -901,7 +871,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var env = new Env(fixture);
         var terminal = await TerminalAsync(env, from);
         await using var context = env.Context();
-        // Reopening also clears the completion time, otherwise the terminal/completed check (not the guard) would be what rejects it.
         FormattableString move = to == BackupStatus.Pending
             ? (FormattableString)$"UPDATE backup_runs SET \"Status\" = 1, \"CompletedAt\" = NULL WHERE \"Id\" = {terminal.RunId}"
             : $"UPDATE backup_runs SET \"Status\" = {(int)to} WHERE \"Id\" = {terminal.RunId}";
@@ -925,7 +894,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var retryAttempt = (await env.LoadAsync(world, scheduled.Id)).CurrentAttempt;
         await using var context = env.Context();
 
-        // (Run, Number) is unique: a second number 2 is impossible however the row is written.
         await AssertViolationAsync(context, PostgresErrorCodes.UniqueViolation,
             $"INSERT INTO backup_run_attempts (\"Id\", \"TenantId\", \"RunId\", \"AgentId\", \"Number\", \"Status\", \"CreatedAt\", \"EligibleAt\", \"PauseRequested\") SELECT {Guid.NewGuid()}, \"TenantId\", \"RunId\", \"AgentId\", \"Number\", 1, \"CreatedAt\", \"EligibleAt\", FALSE FROM backup_run_attempts WHERE \"Id\" = {retryAttempt.Id}",
             "IX_backup_run_attempts_TenantId_RunId_Number");
@@ -937,7 +905,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             $"UPDATE backup_runs SET \"RetryMaxAttempts\" = 11 WHERE \"Id\" = {scheduled.Id}", "ck_backup_runs_retry_policy");
         await AssertViolationAsync(context, PostgresErrorCodes.CheckViolation,
             $"UPDATE backup_runs SET \"Status\" = 10 WHERE \"Id\" = {scheduled.Id}", "ck_backup_runs_status");
-        // A run waits for a retry exactly while it is RetryPending: schedule and state are tied to the status.
         await AssertViolationAsync(context, PostgresErrorCodes.CheckViolation,
             $"UPDATE backup_runs SET \"NextAttemptAt\" = {Due} WHERE \"Id\" = {pending.Id}", "ck_backup_runs_retry_schedule");
         await AssertViolationAsync(context, PostgresErrorCodes.CheckViolation,
@@ -964,12 +931,10 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         var job = await store.GetJobAsync(world.TenantId, world.JobId, default);
         Assert.Equal(1, job!.RetryPolicy.MaxAttempts);
 
-        // The execution in flight retries according to its snapshot (3 attempts, 30s) ...
         await FailAsync(store, await ClaimAsync(store, world, Now), "OperationTimedOut", FailedAt);
         var scheduled = await env.LoadAsync(world, run.Id);
         Assert.Equal(BackupStatus.RetryPending, scheduled.Status);
         Assert.Equal(Due, scheduled.NextAttemptAt);
-        // ... while a run created after the edit snapshots the new policy and cannot retry at all.
         var next = await StartAsync(store, world, "after-edit", FailedAt);
         Assert.Equal(1, (await env.LoadAsync(world, next.Id)).RetryPolicy.MaxAttempts);
         await FailAsync(store, await ClaimAsync(store, world, FailedAt), "OperationTimedOut", FailedAt.AddSeconds(1));
@@ -984,7 +949,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         await using var env = await Env.IsolatedAsync();
         var store = env.Store();
         var runs = new List<Guid>();
-        // Failures at +30s, +10s, +20s: due order is the second, the third, then the first.
         foreach (var failedAfter in new[] { 30, 10, 20 })
             runs.Add((await ScheduleRetryAsync(store, await env.SeedAsync(), failedAt: Now.AddSeconds(failedAfter))).Run.Id);
         var allDue = Now.AddMinutes(10);
@@ -999,7 +963,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
     {
         var env = new Env(fixture);
         var store = env.Store();
-        // Skip is the production default: the partial unique index (one active run per job) is live during every transition below.
         var world = await env.SeedAsync(overlap: BackupOverlapPolicy.Skip);
         var run = await StartAsync(store, world);
         await FailAsync(store, await ClaimAsync(store, world, Now), "DatabaseUnavailable", FailedAt);
@@ -1020,7 +983,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         await AssertAttemptNumbersAsync(env, run.Id, 3);
     }
 
-    // ----- helpers -----
 
     private sealed record World(TenantId TenantId, AgentId AgentId, Guid JobId);
     private sealed record Terminal(World World, Guid RunId, Guid AttemptId);
@@ -1031,7 +993,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
             new(attempt.Status, attempt.TerminalReason, attempt.LeaseToken, attempt.LeaseExpiresAt, attempt.ProgressStage, attempt.ProgressPercent, attempt.CompletedAt);
     }
 
-    /// <summary>One database plus the data-access helpers of this suite; <see cref="IsolatedAsync"/> owns a private database for tests that scan globally.</summary>
     private sealed class Env(PostgreSqlFixture database, bool owned = false) : IAsyncDisposable
     {
         public static async Task<Env> IsolatedAsync()
@@ -1113,7 +1074,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command, new Completion("Failed", code, null), default));
     }
 
-    /// <summary>Starts a run, runs attempt 1 and fails it retryably at <paramref name="failedAt"/> so the run waits for its backoff.</summary>
     private static async Task<Scheduled> ScheduleRetryAsync(RunStoreFacade store, World world, string key = "scheduled", DateTimeOffset? failedAt = null)
     {
         var at = failedAt ?? FailedAt;
@@ -1151,7 +1111,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
                 break;
             case BackupStatus.AgentLost:
                 await ClaimAsync(store, world, Now);
-                // The next poll after the lease ran out flips the attempt; with a single allowed attempt the run ends AgentLost.
                 Assert.Null(await store.ClaimNextAsync(world.TenantId, world.AgentId, Now + Lease, Lease, default));
                 break;
             default:
@@ -1162,7 +1121,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
         return new Terminal(world, run.Id, persisted.CurrentAttempt.Id);
     }
 
-    /// <summary>Every callback an attempt can make; each must be refused with the same result and none may have an effect.</summary>
     private static async Task AssertRejectedAsync(RunStoreFacade store, BackupLeaseCommand command, BackupMutationResult expected = BackupMutationResult.Conflict)
     {
         Assert.Equal(expected, await store.StartAttemptAsync(command with { SoftwareVersion = "1.0", ProtocolVersion = "1.0", Platform = "Linux" }, default));
@@ -1185,7 +1143,6 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
 
     private static IEnumerable<BackupRetryStarted> Mine(IEnumerable<BackupRetryStarted> started, Guid runId) => started.Where(item => item.RunId == runId);
 
-    /// <summary>Releases all operations at the same instant so they genuinely contend instead of running one after another.</summary>
     private static async Task<T[]> RaceAsync<T>(int count, Func<int, Task<T>> operation)
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

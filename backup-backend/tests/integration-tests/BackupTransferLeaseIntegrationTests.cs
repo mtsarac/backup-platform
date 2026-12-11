@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>The transfer lease replaces a pinned session lock: exclusion by short database writes, renewal by the holder, takeover only after expiry, self-fencing on loss.</summary>
 public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(20);
@@ -63,7 +62,6 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
         await using var otherConnection = await service.AcquireAsync(Guid.NewGuid(), "one", default).WaitAsync(Deadline);
     }
 
-    // Waits for the holder's renewals to be visible in the database instead of sleeping past the lease time: a fixed sleep needs every renewal on time, which a loaded machine cannot promise.
     [Fact]
     public async Task A_renewing_holder_keeps_the_key_far_beyond_one_lease_time()
     {
@@ -128,13 +126,11 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
 
         await hold.Lost.WhenCancelledAsync().WaitAsync(Deadline);
 
-        // Ttl 3 s minus the 1 s margin: the holder gives up at ~2 s after its last renewal, while the database still says the lease is its own.
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2.9));
         Assert.Equal(1, await RowsAsync(connection, "outage"));
         await hold.DisposeAsync();
     }
 
-    // The fence is a timer of its own: a renewal that HANGS (database stalls rather than refuses) must not postpone it past the lease time.
     [Fact]
     public async Task A_renewal_that_hangs_cannot_postpone_the_fence_beyond_the_lease_time()
     {
@@ -147,7 +143,6 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
 
         await hold.Lost.WhenCancelledAsync().WaitAsync(Deadline);
 
-        // Fence = Ttl - margin = 2.5 s after the last promise. A check inside the renewal loop would only run after the hung attempt (RenewEvery = 2 s) ended: > 4 s.
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3.5));
         await hold.DisposeAsync();
     }
@@ -169,7 +164,6 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
     {
         public volatile bool Active;
 
-        /// <summary>Stall renewals instead of refusing them (until their own cancellation).</summary>
         public bool Hang { get; init; }
 
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)

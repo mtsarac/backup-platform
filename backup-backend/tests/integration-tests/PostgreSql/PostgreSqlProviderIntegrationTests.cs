@@ -137,7 +137,7 @@ public sealed class PostgreSqlProviderIntegrationTests(PostgreSqlProviderFixture
         Assert.Equal(PostgreSqlReasons.ArchiveNotPostgreSql, invalid.Failure!.ReasonCode);
         var file = await fixture.DumpAsync(await fixture.DatabaseAsync());
         var bytes = await File.ReadAllBytesAsync(file.AgentPath.Value);
-        bytes[6] = 255; // A future custom-archive format, rejected by real pg_restore before SQL is read.
+        bytes[6] = 255;
         var future = Path.Combine(fixture.DirectoryPath, "future.dump");
         await File.WriteAllBytesAsync(future, bytes);
         var unsupported = await fixture.Restore.InspectBackupAsync(fixture.Settings, fixture.Credential,
@@ -212,7 +212,6 @@ public sealed class PostgreSqlProviderIntegrationTests(PostgreSqlProviderFixture
         await fixture.ExecuteAsync(target, "CREATE TABLE marker(value text); INSERT INTO marker VALUES ('cancel preserved')");
         var request = await fixture.RequestAsync(target, file, DatabaseRestoreMode.ReplaceExistingDatabase);
         await using var observer = await fixture.OpenAsync();
-        // Advisory locks are database-local; acquire inside scratch before the tool starts, not in the maintenance database.
         await using var barrier = new RestoreGate(fixture, target, lockKey);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var execution = fixture.Restore.ExecuteRestoreAsync(fixture.Settings, fixture.Credential, request, barrier, cancellation.Token);

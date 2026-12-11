@@ -118,7 +118,7 @@ public sealed class AgentStagingDirectoryCleanupTests : IDisposable
             {
                 File.WriteAllBytes(probe, [1]);
                 File.Delete(probe);
-                return; // running as a user the mode bits do not bind (root): the delete cannot be refused
+                return;
             }
             catch (UnauthorizedAccessException)
             {

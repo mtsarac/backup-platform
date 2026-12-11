@@ -18,7 +18,6 @@ public sealed class StorageProviderCatalogTests
 
     private static StorageSecretFieldDefinition Secret(string name) => new(name, name, false);
 
-    // ---- built-ins ---------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("local")]
@@ -30,7 +29,6 @@ public sealed class StorageProviderCatalogTests
         Assert.Equal(StorageProviderAvailability.Available, descriptor.Availability);
         Assert.True(descriptor.IsAvailable);
         Assert.Empty(descriptor.SecretFields);
-        // Site and media are optional policy facts; only Local requires a volume.
         Assert.Equal(providerType == "local" ? ["volume", "site", "mediaClass"] : ["site", "mediaClass"], descriptor.ConfigFields.Select(field => field.Name));
     }
 
@@ -76,7 +74,6 @@ public sealed class StorageProviderCatalogTests
         Assert.Equal(StorageTestMode.None, descriptor.TestMode);
     }
 
-    // ---- descriptor validation ---------------------------------------------------------------------------------------------
 
     [Fact]
     public void FieldNamesMustBeUniqueAcrossConfigurationAndSecretFields()
@@ -136,7 +133,6 @@ public sealed class StorageProviderCatalogTests
         Assert.Throws<ArgumentException>(() => Descriptor(displayName: displayName));
     }
 
-    // ---- catalog -----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void CatalogOrdersAvailabilityFirstAndNamesOrdinallyRegardlessOfRegistrationOrder()

@@ -12,13 +12,11 @@ using static BackupPlatform.IntegrationTests.Quota.UsageTestKit;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>What the database itself refuses, whatever the application code does, and what the secret tables are allowed to hold.</summary>
 public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Plaintext = "correct-horse-battery-staple-4711";
     private readonly ConnectionWorld _world = new(fixture);
 
-    // ---- composite foreign key ---------------------------------------------------------------------------------------------------
 
     private async Task<(StoreAgent Agent, Guid ReplicaId)> TenantWithACentralReplicaAsync()
     {
@@ -90,7 +88,6 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
             "Verified", "ReadBack", QuotaWorld.T0, QuotaWorld.T0, storageConnectionId: Guid.Empty));
     }
 
-    // ---- check constraints and uniqueness ---------------------------------------------------------------------------------------
 
     private async Task InsertConnectionAsync(
         TenantId tenantId, string name, string provider, string ownership = "TenantManaged", string scope = "tenant", bool isDefault = false, string? normalized = null)
@@ -171,7 +168,6 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
         Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, new string('n', 101), "sftp", StorageOwnership.TenantManaged, null, null, false, QuotaWorld.T0));
     }
 
-    // ---- the secret ciphertext table ---------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ASecretIsStoredAsCiphertextOnlyAndResolvesBackToTheValue()
@@ -239,7 +235,6 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
         Assert.NotNull(overlong.SqlState);
     }
 
-    // ---- secrets through the service: rows, views and audit never hold the value -------------------------------------------------
 
     private static CreateStorageConnectionCommand Vault(string name, string? password = Plaintext, string host = "vault.example") =>
         new(VaultProvider.Type, name, null, null, new Dictionary<string, string> { [VaultProvider.Host] = host },

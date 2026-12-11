@@ -7,7 +7,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>A heartbeat answer asking for a scan starts it in the background, with the same guarantees as a capability sync.</summary>
 public sealed class DiscoveryTriggerTests
 {
     private sealed class RecordingRunner : IDiscoveryScanRunner

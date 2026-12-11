@@ -10,7 +10,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both RestoreStore stores: tenant calls run bound to the tenant the call names, agent and worker calls on the platform-operations store.</summary>
 internal sealed class RestoreStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupStorageResolver? storage = null) : IRestoreStore, IRestorePlatformStore
 {
     private readonly PostgreSqlRestorePlatformStore _platform = new(options, storage);

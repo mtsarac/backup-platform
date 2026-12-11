@@ -6,10 +6,6 @@ using static BackupPlatform.IntegrationTests.RestoreApiScenario;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Isolated restore verification and the cleanup it owes, through the real HTTP API: the operator starts it, the agent receives and completes it, a leftover disposable
-/// database is leased to its agent from the poll, and a rollback copy is removed only by a tenant administrator who repeats its name after its guarded retention.
-/// </summary>
 public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private const string Verification = "database-restore-verification";
@@ -81,7 +77,6 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
         Assert.False(finished.GetProperty("replicaPinned").GetBoolean());
         Assert.Null(await scenario.PollRestoreAsync(taskType: Cleanup));
 
-        // Only verifications are listed when asked for, and ordinary restores stay as they were.
         using var verifications = await scenario.GetRawAsync($"/restores?purpose=Verification&artifactId={backup.ArtifactId}");
         Assert.Equal(restoreId, AgentWorld.ReadJson(verifications).GetProperty("items")[0].GetProperty("id").GetGuid());
         using var restores = await scenario.GetRawAsync("/restores");
@@ -111,12 +106,10 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
         })
         {
             using var response = await scenario.StartPreparationRawAsync(backup.ArtifactId, "verifications", body, Guid.NewGuid().ToString("N"));
-            // Unknown members of the request type are ignored by the binder, so none of them can reach the store: the name is always generated.
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             Assert.Matches("^bp_verify_[0-9a-f]{32}$", AgentWorld.ReadJson(response).GetProperty("databaseName").GetString()!);
         }
 
-        // A user restore cannot take a platform name either.
         using var reserved = await scenario.StartRawAsync(backup.ArtifactId, scenario.Body("bp_verify_0123456789abcdef0123456789abcdef"), "reserved-1");
         Assert.Equal(HttpStatusCode.BadRequest, reserved.StatusCode);
         Assert.Equal("databaseName", AgentWorld.ReadJson(reserved).GetProperty("field").GetString());
@@ -144,7 +137,6 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
         var name = created.GetProperty("databaseName").GetString()!;
         var task = await scenario.MustPollRestoreAsync(taskType: Verification);
         using (var started = await scenario.StartAttemptRawAsync(task)) Assert.Equal(HttpStatusCode.OK, started.StatusCode);
-        // The integrity check failed and the drop did not finish.
         using (var completed = await scenario.CompleteRawAsync(task, Completion(task, "Failed", "NotModified", "VerificationFailed", VerifyResult("Failed", passed: false))))
             Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
 
@@ -153,7 +145,6 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
             failed.GetProperty("failureCode").GetString(), Property(failed, "cleanup", "state").GetString()));
         Assert.Equal("The backup restored, but the restored database did not pass its integrity or data-read checks.", failed.GetProperty("reason").GetString());
 
-        // The next poll carries the owed removal, with references only, and leases it once.
         using var poll = await scenario.World.PollAsync(scenario.Agent);
         var envelope = Assert.Single(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray(), item => item.GetProperty("type").GetString() == Cleanup);
         var cleanup = envelope.GetProperty("restoreCleanup");
@@ -199,7 +190,6 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(HttpStatusCode.Accepted, asOperator.StatusCode);
         Assert.Equal("Pending", Property(AgentWorld.ReadJson(asOperator), "cleanup", "state").GetString());
 
-        // A verification that owes nothing, a missing restore and the rollback route on a verification are all refused.
         var other = await StartVerificationAsync(scenario, backup.ArtifactId);
         using var notOwed = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/restores/{other.GetProperty("id").GetGuid()}/cleanup/retry");
         Assert.Equal(HttpStatusCode.Conflict, notOwed.StatusCode);
@@ -210,7 +200,6 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
     [Fact]
     public async Task ARollbackCopyIsKeptRemovedOnlyByAnAdministratorWhoRepeatsItsNameAfterItsRetention()
     {
-        // A one-minute guard instead of the seven-day default, so the test can pass it without expiring the sessions.
         await using var scenario = await CreateAsync(fixture, configuration: new Dictionary<string, string?> { ["Restores:RollbackRetention"] = "00:01:00" });
         var backup = await scenario.AcceptBackupAsync();
         var operatorSession = await scenario.SessionAsync(member: false);

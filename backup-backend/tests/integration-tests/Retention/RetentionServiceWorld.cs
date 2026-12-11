@@ -13,17 +13,10 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>A backup of a fresh tenant, agent and job, with the agent that produced it so more can be added.</summary>
 internal sealed record SeededWorld(StoreAgent Agent, BackupJob Job, SeededBackup Backup);
 
-/// <summary>
-/// Everything the retention service and sweeper tests share: an isolated database (so a cycle only ever sees this test's backups), real stores
-/// that behave like separate backend processes, a real Local storage on a temp directory behind counting decorators, and seeding through the
-/// real store. Every instant is explicit; nothing sleeps.
-/// </summary>
 internal sealed class RetentionServiceWorld : IDisposable
 {
-    /// <summary>When the seeded backups were accepted by the backend.</summary>
     public static readonly DateTimeOffset Accepted = new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
 
     private const int MaxStoreConnections = 16;
@@ -45,7 +38,6 @@ internal sealed class RetentionServiceWorld : IDisposable
     public CountingStorage Storage { get; }
     public TestStorageResolver Resolver { get; }
 
-    /// <summary>Runs <paramref name="test"/> in a database nobody else uses, with its own temp directories, removed afterwards.</summary>
     public static Task RunAsync(Func<RetentionServiceWorld, Task> test) => BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
     {
         using var world = new RetentionServiceWorld(harness);
@@ -55,7 +47,6 @@ internal sealed class RetentionServiceWorld : IDisposable
     public DbContextOptions<PlatformDbContext> DbOptions() => new DbContextOptionsBuilder<PlatformDbContext>()
         .UseNpgsql(new NpgsqlConnectionStringBuilder(Harness.Database.ConnectionString) { MaxPoolSize = MaxStoreConnections }.ConnectionString).Options;
 
-    /// <summary>A store with its own options and pool: what another backend node would hold.</summary>
     public RetentionStoreFacade Store(BackupRetentionOptions? options = null) => new(DbOptions(), options);
 
     public BackupRetentionService Service(string node, TimeProvider clock, IBackupRetentionPlatformStore? store = null, BackupRetentionOptions? options = null) =>
@@ -69,9 +60,7 @@ internal sealed class RetentionServiceWorld : IDisposable
 
     public static void SetClock(MutableClock clock, DateTimeOffset at) => clock.Advance(at - clock.GetUtcNow());
 
-    // ---- seeding ----
 
-    /// <summary>A backup of a new job (default policy unless given) accepted at <paramref name="acceptedAt"/>, its file on the Local storage.</summary>
     public async Task<SeededWorld> SeedAsync(BackupRetentionPolicy? policy = null, DateTimeOffset? acceptedAt = null, bool writeFile = true, bool withNewer = false)
     {
         var agent = await Harness.AddAgentAsync();
@@ -86,7 +75,6 @@ internal sealed class RetentionServiceWorld : IDisposable
         return new SeededWorld(agent, job, backup);
     }
 
-    /// <summary>One more backup of the same job, accepted at <paramref name="acceptedAt"/>.</summary>
     public async Task<SeededBackup> SeedMoreAsync(SeededWorld world, DateTimeOffset acceptedAt, bool writeFile = true)
     {
         var backup = await RetentionKit.SeedAsync(Harness, world.Agent, world.Job, acceptedAt);
@@ -94,7 +82,6 @@ internal sealed class RetentionServiceWorld : IDisposable
         return backup;
     }
 
-    /// <summary>A run of a new job of <paramref name="agent"/> whose only attempt ended Failed with <paramref name="code"/> (a retryable code leaves the run RetryPending, a non-retryable one ends it).</summary>
     public async Task<SeededAttempt> SeedFailedAttemptAsync(StoreAgent agent, string code, DateTimeOffset at)
     {
         var job = await RetentionKit.AddJobAsync(Harness, agent);
@@ -106,7 +93,6 @@ internal sealed class RetentionServiceWorld : IDisposable
         return new SeededAttempt(agent.TenantId, job.Id, run.Id, claim.Attempt.Id);
     }
 
-    // ---- real files ----
 
     public string NewDirectory()
     {
@@ -118,7 +104,6 @@ internal sealed class RetentionServiceWorld : IDisposable
 
     public string PathOf(string key, string? root = null) => Path.Combine(root ?? Root, key.Replace('/', Path.DirectorySeparatorChar));
 
-    /// <summary>Writes a real file under <paramref name="root"/> (the Local root by default) and returns its path.</summary>
     public string Place(string key, string? root = null, DateTimeOffset? modified = null, byte[]? content = null)
     {
         var path = PathOf(key, root);
@@ -132,7 +117,6 @@ internal sealed class RetentionServiceWorld : IDisposable
 
     public void Backdate(string key, DateTimeOffset modified, string? root = null) => File.SetLastWriteTimeUtc(PathOf(key, root), modified.UtcDateTime);
 
-    // ---- rows, read without going through the code under test ----
 
     public async Task<BackupReplica> ReplicaAsync(Guid replicaId)
     {
@@ -164,14 +148,12 @@ internal sealed class RetentionServiceWorld : IDisposable
     }
 }
 
-/// <summary>The identity of an attempt that exists in the database.</summary>
 internal sealed record SeededAttempt(TenantId TenantId, Guid JobId, Guid RunId, Guid AttemptId)
 {
     public string Key(string name = RetentionKit.ManagedFileName, string? prefix = null) =>
         (prefix is null ? "" : prefix + "/") + $"{BackupPlatform.Contracts.Backups.ManagedBackupLayout.AttemptScope(TenantId.Value, JobId, RunId, AttemptId)}/{name}";
 }
 
-/// <summary>Maps (provider, target) to the storages the test configured; anything else is unreachable, exactly like an unconfigured operator.</summary>
 internal sealed class TestStorageResolver : IBackupStorageResolver
 {
     private readonly List<(StorageProviderId Provider, string Target, TenantId? Scope, IStorageProvider Storage, string Name)> _entries = [];
@@ -186,7 +168,6 @@ internal sealed class TestStorageResolver : IBackupStorageResolver
         [.. _entries.Select(entry => new BackupManagedStorage(entry.Name, entry.Provider, entry.Scope, entry.Storage))];
 }
 
-/// <summary>Wraps a real provider to count what reaches it and to inject a failure or a reaction at the moment of a delete.</summary>
 internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
 {
     private readonly object _gate = new();
@@ -194,10 +175,8 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
     private readonly Dictionary<string, int> _deletions = [];
     private readonly Queue<Exception> _faults = new();
 
-    /// <summary>Runs after every delete that returned, with the key.</summary>
     public Action<string>? AfterDelete { get; set; }
 
-    /// <summary>The next delete call throws this (one fault per call, in order).</summary>
     public void FailNextDelete(Exception fault)
     {
         lock (_gate) _faults.Enqueue(fault);
@@ -208,7 +187,6 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
         lock (_gate) return _deleteCalls.GetValueOrDefault(key);
     }
 
-    /// <summary>Delete calls that found and removed the object.</summary>
     public int Deletions(string key)
     {
         lock (_gate) return _deletions.GetValueOrDefault(key);
@@ -260,14 +238,12 @@ internal sealed class CountingStorage(IStorageProvider inner) : IStorageProvider
         inner.EnumerateAsync(prefix, modifiedBefore, cancellationToken);
 }
 
-/// <summary>Wraps the real store to make the commit of a finished delete fail, as a database outage between the physical delete and its record would.</summary>
 internal sealed class FlakyRetentionStore(IBackupRetentionPlatformStore inner) : IBackupRetentionPlatformStore
 {
     private int _completeFailures;
 
     public int CompleteCalls { get; private set; }
 
-    /// <summary>The next <paramref name="count"/> completions throw instead of reaching the database.</summary>
     public void FailNextCompletions(int count) => _completeFailures = count;
 
     public Task<BackupRetentionApplication> ApplyExpiredRetentionAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>

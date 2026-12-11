@@ -4,7 +4,6 @@ using static BackupPlatform.UnitTests.Retention.RetentionFixtures;
 
 namespace BackupPlatform.UnitTests.Retention;
 
-/// <summary>The physical-delete side of retention: ordering, failure recording, idempotence, recovery and what is logged. No database, no file system.</summary>
 public sealed class BackupRetentionServiceTests
 {
     private const string SecretPath = "/srv/secret-share/finance";
@@ -31,7 +30,6 @@ public sealed class BackupRetentionServiceTests
         public CapturingLog<BackupRetentionService> Log { get; }
         public BackupRetentionService Service { get; }
 
-        /// <summary>A due replica whose file exists in the fake storage.</summary>
         public ClaimedReplicaDeletion Due(int attempt = 1)
         {
             var key = KeyOf(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -107,7 +105,6 @@ public sealed class BackupRetentionServiceTests
         var failure = Assert.Single(rig.Store.Failures);
         Assert.Equal((claim.ReplicaId, claim.LeaseToken, "access_denied"), (failure.ReplicaId, failure.Token, failure.Code));
         Assert.Equal(Now, failure.Now);
-        // Attempt 3 waits initial * 2^2: one minute by default.
         Assert.Equal(Now.AddMinutes(4), failure.NextAttemptAt);
         Assert.Equal(Now + rig.Options.DeleteRetryDelay(3), failure.NextAttemptAt);
         Assert.Empty(rig.Store.Completions);
@@ -298,7 +295,6 @@ public sealed class BackupRetentionServiceTests
 
         var result = await rig.Service.RunCycleAsync(CancellationToken.None);
 
-        // The file of the first replica is gone but the row is not Deleted: its lease expires and it is claimed again.
         Assert.False(rig.Storage.Has(first.Key));
         Assert.Empty(rig.Store.Failures);
         Assert.Equal(second.ReplicaId, Assert.Single(rig.Store.Completions).ReplicaId);
@@ -323,7 +319,6 @@ public sealed class BackupRetentionServiceTests
         Assert.Equal(0, first.Deleted);
         Assert.False(rig.Storage.Has(claim.Key));
 
-        // The lease ran out; the same replica is handed out again with its next attempt number.
         rig.Store.ClaimBatches.Enqueue([claim with { LeaseToken = Guid.NewGuid(), Attempt = 2 }]);
         var second = await rig.Service.RunCycleAsync(CancellationToken.None);
 

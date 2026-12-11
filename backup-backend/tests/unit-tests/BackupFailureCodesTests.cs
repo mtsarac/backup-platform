@@ -40,7 +40,6 @@ public sealed class BackupFailureCodesTests
     public static TheoryData<string> RetryableAgentCodes => new(Retryable);
     public static TheoryData<string> NonRetryableAgentCodes => new(NonRetryable);
 
-    // The wire contract an agent may use with Status "Failed". Spelled out so a renamed or added code is a deliberate, reviewed change.
     private static readonly string[] DocumentedAgentReportable =
     [
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
@@ -79,7 +78,6 @@ public sealed class BackupFailureCodesTests
     [Fact]
     public void ExpiredScheduledWorkIsNeitherAgentReportableNorRetryable()
     {
-        // The platform ends the run itself when nobody claimed it within its grace period; an agent can never claim it, and retrying stale work is the point of the grace rule.
         Assert.False(BackupFailureCodes.IsAgentReportable(BackupFailureCodes.ScheduleGraceExpired));
         Assert.False(BackupFailureCodes.IsRetryable(BackupFailureCodes.ScheduleGraceExpired));
     }
@@ -130,7 +128,6 @@ public sealed class BackupFailureCodesTests
     [InlineData("SqlException: boom")]
     public void AnAgentCannotReportAgentLostCancelledOrUnknownCodesAsAFailedAttempt(string code)
     {
-        // Wiring check through the domain: the attempt state machine honours the same table.
         var run = NewRunningRun(out var token);
         Assert.Throws<ArgumentException>(() => run.Complete(token, Now.AddSeconds(1), new BackupCompletion(BackupStatus.Failed, code, null)));
         Assert.Equal(BackupStatus.Running, run.Status);

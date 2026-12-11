@@ -26,7 +26,6 @@ public sealed class AgentHeartbeatIntegrationTests(PostgreSqlFixture fixture) : 
         Assert.Equal(30, json.GetProperty("heartbeatIntervalSeconds").GetInt32());
         Assert.Equal(120, json.GetProperty("offlineTimeoutSeconds").GetInt32());
         Assert.Equal("1.0", json.GetProperty("protocol").GetProperty("current").GetString());
-        // The revision "caps-1" is unknown to the backend, so it asks for a capability sync.
         Assert.True(json.GetProperty("capabilitySyncRequested").GetBoolean());
 
         var row = await world.ConnectivityOfAsync(agent.AgentId);
@@ -77,7 +76,6 @@ public sealed class AgentHeartbeatIntegrationTests(PostgreSqlFixture fixture) : 
         await using var context = fixture.CreatePlatformContext();
         Assert.Equal(1, await context.AgentConnectivity.CountAsync(candidate => candidate.AgentId == new AgentId(agent.AgentId)));
 
-        // A delayed or reordered write that carries an older time can neither rewind timestamps nor overwrite newer metadata.
         using var scope = world.Factory.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<IAgentConnectivityStore>();
         await store.RecordHeartbeatAsync(new HeartbeatWrite(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
@@ -109,7 +107,6 @@ public sealed class AgentHeartbeatIntegrationTests(PostgreSqlFixture fixture) : 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(await world.ConnectivityOfAsync(a.AgentId));
         Assert.Null(await world.ConnectivityOfAsync(b.AgentId));
-        // A's credential with B's secret, or B's credential id with A's secret, authenticates as neither.
         using var mixed = await world.HeartbeatWithCredentialAsync(a.CredentialId, b.Secret);
         Assert.Equal(HttpStatusCode.Unauthorized, mixed.StatusCode);
         Assert.Null(await world.ConnectivityOfAsync(b.AgentId));

@@ -136,7 +136,6 @@ public sealed class RestoreTaskRequestFactoryTests
         var stubProvider = new StubStorageProvider();
         var factory = new FakeTaskStorageProviderFactory(stubProvider);
         var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], factory);
-        // R1 restores into a disposable platform-named database; the source is read exactly like a normal restore.
         var task = CreateSnapshot("AgentDirect", provider, "Backend", Guid.NewGuid().ToString("D")) with
         {
             Purpose = purpose,

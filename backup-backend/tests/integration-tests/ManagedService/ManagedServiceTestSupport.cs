@@ -37,10 +37,6 @@ internal static class ManagedServiceTestSupport
 
     public static PostgreSqlManagedServiceStore StoreOf(PostgreSqlFixture fixture) => new(OptionsOf(fixture), UsageOf(fixture), TimeProvider.System, new BackupDeletionOptions(TimeSpan.FromDays(90)));
 
-    /// <summary>
-    /// What the M1 upgrade gives every pre-existing tenant: an Active, unlimited legacy subscription assigned by the system. Suites about running
-    /// backups use it so the tenant's new runs are admitted (a tenant created later starts with no subscription, which denies them by design).
-    /// </summary>
     public static async Task GrantLegacyUnlimitedAsync(PostgreSqlFixture fixture, TenantId tenantId)
     {
         await using var context = fixture.CreatePlatformContext();

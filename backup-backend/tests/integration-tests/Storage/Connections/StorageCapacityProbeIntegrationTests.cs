@@ -41,9 +41,9 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task BackendGoogleDriveProbe_QueriesDirectAndPersistsSnapshot()
     {
-        const long total = 107_374_182_400; // 100 GB
-        const long used = 26_843_545_600;  // 25 GB
-        const long free = 80_530_636_800;  // 75 GB
+        const long total = 107_374_182_400;
+        const long used = 26_843_545_600;
+        const long free = 80_530_636_800;
 
         await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
         {
@@ -71,7 +71,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await context.SaveChangesAsync();
         }
 
-        // 1. Probe via REST API POST /api/v1/storage/connections/{id}/probe
         using var probeResponse = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probeResponse.StatusCode);
 
@@ -81,7 +80,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(used, probeJson.GetProperty("usedBytes").GetInt64());
         Assert.Equal(free, probeJson.GetProperty("freeBytes").GetInt64());
 
-        // 2. Query via REST API GET /api/v1/storage/connections/{id}/capacity
         using var getResponse = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
 
@@ -91,7 +89,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(used, getJson.GetProperty("usedBytes").GetInt64());
         Assert.Equal(free, getJson.GetProperty("freeBytes").GetInt64());
 
-        // 3. Verify in PostgreSQL database
         await using (var context = fixture.CreatePlatformContext())
         {
             var snapshot = await context.StorageCapacitySnapshots
@@ -171,7 +168,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await db.SaveChangesAsync();
         }
 
-        // No Google Drive client is configured here, so this probe is stored as CapacityUnavailable.
         using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(probe).GetProperty("status").GetString());
 
@@ -241,7 +237,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         await using var world = await AgentWorld.CreateAsync(fixture);
 
         var setup = await world.CreateTenantAsync();
-        // Notice: NO agent enrolled or online!
         var connectionId = Guid.NewGuid();
 
         await using (var context = fixture.CreatePlatformContext())
@@ -269,7 +264,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.True(probeJson.GetProperty("usedBytes").ValueKind == System.Text.Json.JsonValueKind.Null);
         Assert.True(probeJson.GetProperty("freeBytes").ValueKind == System.Text.Json.JsonValueKind.Null);
 
-        // Verify in PostgreSQL database
         await using (var context = fixture.CreatePlatformContext())
         {
             var snapshot = await context.StorageCapacitySnapshots
@@ -332,11 +326,9 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await context.SaveChangesAsync();
         }
 
-        // Tenant B attempts to probe Tenant A's connection -> 404 NotFound
         using var probeResponse = await tenantB.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionAId}/probe");
         Assert.Equal(HttpStatusCode.NotFound, probeResponse.StatusCode);
 
-        // Tenant B attempts to get Tenant A's capacity -> 404 NotFound
         using var getResponse = await tenantB.Admin.GetAsync($"/api/v1/storage/connections/{connectionAId}/capacity");
         Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
 
@@ -680,7 +672,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(30, capacity.GetProperty("freeBytes").GetInt64());
         }
 
-        // A writer that is offline is not asked: the online one alone decides.
         world.Clock.Advance(TimeSpan.FromSeconds(121));
         await DeclareCapacityAsync(world, first);
         using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe"))

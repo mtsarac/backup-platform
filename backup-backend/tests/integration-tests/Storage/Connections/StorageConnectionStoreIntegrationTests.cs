@@ -12,16 +12,11 @@ using static BackupPlatform.IntegrationTests.Quota.UsageTestKit;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
-/// <summary>
-/// The connection store on real PostgreSQL: default provisioning, tenant isolation, uniqueness, limits, reference-checked deletion, and the audit
-/// event and usage recomputation that travel in the same transaction as the change.
-/// </summary>
 public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Due = QuotaWorld.T0.AddDays(2);
     private readonly ConnectionWorld _world = new(fixture);
 
-    // ---- default provisioning --------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task TheFirstListMaterializesExactlyTheTwoSystemDefaultsAndLaterListsChangeNothing()
@@ -61,7 +56,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(2, rows.Count);
         Assert.Single(rows, row => row.ProviderType == "local");
         Assert.Single(rows, row => row.ProviderType == "central");
-        // Every racer, including the ones that lost, reads the very same two connections.
         Assert.All(results, list => Assert.Equal(rows.Select(row => row.Id).Order(), list!.Select(record => record.Connection.Id).Order()));
     }
 
@@ -94,7 +88,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(2, list.Count);
     }
 
-    // ---- tenant scope ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AnotherTenantsConnectionIsNotFoundMutatedOrDeletedThroughATenantScope()
@@ -118,12 +111,10 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(StorageConnectionOutcome.NotFound, deleted.Outcome);
         Assert.Equal("Local", (await _world.RowAsync(local.Id)).Name);
         Assert.Empty(await _world.AuditOfTenantAsync(owner));
-        // The owner's own scope and the platform (no scope) both see it.
         Assert.NotNull(await _world.Store().FindAsync(local.Id, owner, default));
         Assert.NotNull(await _world.Store().FindAsync(local.Id, null, default));
     }
 
-    // ---- uniqueness and limits -------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ConnectionNamesAreUniquePerTenantIgnoringCaseButNotAcrossTenants()
@@ -185,7 +176,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(StorageConnectionOutcome.TenantNotFound, result.Outcome);
     }
 
-    // ---- deletion --------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ADeleteIsRefusedWhileAReplicaStillPointsAtTheConnectionEvenAfterTheReplicaWasDeleted()
@@ -230,7 +220,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-1", ConnectionWorld.Now, default);
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         Assert.Equal(target.Id, started.Run!.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
-        // The job no longer names the connection; the run created earlier still does.
         var moved = await _world.Quota.RunStore().UpdateJobAsync(agent.TenantId, job.Id, new BackupJobUpdate(job.Name, job.AgentId, job.Configuration with { Destinations = [new BackupDestination("central", null, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] }, null, null), default);
         Assert.Null(moved!.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
 
@@ -257,7 +246,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
             details.GetProperty("ownership").GetString(), details.GetProperty("quotaScope").GetString()));
     }
 
-    // ---- audit in the same transaction -----------------------------------------------------------------------------------------
 
     [Fact]
     public async Task CreateMutateAndDeleteEachWriteOneAuditEventNamingTheTenantTheTargetAndTheActor()
@@ -295,7 +283,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     {
         var tenantId = await _world.TenantAsync();
         var target = await _world.AddAsync(tenantId, "Before", "sftp");
-        var tooLongAction = new string('x', 65); // audit_events.Action is varchar(64): rejected by the database at save time
+        var tooLongAction = new string('x', 65);
 
         await Assert.ThrowsAnyAsync<DbUpdateException>(async () => await _world.Store().MutateAsync(target.Id, tenantId, (connection, now) =>
             connection.Rename("After", now) ? new StorageMutationResult(true, [new StorageAuditEntry(tooLongAction, new Dictionary<string, object?>())]) : StorageMutationResult.NoChange,
@@ -317,7 +305,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Empty(await _world.RowsAsync(tenantId));
     }
 
-    // ---- quota scope recomputes usage in the same transaction -------------------------------------------------------------------
 
     [Fact]
     public async Task ChangingAQuotaScopeRecomputesTheTenantsUsageUnderItsPolicyAtOnceAndChangingItBackRestoresTheFigure()
@@ -333,7 +320,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var moved = await service.UpdateAsync(StorageScope.Platform, central.Id, new UpdateStorageConnectionCommand(null, "archive", null), actor, default);
 
         Assert.Equal(StorageConnectionOutcome.Changed, moved.Outcome);
-        // The projection row itself changed inside the connection change; no read had to notice and repair it.
         Assert.Equal(0, (await _world.Quota.StoredUsageAsync(agent.TenantId))!.UsedBytes);
         await _world.Quota.AssertUsedAsync(agent.TenantId, 0);
         await _world.Quota.AssertOracleAsync(agent.TenantId, 2 * QuotaWorld.Gb, 2 * QuotaWorld.Gb);
@@ -364,7 +350,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.DoesNotContain(await _world.AuditOfTenantAsync(agent.TenantId), audit => audit.Action == StorageConnectionAuditActions.QuotaScopeChanged);
     }
 
-    // ---- helpers ---------------------------------------------------------------------------------------------------------------
 
     private static QuotaScopeRule QuotaScopeOf(params string[] labels) =>
         QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.QuotaScope, labels)]);

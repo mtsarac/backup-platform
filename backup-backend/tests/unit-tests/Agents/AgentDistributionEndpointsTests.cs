@@ -181,7 +181,6 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
         public Task RecordUpdatePublishedAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, string packageSha256, long packageSize, string keyId, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task RecordUpdateRetirementAsync(BackupPlatform.Domain.Identity.UserId actor, string platform, string version, bool retired, DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
     }
-    // The Windows-only files below are not served by the backend, so they are read from the repository (deploy/windows) next to the build output.
     internal static string DeployWindowsFile(string relativePath)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
@@ -201,7 +200,6 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
         Assert.Contains("$ServiceName = \"BackupAgent$suffix\"", uninstall, StringComparison.Ordinal);
         Assert.Contains("Join-Path ([Environment]::GetFolderPath('ProgramFiles')) $ServiceName", uninstall, StringComparison.Ordinal);
         Assert.Contains("Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $ServiceName", uninstall, StringComparison.Ordinal);
-        // Checked before the service is touched (like the store and like install.ps1's replace flow), removed only with -RemoveIdentity, after the service is gone.
         var preflight = uninstall.IndexOf("$InstallDirectory = Assert-PurgeInstall", StringComparison.Ordinal);
         var serviceDeletion = uninstall.IndexOf("& sc.exe delete", StringComparison.Ordinal);
         var removal = uninstall.IndexOf("Remove-Item -LiteralPath $InstallDirectory -Recurse -Force", StringComparison.Ordinal);
@@ -212,7 +210,6 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
         assert = assert[..assert.IndexOf("\n}", StringComparison.Ordinal)];
         Assert.Contains("ReparsePoint", assert, StringComparison.Ordinal);
         Assert.Contains("-Recurse -Force", assert, StringComparison.Ordinal);
-        // A shell whose current directory is inside the install directory would block its removal.
         Assert.Contains("Set-Location", uninstall, StringComparison.Ordinal);
     }
 
@@ -237,7 +234,6 @@ public sealed class AgentDistributionEndpointsTests : IAsyncLifetime
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        // bash may exit on the argument error before reading the whole script from stdin.
         try { await process.StandardInput.WriteAsync(script); }
         catch (IOException) { }
         try { process.StandardInput.Close(); }

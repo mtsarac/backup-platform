@@ -184,7 +184,6 @@ public sealed class StorageConnectionServiceTestFlowTests
         Assert.Equal(2, h.Store.Audit.Count);
     }
 
-    // ---- who may test ------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task PlatformCannotTestATenantManagedConnectionAndTheTesterIsNotRun()
@@ -256,7 +255,6 @@ public sealed class StorageConnectionServiceTestFlowTests
         Assert.Null(result.Value);
     }
 
-    // ---- last test in views ------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task AViewShowsTheLastTestWithTheFixedMessageForItsCode()

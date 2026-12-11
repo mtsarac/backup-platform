@@ -3,10 +3,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 
 namespace BackupPlatform.UnitTests.RestorePipeline;
 
-/// <summary>
-/// The agent pipeline of an isolated verification: restore into the disposable database, prove it, and always drop it, whichever way the run ended. The one thing no
-/// test here may allow is a database that the run created and nobody dropped without the result saying so.
-/// </summary>
 public sealed class VerificationPipelineTests : IDisposable
 {
     private readonly RestorePipelineHarness _h = new();
@@ -24,7 +20,6 @@ public sealed class VerificationPipelineTests : IDisposable
         Assert.Equal(request.DatabaseName, Assert.Single(_h.Provider.Verifications).DatabaseName);
         var drop = Assert.Single(_h.Provider.Drops);
         Assert.Equal((request.DatabaseName, DatabaseDropKind.VerificationDatabase, false), (drop.Request.DatabaseName, drop.Request.Kind, drop.TokenCancelled));
-        // The user's database is never touched, and what happened to the disposable one is stated.
         Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);
         Assert.Equal(VerificationCleanup.Dropped, result.Verification!.Cleanup);
         Assert.True(result.Verification.Report!.Passed);

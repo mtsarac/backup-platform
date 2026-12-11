@@ -291,7 +291,6 @@ public sealed class SqlServerRestorePlannerTests
     [Fact]
     public void DataAndLogOnTheSameVolumeAreSummedAgainstItsFreeSpace()
     {
-        // 30 MB of data + 20 MB of log need 50 MB; 45 MB are free on the one volume both directories live on.
         var volumes = new[]
         {
             new SqlServerVolume("/var/opt/mssql/data/master.mdf", AvailableBytes: 45_000_000, TotalBytes: 500_000_000),
@@ -340,7 +339,6 @@ public sealed class SqlServerRestorePlannerTests
     [Fact]
     public void ReplacingInPlaceOnlyNeedsTheGrowthOfTheReusedFiles()
     {
-        // The existing files already occupy 29.9 MB of the 30 MB data file and 20 MB of the log: only the data file's 100 KB growth is new.
         var volumes = new[]
         {
             new SqlServerVolume("/mnt/disk2/other.mdf", AvailableBytes: 150_000, TotalBytes: 500_000_000),

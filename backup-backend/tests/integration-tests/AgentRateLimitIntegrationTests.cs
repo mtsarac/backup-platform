@@ -67,7 +67,6 @@ public sealed class AgentRateLimitIntegrationTests(PostgreSqlFixture fixture) : 
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var agent = await world.EnrollAsync(await world.CreateTenantAsync());
-        // Six heartbeats and six polls are three minutes of normal cadence, or a reconnect burst after an outage.
         for (var index = 0; index < 6; index++)
         {
             using var heartbeat = await world.HeartbeatAsync(agent);
@@ -75,7 +74,6 @@ public sealed class AgentRateLimitIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
             Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
         }
-        // A runaway loop still hits the ceiling quickly.
         var limited = 0;
         for (var index = 0; index < 30; index++)
         {

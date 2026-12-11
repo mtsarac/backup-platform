@@ -7,7 +7,6 @@ namespace BackupPlatform.UnitTests.ManagedService.Quota;
 
 public sealed class QuotaScopeRuleTests
 {
-    /// <summary>A replica on a connection that looks like the system defaults: central+Backend is platform-managed ("managed"), everything else tenant-managed ("tenant").</summary>
     private static ReplicaStorageFacts Replica(string provider, BackupStorageExecutionLocation location = BackupStorageExecutionLocation.Backend)
     {
         var platform = provider == "central" && location == BackupStorageExecutionLocation.Backend;
@@ -22,7 +21,6 @@ public sealed class QuotaScopeRuleTests
     public void SelectorsReadTheConnectionsFactsAndNothingElse()
     {
         var id = Guid.NewGuid();
-        // Same provider type, different connection data: a rule can tell them apart, which is the whole point of storing it on the connection.
         var managed = new ReplicaStorageFacts("central", StorageOwnership.PlatformManaged, "managed", id);
         var premium = new ReplicaStorageFacts("central", StorageOwnership.TenantManaged, "premium", Guid.NewGuid());
 

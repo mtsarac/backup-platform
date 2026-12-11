@@ -5,11 +5,6 @@ using System.Security.AccessControl;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>
-/// Runs a probe in a real password-logon session, with that account's profile loaded. CreateProcessWithLogonW from a non-interactive
-/// SSH/service session can fail during DLL initialisation because its desktop is not accessible to the second account.
-/// Task Scheduler provides the account's own batch-logon session instead, without changing the invoking process's identity.
-/// </summary>
 internal static class AccountProbe
 {
     public static ProcessResult Run(LocalAccount account, string executable, string[] arguments)

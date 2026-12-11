@@ -65,7 +65,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         await using var world = await AgentWorld.CreateAsync(fixture);
         var account = await world.SeedUserAsync();
 
-        // 1. Without factor: logs in directly to full session
         var (browser1, secondFactorRequired1) = await SignInAsync(world, account);
         Assert.False(secondFactorRequired1);
         using (var me = await browser1.GetAsync("/api/me"))
@@ -73,15 +72,12 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         }
 
-        // 2. Enrol factor
         var (manualKey, _) = await EnrolTotpAsync(world, browser1, account);
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds));
 
-        // 3. With factor enrolled: password alone yields restricted session
         var (browser2, secondFactorRequired2) = await SignInAsync(world, account);
         Assert.True(secondFactorRequired2);
 
-        // Restricted session cannot reach APIs
         using (var me = await browser2.GetAsync("/api/me"))
         {
             Assert.Equal(HttpStatusCode.Forbidden, me.StatusCode);
@@ -91,7 +87,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.Forbidden, sessions.StatusCode);
         }
 
-        // Complete second factor with TOTP code
         var secretBytes = Totp.DecodeBase32(manualKey);
         var code = Totp.ComputeCode(secretBytes, Totp.CurrentStep(world.Clock.GetUtcNow()));
         using (var verify = await browser2.SendAsync(HttpMethod.Post, "/api/auth/second-factor/totp", new { code }))
@@ -99,7 +94,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.NoContent, verify.StatusCode);
         }
 
-        // Now session is fully authenticated and can reach APIs
         using (var me = await browser2.GetAsync("/api/me"))
         {
             Assert.Equal(HttpStatusCode.OK, me.StatusCode);
@@ -117,38 +111,32 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds));
         var secretBytes = Totp.DecodeBase32(manualKey);
 
-        // Create two restricted sessions
         var (session1, _) = await SignInAsync(world, account);
         var (session2, _) = await SignInAsync(world, account);
 
         var currentStep = Totp.CurrentStep(world.Clock.GetUtcNow());
         var code = Totp.ComputeCode(secretBytes, currentStep);
 
-        // Session 1 uses the code -> succeeds
         using (var v1 = await session1.SendAsync(HttpMethod.Post, "/api/auth/second-factor/totp", new { code }))
         {
             Assert.Equal(HttpStatusCode.NoContent, v1.StatusCode);
         }
 
-        // Session 2 attempts to reuse the SAME code in the same window -> rejected!
         using (var v2 = await session2.SendAsync(HttpMethod.Post, "/api/auth/second-factor/totp", new { code }))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, v2.StatusCode);
         }
 
-        // Clock skew: code from T-1 never used before is accepted at step T (boundary -1)
         var (session3, _) = await SignInAsync(world, account);
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds * 5));
         var skewStep = Totp.CurrentStep(world.Clock.GetUtcNow());
         var validSkewCode = Totp.ComputeCode(secretBytes, skewStep);
-        // Advance by 1 step (30s) so skewStep is in the past (T-1)
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds));
         using (var v3 = await session3.SendAsync(HttpMethod.Post, "/api/auth/second-factor/totp", new { code = validSkewCode }))
         {
             Assert.Equal(HttpStatusCode.NoContent, v3.StatusCode);
         }
 
-        // Out of window: code from 3 steps ago rejected
         var (session4, _) = await SignInAsync(world, account);
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds * 5));
         var oldStep = Totp.CurrentStep(world.Clock.GetUtcNow());
@@ -169,7 +157,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var (initialBrowser, _) = await SignInAsync(world, account);
         var (_, recoveryCodes) = await EnrolTotpAsync(world, initialBrowser, account);
 
-        // Use recovery code 0 once -> succeeds
         var (session1, _) = await SignInAsync(world, account);
         using (var r1 = await session1.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new { recoveryCode = recoveryCodes[0] }))
         {
@@ -180,14 +167,12 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         }
 
-        // Second use of recovery code 0 -> rejected!
         var (session2, _) = await SignInAsync(world, account);
         using (var r2 = await session2.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new { recoveryCode = recoveryCodes[0] }))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, r2.StatusCode);
         }
 
-        // Concurrent racing use of recovery code 1
         var (race1, _) = await SignInAsync(world, account);
         var (race2, _) = await SignInAsync(world, account);
 
@@ -197,7 +182,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var responses = await Task.WhenAll(task1, task2);
         var statuses = responses.Select(r => r.StatusCode).ToList();
 
-        // Exactly one succeeded (204) and one failed (401)
         Assert.Contains(HttpStatusCode.NoContent, statuses);
         Assert.Contains(HttpStatusCode.Unauthorized, statuses);
     }
@@ -211,21 +195,18 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var (browser, _) = await SignInAsync(world, account);
         var (_, initialCodes) = await EnrolTotpAsync(world, browser, account);
 
-        // Regenerate codes
         using var regenResp = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/recovery-codes/regenerate", new { currentPassword = account.Password });
         Assert.Equal(HttpStatusCode.OK, regenResp.StatusCode);
         var regenJson = AgentWorld.ReadJson(regenResp);
         var newCodes = regenJson.GetProperty("recoveryCodes").EnumerateArray().Select(e => e.GetString()!).ToList();
         Assert.Equal(10, newCodes.Count);
 
-        // Old code fails
         var (session1, _) = await SignInAsync(world, account);
         using (var oldCheck = await session1.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new { recoveryCode = initialCodes[0] }))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, oldCheck.StatusCode);
         }
 
-        // New code succeeds
         var (session2, _) = await SignInAsync(world, account);
         using (var newCheck = await session2.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new { recoveryCode = newCodes[0] }))
         {
@@ -242,7 +223,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var (browser, _) = await SignInAsync(world, account);
         var (manualKey, _) = await EnrolTotpAsync(world, browser, account);
 
-        // TOTP rate limiting
         var (sessionTotp, _) = await SignInAsync(world, account);
         for (var i = 0; i < LoginThrottle.MaxFailures; i++)
         {
@@ -250,14 +230,12 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.Unauthorized, fail.StatusCode);
         }
 
-        // 6th attempt is throttled
         using (var locked = await sessionTotp.SendAsync(HttpMethod.Post, "/api/auth/second-factor/totp", new { code = "000000" }))
         {
             Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
             Assert.NotNull(locked.Headers.RetryAfter);
         }
 
-        // Advance past throttle window
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds * 2));
 
         var secretBytes = Totp.DecodeBase32(manualKey);
@@ -267,7 +245,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.NoContent, ok.StatusCode);
         }
 
-        // Recovery code rate limiting
         var (sessionRecovery, _) = await SignInAsync(world, account);
         for (var i = 0; i < LoginThrottle.MaxFailures; i++)
         {
@@ -289,7 +266,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
 
         var (browser, _) = await SignInAsync(world, account);
 
-        // 1. Enrol with wrong password -> refused
         using (var setup = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/setup"))
         {
             Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
@@ -317,10 +293,8 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal("invalid_verification_code", AgentWorld.ReadJson(badCode).GetProperty("error").GetString());
         }
 
-        // Enrol properly
         await EnrolTotpAsync(world, browser, account);
 
-        // 2. Removal without password and without valid code -> refused
         using (var badRemove = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new
         {
             currentPassword = "Wrong-password!",
@@ -331,7 +305,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal("security_verification_failed", AgentWorld.ReadJson(badRemove).GetProperty("error").GetString());
         }
 
-        // Removal with valid password -> succeeded
         using (var goodRemove = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new
         {
             currentPassword = account.Password
@@ -340,7 +313,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.NoContent, goodRemove.StatusCode);
         }
 
-        // User can now sign in without second factor
         var (afterRemove, secondFactorRequired) = await SignInAsync(world, account);
         Assert.False(secondFactorRequired);
     }
@@ -354,14 +326,11 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var (browser, _) = await SignInAsync(world, account);
         var (secret, codes) = await EnrolTotpAsync(world, browser, account);
 
-        // Regenerate codes
         await browser.SendAsync(HttpMethod.Post, "/api/auth/security/recovery-codes/regenerate", new { currentPassword = account.Password });
 
-        // Consume one recovery code
         var (session, _) = await SignInAsync(world, account);
         await session.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new { recoveryCode = codes[0] });
 
-        // Remove factor
         await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new { currentPassword = account.Password });
         await using var db = fixture.CreatePlatformContext();
         var audits = await db.AuditEvents
@@ -374,7 +343,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         Assert.Contains(AuditActions.TotpRemoved, actions);
         Assert.Contains(AuditActions.RecoveryCodesRegenerated, actions);
 
-        // Verify NO secret or plain recovery code appears in audit details or targets
         foreach (var audit in audits)
         {
             var rawJson = audit.DetailsJson ?? "";
@@ -394,7 +362,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
 
         var (browser, _) = await SignInAsync(world, account);
 
-        // 1. Password guessing on enroll
         using (var setup = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/setup"))
         {
             Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
@@ -425,13 +392,11 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.NotNull(locked.Headers.RetryAfter);
         }
 
-        // Advance past window and enroll properly
         world.Clock.Advance(LoginThrottle.MaxWait);
         browser.Client.DefaultRequestHeaders.Remove("X-Forwarded-For");
         browser.Client.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.201");
         var (manualKeyEnrolled, _) = await EnrolTotpAsync(world, browser, account);
 
-        // 2. Password guessing on remove
         for (var i = 0; i < LoginThrottle.MaxFailures; i++)
         {
             using var fail = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new
@@ -449,12 +414,10 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal("too_many_attempts", AgentWorld.ReadJson(locked).GetProperty("error").GetString());
         }
 
-        // Advance past window
         world.Clock.Advance(LoginThrottle.MaxWait);
         browser.Client.DefaultRequestHeaders.Remove("X-Forwarded-For");
         browser.Client.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.202");
 
-        // 3. TOTP code guessing on remove
         for (var i = 0; i < LoginThrottle.MaxFailures; i++)
         {
             using var fail = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new
@@ -472,7 +435,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal("too_many_attempts", AgentWorld.ReadJson(locked).GetProperty("error").GetString());
         }
 
-        // Advance past window
         world.Clock.Advance(LoginThrottle.MaxWait);
         browser.Client.DefaultRequestHeaders.Remove("X-Forwarded-For");
         browser.Client.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.203");
@@ -485,7 +447,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         browser.Client.DefaultRequestHeaders.Remove("X-Forwarded-For");
         browser.Client.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.204");
 
-        // 4. TOTP code guessing on recovery code regenerate
         for (var i = 0; i < LoginThrottle.MaxFailures; i++)
         {
             using var fail = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/recovery-codes/regenerate", new
@@ -517,29 +478,24 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var secretBytes = Totp.DecodeBase32(manualKey);
         var currentCode = Totp.ComputeCode(secretBytes, Totp.CurrentStep(world.Clock.GetUtcNow()));
 
-        // Regenerating with currentCode succeeds first time
         using (var firstRegen = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/recovery-codes/regenerate", new { code = currentCode }))
         {
             Assert.Equal(HttpStatusCode.OK, firstRegen.StatusCode);
         }
 
-        // Immediate replay of same code in same step window fails
         using (var replayedRegen = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/recovery-codes/regenerate", new { code = currentCode }))
         {
             Assert.Equal(HttpStatusCode.BadRequest, replayedRegen.StatusCode);
         }
 
-        // Advance to next step and get fresh code
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds));
         var removeCode = Totp.ComputeCode(secretBytes, Totp.CurrentStep(world.Clock.GetUtcNow()));
 
-        // Remove with code succeeds
         using (var removeResp = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new { code = removeCode }))
         {
             Assert.Equal(HttpStatusCode.NoContent, removeResp.StatusCode);
         }
 
-        // Replay of removeCode fails
         using (var removeReplay = await browser.SendAsync(HttpMethod.Post, "/api/auth/security/totp/remove", new { code = removeCode }))
         {
             Assert.Equal(HttpStatusCode.BadRequest, removeReplay.StatusCode);
@@ -555,7 +511,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var (browser1, _) = await SignInAsync(world, account);
         var (browser2, _) = await SignInAsync(world, account);
 
-        // Setup 1
         using var setupResp1 = await browser1.SendAsync(HttpMethod.Post, "/api/auth/security/totp/setup");
         Assert.Equal(HttpStatusCode.OK, setupResp1.StatusCode);
         var json1 = AgentWorld.ReadJson(setupResp1);
@@ -563,7 +518,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var key1 = json1.GetProperty("manualEntryKey").GetString()!;
         var code1 = Totp.ComputeCode(Totp.DecodeBase32(key1), Totp.CurrentStep(world.Clock.GetUtcNow()));
 
-        // Setup 2
         using var setupResp2 = await browser2.SendAsync(HttpMethod.Post, "/api/auth/security/totp/setup");
         Assert.Equal(HttpStatusCode.OK, setupResp2.StatusCode);
         var json2 = AgentWorld.ReadJson(setupResp2);
@@ -571,7 +525,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var key2 = json2.GetProperty("manualEntryKey").GetString()!;
         var code2 = Totp.ComputeCode(Totp.DecodeBase32(key2), Totp.CurrentStep(world.Clock.GetUtcNow()));
 
-        // Concurrently attempt to enroll both
         var task1 = browser1.SendAsync(HttpMethod.Post, "/api/auth/security/totp/enroll", new
         {
             setupToken = token1,
@@ -588,7 +541,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var responses = await Task.WhenAll(task1, task2);
         var statuses = responses.Select(r => r.StatusCode).ToList();
 
-        // Exactly one should succeed (200 OK) and one should be rejected (409 Conflict)
         Assert.Contains(HttpStatusCode.OK, statuses);
         Assert.Contains(HttpStatusCode.Conflict, statuses);
 
@@ -597,10 +549,8 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var issuedCodes = successJson.GetProperty("recoveryCodes").EnumerateArray().Select(e => e.GetString()!).ToList();
         Assert.Equal(10, issuedCodes.Count);
 
-        // Advance step
         world.Clock.Advance(TimeSpan.FromSeconds(Totp.StepSeconds));
 
-        // Sign in: winning key works, recovery codes work
         var winningKey = responses[0].StatusCode == HttpStatusCode.OK ? key1 : key2;
 
         var (loginBrowser, secondFactorReq) = await SignInAsync(world, account);
@@ -612,7 +562,6 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
             Assert.Equal(HttpStatusCode.NoContent, verify.StatusCode);
         }
 
-        // Verify recovery code works
         var (recoveryBrowser, req2) = await SignInAsync(world, account);
         Assert.True(req2);
         using (var recVerify = await recoveryBrowser.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new { recoveryCode = issuedCodes[0] }))
@@ -630,18 +579,15 @@ public sealed class TotpAndRecoveryIntegrationTests(PostgreSqlFixture fixture) :
         var store = new PostgreSqlIdentityStore(fixture.Options);
         var now = world.Clock.GetUtcNow();
 
-        // Expired challenge (expired 5 minutes ago)
         var expiredChallenge = new PasskeyChallenge(
             Guid.NewGuid(), account.UserId, null, "login", "{}", now.AddMinutes(-10), now.AddMinutes(-5));
 
-        // Save expired challenge first directly into DB
         await using (var db = fixture.CreatePlatformContext())
         {
             db.PasskeyChallenges.Add(expiredChallenge);
             await db.SaveChangesAsync();
         }
 
-        // Now save a new active challenge via SaveChallengeAsync
         var activeChallenge = new PasskeyChallenge(
             Guid.NewGuid(), account.UserId, null, "login", "{}", now, now.AddMinutes(5));
         await store.SaveChallengeAsync(activeChallenge, default);

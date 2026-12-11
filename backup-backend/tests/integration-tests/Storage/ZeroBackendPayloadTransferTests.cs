@@ -26,10 +26,6 @@ using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>
-/// Proves the architectural rule for external storage: zero artifact payload bytes ever flow through the platform backend on backup upload,
-/// direct restore access, or direct deletion. Backend network traffic is strictly bounded JSON control messages (auth, lease, intent, metadata).
-/// </summary>
 public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private sealed class StaticCredentialStore(AgentLocalIdentity identity) : AgentCore::BackupPlatform.Agent.Core.Identity.IAgentCredentialStore
@@ -94,7 +90,6 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             services.AddSingleton<IStartupFilter>(new CountingFilter(bytes => Interlocked.Add(ref backendPayloadBytes, bytes)));
         });
 
-        // Provider connection on backend
         var connectionId = Guid.NewGuid();
         var tempExternalDir = Path.Combine(Path.GetTempPath(), "zero-payload-sftp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempExternalDir);
@@ -138,7 +133,6 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             var claim = await scenario.ClaimAsync();
             await scenario.StartAttemptAsync(claim);
 
-            // Direct agent client: accesses storage through the scoped direct factory
             var agentIdentity = new AgentLocalIdentity(scenario.Agent.AgentId, scenario.World.ServerAddress!,
                 Guid.NewGuid(), new AgentStoredCredential(scenario.Agent.CredentialId, scenario.Agent.Secret, 1));
             var credStore = new StaticCredentialStore(agentIdentity);
@@ -171,15 +165,12 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             var provider = factory.CreateBackup(taskSnapshot, destination);
             Assert.Equal(StorageTopology.AgentDirect, provider.Topology);
 
-            // Record upload intent on backend before remote PUT
             var key = new StorageObjectKey(ManagedBackupLayout.AttemptScope(scenario.Setup.Tenant.Id.Value, jobId, runId, claim.AttemptId)
                 + "/" + ManagedBackupLayout.StagedFileName("master", DateTimeOffset.UtcNow, Guid.NewGuid()));
-            var payload = new byte[1024 * 1024]; // 1 MiB artifact
+            var payload = new byte[1024 * 1024];
             Random.Shared.NextBytes(payload);
             var checksum = ContentChecksum.Sha256(SHA256.HashData(payload));
 
-            // Upload directly to destination provider (the direct provider resolves access from backend and puts directly)
-            // Note: fake sftp destination is replaced with a local directory stand-in for the external target to avoid real ssh dependency
             using var accessReq = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/access");
             accessReq.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
             accessReq.Headers.Add("X-Backup-Agent-Protocol", "1.0");
@@ -203,7 +194,6 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             using var intentResp = await http.SendAsync(intentReq);
             Assert.Equal(HttpStatusCode.OK, intentResp.StatusCode);
 
-            // Attempting the retired relay endpoint fails closed without reading any bytes
             using var retiredReq = new HttpRequestMessage(HttpMethod.Put, $"/api/agent/tasks/{claim.AttemptId}/storage/content")
             {
                 Content = new ByteArrayContent(payload)
@@ -213,7 +203,6 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             using var retiredResp = await http.SendAsync(retiredReq);
             Assert.Equal(HttpStatusCode.Conflict, retiredResp.StatusCode);
 
-            // Total payload bytes streamed through the backend is strictly ZERO
             Assert.Equal(0, Volatile.Read(ref backendPayloadBytes));
         }
         finally

@@ -28,7 +28,6 @@ public sealed class LocalPartialCleanerTests : IDisposable
     private StorageObjectKey KeyOf(Guid attempt, string name = "db_20261101T000000Z_abcdef12_FULL.bak") =>
         FinalKey(ManagedBackupLayout.AttemptScope(_tenant, _job, _run, attempt), name);
 
-    /// <summary>Starts a checkpointed upload and cancels it half way, exactly what a killed agent leaves behind.</summary>
     private async Task<string> LeavePartialAsync(string name, StorageObjectKey key, bool age = true)
     {
         var volume = Volume(name);
@@ -63,7 +62,6 @@ public sealed class LocalPartialCleanerTests : IDisposable
         await LeavePartialAsync("default", keyA);
         await LeavePartialAsync("second", keyB);
         await LeavePartialAsync("default", keyP);
-        // not ours: an operator's own dot-file in the same directory
         var foreign = Path.Combine(Dir("default", keyA), ".mine.partial");
         File.WriteAllText(foreign, "x");
         File.SetLastWriteTimeUtc(foreign, DateTime.UtcNow.AddDays(-2));
@@ -100,18 +98,16 @@ public sealed class LocalPartialCleanerTests : IDisposable
         var otherState = await LeavePartialAsync("default", other, age: false);
 
         await def.AbortTransferAsync(key, state, CancellationToken.None);
-        await def.AbortTransferAsync(key, state, CancellationToken.None); // already gone is success
+        await def.AbortTransferAsync(key, state, CancellationToken.None);
 
         Assert.Empty(Directory.GetFiles(Dir("default", key), ".*.partial"));
         Assert.Single(Directory.GetFiles(Dir("default", other), ".*.partial"));
-        // another attempt's retained name resolves inside THIS key's directory, so it can never reach that attempt's file
         await def.AbortTransferAsync(key, otherState, CancellationToken.None);
         Assert.Single(Directory.GetFiles(Dir("default", other), ".*.partial"));
         await Assert.ThrowsAsync<StorageException>(() => def.AbortTransferAsync(key, "../" + otherState, CancellationToken.None));
         await Assert.ThrowsAsync<StorageException>(() => def.AbortTransferAsync(key, ".other.partial", CancellationToken.None));
     }
 
-    /// <summary>Delivers a fixed number of bytes, then fires the token, so an upload stops with a partial file of known size.</summary>
     private sealed class CancelAfterStream(int bytes, CancellationTokenSource cancel) : Stream
     {
         private int _sent;

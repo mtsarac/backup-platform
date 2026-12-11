@@ -4,7 +4,6 @@ using static BackupPlatform.UnitTests.BackupRunTestSupport;
 
 namespace BackupPlatform.UnitTests.Scheduling;
 
-/// <summary>Cron, time zone and grace validation, and which UTC instants a schedule produces (including around daylight-saving changes).</summary>
 public sealed class BackupScheduleTests
 {
     private static readonly DateTimeOffset Anchor = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -16,7 +15,6 @@ public sealed class BackupScheduleTests
 
     private static List<DateTimeOffset> Between(BackupSchedule schedule, DateTimeOffset after, DateTimeOffset upTo) => schedule.OccurrencesBetween(after, upTo).ToList();
 
-    // ---- validation -------------------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("0 3 * * *")]
@@ -123,7 +121,6 @@ public sealed class BackupScheduleTests
     public void OmittedGraceTakesTheDefault() =>
         Assert.Equal(BackupSchedule.DefaultGracePeriod, BackupSchedule.Create(true, "0 3 * * *", "UTC", null, Anchor).MissedRunGracePeriod);
 
-    // ---- occurrences ------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void UtcScheduleProducesUtcInstantsAndNextOccurrenceIsStrictlyAfter()
@@ -136,9 +133,7 @@ public sealed class BackupScheduleTests
     [Fact]
     public void NonUtcZoneIsEvaluatedInThatZoneNotInTheServersOrUtc()
     {
-        // Istanbul is UTC+3 all year: 03:00 local is 00:00 UTC.
         Assert.Equal(Utc(2026, 7, 1), Schedule("0 3 * * *", "Europe/Istanbul").NextOccurrenceAfter(Utc(2026, 6, 30, 12)));
-        // New York is UTC-4 in July (EDT) and UTC-5 in January (EST).
         Assert.Equal(Utc(2026, 7, 1, 7), Schedule("0 3 * * *", "America/New_York").NextOccurrenceAfter(Utc(2026, 6, 30, 12)));
         Assert.Equal(Utc(2026, 1, 15, 8), Schedule("0 3 * * *", "America/New_York").NextOccurrenceAfter(Utc(2026, 1, 15)));
     }
@@ -174,16 +169,13 @@ public sealed class BackupScheduleTests
         Assert.Equal([Utc(2026, 3, 10, 10)], Between(schedule, Utc(2026, 3, 10, 8), Utc(2026, 3, 10, 10)));
     }
 
-    // ---- daylight saving --------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void SpringForwardAFixedTimeInsideTheGapFiresOnceRightAfterTheGap()
     {
-        // 2026-03-08 in New York: 02:00 EST jumps to 03:00 EDT (07:00 UTC). 02:30 local does not exist.
         var schedule = Schedule("30 2 * * *", "America/New_York");
         var transitionDay = Between(schedule, Utc(2026, 3, 8, 0), Utc(2026, 3, 9, 0));
         Assert.Equal([Utc(2026, 3, 8, 7)], transitionDay);
-        // The days around it are ordinary.
         Assert.Equal([Utc(2026, 3, 7, 7, 30)], Between(schedule, Utc(2026, 3, 7, 0), Utc(2026, 3, 8, 0)));
         Assert.Equal([Utc(2026, 3, 9, 6, 30)], Between(schedule, Utc(2026, 3, 9, 0), Utc(2026, 3, 10, 0)));
     }
@@ -191,7 +183,6 @@ public sealed class BackupScheduleTests
     [Fact]
     public void FallBackAFixedTimeThatHappensTwiceFiresOnlyAtItsFirstOccurrence()
     {
-        // 2026-11-01 in New York: 02:00 EDT falls back to 01:00 EST, so 01:30 local happens at 05:30 UTC and again at 06:30 UTC.
         var schedule = Schedule("30 1 * * *", "America/New_York");
         var transitionDay = Between(schedule, Utc(2026, 11, 1, 0), Utc(2026, 11, 2, 0));
         Assert.Equal([Utc(2026, 11, 1, 5, 30)], transitionDay);
@@ -212,7 +203,6 @@ public sealed class BackupScheduleTests
     {
         var schedule = Schedule("0 * * * *", "America/New_York");
         var occurrences = Between(schedule, Utc(2026, 3, 8, 4), Utc(2026, 3, 8, 9));
-        // 05:00Z = 00:00 EST, 06:00Z = 01:00 EST, 07:00Z = 03:00 EDT (02:00 never existed), 08:00Z = 04:00 EDT, 09:00Z = 05:00 EDT.
         Assert.Equal([Utc(2026, 3, 8, 5), Utc(2026, 3, 8, 6), Utc(2026, 3, 8, 7), Utc(2026, 3, 8, 8), Utc(2026, 3, 8, 9)], occurrences);
     }
 
@@ -228,7 +218,6 @@ public sealed class BackupScheduleTests
         var occurrences = Between(schedule, Utc(2026, 1, 1), Utc(2027, 1, 1));
         Assert.Equal(occurrences.Distinct().Count(), occurrences.Count);
         Assert.Equal(occurrences.OrderBy(instant => instant), occurrences);
-        // A daily fixed-time schedule fires every day of the year exactly once, DST or not.
         Assert.Equal(365, occurrences.Count - (cron.Contains(',') ? 365 : 0));
     }
 
@@ -236,13 +225,10 @@ public sealed class BackupScheduleTests
     public void BerlinFallBackAndSpringForwardMatchTheirUtcOffsets()
     {
         var schedule = Schedule("30 2 * * *", "Europe/Berlin");
-        // 2026-03-29 02:00 CET -> 03:00 CEST (01:00 UTC): 02:30 does not exist, so it fires right after the gap.
         Assert.Equal([Utc(2026, 3, 29, 1)], Between(schedule, Utc(2026, 3, 29, 0), Utc(2026, 3, 30, 0)));
-        // 2026-10-25 03:00 CEST -> 02:00 CET (01:00 UTC): 02:30 happens twice, first at 00:30 UTC.
         Assert.Equal([Utc(2026, 10, 25, 0, 30)], Between(schedule, Utc(2026, 10, 25, 0), Utc(2026, 10, 26, 0)));
     }
 
-    // ---- changes ----------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void ChangingTheCronOrZoneMovesTheAnchorToNowSoTheNewScheduleNeverReplaysThePast()
@@ -296,7 +282,6 @@ public sealed class BackupScheduleTests
         Assert.Equal(16, baseline.Fingerprint.Length);
     }
 
-    // ---- the job ----------------------------------------------------------------------------------------------------------------
 
     private static BackupJob Job(BackupSchedule? schedule) => new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(), Configuration(), Now, null, BackupOverlapPolicy.Skip, schedule);
 

@@ -6,17 +6,10 @@ using static BackupPlatform.IntegrationTests.BackupApiScenario;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Retry, overlap and lease fencing as an operator and an agent see them over HTTP. Time is the scenario's MutableClock; the retry
-/// scan and the stale-lease sweep are driven directly, and every assertion about their effect reads the run back (the host's own
-/// background workers share the clock and may get there first).
-/// </summary>
 public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    // Deterministic delays: 30 s between attempts, no jitter.
     private static readonly object FixedThirtySeconds = new { maxAttempts = 3, initialDelaySeconds = 30.0, maxDelaySeconds = 600.0, backoff = "Fixed", jitter = 0.0 };
 
-    // ---- the retry endpoint: who may call it, and what it refuses ----
 
     [Fact]
     public async Task RetryIsOpenToUserAdmins()
@@ -46,8 +39,8 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         using var unknown = await scenario.RetryRawAsync(Guid.NewGuid());
 
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, ownRoute.StatusCode); // the run id means nothing in another tenant
-        Assert.Equal(HttpStatusCode.Forbidden, victimRoute.StatusCode); // not a member of that tenant at all
+        Assert.Equal(HttpStatusCode.NotFound, ownRoute.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, victimRoute.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         var after = await scenario.RunAsync(run);
         Assert.Equal(("Failed", 1), (StatusOf(after), AttemptsOf(after).Count));
@@ -88,11 +81,10 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal((StatusOf(before), AttemptsOf(before).Count), (StatusOf(after), AttemptsOf(after).Count));
     }
 
-    // ---- a manual retry ----
 
     [Theory]
-    [InlineData("PreCheckFailed", "Failed")]           // not retryable by itself: an operator may still decide to try again
-    [InlineData("DatabaseUnavailable", "RetryPending")] // "retry now" instead of waiting for the backoff
+    [InlineData("PreCheckFailed", "Failed")]
+    [InlineData("DatabaseUnavailable", "RetryPending")]
     public async Task ManualRetryAddsAnAttemptToTheSameRunAndASecondImmediateRetryIsRefused(string failureCode, string statusBefore)
     {
         await using var scenario = await CreateAsync(fixture);
@@ -107,7 +99,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal("Pending", StatusOf(view));
         Assert.Equal(2, view.GetProperty("currentAttemptNumber").GetInt32());
         Assert.Equal(new[] { 1, 2 }, AttemptsOf(view).Select(attempt => attempt.GetProperty("number").GetInt32()).ToArray());
-        Assert.Equal("Failed", AttemptsOf(view)[0].GetProperty("status").GetString()); // history is kept
+        Assert.Equal("Failed", AttemptsOf(view)[0].GetProperty("status").GetString());
         Assert.Equal(2, view.GetProperty("retry").GetProperty("attemptsUsed").GetInt32());
         Assert.True(IsNull(view.GetProperty("retry"), "nextAttemptAt"));
 
@@ -139,7 +131,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal(2, AttemptsOf(await scenario.RunAsync(run)).Count);
     }
 
-    // ---- job policies ----
 
     [Fact]
     public async Task JobRetryAndOverlapPoliciesRoundTripAndDefaultWhenOmitted()
@@ -159,14 +150,12 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
             Assert.Equal("Queue", job.GetProperty("overlapPolicy").GetString());
         }
 
-        // A run snapshots the policy it will execute under.
         var runView = await scenario.RunAsync(await scenario.StartRunAsync(jobId));
         var retry = runView.GetProperty("retry");
         Assert.Equal(5, retry.GetProperty("maxAttempts").GetInt32());
         Assert.Equal("Queue", retry.GetProperty("overlapPolicy").GetString());
         Assert.Equal("Fixed", retry.GetProperty("policy").GetProperty("backoff").GetString());
 
-        // Omitted: the platform defaults. A partial policy keeps the defaults for what it leaves out.
         var defaults = await ReadJobAsync(scenario, await scenario.CreateJobAsync());
         Assert.Equal(3, defaults.GetProperty("retryPolicy").GetProperty("maxAttempts").GetInt32());
         Assert.Equal("Exponential", defaults.GetProperty("retryPolicy").GetProperty("backoff").GetString());
@@ -187,7 +176,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
             ("""{"initialDelaySeconds":0.5}""", null), ("""{"initialDelaySeconds":0}""", null),
             ("""{"initialDelaySeconds":60,"maxDelaySeconds":30}""", null), ("""{"maxDelaySeconds":5}""", null), ("""{"maxDelaySeconds":90000}""", null),
             ("""{"jitter":1.5}""", null), ("""{"jitter":-0.1}""", null), ("""{"backoff":"Linear"}""", null),
-            ("""{"backoff":"1"}""", null), ("""{"backoff":"2"}""", null), // names only: numeric text is not a policy
+            ("""{"backoff":"1"}""", null), ("""{"backoff":"2"}""", null),
             ("null", "Replace"), ("null", ""), ("null", "1"), ("null", "2")
         };
         foreach (var (policy, overlap) in rejected)
@@ -209,13 +198,12 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         }
     }
 
-    // ---- overlap ----
 
     [Fact]
     public async Task SkippedManualStartIsAConflictNamingTheActiveRunNeverASilentOk()
     {
         await using var scenario = await CreateAsync(fixture);
-        var skipJob = await scenario.CreateJobAsync(); // Skip is the default
+        var skipJob = await scenario.CreateJobAsync();
         var active = await scenario.StartRunAsync(skipJob, "first");
 
         using var skipped = await scenario.StartRawAsync(skipJob, "second");
@@ -225,19 +213,18 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         var body = AgentWorld.ReadJson(skipped);
         Assert.Equal("overlap_skipped", body.GetProperty("error").GetString());
         Assert.Equal(active, body.GetProperty("activeRunId").GetGuid());
-        Assert.Equal((HttpStatusCode.OK, active), (replay.StatusCode, AgentWorld.ReadJson(replay).GetProperty("id").GetGuid())); // a replay is not a new start
+        Assert.Equal((HttpStatusCode.OK, active), (replay.StatusCode, AgentWorld.ReadJson(replay).GetProperty("id").GetGuid()));
         using var list = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{skipJob}/runs");
         Assert.Single(AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray());
 
         using var cancel = await scenario.CancelRawAsync(active);
         Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
-        Assert.NotEqual(active, await scenario.StartRunAsync(skipJob, "second")); // free again once the active run is over, same key as the skipped request
+        Assert.NotEqual(active, await scenario.StartRunAsync(skipJob, "second"));
 
         var queueJob = await scenario.CreateJobAsync(overlapPolicy: "Queue");
         Assert.NotEqual(await scenario.StartRunAsync(queueJob, "one"), await scenario.StartRunAsync(queueJob, "two"));
     }
 
-    // ---- what a run exposes ----
 
     [Fact]
     public async Task RunDetailExposesRetryMetadataAcrossTheLifecycleAndNeverLeaksTheLeaseToken()
@@ -254,7 +241,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
 
         var claim = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(claim);
-        await AssertNoLeaseTokenAsync(scenario, run, claim); // the token exists now: this is where a leak would show
+        await AssertNoLeaseTokenAsync(scenario, run, claim);
 
         var failedAt = scenario.Clock.GetUtcNow();
         using (var failure = await scenario.FailRawAsync(claim, "DatabaseUnavailable")) Assert.Equal(HttpStatusCode.NoContent, failure.StatusCode);
@@ -278,7 +265,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal(new[] { true, false }, AttemptsOf(terminal).Select(attempt => attempt.GetProperty("retryable").GetBoolean()).ToArray());
         await AssertNoLeaseTokenAsync(scenario, run, second);
 
-        // Retryable, but with the budget spent: the run says so.
         var single = await scenario.CreateJobAsync(new { maxAttempts = 1 });
         var exhausted = await scenario.StartRunAsync(single);
         await scenario.FailNextAsync("OperationTimedOut");
@@ -287,7 +273,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
             exhaustedView.GetProperty("retry").GetProperty("lastFailureRetryable").GetBoolean()));
     }
 
-    // ---- what an agent may report ----
 
     [Fact]
     public async Task AgentCompletionAcceptsTheWholeFailureVocabularyAndRejectsAnythingElse()
@@ -301,8 +286,8 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         var rejected = new (string Status, string? Code)[]
         {
             ("Failed", "Bogus"), ("Failed", ""), ("Failed", null), ("Failed", "Password=raw-diagnostic"),
-            ("Failed", "AgentLost"),   // only the backend can say the agent was lost
-            ("Failed", "Cancelled"),   // cancellation is reported as a cancellation
+            ("Failed", "AgentLost"),
+            ("Failed", "Cancelled"),
             ("Cancelled", "DatabaseUnavailable"), ("Succeeded", "DatabaseUnavailable"), ("Paused", null)
         };
         foreach (var (status, code) in rejected)
@@ -310,13 +295,12 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
             using var response = await scenario.CompleteRawAsync(claim, new BackupTaskCompletionRequest { LeaseToken = claim.LeaseToken, Status = status, FailureCode = code });
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{status}/{code} was answered {response.StatusCode}");
         }
-        Assert.Equal(("Running", 1), (StatusOf(await scenario.RunAsync(run)), AttemptsOf(await scenario.RunAsync(run)).Count)); // none of it touched the attempt
+        Assert.Equal(("Running", 1), (StatusOf(await scenario.RunAsync(run)), AttemptsOf(await scenario.RunAsync(run)).Count));
 
-        using var accepted = await scenario.FailRawAsync(claim, "DatabaseUnavailable"); // a code introduced with retries
+        using var accepted = await scenario.FailRawAsync(claim, "DatabaseUnavailable");
         Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
         Assert.Equal("RetryPending", StatusOf(await scenario.RunAsync(run)));
 
-        // Every code the agent can send is understood, and the backend, not the agent, decides what is worth retrying.
         var retryable = new HashSet<string> { "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "ReplicaVerificationFailed" };
         var vocabulary = new[]
         {
@@ -337,7 +321,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         }
     }
 
-    // ---- stale and superseded attempts ----
 
     [Fact]
     public async Task LateCompletionOfALostAttemptIsALeaseConflictAndNeverTouchesTheRetry()
@@ -347,7 +330,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         var lost = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(lost);
 
-        scenario.Clock.Advance(TimeSpan.FromSeconds(121)); // the 120 s lease ran out without a renewal
+        scenario.Clock.Advance(TimeSpan.FromSeconds(121));
         await scenario.ExpireStaleAsync();
         var afterLoss = await scenario.RunAsync(run);
         Assert.Equal(("RetryPending", "AgentLost"), (StatusOf(afterLoss), AttemptsOf(afterLoss)[0].GetProperty("status").GetString()));
@@ -358,12 +341,11 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         await scenario.ScanRetriesAsync();
         var retried = await scenario.RunAsync(run);
         Assert.Equal(("Pending", 2), (StatusOf(retried), AttemptsOf(retried).Count));
-        await AssertEveryCallbackRefusedAsync(scenario, lost); // now superseded as well as expired
+        await AssertEveryCallbackRefusedAsync(scenario, lost);
         var untouched = await scenario.RunAsync(run);
         Assert.Equal(("Pending", "Pending"), (StatusOf(untouched), AttemptsOf(untouched)[1].GetProperty("status").GetString()));
         Assert.Empty(AttemptsOf(untouched)[1].GetProperty("artifacts").EnumerateArray());
 
-        // The new attempt is fenced from the old one in both directions and then completes normally.
         var current = await scenario.ClaimAsync();
         Assert.Equal(2, current.AttemptNumber);
         using var oldTokenOnNew = await scenario.FailRawAsync(current, "InternalError", token: lost.LeaseToken);
@@ -374,7 +356,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
         var final = await scenario.RunAsync(run);
         Assert.Equal("Succeeded", StatusOf(final));
-        Assert.Equal(new[] { 0, 1 }, AttemptsOf(final).Select(attempt => attempt.GetProperty("artifacts").GetArrayLength()).ToArray()); // the artifact belongs to attempt 2 only
+        Assert.Equal(new[] { 0, 1 }, AttemptsOf(final).Select(attempt => attempt.GetProperty("artifacts").GetArrayLength()).ToArray());
     }
 
     [Fact]
@@ -387,7 +369,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         var second = await scenario.ClaimAsync();
 
         await AssertEveryCallbackRefusedAsync(scenario, first);
-        using var repeatedFailure = await scenario.FailRawAsync(first, "PreCheckFailed"); // even the exact repeat of what it already reported
+        using var repeatedFailure = await scenario.FailRawAsync(first, "PreCheckFailed");
         Assert.Equal(HttpStatusCode.Conflict, repeatedFailure.StatusCode);
 
         await scenario.StartAttemptAsync(second);
@@ -400,7 +382,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal(("Failed", "PreCheckFailed"), (AttemptsOf(final)[0].GetProperty("status").GetString(), AttemptsOf(final)[0].GetProperty("reasonCode").GetString()));
     }
 
-    // ---- the retry worker and cancellation ----
 
     [Fact]
     public async Task RetryWorkerTurnsADueRetryPendingRunIntoAPollableSecondAttempt()
@@ -408,10 +389,10 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         await using var scenario = await CreateAsync(fixture);
         var run = await scenario.StartRunAsync(await scenario.CreateJobAsync(FixedThirtySeconds));
         await scenario.FailNextAsync("DatabaseUnavailable");
-        Assert.Null(await scenario.PollAsync()); // nothing to run while the backoff lasts
+        Assert.Null(await scenario.PollAsync());
 
         scenario.Clock.Advance(TimeSpan.FromSeconds(29));
-        Assert.Equal(0, await scenario.ScanRetriesAsync()); // one second early: nothing is due, whoever scans
+        Assert.Equal(0, await scenario.ScanRetriesAsync());
         Assert.Equal("RetryPending", StatusOf(await scenario.RunAsync(run)));
         Assert.Null(await scenario.PollAsync());
 
@@ -421,7 +402,7 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal(("Pending", 2, "None"), (StatusOf(due), AttemptsOf(due).Count, due.GetProperty("retry").GetProperty("state").GetString()));
         var task = await scenario.ClaimAsync();
         Assert.Equal((run, 2, AttemptsOf(due)[1].GetProperty("id").GetGuid()), (task.RunId, task.AttemptNumber, task.AttemptId));
-        Assert.Equal(0, await scenario.ScanRetriesAsync()); // nothing left to start: scanning again never adds another attempt
+        Assert.Equal(0, await scenario.ScanRetriesAsync());
         Assert.Equal(2, AttemptsOf(await scenario.RunAsync(run)).Count);
     }
 
@@ -447,7 +428,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal("cancelled", AgentWorld.ReadJson(retry).GetProperty("reason").GetString());
     }
 
-    // ---- helpers ----
 
     private static async Task<Guid> FailedRunAsync(BackupApiScenario scenario, string code, object? retryPolicy = null, string? overlap = null)
     {
@@ -474,10 +454,10 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
 
     private static async Task<Guid> OverlappedRunAsync(BackupApiScenario scenario)
     {
-        var job = await scenario.CreateJobAsync(); // Skip
+        var job = await scenario.CreateJobAsync();
         var failed = await scenario.StartRunAsync(job);
         await scenario.FailNextAsync("PreCheckFailed");
-        await scenario.StartRunAsync(job); // allowed: the first run is over; it now occupies the job
+        await scenario.StartRunAsync(job);
         return failed;
     }
 
@@ -502,7 +482,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         }
     }
 
-    /// <summary>Start, renew, progress and complete (failure and success) with the attempt's own, once valid, token: all lease_conflict.</summary>
     private static async Task AssertEveryCallbackRefusedAsync(BackupApiScenario scenario, TaskClaim stale)
     {
         using var start = await scenario.StartAttemptRawAsync(stale);

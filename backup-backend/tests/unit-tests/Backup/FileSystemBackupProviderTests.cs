@@ -169,7 +169,6 @@ public sealed class FileSystemBackupProviderTests
             Assert.Contains(manifest.Files, f => f.RelativePath == "sub/data.bin");
             Assert.DoesNotContain(manifest.Files, f => f.RelativePath == "ignored.log");
 
-            // Restore
             await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: null, null, CancellationToken.None);
 
             Assert.True(File.Exists(Path.Combine(restoreDir, "keep.txt")));

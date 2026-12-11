@@ -3,7 +3,6 @@ using BackupPlatform.Notifications;
 
 namespace BackupPlatform.UnitTests.Notifications;
 
-/// <summary>The anonymous recipient endpoints are limited without ever refusing a genuine one-click unsubscribe.</summary>
 public sealed class RecipientLinkThrottleTests
 {
     private static RecipientLinkThrottle Throttle(int perToken = 3, int invalidPerClient = 3) =>
@@ -23,12 +22,11 @@ public sealed class RecipientLinkThrottleTests
     public void A_mail_providers_single_one_click_request_per_token_is_never_refused_however_many_other_requests_arrive()
     {
         using var throttle = Throttle(invalidPerClient: 2);
-        const string client = "10.0.0.1"; // behind a reverse proxy every caller shares this address
+        const string client = "10.0.0.1";
 
         for (var i = 0; i < 50; i++) throttle.RecordInvalid(client);
         Assert.True(throttle.IsBlocked(client));
 
-        // Valid tokens are never limited by address: the flood above cannot starve genuine unsubscribes arriving through the same address.
         Assert.All(Enumerable.Range(0, 20), i => Assert.True(throttle.TryAcquire($"genuine-token-{i}")));
     }
 

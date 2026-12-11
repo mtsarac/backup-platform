@@ -165,14 +165,13 @@ public sealed class SignalRAgentPushChannelTests
     public async Task Reconnect_attempts_are_unbounded_in_number_but_bounded_in_rate()
     {
         await using var server = await TestHubServer.StartAsync();
-        await using var channel = CreateChannel(server.BaseUri); // delays: ~50, 100, 200 ms, then capped at 200 ms
+        await using var channel = CreateChannel(server.BaseUri);
         var listener = new RecordingListener();
         Assert.True((await channel.ConnectAsync(TestIdentity.Create(), listener, CancellationToken.None)).IsConnected);
         var port = server.Port;
         await server.StopAsync();
         await listener.ReconnectingSignal.Task.WaitAsync(Patience);
 
-        // A plain TCP listener on the same port counts and immediately drops every reconnect attempt.
         var attempts = new List<DateTimeOffset>();
         using var tcp = new TcpListener(IPAddress.Loopback, port);
         tcp.Start();
@@ -204,7 +203,6 @@ public sealed class SignalRAgentPushChannelTests
         {
             connections = [.. attempts];
         }
-        // The HTTP stack opens a few sockets per negotiate attempt within milliseconds; those count as one attempt.
         var seen = new List<DateTimeOffset>();
         foreach (var connection in connections)
         {
@@ -215,7 +213,7 @@ public sealed class SignalRAgentPushChannelTests
         }
         var gaps = seen.Zip(seen.Skip(1), (a, b) => (b - a).TotalMilliseconds).ToArray();
         var description = string.Join(",", gaps.Select(g => (int)g));
-        Assert.InRange(seen.Count, 6, 25); // keeps trying, but at most every ~200 ms
+        Assert.InRange(seen.Count, 6, 25);
         Assert.True(gaps.Max() < 1_000, $"largest gap exceeds the capped delay: {description}");
         Assert.True(gaps.Skip(3).Min() > 100, $"late attempts must be spaced by the capped delay, not hammered: {description}");
         Assert.DoesNotContain("closed", listener.Events);
@@ -286,7 +284,6 @@ public sealed class SignalRAgentPushChannelTests
     [Fact]
     public async Task Server_that_never_says_hello_fails_the_connect_after_the_hello_timeout()
     {
-        // A TCP server that completes neither negotiate nor hello: the connect must give up, not hang.
         using var tcp = new TcpListener(IPAddress.Loopback, 0);
         tcp.Start();
         var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
@@ -295,7 +292,7 @@ public sealed class SignalRAgentPushChannelTests
             while (true)
             {
                 var client = await tcp.AcceptTcpClientAsync();
-                _ = client; // accept and stay silent
+                _ = client;
             }
         });
         await using var channel = CreateChannel(new Uri($"http://127.0.0.1:{port}/"), helloTimeout: TimeSpan.FromMilliseconds(300));

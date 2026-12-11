@@ -5,7 +5,6 @@ using BackupPlatform.Agent.Platform.Windows.Identity;
 
 namespace BackupPlatform.Agent.Platform.Windows.Tests;
 
-/// <summary>What the store does with the ACLs and the path it is given: protect what it creates, never trust what already exists.</summary>
 public sealed class WindowsStoreSecurityTests : IDisposable
 {
     private const string FileName = "agent-identity.bin";
@@ -15,7 +14,6 @@ public sealed class WindowsStoreSecurityTests : IDisposable
 
     private static IReadOnlySet<SecurityIdentifier> Trusted => new HashSet<SecurityIdentifier> { Acl.CurrentUser(), Acl.System, Acl.Administrators };
 
-    // ---- ACL of what the store creates ------------------------------------------------------------------------------------------
 
     [WindowsFact]
     public async Task ADirectoryTheStoreCreatesIsProtectedAndReachableOnlyByTheTrustedAccounts()
@@ -52,7 +50,6 @@ public sealed class WindowsStoreSecurityTests : IDisposable
         Assert.True(Acl.AllowedPrincipals(new FileInfo(Path.Combine(directory, FileName)).GetAccessControl()).SetEquals(Trusted));
     }
 
-    // ---- existing directories ---------------------------------------------------------------------------------------------------
 
     [WindowsFact]
     public async Task AnExistingEmptyDirectoryWithALooseAclIsRepairedBeforeAnythingIsWritten()
@@ -162,7 +159,6 @@ public sealed class WindowsStoreSecurityTests : IDisposable
         }
     }
 
-    // ---- reparse points ---------------------------------------------------------------------------------------------------------
 
     [WindowsFact]
     public async Task AJunctionAsTheStoreDirectoryIsRefusedForEveryOperationAndItsTargetIsUntouched()
@@ -238,7 +234,6 @@ public sealed class WindowsStoreSecurityTests : IDisposable
         Assert.False(File.Exists(target));
     }
 
-    // ---- reparse points among the ancestors -------------------------------------------------------------------------------------
 
     [WindowsFact]
     public async Task AJunctionAmongTheAncestorsIsNotFollowedAndNothingIsWrittenBehindIt()
@@ -273,7 +268,6 @@ public sealed class WindowsStoreSecurityTests : IDisposable
     public async Task AnIdentityPlantedBehindAnAncestorLinkIsNeverLoaded()
     {
         var target = _scratch.CreateDirectory("elsewhere");
-        // What an attacker would prepare: a store directory with a blob in it, reachable through the link.
         await new WindowsAgentCredentialStore(Path.Combine(target, "AgentStore")).SaveAsync(TestIdentity.Create(), CancellationToken.None);
         var link = _scratch.Combine("safe-looking");
         Links.Junction(link, target);
@@ -304,7 +298,6 @@ public sealed class WindowsStoreSecurityTests : IDisposable
         Assert.Equal(identity.Current, (await store.LoadAsync(CancellationToken.None))!.Current);
     }
 
-    // -----------------------------------------------------------------------------------------------------------------------------
 
     private static async Task AssertEveryOperationRefusedAsync(string directory)
     {

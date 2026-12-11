@@ -4,7 +4,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.PostgreSql;
 
-/// <summary>Isolated restore verification against a real server: a CREATEDB-only login, the real clients, and every database and role uniquely named and dropped.</summary>
 [Trait("Category", "PostgreSqlProvider")]
 public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProviderFixture fixture) : IClassFixture<PostgreSqlProviderFixture>
 {
@@ -44,10 +43,8 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         Assert.Equal(DatabaseRestoreTargetState.Online, result.TargetState);
         Assert.Null(result.RetainedDatabaseName);
         Assert.Equal([RestoreExecutionStage.PreparingTarget, RestoreExecutionStage.Restoring, RestoreExecutionStage.Completed], stages);
-        // Created directly under its final name: no scratch or rollback database was ever made for this target.
         Assert.Equal([name], await fixture.RecoveryDatabasesAsync(name));
         Assert.Contains("\"phase\":\"verification\"", await fixture.ScalarAsync<string>(null, $"SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname='{name}'"));
-        // Owners and ACLs are intentionally not preserved: every object belongs to the restoring login, and the PUBLIC grant of the source is gone.
         Assert.Equal(login.UserName, await fixture.ScalarAsync<string>(name, "SELECT string_agg(DISTINCT pg_get_userbyid(relowner), ',') FROM pg_class WHERE relnamespace = 'business'::regnamespace"));
         Assert.Null(await fixture.ScalarAsync<string>(name, "SELECT relacl::text FROM pg_class WHERE oid = 'business.customer'::regclass"));
         Assert.Equal(await fixture.ScalarAsync<string>(source, "SELECT string_agg(row_to_json(t)::text, ',' ORDER BY id) FROM business.orders t"),
@@ -60,11 +57,9 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         Assert.Equal((3, 3), (report.UserTableCount, report.ReadableTableCount));
         Assert.Contains("amcheck", report.Checks[1].Message, StringComparison.Ordinal);
 
-        // A session of another role cannot be ended by the login (FORCE follows pg_terminate_backend's rule): the drop fails with a stable reason and removes nothing.
         await using (var foreign = await fixture.OpenAsync(name))
             Assert.Equal(new DatabaseDropResult(DatabaseDropOutcome.Failed, PostgreSqlReasons.PermissionDenied), await DropAsync(name, login));
         Assert.True(await ExistsAsync(name));
-        // The login's own stray session is ended by the drop.
         await using var stray = new NpgsqlConnection(new NpgsqlConnectionStringBuilder
         {
             Host = fixture.Settings.Endpoint.Host, Port = fixture.Settings.Endpoint.Port!.Value, Database = name,
@@ -171,7 +166,6 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         Assert.Equal(PostgreSqlReasons.RestoreRolePrivilege, (await FirstFailureAsync(plain, fixture.Name(), DatabaseRestoreMode.NewDatabase)).ReasonCode);
         Assert.Equal(PostgreSqlReasons.RestoreRolePrivilege, (await FirstFailureAsync(creator, fixture.Name(), DatabaseRestoreMode.ReplaceExistingDatabase)).ReasonCode);
 
-        // A normal restore that somehow got past planning still refuses a reserved name, and creates nothing.
         var request = await VerificationRequestAsync(fixture.Name(RestoreDatabaseNames.NewVerificationName()), file, creator, inspection);
         var reserved = fixture.Name(RestoreDatabaseNames.NewVerificationName());
         var hijack = new DatabaseRestoreRequest(reserved, file.ServerPath, DatabaseRestoreMode.NewDatabase, false, inspection, request.Plan, agentFile: file.AgentPath);
@@ -180,7 +174,6 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);
         Assert.False(await ExistsAsync(reserved));
 
-        // An existing verification name is never restored over.
         var taken = fixture.Name(RestoreDatabaseNames.NewVerificationName());
         await fixture.ExecuteAsync(null, $"CREATE DATABASE {Q(taken)}");
         var existing = await fixture.Restore.PreCheckRestoreAsync(fixture.Settings, creator, new RestorePreCheckRequest(taken, DatabaseRestoreMode.IsolatedVerification, false, null), CancellationToken.None);

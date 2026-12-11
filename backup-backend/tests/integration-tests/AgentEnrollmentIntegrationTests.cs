@@ -121,7 +121,6 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
             return response.StatusCode;
         })));
         Assert.Equal(1, attempts.Count(status => status == HttpStatusCode.Created));
-        // Losers are refused either because the token was already consumed (401) or by the per-token attempt limit (429).
         Assert.All(attempts.Where(status => status != HttpStatusCode.Created),
             status => Assert.True(status is HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests, $"Unexpected status {status}."));
         await using var context = fixture.CreatePlatformContext();
@@ -203,7 +202,6 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
         var setup = await world.CreateTenantAsync();
         await world.SetAgentSettingsAsync(null, 120);
 
-        // Tenant sends custom lifetimeMinutes in body; endpoint ignores it and uses the stored setting.
         using var withCustomLifetime = await setup.Admin.SendAsync(HttpMethod.Post,
             $"/api/tenants/{setup.Tenant.Id.Value}/agent-enrollment-tokens", new { lifetimeMinutes = 5 });
         Assert.Equal(HttpStatusCode.Created, withCustomLifetime.StatusCode);
@@ -211,7 +209,6 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
         var expiresAt = DateTimeOffset.Parse(firstToken.GetProperty("expiresAt").GetString()!);
         Assert.Equal(world.Clock.GetUtcNow().AddMinutes(120), expiresAt);
 
-        // Tenant sends no body; token gets the stored platform lifetime as well.
         using var withoutBody = await setup.Admin.SendAsync(HttpMethod.Post,
             $"/api/tenants/{setup.Tenant.Id.Value}/agent-enrollment-tokens");
         Assert.Equal(HttpStatusCode.Created, withoutBody.StatusCode);
@@ -228,7 +225,6 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
         var tenantB = await world.CreateTenantAsync();
         var (tokenId, token) = await world.CreateTokenAsync(tenantA);
 
-        // Tenant B's administrator cannot see, list or revoke tenant A's token, by either route.
         using var viaA = await tenantB.Admin.SendAsync(HttpMethod.Delete, $"/api/tenants/{tenantA.Tenant.Id.Value}/agent-enrollment-tokens/{tokenId}");
         using var viaB = await tenantB.Admin.SendAsync(HttpMethod.Delete, $"/api/tenants/{tenantB.Tenant.Id.Value}/agent-enrollment-tokens/{tokenId}");
         using var listA = await tenantB.Admin.GetAsync($"/api/tenants/{tenantA.Tenant.Id.Value}/agent-enrollment-tokens");
@@ -244,7 +240,6 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
         Assert.Equal(HttpStatusCode.NotFound, statusB.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
 
-        // The token always yields an agent of its own tenant; the request cannot choose another one.
         using var enroll = await world.PostEnrollAsync(AgentWorld.EnrollmentRequest(token));
         Assert.Equal(HttpStatusCode.Created, enroll.StatusCode);
         await using var context = fixture.CreatePlatformContext();
@@ -394,14 +389,12 @@ public sealed class PlatformAgentSettingsIntegrationTests(PostgreSqlFixture fixt
         var platformAdmin = await world.SeedUserAsync(platformAdmin: true);
         var adminSession = await world.SignInAsync(platformAdmin);
 
-        // Tenant admin cannot read or change platform agent settings
         using var forbiddenRead = await setup.Admin.GetAsync("/api/platform/agent-settings");
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenRead.StatusCode);
         using var forbiddenWrite = await setup.Admin.SendAsync(HttpMethod.Put, "/api/platform/agent-settings",
             new { serverUrl = "https://backup.example", enrollmentTokenLifetimeMinutes = 60 });
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenWrite.StatusCode);
 
-        // Default GET response
         using var initial = await adminSession.GetAsync("/api/platform/agent-settings");
         Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
         var initialJson = AgentWorld.ReadJson(initial);
@@ -410,7 +403,6 @@ public sealed class PlatformAgentSettingsIntegrationTests(PostgreSqlFixture fixt
         Assert.Equal(5, initialJson.GetProperty("limits").GetProperty("minMinutes").GetInt32());
         Assert.Equal(10080, initialJson.GetProperty("limits").GetProperty("maxMinutes").GetInt32());
 
-        // Invalid URLs
         foreach (var badUrl in new[] { "http://insecure.example", "https://user:pass@example.com", "https://example.com/?query=1", "https://example.com/#frag", "not-a-url" })
         {
             using var response = await adminSession.SendAsync(HttpMethod.Put, "/api/platform/agent-settings",
@@ -419,7 +411,6 @@ public sealed class PlatformAgentSettingsIntegrationTests(PostgreSqlFixture fixt
             Assert.Equal("invalid_server_url", AgentWorld.ReadJson(response).GetProperty("error").GetString());
         }
 
-        // Invalid lifetimes
         foreach (var badMinutes in new[] { 4, 0, -1, 10081, 20000 })
         {
             using var response = await adminSession.SendAsync(HttpMethod.Put, "/api/platform/agent-settings",
@@ -428,7 +419,6 @@ public sealed class PlatformAgentSettingsIntegrationTests(PostgreSqlFixture fixt
             Assert.Equal("invalid_lifetime", AgentWorld.ReadJson(response).GetProperty("error").GetString());
         }
 
-        // Valid update normalizes trailing slash and records audit event
         using var valid = await adminSession.SendAsync(HttpMethod.Put, "/api/platform/agent-settings",
             new { serverUrl = "https://backup.example:5252/path/", enrollmentTokenLifetimeMinutes = 60 });
         Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
@@ -444,7 +434,6 @@ public sealed class PlatformAgentSettingsIntegrationTests(PostgreSqlFixture fixt
             Assert.Equal(platformAdmin.UserId, audit.ActorUserId);
         }
 
-        // Null or empty serverUrl clears it
         using var cleared = await adminSession.SendAsync(HttpMethod.Put, "/api/platform/agent-settings",
             new { serverUrl = (string?)null, enrollmentTokenLifetimeMinutes = 1440 });
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);

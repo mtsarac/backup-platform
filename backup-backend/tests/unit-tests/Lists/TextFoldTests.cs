@@ -3,10 +3,8 @@ using BackupPlatform.Infrastructure.Lists;
 
 namespace BackupPlatform.UnitTests.Lists;
 
-/// <summary>The search fold contract: the frontend's <c>foldSearch</c> test uses the same groups, so the two sides cannot drift.</summary>
 public sealed class TextFoldTests
 {
-    // Every string of a group is the same search text; the groups are different from each other.
     public static readonly string[][] Groups =
     [
         ["INDIGO", "İNDİGO", "indigo", "ındıgo", "İndigo", "Indigo"],
@@ -57,7 +55,6 @@ public sealed class TextFoldTests
     [Fact]
     public void ApplySearch_FindsEveryWritingOfTheSameText()
     {
-        // The one-letter group is a substring of other groups; it is checked below.
         var words = Groups.Select((group, g) => (group, g)).Where(entry => entry.group[0].Length > 1).ToArray();
         var rows = words.SelectMany(entry => entry.group.Select((text, i) => new Row(entry.g * 100 + i, text, ""))).ToArray();
         foreach (var (group, g) in words)

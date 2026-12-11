@@ -11,7 +11,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both connection stores: a call with a tenant scope runs bound to that tenant, a call without one on the platform-operations store.</summary>
 internal sealed class StorageConnectionStoreFacade(DbContextOptions<PlatformDbContext> options, TimeProvider? time = null) : IStorageConnectionStore, IStorageConnectionPlatformStore
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;

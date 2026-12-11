@@ -7,10 +7,6 @@ using static BackupPlatform.IntegrationTests.RestoreApiScenario;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The target agent's endpoints for a claimed restore: every call is fenced by the attempt, the lease token and the agent's own identity, and a malformed report is
-/// a bad request, never a lifecycle conflict.
-/// </summary>
 public sealed class RestoreTaskApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static async Task<(RestoreApiScenario Scenario, Guid RestoreId, RestoreTask Task)> ClaimedAsync(PostgreSqlFixture fixture, bool started)
@@ -101,7 +97,6 @@ public sealed class RestoreTaskApiTests(PostgreSqlFixture fixture) : IClassFixtu
             using var response = await scenario.World.Anonymous.SendAsync(request);
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            // The owner passes the lease fence; this fixture's central replica is intentionally not a direct external source.
             Assert.Equal(caller == scenario.Agent ? "source_inaccessible" : "lease_conflict", Error(response));
         }
     }
@@ -237,7 +232,6 @@ public sealed class RestoreTaskApiTests(PostgreSqlFixture fixture) : IClassFixtu
 
         using var response = await scenario.CompleteRawAsync(task, Completion(task, result: huge));
 
-        // Over real sockets Kestrel answers 413 before the body is read; the in-memory test server surfaces the same refusal as a failed body read (400). Either way nothing is stored.
         Assert.True(response.StatusCode is HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.BadRequest, $"Unexpected status {response.StatusCode}.");
         Assert.Equal("Running", StatusOf(await scenario.RestoreAsync(restoreId)));
     }

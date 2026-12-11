@@ -10,10 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// Test seam over both run stores: tenant calls run through a tenant-bound store per tenant named by the call (as a request of that tenant would),
-/// agent and worker calls through the platform-operations store.
-/// </summary>
 internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, BackupExecutionOptions? limits = null, Func<double>? jitter = null,
     NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
 {

@@ -81,8 +81,8 @@ public sealed class EncryptingArtifactPreparerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)] // no encryption instruction at all
-    [InlineData(true)] // optional instruction without recipients
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task WithoutRequiredEncryptionTheSourceFileIsTheArtifact(bool optionalWithoutRecipients)
     {
         var input = Input([1, 2, 3], optionalWithoutRecipients ? new ArtifactEncryption(false, []) : null);

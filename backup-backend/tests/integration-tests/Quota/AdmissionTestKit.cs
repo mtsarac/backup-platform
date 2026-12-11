@@ -11,14 +11,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests.Quota;
 
-/// <summary>Delegates to the real admission and remembers every question asked and every release made, so a test can prove who did (not) call it.</summary>
 internal sealed class CountingAdmission(IBackupAdmissionPolicy inner) : IBackupAdmissionPolicy
 {
     private readonly ConcurrentQueue<BackupAdmissionRequest> _requests = new();
     private readonly ConcurrentQueue<BackupAdmissionDecision> _decisions = new();
     private readonly ConcurrentQueue<Guid> _released = new();
 
-    /// <summary>Runs right after an ALLOWED decision, before the caller creates its run: lets a test make that creation fail in a controlled way.</summary>
     public Func<BackupAdmissionRequest, Task>? AfterAdmitted { get; init; }
 
     public int Calls => _requests.Count;
@@ -48,7 +46,6 @@ internal sealed class CountingAdmission(IBackupAdmissionPolicy inner) : IBackupA
     }
 }
 
-/// <summary>Setup and read helpers for the admission, reservation and scheduled-admission suites. Everything reads straight from the tables.</summary>
 internal static class AdmissionTestKit
 {
     public const long Gb = QuotaWorld.Gb;
@@ -68,7 +65,6 @@ internal static class AdmissionTestKit
         return agent;
     }
 
-    /// <summary>A job storing on the central provider (platform-managed). <paramref name="retry"/> null is the default 3-attempt policy.</summary>
     public static async Task<BackupJob> CreateJobAsync(
         QuotaWorld world, StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, BackupRetryPolicy? retry = null)
     {
@@ -84,7 +80,6 @@ internal static class AdmissionTestKit
         return result.Run!;
     }
 
-    /// <summary>Claims the agent's next attempt and starts it, as an agent does.</summary>
     public static async Task<BackupClaim> ClaimStartedAsync(RunStoreFacade store, StoreAgent agent, DateTimeOffset at)
     {
         var claim = await BackupStoreHarness.ClaimAsync(store, agent, at);
@@ -114,7 +109,6 @@ internal static class AdmissionTestKit
     public static async Task<QuotaReservation> ReservationOfAsync(PostgreSqlFixture database, TenantId tenantId, Guid runId) =>
         Assert.Single(await ReservationsAsync(database, tenantId), row => row.RunId == runId);
 
-    /// <summary>A reservation written behind everyone's back (a crashed node, a missed callback).</summary>
     public static async Task InsertReservationAsync(
         PostgreSqlFixture database, TenantId tenantId, Guid runId, long bytes, DateTimeOffset createdAt, DateTimeOffset expiresAt)
     {
@@ -131,7 +125,6 @@ internal static class AdmissionTestKit
         return await context.AuditEvents.AsNoTracking().Where(row => row.TenantId == tenantId && row.Action == action).OrderBy(row => row.At).ToListAsync();
     }
 
-    /// <summary>A new enabled policy of the given behaviour; returns its key, ready to be named by a plan.</summary>
     public static async Task<string> CreatePolicyAsync(
         QuotaWorld world, QuotaEnforcementMode enforcement, QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule? scopes = null)
     {

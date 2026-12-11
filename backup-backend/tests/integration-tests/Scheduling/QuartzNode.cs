@@ -12,11 +12,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>
-/// One backend node's scheduling stack with the REAL Quartz scheduler on the shared PostgreSQL store, composed exactly as the API host
-/// composes it (<c>AddBackupScheduling</c>). Nothing is started until <see cref="StartAsync"/>: reconciliation and edits work against the
-/// persistent store whether or not this node's scheduler is running.
-/// </summary>
 internal sealed class QuartzNode : IAsyncDisposable
 {
     private readonly ServiceProvider _provider;
@@ -29,7 +24,6 @@ internal sealed class QuartzNode : IAsyncDisposable
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            // The sweep is parked unless a test wants it: a run that appears was woken by Quartz, not by a poll.
             ["Backups:Scheduling:ReconcileInterval"] = "01:00:00",
             ["Backups:Scheduling:AllowSecondPrecisionCron"] = "true"
         }.Concat(settings ?? new Dictionary<string, string?>()).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.Last().Value)).Build();
@@ -48,7 +42,6 @@ internal sealed class QuartzNode : IAsyncDisposable
         return new QuartzNode(services.BuildServiceProvider());
     }
 
-    /// <summary>Runs <paramref name="action"/> with a fresh use-case scope, as a request or a wake-up would.</summary>
     public async Task<T> WithServiceAsync<T>(Func<BackupScheduleService, Task<T>> action)
     {
         await using var scope = _provider.CreateAsyncScope();
@@ -57,7 +50,6 @@ internal sealed class QuartzNode : IAsyncDisposable
 
     public IBackupScheduleCoordinator Coordinator => _provider.GetRequiredService<IBackupScheduleCoordinator>();
 
-    /// <summary>Starts this node's scheduler and sweep loop (the hosted services of the API host).</summary>
     public async Task StartAsync()
     {
         foreach (var hosted in _provider.GetServices<IHostedService>()) await hosted.StartAsync(CancellationToken.None);
@@ -75,7 +67,6 @@ internal sealed class QuartzNode : IAsyncDisposable
         await _provider.DisposeAsync();
     }
 
-    /// <summary>What the scheduler store holds for a job, straight from its tables.</summary>
     public static async Task<IReadOnlyList<QuartzWakeUp>> WakeUpsAsync(PostgreSqlFixture database, Guid? jobId = null)
     {
         await using var connection = new NpgsqlConnection(database.ConnectionString);

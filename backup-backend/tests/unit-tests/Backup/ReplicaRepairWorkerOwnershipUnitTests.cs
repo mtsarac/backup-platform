@@ -122,7 +122,6 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
 
         var service = new ReplicaRepairService(fakeStore, fakeStore, resolver, TimeProvider.System, NullLogger<ReplicaRepairService>.Instance);
 
-        // Manual repair API call creates durable operation
         var result = await service.StartRepairAsync(
             Tenant,
             artifact.Id,
@@ -133,9 +132,8 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         Assert.True(result.Success);
         Assert.NotNull(result.Operation);
         Assert.Equal("Pending", result.Operation.Status);
-        Assert.Equal(0, fakeProvider.PutCallCount); // Did NOT start detached background execution!
+        Assert.Equal(0, fakeProvider.PutCallCount);
 
-        // Worker claims and executes through unified execution path
         var services = new ServiceCollection();
         services.AddSingleton<IReplicaRepairStore>(fakeStore);
         services.AddSingleton<IReplicaRepairPlatformStore>(fakeStore);
@@ -174,7 +172,6 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             fakeStore.OnRenewLease = () => tcs.TrySetResult(true);
-            // The heartbeat timer may not be registered yet; keep advancing until a renewal is observed.
             while (!tcs.Task.IsCompleted)
             {
                 time.Advance(TimeSpan.FromSeconds(20));
@@ -199,7 +196,7 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
 
         Assert.NotNull(outcome);
         Assert.Equal(1, fakeStore.CancelOperationCallCount);
-        Assert.Equal(1, fakeProvider.DeleteCallCount); // Fenced cleanup performed
+        Assert.Equal(1, fakeProvider.DeleteCallCount);
     }
 
     [Fact]
@@ -212,14 +209,12 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         Assert.Equal(ReplicaRepairStatus.Pending, op.Status);
         Assert.Equal(0, op.AttemptCount);
 
-        // Cancel before claimed
         var cancelled = await fakeStore.RequestCancellationAsync(Tenant, artifact.Id, op.Id, T0.AddSeconds(5), default);
         Assert.True(cancelled);
         Assert.Equal(ReplicaRepairStatus.Cancelled, op.Status);
         Assert.True(op.IsTerminal);
         Assert.Equal(0, op.AttemptCount);
 
-        // ClaimDueRepairAsync and ClaimOperationAsync must NOT claim it
         var claimedDue = await fakeStore.ClaimDueRepairAsync("worker-1", T0.AddSeconds(10), TimeSpan.FromMinutes(10), default, Tenant);
         Assert.Null(claimedDue);
 
@@ -269,13 +264,11 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         await worker.TickAsync(Tenant, default);
         await putStartedTcs.Task;
 
-        // Simulate host shutdown via StopAsync
         using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await worker.StopAsync(stopCts.Token);
 
         Assert.Equal(0, fakeStore.CancelOperationCallCount);
         Assert.Equal(0, fakeProvider.DeleteCallCount);
-        // Operation is not cancelled; remains in InProgress for restart recovery
         Assert.Equal(ReplicaRepairStatus.InProgress, fakeStore.CurrentOperation?.Status);
     }
 
@@ -289,7 +282,6 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         Assert.Equal(ReplicaRepairStatus.InProgress, op.Status);
         Assert.Equal(1, op.AttemptCount);
 
-        // Host shut down and lease expired
         var now = T0.AddMinutes(6);
         op.RecoverStale("lease_expired", "Lease expired after host shutdown.", now.AddSeconds(30), now);
 
@@ -306,7 +298,6 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         var op = new ReplicaRepairOperation(Guid.NewGuid(), Tenant, artifact.Id, Guid.NewGuid(), "sftp", source.Id, T0);
         op.Claim(Guid.NewGuid(), "worker-1", T0, TimeSpan.FromMinutes(5));
 
-        // User requested cancellation while running, but worker died before heartbeat
         op.RequestCancellation(T0.AddMinutes(2));
 
         var now = T0.AddMinutes(6);
@@ -327,14 +318,13 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         var time = new FakeTimeProvider(T0);
         var fakeStore = new FakeWorkerRepairStore(artifact, source, targetConnId)
         {
-            ShouldRenewSucceed = false // Lease renewal fails (lost lease)
+            ShouldRenewSucceed = false
         };
         var fakeProvider = new FakeTrackingStorageProvider();
         fakeProvider.OnVerifyAsync = async ct =>
         {
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             fakeStore.OnRenewLease = () => tcs.TrySetResult(true);
-            // The heartbeat timer may not be registered yet; keep advancing until a renewal is observed.
             while (!tcs.Task.IsCompleted)
             {
                 time.Advance(TimeSpan.FromSeconds(20));
@@ -357,7 +347,7 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         await service.ExecuteRepairAsync(Tenant, artifact.Id, opId);
 
         Assert.Equal(0, fakeStore.CancelOperationCallCount);
-        Assert.Equal(0, fakeProvider.DeleteCallCount); // Never delete target on lost lease!
+        Assert.Equal(0, fakeProvider.DeleteCallCount);
     }
 
     public sealed class ScopeLifetimeTracker : IAsyncDisposable, IDisposable

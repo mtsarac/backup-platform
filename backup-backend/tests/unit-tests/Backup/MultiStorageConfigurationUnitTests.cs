@@ -45,8 +45,8 @@ public sealed class MultiStorageConfigurationUnitTests
     }
 
     [Theory]
-    [InlineData(false, false)] // no primary
-    [InlineData(true, true)] // multiple primaries
+    [InlineData(false, false)]
+    [InlineData(true, true)]
     public void MultiDestination_RequiresExactlyOnePrimary(bool localIsPrimary, bool sftpIsPrimary)
     {
         var config = CreateLegacy() with
@@ -78,7 +78,7 @@ public sealed class MultiStorageConfigurationUnitTests
 
     [Theory]
     [InlineData(0, false)]
-    [InlineData(3, false)] // more than the two destinations
+    [InlineData(3, false)]
     [InlineData(1, true)]
     [InlineData(2, true)]
     public void MultiDestination_ValidatesRequiredVerifiedReplicaCountBounds(int required, bool valid)
@@ -145,7 +145,6 @@ public sealed class MultiStorageConfigurationUnitTests
         Assert.Equal("central", wire.Destinations[0].StorageProvider);
         Assert.True(wire.Destinations[0].IsPrimary);
 
-        // Validation through BackupInputValidation
         var request = new CreateBackupJobRequest("Job 1", Guid.NewGuid(), wire);
         BackupInputValidation.Validate(request);
     }
@@ -164,11 +163,9 @@ public sealed class MultiStorageConfigurationUnitTests
             RequiredVerifiedReplicaCount = 1
         };
 
-        // Missing primary
         Assert.Throws<InvalidBackupJobException>(() =>
             BackupInputValidation.Validate(new CreateBackupJobRequest("Job", Guid.NewGuid(), wire)));
 
-        // Required count > destinations count
         var wire2 = wire with
         {
             Destinations =

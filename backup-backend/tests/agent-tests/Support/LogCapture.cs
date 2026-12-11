@@ -5,7 +5,6 @@ namespace BackupPlatform.AgentTests.Support;
 
 internal sealed record LogEntry(string Category, LogLevel Level, string Message, string? Exception);
 
-/// <summary>Captures every log entry (message and full exception text) so tests can assert on what was written.</summary>
 internal sealed class CaptureLoggerProvider : ILoggerProvider
 {
     private readonly ConcurrentQueue<LogEntry> _entries = new();

@@ -74,7 +74,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var browser = await SignInWithPasswordAsync(world, account);
         var (authenticator, _) = await EnrolPasskeyAsync(browser, account.Password);
 
-        // Anonymous client performs passwordless login
         var anonBrowser = new BrowserSession(world.Factory.CreateBrowser());
         using var optionsResponse = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login/options", new
         {
@@ -95,7 +94,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         });
         Assert.Equal(HttpStatusCode.NoContent, loginResponse.StatusCode);
 
-        // Fully authenticated session can reach /api/me
         using var meResponse = await anonBrowser.GetAsync("/api/me");
         Assert.Equal(HttpStatusCode.OK, meResponse.StatusCode);
     }
@@ -109,7 +107,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var setupBrowser = await SignInWithPasswordAsync(world, account);
         var (authenticator, _) = await EnrolPasskeyAsync(setupBrowser, account.Password);
 
-        // Password login when passkey is enrolled yields restricted session
         var browser = new BrowserSession(world.Factory.CreateBrowser());
         using var loginResponse = await browser.SendAsync(HttpMethod.Post, "/api/auth/login", new
         {
@@ -120,11 +117,9 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var loginBody = AgentWorld.ReadJson(loginResponse);
         Assert.True(loginBody.GetProperty("secondFactorRequired").GetBoolean());
 
-        // Restricted session cannot reach /api/me (403 Forbidden)
         using var deniedMe = await browser.GetAsync("/api/me");
         Assert.Equal(HttpStatusCode.Forbidden, deniedMe.StatusCode);
 
-        // Request second factor options
         using var sfOptionsResponse = await browser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/second-factor/options");
         Assert.Equal(HttpStatusCode.OK, sfOptionsResponse.StatusCode);
         var sfOptionsJson = AgentWorld.ReadJson(sfOptionsResponse);
@@ -133,7 +128,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
 
         var assertion = authenticator.CreateAssertion(challengeBase64);
 
-        // Complete second factor assertion
         using var verifyResponse = await browser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/second-factor", new
         {
             challengeId,
@@ -141,7 +135,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         });
         Assert.Equal(HttpStatusCode.NoContent, verifyResponse.StatusCode);
 
-        // Now session is fully authenticated: /api/me succeeds!
         using var allowedMe = await browser.GetAsync("/api/me");
         Assert.Equal(HttpStatusCode.OK, allowedMe.StatusCode);
     }
@@ -166,7 +159,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
 
         var assertion = authenticator.CreateAssertion(challengeBase64);
 
-        // First assertion succeeds
         using var first = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login", new
         {
             challengeId,
@@ -174,7 +166,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         });
         Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
 
-        // Replay with the same challenge is refused
         using var replay = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login", new
         {
             challengeId,
@@ -201,7 +192,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var challengeId = optionsJson.GetProperty("challengeId").GetGuid();
         var challengeBase64 = optionsJson.GetProperty("options").GetProperty("challenge").GetString()!;
 
-        // Advance clock past 5 minutes expiry
         world.Clock.Advance(TimeSpan.FromMinutes(6));
 
         var assertion = authenticator.CreateAssertion(challengeBase64);
@@ -262,7 +252,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var challengeId = optionsJson.GetProperty("challengeId").GetGuid();
         var challengeBase64 = optionsJson.GetProperty("options").GetProperty("challenge").GetString()!;
 
-        // Wrong RP ID: other-host.com
         var assertion = authenticator.CreateAssertion(challengeBase64, rpId: "other-host.com");
         using var response = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login", new
         {
@@ -282,7 +271,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var (auth1, id1) = await EnrolPasskeyAsync(browser, account.Password, "First Key");
         var (auth2, id2) = await EnrolPasskeyAsync(browser, account.Password, "Second Key");
 
-        // List passkeys: both should be present
         using var listResponse = await browser.GetAsync("/api/auth/passkeys");
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         var listJson = AgentWorld.ReadJson(listResponse);
@@ -291,20 +279,17 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         Assert.Contains(items, item => item.GetProperty("id").GetGuid() == id1 && item.GetProperty("name").GetString() == "First Key");
         Assert.Contains(items, item => item.GetProperty("id").GetGuid() == id2 && item.GetProperty("name").GetString() == "Second Key");
 
-        // Remove First Key
         using var deleteResponse = await browser.SendAsync(HttpMethod.Delete, $"/api/auth/passkeys/{id1}", new
         {
             currentPassword = account.Password
         });
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
 
-        // List again: only Second Key remains
         using var listResponse2 = await browser.GetAsync("/api/auth/passkeys");
         var items2 = AgentWorld.ReadJson(listResponse2).EnumerateArray().ToList();
         Assert.Single(items2);
         Assert.Equal(id2, items2[0].GetProperty("id").GetGuid());
 
-        // Second Key can still authenticate
         var anonBrowser = new BrowserSession(world.Factory.CreateBrowser());
         using var optionsResponse = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login/options", new
         {
@@ -339,7 +324,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var authenticator = new VirtualAuthenticator();
         var attestation = authenticator.CreateAttestation(challengeBase64);
 
-        // Enrol with wrong password -> Refused (400)
         using var wrongPassResponse = await browser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/register", new
         {
             challengeId,
@@ -349,7 +333,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         });
         Assert.Equal(HttpStatusCode.BadRequest, wrongPassResponse.StatusCode);
 
-        // Enrol with missing password -> Refused (400)
         using var missingPassResponse = await browser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/register", new
         {
             challengeId,
@@ -358,17 +341,14 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         });
         Assert.Equal(HttpStatusCode.BadRequest, missingPassResponse.StatusCode);
 
-        // Enrol with correct password succeeds
         var (_, credId) = await EnrolPasskeyAsync(browser, account.Password);
 
-        // Remove with wrong password -> Refused (400)
         using var wrongRemove = await browser.SendAsync(HttpMethod.Delete, $"/api/auth/passkeys/{credId}", new
         {
             currentPassword = "Wrong-password-123!"
         });
         Assert.Equal(HttpStatusCode.BadRequest, wrongRemove.StatusCode);
 
-        // Remove with missing password -> Refused (400)
         using var missingRemove = await browser.SendAsync(HttpMethod.Delete, $"/api/auth/passkeys/{credId}", new { });
         Assert.Equal(HttpStatusCode.BadRequest, missingRemove.StatusCode);
     }
@@ -382,7 +362,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var browser = await SignInWithPasswordAsync(world, account);
         var (authenticator, _) = await EnrolPasskeyAsync(browser, account.Password);
 
-        // Disable user account in DB
         await using (var db = fixture.CreatePlatformContext())
         {
             var user = await db.Users.SingleAsync(u => u.Id == account.UserId);
@@ -390,7 +369,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
             await db.SaveChangesAsync();
         }
 
-        // Passkey passwordless login is refused
         var anonBrowser = new BrowserSession(world.Factory.CreateBrowser());
         using var optionsResponse = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login/options", new
         {
@@ -408,7 +386,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         });
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
 
-        // Password login is also refused
         using var pwdResponse = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/login", new
         {
             loginIdentifier = account.Identifier,
@@ -434,13 +411,11 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
             using var opt = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login/options", new { loginIdentifier = account.Identifier });
             var cid = AgentWorld.ReadJson(opt).GetProperty("challengeId").GetGuid();
             var ch = AgentWorld.ReadJson(opt).GetProperty("options").GetProperty("challenge").GetString()!;
-            // Corrupt signature
             var badAssertion = authenticator.CreateAssertion(ch, origin: "https://evil.com");
             using var fail = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login", new { challengeId = cid, response = badAssertion });
             Assert.Equal(HttpStatusCode.Unauthorized, fail.StatusCode);
         }
 
-        // 6th attempt is throttled (429)
         using var optThrottled = await anonBrowser.SendAsync(HttpMethod.Post, "/api/auth/passkeys/login/options", new { loginIdentifier = account.Identifier });
         var cidThrottled = AgentWorld.ReadJson(optThrottled).GetProperty("challengeId").GetGuid();
         var chThrottled = AgentWorld.ReadJson(optThrottled).GetProperty("options").GetProperty("challenge").GetString()!;
@@ -497,11 +472,9 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
             Assert.Equal("passkey", registeredEvent.TargetType);
             Assert.Equal(credId.ToString("D"), registeredEvent.TargetId);
             Assert.Contains("Audited Key", registeredEvent.DetailsJson);
-            // Verify no secret or key in audit details
             Assert.DoesNotContain("publicKey", registeredEvent.DetailsJson, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Remove
         using var del = await browser.SendAsync(HttpMethod.Delete, $"/api/auth/passkeys/{credId}", new
         {
             currentPassword = account.Password
@@ -711,7 +684,6 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         await EnrolPasskeyAsync(setupBrowser, account.Password, onRecoveryCodes: codes => recoveryCodes = codes);
         Assert.Equal(10, recoveryCodes.Length);
 
-        // Sign in with password -> restricted session requires second factor
         var browser = new BrowserSession(world.Factory.CreateBrowser());
         using var loginResp = await browser.SendAsync(HttpMethod.Post, "/api/auth/login", new
         {
@@ -722,18 +694,15 @@ public sealed class PasskeyIntegrationTests(PostgreSqlFixture fixture) : IClassF
         var loginBody = AgentWorld.ReadJson(loginResp);
         Assert.True(loginBody.GetProperty("secondFactorRequired").GetBoolean());
 
-        // Restricted session cannot reach /api/me
         using var deniedMe = await browser.GetAsync("/api/me");
         Assert.Equal(HttpStatusCode.Forbidden, deniedMe.StatusCode);
 
-        // Redeem recovery code during second-factor challenge
         using var redeemResp = await browser.SendAsync(HttpMethod.Post, "/api/auth/second-factor/recovery-code", new
         {
             recoveryCode = recoveryCodes[0]
         });
         Assert.Equal(HttpStatusCode.NoContent, redeemResp.StatusCode);
 
-        // Session is now fully authenticated
         using var allowedMe = await browser.GetAsync("/api/me");
         Assert.Equal(HttpStatusCode.OK, allowedMe.StatusCode);
 

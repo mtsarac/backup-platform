@@ -117,7 +117,6 @@ public sealed class DiscoveryScanRunnerTests
     {
         var logs = new CaptureLoggerProvider();
         var client = new FakeClient();
-        // A detector whose identity cannot even be read crashes the scan itself, not just a source.
         var runner = Create(client, () => throw new InvalidOperationException($"secret {TestIdentity.Secret}"), logs);
 
         await runner.RunAsync(TestIdentity.Create(), default);
@@ -201,7 +200,6 @@ public sealed class DiscoveryScanRunnerTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.RunAsync(TestIdentity.Create(), cts.Token));
 
-        // The flag was released: a later run is not locked out.
         client.OnClaim = static _ => Task.FromResult(AgentBackendResult<AgentDiscoveryPlan?>.NoContent());
         await runner.RunAsync(TestIdentity.Create(), default);
         Assert.Equal(2, client.Claims);

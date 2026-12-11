@@ -10,14 +10,8 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>What an agent receives from a poll for a restore: enough to call back for that attempt.</summary>
 internal sealed record RestoreTask(Guid OperationId, Guid AttemptId, Guid LeaseToken, JsonElement Snapshot);
 
-/// <summary>
-/// A tenant with an administrator and one enrolled agent on a real API host, driven only through HTTP: the browser side starts, reads and cancels restores,
-/// the agent side polls for them and reports back with its own credentials. Backups are accepted the way an agent completes them, so every artifact and replica
-/// is produced by production code.
-/// </summary>
 internal sealed class RestoreApiScenario : IAsyncDisposable
 {
     public const string Capability = "mssql.restore.database";
@@ -42,11 +36,9 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
 
     public ValueTask DisposeAsync() => Backup.DisposeAsync();
 
-    // A snapshot sync replaces the agent's capability rows, and every backup run needs this one.
     private static AgentCapabilityReport[] BackupCapabilities { get; } =
         [AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability), AgentWorld.CapabilityReport("mssql.backup.full")];
 
-    /// <summary>The agent reports (as a capability sync does) that it can restore.</summary>
     public async Task SyncCapabilityAsync(EnrolledAgent agent, string support = "Supported")
     {
         using var response = await World.SyncCapabilitiesAsync(agent, AgentWorld.CapabilitySnapshot([AgentWorld.CapabilityReport(Capability, support), .. BackupCapabilities]));
@@ -60,7 +52,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    /// <summary>An enrolled sibling agent of the same tenant, optionally able to restore.</summary>
     public async Task<EnrolledAgent> AddAgentAsync(bool restoreCapable = true)
     {
         var agent = await World.DeclareBackupCapabilityAsync(await World.EnrollAsync(Backup.Setup));
@@ -68,12 +59,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         return agent;
     }
 
-    // ---- backups ----
 
-    /// <summary>
-    /// A backup accepted through the API: in central storage (any agent can read it), or on <paramref name="owner"/>'s own disk when <paramref name="agentLocal"/>.
-    /// <paramref name="backendLocal"/> reports the replica as a backend-held file of the local provider, which no agent can reach.
-    /// </summary>
     public async Task<AcceptedBackup> AcceptBackupAsync(bool agentLocal = false, bool backendLocal = false, EnrolledAgent? owner = null, string engine = "mssql", string jobName = "Nightly full backup", string database = "master")
     {
         owner ??= Agent;
@@ -118,7 +104,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
 
     public Task<JsonElement> ArtifactAsync(Guid artifactId) => RetentionApiSupport.ArtifactAsync(Backup, artifactId);
 
-    // ---- the browser side ----
 
     public static object Body(Guid agentId, string databaseName = "Restored", string? mode = null, string? confirmOverwrite = null, Guid? replicaId = null,
         object? options = null, object? target = null, Guid? precheckId = null) => new
@@ -136,7 +121,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
     public object Body(string databaseName = "Restored", string? mode = null, string? confirmOverwrite = null, Guid? replicaId = null, object? options = null, EnrolledAgent? agent = null) =>
         Body((agent ?? Agent).AgentId, databaseName, mode, confirmOverwrite, replicaId, options);
 
-    /// <summary>POST restore with a CSRF token and (unless <paramref name="key"/> is null) an Idempotency-Key.</summary>
     public async Task<HttpResponseMessage> StartRawAsync(Guid artifactId, object? body, string? key = "key-1", BrowserSession? session = null, string? root = null)
     {
         var browser = session ?? Admin;
@@ -148,7 +132,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         return await browser.Client.SendAsync(request);
     }
 
-    /// <summary>Starts a restore, expects 202 Accepted with a Location, and returns the view.</summary>
     public async Task<JsonElement> StartAsync(Guid artifactId, object? body = null, string? key = null)
     {
         using var response = await StartRawAsync(artifactId, body ?? Body(), key ?? Guid.NewGuid().ToString("N"));
@@ -200,9 +183,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
 
     public static string StatusOf(JsonElement view) => view.GetProperty("status").GetString()!;
 
-    // ---- the agent side ----
 
-    /// <summary>One poll; the restore task if the poll carried one. Fails if it carried anything else besides a deletion.</summary>
     public async Task<RestoreTask?> PollRestoreAsync(EnrolledAgent? agent = null, string taskType = "database-restore")
     {
         using var response = await World.PollAsync(agent ?? Agent);
@@ -257,7 +238,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         databaseState = "ONLINE"
     };
 
-    /// <summary>Claims, starts and completes the next restore the way a healthy agent does; returns the task.</summary>
     public async Task<RestoreTask> RunToCompletionAsync(string status = "Succeeded", string targetState = "Online", string? failureCode = null, object? result = null, EnrolledAgent? agent = null)
     {
         var task = await MustPollRestoreAsync(agent);
@@ -266,7 +246,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         return task;
     }
 
-    // ---- sweeps and raw rows ----
 
     public Task<RestoreSweepResult> SweepAsync() => World.Factory.Services.GetRequiredService<StaleRestoreDetector>().SweepAsync(CancellationToken.None);
 
@@ -279,7 +258,6 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         return await command.ExecuteNonQueryAsync();
     }
 
-    /// <summary>A session whose cookie is valid at the scenario clock's current time (a test that moved the clock by hours outlives older sessions).</summary>
     public Task<BrowserSession> SessionAsync(bool member = true) => Backup.SessionAsync(member);
 
     public static JsonElement Property(JsonElement element, params string[] path)

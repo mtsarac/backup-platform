@@ -10,11 +10,6 @@ using System.Text.Json;
 
 namespace BackupPlatform.IntegrationTests.Storage;
 
-/// <summary>
-/// The destination of every direct external transfer is authorized on the SERVER against the run's snapshot, lease and the connection as it is now.
-/// Driven through HTTP exactly as the agent calls it: the backend relays no payload, so the call that carries the destination, lease and key is the upload
-/// intent the agent records before it writes. A refused destination answers 409; an authorized one records the intent (200) without touching a real SFTP or Google Drive.
-/// </summary>
 public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private sealed record Arrangement(BackupApiScenario Scenario, Guid JobId, Guid RunId, TaskClaim Claim, Guid Central, Guid Sftp, Guid Drive);
@@ -112,7 +107,6 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE quota_reservations SET \"Bytes\" = 3 WHERE \"RunId\" = {arrangement.RunId}");
         }
-        // At the exact bound the intent is recorded, still without contacting a provider.
         AssertAuthorized(await UploadAsync(arrangement, arrangement.Sftp));
     }
 
@@ -239,7 +233,6 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
         AssertAuthorized(await UploadAsync(a, a.Drive));
     }
 
-    // ---- completion over HTTP ----
 
     private static BackupTaskCompletionRequest PartialSuccess(Arrangement a, Guid? strangerConnection = null)
     {

@@ -3,10 +3,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>
-/// The storage the backend may delete from is the one place an operator mistake becomes data loss, so a bad setting must stop the host at startup
-/// with a message that names the setting without echoing its value. (Lives with the API tests because the options type belongs to the API host.)
-/// </summary>
 public sealed class BackupStorageOptionsTests
 {
     private static readonly string Root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "backup-storage-options"));
@@ -78,8 +74,8 @@ public sealed class BackupStorageOptionsTests
     }
 
     [Theory]
-    [InlineData("Upper")]      // scopes are lowercase so two scopes never share a directory on a case-insensitive file system
-    [InlineData("a/b")]        // one key segment only: a scope cannot descend or climb
+    [InlineData("Upper")]
+    [InlineData("a/b")]
     [InlineData("..")]
     [InlineData("")]
     public void AScopeThatIsNotOneLowercaseSegmentIsRejected(string scope)

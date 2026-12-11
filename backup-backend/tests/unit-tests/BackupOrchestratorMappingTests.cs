@@ -77,7 +77,6 @@ public sealed class BackupOrchestratorMappingTests
 
     [Fact]
     public void PartialRequestIsValidatedAgainstTheDefaultsItInherits() =>
-        // Default MaxDelay is 10 minutes, so a 20 minute initial delay alone leaves MaxDelay below InitialDelay.
         Assert.Throws<ArgumentException>(() => BackupOrchestrator.ToDomain(new BackupRetryPolicyRequest(InitialDelaySeconds: 1_200)));
 
     [Theory]
@@ -222,7 +221,6 @@ public sealed class BackupOrchestratorMappingTests
         Assert.Equal(2, view.Retry.MaxAttempts);
         Assert.Equal(2, view.Retry.AttemptsUsed);
         Assert.Equal("Exhausted", view.Retry.State);
-        // The last failure is still classified retryable: it is the budget, not the cause, that ended the run.
         Assert.True(view.Retry.LastFailureRetryable);
         Assert.Equal([1, 2], view.Attempts.Select(a => a.Number));
         Assert.All(view.Attempts, a => Assert.True(a.Retryable));

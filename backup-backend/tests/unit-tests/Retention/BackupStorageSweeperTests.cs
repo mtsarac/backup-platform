@@ -7,10 +7,6 @@ using static BackupPlatform.UnitTests.Retention.RetentionFixtures;
 
 namespace BackupPlatform.UnitTests.Retention;
 
-/// <summary>
-/// The orphan and unpublished-upload sweep against an in-memory storage: every rule that keeps a file, and the few that let one go. Nothing here
-/// deletes a file unless every condition holds, so most tests assert that a file is still there.
-/// </summary>
 public sealed class BackupStorageSweeperTests
 {
     private static readonly TimeSpan Old = TimeSpan.FromDays(2);
@@ -42,7 +38,6 @@ public sealed class BackupStorageSweeperTests
 
         public Task<StorageSweepReport> SweepAsync(CancellationToken cancellationToken = default) => Sweeper.SweepAsync(cancellationToken);
 
-        /// <summary>An attempt the database knows, whose run has <paramref name="run"/> status.</summary>
         public Attempt Register(BackupStatus run, BackupStatus? attempt = null, Guid? tenant = null)
         {
             var created = new Attempt(tenant ?? Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -68,7 +63,6 @@ public sealed class BackupStorageSweeperTests
         }
     }
 
-    // ---- what is deleted ----
 
     [Theory]
     [InlineData(BackupStatus.Succeeded)]
@@ -156,7 +150,6 @@ public sealed class BackupStorageSweeperTests
         Assert.Equal(new StorageSweepReport(4, 1, 1, 1, 0, 1, 0, 0, 0, false), report);
     }
 
-    // ---- what is kept ----
 
     [Fact]
     public async Task AFreshFileIsKeptEvenIfItLooksLikeAnOrphan()
@@ -250,7 +243,6 @@ public sealed class BackupStorageSweeperTests
     {
         var rig = new Rig();
         var key = rig.Object(rig.Register(BackupStatus.Failed), Old);
-        // A completion is accepted between the batch read and the delete: the re-check right before the delete must see it.
         rig.Store.AfterReferenceQuery = number =>
         {
             if (number == 1) rig.Store.References.Add(("local", key));
@@ -286,7 +278,6 @@ public sealed class BackupStorageSweeperTests
     {
         var rig = new Rig();
         var real = rig.Register(BackupStatus.Failed);
-        // Same attempt id, but the key claims another tenant, job or run than the row says.
         var claimed = wrong switch
         {
             "tenant" => real with { Tenant = Guid.NewGuid() },
@@ -351,11 +342,10 @@ public sealed class BackupStorageSweeperTests
         Assert.Equal(2, report.OrphansDeleted);
     }
 
-    // ---- unpublished uploads ----
 
     [Theory]
     [InlineData(false)]
-    [InlineData(null)] // nobody can tell whether a writer holds it: still deleted once old enough
+    [InlineData(null)]
     public async Task AnOldUnpublishedUploadOfADeadAttemptNoWriterIsKnownToHoldIsDeleted(bool? inUse)
     {
         var rig = new Rig();
@@ -365,7 +355,6 @@ public sealed class BackupStorageSweeperTests
 
         Assert.False(rig.Storage.Has(key));
         Assert.Equal(new StorageSweepReport(1, 0, 0, 0, 0, 0, 1, 0, 0, false), report);
-        // A temporary file is never a replica: nothing is asked about references for it.
         Assert.Empty(rig.Store.ReferenceQueries);
     }
 
@@ -398,7 +387,6 @@ public sealed class BackupStorageSweeperTests
     [InlineData(BackupStatus.Pending, BackupStatus.Pending)]
     [InlineData(BackupStatus.Leased, BackupStatus.Leased)]
     [InlineData(BackupStatus.Running, BackupStatus.Running)]
-    // The run is still in flight (RetryPending), so nothing of it is cleaned up until it ends, even a leftover of the attempt that already failed.
     [InlineData(BackupStatus.RetryPending, BackupStatus.Failed)]
     public async Task AnUploadOfALiveRunIsKept(BackupStatus run, BackupStatus attempt)
     {
@@ -428,7 +416,6 @@ public sealed class BackupStorageSweeperTests
         Assert.Equal(0, report.OrphansDeleted);
     }
 
-    // ---- what is not ours ----
 
     [Fact]
     public async Task NamesOutsideTheManagedLayoutAreNeverTouchedNorQueried()
@@ -475,7 +462,6 @@ public sealed class BackupStorageSweeperTests
         Assert.Equal(2, report.Unrecognized);
     }
 
-    // ---- bounds and isolation ----
 
     [Fact]
     public async Task ASweepStopsAtTheDeletionLimitAndSaysSo()
@@ -632,7 +618,6 @@ public sealed class BackupStorageSweeperTests
         var rig = new Rig();
         var attempt = rig.Register(BackupStatus.Failed);
         var key = Rig.KeyFor(attempt);
-        // Physical file was deleted before crash or vanished, never returned by enumeration:
         var cleanupId = Guid.NewGuid();
         var pending = new PendingStorageCleanup(
             cleanupId, new TenantId(attempt.Tenant), attempt.Job, attempt.Run, attempt.Id,
@@ -669,7 +654,6 @@ public sealed class BackupStorageSweeperTests
         var rig = new Rig();
         var attempt = rig.Register(BackupStatus.Failed);
         var key = rig.Object(attempt, Old);
-        // Simulate another node currently holding active lease on this cleanup
         rig.Store.OnBeginSweptDeletion = (_, _, _, _, _, _) => null;
 
         var report = await rig.SweepAsync();
@@ -720,7 +704,6 @@ public sealed class BackupStorageSweeperTests
         Assert.Equal([attempt.Id], Assert.Single(rig.Store.ActivityQueries));
     }
 
-    // ---- cancellation ----
 
     [Fact]
     public async Task ACancelledSweepDeletesNothing()
@@ -766,7 +749,6 @@ public sealed class BackupStorageSweeperTests
         Assert.Equal(1, new[] { first, second }.Count(rig.Storage.Has));
     }
 
-    // ---- logs ----
 
     [Fact]
     public async Task LogsNeverContainKeysPathsOrProviderMessages()

@@ -31,7 +31,7 @@ public sealed class BpeFormatTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(1024)] // exact chunk boundary
+    [InlineData(1024)]
     [InlineData(3 * 1024)]
     [InlineData(3 * 1024 + 7)]
     public async Task RoundTripsThroughEitherRecipient(int size)
@@ -53,7 +53,7 @@ public sealed class BpeFormatTests
     }
 
     [Theory]
-    [InlineData(1024)] // drops the whole final chunk of a chunk-aligned artifact
+    [InlineData(1024)]
     [InlineData(5)]
     public async Task TruncationIsRejected(int cut)
     {
@@ -79,7 +79,6 @@ public sealed class BpeFormatTests
     public async Task FlippedBitInAnyRegionIsRejected()
     {
         var artifact = await EncryptAsync(RandomNumberGenerator.GetBytes(2000));
-        // core (artifact id), recipients MAC (last header byte), ciphertext
         foreach (var offset in new[] { 12 + 3, 12 + 33 + 4 + RecipientsLength(artifact) + 31, artifact.Length - 40 })
         {
             var tampered = (byte[])artifact.Clone();
@@ -96,7 +95,6 @@ public sealed class BpeFormatTests
         var a = await EncryptAsync(data, options: options);
         var b = await EncryptAsync(data, options: options);
 
-        // Header carries randomized RSA-OAEP wraps; the chunk region must be identical.
         var chunkBytes = 3 * 16 + 2500;
         Assert.Equal(a[^chunkBytes..], b[^chunkBytes..]);
     }

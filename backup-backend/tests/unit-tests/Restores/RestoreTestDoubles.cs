@@ -6,7 +6,6 @@ using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>A clock a restore test moves by hand; nothing in these tests ever waits for time to pass.</summary>
 internal sealed class RestoreClock(DateTimeOffset start) : TimeProvider
 {
     private DateTimeOffset _now = start;
@@ -16,10 +15,8 @@ internal sealed class RestoreClock(DateTimeOffset start) : TimeProvider
     public void Advance(TimeSpan by) => _now += by;
 }
 
-/// <summary>An <see cref="IRestoreStore"/> whose answers are scripted by the test and whose every call is recorded.</summary>
 internal sealed class FakeRestoreStore : IRestoreStore, IRestorePlatformStore
 {
-    /// <summary>Every store member called, in order, by name.</summary>
     public List<string> Calls { get; } = [];
 
     public Func<RestoreCommand, RestoreCreateResult> OnCreate { get; set; } = _ => new RestoreCreateResult(RestoreCreateOutcome.ArtifactNotFound);
@@ -163,7 +160,6 @@ internal sealed class FakeRestoreStore : IRestoreStore, IRestorePlatformStore
     }
 }
 
-/// <summary>Builds restore operations, artifacts and replicas through the public domain API only.</summary>
 internal static class RestoreFixtures
 {
     public static readonly DateTimeOffset Now = new(2026, 10, 7, 9, 0, 0, TimeSpan.Zero);
@@ -173,13 +169,11 @@ internal static class RestoreFixtures
 
     public static RestoreTarget Target() => new("sql01.corp.local", 1433, false, "sql-cred_1", true, false);
 
-    /// <summary>A Pending operation with no attempt yet.</summary>
     public static RestoreOperation Operation(RestoreMode mode = RestoreMode.NewDatabase, string databaseName = "Sales", RestoreSourceAccess access = RestoreSourceAccess.CentralStorage,
         AgentId? agent = null, TenantId? tenant = null, Guid? replicaId = null, DateTimeOffset? createdAt = null, RestoreOptions? options = null, Guid? artifactId = null) =>
         new(Guid.NewGuid(), tenant ?? TenantId.New(), artifactId ?? Guid.NewGuid(), replicaId ?? Guid.NewGuid(), access, agent ?? AgentId.New(), Target(), databaseName, mode,
             mode == RestoreMode.ReplaceExistingDatabase, options, "idem-secret-key", "fingerprint-secret", RequestedUserId, createdAt ?? Now);
 
-    /// <summary>A Pending operation with its first attempt queued at its creation time.</summary>
     public static RestoreOperation Queued(RestoreMode mode = RestoreMode.NewDatabase, RestoreSourceAccess access = RestoreSourceAccess.CentralStorage, RestoreOptions? options = null,
         DateTimeOffset? createdAt = null, AgentId? agent = null, TenantId? tenant = null, Guid? replicaId = null)
     {
@@ -195,7 +189,6 @@ internal static class RestoreFixtures
         return token;
     }
 
-    /// <summary>Claims and starts the operation's attempt at <paramref name="at"/>; returns the lease token.</summary>
     public static Guid Begin(RestoreOperation operation, DateTimeOffset? at = null)
     {
         var time = at ?? Now;
@@ -233,7 +226,6 @@ internal static class RestoreFixtures
             verification == "Verified" ? at : null, BackupStorageExecutionLocation.Agent, owningAgent);
     }
 
-    /// <summary>A "local" provider replica that nevertheless lives on the backend, which no agent can reach.</summary>
     public static BackupReplica BackendLocalReplica(BackupArtifact artifact, string key = "tenant/backup-backend-local.bak", DateTimeOffset? created = null)
     {
         var at = created ?? Now.AddDays(-1);

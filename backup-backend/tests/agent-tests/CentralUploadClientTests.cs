@@ -11,7 +11,6 @@ using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>The agent's side of a central upload: what it sends, the evidence it accepts, and how each refusal ends the destination.</summary>
 public sealed class CentralUploadClientTests
 {
     private static readonly byte[] Data = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("central upload content ", 200)));
@@ -145,7 +144,6 @@ public sealed class CentralUploadClientTests
     public async Task Verification_is_the_platforms_evidence_compared_with_the_expectation_and_the_agent_never_hashes_it_itself()
     {
         using var handler = new FakeHttpHandler();
-        // The platform reports a digest different from what the agent expected: the agent must not paper over it with a digest of its own.
         var other = new string('c', 64);
         handler.Respond = (_, _) => Task.FromResult(Stored(other));
         var provider = Provider(handler, Snapshot(), out var http);

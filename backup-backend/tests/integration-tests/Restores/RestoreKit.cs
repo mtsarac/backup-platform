@@ -13,7 +13,6 @@ using Npgsql;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>A tenant with one agent that can restore, and one accepted backup of it.</summary>
 internal sealed record RestoreSeed(StoreAgent Agent, SeededBackup Backup)
 {
     public TenantId TenantId => Agent.TenantId;
@@ -22,15 +21,9 @@ internal sealed record RestoreSeed(StoreAgent Agent, SeededBackup Backup)
     public Guid ReplicaId => Backup.ReplicaId;
 }
 
-/// <summary>
-/// What a restore store test needs on top of <see cref="RetentionWorld"/>: backups seeded through production code (so every row is what the platform really
-/// writes), stores that behave like separate backend nodes, explicit instants, and direct row reads and writes that do not go through the code under test.
-/// </summary>
 internal sealed class RestoreWorld(PostgreSqlFixture database)
 {
-    /// <summary>When the seeded backups were accepted.</summary>
     public static readonly DateTimeOffset Accepted = RetentionWorld.Accepted;
-    /// <summary>The instant restores are requested at unless a test says otherwise: an hour after the backup was accepted.</summary>
     public static readonly DateTimeOffset Now = Accepted.AddHours(1);
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan Unclaimed = TimeSpan.FromHours(1);
@@ -41,10 +34,8 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
     public RetentionWorld Retention { get; } = new(database);
     public BackupStoreHarness Harness => Retention.Harness;
 
-    /// <summary>A store with its own options and pool: what another backend node would hold.</summary>
     public RestoreStoreFacade Store() => new(Options());
 
-    /// <summary>A store that probes backend-readable replicas through <paramref name="storage"/> before it hands out a restore.</summary>
     public RestoreStoreFacade Store(IBackupStorageResolver storage) => new(Options(), storage);
 
     public RunStoreFacade BackupStore() => Harness.Store(BackupStoreHarness.Limits());
@@ -54,9 +45,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
     private DbContextOptions<PlatformDbContext> Options() => new DbContextOptionsBuilder<PlatformDbContext>()
         .UseNpgsql(new NpgsqlConnectionStringBuilder(Database.ConnectionString) { MaxPoolSize = MaxStoreConnections }.ConnectionString).Options;
 
-    // ---- seeding ----
 
-    /// <summary>A new tenant and agent (able to restore) with one backup in central storage, which any agent can reach.</summary>
     public async Task<RestoreSeed> SeedCentralAsync(BackupRetentionPolicy? policy = null, string? sourceMetadataJson = null, bool withNewer = false)
     {
         var agent = await Harness.AddAgentAsync();
@@ -67,7 +56,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
         return new RestoreSeed(agent, backup);
     }
 
-    /// <summary>A new tenant and agent (able to restore) with one backup on the agent's own disk.</summary>
     public async Task<RestoreSeed> SeedAgentLocalAsync(BackupRetentionPolicy? policy = null)
     {
         var agent = await Harness.AddAgentAsync();
@@ -76,14 +64,12 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
         return new RestoreSeed(agent, await RetentionKit.SeedAsync(Harness, agent, job, Accepted, storageProvider: "local", storageTarget: "local"));
     }
 
-    /// <summary>A second backup of the same agent (its own artifact and replica).</summary>
     public async Task<SeededBackup> SeedAnotherAsync(RestoreSeed seed, BackupRetentionPolicy? policy = null)
     {
         var job = await RetentionKit.AddJobAsync(Harness, seed.Agent, policy);
         return await RetentionKit.SeedAsync(Harness, seed.Agent, job, Accepted, storageProvider: "central", storageTarget: "central");
     }
 
-    /// <summary>Another agent of the same tenant, optionally able to restore.</summary>
     public async Task<StoreAgent> AddAgentAsync(TenantId tenantId, bool canRestore = true)
     {
         var agent = new StoreAgent(tenantId, await Harness.AddAgentToAsync(tenantId));
@@ -91,7 +77,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
         return agent;
     }
 
-    /// <summary>Records the agent's capability snapshot with the restore capability, the way a capability sync would.</summary>
     public async Task EnableRestoreAsync(StoreAgent agent, CapabilitySupport support = CapabilitySupport.Supported)
     {
         await using var context = Database.CreatePlatformContext();
@@ -99,7 +84,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
         await context.SaveChangesAsync();
     }
 
-    // ---- commands ----
 
     public static RestoreCommand Command(TenantId tenantId, Guid artifactId, AgentId agentId, string? key = null, Guid? replicaId = null, string? fingerprint = null,
         DateTimeOffset? now = null, RestoreMode mode = RestoreMode.NewDatabase, string databaseName = "Restored", RestoreOptions? options = null, Guid? requestedBy = null) =>
@@ -110,7 +94,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
         RestoreMode mode = RestoreMode.NewDatabase, string databaseName = "Restored") =>
         Command(seed.TenantId, seed.ArtifactId, seed.AgentId, key, replicaId, fingerprint, now, mode, databaseName);
 
-    /// <summary>Creates a restore of the seed's backup by its agent and fails the test if the store refused.</summary>
     public async Task<RestoreOperation> CreateAsync(RestoreSeed seed, RestoreStoreFacade? store = null, DateTimeOffset? now = null, string? key = null,
         RestoreMode mode = RestoreMode.NewDatabase, string databaseName = "Restored")
     {
@@ -122,7 +105,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
     public static Task<RestoreClaim?> ClaimAsync(RestoreStoreFacade store, StoreAgent agent, DateTimeOffset at) =>
         store.ClaimNextAsync(agent.TenantId, agent.AgentId, at, Lease, Unclaimed, default);
 
-    /// <summary>Claims the agent's next restore and fails the test if nothing was handed out.</summary>
     public static async Task<RestoreClaim> MustClaimAsync(RestoreStoreFacade store, StoreAgent agent, DateTimeOffset at) =>
         await ClaimAsync(store, agent, at) ?? throw new Xunit.Sdk.XunitException("The agent was expected to claim a restore but nothing was handed out.");
 
@@ -148,7 +130,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public static RestoreCompletion Cancelled(RestoreTargetState state = RestoreTargetState.PartiallyRestored) => new(RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, state, null);
 
-    /// <summary>Claims, starts and moves a restore to <paramref name="stage"/>; returns the claim (leased from <paramref name="at"/>).</summary>
     public static async Task<RestoreClaim> RunToAsync(RestoreStoreFacade store, StoreAgent agent, DateTimeOffset at, string? stage = null)
     {
         var claim = await MustClaimAsync(store, agent, at);
@@ -157,7 +138,6 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
         return claim;
     }
 
-    // ---- direct reads and writes (not through the code under test) ----
 
     public async Task<RestoreOperation> OperationAsync(Guid restoreId)
     {
@@ -180,10 +160,8 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
 
     public Task<BackupReplica> ReplicaAsync(Guid replicaId) => Retention.ReplicaAsync(replicaId);
 
-    /// <summary>The instant the replica's grace period ends after <paramref name="seed"/>'s backup was soft-deleted at <paramref name="at"/>.</summary>
     public Task<DateTimeOffset> SoftDeleteAsync(RestoreSeed seed, DateTimeOffset at) => Retention.RequestDeleteAsync(Retention.Store(), seed.Backup, at);
 
-    /// <summary>Runs one non-query statement as the database owner, bypassing every layer of the platform.</summary>
     public async Task<int> ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
         await using var connection = new NpgsqlConnection(Database.ConnectionString);

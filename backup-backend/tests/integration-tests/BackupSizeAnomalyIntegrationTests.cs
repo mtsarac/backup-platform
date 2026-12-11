@@ -67,7 +67,6 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         Assert.Equal(new string('b', 64), artifact.GetProperty("artifactChecksum").GetString());
         Assert.Equal("Verified", artifact.GetProperty("replicas")[0].GetProperty("verificationState").GetString());
 
-        // No notification sweep has run: completion and its outbox must already be durable together.
         var events = await _world.EventsAsync(tenant);
         Assert.Equal(anomalous ? 1 : 0, events.Count);
         if (anomalous)
@@ -179,7 +178,6 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var run = await kit.StartRunAsync(store, job, "anomaly-fault", now);
         var claim = (await ClaimAsync(store, agent, now))!;
         await StartAttemptAsync(store, claim, now);
-        // The notification policy read fails inside the anomaly block and aborts the Postgres transaction unless the block is isolated.
         await using (var context = _database.CreatePlatformContext())
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE notification_policies RENAME TO notification_policies_fault");
         try { await CompleteAsync(store, claim, SizedSuccess(now, 500), now); }

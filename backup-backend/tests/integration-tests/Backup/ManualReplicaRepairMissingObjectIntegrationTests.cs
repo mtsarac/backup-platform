@@ -23,7 +23,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var refused = await repairs.StartRepairAsync(tenant, setup.Artifact.Id, new(StorageConnectionId: setup.Central.Id), null, default);
         Assert.Equal(ReplicaRepairFailureCodes.AlreadyVerified, refused.Code);
 
-        // Repairing the missing Drive copy reads the central object first and finds it gone; the Drive target cannot use the SFTP copy from the backend, so it does not succeed.
         var toDrive = await repairs.StartRepairAsync(tenant, setup.Artifact.Id, new(StorageConnectionId: setup.Drive.Id), null, default);
         Assert.NotEqual("Succeeded", (await repairs.ExecuteRepairAsync(tenant, setup.Artifact.Id, toDrive.Operation!.Id))!.Status);
 

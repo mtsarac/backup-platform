@@ -161,7 +161,6 @@ public sealed class SqlServerPreCheckTests
     [InlineData(SqlServerDatabaseState.Unknown)]
     public void PermissionIsNotEvaluatedForADatabaseThatIsNotOnlineEvenWhenTheServerAnsweredDenied(SqlServerDatabaseState state)
     {
-        // Live finding: HAS_PERMS_BY_NAME answers 0 for an OFFLINE database even for sysadmin, so a Denied answer there is not a fact.
         var report = Run(Healthy(MsSqlTestData.Database(state: state)) with { Permission = SqlServerBackupPermission.Denied }, Sales);
 
         Assert.Equal(BackupPreCheckStatus.Skipped, report.Items.Single(i => i.CheckId == BackupPreCheckIds.BackupPermission).Status);

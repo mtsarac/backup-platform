@@ -8,7 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests.Notifications;
 
-/// <summary>The anonymous confirm/unsubscribe endpoints over real HTTP: bounded without refusing a genuine one-click unsubscribe, and the token stays out of the logs.</summary>
 public sealed class NotificationRecipientApiIntegrationTests : IAsyncLifetime
 {
     private const string Address = "ops@example.com";
@@ -78,7 +77,6 @@ public sealed class NotificationRecipientApiIntegrationTests : IAsyncLifetime
         };
         if (traceLogging)
         {
-            // Everything ASP.NET Core can say, including the hosting diagnostics that print the request line.
             configuration["Logging:LogLevel:Default"] = "Trace";
             configuration["Logging:LogLevel:Microsoft.AspNetCore"] = "Trace";
             configuration["Logging:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics"] = "Trace";
@@ -194,7 +192,7 @@ public sealed class NotificationRecipientApiIntegrationTests : IAsyncLifetime
         Assert.Contains("location.hash", html);
         Assert.Matches(@"script-src 'sha256-[A-Za-z0-9+/=]+'", string.Join(";", page.Headers.GetValues("Content-Security-Policy")));
         Assert.Contains("no-referrer", page.Headers.GetValues("Referrer-Policy"));
-        Assert.Equal((true, (bool?)false), await scene.StateAsync()); // opening the page changed nothing
+        Assert.Equal((true, (bool?)false), await scene.StateAsync());
     }
 
     [Fact]
@@ -211,7 +209,7 @@ public sealed class NotificationRecipientApiIntegrationTests : IAsyncLifetime
 
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.BadRequest), (form.StatusCode, oneClick.StatusCode, forged.StatusCode));
         var logged = scene.Logs.Entries.ToList();
-        Assert.NotEmpty(logged); // the capture really sees ASP.NET Core's trace output
+        Assert.NotEmpty(logged);
         Assert.Contains(logged, entry => entry.Contains("Microsoft.AspNetCore"));
         foreach (var secret in new[] { confirm, unsubscribe, Uri.EscapeDataString(confirm), Uri.EscapeDataString(unsubscribe), "forged-token-value" })
             Assert.DoesNotContain(logged, entry => entry.Contains(secret, StringComparison.Ordinal));

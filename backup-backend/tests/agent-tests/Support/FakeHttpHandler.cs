@@ -6,7 +6,6 @@ namespace BackupPlatform.AgentTests.Support;
 
 internal sealed record RecordedRequest(HttpMethod Method, Uri Uri, IReadOnlyDictionary<string, string> Headers, string? Body);
 
-/// <summary>Records each request (headers copied, body read) and answers with whatever the test configures.</summary>
 internal sealed class FakeHttpHandler : HttpMessageHandler
 {
     private readonly ConcurrentQueue<RecordedRequest> _requests = new();

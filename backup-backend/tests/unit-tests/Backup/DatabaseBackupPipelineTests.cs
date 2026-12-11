@@ -392,7 +392,6 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
         var original = _h.Storage.Objects[key.Value].ToArray();
         _h.Provider.Execute = (request, progress, _) =>
         {
-            // The same artifact name is produced again: the second run must not silently replace the first.
             var renamed = new FullBackupRequest(request.DatabaseName, request.Staging, first.Artifact!.FileName, request.Options);
             return Task.FromResult(_h.Provider.WriteBackup(renamed, progress, [1, 2, 3, 4]));
         };
@@ -625,10 +624,6 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
         return PipelineHarness.BackupBytes.Length;
     }
 
-    /// <summary>
-    /// Makes deleting the staged files fail for every user. Windows: a read handle without delete sharing stays open. Elsewhere a
-    /// non-empty directory takes the place of each file (deleting it as a file is refused even for a privileged user).
-    /// </summary>
     private void ObstructStagedFiles()
     {
         foreach (var path in Directory.GetFiles(_h.StagingDirectory))
@@ -667,7 +662,6 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
             throw new InvalidOperationException("Password=SECRET-PASSWORD-123 while writing the artifact");
     }
 
-    /// <summary>A stand-in for a future compression or encryption step: writes a different file whose bytes differ from the source.</summary>
     private sealed class ReversingPreparer : IArtifactPreparer
     {
         public async Task<PreparedArtifact> PrepareAsync(ArtifactPreparationInput input, CancellationToken cancellationToken)

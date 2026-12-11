@@ -4,15 +4,8 @@ using static BackupPlatform.IntegrationTests.RestoreApiScenario;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>GET /restores: every sort field both ways, a verification sorted by the database it verified, stable paging over ties, search with the filters.</summary>
 public sealed class RestoreListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    /// <summary>
-    /// Five restores, oldest first. Target / source (database, else job) / computer / status:
-    /// q1 Delta / sales / alpha-host / Succeeded; q2 alpha / Marketing / Charlie-host / Cancelled; q3 Charlie / sales / alpha-host / Pending;
-    /// q4 bravo / "Charlie job" (its backup has no database) / Charlie-host / Pending; v1 a verification of the Marketing backup on alpha-host, Pending,
-    /// whose own database is the generated bp_verify_ copy and which the list therefore titles "Marketing".
-    /// </summary>
     private sealed class Data(RestoreApiScenario scenario, Dictionary<string, Guid> restores, AcceptedBackup sales, EnrolledAgent charlie)
     {
         public RestoreApiScenario Scenario { get; } = scenario;
@@ -30,7 +23,6 @@ public sealed class RestoreListIntegrationTests(PostgreSqlFixture fixture) : ICl
         public string[] Labels(JsonElement page) =>
             [.. page.GetProperty("items").EnumerateArray().Select(item => Restores.Single(pair => pair.Value == item.GetProperty("id").GetGuid()).Key)];
 
-        /// <summary>The labels of the restores a query lists, verifications included.</summary>
         public async Task<string[]> OrderAsync(string query) => Labels(await GetAsync("purpose=All&" + query));
     }
 
@@ -80,10 +72,8 @@ public sealed class RestoreListIntegrationTests(PostgreSqlFixture fixture) : ICl
     {
         { "createdAt", "asc", [["q1"], ["q2"], ["q3"], ["q4"], ["v1"]] },
         { "createdAt", "desc", [["v1"], ["q4"], ["q3"], ["q2"], ["q1"]] },
-        // The Turkish status labels in order: Başarılı (q1), İptal edildi (q2), Sırada bekliyor (q3, q4, v1).
         { "status", "asc", [["q1"], ["q2"], ["q3", "q4", "v1"]] },
         { "status", "desc", [["q3", "q4", "v1"], ["q2"], ["q1"]] },
-        // The target is what the list shows: the verification "Marketing", not its bp_verify_ database, which would sort second.
         { "target", "asc", [["q2"], ["q4"], ["q3"], ["q1"], ["v1"]] },
         { "target", "desc", [["v1"], ["q1"], ["q3"], ["q4"], ["q2"]] },
         { "source", "asc", [["q4"], ["q2", "v1"], ["q1", "q3"]] },
@@ -174,7 +164,6 @@ public sealed class RestoreListIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Equal(["q1", "q2", "q3", "q4", "v1"], await data.OrderAsync("dir=asc"));
         Assert.Equal(["v1", "q4", "q3", "q2", "q1"], await data.OrderAsync("sort=createdAt"));
         Assert.Equal(["q2", "q4", "q3", "q1", "v1"], await data.OrderAsync("sort=target"));
-        // The default list holds executions only: the verification is left out.
         Assert.Equal(["q4", "q3", "q2", "q1"], data.Labels(await data.GetAsync("")));
         Assert.Equal(["q1", "q2", "q3", "q4"], data.Labels(await data.GetAsync("dir=asc")));
     }

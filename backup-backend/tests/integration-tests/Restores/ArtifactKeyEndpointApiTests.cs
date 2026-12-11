@@ -12,7 +12,6 @@ using static BackupPlatform.IntegrationTests.RestoreApiScenario;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>POST /api/agent/restore-tasks/{attemptId}/artifact-key: fenced like the restore storage relay, no body, answers only for the operation's own encrypted artifact.</summary>
 public sealed class ArtifactKeyEndpointApiTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static Task<HttpResponseMessage> CallAsync(RestoreApiScenario scenario, RestoreTask task, EnrolledAgent caller, Guid? lease = null)

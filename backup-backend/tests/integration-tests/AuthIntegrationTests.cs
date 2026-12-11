@@ -62,7 +62,6 @@ public sealed class AuthIntegrationTests(PostgreSqlFixture fixture) : IClassFixt
         }
         using (var cleared = await LoginAsync(browser, token, seed.Identifier, seed.Password))
             Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
-        // The antiforgery token of the first browser is bound to its now signed-in session.
         using var second = factory.CreateBrowser();
         var secondToken = await FetchTokenAsync(second);
         for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++)
@@ -76,7 +75,6 @@ public sealed class AuthIntegrationTests(PostgreSqlFixture fixture) : IClassFixt
         using var lockedByEmail = await LoginAsync(second, secondToken, seed.Email.ToUpperInvariant(), seed.Password);
         Assert.Equal(HttpStatusCode.Unauthorized, lockedByEmail.StatusCode);
 
-        // The IP throttle still answers 429 once the shared host threshold is reached.
         second.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.24");
         for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++)
         {
@@ -116,7 +114,6 @@ public sealed class AuthIntegrationTests(PostgreSqlFixture fixture) : IClassFixt
         using var allowed = await LoginAsync(browser, token, seed.Email, seed.Password);
         Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
 
-        // Successful login resets throttle for both aliases
         using var secondBrowser = factory.CreateBrowser();
         var secondToken = await FetchTokenAsync(secondBrowser);
         using var allowedAgain = await LoginAsync(secondBrowser, secondToken, seed.Identifier, seed.Password);

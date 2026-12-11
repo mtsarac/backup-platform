@@ -5,15 +5,10 @@ using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSu
 
 namespace BackupPlatform.IntegrationTests.ManagedService;
 
-/// <summary>GET /api/platform/tenants/{id}/subscriptions: search by plan, sort by start, plan and the EFFECTIVE status, paging; all in SQL.</summary>
 public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly DateTimeOffset Base = new(2026, 1, 1, 8, 0, 0, TimeSpan.Zero);
 
-    /// <summary>
-    /// Four rows of one tenant. r1 Delta and r2 Alpha are superseded; r3 Charlie was stored as Expired; r4 Bravo is stored Suspended but its end has
-    /// passed, so every reader (and so the sort) sees it as Expired, tying with r3 even though the stored values differ.
-    /// </summary>
     private async Task<(AgentWorld World, BrowserSession Admin, string Path, string Tag, Dictionary<string, string> Ids)> SeedAsync()
     {
         var world = await AgentWorld.CreateAsync(fixture);
@@ -31,7 +26,6 @@ public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fi
         var ids = new Dictionary<string, string>();
         await using (var context = fixture.CreatePlatformContext())
         {
-            // The host clock may be frozen, so the creation time cannot tell the rows apart: identify each by its plan.
             var rows = await (from row in context.TenantSubscriptions.AsNoTracking()
                               where row.TenantId == tenant.Id
                               join plan in context.Plans.AsNoTracking() on row.PlanId equals plan.Id
@@ -62,7 +56,6 @@ public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fi
 
     private static string[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("subscriptionId").GetString()!)];
 
-    // Each inner set is a group of rows that tie on the sort key (their order is the id), compared as a set.
     private static void AssertGroups(string[] actual, string[][] groups)
     {
         var index = 0;
@@ -91,7 +84,7 @@ public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fi
         {
             "startsAt" => [["r1"], ["r2"], ["r3"], ["r4"]],
             "plan" => [["r2"], ["r4"], ["r3"], ["r1"]],
-            _ => [["r1", "r2"], ["r3", "r4"]] // Değiştirildi (Superseded), Süresi doldu (Expired)
+            _ => [["r1", "r2"], ["r3", "r4"]]
         };
 
         var page = await GetAsync(admin, path, $"sort={field}&dir={dir}");

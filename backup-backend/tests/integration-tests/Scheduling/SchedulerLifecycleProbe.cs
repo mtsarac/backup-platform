@@ -6,7 +6,6 @@ using Quartz;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-/// <summary>Bounded lifecycle trace and release gates around real reconciliation, firing and Quartz callbacks.</summary>
 internal sealed class SchedulerLifecycleProbe : ILoggerProvider
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
@@ -145,7 +144,6 @@ internal sealed class SchedulerLifecycleProbe : ILoggerProvider
             finally
             {
                 probe.Record("reconciliation-cancelled");
-                // Async cleanup keeps the real reconciliation scope alive after it acknowledges cancellation.
                 await probe.HoldReconciliationAsync();
                 probe.Record("reconciliation-cleanup-completed");
             }
@@ -178,7 +176,6 @@ internal sealed class SchedulerCallbackProbe(SchedulerLifecycleProbe probe, ISer
     {
         probe.Record("quartz-stopping-callback");
         await probe.HoldShutdownAsync();
-        // Like Quartz's lazy signaler, a callback may still resolve from the root while shutting down.
         _ = provider.GetRequiredService<TimeProvider>();
         probe.Record("quartz-stopping-callback-completed");
     }

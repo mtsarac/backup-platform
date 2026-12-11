@@ -22,7 +22,6 @@ public sealed class StorageConnectionServiceSecretTests
 
     private string SecretOf(StorageConnection connection) => connection.SecretReference!;
 
-    // ---- rotation ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task RotationWritesANewReferenceAndDeletesTheOldOneOnlyAfterTheRowCommitted()
@@ -147,7 +146,6 @@ public sealed class StorageConnectionServiceSecretTests
         Assert.Empty(_h.Secrets.Values);
     }
 
-    // ---- who may manage secrets --------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(true, false)]
@@ -230,7 +228,6 @@ public sealed class StorageConnectionServiceSecretTests
         Assert.False(foreign.HasSecret);
     }
 
-    // ---- clear / delete ----------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task ClearingTheSecretDetachesItDeletesTheCiphertextAndIsAudited()

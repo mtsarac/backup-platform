@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.IntegrationTests;
 
-/// <summary>Test seam over both download stores: tenant calls run bound to the tenant the call (or the session it names) belongs to, agent and worker calls on the platform-operations store.</summary>
 internal sealed class DownloadStoreFacade(DbContextOptions<PlatformDbContext> options, ICentralAuthorizationService centralAuth, TimeProvider? time = null) : IDownloadStore, IDownloadPlatformStore
 {
     private readonly PostgreSqlDownloadPlatformStore _platform = new(options, centralAuth, time);

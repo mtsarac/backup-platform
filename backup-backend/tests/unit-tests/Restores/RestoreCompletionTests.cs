@@ -3,10 +3,6 @@ using static BackupPlatform.UnitTests.RestoreFixtures;
 
 namespace BackupPlatform.UnitTests;
 
-/// <summary>
-/// The rules an agent's completion must satisfy, exercised through <see cref="RestoreOperation.Complete"/> (the validation itself is internal), plus the closed
-/// vocabularies of failure codes and stages.
-/// </summary>
 public sealed class RestoreCompletionTests
 {
     private static readonly string[] ReportableCodes =
@@ -52,7 +48,6 @@ public sealed class RestoreCompletionTests
         return operation;
     }
 
-    // ---- Succeeded ----
 
     [Fact]
     public void SuccessWithNoCodeAndAnOnlineTargetIsAccepted()
@@ -93,7 +88,6 @@ public sealed class RestoreCompletionTests
         Assert.Equal(RestoreStatus.Leased, operation.Status);
     }
 
-    // ---- Failed ----
 
     [Theory]
     [MemberData(nameof(AgentReportableCodes))]
@@ -131,7 +125,6 @@ public sealed class RestoreCompletionTests
     [Fact]
     public void AFailureCanEndAnAttemptThatWasOnlyLeased() => Apply(new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.StagingInvalid, RestoreTargetState.NotModified, null), started: false);
 
-    // ---- Cancelled ----
 
     [Theory]
     [MemberData(nameof(NonOnlineStates))]
@@ -174,7 +167,6 @@ public sealed class RestoreCompletionTests
         Assert.Equal(RestoreStatus.Running, operation.Status);
     }
 
-    // ---- status and target state ----
 
     [Theory]
     [InlineData(RestoreStatus.Pending)]
@@ -212,7 +204,6 @@ public sealed class RestoreCompletionTests
         }
     }
 
-    // ---- RestoreFailureCodes ----
 
     [Theory]
     [MemberData(nameof(AgentReportableCodes))]
@@ -239,7 +230,6 @@ public sealed class RestoreCompletionTests
         Assert.Equal("InternalError", RestoreFailureCodes.InternalError);
     }
 
-    // ---- RestoreStages ----
 
     [Fact]
     public void TheStagesAreOrderedAndEndWithTheTerminalStages() =>

@@ -33,7 +33,6 @@ public sealed class BackupRunRetryTests
     private static int Count(BackupRun run, string kind) => run.Facts.Count(fact => fact.Kind == kind);
     private static BackupCompletion Failed(string code) => new(BackupStatus.Failed, code, null);
 
-    // ---- scheduling -------------------------------------------------------------------------------------------------------------
 
     [Theory]
     [MemberData(nameof(RetryableCodes))]
@@ -152,7 +151,6 @@ public sealed class BackupRunRetryTests
         Assert.Null(run.CompletedAt);
         Assert.Equal(1, Count(run, "BackupRetryScheduled"));
 
-        // The second loss uses up the budget: the run ends AgentLost, not Failed.
         Assert.True(run.StartScheduledRetry(Guid.NewGuid(), run.NextAttemptAt!.Value));
         var secondStart = run.CurrentAttempt.CreatedAt;
         Begin(run, secondStart);
@@ -225,7 +223,6 @@ public sealed class BackupRunRetryTests
         Assert.Empty(run.Attempts[0].Artifacts);
     }
 
-    // ---- starting the scheduled retry ----------------------------------------------------------------------------------------------
 
     [Fact]
     public void ScheduledRetryIsNotStartedBeforeItIsDueAndStartsExactlyOnce()
@@ -255,7 +252,6 @@ public sealed class BackupRunRetryTests
         var started = Assert.Single(run.Facts, fact => fact.Kind == "BackupRetryStarted");
         Assert.Equal(secondId, started.AttemptId);
 
-        // A second worker (or a repeated scan) finds nothing to do.
         Assert.False(run.StartScheduledRetry(Guid.NewGuid(), due.AddHours(1)));
         Assert.Equal(2, run.Attempts.Count);
         Assert.Equal(firstAttemptId, run.Attempts[0].Id);
@@ -325,7 +321,6 @@ public sealed class BackupRunRetryTests
             run.Facts.Select(fact => fact.Kind));
     }
 
-    // ---- cancellation outranks retry -----------------------------------------------------------------------------------------------
 
     [Fact]
     public void CancellingAPendingRunCancelsItImmediately()
@@ -361,7 +356,6 @@ public sealed class BackupRunRetryTests
         Assert.True(run.IsTerminal);
         Assert.Equal(1, Count(run, "BackupCancellationRequested"));
         Assert.Equal(1, Count(run, "BackupRunCancelled"));
-        // The failed attempt keeps its true outcome; only the run's decision changed.
         Assert.Equal(BackupStatus.Failed, run.CurrentAttempt.Status);
         Assert.Equal(BackupFailureCodes.DatabaseUnavailable, run.CurrentAttempt.TerminalReason);
 
@@ -555,7 +549,6 @@ public sealed class BackupRunRetryTests
         Assert.Equal(BackupStatus.Running, run.Status);
     }
 
-    // ---- attempt numbering and budget ----------------------------------------------------------------------------------------------
 
     [Fact]
     public void AttemptNumbersAreMonotonicAcrossRetriesAndNeverExceedMaxAttempts()
@@ -623,7 +616,6 @@ public sealed class BackupRunRetryTests
         Assert.Single(run.Attempts);
     }
 
-    // ---- immutability and fences ---------------------------------------------------------------------------------------------------
 
     [Fact]
     public void RepeatingTheSameTerminalCompletionIsANoOpThatDoesNotRescheduleOrDuplicateFacts()
@@ -745,7 +737,6 @@ public sealed class BackupRunRetryTests
         Assert.Single(run.Attempts);
     }
 
-    // ---- manual retry --------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void ManualRetryOfASucceededRunIsRefused()
@@ -820,7 +811,6 @@ public sealed class BackupRunRetryTests
         Assert.Null(run.CompletedAt);
         Assert.Equal(1, Count(run, "BackupRetryStarted"));
 
-        // The scheduled retry that was waiting is gone: the scheduler adds nothing, and neither does a second click.
         Assert.False(run.StartScheduledRetry(Guid.NewGuid(), due.AddMinutes(1)));
         Assert.Equal(BackupManualRetryResult.InProgress, run.RequestManualRetry(Guid.NewGuid(), due.AddMinutes(1)));
         Assert.Equal(2, run.Attempts.Count);
@@ -859,11 +849,9 @@ public sealed class BackupRunRetryTests
         Assert.Equal(secondId, run.CurrentAttempt.Id);
         Assert.Equal(retryAt, run.CurrentAttempt.EligibleAt);
         Assert.Equal(1, Count(run, "BackupRetryStarted"));
-        // History: the failed attempt is untouched.
         Assert.Equal(BackupStatus.Failed, run.Attempts[0].Status);
         Assert.Equal(code, run.Attempts[0].TerminalReason);
         Assert.Equal(Now, run.Attempts[0].CompletedAt);
-        // The reopened run executes like any other.
         var token = Begin(run, retryAt);
         Succeed(run, token, retryAt.AddSeconds(1));
         Assert.Equal(BackupStatus.Succeeded, run.Status);
@@ -934,7 +922,6 @@ public sealed class BackupRunRetryTests
         Assert.Equal(2, run.Attempts.Count);
     }
 
-    // ---- policy snapshot -----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void RunSnapshotsTheJobsRetryAndOverlapPolicyAtCreation()
@@ -947,7 +934,6 @@ public sealed class BackupRunRetryTests
         Assert.Equal(policy, run.RetryPolicy);
         Assert.Equal(BackupOverlapPolicy.Queue, run.OverlapPolicy);
 
-        // A run created while the job used another policy keeps its own: behaviour follows the snapshot, not the job.
         var singleShot = new BackupRun(Guid.NewGuid(), job.TenantId, job.Id, job.AgentId, job.Configuration, "key2", Now, Policy(1));
         singleShot.QueueFirstAttempt(Guid.NewGuid(), Now);
         Fail(singleShot, BackupFailureCodes.DatabaseUnavailable, Now);

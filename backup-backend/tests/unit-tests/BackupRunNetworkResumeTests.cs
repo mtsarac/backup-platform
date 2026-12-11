@@ -55,7 +55,7 @@ public sealed class BackupRunNetworkResumeTests
 
         Assert.False(run.ResumeAfterNetworkPause(now + TimeSpan.FromDays(1)));
         Assert.Equal(BackupStatus.Paused, run.Status);
-        run.Resume(now); // an operator still can
+        run.Resume(now);
         Assert.Equal(BackupStatus.Pending, run.Status);
     }
 

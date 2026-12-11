@@ -20,7 +20,6 @@ public sealed class StorageConnectionServiceUpdateTests
     private StorageConnection SeedFake(string name = "Archive", string host = "h") =>
         _h.Seed(TestProviders.Fake, StorageOwnership.TenantManaged, name, configuration: new Dictionary<string, string> { ["host"] = host });
 
-    // ---- permission matrix -------------------------------------------------------------------------------------------------
 
     private static StorageConnection Connection(string providerType, StorageOwnership ownership) =>
         new(Guid.NewGuid(), TenantId.New(), "c", providerType, ownership, null, null, false, ServiceHarness.Start);
@@ -33,17 +32,12 @@ public sealed class StorageConnectionServiceUpdateTests
     public static IEnumerable<object[]> PermissionCases()
     {
         var tenant = StorageScope.Tenant(TenantId.New(), true);
-        // Tenant manages its own connections but never sets the quota scope.
         yield return [tenant, StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, new StorageConnectionPermissions(true, false, true, true, true, true)];
-        // No secret fields: cannot manage secrets but can test.
         yield return [tenant, StorageOwnership.TenantManaged, TestProviders.PlainDescriptor, new StorageConnectionPermissions(true, false, true, true, false, true)];
-        // Platform-managed connections are read-only for tenants.
         yield return [tenant, StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, None];
         yield return [StorageScope.Platform, StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, new StorageConnectionPermissions(true, true, true, true, true, true)];
         yield return [StorageScope.Platform, StorageOwnership.PlatformManaged, BuiltInStorageProviders.Central, new StorageConnectionPermissions(true, true, true, true, false, true)];
-        // Platform only views, toggles and sets the quota scope of tenant-managed connections.
         yield return [StorageScope.Platform, StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, new StorageConnectionPermissions(false, true, true, false, false, false)];
-        // Viewer scopes get nothing, even for the platform flag combination.
         yield return [StorageScope.Tenant(TenantId.New(), false), StorageOwnership.TenantManaged, TestProviders.FakeDescriptor, None];
         yield return [new StorageScope(null, false), StorageOwnership.PlatformManaged, TestProviders.PlatformOnlyDescriptor, None];
     }
@@ -73,7 +67,6 @@ public sealed class StorageConnectionServiceUpdateTests
         }
     }
 
-    // ---- update ------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task TenantCanRenameAndReconfigureItsConnectionAndIsToldBothInOneAuditEntry()
@@ -295,7 +288,6 @@ public sealed class StorageConnectionServiceUpdateTests
         Assert.Equal(StorageConnectionOutcome.NotFound, (await TenantUpdate(Guid.NewGuid(), Update("x"))).Outcome);
     }
 
-    // ---- enable / disable --------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task DisablingStampsStateChangeAuditsOnceAndRepeatingItIsUnchanged()
@@ -362,7 +354,6 @@ public sealed class StorageConnectionServiceUpdateTests
         Assert.True(foreign.Enabled);
     }
 
-    // ---- delete ------------------------------------------------------------------------------------------------------------
 
     [Fact]
     public async Task TenantDeletesItsOwnConnection()

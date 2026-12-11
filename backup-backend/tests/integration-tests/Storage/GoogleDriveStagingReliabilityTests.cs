@@ -248,7 +248,7 @@ public sealed class GoogleDriveStagingReliabilityTests(PostgreSqlFixture fixture
     [Fact]
     public async Task SymlinkAncestorsAndTrackedSymlinksAreNeverTraversed()
     {
-        if (OperatingSystem.IsWindows()) return; // Windows reparse paths require an administrator-enabled fixture.
+        if (OperatingSystem.IsWindows()) return;
         using var root = new TemporaryRoot();
         using var outside = new TemporaryRoot();
         var link = System.IO.Path.Combine(root.Path, "linked");
@@ -303,7 +303,6 @@ public sealed class GoogleDriveStagingReliabilityTests(PostgreSqlFixture fixture
         {
             if (count == 2)
             {
-                // Drop the test database or corrupt the reservation row to simulate database outage mid-stream
                 using var context = fixture.CreatePlatformContext();
                 context.Database.ExecuteSqlRaw("UPDATE google_drive_staging_reservations SET \"LeaseExpiresAt\" = clock_timestamp() - interval '1 hour'");
             }

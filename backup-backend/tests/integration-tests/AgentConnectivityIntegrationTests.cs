@@ -80,7 +80,6 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
             await context.SaveChangesAsync();
         }
 
-        // Each was seen moments ago, so liveness alone would say Online; the lifecycle state must win.
         var revokedView = await world.AgentViewAsync(setup, revoked.AgentId);
         var disabledView = await world.AgentViewAsync(setup, disabled.AgentId);
         Assert.Equal("online", revokedView.GetProperty("connectivity").GetString());
@@ -269,7 +268,6 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
         clock.Advance(TimeSpan.FromSeconds(30));
         using (await world.HeartbeatAsync(agent, AgentWorld.Heartbeat())) { }
         Assert.Null((await world.ConnectivityOfAsync(agent.AgentId))!.CapabilityRevision);
-        // Recording a revision never stores capabilities: only an explicit sync does.
         Assert.Empty(await world.CapabilityRowsOfAsync(agent.AgentId));
     }
 

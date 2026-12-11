@@ -8,15 +8,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
-/// <summary>A verified backup file in the real staging directory, as the server and the agent (this process) see it.</summary>
 public sealed record StagedRestoreSource(string Database, string FileName, DatabaseServerPath ServerPath, string AgentPath, long SizeBytes);
 
-/// <summary>
-/// What the restore integration tests share: real backups taken by the real backup provider (cached for the run, because taking them is the
-/// slow part), uniquely named target databases that are dropped again whatever state a test leaves them in (a cancelled restore leaves RESTORING
-/// databases, which the fixture's own cleanup cannot bring online), sessions held open against a target, and independent views of the server
-/// (the catalog, msdb's restore history, the error log) so the tests verify what the server did instead of what the provider said.
-/// </summary>
 public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
 {
     private static readonly ConditionalWeakTable<MsSqlFixture, BackupCache> Caches = new();
@@ -29,26 +22,20 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
 
     public SqlServerRestoreProvider Provider { get; } = new(NullLogger<SqlServerRestoreProvider>.Instance);
 
-    /// <summary>The rows of <c>dbo.Notes</c> in the fixture's source database: what a restored copy must contain.</summary>
     public const int SourceRows = 3000;
 
     public static string Quote(string identifier) => SqlServerBackupCommandBuilder.QuoteIdentifier(identifier);
 
     public static string Literal(string value) => SqlServerBackupCommandBuilder.QuoteStringLiteral(value);
 
-    // ---- backups -----------------------------------------------------------------------------------------------------------
 
-    /// <summary>A full backup of the fixture's source database WITH checksums (the platform's usual shape for a verified backup). Do not modify or delete it.</summary>
     public Task<StagedRestoreSource> FullBackupAsync() => CachedAsync("full", fixture.Source, new FullBackupOptions(checksum: BackupOptionMode.Required));
 
-    /// <summary>A full backup without checksums.</summary>
     public Task<StagedRestoreSource> PlainBackupAsync() => CachedAsync("plain", fixture.Source, new FullBackupOptions());
 
-    /// <summary>A compressed full backup.</summary>
     public Task<StagedRestoreSource> CompressedBackupAsync() =>
         CachedAsync("compressed", fixture.Source, new FullBackupOptions(checksum: BackupOptionMode.Required, compression: BackupOptionMode.Required));
 
-    /// <summary>A compressed backup of the fixture's big database (about a gigabyte of random data): a restore that takes long enough to cancel.</summary>
     public Task<StagedRestoreSource> BigBackupAsync() =>
         CachedAsync("big", fixture.Big, new FullBackupOptions(checksum: BackupOptionMode.Required, compression: BackupOptionMode.Required));
 
@@ -73,7 +60,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         }
     }
 
-    /// <summary>Takes a fresh backup with the real backup provider. The file is removed when the harness is disposed (cached backups are shared by the whole run and swept by the fixture).</summary>
     public async Task<StagedRestoreSource> TakeBackupAsync(string database, string tag, FullBackupOptions? options = null)
     {
         var source = await TakeUncachedBackupAsync(database, tag, options);
@@ -93,7 +79,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return new StagedRestoreSource(database, name, result.StagedFile!.ServerPath, result.StagedFile.AgentPath.Value, result.StagedFile.SizeBytes);
     }
 
-    /// <summary>A copy of a staged backup under a new name (a test damages the copy, never the cached original). Removed when the harness is disposed.</summary>
     public StagedRestoreSource CopyOf(StagedRestoreSource source, string tag)
     {
         var name = fixture.StagedFileName("rs" + tag);
@@ -103,7 +88,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return source with { FileName = name, AgentPath = target, ServerPath = fixture.Staging.ServerDirectory.Combine(name) };
     }
 
-    /// <summary>A file in the staging directory with the given bytes.</summary>
     public StagedRestoreSource WriteFile(string tag, byte[] bytes)
     {
         var name = fixture.StagedFileName("rs" + tag);
@@ -115,7 +99,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return new StagedRestoreSource(string.Empty, name, fixture.Staging.ServerDirectory.Combine(name), target, bytes.Length);
     }
 
-    /// <summary>A path inside the staging directory as the server sees it, for a backup the test makes itself with plain T-SQL (the harness removes the file).</summary>
     public (DatabaseServerPath Server, string Agent) NewServerFile(string tag)
     {
         var name = fixture.StagedFileName("rs" + tag);
@@ -124,9 +107,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return (fixture.Staging.ServerDirectory.Combine(name), agent);
     }
 
-    // ---- databases ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>A unique database name for this test run; the harness drops it on disposal.</summary>
     public string NewName(string tag)
     {
         var name = $"bp_it_rs_{tag}_{fixture.Suffix}_{Interlocked.Increment(ref _counter)}";
@@ -134,7 +115,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return name;
     }
 
-    /// <summary>A fresh <c>bp_verify_*</c> name, as an isolated verification creates; the harness drops it on disposal.</summary>
     public string NewVerificationName()
     {
         var name = RestoreDatabaseNames.NewVerificationName();
@@ -142,7 +122,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return name;
     }
 
-    /// <summary>Creates a database with <c>dbo.Notes</c> holding the given marker rows, so a test can tell it from a restored copy of the source.</summary>
     public async Task<string> CreateTargetAsync(string tag, int rows = 1)
     {
         var name = NewName(tag);
@@ -161,7 +140,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
     public async Task<bool> TableExistsAsync(string database, string table) =>
         (await fixture.QueryAsync($"SELECT OBJECT_ID({Literal($"{Quote(database)}.dbo.{table}")})"))[0][0] is not null;
 
-    /// <summary>The state and user access the catalog reports for a database, or null when it does not exist.</summary>
     public async Task<(string State, string Access, int DatabaseId)?> StateAsync(string database)
     {
         var rows = await fixture.QueryAsync(
@@ -171,7 +149,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
             : ((string)rows[0][0]!, (string)rows[0][1]!, Convert.ToInt32(rows[0][2], System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    /// <summary>The physical files of a database as <c>sys.master_files</c> lists them (logical name, path, type).</summary>
     public async Task<IReadOnlyList<(string Logical, string Path, string Type)>> FilesAsync(string database) =>
         (await fixture.QueryAsync(
             $"SELECT name, physical_name, type_desc FROM sys.master_files WHERE database_id = DB_ID({Literal(database)}) ORDER BY file_id"))
@@ -181,7 +158,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         (Guid)(await fixture.QueryAsync(
             $"SELECT rs.family_guid FROM sys.database_recovery_status AS rs WHERE rs.database_id = DB_ID({Literal(database)})"))[0][0]!;
 
-    /// <summary>The <c>replace</c> flag msdb recorded for the most recent restore into <paramref name="database"/>; null when there was none.</summary>
     public async Task<bool?> LastRestoreUsedReplaceAsync(string database)
     {
         var rows = await fixture.QueryAsync(
@@ -190,7 +166,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return rows.Count == 0 ? null : Convert.ToBoolean(rows[0][0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The server's own record of "Setting database option ... for database" for one database (the error log), oldest first.</summary>
     public async Task<IReadOnlyList<string>> OptionChangesAsync(string database, string option)
     {
         var rows = await fixture.QueryAsync(
@@ -198,7 +173,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return rows.Select(row => Convert.ToString(row[2], System.Globalization.CultureInfo.InvariantCulture)!).ToArray();
     }
 
-    /// <summary>Whether a RESTORE statement is running against <paramref name="database"/> right now (admin view of <c>sys.dm_exec_requests</c>).</summary>
     public async Task<int> CountRunningRestoresAsync(string database)
     {
         var rows = await fixture.QueryAsync(
@@ -208,7 +182,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return Convert.ToInt32(rows[0][0], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Opens a session whose current database is <paramref name="database"/> and keeps it open, like an application using it.</summary>
     public async Task<HeldSession> HoldSessionAsync(string database)
     {
         var builder = SqlServerConnectionStringFactory.Create(fixture.Settings, fixture.Admin);
@@ -224,7 +197,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         return new HeldSession(connection);
     }
 
-    /// <summary>Drops a database whatever state it is in (a RESTORING database cannot be altered, only dropped).</summary>
     public Task DropAsync(string database) =>
         fixture.ExecuteAsync(
             $"IF DB_ID({Literal(database)}) IS NOT NULL BEGIN "
@@ -257,9 +229,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         }
     }
 
-    // ---- the four-step pipeline --------------------------------------------------------------------------------------------
 
-    /// <summary>Runs inspection and plan the way the agent does and builds the execution request; fails the test if either step did not succeed.</summary>
     public async Task<DatabaseRestoreRequest> BuildRequestAsync(
         StagedRestoreSource source,
         string database,
@@ -298,7 +268,6 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
     }
 }
 
-/// <summary>A connection kept open against a target database; <see cref="IsAliveAsync"/> says whether the server still serves it.</summary>
 public sealed class HeldSession(SqlConnection connection) : IAsyncDisposable
 {
     public async Task<bool> IsAliveAsync()

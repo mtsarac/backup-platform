@@ -4,7 +4,6 @@ using BackupPlatform.Contracts.Discovery;
 
 namespace BackupPlatform.AgentTests;
 
-/// <summary>Compiled only for the Linux host build (see the project file): the detector exists only in that platform project.</summary>
 public sealed class LinuxSystemdDetectorTests
 {
     private const string Units = """

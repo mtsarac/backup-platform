@@ -6,7 +6,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.UnitTests.Backup;
 
-/// <summary>The upload bytes (and only they) pass through the pacing; the artifact that arrives, its checksum and its verification are unchanged.</summary>
 public sealed class PacedUploadPipelineTests : IDisposable
 {
     private readonly PipelineHarness _h = new();
