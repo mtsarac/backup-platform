@@ -2,10 +2,6 @@ using BackupPlatform.Domain.Identity;
 
 namespace BackupPlatform.ManagedService.Administration;
 
-/// <summary>
-/// How long a tenant's backups are kept after its subscription ends (90 days; shorter only in development and testing), and the worker's schedule.
-/// The two warnings come at a third and at 7/90 of the period before the deadline: exactly 30 and 7 days with the default.
-/// </summary>
 public sealed record BackupDeletionOptions(TimeSpan GracePeriod)
 {
     public bool Enabled { get; init; } = true;
@@ -27,7 +23,6 @@ public interface IBackupDeletionStateStore
     Task<IReadOnlyList<BackupDeletionRecordView>> ListBackupDeletionRecordsAsync(TenantId tenantId, int limit, CancellationToken cancellationToken);
 }
 
-/// <summary>One pass of the post-expiry lifecycle: warnings, deletion requests through the normal delete path, and records of what was deleted.</summary>
 public interface IBackupDeletionService
 {
     Task<BackupDeletionReport> RunOnceAsync(DateTimeOffset now, CancellationToken cancellationToken);

@@ -12,12 +12,9 @@ public enum EntitlementStatus
     Expired = 3
 }
 
-/// <summary>Operations evaluated by subscription entitlement.</summary>
 public enum EntitlementOperation
 {
-    /// <summary>Creating a new BackupRun (manual or scheduled).</summary>
     StartNewBackupRun,
-    /// <summary>A retry attempt of a BackupRun that was already admitted.</summary>
     RetryAdmittedBackupRun,
     ViewExistingBackups,
     DownloadExistingBackups,
@@ -27,18 +24,6 @@ public enum EntitlementOperation
     AgentConnectivity
 }
 
-/// <summary>
-/// Subscription and plan state used by backup admission. Subscription eligibility does not replace quota or RBAC checks.
-/// </summary>
-/// <remarks>
-/// Subscription eligibility:
-/// <list type="bullet">
-/// <item>Active: the subscription permits every operation.</item>
-/// <item>Suspended, Expired and NoSubscription: a <b>new</b> BackupRun is denied with <see cref="SubscriptionRequiredCode"/>.</item>
-/// <item>In every state, customer data stays reachable: viewing, downloading (subject to normal RBAC), restore, manual delete and retention cleanup,
-/// as do agent connectivity and the retry attempts of a run that was already admitted. A subscription change must never cut those off.</item>
-/// </list>
-/// </remarks>
 public sealed record TenantEntitlement(
     TenantId TenantId, EntitlementStatus Status, SubscriptionId? SubscriptionId, PlanId? PlanId, EffectiveStorageLimit? StorageLimit)
 {
@@ -70,6 +55,5 @@ public sealed record TenantEntitlement(
     public bool Permits(EntitlementOperation operation) =>
         operation != EntitlementOperation.StartNewBackupRun || Status == EntitlementStatus.Active;
 
-    /// <summary>Null when permitted; otherwise the stable denial code.</summary>
     public string? DenialCode(EntitlementOperation operation) => Permits(operation) ? null : SubscriptionRequiredCode;
 }

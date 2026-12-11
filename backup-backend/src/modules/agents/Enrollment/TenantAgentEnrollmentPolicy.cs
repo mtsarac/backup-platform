@@ -3,10 +3,6 @@ using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Agents.Enrollment;
 
-/// <summary>
-/// Whether a tenant may enroll agents. Owned by the Agents module so the Tenant entity stays unburdened;
-/// no row means disabled. Only a platform administrator may change it.
-/// </summary>
 public sealed class TenantAgentEnrollmentPolicy : ITenantOwned
 {
     private TenantAgentEnrollmentPolicy()
@@ -30,7 +26,6 @@ public sealed class TenantAgentEnrollmentPolicy : ITenantOwned
     public UserId ChangedBy { get; private set; }
     public DateTimeOffset ChangedAt { get; private set; }
 
-    /// <summary>Returns false, leaving the audit stamp untouched, when the value is already current.</summary>
     public bool Set(bool isEnabled, UserId changedBy, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(changedBy);
@@ -45,5 +40,4 @@ public sealed class TenantAgentEnrollmentPolicy : ITenantOwned
     }
 }
 
-/// <summary>Read model; <see cref="ChangedAt"/> is null while the tenant has never been configured.</summary>
 public sealed record EnrollmentPolicyState(TenantId TenantId, bool IsEnabled, DateTimeOffset? ChangedAt);

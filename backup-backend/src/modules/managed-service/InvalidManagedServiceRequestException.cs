@@ -1,6 +1,5 @@
 namespace BackupPlatform.ManagedService;
 
-/// <summary>Machine-readable validation failure naming the offending field; never carries the rejected value.</summary>
 public sealed class InvalidManagedServiceRequestException(string field, string code)
     : Exception($"Invalid managed service request field '{field}' ({code}).")
 {

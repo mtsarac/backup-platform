@@ -4,22 +4,12 @@ using System.Text;
 
 namespace BackupPlatform.Agents.Credentials;
 
-/// <summary>Distinct hash domains so a stored value for one secret kind can never validate as another.</summary>
 internal enum SecretPurpose
 {
     EnrollmentToken = 1,
     AgentCredential = 2
 }
 
-/// <summary>
-/// Generation and verification of 256-bit random secrets using only built-in primitives.
-/// </summary>
-/// <remarks>
-/// Secrets are 32 bytes from the OS CSPRNG, so brute force and rainbow tables are infeasible and a slow
-/// password KDF would only add per-request CPU cost without adding strength. The stored value is
-/// SHA-256(domain label || secret). A keyed hash was rejected: it adds a pepper whose loss would lock every
-/// agent out, while a database-only leak already reveals nothing usable. Comparison is constant time.
-/// </remarks>
 internal static class SecretTokens
 {
     public const int HashLength = 32;
@@ -59,7 +49,6 @@ internal static class SecretTokens
     public static bool Verify(SecretPurpose purpose, ReadOnlySpan<byte> expectedHash, string presentedSecret) =>
         CryptographicOperations.FixedTimeEquals(expectedHash, Hash(purpose, presentedSecret));
 
-    /// <summary>Spends comparable work when no record matched, so unknown identifiers are not distinguishable by timing.</summary>
     public static void BurnVerification(SecretPurpose purpose, string presentedSecret) =>
         _ = Verify(purpose, DummyHash, presentedSecret);
 

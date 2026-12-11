@@ -1,6 +1,5 @@
 namespace BackupPlatform.ManagedService.Plans;
 
-/// <summary>A nonempty plan identity.</summary>
 public sealed record PlanId
 {
     public PlanId(Guid value)

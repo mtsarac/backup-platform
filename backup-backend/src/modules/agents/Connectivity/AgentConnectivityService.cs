@@ -15,17 +15,12 @@ public sealed record HeartbeatResult(HeartbeatStatus Status, string? InvalidFiel
 
 public sealed record PollResult(string Cursor, TimeSpan NextPollAfter);
 
-/// <summary>
-/// Agent-facing liveness. The caller must already have authenticated the agent and passed the protocol gate; this
-/// service trusts only that identity and the server clock, never an agent-supplied identity, time, or "online" claim.
-/// </summary>
 public sealed class AgentConnectivityService(IAgentConnectivityStore store, TimeProvider timeProvider, AgentConnectivityOptions options)
 {
     private const int MaximumVersionLength = 64;
     private const int MaximumCapabilityRevisionLength = 64;
     private const int MaximumRuntimeTextLength = 256;
     private const int MaximumCursorLength = 64;
-    /// <summary>Connectivity cursor; durable task leases, not this position, determine work ownership.</summary>
     public const string EmptyCursor = "0";
 
     public async Task<HeartbeatResult> RecordHeartbeatAsync(
@@ -46,16 +41,12 @@ public sealed class AgentConnectivityService(IAgentConnectivityStore store, Time
         return new HeartbeatResult(HeartbeatStatus.Recorded, null, now);
     }
 
-    /// <summary>Records a push connection as a sign of life (and as the last connection), regardless of write coalescing.</summary>
     public Task NoteConnectedAsync(AgentIdentity caller, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         return store.TouchAsync(caller.AgentId, caller.TenantId, timeProvider.GetUtcNow(), connected: true, TimeSpan.Zero, cancellationToken);
     }
 
-    /// <summary>
-    /// Records a coalesced sign of life. Task orchestration claims work independently of this connectivity cursor.
-    /// </summary>
     public async Task<PollResult?> PollAsync(AgentIdentity caller, string? cursor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);

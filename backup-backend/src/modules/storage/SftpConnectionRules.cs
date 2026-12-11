@@ -4,7 +4,6 @@ using BackupPlatform.Domain.Storage;
 
 namespace BackupPlatform.Storage;
 
-/// <summary>Validates the public connection definition without resolving DNS or opening a network connection.</summary>
 internal static class SftpConnectionRules
 {
     internal static readonly string[] LocationFields = ["host", "port", "username", "authenticationType", "remoteBaseDirectory"];

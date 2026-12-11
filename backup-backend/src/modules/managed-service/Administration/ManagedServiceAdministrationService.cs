@@ -6,11 +6,6 @@ using BackupPlatform.ManagedService.Subscriptions;
 
 namespace BackupPlatform.ManagedService.Administration;
 
-/// <summary>
-/// Validated plan and subscription administration. Authorization is the caller's responsibility: only a PlatformAdmin may
-/// reach these operations. State rules live in <see cref="TenantSubscription"/> and <see cref="Plan"/>; this class parses
-/// and validates input, and is the single place a stored row becomes a view with its effective status and limit.
-/// </summary>
 public sealed class ManagedServiceAdministrationService(IManagedServiceStore store, TimeProvider timeProvider)
 {
     public Task<PagedResult<PlanView>> ListPlansAsync(bool? enabled, ListQuery query, CancellationToken cancellationToken) =>
@@ -117,7 +112,6 @@ public sealed class ManagedServiceAdministrationService(IManagedServiceStore sto
         return MapAsync(store.SetStorageLimitOverrideAsync(tenantId, limitOverride, actor, now, cancellationToken), now);
     }
 
-    /// <summary>The one conversion from a stored row to what callers see; the override-versus-plan rule is applied by <see cref="EffectiveStorageLimit.Resolve"/>.</summary>
     public static SubscriptionView ToView(SubscriptionRecord record, DateTimeOffset now)
     {
         var subscription = record.Subscription;
@@ -134,7 +128,6 @@ public sealed class ManagedServiceAdministrationService(IManagedServiceStore sto
         return new(change.Outcome, change.Value is null ? null : ToView(change.Value, now), change.Code);
     }
 
-    /// <summary>Exactly one of an explicit byte count or <c>unlimited: true</c> is required, so a missing field can never silently create an unlimited plan.</summary>
     private static long? ParseStorageLimit(long? bytes, bool? unlimited)
     {
         var wantsUnlimited = unlimited == true;

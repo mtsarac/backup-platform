@@ -8,22 +8,18 @@ public sealed record DemoRequestNotice(string Name, string Company, string Email
 
 public enum AccountMailKind { Verification, PasswordReset }
 
-/// <param name="Language">A language tag or Accept-Language value of the request that caused the mail; empty means the product default (Turkish).</param>
 public sealed record AccountMail(string To, AccountMailKind Kind, string Token, string? Language = null);
 
-/// <summary>Platform email delivery for account mail. Not available when no SMTP relay (or public base URL for the links) is configured.</summary>
 public interface IAccountMailer
 {
     Task<bool> IsAvailableAsync(CancellationToken cancellationToken);
     void Enqueue(AccountMail mail);
-    /// <summary>True when sent, false when it cannot be sent, null when a later attempt may succeed. The text carries no secret.</summary>
     Task<bool?> SendSecurityNoticeAsync(string to, string eventType, DateTimeOffset occurredAt, CancellationToken cancellationToken);
     Task<bool?> SendDemoRequestNoticeAsync(string to, DemoRequestNotice notice, CancellationToken cancellationToken);
 }
 
 public enum PasswordResetResult { Completed, InvalidToken, InvalidPassword }
 
-/// <summary>Optional email verification and self-service password reset. Reset only ever reaches a verified address.</summary>
 public sealed class AccountEmailService(IIdentityStore store, IAccountMailer mailer, PasswordHashService passwordHasher, TimeProvider time)
 {
     public static readonly TimeSpan VerificationLifetime = TimeSpan.FromHours(24);
@@ -31,7 +27,6 @@ public sealed class AccountEmailService(IIdentityStore store, IAccountMailer mai
 
     public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => mailer.IsAvailableAsync(cancellationToken);
 
-    /// <summary>Sends a reset message when the account exists and its address is verified; otherwise does nothing. The caller answers identically either way.</summary>
     public async Task RequestPasswordResetAsync(string? identifier, CancellationToken cancellationToken, string? language = null)
     {
         string? normalized;
@@ -46,7 +41,6 @@ public sealed class AccountEmailService(IIdentityStore store, IAccountMailer mai
         await IssueAsync(credential, AccountEmailPurpose.PasswordReset, ResetLifetime, cancellationToken, language);
     }
 
-    /// <summary>False when the account has no address or it is already verified.</summary>
     public async Task<bool> SendVerificationAsync(UserId userId, CancellationToken cancellationToken, string? language = null)
     {
         if (await store.FindCredentialByUserIdAsync(userId, cancellationToken) is not { Email: not null, EmailVerifiedAt: null } credential) return false;

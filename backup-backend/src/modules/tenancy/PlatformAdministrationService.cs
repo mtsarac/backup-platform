@@ -5,18 +5,12 @@ using BackupPlatform.Identity;
 
 namespace BackupPlatform.Tenancy;
 
-/// <summary>Machine-readable validation failure naming the offending field; never carries the rejected value.</summary>
 public sealed class InvalidPlatformRequestException(string field, string code) : Exception($"Invalid platform request field '{field}' ({code}).")
 {
     public string Field { get; } = field;
     public string Code { get; } = code;
 }
 
-/// <summary>
-/// Validated platform administration writes. Authorization is the caller's responsibility: only a PlatformAdmin may
-/// reach these operations, independently of any tenant membership. Every write is audited by the store, with the
-/// actor recorded as a platform administrator.
-/// </summary>
 public sealed class PlatformAdministrationService(IPlatformAdministrationStore store, PasswordHashService passwordHasher, TimeProvider timeProvider)
 {
     public const int MaximumNameLength = 200;

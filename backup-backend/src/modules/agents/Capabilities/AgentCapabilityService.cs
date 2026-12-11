@@ -13,10 +13,6 @@ public enum CapabilitySyncStatus
 
 public sealed record CapabilitySyncResult(CapabilitySyncStatus Status, string? InvalidField, string? Revision, bool Changed);
 
-/// <summary>
-/// Agent-facing capability sync. Trusts only the authenticated identity and the server clock: the request body can
-/// never choose the agent or tenant, and the revision it claims must match the capabilities it carries.
-/// </summary>
 public sealed class AgentCapabilityService(IAgentCapabilityStore store, TimeProvider timeProvider)
 {
     public const int MaximumCapabilities = 128;
@@ -31,10 +27,6 @@ public sealed class AgentCapabilityService(IAgentCapabilityStore store, TimeProv
     private const string SupportField = "Capabilities.Support";
     private const string MetadataField = "Capabilities.Metadata";
 
-    /// <summary>
-    /// True when the agent advertised a revision that is unknown or differs from the stored snapshot. An agent that
-    /// advertises no revision is never asked to sync. At most one indexed read.
-    /// </summary>
     public async Task<bool> IsSyncRequestedAsync(AgentIdentity caller, string? reportedRevision, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -70,7 +62,6 @@ public sealed class AgentCapabilityService(IAgentCapabilityStore store, TimeProv
     {
         capabilities = [];
         invalidField = null;
-        // An empty snapshot has no row to carry its revision, so it cannot be stored; an agent without capabilities advertises none.
         if (request.Capabilities is not { Count: > 0 and <= MaximumCapabilities } reports || reports.Any(static report => report is null))
         {
             invalidField = CapabilitiesField;
@@ -133,7 +124,6 @@ public sealed class AgentCapabilityService(IAgentCapabilityStore store, TimeProv
         }
     }
 
-    /// <summary>Accepts only the exact defined names; numeric text such as "1" is never a support value.</summary>
     private static bool TryParseSupport(string? value, out CapabilitySupport support)
     {
         support = default;

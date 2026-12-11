@@ -4,13 +4,11 @@ using BackupPlatform.Domain.Notifications;
 
 namespace BackupPlatform.Notifications;
 
-/// <summary>Per-kind validation and display of a channel's target. A target is stored whole but only ever shown masked, because a webhook path or a phone number is itself sensitive.</summary>
 public static partial class NotificationTargets
 {
     [GeneratedRegex(@"^\+[1-9][0-9]{6,14}$")]
     private static partial Regex E164();
 
-    /// <summary>The normalized target, or null when <paramref name="input"/> is not a valid target of <paramref name="kind"/>.</summary>
     public static string? Normalize(NotificationChannelKind kind, string? input)
     {
         var value = input?.Trim();

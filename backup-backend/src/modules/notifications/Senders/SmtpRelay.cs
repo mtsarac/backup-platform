@@ -7,7 +7,6 @@ using MimeKit;
 
 namespace BackupPlatform.Notifications.Senders;
 
-/// <summary>One SMTP submission through the operator's relay, with the guarded connection and the TLS rules described on <see cref="EmailNotificationSender"/>.</summary>
 public sealed class SmtpRelay(NotificationNetworkGuard guard, Action<SmtpClient>? configureClient = null)
 {
     public async Task<SendOutcome> SendAsync(SmtpSettings settings, string? password, MimeMessage message, CancellationToken cancellationToken)
@@ -25,7 +24,7 @@ public sealed class SmtpRelay(NotificationNetworkGuard guard, Action<SmtpClient>
                 _ => SecureSocketOptions.StartTls
             };
             await client.ConnectAsync(socket, settings.Host, settings.Port, security, cancellationToken);
-            socket = null; // owned by the client from here on
+            socket = null;
             if (password is not null) await client.AuthenticateAsync(settings.Username!, password, cancellationToken);
             await client.SendAsync(message, cancellationToken);
             await client.DisconnectAsync(quit: true, cancellationToken);
@@ -49,7 +48,6 @@ public sealed class SmtpRelay(NotificationNetworkGuard guard, Action<SmtpClient>
         }
         catch (NotSupportedException)
         {
-            // MailKit's report that a required STARTTLS (or an authentication mechanism) is not offered: refused, never downgraded.
             return SendOutcome.Transient("smtp_tls_unavailable");
         }
         catch (Exception exception) when (exception is ServiceNotConnectedException or ServiceNotAuthenticatedException or ProtocolException or IOException or SocketException or SmtpProtocolException)

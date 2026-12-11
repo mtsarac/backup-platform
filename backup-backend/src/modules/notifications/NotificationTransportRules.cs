@@ -6,11 +6,8 @@ namespace BackupPlatform.Notifications;
 
 public enum SmtpSecurity
 {
-    /// <summary>Plain connection upgraded with STARTTLS, which is REQUIRED: a server that does not offer it is not used (no silent downgrade).</summary>
     StartTls,
-    /// <summary>TLS from the first byte (SMTPS, usually port 465).</summary>
     Implicit,
-    /// <summary>No encryption. Only without credentials (a trusted internal relay).</summary>
     None
 }
 
@@ -20,7 +17,6 @@ public enum SmsAuthentication { None, Bearer, Basic, Header }
 
 public sealed record SmsSettings(string Provider, string Endpoint, SmsAuthentication Authentication, string? Username, string? HeaderName, string? Sender);
 
-/// <summary>What each platform transport's configuration means: its keys, their validation, and when the transport counts as configured.</summary>
 public static partial class NotificationTransportRules
 {
     public const string GenericHttpProvider = "generic-http";
@@ -36,7 +32,6 @@ public static partial class NotificationTransportRules
         "host", "content-length", "content-type", "transfer-encoding", "connection", "idempotency-key", "user-agent", "expect", "upgrade"
     };
 
-    /// <summary>Parsed SMTP settings; null when the transport is disabled or incomplete (no host, no sender, credentials without a stored password).</summary>
     public static SmtpSettings? ReadEmail(NotificationTransportSettings? settings, bool requireEnabled = true)
     {
         if (settings is null || (requireEnabled && !settings.Enabled) || settings.Key != NotificationTransports.Email) return null;
@@ -66,14 +61,11 @@ public static partial class NotificationTransportRules
         return complete ? new SmsSettings(GenericHttpProvider, endpoint, authentication, username, header, c.GetValueOrDefault("sender")) : null;
     }
 
-    /// <summary>The transport can be used right now: enabled and complete.</summary>
     public static bool IsAvailable(NotificationTransportSettings? settings) => ReadEmail(settings) is not null || ReadSms(settings) is not null;
 
-    /// <summary>Enough is saved to attempt a send once the transport is enabled.</summary>
     public static bool IsConfigured(NotificationTransportSettings? settings) =>
         ReadEmail(settings, requireEnabled: false) is not null || ReadSms(settings, requireEnabled: false) is not null;
 
-    /// <summary>Validates and normalizes the SMTP values of an administrator's request. Throws <see cref="InvalidNotificationException"/> naming the field.</summary>
     public static Dictionary<string, string> ValidateEmail(IReadOnlyDictionary<string, string?> values, bool enabled)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -99,7 +91,6 @@ public static partial class NotificationTransportRules
         if (username is not null)
         {
             if (username.Length > 256) throw new InvalidNotificationException("username", "invalid_value");
-            // Credentials never travel unencrypted.
             if (parsedSecurity == SmtpSecurity.None) throw new InvalidNotificationException("security", "insecure_authentication");
             result["username"] = username;
         }

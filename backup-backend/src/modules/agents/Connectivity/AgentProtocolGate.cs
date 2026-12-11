@@ -16,7 +16,6 @@ public sealed record AgentProtocolDecision(AgentProtocolOutcome Outcome, Protoco
 {
     public bool IsCompatible => Outcome == AgentProtocolOutcome.Compatible;
 
-    /// <summary>The error code and action a rejected agent receives; null when compatible.</summary>
     public (string Error, string? Action)? ToError() => Outcome switch
     {
         AgentProtocolOutcome.Compatible => null,
@@ -27,10 +26,6 @@ public sealed record AgentProtocolDecision(AgentProtocolOutcome Outcome, Protoco
     };
 }
 
-/// <summary>
-/// Applies the backend's protocol window to a protocol version declared by an agent after enrollment, reusing the
-/// same window enrollment enforces. The agent's software release version plays no part in this decision.
-/// </summary>
 public sealed class AgentProtocolGate(AgentSecurityOptions options)
 {
     public AgentProtocolDecision Evaluate(string? declared)

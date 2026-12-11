@@ -5,17 +5,10 @@ using BackupPlatform.Domain.Notifications;
 
 namespace BackupPlatform.Notifications.Senders;
 
-/// <summary>
-/// The one HTTP client outbound notifications use (tenant webhooks and the SMS gateway). It is built so that it cannot be talked into reaching an
-/// internal service: every connection goes through <see cref="NotificationNetworkGuard"/> (public addresses only, validated address = connected
-/// address), redirects are never followed (a 3xx would otherwise hop to an unchecked host), no proxy from the environment is used (it would bypass the
-/// guard), cookies and decompression are off and responses are never read beyond their status and headers.
-/// </summary>
 public sealed class NotificationHttpClient : IDisposable
 {
     private readonly HttpClient _client;
 
-    /// <param name="configure">A seam for tests (for example to trust a test certificate); production composes none.</param>
     public NotificationHttpClient(NotificationNetworkGuard guard, Action<SocketsHttpHandler>? configure = null)
     {
         var handler = new SocketsHttpHandler
@@ -34,11 +27,9 @@ public sealed class NotificationHttpClient : IDisposable
             }
         };
         configure?.Invoke(handler);
-        // The per-send deadline comes from the caller's token; the client itself never times out on its own.
         _client = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = 64 * 1024 };
     }
 
-    /// <summary>Sends <paramref name="request"/> and maps the answer (or the transport failure) to an outcome. The response body is never read.</summary>
     public async Task<SendOutcome> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.RequestUri is not { Scheme: "https" }) return SendOutcome.Permanent("insecure_endpoint");

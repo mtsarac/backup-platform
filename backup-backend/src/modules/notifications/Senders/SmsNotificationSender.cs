@@ -7,13 +7,8 @@ using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.Notifications.Senders;
 
-/// <summary>One SMS to hand to a gateway adapter. <see cref="Secret"/> is resolved for this call only and must never be logged or kept.</summary>
 public sealed record SmsRequest(Guid MessageId, string To, string Text, SmsSettings Settings, string? Secret);
 
-/// <summary>
-/// A gateway adapter: how one kind of SMS API is called. Adding a vendor adds an adapter registered next to <see cref="GenericHttpSmsProvider"/>; the
-/// delivery pipeline (durability, retry, dedup, rate limits, history) is shared and knows no vendor.
-/// </summary>
 public interface ISmsProvider
 {
     string Key { get; }
@@ -21,11 +16,6 @@ public interface ISmsProvider
     Task<SendOutcome> SendAsync(SmsRequest request, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// The only adapter shipped: POSTs <c>{"to","text","from"?,"messageId"}</c> as JSON to the configured HTTPS endpoint and treats any 2xx as accepted.
-/// It matches no particular vendor's API (a vendor with a different request shape needs its own adapter). Authentication: none, bearer token, HTTP
-/// basic, or one custom header carrying the secret.
-/// </summary>
 public sealed class GenericHttpSmsProvider(NotificationHttpClient http) : ISmsProvider
 {
     public string Key => NotificationTransportRules.GenericHttpProvider;
@@ -57,7 +47,6 @@ public sealed class GenericHttpSmsProvider(NotificationHttpClient http) : ISmsPr
     }
 }
 
-/// <summary>Sends SMS deliveries through the operator-configured gateway adapter. Recipients are the tenant's; the gateway and its credential are the platform's.</summary>
 public sealed class SmsNotificationSender(INotificationStore store, ISecretProvider secrets, IEnumerable<ISmsProvider> providers, FeatureFlags? flags = null) : INotificationSender
 {
     private readonly Dictionary<string, ISmsProvider> _providers = providers.ToDictionary(provider => provider.Key, StringComparer.Ordinal);

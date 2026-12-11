@@ -10,7 +10,6 @@ namespace BackupPlatform.Agents.Enrollment;
 public enum AgentEnrollmentStatus
 {
     Enrolled = 1,
-    /// <summary>Unknown, malformed, wrong-secret or revoked; deliberately indistinguishable.</summary>
     InvalidToken = 2,
     InvalidRequest = 3,
     EnrollmentDisabled = 4,
@@ -20,16 +19,11 @@ public enum AgentEnrollmentStatus
     TokenConsumed = 8
 }
 
-/// <summary>Facts about a completed enrollment, shaped for later auditing; carries the one-time credential.</summary>
 public sealed record AgentEnrolled(AgentId AgentId, TenantId TenantId, Guid TokenId, NewAgentCredential Credential, DateTimeOffset At);
 
 public sealed record AgentEnrollmentResult(
     AgentEnrollmentStatus Status, AgentEnrolled? Enrolled, string? InvalidField, ProtocolNegotiationContract? ServerProtocol);
 
-/// <summary>
-/// First-contact enrollment authorized only by an enrollment token. The token is verified before any other input is
-/// trusted, and consumed atomically with agent creation so a concurrent second use cannot also succeed.
-/// </summary>
 public sealed class AgentEnrollmentService(IAgentEnrollmentStore store, TimeProvider timeProvider, AgentSecurityOptions options)
 {
     private const int MaximumCapabilities = 128;

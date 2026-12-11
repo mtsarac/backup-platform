@@ -8,11 +8,6 @@ using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.Notifications.Senders;
 
-/// <summary>
-/// POSTs a JSON event to the tenant's HTTPS endpoint. The request carries an <c>Idempotency-Key</c> (the delivery id) so a receiver can discard the
-/// duplicate that at-least-once delivery occasionally produces after a worker crash. Authentication is a bearer token or an HMAC-SHA256 signature
-/// over <c>{timestamp}.{body}</c> (the secret itself is never sent). Everything about reaching the endpoint safely is in <see cref="NotificationHttpClient"/>.
-/// </summary>
 public sealed class WebhookNotificationSender(NotificationHttpClient http, ISecretProvider secrets, TimeProvider time) : INotificationSender
 {
     public NotificationChannelKind Kind => NotificationChannelKind.Webhook;

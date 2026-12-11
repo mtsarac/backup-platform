@@ -12,13 +12,6 @@ public enum EnrollmentTokenState
     Revoked = 4
 }
 
-/// <summary>
-/// A tenant-bound, single-use, expiring enrollment authorization. Only the hash of the secret is retained.
-/// </summary>
-/// <remarks>
-/// Consumption and revocation are terminal and exclusive. Persistence applies them under optimistic concurrency,
-/// so of several concurrent consumers exactly one can commit.
-/// </remarks>
 public sealed class EnrollmentToken : ITenantOwned
 {
     private EnrollmentToken()
@@ -49,7 +42,6 @@ public sealed class EnrollmentToken : ITenantOwned
         ExpiresAt = expiresAt.ToUniversalTime();
     }
 
-    /// <summary>The public identifier used to find, list and revoke the token. Not secret.</summary>
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public byte[] SecretHash { get; private set; }
@@ -120,10 +112,8 @@ public sealed class EnrollmentToken : ITenantOwned
     }
 }
 
-/// <summary>A freshly issued token and its one-time plaintext. The plaintext is excluded from diagnostics.</summary>
 public sealed record NewEnrollmentToken(EnrollmentToken Token, string Secret)
 {
-    /// <summary>The string handed to the administrator: <c>&lt;token id&gt;.&lt;secret&gt;</c>.</summary>
     public string Plaintext => BackupPlatform.Contracts.Agents.AgentSecretReference.Format(Token.Id, Secret);
 
     private bool PrintMembers(System.Text.StringBuilder builder)

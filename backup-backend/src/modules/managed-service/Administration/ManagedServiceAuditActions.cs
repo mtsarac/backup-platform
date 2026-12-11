@@ -1,6 +1,5 @@
 namespace BackupPlatform.ManagedService.Administration;
 
-/// <summary>Audit action names of this module. Plan events belong to no tenant; subscription events carry the tenant.</summary>
 public static class ManagedServiceAuditActions
 {
     public const string PlanCreated = "plan.created";
