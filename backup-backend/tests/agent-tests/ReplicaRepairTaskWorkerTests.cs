@@ -410,7 +410,7 @@ public sealed class ReplicaRepairTaskWorkerTests
     public async Task Dispatcher_routes_repair_tasks_to_the_repair_worker()
     {
         await using var harness = new ReplicaRepairHarness();
-        var dispatcher = new AgentTaskDispatcher(null!, null!, null!, null!, null!, null!, harness.Worker);
+        var dispatcher = new AgentTaskDispatcher(null!, null!, null!, null!, null!, null!, harness.Worker, null!);
         Assert.True(dispatcher.TryPublish(harness.Envelope()));
         Assert.False(dispatcher.TryPublish(new AgentTaskEnvelope { Type = "replica-repair-unknown" }));
     }

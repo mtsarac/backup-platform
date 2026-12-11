@@ -81,6 +81,7 @@ app.MapAgentUpdateEndpoints();
 app.MapAuditReportingEndpoints();
 app.MapAgentAdministrationEndpoints();
 app.MapDiscoveryEndpoints();
+app.MapFileBrowseEndpoints();
 app.MapDatabaseCredentialEndpoints();
 app.MapPlatformEndpoints();
 app.MapDemoRequestEndpoints();

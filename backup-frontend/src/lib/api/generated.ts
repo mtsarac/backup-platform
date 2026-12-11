@@ -1719,6 +1719,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/file-browses/{taskId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["FileBrowseCompletion"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/capacity-probes/{taskId}/lease": {
         parameters: {
             query?: never;
@@ -2861,6 +2900,84 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenantId}/file-browses/agents/{agentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    agentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["FileBrowseCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileBrowseStatus"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenantId}/file-browses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FileBrowseStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -13163,6 +13280,43 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             completedAt: null | string;
+        };
+        FileBrowseCompletion: {
+            succeeded?: boolean;
+            errorCode?: null | string;
+            entries?: components["schemas"]["FileBrowseEntry"][];
+            truncated?: boolean;
+        };
+        FileBrowseCreateRequest: {
+            reference: null | string;
+            relativePath: null | string;
+            roots: boolean;
+        };
+        FileBrowseEntry: {
+            name?: string;
+            relativePath?: string;
+            isDirectory?: boolean;
+            isSymbolicLink?: boolean;
+            /** Format: int64 */
+            sizeBytes?: null | number;
+        };
+        FileBrowseStatus: {
+            /** Format: uuid */
+            id?: string;
+            status?: string;
+            kind?: string;
+            reference?: null | string;
+            relativePath?: string;
+            entries?: components["schemas"]["FileBrowseEntry"][];
+            truncated?: boolean;
+            errorCode?: null | string;
+            /** Format: double */
+            roundTripMs?: null | number;
+            /** Format: double */
+            claimWaitMs?: null | number;
+            /** Format: double */
+            agentMs?: null | number;
+            cached?: boolean;
         };
         GoogleDriveAuthorizeUrlResponse: {
             authorizationUrl: string;
