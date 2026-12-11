@@ -46,6 +46,7 @@ public static class DeleteReplicaFailureCodes
     public const string InvalidConfiguration = "invalid_configuration";
     public const string AccessDenied = "access_denied";
     public const string NetworkDenied = "network_denied";
+    public const string HostKeyMismatch = "host_key_mismatch";
     public const string IoError = "io_error";
     public const string DeleteNotSupported = "delete_not_supported";
     public const string DeleteNotVerified = "delete_not_verified";

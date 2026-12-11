@@ -165,6 +165,29 @@ public sealed class ReplicaRepairDurableIntentUnitTests
     }
 
     [Fact]
+    public async Task HostKeyMismatch_WhenDestinationRejectsIt_ReportsHostKeyMismatchWithoutRetry()
+    {
+        var time = new FakeTimeProvider(T0);
+        var targetConnId = Guid.NewGuid();
+        var (artifact, sourceReplica, admission) = CreateSetup(targetConnId);
+        var store = new FakeRepairStore();
+        var provider = new FakeStorageProvider(ArtifactData, Checksum)
+        {
+            OnVerifyAsync = _ => throw new StorageException(StorageFailureKind.HostKeyMismatch, "The SFTP host key does not match.")
+        };
+        var resolver = new FakeStorageResolver(provider);
+        var service = new ReplicaRepairService(store, store, resolver, time, NullLogger<ReplicaRepairService>.Instance);
+        var operationId = Guid.NewGuid();
+        var claimedOp = new ReplicaRepairOperation(operationId, Tenant, artifact.Id, targetConnId, "sftp", sourceReplica.Id, T0);
+        claimedOp.Claim(Guid.NewGuid(), "worker-1", T0, TimeSpan.FromMinutes(10));
+        var result = await service.ExecuteRepairAsync(Tenant, artifact.Id, operationId, admission, externalToken: CancellationToken.None, claimedOperation: claimedOp);
+        Assert.NotNull(result);
+        Assert.Equal(ReplicaRepairFailureCodes.StorageHostKeyMismatch, result.FailureCode);
+        Assert.Equal("Failed", result.Status);
+        Assert.False(ReplicaRepairRetryPolicy.IsTransient(result.FailureCode));
+    }
+
+    [Fact]
     public async Task DbCompletion_WhenFails_EnsuresRemoteObjectTrackedViaCleanupOrOrphan()
     {
         var time = new FakeTimeProvider(T0);

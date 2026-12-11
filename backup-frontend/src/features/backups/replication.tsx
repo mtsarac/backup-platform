@@ -52,12 +52,12 @@ function DestinationRow({
         {isAutoPending && (
           <p className="text-sm font-medium text-warning">{tx("Otomatik yeniden deneme bekleniyor (Deneme")}{' '}{repairOperation?.attemptCount ?? 0} / {repairOperation?.maxAttempts ?? 5})
             {repairOperation?.nextRetryAt && tx(" · Sonraki: {0}", { "0": formatDateTime(repairOperation.nextRetryAt) })}
-            {repairOperation?.lastFailureCode && ` (${repairOperation.lastFailureCode})`}
+            {repairOperation?.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repairOperation.lastFailureCode) })}
           </p>
         )}
         {isExhausted && (
           <p className="text-sm font-medium text-error">{tx("Yeniden deneme sınırına ulaşıldı (")}{repairOperation?.attemptCount ?? 5} / {repairOperation?.maxAttempts ?? 5})
-            {repairOperation?.lastFailureCode && tx(" · Son hata: {0}", { "0": repairOperation.lastFailureCode })}
+            {repairOperation?.lastFailureCode && tx(" · Son hata: {0}", { "0": failureMessage(repairOperation.lastFailureCode) })}
           </p>
         )}
       </div>

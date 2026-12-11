@@ -97,6 +97,13 @@ describe('replication compliance rendering', () => {
     expect(screen.getByText(/tamamlanmamış bir dosya kalmış olabilir/)).toBeInTheDocument()
   })
 
+  it('names the real cause behind a pending repair retry instead of the raw code', () => {
+    const repair = { id: 'repair-1', artifactId: 'artifact-1', storageConnectionId: 'sftp-id', storageProvider: 'sftp', sourceReplicaId: 'rep-1', targetReplicaId: null, status: 'Pending', failureCode: null, failureReason: null, transferredBytes: 0, totalBytes: 1024, createdAt: '2026-10-11T12:00:00Z', startedAt: null, completedAt: null, cancellationRequestedAt: null, requestedByUserId: null, targetKey: null, attemptCount: 1, maxAttempts: 5, isExhausted: false, lastFailureCode: 'StorageHostKeyMismatch', nextRetryAt: '2026-10-11T12:05:00Z' }
+    render(<ReplicationSection replication={healthOf('Degraded', 1, 2, [destination('sftp', 'Failed'), destination('central', 'Verified', null, true)])} repairs={[repair as never]} />)
+    expect(screen.getByText(failureMessage('StorageHostKeyMismatch'), { exact: false })).toBeInTheDocument()
+    expect(screen.queryByText(/\(StorageHostKeyMismatch\)/)).not.toBeInTheDocument()
+  })
+
   it('a Succeeded run with a degraded replication never shows a bare success', () => {
     state.run = makeRun({ status: 'Succeeded', replication: healthOf('Degraded', 2) })
     renderDetail()

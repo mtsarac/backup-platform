@@ -14,8 +14,9 @@ namespace BackupPlatform.Agent.Core.Tasks;
 public sealed partial class DownloadTaskWorker(
     IDownloadTaskClient client, IAgentCredentialStore identities, IEnumerable<IStorageProvider> providers,
     AgentSoftwareInfo software, TimeProvider time, ILogger<DownloadTaskWorker> logger, LocalVolumes? volumes = null, AgentUpdateGate? updates = null,
-    ITaskStorageProviderFactory? storageFactory = null) : IAgentTaskSink
+    ITaskStorageProviderFactory? storageFactory = null, TimeSpan? offerWaitTimeout = null) : IAgentTaskSink
 {
+    private readonly TimeSpan _offerWaitTimeout = offerWaitTimeout ?? TimeSpan.FromMinutes(2);
     private readonly Channel<DownloadTaskSnapshot> _queue = Channel.CreateBounded<DownloadTaskSnapshot>(new BoundedChannelOptions(1)
     {
         SingleReader = true,

@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import type { BackupArtifact, ReplicaRepairOperation, StartReplicaRepairRequest } from './types'
+import { failureMessage } from '@/lib/api/failure-messages'
 import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
 
 const state = vi.hoisted(() => ({
@@ -298,7 +299,7 @@ describe('Manual replica repair frontend flow', () => {
     openDetails()
 
     expect(screen.getByText(/Otomatik yeniden deneme bekleniyor \(Deneme 2 \/ 5\)/i)).toBeInTheDocument()
-    expect(screen.getAllByText(/StorageUnavailable/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(failureMessage('StorageUnavailable'), { exact: false }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('button', { name: /^onar$/i })).toBeInTheDocument()
   })
 
@@ -333,7 +334,8 @@ describe('Manual replica repair frontend flow', () => {
     openDetails()
 
     expect(screen.getByText(/Yeniden deneme sınırına ulaşıldı \(5 \/ 5\)/i)).toBeInTheDocument()
-    expect(screen.getByText(/Son hata: StorageUnavailable/i)).toBeInTheDocument()
+    expect(screen.getAllByText(failureMessage('StorageUnavailable'), { exact: false }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Son hata:|Last error:/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^onar$/i })).toBeInTheDocument()
   })
 })

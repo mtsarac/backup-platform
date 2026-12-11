@@ -63,6 +63,7 @@ public static class BackupDeleteFailureCodes
     public const string InvalidLocation = "invalid_location";
     public const string AccessDenied = "access_denied";
     public const string NetworkDenied = "network_denied";
+    public const string HostKeyMismatch = "host_key_mismatch";
     public const string StorageUnavailable = "storage_unavailable";
     public const string IoError = "io_error";
     /// <summary>The provider reported the delete as done but the object is still present.</summary>
@@ -72,5 +73,5 @@ public static class BackupDeleteFailureCodes
     public const string AgentUnavailable = "agent_unavailable";
     public const string AgentRevoked = "agent_revoked";
 
-    public static bool NeedsOperator(string code) => code is StorageNotConfigured or DeleteNotSupported or InvalidLocation or AccessDenied or NetworkDenied;
+    public static bool NeedsOperator(string code) => code is StorageNotConfigured or DeleteNotSupported or InvalidLocation or AccessDenied or NetworkDenied or HostKeyMismatch;
 }

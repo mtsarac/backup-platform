@@ -35,16 +35,18 @@ const tabs = [
 ] as const
 type TabValue = (typeof tabs)[number]['value']
 
-function HealthNotice({ connection, oauth }: { connection: ConnectionView; oauth: ReturnType<typeof useGoogleOAuth> }) {
+function HealthNotice({ connection, oauth, freshTest }: { connection: ConnectionView; oauth: ReturnType<typeof useGoogleOAuth>; freshTest?: ConnectionView['lastTest'] }) {
   useLanguage()
   const large = useLargeScreen()
   const health = connectionHealth(connection)
-  const test = connection.lastTest
+  const test = freshTest ?? connection.lastTest
   if (health.key === 'disabled') return <Notice tone="warning" title={tx("Bu hedef devre dışı")}>{tx("Yeni backup başlatılamaz. Mevcut backup'lar indirilebilir ve geri yüklenebilir kalır.")}</Notice>
   if (health.key === 'reauthorize') return <Notice tone="warning" title={tx("Google hesabının yeniden yetkilendirilmesi gerekiyor")}
     action={large && connection.permissions.canManageSecret && <Button size="sm" disabled={oauth.connect.isPending} onClick={() => oauth.start(connection)}>{oauth.connect.isPending ? tx('Yönlendiriliyor…') : tx('Yeniden yetkilendir')}</Button>}>{tx("Bağlanana kadar bu hedefe erişen işlemler başarısız olabilir. Google penceresinde izni onaylayın.")}</Notice>
-  if (health.key === 'failed' && test) return <ErrorNotice title={tx("Son test başarısız")} what={testMessage(test)} dataImpact={tx("Yeni yedekler bu depolamaya yazılamayabilir; mevcut yedekleriniz silinmedi.")} action={tx("Ayarları düzeltip bağlantıyı yeniden test edin.")} technical={[...testTechnical(test), { label: tx("Test zamanı"), value: formatDateTime(test.testedAt, tx('Henüz bildirilmedi')) }]}
+  if ((health.key === 'failed' || freshTest?.status === 'Failed') && test) return <ErrorNotice title={tx("Son test başarısız")} what={testMessage(test)} dataImpact={tx("Yeni yedekler bu depolamaya yazılamayabilir; mevcut yedekleriniz silinmedi.")} action={tx("Ayarları düzeltip bağlantıyı yeniden test edin.")} technical={[...testTechnical(test), { label: tx("Test zamanı"), value: formatDateTime(test.testedAt, tx('Henüz bildirilmedi')) }]}
     control={large && describeFailure(test.code, 'storageConnection').actionKind === 'fixCredentials' && (connection.permissions.canManageSecret || connection.permissions.canEdit) ? <Link className={buttonVariants({ variant: 'outline' })} to={connection.permissions.canManageSecret ? '?tab=credentials' : '?tab=configuration'}>{tx("Bilgileri düzelt")}</Link> : undefined} />
+  if (freshTest?.status === 'Succeeded') return <Notice tone="success">{testMessage(freshTest)}</Notice>
+  if (freshTest?.status === 'NotTestable') return <Notice tone="info" title={tx("Bu hedef Agent tarafında denetlenir")}>{testMessage(freshTest)}</Notice>
   if (health.key === 'untested') return <Notice tone="info" title={tx("Bağlantı henüz test edilmedi")}>{tx("Çalıştığından emin olmak için “Test et” düğmesini kullanın.")}</Notice>
   if (health.key === 'agent-side' && test) return <Notice tone="info" title={tx("Bu hedef Agent tarafında denetlenir")}>{testMessage(test)}</Notice>
   return null
@@ -164,8 +166,10 @@ function OverviewTechnical({ connection, total }: { connection: ConnectionView; 
 function Overview({ connection, total, ops }: { connection: ConnectionView; total: number; ops: ReturnType<typeof useTenantConnectionOps> }) {
   useLanguage()
   const oauth = useGoogleOAuth(ops)
+  const freshTest = ops.test.variables?.id === connection.id ? ops.test.data?.test : undefined
   return <div className="space-y-5">
-    <HealthNotice connection={connection} oauth={oauth} />
+    <HealthNotice connection={connection} oauth={oauth} freshTest={freshTest} />
+    {ops.test.isError && ops.test.variables?.id === connection.id && <ErrorNotice title={tx("“{0}” test edilemedi", { '0': connectionDisplayName(connection) })} error={ops.test.error} scope="storageConnection" />}
     {Boolean(oauth.connect.error) && <p role="alert" className="text-sm text-error">{errorMessage(oauth.connect.error, 'storageConnection')}</p>}
     <GoogleOAuthNotice outcome={oauth.outcome} />
     {connection.providerType !== 'central' && <CapacitySection connection={connection} />}
