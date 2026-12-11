@@ -85,4 +85,49 @@ describe('dosya kaynağı seçici', () => {
     expect(await screen.findByText(/listelenemedi/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Tekrar dene/ })).toBeInTheDocument()
   })
+  it('does not show the default whole-root path as a phantom selection before a root is chosen', async () => {
+    mockListings()
+    render(
+      <FileSourcePicker agentId="agent-a" reference="" onReferenceChange={vi.fn()} selectedPaths={['.']} onSelectedChange={vi.fn()} />,
+      { wrapper },
+    )
+    expect(await screen.findByRole('option', { name: 'Belgeler' })).toBeInTheDocument()
+    expect(screen.queryByText('/.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Seçilenler')).not.toBeInTheDocument()
+  })
+  it('offers an explicit whole-root choice that maps to the root path', async () => {
+    mockListings()
+    const onSelectedChange = vi.fn()
+    render(<FileSourcePicker agentId="agent-a" reference="documents" onReferenceChange={vi.fn()} selectedPaths={[]} onSelectedChange={onSelectedChange} />, { wrapper })
+    await screen.findByText('notes.txt')
+    fireEvent.click(screen.getByLabelText('Klasörün tamamı'))
+    expect(onSelectedChange).toHaveBeenCalledWith(['.'])
+  })
+
+  it('shows a saved whole-root selection as checked without a phantom path row', async () => {
+    mockListings()
+    const onSelectedChange = vi.fn()
+    render(<FileSourcePicker agentId="agent-a" reference="documents" onReferenceChange={vi.fn()} selectedPaths={['.']} onSelectedChange={onSelectedChange} />, { wrapper })
+    await screen.findByText('notes.txt')
+    expect(screen.getByLabelText('Klasörün tamamı')).toBeChecked()
+    expect(screen.queryByText('Belgeler/.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Klasörün tamamı'))
+    expect(onSelectedChange).toHaveBeenCalledWith([])
+  })
+
+  it('announces while the root folders are still loading', async () => {
+    vi.mocked(createFileBrowse).mockImplementation((_tenant, _agent, request) => request.roots ? new Promise(() => {}) : Promise.resolve(completed([])))
+    vi.mocked(getFileBrowse).mockResolvedValue(completed([]))
+    render(<FileSourcePicker agentId="agent-a" reference="" onReferenceChange={vi.fn()} selectedPaths={[]} onSelectedChange={vi.fn()} />, { wrapper })
+    expect(await screen.findByRole('status')).toHaveTextContent(/yükleniyor/)
+    expect(screen.getByLabelText('Kaynak klasörü')).toBeDisabled()
+  })
+
+  it('says search only covers the entries shown when the listing is truncated', async () => {
+    vi.mocked(createFileBrowse).mockImplementation((_tenant, _agent, request) => Promise.resolve(request.roots ? completed([entry('Belgeler', 'documents', true)]) : { ...completed([entry('notes.txt', 'notes.txt', false, 5)]), truncated: true }))
+    vi.mocked(getFileBrowse).mockResolvedValue(completed([]))
+    render(<FileSourcePicker agentId="agent-a" reference="documents" onReferenceChange={vi.fn()} selectedPaths={[]} onSelectedChange={vi.fn()} />, { wrapper })
+    expect(await screen.findByText(/yalnızca gösterilen/)).toBeInTheDocument()
+    expect(screen.queryByText(/aramayı kullanın/)).not.toBeInTheDocument()
+  })
 })

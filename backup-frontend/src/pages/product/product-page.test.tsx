@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { render } from '@/test/render'
@@ -106,5 +108,11 @@ describe('Product page', () => {
     const { container } = show()
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(result.violations.map(v => v.id)).toEqual([])
+  })
+  it('ships a meta description in the document shell', () => {
+    const path = ['index.html', 'backup-frontend/index.html'].map(p => resolve(p)).find(p => existsSync(p))!
+    const html = readFileSync(path, 'utf8')
+    const description = html.match(/name="description" content="([^"]+)"/)?.[1] ?? ''
+    expect(description.length).toBeGreaterThan(20)
   })
 })
