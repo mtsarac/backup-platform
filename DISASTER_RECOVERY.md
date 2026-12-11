@@ -12,8 +12,8 @@ Losing either one narrows what can be recovered, so keep both.
 ## What the recovery key is
 
 `bp-recovery generate` creates an RSA-4096 key pair and splits the private key into Shamir shares (3 of 5 by default).
-Only the public key goes onto the platform, as `Encryption:PlatformRecoveryPublicKeyPem`. The private key never exists
-in one piece except while shares are combined on an isolated machine.
+Only the public key goes onto the platform, as `Encryption:PlatformRecoveryPublicKeyPem` or as `recovery-public.pem` in
+`Encryption:PlatformRecoveryKitDirectory`. The private key never exists in one piece except while shares are combined on an isolated machine.
 
 Every encrypted artifact header names its recipients by key id. A backup can carry up to three:
 
@@ -25,6 +25,25 @@ Every encrypted artifact header names its recipients by key id. A backup can car
 
 The recovery key is a last resort. It opens artifacts, not the platform database, and it is not needed while the
 platform's own keys are available.
+
+## Install and the recovery kit
+
+The documented install (`docker compose ... run --rm bootstrap`) generates the platform recovery key when neither a
+key nor a kit exists yet, and writes a 3-of-5 kit to the `recovery_kit` volume (`Encryption__PlatformRecoveryKitDirectory`
+is `/app/recovery-kit` in the compose files). The API reads `recovery-public.pem` from that directory when
+`Encryption__PlatformRecoveryPublicKeyPem` is not set; an explicitly configured PEM wins. An existing kit is never
+regenerated, because its shares are the only way to open artifacts already sealed to it.
+
+Once the stack is running, copy the shares to offline media and remove them from the server:
+
+```sh
+docker compose cp api:/app/recovery-kit ./recovery-kit
+docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
+```
+
+For a production deployment prefix both commands with
+`docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod` (or use the Traefik compose file). Hand each
+share to a different custodian and keep `recovery-public.pem` where the platform reads it.
 
 ## Keep in the recovery kit
 
@@ -66,7 +85,8 @@ after every custodian or share change, and at least once a year.
 
 3. Put the Data Protection key ring back at `Secrets__DataProtection__KeysDirectory` and mount the same
    certificate at `Secrets__DataProtection__CertificatePath`.
-4. Configure the recovery public key so new backups keep a platform recovery recipient:
+4. Restore `recovery-public.pem` into the `recovery_kit` volume, or configure the recovery public key so new backups
+   keep a platform recovery recipient:
 
    ```sh
    Encryption__PlatformRecoveryPublicKeyPem="$(cat recovery-public.pem)"

@@ -30,6 +30,7 @@ services:
       # nginx terminates TLS; the API honours X-Forwarded-* and the forwarded agent client certificate only from this address.
       Authentication__TrustedProxies: ${TRUSTED_PROXIES:-172.29.0.10}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
+      Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       GoogleDrive__ClientId: ${GOOGLE_CLIENT_ID:-}
       GoogleDrive__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
       GoogleDrive__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
@@ -44,6 +45,7 @@ services:
     volumes:
       - api_dp_keys:/app/dp-keys
       - api_gdrive_staging:/app/gdrive-staging
+      - recovery_kit:/app/recovery-kit
 
   bootstrap:
     image: ghcr.io/mtsarac/backup-platform-api:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
@@ -55,10 +57,13 @@ services:
       BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
       BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
     command: ["--bootstrap-user"]
     depends_on:
       postgres:
         condition: service_healthy
+    volumes:
+      - recovery_kit:/app/recovery-kit
 
   frontend:
     image: ghcr.io/mtsarac/backup-platform-frontend:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
@@ -86,3 +91,4 @@ volumes:
   postgres_data:
   api_dp_keys:
   api_gdrive_staging:
+  recovery_kit:

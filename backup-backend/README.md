@@ -276,6 +276,11 @@ because Npgsql 11 no longer supports multiplexing. Remove them from deployment c
 
 `--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. Other settings are listed in `.env.example`. The .NET tools do not load dotenv files, so export variables or use a secret store.
 
+When `Encryption:PlatformRecoveryKitDirectory` is set (the compose files set it to `/app/recovery-kit`), `--bootstrap-user`
+also writes the platform recovery kit there if neither a kit nor a configured recovery key exists. The API reads
+`recovery-public.pem` from that directory when `Encryption:PlatformRecoveryPublicKeyPem` is not set. See
+[DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+
 Platform administrators manage accounts through `/api/platform/users`. Creation requires a username,
 email, initial password and role; `UserAdmin` accounts also require at least one tenant ID, while
 `PlatformAdmin` accounts cannot have memberships. Usernames and email addresses are case-insensitively

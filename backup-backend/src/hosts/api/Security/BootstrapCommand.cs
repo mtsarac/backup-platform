@@ -1,6 +1,9 @@
+using BackupPlatform.Api.Backups;
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Infrastructure.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.Api.Security;
 
@@ -13,6 +16,13 @@ internal static class BootstrapCommand
         var displayName = RequireEnvironment("BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME");
         var email = RequireEnvironment("BACKUP_PLATFORM_BOOTSTRAP_EMAIL");
         var password = RequireEnvironment("BACKUP_PLATFORM_BOOTSTRAP_PASSWORD");
+        var kitDirectory = services.GetRequiredService<IConfiguration>()[ArtifactRecoveryConfiguration.KitDirectoryKey];
+        if (!string.IsNullOrWhiteSpace(kitDirectory))
+        {
+            var recovery = services.GetRequiredService<ArtifactRecoveryOptions>();
+            await PlatformRecoveryKit.EnsureAsync(kitDirectory, recovery, Console.Out);
+        }
+
         var options = services.GetRequiredService<DbContextOptions<PlatformDbContext>>();
         var userId = await UserBootstrapper.CreateInitialUserAsync(options, login, displayName, email, password, CancellationToken.None);
         Console.WriteLine($"Initial platform administrator created: {userId}.");
