@@ -3,7 +3,6 @@ set -e
 
 EFBUNDLE="${EFBUNDLE:-/app/efbundle}"
 
-# Wait for PostgreSQL and apply migrations; never start the API against a database that was not migrated.
 if [ -n "$BACKUP_PLATFORM_CONNECTION_STRING" ] && [ -f "$EFBUNDLE" ]; then
     echo "Waiting for database and applying EF Core migrations..."
     migrated=
