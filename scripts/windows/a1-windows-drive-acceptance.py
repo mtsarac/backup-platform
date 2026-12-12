@@ -142,6 +142,11 @@ def restart_service():
     win.powershell('Restart-Service BackupAgent -Force; (Get-Service BackupAgent).Status')
 
 
+def service_started_at():
+    lines = win.powershell("(Get-Process -Name 'BackupPlatform.Agent.Host' -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1).StartTime.ToString('o')")
+    return lines[-1] if lines else None
+
+
 def main():
     rows = int(os.environ.get('A1_DRIVE_BIG_ROWS', '19000'))
     drive = Drive()
