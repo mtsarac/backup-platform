@@ -43,7 +43,7 @@ const SKELETON_ROWS = 5
 function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState }) {
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
-  const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key]
+  const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
   return <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={() => sort.onChange(column.key, next)}>
     {column.header}<Icon aria-hidden="true" className={cn('size-3.5', !active && 'opacity-50')} />
   </Button>

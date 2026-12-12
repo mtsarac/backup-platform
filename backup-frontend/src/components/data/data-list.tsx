@@ -93,7 +93,7 @@ function Cards<T>({ rows, columns, keyExtractor, className, caption }: ListProps
 function SortButton<T>({ column, sort }: { column: Column<T>; sort: SortState }) {
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
-  const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key]
+  const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
   return <Button variant="ghost" size="sm" className="-ml-2.5 font-medium" onClick={() => sort.onChange(column.key, next)}>
     {column.header}<Icon aria-hidden="true" className={cn('size-3.5', !active && 'opacity-50')} />
   </Button>
@@ -102,7 +102,7 @@ function SortButton<T>({ column, sort }: { column: Column<T>; sort: SortState })
 export function SortMenu({ options, sort }: { options: readonly { key: string; label: string }[]; sort: SortState }) {
   const choices = options.flatMap(option => (['asc', 'desc'] as const).map(direction => ({ value: `${option.key}:${direction}`, label: direction === 'asc' ? tx('{0}, artan', { '0': option.label }) : tx('{0}, azalan', { '0': option.label }) })))
   return <Field label={tx('Sırala')}>{control =>
-    <Select value={`${sort.key}:${sort.direction}`} onValueChange={value => { if (!value) return; const [key, direction] = value.split(':'); sort.onChange(key, direction as SortDirection) }}>
+    <Select value={`${sort.key}:${sort.direction}`} onValueChange={value => { if (!value) return; const [key, direction] = value.split(':'); if (!key || !direction) return; sort.onChange(key, direction as SortDirection) }}>
       <SelectTrigger {...control}><SelectValue>{(value: string) => choices.find(choice => choice.value === value)?.label}</SelectValue></SelectTrigger>
       <SelectContent>{choices.map(choice => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}</SelectContent>
     </Select>}

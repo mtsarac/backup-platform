@@ -26,7 +26,7 @@ const checkStatus: Record<string, { label: string; icon: LucideIcon; className: 
 const columns: Column<PrecheckItem>[] = [
   { key: 'check', get header() { return tx("Kontrol") }, wrap: true, render: (item) => <span className="text-foreground">{precheckLabel(item.checkId)}</span> },
   { key: 'status', card: 'status', get header() { return tx("Sonuç") }, render: (item) => {
-    const { label, icon: Icon, className } = checkStatus[item.status]
+    const { label, icon: Icon, className } = checkStatus[item.status]!
     return <span className={`inline-flex items-center gap-1.5 font-medium ${className}`}><Icon aria-hidden="true" className="size-4" />{tx(label)}</span>
   } },
   { key: 'message', get header() { return tx("Açıklama") }, wrap: true, render: (item) => <span className="text-muted-foreground">{item.status === 'Failed' ? failureMessage(item.reasonCode, 'restore') : item.status === 'Warning' ? precheckWarningText(item) : ''}</span> },

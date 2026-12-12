@@ -71,7 +71,7 @@ describe('run detail controls and attention', () => {
     changeLanguage(language)
     try {
       const run = makeRun({ status: 'Failed', reasonCode: 'StagingInvalid' })
-      run.attempts[0] = { ...run.attempts[0], status: 'Failed', reasonCode: 'StagingInvalid', stagingNeededBytes: 200, stagingAvailableBytes: 50 }
+      run.attempts[0] = { ...run.attempts[0]!, status: 'Failed', reasonCode: 'StagingInvalid', stagingNeededBytes: 200, stagingAvailableBytes: 50 }
       state.query.data = run
       renderDetail()
       expect(screen.getByText(message)).toBeInTheDocument()
@@ -91,7 +91,7 @@ describe('run detail controls and attention', () => {
     ['Deleted', false],
   ] as const)('a successful run whose backup file is %s offers the restore flow only when restorable', (artifactState, restorable) => {
     const run = makeRun({ status: 'Succeeded' })
-    run.attempts[0].artifacts = [{ id: 'artifact-a', state: artifactState, backupType: 'Full', replicas: [{ verificationState: 'Verified', usable: true, status: 'Available' }] } as unknown as BackupArtifact]
+    run.attempts[0]!.artifacts = [{ id: 'artifact-a', state: artifactState, backupType: 'Full', replicas: [{ verificationState: 'Verified', usable: true, status: 'Available' }] } as unknown as BackupArtifact]
     state.query.data = run
     renderDetail()
     expect(screen.getByTestId('artifact-detail')).toHaveTextContent('artifact-a')
@@ -117,7 +117,7 @@ describe('run detail controls and attention', () => {
 
   it('keeps identity and start time in the summary and links attempt outputs to their artifact owner', () => {
     const run = makeRun()
-    run.attempts[0].artifacts = [{ id: 'artifact-a', sizeBytes: 4096 } as BackupArtifact]
+    run.attempts[0]!.artifacts = [{ id: 'artifact-a', sizeBytes: 4096 } as BackupArtifact]
     state.query.data = run
     renderDetail()
     expect(screen.getByText('Veritabanı').closest('div')).toHaveTextContent('Uygulama')
@@ -244,8 +244,8 @@ describe('run detail controls and attention', () => {
 
   it('shows progress including zero and unknown values, full attempt triggers, and no internal ids', () => {
     const run = makeRun()
-    run.attempts[0].trigger = 'ManualRetry'
-    run.attempts[0].progressPercent = 0
+    run.attempts[0]!.trigger = 'ManualRetry'
+    run.attempts[0]!.progressPercent = 0
     state.query.data = run
     const view = renderDetail()
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
@@ -254,8 +254,8 @@ describe('run detail controls and attention', () => {
     expect(screen.getByText('Yedek oluşturuluyor')).toBeInTheDocument()
     expect(screen.queryByText('attempt-id')).not.toBeInTheDocument()
     expect(screen.queryByText('run-id')).not.toBeInTheDocument()
-    run.attempts[0].progressPercent = null
-    run.attempts[0].trigger = 'AutomaticRetry'
+    run.attempts[0]!.progressPercent = null
+    run.attempts[0]!.trigger = 'AutomaticRetry'
     view.rerender(<MemoryRouter><BackupDetailPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
     expect(screen.getByText('1. deneme · Otomatik yeniden deneme')).toBeInTheDocument()

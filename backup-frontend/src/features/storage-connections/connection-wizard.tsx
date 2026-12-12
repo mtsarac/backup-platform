@@ -236,7 +236,7 @@ function ConnectionWizardForm() {
               onGoogle={() => authorizeGoogle(created)} onFix={() => setStep('details')} storage={storage} back={back} />}
           </QueryState>
           {!showResult && <WizardFooter className="border-t border-border pt-4"
-            back={stepIndex > 0 && <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(created && step === 'details' ? 'review' : stepKeys[stepIndex - 1])}><ArrowLeft aria-hidden="true" className="size-4" />{tx("Geri")}</Button>}
+            back={stepIndex > 0 && <Button type="button" variant="outline" disabled={saving} onClick={() => setStep(created && step === 'details' ? 'review' : stepKeys[stepIndex - 1]!)}><ArrowLeft aria-hidden="true" className="size-4" />{tx("Geri")}</Button>}
             cancel={<Link to={leave.to} state={leave.state} className={buttonVariants({ variant: 'ghost' })}>{tx("Vazgeç")}</Link>}>
             {step === 'review'
               ? <Button type="submit" disabled={!stepValid.review || saving}>{saving ? tx('Oluşturuluyor…') : tx('Bağlantıyı oluştur ve test et')}</Button>

@@ -26,7 +26,7 @@ const byState: Partial<Record<QuotaState, StorageUsageRow[]>> = {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => usagePage(byState[filters.quotaState as QuotaState] ?? []))
+  vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => usagePage(byState[filters.quotaState as QuotaState]! ?? []))
 })
 afterEach(() => changeLanguage('tr'))
 
@@ -35,7 +35,7 @@ describe('platform quota attention overview', () => {
     renderPlatform(<DashboardQuotaAttention />)
 
     const rows = await screen.findAllByRole('row')
-    const names = rows.slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+    const names = rows.slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent)
     expect(names).toEqual(['Over Co', 'Critical Co', 'Warning Co', 'Warning Two'])
     expect(vi.mocked(storageApi.getStorageUsage).mock.calls.map(([filters]) => filters.quotaState).sort()).toEqual(['Critical', 'OverQuota', 'Warning'])
     expect(screen.getByText('%100')).toBeInTheDocument()

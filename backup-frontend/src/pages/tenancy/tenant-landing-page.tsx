@@ -15,7 +15,7 @@ export function TenantLandingPage() {
   const { user, tenants, logout } = useAuth()
   const [error, setError] = useState<ErrorDescription | null>(null)
   if (user?.role === 'PlatformAdmin') return <Navigate to="/platform" replace />
-  if (tenants.length > 0) return <Navigate to={`/tenants/${tenants[0].tenantId}`} replace />
+  if (tenants.length > 0) return <Navigate to={`/tenants/${tenants[0]!.tenantId}`} replace />
   return <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
     <div className="flex justify-end"><LanguageSwitcher /></div>
     <PageHeader title={user?.displayName ?? ''}

@@ -62,7 +62,7 @@ beforeEach(() => {
   vi.mocked(getRestores).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 10 })
 })
 const artifact = { id: 'artifact-1', jobId: 'job-Muhasebe', runId: 'run-job-Muhasebe', backupType: 'Full', state: 'Available', sizeBytes: 2_000_000, replicas: [{ id: 'r1', verificationState: 'Verified', usable: true }] }
-const succeeded = (id: string) => makeRun({ id, status: 'Succeeded', completedAt: '2026-10-06T10:05:00Z', attempts: [{ ...makeRun().attempts[0], status: 'Succeeded', progressStage: 'Completed', progressPercent: 100, artifacts: [artifact as never] }] })
+const succeeded = (id: string) => makeRun({ id, status: 'Succeeded', completedAt: '2026-10-06T10:05:00Z', attempts: [{ ...makeRun().attempts[0]!, status: 'Succeeded', progressStage: 'Completed', progressPercent: 100, artifacts: [artifact as never] }] })
 
 describe('first backup flow', () => {
   it('starts at "Ne yedeklensin" when a computer exists, scans on its own and lists the found data with nothing ticked', async () => {
@@ -203,7 +203,7 @@ describe('first backup flow', () => {
     expect(screen.getAllByRole('definition')[0]).toHaveTextContent('Merkezi depolama')
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: 'conn-central', storageExecutionLocation: 'Backend', isPrimary: true }])
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: 'conn-central', storageExecutionLocation: 'Backend', isPrimary: true }])
   })
 
   it('keeps the local disk when Managed Storage is unavailable', async () => {
@@ -242,7 +242,7 @@ describe('first backup flow', () => {
       configuration: { engine: 'mssql', host: 'localhost', port: 1433, database: 'Muhasebe', copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred', encryptionPolicy: 'Required', stagingReference: 'default', storagePrefix: '', requiredVerifiedReplicaCount: 1,
         destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }] },
     })
-    expect(inputs[1].configuration.database).toBe('CRM')
+    expect(inputs[1]!.configuration.database).toBe('CRM')
     expect(vi.mocked(startJobRun).mock.calls.map(call => call[1])).toEqual(['job-Muhasebe', 'job-CRM'])
   })
 
@@ -257,7 +257,7 @@ describe('first backup flow', () => {
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     expect(await screen.findByText(/Yedekleme elle çalıştırılır/)).toBeVisible()
     expect(saveBackupJob).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1]).toMatchObject({ schedule: null, retention: { keepForSeconds: 7 * 86400 } })
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!).toMatchObject({ schedule: null, retention: { keepForSeconds: 7 * 86400 } })
     expect(startJobRun).not.toHaveBeenCalled()
   })
 
@@ -282,10 +282,10 @@ describe('first backup flow', () => {
     await toSummary(user)
     await user.click(screen.getByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     const alerts = await screen.findAllByRole('alert')
-    expect(within(alerts[0]).getByText(/kayıtlı bir veritabanı girişi yok/)).toBeVisible()
-    const link = within(alerts[0]).getByRole('link', { name: /Giriş bilgilerini kaydet/ })
+    expect(within(alerts[0]!).getByText(/kayıtlı bir veritabanı girişi yok/)).toBeVisible()
+    const link = within(alerts[0]!).getByRole('link', { name: /Giriş bilgilerini kaydet/ })
     expect(link).toHaveAttribute('href', `/tenants/tenant-a/discovery/instances/${encodeURIComponent(detail.id)}`)
-    expect(within(alerts[0]).queryByText('Girilen değer geçersiz.')).not.toBeInTheDocument()
+    expect(within(alerts[0]!).queryByText('Girilen değer geçersiz.')).not.toBeInTheDocument()
   })
 
   it('yanıtı kaybolan ilk işin anahtarını diğer iş başarıyla oluşsa da korur', async () => {
@@ -298,11 +298,11 @@ describe('first backup flow', () => {
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[0][1].configuration.database).toBe('Muhasebe')
-    expect(calls[1][1].configuration.database).toBe('CRM')
-    expect(calls[2][1].configuration.database).toBe('Muhasebe')
-    expect(calls[0][3]).not.toBe(calls[1][3])
-    expect(calls[2][3]).toBe(calls[0][3])
+    expect(calls[0]![1]!.configuration.database).toBe('Muhasebe')
+    expect(calls[1]![1]!.configuration.database).toBe('CRM')
+    expect(calls[2]![1]!.configuration.database).toBe('Muhasebe')
+    expect(calls[0]![3]!).not.toBe(calls[1]![3]!)
+    expect(calls[2]![3]!).toBe(calls[0]![3]!)
   })
 
   it('yanıtı kaybolan işi ayarlar değişse de aynı gövde ve anahtarla yeniden dener', async () => {
@@ -317,8 +317,8 @@ describe('first backup flow', () => {
     await user.click(screen.getByRole('button', { name: 'Sadece oluştur' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[2][1]).toEqual(calls[0][1])
-    expect(calls[2][3]).toBe(calls[0][3])
+    expect(calls[2]![1]!).toEqual(calls[0]![1]!)
+    expect(calls[2]![3]!).toBe(calls[0]![3]!)
   })
 
   describe('adding a computer', () => {
@@ -450,7 +450,7 @@ describe('first backup flow', () => {
 
     it('shows each item\'s stage and progress to assistive tech, and cannot go back to earlier steps', async () => {
       vi.mocked(getBackup).mockImplementation(async (_tenant, id) => id === 'run-job-CRM'
-        ? makeRun({ id, attempts: [{ ...makeRun().attempts[0], progressStage: 'Verifying', progressPercent: 90 }] })
+        ? makeRun({ id, attempts: [{ ...makeRun().attempts[0]!, progressStage: 'Verifying', progressPercent: 90 }] })
         : makeRun({ id }))
       const user = userEvent.setup()
       mount()
@@ -500,7 +500,7 @@ describe('first backup flow', () => {
       expect(screen.getAllByText('2 MB')[0]).toBeVisible()
       expect(screen.getAllByText('Yerel disk')[0]).toBeVisible()
       expect(screen.queryByText(/Yerine geç/)).not.toBeInTheDocument()
-      await user.click((await screen.findAllByRole('button', { name: 'Geri yüklemeyi dene' }))[0])
+      await user.click((await screen.findAllByRole('button', { name: 'Geri yüklemeyi dene' }))[0]!)
       expect(startRestoreVerification).toHaveBeenCalledTimes(1)
       expect(await screen.findByRole('link', { name: 'Ayrıntı' })).toHaveAttribute('href', '/tenants/tenant-a/restores/ver-1')
     })
@@ -511,7 +511,7 @@ describe('first backup flow', () => {
       const user = userEvent.setup()
       mount()
       await start(user)
-      await user.click((await screen.findAllByRole('button', { name: 'Atla' }))[0])
+      await user.click((await screen.findAllByRole('button', { name: 'Atla' }))[0]!)
       expect(screen.getByText('Atlandı.')).toBeVisible()
       expect(startRestoreVerification).not.toHaveBeenCalled()
     })

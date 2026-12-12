@@ -77,7 +77,7 @@ describe('discovery page', () => {
     const alert = screen.getByRole('alert')
     expect(within(alert).queryByText('new_scan_code')).not.toBeInTheDocument()
     expect(screen.queryByText('new_scan_code')).not.toBeInTheDocument()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
     expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText('new_scan_code')).toBeInTheDocument()
   })
   it('warns that a partial scan may be incomplete', async () => {
@@ -127,7 +127,7 @@ describe('discovery page', () => {
   it('offers nobody scan settings: automatic scans and Docker stay on, the interval is shown read-only', async () => {
     mount()
     await screen.findByRole('region', { name: 'SQL Agent' })
-    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
     const details = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
     expect(within(details).queryByLabelText('Tarama ayarları')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Otomatik tarama açık')).not.toBeInTheDocument()

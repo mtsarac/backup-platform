@@ -97,7 +97,7 @@ describe('iş formu', () => {
     next(3)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1]).toMatchObject({
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!).toMatchObject({
       ...pinned,
       configuration: {
         ...source, encrypt: true, trustServerCertificate: false, compressionPolicy: 'Preferred', encryptionPolicy: 'Required', stagingReference: 'default', storagePrefix: '', requiredVerifiedReplicaCount: 1,
@@ -137,7 +137,7 @@ describe('iş formu', () => {
     expect(screen.getByText(/documents/)).toBeInTheDocument()
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration).toMatchObject({
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration).toMatchObject({
       engine: 'file-system', host: 'localhost', port: null, database: 'documents', integratedSecurity: true,
       databaseCredentialReference: null, databaseLogin: null, copyOnly: true,
       files: { paths: ['reports', 'notes.txt'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' },
@@ -155,7 +155,7 @@ describe('iş formu', () => {
     next(3)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration).toMatchObject({ engine: 'mssql', host: 'sql', database: 'ERP', files: null })
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration).toMatchObject({ engine: 'mssql', host: 'sql', database: 'ERP', files: null })
   })
   it('keeps what was typed for each engine when switching engines back and forth', async () => {
     renderPage()
@@ -187,7 +187,7 @@ describe('iş formu', () => {
     next(3)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration).toMatchObject({
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration).toMatchObject({
       engine: 'postgres', port: 5432, integratedSecurity: false, databaseLogin: { userName: 'pg_user', password: 'pg-secret' },
       database: '数'.repeat(21), copyOnly: false, checksumPolicy: 'Preferred',
     })
@@ -252,7 +252,7 @@ describe('iş formu', () => {
     next(2)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    const configuration = vi.mocked(saveBackupJob).mock.calls[0][1].configuration
+    const configuration = vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration
     expect(configuration.destinations).toEqual([{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }])
     expect(configuration.requiredVerifiedReplicaCount).toBe(1)
     expect(configuration).not.toHaveProperty('storageProvider')
@@ -278,7 +278,7 @@ describe('iş formu', () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }])
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }])
   })
   it('tüm bağlantıları sahiplik ve kullanılabilirlikle listeler; kilitli, kapalı, planlanan ve desteklenmeyen hedefleri seçtirmez', async () => {
     vi.mocked(getTenantConnections).mockResolvedValue({ items: [
@@ -323,8 +323,8 @@ describe('iş formu', () => {
     next(2)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: 'conn-central-2', storageExecutionLocation: 'Backend', isPrimary: true }])
-    expect(vi.mocked(saveBackupJob).mock.calls[0][0]).toBe('tenant-a')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration.destinations).toEqual([{ storageProvider: 'central', storageConnectionId: 'conn-central-2', storageExecutionLocation: 'Backend', isPrimary: true }])
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![0]!).toBe('tenant-a')
   })
   it.each(['storage_connection_disabled', 'storage_connection_unavailable'])('sonradan %s hatasında API durumunu yeniler; kimliği korur ve sahte başarı sunmaz', async code => {
     const extra = (overrides = {}) => makeManaged({ id: 'conn-central-2', name: 'Ek merkezi', isDefault: false, ...overrides })
@@ -381,7 +381,7 @@ describe('iş formu', () => {
     fireEvent.change(screen.getByLabelText('Depolama bağlantısı'), { target: { value: 'conn-central' } })
     access.tenantId = 'tenant-b'
     vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ tenantId: 'tenant-b', id: 'b-local', name: 'B Local' })] })
-    vi.mocked(getTenantProviders).mockResolvedValue({ items: [catalog[0]] })
+    vi.mocked(getTenantProviders).mockResolvedValue({ items: [catalog[0]!] })
     rerender(page(cache))
     expect(screen.getByLabelText('İş adı')).toHaveValue('')
     await reach(1)
@@ -399,7 +399,7 @@ describe('adım adım sihirbaz', () => {
     await reach(target)
     const items = within(screen.getByRole('navigation', { name: 'Adımlar' })).getAllByRole('listitem')
     expect(items).toHaveLength(4)
-    items.forEach((item, index) => expect(item).toHaveTextContent(labels[index]))
+    items.forEach((item, index) => expect(item).toHaveTextContent(labels[index]!))
     expect(items.map(item => item.getAttribute('aria-current'))).toEqual(items.map((_, index) => index === target ? 'step' : null))
     expect(screen.queryAllByText(/Neden soruluyor\?/).length).toBeGreaterThan(0)
   })
@@ -514,13 +514,13 @@ describe('adım adım sihirbaz', () => {
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].schedule?.cronExpression).toBe('0 8,20 * * *')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.schedule?.cronExpression).toBe('0 8,20 * * *')
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir: Zamanlama' }))
     fireEvent.click(screen.getByRole('button', { name: 'Elle çalıştır' }))
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(saveBackupJob).mock.calls[1][1].schedule).toBeNull()
+    expect(vi.mocked(saveBackupJob).mock.calls[1]![1]!.schedule).toBeNull()
   })
   it('retention is one of 7, 14, 30 or 90 days or "Hiç silinmesin", 30 days by default, and never raw seconds', async () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
@@ -533,13 +533,13 @@ describe('adım adım sihirbaz', () => {
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].retention).toMatchObject({ enabled: true, keepForSeconds: 7776000 })
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.retention).toMatchObject({ enabled: true, keepForSeconds: 7776000 })
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir: Saklama' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hiç silinmesin' }))
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(saveBackupJob).mock.calls[1][1].retention?.enabled).toBe(false)
+    expect(vi.mocked(saveBackupJob).mock.calls[1]![1]!.retention?.enabled).toBe(false)
   })
   it('encryption defaults to Açık with the recovery key link; turning it off sends Off', async () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
@@ -554,7 +554,7 @@ describe('adım adım sihirbaz', () => {
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Off')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration.encryptionPolicy).toBe('Off')
   })
   it('the storage step starts with one local destination; "Başka hedef ekle" opens more destinations and the copy count', async () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
@@ -568,7 +568,7 @@ describe('adım adım sihirbaz', () => {
     next(2)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    const configuration = vi.mocked(saveBackupJob).mock.calls[0][1].configuration
+    const configuration = vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration
     expect(configuration.destinations).toHaveLength(2)
     expect(configuration.destinations).toEqual(expect.arrayContaining([expect.objectContaining({ storageProvider: 'central', storageConnectionId: null, isPrimary: false })]))
     expect(configuration.requiredVerifiedReplicaCount).toBe(2)

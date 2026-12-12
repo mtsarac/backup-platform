@@ -18,7 +18,8 @@ export const providerTitle = (provider: ProviderDescriptor) => names[provider.pr
 export function autoName(provider: ProviderDescriptor, config: FieldValues, account?: string): string {
   const entry = names[provider.providerType]
   const prefix = entry?.prefix() ?? tx(provider.displayName)
-  const value = account ?? (entry?.key && typeof config[entry.key] === 'string' ? config[entry.key].toString().trim() : '')
+  const configured = entry?.key ? config[entry.key] : undefined
+  const value = account ?? (typeof configured === 'string' ? configured.toString().trim() : '')
   return value ? `${prefix} (${value})` : prefix
 }
 

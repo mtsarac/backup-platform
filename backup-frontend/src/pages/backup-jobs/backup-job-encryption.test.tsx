@@ -62,7 +62,7 @@ describe('encryption switch in the job wizard', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Required')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration.encryptionPolicy).toBe('Required')
   })
 
   it('turning it off sends Off, drops the recovery key link and shows "Kapalı" in the summary', async () => {
@@ -77,7 +77,7 @@ describe('encryption switch in the job wizard', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1].configuration.encryptionPolicy).toBe('Off')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.configuration.encryptionPolicy).toBe('Off')
   })
 })
 

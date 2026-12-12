@@ -80,7 +80,7 @@ it('job detail headings do not skip a level', async () => {
   const { container } = mount()
   await screen.findByRole('heading', { level: 1, name: 'Muhasebe' })
   const levels = [...container.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(h => Number(h.tagName[1]))
-  levels.forEach((level, i) => { if (i > 0) expect(level - levels[i - 1]).toBeLessThanOrEqual(1) })
+  levels.forEach((level, i) => { if (i > 0) expect(level - levels[i - 1]!).toBeLessThanOrEqual(1) })
   const result = await axe.run(container, { runOnly: ['heading-order'] })
   expect(result.violations).toEqual([])
 })

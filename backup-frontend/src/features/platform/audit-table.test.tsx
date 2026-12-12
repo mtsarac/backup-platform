@@ -68,9 +68,9 @@ describe('audit log rows', () => {
 
   it('renders hyphen when tenantId is null and uses a neutral badge for platform admin actors', () => {
     renderPlatform(<AuditTable rows={[entry('plan.created', 1, { tenantId: null, tenantName: null })]} showTenant emptyMessage="yok" />)
-    const row = screen.getAllByRole('row')[1]
+    const row = screen.getAllByRole('row')[1]!
     const cells = within(row).getAllByRole('cell')
-    expect(cells[3]).toHaveTextContent('-')
+    expect(cells[3]!).toHaveTextContent('-')
     expect(within(row).getByText('Platform yöneticisi')).not.toHaveClass('text-warning')
     expect(within(row).getByText('Platform yöneticisi')).toHaveClass('bg-secondary')
   })

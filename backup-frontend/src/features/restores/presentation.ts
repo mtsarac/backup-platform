@@ -64,7 +64,7 @@ export function precheckLabel(checkId: string): string {
     'postgres.restore-permission': tx('Geri yükleme izni'), 'postgres.target': tx('Hedef veritabanı ve mod'), 'postgres.archive-compatibility': tx('Yedek arşivi uyumu'),
     'postgres.verification-scope': tx('Doğrulama kapsamı'), 'postgres.archive-trust': tx('Yedek arşivinin güvenilirliği'), 'postgres.roles': tx('Rol tanımları'),
   }
-  return Object.hasOwn(labels, checkId) ? labels[checkId] : tx('Diğer kontrol ({0})', { '0': safeRestoreCode(checkId) })
+  return Object.hasOwn(labels, checkId) ? labels[checkId]! : tx('Diğer kontrol ({0})', { '0': safeRestoreCode(checkId) })
 }
 export function precheckWarningText(item: { reasonCode: string; message: string }): string {
   const texts: Record<string, string> = {
@@ -94,7 +94,7 @@ export function precheckWarningText(item: { reasonCode: string; message: string 
     'target-relation-unknown': tx('Mevcut veritabanının bu yedeğin veritabanından oluşturulup oluşturulmadığı belirlenemedi.'),
     'target-unrelated-to-backup': tx('Mevcut veritabanı yedeklenen veritabanıyla ilişkili değil (farklı aile GUID’i); üzerine yazma onaylandığı için değiştirilecek.'),
   }
-  return Object.hasOwn(texts, item.reasonCode) ? texts[item.reasonCode] : tx('Bu kontrol bir uyarı bildirdi; teknik ayrıntıları inceleyin.')
+  return Object.hasOwn(texts, item.reasonCode) ? texts[item.reasonCode]! : tx('Bu kontrol bir uyarı bildirdi; teknik ayrıntıları inceleyin.')
 }
 export function describeStartFailure(error: unknown) {
   if (error == null || error instanceof ApiError) return error ?? undefined
@@ -107,7 +107,7 @@ export function describeStartFailure(error: unknown) {
 const checkSeverity: Record<string, number> = { Skipped: 0, Passed: 1, Warning: 2, Failed: 3 }
 export function dedupeChecks(items: RestorePreCheckItem[]): RestorePreCheckItem[] {
   const worst = new Map<string, RestorePreCheckItem>()
-  for (const item of items) { const kept = worst.get(item.checkId); if (!kept || checkSeverity[item.status] > checkSeverity[kept.status]) worst.set(item.checkId, item) }
+  for (const item of items) { const kept = worst.get(item.checkId); if (!kept || checkSeverity[item.status]! > checkSeverity[kept.status]!) worst.set(item.checkId, item) }
   return [...worst.values()]
 }
 

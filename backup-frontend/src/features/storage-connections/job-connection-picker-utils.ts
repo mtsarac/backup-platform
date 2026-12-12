@@ -22,7 +22,7 @@ export function managedStorageDestination(connections: readonly ConnectionView[]
 }
 
 export function primaryDestination(configuration: BackupConfiguration): BackupDestination {
-  return configuration.destinations.find(destination => destination.isPrimary) ?? configuration.destinations[0]
+  return configuration.destinations.find(destination => destination.isPrimary) ?? configuration.destinations[0]!
 }
 
 export function resolveDestinationConnection(destination: BackupDestination, connections: readonly ConnectionView[]) {

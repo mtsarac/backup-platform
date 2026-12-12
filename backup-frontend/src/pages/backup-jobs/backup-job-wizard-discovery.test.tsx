@@ -53,7 +53,7 @@ describe('wizard with discovered databases', () => {
     const calls = vi.mocked(saveBackupJob).mock.calls.map(call => call[1])
     expect(calls.map(input => input.name)).toEqual(['ERP – ERP', 'ERP – CRM'])
     expect(calls[0]).toMatchObject({ agentId: 'agent-a', configuration: { engine: 'mssql', host: 'localhost', port: 1433, database: 'ERP', databaseCredentialReference: 'sql-main', integratedSecurity: false, trustServerCertificate: true } })
-    expect(calls[1].configuration.database).toBe('CRM')
+    expect(calls[1]!.configuration.database).toBe('CRM')
     expect(await screen.findByText('Job listesi')).toBeInTheDocument()
   })
   it('reports per-database results and retries only the failed one', async () => {
@@ -66,7 +66,7 @@ describe('wizard with discovered databases', () => {
     expect(screen.queryByText('Job listesi')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Başarısızları yeniden dene' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
-    expect(vi.mocked(saveBackupJob).mock.calls[2][1].configuration.database).toBe('CRM')
+    expect(vi.mocked(saveBackupJob).mock.calls[2]![1]!.configuration.database).toBe('CRM')
     expect(await screen.findByText('Job listesi')).toBeInTheDocument()
   })
   it('önceden var olan farklı iş, başarısız oluşturmayı başarılı göstermez', async () => {
@@ -81,7 +81,7 @@ describe('wizard with discovered databases', () => {
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
     expect(screen.getByText(/Oluşturulamadı/)).toBeInTheDocument()
     expect(screen.queryByText('Job listesi')).not.toBeInTheDocument()
-    expect(vi.mocked(saveBackupJob).mock.calls[2][3]).toBe(vi.mocked(saveBackupJob).mock.calls[1][3])
+    expect(vi.mocked(saveBackupJob).mock.calls[2]![3]).toBe(vi.mocked(saveBackupJob).mock.calls[1]![3])
   })
   it('yanıtı kaybolan oluşturmayı form değişse de aynı gövde ve anahtarla yeniden dener', async () => {
     vi.mocked(saveBackupJob).mockResolvedValueOnce({} as never).mockRejectedValueOnce(new TypeError('response lost')).mockResolvedValue({} as never)
@@ -95,8 +95,8 @@ describe('wizard with discovered databases', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Başarısızları yeniden dene' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(3))
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[2][1]).toEqual(calls[1][1])
-    expect(calls[2][3]).toBe(calls[1][3])
+    expect(calls[2]![1]).toEqual(calls[1]![1])
+    expect(calls[2]![3]).toBe(calls[1]![3])
   })
   it('keeps manual entry reachable from the start, with its own computer question and validation', async () => {
     mount()
@@ -141,7 +141,7 @@ describe('discovery-first source step', () => {
     next(3)
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1]).toMatchObject({ agentId: 'agent-a', configuration: { engine: 'mssql', host: 'localhost', port: 1433, database: 'CRM', databaseCredentialReference: 'sql-main' } })
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toMatchObject({ agentId: 'agent-a', configuration: { engine: 'mssql', host: 'localhost', port: 1433, database: 'CRM', databaseCredentialReference: 'sql-main' } })
   })
   it('will not move on without a source and says so', async () => {
     mount()
@@ -189,7 +189,7 @@ describe('discovery-first source step', () => {
     next(3)
     fireEvent.click(await screen.findByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][1]).toMatchObject({ configuration: { engine: 'mssql', host: 'localhost\\MSSQLSERVER25', port: null, database: 'ERP', databaseCredentialReference: 'sql-main' } })
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]).toMatchObject({ configuration: { engine: 'mssql', host: 'localhost\\MSSQLSERVER25', port: null, database: 'ERP', databaseCredentialReference: 'sql-main' } })
   })
   it('shows a discovered but unusable instance with its reason instead of hiding it', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)', access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })

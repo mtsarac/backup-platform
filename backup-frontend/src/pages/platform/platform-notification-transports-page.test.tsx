@@ -64,7 +64,7 @@ describe('platform notification transports page', () => {
     vi.mocked(api.updateEmailTransport).mockResolvedValue(email())
     const user = userEvent.setup()
     renderPlatform(<PlatformNotificationTransportsPage />)
-    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[0])
+    await user.click((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' }))[0]!)
     await screen.findByRole('region', { name: 'Teknik ayrıntılar' })
     await user.type(await screen.findByLabelText('Sunucu'), 'smtp.example.com')
     await user.clear(screen.getByLabelText("Bağlantı noktası"))
@@ -84,7 +84,7 @@ describe('platform notification transports page', () => {
     const input = await screen.findByLabelText('Yeni SMTP parolası') as HTMLInputElement
     expect(input.type).toBe('password')
     await user.type(input, SECRET)
-    await user.click(screen.getAllByRole('button', { name: 'Ayarla' })[0])
+    await user.click(screen.getAllByRole('button', { name: 'Ayarla' })[0]!)
     await waitFor(() => expect(api.setEmailSecret).toHaveBeenCalledWith(SECRET))
     await waitFor(() => expect(input.value).toBe(''))
     expect(document.body.innerHTML).not.toContain(SECRET)

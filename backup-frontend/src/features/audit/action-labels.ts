@@ -170,5 +170,5 @@ const actionLabels: Record<string, string> = {
 }
 
 export function auditActionLabel(action: string): string | null {
-  return Object.hasOwn(actionLabels, action) ? actionLabels[action] : null
+  return Object.hasOwn(actionLabels, action) ? actionLabels[action]! : null
 }

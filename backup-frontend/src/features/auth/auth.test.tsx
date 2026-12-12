@@ -46,9 +46,9 @@ beforeEach(() => {
     }
     if (path === '/api/auth/logout') { authenticated = false; halfSession = false; return new Response(null, { status: 204 }) }
     if (path === '/api/auth/session') {
-      if (halfSession) return json({ authenticated: false, restricted: true })
-      if (!authenticated) return json({ authenticated: false })
-      return json({ authenticated: true, user: { userId: 'owner', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } })
+      if (halfSession) return json({ authenticated: false, restricted: true, user: null })
+      if (!authenticated) return json({ authenticated: false, restricted: null, user: null })
+      return json({ authenticated: true, restricted: null, user: { userId: 'owner', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } })
     }
     if (halfSession) return json({}, 403)
     if (!authenticated) return json({}, 401)

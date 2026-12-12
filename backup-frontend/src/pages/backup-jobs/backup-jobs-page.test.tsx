@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.mocked(getBackups).mockImplementation(async (_tenant, filters) => {
     const id = filters?.jobId ?? ''
     const never = neverSucceeded.includes(id)
-    return { items: never ? [] : [makeRun({ id: `run-${id}`, jobId: id, status: 'Succeeded', completedAt: succeeded[id] ?? null })], totalCount: never ? 0 : 1, page: 1, pageSize: 1 }
+    return { items: never ? [] : [makeRun({ id: `run-${id}`, jobId: id, status: 'Succeeded', completedAt: succeeded[id]! ?? null })], totalCount: never ? 0 : 1, page: 1, pageSize: 1 }
   })
   vi.mocked(getBackup).mockResolvedValue(makeRun({ id: 'run-r' }))
 })
@@ -67,7 +67,7 @@ function mount(url = '/tenants/tenant-a/backup-jobs') {
   return render(<QueryClientProvider client={cache}><RouterProvider router={router} /></QueryClientProvider>)
 }
 
-const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)
+const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
 const location = () => screen.getByTestId('location')
 const header = (name: string) => screen.getByRole('columnheader', { name })
 const filter = (name: string) => screen.getByRole('combobox', { name })
@@ -81,13 +81,13 @@ it('shows the jobs in a table with name, computer, database, status, last and ne
   expect(screen.getAllByRole('columnheader').map(item => item.textContent)).toEqual(['Ad', 'Durum', 'Bilgisayar', 'Veritabanı', 'Son yedek', 'Sonraki yedek', 'Oluşturulma'])
   const row = screen.getByRole('row', { name: /Muhasebe/ })
   const cells = within(row).getAllByRole('cell')
-  expect(within(cells[0]).getByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-a')
-  expect(cells[1]).toHaveTextContent('Güncel')
-  expect(cells[2]).toHaveTextContent('Ofis')
-  expect(cells[3]).toHaveTextContent('ERP')
-  expect(cells[4].querySelector('time')).toHaveAttribute('datetime', '2026-11-19T10:00:00Z')
-  expect(cells[5].querySelector('time')).toHaveAttribute('datetime', '2026-12-01T02:00:00Z')
-  expect(cells[6].querySelector('time')).toHaveAttribute('datetime', '2026-10-01T08:00:00Z')
+  expect(within(cells[0]!).getByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-a')
+  expect(cells[1]!).toHaveTextContent('Güncel')
+  expect(cells[2]!).toHaveTextContent('Ofis')
+  expect(cells[3]!).toHaveTextContent('ERP')
+  expect(cells[4]!.querySelector('time')).toHaveAttribute('datetime', '2026-11-19T10:00:00Z')
+  expect(cells[5]!.querySelector('time')).toHaveAttribute('datetime', '2026-12-01T02:00:00Z')
+  expect(cells[6]!.querySelector('time')).toHaveAttribute('datetime', '2026-10-01T08:00:00Z')
 })
 
 it('opens a job on its own page', async () => {
@@ -112,7 +112,7 @@ it('a job created later is at the top, however many jobs there are', async () =>
   vi.mocked(getBackupJobs).mockResolvedValue([...many, makeJob('fresh', 'Yeni iş', 28)])
   mount()
   await ready()
-  expect(names()[0]).toBe('Yeni iş')
+  expect(names()[0]!).toBe('Yeni iş')
 })
 
 it('sorts by a column header: first click one way, second the other way, the choice lives in the URL', async () => {
@@ -217,12 +217,12 @@ it.each([
   succeeded = { 'job-manual': '2026-11-01T00:00:00Z' }
   mount()
   await ready()
-  await waitFor(() => expect(within(screen.getByRole('row', { name: /Dikkatli iş/ })).getAllByRole('cell')[1]).toHaveTextContent('Dikkat gerekiyor'))
+  await waitFor(() => expect(within(screen.getByRole('row', { name: /Dikkatli iş/ })).getAllByRole('cell')[1]!).toHaveTextContent('Dikkat gerekiyor'))
   await userEvent.click(filter('Durum'))
   expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['Tümü', 'Güncel', 'Dikkat gerekiyor', 'İlk yedek bekleniyor', 'Çalışıyor', 'Elle çalışır', 'Pasif'])
   await userEvent.click(await screen.findByRole('option', { name: label }))
   expect(names().toSorted()).toEqual(expected.toSorted())
-  for (const row of screen.getAllByRole('row').slice(1)) expect(within(row).getAllByRole('cell')[1]).toHaveTextContent(label === 'Pasif' ? 'Durduruldu' : label)
+  for (const row of screen.getAllByRole('row').slice(1)) expect(within(row).getAllByRole('cell')[1]!).toHaveTextContent(label === 'Pasif' ? 'Durduruldu' : label)
   expect(location()).toHaveTextContent(/status=/)
 })
 
@@ -323,8 +323,8 @@ it('hides the jobs of revoked computers, and a switch shows them at the end, mut
   expect(names()).toEqual(['Yeni iş', 'Eski iş', 'İptal iş'])
   expect(location()).toHaveTextContent('revoked=true')
   const cells = within(screen.getByRole('row', { name: /İptal iş/ })).getAllByRole('cell')
-  expect(cells[1]).toHaveTextContent('Bilgisayar iptal edildi')
-  expect(cells[2].firstElementChild).toHaveClass('text-muted-foreground')
+  expect(cells[1]!).toHaveTextContent('Bilgisayar iptal edildi')
+  expect(cells[2]!.firstElementChild).toHaveClass('text-muted-foreground')
   fireEvent.click(within(header('Ad')).getByRole('button'))
   expect(names()).toEqual(['Eski iş', 'Yeni iş', 'İptal iş'])
   fireEvent.click(within(header('Ad')).getByRole('button'))

@@ -37,7 +37,7 @@ export function configurationComplete(fields: readonly ConfigField[], values: Fi
 
 export function buildSecretValues(fields: readonly SecretField[], values: Record<string, string>): SecretValues {
   const secret: SecretValues = {}
-  for (const field of fields) if (values[field.name]) secret[field.name] = values[field.name]
+  for (const field of fields) { const value = values[field.name]; if (value) secret[field.name] = value }
   return secret
 }
 

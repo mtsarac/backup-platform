@@ -23,7 +23,7 @@ export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: J
   const form = useJobForm({ prefill, draft, storageConnectionId })
   const { values, save, saveError, errorSteps, setClientErrors } = form
   const [index, setIndex] = useState(draft ? jobSteps.indexOf(draft.step) : 0)
-  const step = jobSteps[index]
+  const step = jobSteps[index]!
   const mounted = useRef(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const last = step === 'review'
@@ -46,7 +46,7 @@ export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: J
   function advance() {
     const found = validateStep(step, values)
     if (Object.keys(found).length) setClientErrors(found)
-    else go(jobSteps[index + 1])
+    else go(jobSteps[index + 1]!)
   }
   function submit() {
     const { firstInvalid } = validateJob(values)
@@ -78,7 +78,7 @@ export function JobWizard({ prefill, draft, storageConnectionId }: { prefill?: J
         {saveError && <ErrorNotice title={tx("İş kaydedilemedi")} error={saveError}
           control={errorSteps.length > 0 ? <div className="flex flex-wrap gap-2">{[...new Set(errorSteps.map(wizardStepOf))].map(item => <Button key={item} type="button" variant="outline" size="sm" aria-label={actionName(tx("Adıma git"), stepLabel(item))} onClick={() => go(item)}>{tx("Adıma git")}</Button>)}</div> : undefined} />}
         <WizardFooter
-          back={index > 0 && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => go(jobSteps[index - 1])}>{tx("Geri")}</Button>}
+          back={index > 0 && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => go(jobSteps[index - 1]!)}>{tx("Geri")}</Button>}
           cancel={<DiscardChangesLink to={form.listPath} dirty={form.dirty && !addingStorage} />}>
           {last ? <Button key="save" type="submit" size="lg" disabled={save.isPending || form.cannotSave}>{save.isPending ? tx('Kaydediliyor…') : form.failedCount > 0 ? tx('Başarısızları yeniden dene') : tx('Kaydet')}</Button> : <Button key="next" type="submit">{tx("İleri")}</Button>}
         </WizardFooter>

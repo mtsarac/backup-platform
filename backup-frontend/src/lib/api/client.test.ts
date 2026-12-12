@@ -93,4 +93,18 @@ describe('browser API contract', () => {
       : new Response(JSON.stringify({ error: 'Too many failed login attempts.' }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '45' } })
     await expect(apiRequest('auth/login', { method: 'POST', json: {} })).rejects.toMatchObject({ status: 429, retryAfterSeconds: 45 })
   })
+  it('surfaces a handled error when a success response does not match the contract', async () => {
+    handle = () => json({ authenticated: 'yes' })
+    await expect(apiRequest('auth/session')).rejects.toMatchObject({ status: 200, code: 'invalid_response' })
+    handle = () => json({ authenticated: false, restricted: null, user: null })
+    await expect(apiRequest('auth/session')).resolves.toEqual({ authenticated: false, restricted: null, user: null })
+  })
+  it('surfaces a handled error when a success response is not JSON', async () => {
+    handle = () => new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })
+    await expect(apiRequest('auth/session')).rejects.toMatchObject({ status: 200, code: 'invalid_response' })
+  })
+  it('surfaces a handled error when the antiforgery response is malformed', async () => {
+    handle = () => json({})
+    await expect(apiRequest('auth/logout', { method: 'POST' })).rejects.toMatchObject({ code: 'invalid_response' })
+  })
 })

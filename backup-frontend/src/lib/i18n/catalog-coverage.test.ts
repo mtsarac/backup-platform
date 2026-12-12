@@ -7,7 +7,25 @@ import { sourceCatalog } from './source-catalog'
 const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}', '!/src/test/**', '!/src/lib/i18n/source-catalog.ts'], { query: '?raw', import: 'default', eager: true })
 const references = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/lib/i18n/source-catalog.ts'], { query: '?raw', import: 'default', eager: true })
 const literal = String.raw`(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|` + '`(?:[^`\\\\\\n$]|\\\\.)*`' + ')'
-const unquote = (quoted: string) => new Function(`return ${quoted}`)() as string
+function unquote(quoted: string): string {
+  const body = quoted.slice(1, -1)
+  return body.replace(/\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|[\s\S])/g, escape => {
+    const code = escape.slice(1)
+    if (code.startsWith('x')) return String.fromCharCode(Number.parseInt(code.slice(1), 16))
+    if (code.startsWith('u{')) return String.fromCodePoint(Number.parseInt(code.slice(2, -1), 16))
+    if (code.startsWith('u')) return String.fromCharCode(Number.parseInt(code.slice(1), 16))
+    switch (code) {
+      case 'n': return '\n'
+      case 'r': return '\r'
+      case 't': return '\t'
+      case 'b': return '\b'
+      case 'f': return '\f'
+      case 'v': return '\v'
+      case '0': return '\0'
+      default: return code
+    }
+  })
+}
 const verbatim: readonly string[] = ['localhost', 'RESTORE VERIFYONLY', 'Europe/Istanbul', 'https://backup.example.com', 'managed', 'central, local', 'managed, tenant', 'MSSQL', 'PostgreSQL', 'Windows', 'Linux', 'central', 'local', 'TR', 'EN']
 const backendSupplied: readonly string[] = ['Disk adı (agent\'ta tanımlı)', 'Private key passphrase', 'Hesap adı', 'S3-compatible object storage', 'SMB / NAS (encrypted SMB 3)', 'Physical site / failure domain', 'Media class (disk, object-storage, tape)', 'HTTPS endpoint', 'Signing region', 'Object Lock (COMPLIANCE or GOVERNANCE)', 'WORM retention days', 'Session token', 'NAS host', 'Share name', 'Domain']
 
@@ -16,8 +34,8 @@ function txLiterals(source: string): string[] {
   const quoted = new RegExp(literal, 'y')
   for (const call of source.matchAll(/\btx\(/g)) {
     let depth = 1
-    for (let i = call.index + call[0].length; i < source.length && depth > 0; i++) {
-      const char = source[i]
+    for (let i = call.index + call[0]!.length; i < source.length && depth > 0; i++) {
+      const char = source[i]!
       if (char === "'" || char === '"' || char === '`') {
         quoted.lastIndex = i
         const match = quoted.exec(source)
@@ -27,8 +45,8 @@ function txLiterals(source: string): string[] {
           if (i < 0) break
           continue
         }
-        if (depth === 1) found.push(unquote(match[0]))
-        i += match[0].length - 1
+        if (depth === 1) found.push(unquote(match[0]!))
+        i += match[0]!.length - 1
       } else if ('([{'.includes(char)) depth++
       else if (')]}'.includes(char)) depth--
       else if (char === ',' && depth === 1) break
@@ -50,10 +68,10 @@ function bareTexts(source: string): string[] {
   const beforeTx = new RegExp(String.raw`\?\s*(${literal})\s*:\s*tx\(`, 'g')
   const afterTx = new RegExp(String.raw`\btx\(${literal}[^()]*\)\s*:\s*(${literal})`, 'g')
   const emptyBranch = new RegExp(String.raw`\?\s*(${literal})\s*:\s*(?:''|"")`, 'g')
-  const texts = [...source.matchAll(attribute), ...source.matchAll(jsxText)].map(match => match[1].trim())
-  for (const re of [beforeTx, afterTx]) for (const match of source.matchAll(re)) texts.push(unquote(match[1]))
+  const texts = [...source.matchAll(attribute), ...source.matchAll(jsxText)].map(match => match[1]!.trim())
+  for (const re of [beforeTx, afterTx]) for (const match of source.matchAll(re)) texts.push(unquote(match[1]!))
   for (const match of source.matchAll(emptyBranch)) {
-    const text = unquote(match[1])
+    const text = unquote(match[1]!)
     if (/[A-ZÇĞİÖŞÜçğıöşü…]/.test(text)) texts.push(text)
   }
   return texts.filter(text => /\p{L}/u.test(text) && !verbatim.includes(text))
@@ -114,7 +132,7 @@ describe('i18n source catalog', () => {
 
   it('translates every text of the backend storage provider descriptors', () => {
     const descriptorSource = readFileSync(resolve(import.meta.dirname, '../../../../backup-backend/src/modules/storage/StorageProviderDescriptor.cs'), 'utf8')
-    const texts = [...descriptorSource.matchAll(/(?:new\("\w+", |StorageProviderTypes\.\w+, )"([^"]+)"/g)].map(match => match[1])
+    const texts = [...descriptorSource.matchAll(/(?:new\("\w+", |StorageProviderTypes\.\w+, )"([^"]+)"/g)].map(match => match[1]!)
     expect(texts.length).toBeGreaterThan(20)
     expect(texts.filter(text => !(text in sourceCatalog))).toEqual([])
   })

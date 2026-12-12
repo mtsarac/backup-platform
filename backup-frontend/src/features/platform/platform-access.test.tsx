@@ -77,7 +77,7 @@ describe('PlatformAdminRoute guard', () => {
   it('renders the platform shell and dashboard for a PlatformAdmin without tenant selector', async () => {
     renderPlatform(null, { routes: tree, user: platformAdmin })
     expect(await screen.findByRole('heading', { name: 'Platform özeti' })).toBeInTheDocument()
-    const nav = screen.getAllByRole('navigation', { name: "Platform gezinme menüsü" })[0]
+    const nav = screen.getAllByRole('navigation', { name: "Platform gezinme menüsü" })[0]!
     for (const name of ['Platform özeti', 'Çalışma alanları', 'Kullanıcılar', 'Yedekleme bilgisayarları', 'Denetim kaydı']) expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: "Depolama" })).toHaveAttribute('href', '/platform/storage')
     expect(within(nav).getByRole('link', { name: "Çalışma alanı arayüzüne dön" })).toHaveAttribute('href', '/')

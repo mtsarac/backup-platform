@@ -32,7 +32,7 @@ describe('SFTP frontend contracts and behaviors', () => {
   it('filters active secret inputs conditionally and marks passphrase optional', () => {
     const pwFields = activeSecretFields('sftp', { authenticationType: 'password' }, secretFields)
     expect(pwFields.map((field) => field.name)).toEqual(['password'])
-    expect(pwFields[0].required).toBe(true)
+    expect(pwFields[0]!.required).toBe(true)
 
     const keyFields = activeSecretFields('sftp', { authenticationType: 'private-key' }, secretFields)
     expect(keyFields.map((field) => field.name)).toEqual(['privateKey', 'passphrase'])
@@ -77,12 +77,12 @@ describe('SFTP frontend contracts and behaviors', () => {
   it('formats connectionOptions for shared picker with and without tenant name', () => {
     const conn = makeConnection({ id: 'sftp-1', name: 'SFTP Primary', tenantName: 'Acme Corp', providerType: 'sftp', providerDisplayName: 'SFTP' })
     const provider = makeProvider({ providerType: 'sftp', displayName: 'SFTP', topology: 'BackendRelayed', executionLocation: 'Backend', supportedOwnerships: ['TenantManaged'] })
-    const [tenantOption] = connectionOptions([conn], [provider], true)
+    const tenantOption = connectionOptions([conn], [provider], true)[0]!
     expect(tenantOption.label).toMatch(/^Acme Corp · SFTP Primary · SFTP · (?:Tenant|Çalışma alanı) yönetimli · Kullanılabilir$/)
-    const [jobOption] = connectionOptions([conn], [provider], false)
+    const jobOption = connectionOptions([conn], [provider], false)[0]!
     expect(jobOption.label).toBe('SFTP Primary · SFTP · Kullanılabilir')
     const platformConnection = { ...conn, ownership: 'PlatformManaged' as const }
     const platformProvider = makeProvider({ ...provider, supportedOwnerships: ['PlatformManaged'] })
-    expect(connectionOptions([platformConnection], [platformProvider])[0].label).toBe('SFTP Primary · SFTP · Platform yönetimli · Kullanılabilir')
+    expect(connectionOptions([platformConnection], [platformProvider])[0]!.label).toBe('SFTP Primary · SFTP · Platform yönetimli · Kullanılabilir')
   })
 })

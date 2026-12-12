@@ -31,7 +31,7 @@ export function AddChannelDialog({ onClose }: { onClose: () => void }) {
   const reset = create.reset
   useEffect(() => reset, [reset])
   const webhook = kind === 'webhook'
-  const hint = targetHints[kind]
+  const hint = targetHints[kind]!
 
   function submit() {
     setError(null)
@@ -73,7 +73,7 @@ export function EditChannelDialog({ channel, onClose }: { channel: NotificationC
   const reset = update.reset
   useEffect(() => reset, [reset])
   const webhook = channel.kind === 'webhook'
-  const hint = targetHints[channel.kind]
+  const hint = targetHints[channel.kind]!
 
   function submit() {
     const value = secret.take()

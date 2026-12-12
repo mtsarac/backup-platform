@@ -53,7 +53,7 @@ export function ProgressStep({ items, names, runIds, settings, base }: { items: 
   return <section aria-labelledby="first-backup-progress" className="space-y-4">
     <h2 id="first-backup-progress" className="text-lg font-semibold text-foreground">{tx('İlk yedek')}</h2>
     <ul className="space-y-4">{items.map(item => <li key={item.key}>
-      <ItemProgress runId={runIds[item.key]} name={names(item)} where={where} onFinished={() => setFinished(previous => new Set(previous).add(item.key))} />
+      <ItemProgress runId={runIds[item.key]!} name={names(item)} where={where} onFinished={() => setFinished(previous => new Set(previous).add(item.key))} />
     </li>)}</ul>
     <Link className="inline-block text-primary hover:underline" to={base}>{allDone ? tx('Ana sayfaya git') : tx('Arka planda devam etsin')}</Link>
   </section>

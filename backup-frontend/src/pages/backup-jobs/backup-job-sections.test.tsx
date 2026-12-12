@@ -71,8 +71,8 @@ describe('editing a section in place', () => {
     fireEvent.change(screen.getByLabelText('Hazır zamanlamalar'), { target: { value: '0 8 * * *' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0][0]).toBe('tenant-a')
-    expect(vi.mocked(saveBackupJob).mock.calls[0][2]).toBe('job-a')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![0]!).toBe('tenant-a')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![2]!).toBe('job-a')
     await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument())
   })
 

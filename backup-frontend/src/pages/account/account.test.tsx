@@ -49,7 +49,7 @@ describe('Account settings', () => {
       ['Hesap', '/account'], ['Oturumlarım', '/account/sessions'], ['Güvenlik', '/account/security'], ['Geçiş anahtarları', '/account/passkeys'],
     ])
     expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent('Güvenlik')
-    expect(within(screen.getAllByRole('navigation', { name: 'Ana gezinme' })[0].closest('aside')!).getByRole('link', { current: 'page' })).toHaveTextContent('Ayarlar')
+    expect(within(screen.getAllByRole('navigation', { name: 'Ana gezinme' })[0]!.closest('aside')!).getByRole('link', { current: 'page' })).toHaveTextContent('Ayarlar')
   })
 
   it.each(['sessions', 'security', 'passkeys'])('redirects the legacy /%s URL to its /account page', async (page) => {

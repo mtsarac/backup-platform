@@ -255,7 +255,7 @@ beforeEach(() => {
   ])
   vi.mocked(ArtifactApi.getArtifact).mockResolvedValue(sampleArtifact)
   vi.mocked(ArtifactApi.listArtifacts).mockResolvedValue({ items: [sampleArtifact, hrArtifact], totalCount: 2, page: 1, pageSize: 100 })
-  vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0], artifacts: [sampleArtifact] }] }))
+  vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0]!, artifacts: [sampleArtifact] }] }))
   vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(sampleRestore)
   vi.mocked(RestoreApi.startRestore).mockResolvedValue(sampleRestore)
 })
@@ -273,7 +273,7 @@ async function closeTechnical() {
 async function technicalWith(text: string | RegExp) {
   const count = screen.getAllByRole('button', { name: 'Teknik ayrıntılar' }).length
   for (let i = 0; i < count; i++) {
-    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[i])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[i]!)
     const region = technicalRegions().find(node => typeof text === 'string' ? node.textContent?.includes(text) : text.test(node.textContent ?? ''))
     if (region) return within(region)
     await closeTechnical()
@@ -376,7 +376,7 @@ describe('RestoresPage', () => {
   it('titles a verification trial by the backup\'s database, tells the sources apart by date, and explains the untouched target', async () => {
     const unnamed = { ...sampleArtifact, databaseName: null }
     vi.mocked(ArtifactApi.getArtifact).mockResolvedValue(unnamed)
-    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0], artifacts: [unnamed] }] }))
+    vi.mocked(BackupApi.getBackup).mockResolvedValue(makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0]!, artifacts: [unnamed] }] }))
     vi.mocked(RestoreApi.getRestores).mockResolvedValue({ ...sampleRestorePage, items: [{ ...sampleRestore, id: 'trial-1', purpose: 'Verification', databaseName: 'bp_verify_a042480e4a9c408f96a1852a850514fc', status: 'Succeeded', targetState: 'NotModified' }] })
     renderWithClient(<RestoresPage />)
     expect(await screen.findByRole('link', { name: 'Doğrulama denemesi: Uygulama' })).toHaveAttribute('href', '/tenants/tenant-a/restores/trial-1')
@@ -674,8 +674,8 @@ async function reachConfirmStep(how: 'new' | 'replace' = 'new') {
   fireEvent.click(continueButton)
   await startButton()
 }
-const twoEligibleAgents: RestoreTargetsResponse = { ...sampleTargets, agents: [sampleTargets.agents[0], { ...sampleTargets.agents[0], agentId: 'agent-3', hostName: 'SQL Server Agent 3' }] }
-const sentPrecheck = () => vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[0][2]
+const twoEligibleAgents: RestoreTargetsResponse = { ...sampleTargets, agents: [sampleTargets.agents[0]!, { ...sampleTargets.agents[0]!, agentId: 'agent-3', hostName: 'SQL Server Agent 3' }] }
+const sentPrecheck = () => vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[0]![2]!
 
 describe('RestoreWizardPage', () => {
   beforeEach(() => {
@@ -861,12 +861,12 @@ describe('RestoreWizardPage', () => {
     const summary = await screen.findByText('Bu sunucunun sertifikasına yine de güven')
     expect(screen.getByText('Bu sunucunun kimliği doğrulanamaz; yalnızca kendi sunucunuz olduğundan eminseniz açın.')).toBeInTheDocument()
     expect(summary.closest('details')).not.toHaveAttribute('open')
-    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[0][2].target.trustServerCertificate).toBe(false)
+    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[0]![2]!.target.trustServerCertificate).toBe(false)
     fireEvent.click(summary)
     fireEvent.click(screen.getByRole('button', { name: 'Güven ve yeniden dene' }))
     await startButton()
     const trusted = { host: 'other-sql', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: true }
-    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[1][2].target).toEqual(trusted)
+    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[1]![2]!.target).toEqual(trusted)
     fireEvent.click(screen.getByRole('button', { name: /Geri yüklemeyi başlat/i }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({ target: trusted, precheckId: 'precheck-1' }), expect.any(String)))
     view.unmount()
@@ -876,7 +876,7 @@ describe('RestoreWizardPage', () => {
     fireEvent.change(screen.getByLabelText(/^Ana Makine \/ Veritabanı Sunucusu/), { target: { value: 'other-sql' } })
     fireEvent.click(screen.getByRole('button', { name: /Devam et/i }))
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(3))
-    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[2][2].target.trustServerCertificate).toBe(false)
+    expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[2]![2]!.target.trustServerCertificate).toBe(false)
   })
 
   it.each(['StorageUnavailable', 'AuthenticationFailed', 'DatabaseUnavailable', 'PreCheckFailed'])('does not offer to trust a certificate for the general %s failure', async (failureCode) => {
@@ -894,7 +894,7 @@ describe('RestoreWizardPage', () => {
     const pgTargets: RestoreTargetsResponse = { ...sampleTargets, engine: 'postgres', targets: [] }
     beforeEach(() => vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue(pgTargets))
     const unnamed = { ...sampleArtifact, databaseName: null }
-    const pgRun = () => makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0], artifacts: [unnamed] }] })
+    const pgRun = () => makeRun({ id: 'run-1', status: 'Succeeded', attempts: [{ ...makeRun().attempts[0]!, artifacts: [unnamed] }] })
 
     async function fillAlternate() {
       fireEvent.change(await screen.findByLabelText(/^PostgreSQL Sunucusu/), { target: { value: 'pg-target' } })
@@ -939,8 +939,8 @@ describe('RestoreWizardPage', () => {
       fireEvent.click(await screen.findByText('Bu sunucunun sertifikasına yine de güven'))
       fireEvent.click(screen.getByRole('button', { name: 'Güven ve yeniden dene' }))
       await startButton()
-      expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[0][2].target).toEqual(expect.objectContaining({ encrypt: true, trustServerCertificate: false }))
-      expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[1][2].target).toEqual(expect.objectContaining({ encrypt: true, trustServerCertificate: true }))
+      expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[0]![2]!.target).toEqual(expect.objectContaining({ encrypt: true, trustServerCertificate: false }))
+      expect(vi.mocked(RestoreApi.startRestorePrecheck).mock.calls[1]![2]!.target).toEqual(expect.objectContaining({ encrypt: true, trustServerCertificate: true }))
     })
 
     const failedWith = (failureCode: string | null, reasonCode: string): RestoreView => ({
@@ -995,29 +995,29 @@ describe('RestoreWizardPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Devam et/i }))
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
     const calls = vi.mocked(RestoreApi.startRestorePrecheck).mock.calls
-    expect(calls[1][2].databaseName).toBe('CorrectedDB')
-    expect(calls[1][3]).not.toBe(calls[0][3])
+    expect(calls[1]![2]!.databaseName).toBe('CorrectedDB')
+    expect(calls[1]![3]!).not.toBe(calls[0]![3]!)
   })
 
   it.each(['CentralStorage', 'BackendRelayed', 'AgentLocal'] as const)('uses the eligible %s agent through precheck and execution', async (sourceAccess) => {
     vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({
       ...sampleTargets,
-      agents: [sampleTargets.agents[1], { ...sampleTargets.agents[0], sourceAccess }],
+      agents: [sampleTargets.agents[1]!, { ...sampleTargets.agents[0]!, sourceAccess }],
     })
     renderWithClient(wizardRoutes, wizardUrl)
     await reachConfirmStep()
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      agentId: 'agent-1', target: sampleTargets.targets[0].target, databaseName: 'SalesDB_restored', mode: 'NewDatabase',
+      agentId: 'agent-1', target: sampleTargets.targets[0]!.target, databaseName: 'SalesDB_restored', mode: 'NewDatabase',
     }), expect.any(String))
     fireEvent.click(screen.getByRole('button', { name: /Geri yüklemeyi başlat/i }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalled())
     expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      agentId: 'agent-1', target: sampleTargets.targets[0].target, precheckId: 'precheck-1',
+      agentId: 'agent-1', target: sampleTargets.targets[0]!.target, precheckId: 'precheck-1',
     }), expect.any(String))
   })
 
   it('blocks an ineligible agent without sending a precheck and allows an eligible selection', async () => {
-    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...twoEligibleAgents, agents: [sampleTargets.agents[1], ...twoEligibleAgents.agents] })
+    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...twoEligibleAgents, agents: [sampleTargets.agents[1]!, ...twoEligibleAgents.agents] })
     renderWithClient(wizardRoutes, wizardUrl)
     const selector = await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' })
     fireEvent.change(selector, { target: { value: 'agent-2' } })
@@ -1100,8 +1100,8 @@ describe('RestoreWizardPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Geri yüklemeyi başlat/i }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0][2].confirmOverwrite).toBeUndefined()
-    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0][2].options).toEqual({ terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true })
+    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0]![2]!.confirmOverwrite).toBeUndefined()
+    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0]![2]!.options).toEqual({ terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true })
   })
 
   describe('when starting the restore fails', () => {
@@ -1115,8 +1115,8 @@ describe('RestoreWizardPage', () => {
       fireEvent.click(retry)
       await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1][3]).toBe(calls[0][3])
-      expect(calls[1][2]).toEqual(calls[0][2])
+      expect(calls[1]![3]!).toBe(calls[0]![3]!)
+      expect(calls[1]![2]!).toEqual(calls[0]![2]!)
     })
     it('uses a new idempotency key after the server rejected the request', async () => {
       vi.mocked(RestoreApi.startRestore).mockRejectedValueOnce(new ApiError(409, { code: 'restore_conflict' })).mockResolvedValueOnce(sampleRestore)
@@ -1127,7 +1127,7 @@ describe('RestoreWizardPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /Geri yüklemeyi başlat/i }))
       await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1][3]).not.toBe(calls[0][3])
+      expect(calls[1]![3]!).not.toBe(calls[0]![3]!)
     })
     it('keeps the same key when a replacement is retried from its confirmation dialog', async () => {
       vi.mocked(RestoreApi.startRestore).mockRejectedValueOnce(new TypeError('network down')).mockResolvedValueOnce(sampleRestore)
@@ -1141,7 +1141,7 @@ describe('RestoreWizardPage', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: /Tekrar dene/i }))
       await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1][3]).toBe(calls[0][3])
+      expect(calls[1]![3]!).toBe(calls[0]![3]!)
     })
   })
 })
@@ -1179,7 +1179,7 @@ describe('file archive restore', () => {
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
   }
-  const twoComputers = () => vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system', agents: [sampleTargets.agents[0], { ...sampleTargets.agents[0], agentId: 'agent-3', hostName: 'Second Agent' }] })
+  const twoComputers = () => vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system', agents: [sampleTargets.agents[0]!, { ...sampleTargets.agents[0]!, agentId: 'agent-3', hostName: 'Second Agent' }] })
 
   it('has the three screens Ne, Nereye and Onay, skipping Kaynak when one computer fits, and runs the check on the way to Onay', async () => {
     renderWithClient(fileWizard, wizardUrl)
@@ -1278,7 +1278,7 @@ describe('file archive restore', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dosyaları geri yükle' }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0][2].confirmOverwrite).toBeUndefined()
+    expect(vi.mocked(RestoreApi.startRestore).mock.calls[0]![2]!.confirmOverwrite).toBeUndefined()
   })
 
   it('restores only selected paths under the alternate folder and discards a check that no longer matches the settings', async () => {
@@ -1315,7 +1315,7 @@ describe('file archive restore', () => {
     fireEvent.click(retry)
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
     const calls = vi.mocked(RestoreApi.startRestorePrecheck).mock.calls
-    expect(calls[1][3]).toBe(calls[0][3])
+    expect(calls[1]![3]!).toBe(calls[0]![3]!)
   })
 
   it('uses a new precheck key after the settings changed', async () => {
@@ -1332,7 +1332,7 @@ describe('file archive restore', () => {
     next()
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
     const calls = vi.mocked(RestoreApi.startRestorePrecheck).mock.calls
-    expect(calls[1][3]).not.toBe(calls[0][3])
+    expect(calls[1]![3]!).not.toBe(calls[0]![3]!)
   })
 
   describe('when starting the restore fails', () => {
@@ -1346,8 +1346,8 @@ describe('file archive restore', () => {
       fireEvent.click(retry)
       await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1][3]).toBe(calls[0][3])
-      expect(calls[1][2]).toEqual(calls[0][2])
+      expect(calls[1]![3]!).toBe(calls[0]![3]!)
+      expect(calls[1]![2]!).toEqual(calls[0]![2]!)
     })
     it('uses a new idempotency key after the server rejected the request', async () => {
       vi.mocked(RestoreApi.startRestore).mockRejectedValueOnce(new ApiError(409, { code: 'restore_conflict' })).mockResolvedValueOnce(sampleRestore)
@@ -1358,7 +1358,7 @@ describe('file archive restore', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Dosyaları geri yükle' }))
       await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1][3]).not.toBe(calls[0][3])
+      expect(calls[1]![3]!).not.toBe(calls[0]![3]!)
     })
     it('keeps the same key when an overwrite is retried from its confirmation dialog', async () => {
       vi.mocked(RestoreApi.startRestore).mockRejectedValueOnce(new TypeError('network down')).mockResolvedValueOnce(sampleRestore)
@@ -1372,7 +1372,7 @@ describe('file archive restore', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: /Tekrar dene/i }))
       await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledTimes(2))
       const calls = vi.mocked(RestoreApi.startRestore).mock.calls
-      expect(calls[1][3]).toBe(calls[0][3])
+      expect(calls[1]![3]!).toBe(calls[0]![3]!)
     })
   })
 

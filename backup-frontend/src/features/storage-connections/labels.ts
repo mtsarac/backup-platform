@@ -43,7 +43,7 @@ const testMessages: Record<string, string> = {
 }
 
 export function testMessage(test: Pick<ConnectionTest, 'code' | 'message'>): string {
-  return test.code && Object.hasOwn(testMessages, test.code) ? testMessages[test.code] : tx('Unknown storage test result.')
+  return test.code && Object.hasOwn(testMessages, test.code) ? testMessages[test.code]! : tx('Unknown storage test result.')
 }
 
 export function testTechnical(test: Pick<ConnectionTest, 'code' | 'message'>): TechnicalItem[] {
@@ -54,7 +54,7 @@ export function testTechnical(test: Pick<ConnectionTest, 'code' | 'message'>): T
 }
 
 export function capabilityLabel(capability: string): string {
-  return Object.hasOwn(capabilityLabels, capability) ? capabilityLabels[capability] : capability
+  return Object.hasOwn(capabilityLabels, capability) ? capabilityLabels[capability]! : capability
 }
 
 export function connectionDisplayName(connection: Pick<ConnectionView, 'name' | 'providerType' | 'isDefault'>): string {
@@ -97,7 +97,7 @@ export function executionLocationLabel(location: ExecutionLocation | null) {
 const providerLabels: Record<string, string> = { get local() { return tx("Agent yerel") }, get central() { return tx("Merkezi depolama") }, sftp: 'SFTP', 'google-drive': 'Google Drive', s3: 'S3', smb: 'SMB / NAS' }
 
 export function storageProviderLabel(providerType: string) {
-  return Object.hasOwn(providerLabels, providerType) ? providerLabels[providerType] : providerType
+  return Object.hasOwn(providerLabels, providerType) ? providerLabels[providerType]! : providerType
 }
 
 export function testModeLabel(mode: TestMode) {

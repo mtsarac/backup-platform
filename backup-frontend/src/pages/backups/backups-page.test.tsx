@@ -47,7 +47,7 @@ describe('run history filters and pagination', () => {
     state.page = { items: [makeRun({ status: 'Succeeded', isSizeAnomaly: true, sizeAnomalyStatus: 'SizeAnomalyWarning', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 2 }),
       makeRun({ id: 'normal-run', status: 'Succeeded', sizeAnomalyStatus: 'Normal', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 0.05 })], totalCount: 2, page: 1, pageSize: 25 }
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    const [warningRow, normalRow] = screen.getAllByRole('row').slice(1)
+    const rows = screen.getAllByRole('row').slice(1); const warningRow = rows[0]!, normalRow = rows[1]!
     expect(within(warningRow).getByText('Boyut anomalisi')).toBeInTheDocument()
     expect(within(warningRow).getByText('Başarılı')).toBeInTheDocument()
     expect(within(normalRow).getByText('Başarılı')).toBeInTheDocument()
@@ -63,16 +63,16 @@ describe('run history filters and pagination', () => {
     ['Available', null],
   ])('shows backup file details and deletion state %s on a successful run', (stateName, note) => {
     const run = makeRun({ status: 'Succeeded' })
-    run.attempts[0].artifacts = [{
+    run.attempts[0]!.artifacts = [{
       id: 'artifact-id', sizeBytes: 2_000_000_000, sourceChecksum: '', artifactChecksum: '', checksumAlgorithm: '',
       createdAt: '2026-10-06T10:00:00Z', replicas: [], backupType: 'Full', cancelDeleteAllowed: false, state: stateName, acceptedAt: null,
       retentionExpiresAt: '2026-12-01T12:00:00Z', retentionPinnedAt: null, deleteAfter: null, deleteReason: null,
-      runId: run.id, jobId: run.jobId, attemptId: run.attempts[0].id,
+      runId: run.id, jobId: run.jobId, attemptId: run.attempts[0]!.id,
       replication: { requiredVerifiedReplicas: 1, verifiedReplicas: 2, destinationCount: 2, status: 'Healthy', policySatisfied: true, destinations: [] },
     }]
     state.page = { items: [run], totalCount: 1, page: 1, pageSize: 25 }
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    const row = within(screen.getAllByRole('row')[1])
+    const row = within(screen.getAllByRole('row')[1]!)
     expect(row.getByText(/2 GB · 2 kopya/)).toBeInTheDocument()
     expect(row.getByText(/Saklama sonu:/)).toBeInTheDocument()
     if (note) expect(row.getByText(note)).toBeInTheDocument()
@@ -103,7 +103,7 @@ describe('run history filters and pagination', () => {
       expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
     }
     expect(screen.getAllByRole('columnheader')).toHaveLength(6)
-    const row = within(screen.getAllByRole('row')[1])
+    const row = within(screen.getAllByRole('row')[1]!)
     expect(row.getByRole('link', { name: 'Günlük SQL yedeği' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-id')
     expect(row.getByText('Çalışıyor')).toBeInTheDocument()
     expect(row.getAllByText(/önce/)).toHaveLength(2)
