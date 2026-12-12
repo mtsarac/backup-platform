@@ -1,8 +1,106 @@
-# Release v0.3.1
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on Keep a Changelog.
+
+## [Unreleased]
+
+### Added
+- install a second agent per host with an instance name
+- frontend: establish neutral design foundation
+- add public product page
+- frontend: streamline panel shells and tenant landing
+- frontend: add shared table for computers
+- expand product page and unify product name
+- add demo request workflow
+- use shared data table for demo requests
+- frontend: align tenant overview and lists
+- unify tenant backup history pages
+- finish tenant backups, restores and shares on shared patterns
+- tenant pages C on shared patterns (storage, notifications, settings, account)
+- platform pages on shared patterns (tenants, users, plans, storage, shares)
+- finish platform pages on shared patterns (tenant detail, wrap keys, subscription history, audit badges)
+- frontend: lint no em dash, no comments and raw h1
+- generate OpenAPI document at build with CI drift check (#561)
+- generate frontend API types from OpenAPI and migrate the agents feature (#562)
+- web: explain the single-tenant membership refusal (#566)
+- generate tenant frontend API types from OpenAPI (#563)
+- type platform API responses and generate platform frontend types (#564)
+- recovery: prove a recovery kit opens a real artifact
+- agent: list file-source folders under allowed roots
+- server: file-browse polling task with server-side path validation
+- frontend: wizard folder picker for file sources
+- default new backup jobs to encryption on (#641)
+- recovery: provision the platform recovery kit at install (#642)
+- default API-omitted encryptionPolicy to Required (#641)
+- api: provision agent mTLS issuer at bootstrap (#644)
+- scripts: add signed agent update publish and retire commands
+- frontend: code-split routes and enforce bundle budget (#686)
+- frontend: password show/hide toggle and skip link on auth pages (#688)
+- frontend: password toggle on security and passkey reauth fields (#688)
+- frontend: add sample privacy policy page (#689)
+- account: disable on deletion request and delete after 30 days (#690)
+
+### Changed
+- frontend: cleanup old components, aliases and lint rule becomes error
+- derive quota and schedule types from generated schemas (#563)
+- reuse the vault request builder for destroy (#588)
+- delete handwritten API request types and document the remaining routes (#565)
+- derive transports and quota policy list types from generated schemas (#565)
+
+### Fixed
+- clear shellcheck SC1007 in the Linux installer scripts
+- let a named Windows agent instance pass its own enrollment bootstrap
+- downloads: add the observed client address next to mDNS host candidates (#511)
+- validate ICE candidates and resolve trusted proxy chains
+- frontend: clarify migration and preserve test viewport
+- use shared product page patterns
+- frontend: update vulnerable websocket dependency
+- address product page review findings
+- align product catalog with translation checks
+- address demo request review findings
+- keep mobile demo preferences view only
+- frontend: apply tenant page review findings
+- frontend: drop em dash placeholder in dashboard row
+- platform pages review findings (pager clamp, mobile view-only tenant detail)
+- keep plan row actions visible at desktop width
+- restore: keep the staged backup readable by the engine service under a restrictive umask (#579)
+- security: enforce single tenant membership and filter backup deletion records (#566)
+- security: refuse a typed database login for another tenant's agent and drop it on refused job updates (#567)
+- security: drop a minted login on every refused job update (#567)
+- security: restrict agent-direct WebRTC candidates and refuse oversized share extensions (#568)
+- security: staged restore files take the staging directory group and are created 0640 (#569)
+- security: standard trusted proxy list, change-password hardening, IPv6 sign-in limit (#570)
+- security: delete replaced job database login and sweep abandoned restore form logins
+- keep unknown notification transport secret keys answering 400 (#564)
+- destroy retired wrap keys irreversibly on every secret provider (#588)
+- destroy tenant wrap keys irreversibly on purge (#594)
+- keep deleting tenants out of the schedule and away-agent jobs out of the sweep batch (#572)
+- update vulnerable .NET dependencies
+- frontend: offer discovered named SQL Server instances in the create wizard
+- frontend: drop orphaned i18n entry for the removed picker hint
+- storage: show stored central backup bytes, warn on them not host disk
+- sftp: show the real SFTP failure cause and unstick direct downloads
+- sftp: name host-key cause on restore and stop deletion-failed headline
+- test: make R1 crash-outage phase pass
+- scheduling: add Quartz 4.9 fired trigger occurrence columns
+- agent: recover a rejected identity on Windows reinstall
+- scripts: send an Idempotency-Key when A1 creates a backup job
+- frontend: show pointer cursor on clickable elements
+- scripts: repeatable VM lab setup and clear bandwidth preflight errors
+- frontend: compress and cache assets, add SEO files and full favicon set (#685)
+- frontend: add generated favicon PNG and ICO files (#685)
+- frontend: pointer cursor on select field labels and nav footer controls (#682)
+- frontend: runtime validation, guarded theme storage, noUncheckedIndexedAccess (#687)
+- frontend: lazy-load API contract validation to keep entry bundle under gate (#687)
+- frontend: match contract generation and formats to real API responses (#687)
+
+## [0.3.1] - 2026-12-04
 
 Agent packages use the same `0.minor.patch` version scheme. Agents on the earlier `1.0.x` series do not update to `0.x` automatically and must be reinstalled.
 
-## Changes since the quota and central-storage work began
+### Changes since the quota and central-storage work began
 
 - The theme control in every header is one button that cycles system, light and dark; its name and tooltip state the current mode and the next one.
 - Disabling a backup job cancels its queued and retry-pending runs and stops retries of its failed runs (a manual retry answers `409` with `reason: job_disabled`). A run already executing finishes.
