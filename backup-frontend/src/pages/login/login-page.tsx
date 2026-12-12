@@ -428,6 +428,7 @@ export function LoginPage() {
                 {tx('Geçiş anahtarı ile giriş yap')}
               </Button>
               <Link className="block text-center text-sm text-primary underline-offset-4 hover:underline" to="/forgot-password">{tx('Şifremi unuttum')}</Link>
+              <Link className="flex min-h-11 items-center justify-center text-sm text-primary underline-offset-4 hover:underline" to={ROUTES.PRIVACY}>{tx('Gizlilik politikası')}</Link>
             </Card>
           )}
       </AuthLayout>

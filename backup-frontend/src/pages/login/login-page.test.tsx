@@ -35,7 +35,10 @@ describe('Sign-in page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
-
+  it('links to the privacy policy', () => {
+    render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Gizlilik politikası' })).toHaveAttribute('href', '/privacy')
+  })
   it('accepts an email address as the login identifier', async () => {
     loginMock.mockResolvedValueOnce(undefined)
     render(<MemoryRouter><LoginPage /></MemoryRouter>)

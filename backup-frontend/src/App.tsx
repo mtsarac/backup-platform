@@ -7,6 +7,7 @@ import { QueryState } from './components/data/query-state'
 import { useAuth } from './features/auth/use-auth'
 import { TenantProvider } from './features/tenancy/tenant-provider'
 import { ProductPage } from './pages/product/product-page'
+import { PrivacyPage } from './pages/privacy/privacy-page'
 import { LoginPage } from './pages/login/login-page'
 import { Button } from './components/ui/button'
 import { RouteError } from './components/layout/route-error'
@@ -32,6 +33,7 @@ export function AppRoutes() {
   if (error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={error} /><Button onClick={refresh}>{tx("Tekrar dene")}</Button></div>
   return <Suspense fallback={<div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>}><Routes>
     <Route path="/login" element={<LoginPage />} />
+    <Route path="/privacy" element={<PrivacyPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route path="/verify-email" element={<VerifyEmailPage />} />
