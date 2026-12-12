@@ -39,7 +39,7 @@ beforeEach(() => {
       if (passwordChangeRequired) return json({ passwordChangeRequired: true })
       return new Response(null, { status: 204 })
     }
-    if (path === '/api/auth/passkeys/login/options' || path === '/api/auth/passkeys/second-factor/options') return json({ options: passkeyOptions, challengeId: 'challenge-123' })
+    if (path === '/api/auth/passkeys/login/options' || path === '/api/auth/passkeys/second-factor/options') return json({ options: passkeyOptions, challengeId: '44444444-4444-4444-8444-444444444444' })
     if (path === '/api/auth/passkeys/login' || path === '/api/auth/passkeys/second-factor') {
       authenticated = true
       return new Response(null, { status: 204 })
@@ -48,13 +48,13 @@ beforeEach(() => {
     if (path === '/api/auth/session') {
       if (halfSession) return json({ authenticated: false, restricted: true, user: null })
       if (!authenticated) return json({ authenticated: false, restricted: null, user: null })
-      return json({ authenticated: true, restricted: null, user: { userId: 'owner', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } })
+      return json({ authenticated: true, restricted: null, user: { userId: '11111111-1111-4111-8111-111111111111', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } })
     }
     if (halfSession) return json({}, 403)
     if (!authenticated) return json({}, 401)
-    if (path === '/api/me/tenants') return json([{ tenantId: 'tenant-a', name: 'Tenant A' }])
+    if (path === '/api/me/tenants') return json([{ tenantId: '22222222-2222-4222-8222-222222222222', name: 'Tenant A' }])
     if (path.startsWith('/api/notifications/in-app')) return json([])
-    return json({ userId: 'owner', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false })
+    return json({ userId: '11111111-1111-4111-8111-111111111111', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false })
   }))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -115,7 +115,7 @@ describe('cookie session UI', () => {
     } })
     expect(assertionRequest.method).toBe('POST')
     expect(await assertionRequest.clone().json()).toEqual({
-      challengeId: 'challenge-123',
+      challengeId: '44444444-4444-4444-8444-444444444444',
       response: { id: 'credential-id', rawId: 'BAU', type: 'public-key', response: { authenticatorData: 'Bg', clientDataJSON: 'Bw', signature: 'CA', userHandle: 'CQ' } },
       ...(rememberMe === undefined ? {} : { rememberMe }),
     })
@@ -196,7 +196,7 @@ describe('cookie session UI', () => {
     render(
       <QueryClientProvider client={cache}>
         <ThemeProvider>
-          <MemoryRouter initialEntries={['/tenants/tenant-a/settings?tab=general']}>
+          <MemoryRouter initialEntries={['/tenants/22222222-2222-4222-8222-222222222222/settings?tab=general']}>
             <AuthProvider>
               <LocationEcho />
               <AppRoutes />
@@ -212,7 +212,7 @@ describe('cookie session UI', () => {
     await userEvent.type(screen.getByLabelText(/^Şifre( \*)?$/), 'typed-password')
     await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
 
-    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/tenants/tenant-a/settings?tab=general'))
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/tenants/22222222-2222-4222-8222-222222222222/settings?tab=general'))
 
     await userEvent.click(screen.getByRole('button', { name: 'Go Account' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Çıkış' }))
@@ -222,7 +222,7 @@ describe('cookie session UI', () => {
     await userEvent.type(screen.getByLabelText(/^Şifre( \*)?$/), 'typed-password')
     await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
 
-    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/tenants/tenant-a'))
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/tenants/22222222-2222-4222-8222-222222222222'))
     expect(screen.getByTestId('loc')).not.toHaveTextContent('/account')
     cache.clear()
   })
