@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,7 +14,7 @@ vi.mock('@/features/platform/api')
 vi.mock('@/features/platform/storage/api')
 vi.mock('@/features/storage-connections/api')
 
-const tree = <Route path="/platform" element={<><PlatformSidebar /><Outlet /></>}>{platformRoutes}</Route>
+const tree = <Route path="/platform" element={<><PlatformSidebar /><Suspense fallback={null}><Outlet /></Suspense></>}>{platformRoutes}</Route>
 const menuEntry = () => screen.getAllByRole('link', { name: 'Depolama' })[0]
 
 beforeEach(() => {

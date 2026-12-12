@@ -8,6 +8,7 @@ trap cleanup EXIT
 mkdir -p "$tmp/certs" "$tmp/html"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/certs/key.pem" -out "$tmp/certs/cert.pem" -days 1 -subj /CN=localhost 2>/dev/null
 echo ok > "$tmp/html/index.html"
+head -c 4096 /dev/zero | tr '\0' 'a' > "$tmp/html/app.js"
 cat > "$tmp/api.conf" <<'C'
 server { listen 5000; client_max_body_size 0; location / { add_header X-Seen-Xff "$http_x_forwarded_for" always; add_header X-Seen-Cert "$http_x_client_cert" always; return 200 "api $request_uri"; } }
 C
@@ -23,6 +24,7 @@ fail=0
 check() { if ! grep -qi "$2" <<<"$1"; then echo "FAIL: missing $2"; fail=1; fi; }
 spa=$(curl -ksi "https://127.0.0.1:$port/")
 for h in "content-security-policy:.*frame-ancestors 'none'" "strict-transport-security:" "x-content-type-options: nosniff" "x-frame-options: DENY" "referrer-policy: no-referrer"; do check "$spa" "$h"; done
+check "$(curl -ks -D - -o /dev/null -H 'Accept-Encoding: gzip' "https://127.0.0.1:$port/app.js")" "content-encoding: gzip"
 api=$(curl -ksi -H 'X-Forwarded-For: 6.6.6.6' "https://127.0.0.1:$port/api/features")
 seen=$(grep -i '^x-seen-xff:' <<<"$api" | tr -d '\r' | sed 's/^[^:]*: *//')
 if [ -z "$seen" ] || grep -q 6.6.6.6 <<<"$seen" || [[ "$seen" == *,* ]]; then echo "FAIL: forwarded-for reached API as '$seen'"; fail=1; fi

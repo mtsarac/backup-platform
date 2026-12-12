@@ -1,34 +1,36 @@
+import { lazy, Suspense } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/auth/protected-route'
 import { PlatformAdminRoute } from './components/auth/platform-admin-route'
-import { AppShell } from './components/layout/app-shell'
-import { AccountShell } from './components/layout/account-shell'
-import { AccountLayout } from './pages/account/account-layout'
-import { AccountPage } from './pages/account/account-page'
-import { PlatformShell } from './components/layout/platform-shell'
 import { QueryState } from './components/data/query-state'
 import { useAuth } from './features/auth/use-auth'
 import { TenantProvider } from './features/tenancy/tenant-provider'
 import { ProductPage } from './pages/product/product-page'
 import { LoginPage } from './pages/login/login-page'
-import { TenantLandingPage } from './pages/tenancy/tenant-landing-page'
-import { ForgotPasswordPage } from './pages/login/forgot-password-page'
-import { ResetPasswordPage } from './pages/login/reset-password-page'
-import { VerifyEmailPage } from './pages/login/verify-email-page'
-import { SessionsPage } from './pages/login/sessions-page'
-import { SecurityPage } from './pages/login/security-page'
-import { PasskeysPage } from './pages/login/passkeys-page'
 import { Button } from './components/ui/button'
 import { RouteError } from './components/layout/route-error'
 import { platformRoutes, tenantRoutes } from './route-tables'
+
+const AppShell = lazy(() => import('./components/layout/app-shell').then((m) => ({ default: m.AppShell })))
+const AccountShell = lazy(() => import('./components/layout/account-shell').then((m) => ({ default: m.AccountShell })))
+const AccountLayout = lazy(() => import('./pages/account/account-layout').then((m) => ({ default: m.AccountLayout })))
+const AccountPage = lazy(() => import('./pages/account/account-page').then((m) => ({ default: m.AccountPage })))
+const PlatformShell = lazy(() => import('./components/layout/platform-shell').then((m) => ({ default: m.PlatformShell })))
+const TenantLandingPage = lazy(() => import('./pages/tenancy/tenant-landing-page').then((m) => ({ default: m.TenantLandingPage })))
+const ForgotPasswordPage = lazy(() => import('./pages/login/forgot-password-page').then((m) => ({ default: m.ForgotPasswordPage })))
+const ResetPasswordPage = lazy(() => import('./pages/login/reset-password-page').then((m) => ({ default: m.ResetPasswordPage })))
+const VerifyEmailPage = lazy(() => import('./pages/login/verify-email-page').then((m) => ({ default: m.VerifyEmailPage })))
+const SessionsPage = lazy(() => import('./pages/login/sessions-page').then((m) => ({ default: m.SessionsPage })))
+const SecurityPage = lazy(() => import('./pages/login/security-page').then((m) => ({ default: m.SecurityPage })))
+const PasskeysPage = lazy(() => import('./pages/login/passkeys-page').then((m) => ({ default: m.PasskeysPage })))
 
 export function AppRoutes() {
   useLanguage()
   const { isAuthenticated, isLoading, error, refresh } = useAuth()
   if (isLoading) return <div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>
   if (error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={error} /><Button onClick={refresh}>{tx("Tekrar dene")}</Button></div>
-  return <Routes>
+  return <Suspense fallback={<div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -50,7 +52,7 @@ export function AppRoutes() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Route>
-  </Routes>
+  </Routes></Suspense>
 }
 const router = createBrowserRouter([{ path: '*', element: <AppRoutes />, errorElement: <RouteError /> }])
 
