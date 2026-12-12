@@ -257,7 +257,7 @@ describe('Sign-in page', () => {
     const confirm = screen.getByLabelText(/^Yeni şifre \(tekrar\)( \*)?$/)
     const toggles = screen.getAllByRole('button', { name: 'Şifreyi göster' })
     expect(toggles).toHaveLength(3)
-    await userEvent.click(toggles[1])
+    await userEvent.click(toggles[1]!)
     expect(next).toHaveAttribute('type', 'text')
     expect(current).toHaveAttribute('type', 'password')
     expect(confirm).toHaveAttribute('type', 'password')
