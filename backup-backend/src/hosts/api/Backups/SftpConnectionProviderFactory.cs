@@ -57,6 +57,7 @@ public sealed class SftpConnectionProviderFactory(SftpNetworkOptions network)
         {
             throw;
         }
+        catch (SecretUndecryptableException) { throw; }
         catch (Exception)
         {
             throw InvalidCredentials();

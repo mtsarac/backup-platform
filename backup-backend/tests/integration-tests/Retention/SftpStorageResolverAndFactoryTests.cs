@@ -42,6 +42,32 @@ public sealed class SftpStorageResolverAndFactoryTests
     }
 
     [Fact]
+    public async Task SftpProviderPropagatesAnUndecryptableSecretInsteadOfAccessDenied()
+    {
+        var factory = new SftpConnectionProviderFactory(Network);
+        var connection = CreateConnection(TenantA, Guid.NewGuid(), "password", enabled: true);
+        var provider = factory.Create(connection, new FakeSecretProvider(undecryptable: true));
+
+        await Assert.ThrowsAsync<SecretUndecryptableException>(() =>
+            provider.ExistsAsync(new StorageObjectKey($"tenants/{TenantA.Value:N}/backup.bin"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task NetworkReadFieldsPropagatesAnUndecryptableSecretInsteadOfAuthenticationFailed()
+    {
+        var connectionId = Guid.NewGuid();
+        var connection = new StorageConnection(connectionId, TenantA, "Test S3", StorageProviderTypes.S3, StorageOwnership.TenantManaged,
+            StorageQuotaScopes.Tenant, new Dictionary<string, string>
+            {
+                ["endpoint"] = "https://s3.example.test", ["bucket"] = "backups", ["region"] = "eu-test-1"
+            }, isDefault: false, DateTimeOffset.UtcNow);
+        connection.AttachSecret($"sc-{connectionId:N}-1234567890ab", ["accessKey", "secretKey"], DateTimeOffset.UtcNow);
+
+        await Assert.ThrowsAsync<SecretUndecryptableException>(() =>
+            NetworkStorageConnectionProviderFactory.ReadFieldsAsync(connection, new FakeSecretProvider(undecryptable: true), CancellationToken.None).AsTask());
+    }
+
+    [Fact]
     public async Task ResolverEnforcesTenantIsolationForPersistedSftpConnections()
     {
         var connectionIdA = Guid.NewGuid();
@@ -117,12 +143,16 @@ public sealed class SftpStorageResolverAndFactoryTests
         return connection;
     }
 
-    private sealed class FakeSecretProvider(Dictionary<string, string>? values = null) : ISecretProvider
+    private sealed class FakeSecretProvider(Dictionary<string, string>? values = null, bool undecryptable = false) : ISecretProvider
     {
         private readonly Dictionary<string, string> _values = values ?? [];
 
         public ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken)
         {
+            if (undecryptable)
+            {
+                throw new SecretUndecryptableException();
+            }
             if (_values.TryGetValue(reference.Name, out var value))
             {
                 return ValueTask.FromResult(new SecretValue(value));

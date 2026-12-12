@@ -5,6 +5,8 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Storage;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using BackupPlatform.StorageProviders.Central;
 using BackupPlatform.StorageProviders.Local;
 
@@ -146,7 +148,16 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "The SFTP storage connection is not available.");
             var secrets = scope.ServiceProvider.GetRequiredService<ISecretProvider>();
             var provider = factory.Create(record.Connection, secrets);
-            return await operation(provider, cancellationToken);
+            try
+            {
+                return await operation(provider, cancellationToken);
+            }
+            catch (SecretUndecryptableException)
+            {
+                await StorageSecretReauthorizationMarker.MarkAsync(
+                    scope.ServiceProvider.GetRequiredService<DbContextOptions<PlatformDbContext>>(), record.Connection);
+                throw StorageSecretReauthorizationMarker.Undecryptable();
+            }
         }
     }
 
@@ -219,7 +230,17 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
             var record = await scope.ServiceProvider.GetRequiredService<IStorageConnectionPlatformStore>().FindAsync(connectionId, tenantId, token);
             if (record?.Connection is not { } connection || connection.TenantId != tenantId || connection.ProviderType != providerType)
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage connection is unavailable.");
-            return await operation(factory.Create(connection, scope.ServiceProvider.GetRequiredService<ISecretProvider>()), token);
+            var provider = factory.Create(connection, scope.ServiceProvider.GetRequiredService<ISecretProvider>());
+            try
+            {
+                return await operation(provider, token);
+            }
+            catch (SecretUndecryptableException)
+            {
+                await StorageSecretReauthorizationMarker.MarkAsync(
+                    scope.ServiceProvider.GetRequiredService<DbContextOptions<PlatformDbContext>>(), connection);
+                throw StorageSecretReauthorizationMarker.Undecryptable();
+            }
         }
     }
 }

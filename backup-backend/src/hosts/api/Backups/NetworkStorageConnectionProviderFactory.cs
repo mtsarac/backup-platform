@@ -50,6 +50,7 @@ public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory c
             return fields;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (SecretUndecryptableException) { throw; }
         catch (Exception) { throw new StorageException(StorageFailureKind.AuthenticationFailed, "The storage credentials could not be loaded."); }
     }
 }
