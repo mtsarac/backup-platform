@@ -117,7 +117,7 @@ function ProtectedData({ rows, revokedRows, agents, base }: { rows: ProtectionRo
         ? <DataTable rows={[]} columns={columns} keyExtractor={row => row.job.id} caption={tx('Korunan veriler')} emptyMessage={tx('Korunan verileriniz burada görünecek.')} />
         : [...groups].map(([agentId, items]) => {
           const connectivity = agents.find(agent => agent.agentId === agentId)?.connectivity ?? 'unknown'
-          const name = items[0].job.agentName ?? agentId
+          const name = items[0]!.job.agentName ?? agentId
           const sorted = items.toSorted((a, b) => Number(b.baseStatus === 'attention') - Number(a.baseStatus === 'attention') || a.score - b.score || a.job.name.localeCompare(b.job.name))
           return <Section key={agentId} title={name} headingLevel={3} actions={<StatusBadge status={connectivity} />}>
             <DataTable rows={sorted} columns={columns} keyExtractor={row => row.job.id} caption={tx('Korunan veriler · {0}', { '0': name })} emptyMessage="" />

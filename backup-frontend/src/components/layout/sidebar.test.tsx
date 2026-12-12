@@ -19,7 +19,7 @@ vi.mock('@/hooks/use-theme', () => ({ useTheme: () => ({ theme: 'system', resolv
 beforeEach(() => { access.isPlatformAdmin = false })
 
 const base = '/tenants/tenant-a'
-const nav = () => screen.getAllByRole('navigation')[0]
+const nav = () => screen.getAllByRole('navigation')[0]!
 
 describe('Tenant sidebar', () => {
   it('shows exactly five headingless items with their URLs', () => {

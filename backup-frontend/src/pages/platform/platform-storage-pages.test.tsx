@@ -63,7 +63,7 @@ beforeEach(() => {
 })
 
 async function editFirstPolicy() {
-  await userEvent.click(screen.getAllByRole('button', { name: /^İşlemler/ })[0])
+  await userEvent.click(screen.getAllByRole('button', { name: /^İşlemler/ })[0]!)
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Düzenle' }))
 }
 
@@ -260,15 +260,15 @@ describe('Platform Quota Policies Page and Dialog', () => {
     ] })
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     await screen.findByText('Zeta')
-    const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)
-    expect(names()[0]).toContain('Zeta')
+    const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
+    expect(names()[0]!).toContain('Zeta')
     fireEvent.click(within(screen.getByRole('columnheader', { name: 'Politika' })).getByRole('button'))
-    expect(names()[0]).toContain('Alfa')
+    expect(names()[0]!).toContain('Alfa')
     fireEvent.change(screen.getByRole('searchbox', { name: 'Politika ara' }), { target: { value: 'yok' } })
     fireEvent.blur(screen.getByRole('searchbox', { name: 'Politika ara' }))
     expect(screen.getByText('Aramayla eşleşen kayıt yok.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
-    expect(names()[0]).toContain('Alfa')
+    expect(names()[0]!).toContain('Alfa')
   })
 
   it('states in both languages that scope and enforcement never relax a finite package', async () => {
@@ -309,7 +309,7 @@ describe('Platform Quota Policies Page and Dialog', () => {
     expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Yeni politika' })).not.toBeInTheDocument()
     const buttons = screen.getAllByRole('button', { name: 'Yeni politika' })
     expect(buttons).toHaveLength(1)
-    await userEvent.click(buttons[0])
+    await userEvent.click(buttons[0]!)
     expect(await screen.findByRole('dialog')).toHaveTextContent('Yeni kota politikası')
     unmount()
 
@@ -341,7 +341,7 @@ describe('Platform Quota Policies Page and Dialog', () => {
     const scopeSelect = screen.getByLabelText(/Depolama kapsamı/i)
     await user.selectOptions(scopeSelect, 'providerType')
 
-    expect(screen.getAllByText(/(?:Provider|Sağlayıcı) Anahtarları/i)[0]).toBeInTheDocument()
+    expect(screen.getAllByText(/(?:Provider|Sağlayıcı) Anahtarları/i)[0]!).toBeInTheDocument()
 
     const submitBtn = screen.getByRole('button', { name: 'Oluştur' })
     await user.click(submitBtn)
@@ -490,9 +490,9 @@ describe('Platform Quota Policies Page and Dialog', () => {
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
     expect((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' })).length).toBe(2)
     expect(screen.queryByText('Kota kapsamı: managed, tenant')).not.toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0])
-    await user.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[1])
-    const [first, second] = screen.getAllByRole('region', { name: 'Teknik ayrıntılar' })
+    await user.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
+    await user.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[1]!)
+    const regions = screen.getAllByRole('region', { name: 'Teknik ayrıntılar' }); const first = regions[0]!, second = regions[1]!
     expect(within(first).getByText('Kota kapsamı: managed, tenant')).toBeInTheDocument()
     expect(within(first).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
     expect(within(second).getByText('Depolama bağlantısı: 3f2b8c1e-0d4a-4b6e-9a7c-5e1d2f3a4b5c')).toBeInTheDocument()

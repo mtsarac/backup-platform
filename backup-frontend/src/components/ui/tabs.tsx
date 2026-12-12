@@ -30,7 +30,7 @@ export function Tabs<T extends string>({ label, value, onChange, items, idPrefix
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
     if (!step && event.key !== 'Home' && event.key !== 'End') return
     event.preventDefault()
-    const next = enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (index + step + enabled.length) % enabled.length]
+    const next = enabled[event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : (index + step + enabled.length) % enabled.length]!
     onChange(next.value)
     refs.current.get(next.value)?.focus()
   }

@@ -246,7 +246,7 @@ describe('Backup computer page', () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
     await section.findByRole('link', { name: 'Zeta' })
-    const names = () => section.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)
+    const names = () => section.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
     expect(names()).toEqual(['Zeta', 'Alfa'])
     fireEvent.click(within(section.getByRole('columnheader', { name: 'Yedekleme işi' })).getByRole('button'))
     expect(names()).toEqual(['Alfa', 'Zeta'])

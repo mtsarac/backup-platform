@@ -60,7 +60,7 @@ export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSucce
     : reasons.includes('no_verified_replica') || reasons.includes('replicas_missing') ? 'replica'
     : reasons.includes('restore_failed') ? 'restoreFailed' : null
   const noteReason = ['attention', 'current', 'running'].includes(status) ? reasons.find(reason => reason in notes) : undefined
-  return { job, days, status, baseStatus, percent: running ? percent ?? null : null, score: health.score, hasSucceeded, lastSuccessId, lastSuccessAt, offline, topic, note: noteReason ? notes[noteReason]() : null }
+  return { job, days, status, baseStatus, percent: running ? percent ?? null : null, score: health.score, hasSucceeded, lastSuccessId, lastSuccessAt, offline, topic, note: noteReason ? notes[noteReason]!() : null }
 }
 
 export function countRows(rows: readonly ProtectionRow[]) {
@@ -126,7 +126,7 @@ export function lastSucceededDay(days: readonly StripDay[]): string | null {
 
 export function formatDay(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
-  return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(new Date(year, month - 1, day))
+  return new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(new Date(year!, month! - 1, day!))
 }
 
 export function dayWord(status: string): string {

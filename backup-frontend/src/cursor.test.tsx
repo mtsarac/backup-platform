@@ -20,7 +20,7 @@ function cursorRules(): string {
   const css = readFileSync(path, 'utf8')
   const rules: string[] = []
   for (const match of css.matchAll(/([^{}]+)\{\s*cursor:\s*(pointer|not-allowed);?\s*\}/g)) {
-    rules.push(`${match[1].trim()}{cursor:${match[2]}}`)
+    rules.push(`${match[1]!.trim()}{cursor:${match[2]!}}`)
   }
   return rules.join('\n')
 }

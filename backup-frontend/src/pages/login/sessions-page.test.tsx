@@ -37,7 +37,7 @@ describe('session management', () => {
     expect(screen.getByText('Mobil Safari · iOS')).toBeInTheDocument()
     expect(screen.getByText('Bilinmeyen cihaz')).toBeInTheDocument()
     expect(screen.queryByText(CH)).not.toBeInTheDocument()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[1])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[1]!)
     expect(screen.getByText(CH, { exact: false })).toBeInTheDocument()
   })
 

@@ -12,7 +12,7 @@ function tokensIn(selector: string): Tokens {
   const block = css.slice(start, css.indexOf('}', start))
   const out: Tokens = {}
   for (const m of block.matchAll(/--([\w-]+):\s*oklch\(([\d.]+)(?:\s+([\d.]+))?(?:\s+([\d.]+))?\)/g)) {
-    out[m[1]] = { l: Number(m[2]), c: Number(m[3] ?? 0), h: Number(m[4] ?? 0) }
+    out[m[1]!] = { l: Number(m[2]), c: Number(m[3] ?? 0), h: Number(m[4] ?? 0) }
   }
   return out
 }
@@ -41,21 +41,21 @@ function ratio(fg: Rgb, bg: Rgb): number {
 function over(fg: Rgb, alpha: number, bg: Rgb): Rgb {
   const enc = (v: number) => (0.0031308 > v ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
   const dec = (v: number) => (0.04045 > v ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-  const blend = (i: number) => dec(alpha * enc(fg[i]) + (1 - alpha) * enc(bg[i]))
+  const blend = (i: number) => dec(alpha * enc(fg[i]!) + (1 - alpha) * enc(bg[i]!))
   return [blend(0), blend(1), blend(2)]
 }
 
 describe('light theme text contrast', () => {
   const light = tokensIn(':root {')
   it('muted-foreground passes 4.5:1 on every surface it renders on', () => {
-    const fg = linear(light['muted-foreground'])
+    const fg = linear(light['muted-foreground']!)
     for (const name of ['background', 'card', 'popover', 'muted', 'secondary', 'accent', 'sidebar']) {
-      expect(ratio(fg, linear(light[name])), name).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(fg, linear(light[name]!)), name).toBeGreaterThanOrEqual(4.5)
     }
   })
   it('destructive text passes 4.5:1 on white, muted, and its own 10 and 20 percent tints', () => {
-    const fg = linear(light['destructive'])
-    const bases = [light['background'], light['muted']]
+    const fg = linear(light['destructive']!)
+    const bases = [light['background']!, light['muted']!]
     for (const base of bases) {
       const bg = linear(base)
       expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5)

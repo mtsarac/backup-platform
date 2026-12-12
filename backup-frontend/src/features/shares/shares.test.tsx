@@ -226,7 +226,7 @@ function LocationSearch() {
 
 
 const attemptPage = (items: DownloadAttemptView[], totalCount = items.length) => ({ items, totalCount, page: 1, pageSize: 25 })
-const attemptCalls = () => request.mock.calls.map(call => String(call[0])).filter(path => path.includes('download-attempts'))
+const attemptCalls = () => request.mock.calls.map(call => String(call[0]!)).filter(path => path.includes('download-attempts'))
 
 function renderSharesPage(path = '/tenants/tenant-a/backup-shares') {
   const queryClient = new QueryClient({
@@ -263,7 +263,7 @@ function renderPlatformSharesPage(path = '/platform/shares') {
 }
 
 const openActions = async (name = /^İşlemler/, index = 0) => {
-  await userEvent.click((await screen.findAllByRole('button', { name }))[index])
+  await userEvent.click((await screen.findAllByRole('button', { name }))[index]!)
 }
 
 describe('BackupShare frontend', () => {
@@ -333,7 +333,7 @@ describe('BackupShare frontend', () => {
     fireEvent.change(reasonInput, { target: { value: 'Custom check' } })
 
     const submitButtons = screen.getAllByRole('button', { name: 'Paylaşım oluştur' })
-    fireEvent.click(submitButtons[submitButtons.length - 1])
+    fireEvent.click(submitButtons[submitButtons.length - 1]!)
 
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith(
@@ -362,14 +362,14 @@ describe('BackupShare frontend', () => {
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
     fireEvent.change(select, { target: { value: '72' } })
     const submitButtons = screen.getAllByRole('button', { name: 'Paylaşım oluştur' })
-    fireEvent.click(submitButtons[submitButtons.length - 1])
+    fireEvent.click(submitButtons[submitButtons.length - 1]!)
     await waitFor(() => expect(request).toHaveBeenCalledWith('tenants/tenant-a/backup-artifacts/artifact-1/shares', expect.objectContaining({ method: 'POST', json: { durationHours: 72, reason: undefined } })))
   })
 
   it('disables share creation when artifact has no verified available replica', async () => {
     const unverifiedArtifact = {
       ...testArtifact,
-      replicas: [{ ...testArtifact.replicas[0], status: 'Deleted' }],
+      replicas: [{ ...testArtifact.replicas[0]!, status: 'Deleted' }],
     }
 
     request.mockImplementation(async (path: string) => {
@@ -473,10 +473,10 @@ describe('BackupShare frontend', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(screen.getByTestId('location-search')).toHaveTextContent('')
     const rows = within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getAllByRole('row')
-    expect(rows[1]).toHaveTextContent('ArchiveDb')
-    fireEvent.click(within(rows[0]).getByRole('button', { name: /Yedek dosyası/ }))
+    expect(rows[1]!).toHaveTextContent('ArchiveDb')
+    fireEvent.click(within(rows[0]!).getByRole('button', { name: /Yedek dosyası/ }))
     expect(screen.getByTestId('location-search')).toHaveTextContent('sort=artifact')
-    expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getAllByRole('row')[1]).toHaveTextContent('ArchiveDb')
+    expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getAllByRole('row')[1]!).toHaveTextContent('ArchiveDb')
   })
 
   it('filters platform shares locally while retaining the tenant URL filter', async () => {
@@ -506,7 +506,7 @@ describe('BackupShare frontend', () => {
     expect(sort).toHaveTextContent('Oluşturulma, azalan')
     await chooseOption(userEvent.setup(), sort, 'Yedek dosyası, azalan')
     expect(screen.getByTestId('location-search')).toHaveTextContent('sort=artifact&dir=desc')
-    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('ProductionDb')
+    expect(screen.getAllByRole('heading', { level: 2 })[0]!).toHaveTextContent('ProductionDb')
   })
 
   it('creates a share from Paylaşılan yedekler screen via CreatePlatformShareDialog', async () => {
@@ -570,7 +570,7 @@ describe('BackupShare frontend', () => {
     fireEvent.change(reasonInput, { target: { value: 'Platform urgent access' } })
 
     const submitButtons = screen.getAllByRole('button', { name: 'Paylaşım oluştur' })
-    fireEvent.click(submitButtons[submitButtons.length - 1])
+    fireEvent.click(submitButtons[submitButtons.length - 1]!)
 
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith(
@@ -666,7 +666,7 @@ describe('BackupShare frontend', () => {
     })
 
     const confirmButtons = screen.getAllByRole('button', { name: 'İptal et' })
-    const dialogConfirmBtn = confirmButtons[confirmButtons.length - 1]
+    const dialogConfirmBtn = confirmButtons[confirmButtons.length - 1]!
     fireEvent.click(dialogConfirmBtn)
 
     await waitFor(() => {
@@ -721,7 +721,7 @@ describe('BackupShare frontend', () => {
     })
 
     const confirmButtons = screen.getAllByRole('button', { name: 'İptal et' })
-    fireEvent.click(confirmButtons[confirmButtons.length - 1])
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!)
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeInTheDocument()
@@ -893,7 +893,7 @@ describe('BackupShare frontend', () => {
     const details = within(within(refusal).getByRole('region', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText('share_revoked')).toBeVisible()
     expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
-    expect(attemptCalls()[0]).toBe('tenants/tenant-a/backup-shares/download-attempts?page=1&pageSize=25')
+    expect(attemptCalls()[0]!).toBe('tenants/tenant-a/backup-shares/download-attempts?page=1&pageSize=25')
 
     expect(screen.queryByText(/Dosya sağlama toplamı doğrulaması başarısız/)).not.toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('navigation', { name: 'İndirme girişimi sayfaları' })).getByRole('button', { name: 'Sonraki' }))

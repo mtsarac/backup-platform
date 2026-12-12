@@ -38,7 +38,7 @@ describe('step validation', () => {
   it('asks a new job to pick a discovered source or go manual before anything else of the source', () => {
     const discovery = initialValues()
     expect(Object.keys(validateStep('source', discovery))).toEqual(['name', 'source'])
-    expect(validateStep('source', { ...discovery, name: 'n', selected: ['ERP'] })['source']).toBeUndefined()
+    expect(validateStep('source', { ...discovery, name: 'n', selected: ['ERP'] })['source']!).toBeUndefined()
   })
   it('reports the first invalid step of a whole job', () => {
     expect(validateJob(values).firstInvalid).toBe('source')
@@ -47,10 +47,10 @@ describe('step validation', () => {
     expect(validateJob({ ...valid, retry: { ...valid.retry, maxAttempts: 0 } }).firstInvalid).toBe('schedule')
   })
   it('requires a whole replica count within the available destination and 3-2-1 bounds', () => {
-    const destination = values.configuration.destinations[0]
+    const destination = values.configuration.destinations[0]!
     const configuration = { ...values.configuration, destinations: [destination, { ...destination, isPrimary: false }, { ...destination, isPrimary: false }], enforceThreeTwoOne: true }
     for (const count of [0, 2, 2.5, 4, NaN]) {
-      expect(validateStep('storage', { ...values, configuration: { ...configuration, requiredVerifiedReplicaCount: count } })['configuration.requiredVerifiedReplicaCount']).toBeTruthy()
+      expect(validateStep('storage', { ...values, configuration: { ...configuration, requiredVerifiedReplicaCount: count } })['configuration.requiredVerifiedReplicaCount']!).toBeTruthy()
     }
     expect(validateStep('storage', { ...values, configuration: { ...configuration, requiredVerifiedReplicaCount: 3 } })).toEqual({})
   })

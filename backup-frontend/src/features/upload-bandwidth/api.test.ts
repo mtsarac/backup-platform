@@ -8,7 +8,7 @@ beforeEach(() => vi.mocked(apiRequest).mockClear())
 describe('upload bandwidth api', () => {
   it('reads the tenant-scoped document', async () => {
     await getUploadBandwidth('tenant-a')
-    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe('tenants/tenant-a/upload-bandwidth')
+    expect(vi.mocked(apiRequest).mock.calls[0]![0]!).toBe('tenants/tenant-a/upload-bandwidth')
   })
   it.each([
     [{ scope: 'tenant' } as const, 'tenants/tenant-a/upload-bandwidth/tenant'],
@@ -21,7 +21,7 @@ describe('upload bandwidth api', () => {
 
   it('calls getBandwidthProfiles', async () => {
     await getBandwidthProfiles('tenant-a')
-    expect(vi.mocked(apiRequest).mock.calls[0][0]).toBe('tenants/tenant-a/bandwidth-profiles')
+    expect(vi.mocked(apiRequest).mock.calls[0]![0]!).toBe('tenants/tenant-a/bandwidth-profiles')
   })
 
   it('calls saveBandwidthProfile for create and update', async () => {

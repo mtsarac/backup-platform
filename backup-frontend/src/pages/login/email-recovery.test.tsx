@@ -63,7 +63,7 @@ describe('email recovery screens', () => {
     await userEvent.type(password, 'a-long-passphrase-1')
     const toggles = screen.getAllByRole('button', { name: 'Şifreyi göster' })
     expect(toggles).toHaveLength(2)
-    await userEvent.click(toggles[0])
+    await userEvent.click(toggles[0]!)
     expect(password).toHaveAttribute('type', 'text')
     expect(password).toHaveValue('a-long-passphrase-1')
     expect(confirmation).toHaveAttribute('type', 'password')

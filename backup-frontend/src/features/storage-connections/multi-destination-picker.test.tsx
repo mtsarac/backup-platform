@@ -171,7 +171,7 @@ describe('MultiDestinationPicker', () => {
   ] as const)('shows only platform ownership in job storage labels (%s)', (language, tenantLabel, platformLabel) => {
     changeLanguage(language)
     try {
-      const managed = { ...dummyConnections[0], id: 'conn-central', name: 'Managed', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged' as const }
+      const managed = { ...dummyConnections[0]!, id: 'conn-central', name: 'Managed', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged' as const }
       const connections = [...dummyConnections, managed]
       const configuration = {
         engine: 'mssql', database: 'TestDB', host: 'localhost', port: null,
@@ -216,9 +216,9 @@ describe('MultiDestinationPicker', () => {
     expect(screen.getByLabelText("Depolama sağlayıcısı")).toHaveValue('sftp')
     expect(screen.getByLabelText('Depolama bağlantısı')).toHaveValue('conn-sftp-1')
     fireEvent.change(screen.getByLabelText("Depolama sağlayıcısı"), { target: { value: 'local' } })
-    expect(onChange.mock.calls[0][0].destinations[0]).toEqual(configuration.destinations![0])
-    expect(onChange.mock.calls[0][0].destinations[1]).toMatchObject({ storageProvider: 'local', storageConnectionId: null, isPrimary: true })
-    expect(onChange.mock.calls[0][0]).not.toHaveProperty('storageProvider')
+    expect(onChange.mock.calls[0]![0]!.destinations[0]).toEqual(configuration.destinations![0])
+    expect(onChange.mock.calls[0]![0]!.destinations[1]).toMatchObject({ storageProvider: 'local', storageConnectionId: null, isPrimary: true })
+    expect(onChange.mock.calls[0]![0]!).not.toHaveProperty('storageProvider')
   })
 
   it('lists only the connections of the selected provider and shows translated provider names', () => {
@@ -272,7 +272,7 @@ describe('MultiDestinationPicker', () => {
     fireEvent.change(select, { target: { value: 'conn-sftp-1' } })
 
     expect(onChange).toHaveBeenCalled()
-    const updated = onChange.mock.calls[0][0] as BackupConfiguration
+    const updated = onChange.mock.calls[0]![0]! as BackupConfiguration
     expect(updated.destinations).toHaveLength(2)
     expect(updated.destinations[1]).toMatchObject({
       storageProvider: 'sftp',
@@ -325,20 +325,20 @@ describe('MultiDestinationPicker', () => {
     fireEvent.click(makePrimaryBtn)
 
     expect(onChange).toHaveBeenCalled()
-    const updatedPrimary = onChange.mock.calls[0][0] as BackupConfiguration
+    const updatedPrimary = onChange.mock.calls[0]![0]! as BackupConfiguration
     expect(updatedPrimary.destinations.find(d => d.isPrimary)).toMatchObject({ storageProvider: 'sftp', storageConnectionId: 'conn-sftp-1' })
-    expect(updatedPrimary.destinations[1].isPrimary).toBe(true)
-    expect(updatedPrimary.destinations[0].isPrimary).toBe(false)
+    expect(updatedPrimary.destinations[1]!.isPrimary).toBe(true)
+    expect(updatedPrimary.destinations[0]!.isPrimary).toBe(false)
 
     const removeBtn = screen.getByRole('button', { name: /Kaldır - SFTP/i })
     fireEvent.click(removeBtn)
 
-    const updatedRemoved = onChange.mock.calls[1][0] as BackupConfiguration
+    const updatedRemoved = onChange.mock.calls[1]![0]! as BackupConfiguration
     expect(updatedRemoved.destinations).toHaveLength(1)
     expect(updatedRemoved.requiredVerifiedReplicaCount).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: /Kaldır - Yerel yedekleme bilgisayarı diski/i }))
-    const withoutPrimary = onChange.mock.calls[2][0] as BackupConfiguration
+    const withoutPrimary = onChange.mock.calls[2]![0]! as BackupConfiguration
     expect(withoutPrimary.destinations).toEqual([{ ...config.destinations[1], isPrimary: true }])
   })
 
@@ -361,7 +361,7 @@ describe('MultiDestinationPicker', () => {
     expect(screen.getByLabelText('Depolama bağlantısı')).toHaveValue('conn-sftp-1')
     fireEvent.change(screen.getByLabelText("Depolama sağlayıcısı"), { target: { value: 'central' } })
 
-    const updated = onChange.mock.calls[0][0] as BackupConfiguration
+    const updated = onChange.mock.calls[0]![0]! as BackupConfiguration
     expect(updated.destinations).toEqual([
       config.destinations[0],
       { storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }
@@ -414,10 +414,10 @@ describe('MultiDestinationPicker', () => {
     expect(new Set(defaults.map(option => option.textContent)).size).toBe(dummyProviders.length)
     expect(defaults.find(option => (option as HTMLOptionElement).value === JSON.stringify(['sftp', null]))).toHaveTextContent('SFTP')
     fireEvent.change(destination, { target: { value: JSON.stringify(['local', null]) } })
-    expect(onChange.mock.calls[0][0].destinations).toEqual([config.destinations[0], { ...config.destinations[1], storageConnectionId: null }])
+    expect(onChange.mock.calls[0]![0]!.destinations).toEqual([config.destinations[0], { ...config.destinations[1], storageConnectionId: null }])
     fireEvent.change(destination, { target: { value: JSON.stringify(['central', null]) } })
-    expect(onChange.mock.calls[1][0].destinations).toEqual([config.destinations[0], { storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }])
-    rerender(<MultiDestinationPicker {...props} configuration={{ ...config, destinations: [config.destinations[0], { ...config.destinations[1], storageConnectionId: null }] }} />)
+    expect(onChange.mock.calls[1]![0]!.destinations).toEqual([config.destinations[0], { storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }])
+    rerender(<MultiDestinationPicker {...props} configuration={{ ...config, destinations: [config.destinations[0]!, { ...config.destinations[1]!, storageConnectionId: null }] }} />)
     expect(screen.getByLabelText('Depolama hedefi')).toHaveValue(JSON.stringify(['local', null]))
   })
 
@@ -435,7 +435,7 @@ describe('MultiDestinationPicker', () => {
   })
 
   it('shows platform ownership and retains an unavailable saved connection in compact mode', () => {
-    const connection = { ...dummyConnections[0], id: 'managed', name: 'Managed', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', effectiveEnabled: false } as ConnectionView
+    const connection = { ...dummyConnections[0]!, id: 'managed', name: 'Managed', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', effectiveEnabled: false } as ConnectionView
     const config = {
       destinations: [{ storageProvider: 'central', storageConnectionId: 'managed', storageExecutionLocation: 'Backend', isPrimary: true }],
       requiredVerifiedReplicaCount: 1,
@@ -449,24 +449,24 @@ describe('MultiDestinationPicker', () => {
   })
 
   it('lists the central default once in the compact picker and in the replication select', () => {
-    const central = { ...dummyConnections[0], id: 'conn-central', name: 'Managed Storage', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', isDefault: true } as ConnectionView
+    const central = { ...dummyConnections[0]!, id: 'conn-central', name: 'Managed Storage', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', isDefault: true } as ConnectionView
     const config = {
       destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }],
       requiredVerifiedReplicaCount: 1,
     } as BackupConfiguration
-    render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0], central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} compact onChange={() => {}} onRefresh={() => {}} />)
+    render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0]!, central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} compact onChange={() => {}} onRefresh={() => {}} />)
     const names = (select: HTMLElement) => within(select).getAllByRole('option').map(option => option.textContent)
     expect(names(screen.getByLabelText('Depolama hedefi')).filter(text => text?.includes('Merkezi depolama'))).toEqual(['Merkezi depolama · Platform yönetimli · Kullanılabilir'])
     expect(names(screen.getByLabelText('Yeni çoğaltma hedefi ekle')).filter(text => text?.includes('Merkezi depolama')).map(text => text?.trim())).toEqual(['Merkezi depolama'])
   })
 
   it('lists the central default once in the wizard connection select', () => {
-    const central = { ...dummyConnections[0], id: 'conn-central', name: 'Managed Storage', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', isDefault: true } as ConnectionView
+    const central = { ...dummyConnections[0]!, id: 'conn-central', name: 'Managed Storage', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', isDefault: true } as ConnectionView
     const config = {
       destinations: [{ storageProvider: 'central', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }],
       requiredVerifiedReplicaCount: 1,
     } as BackupConfiguration
-    render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0], central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} onChange={() => {}} onRefresh={() => {}} />)
+    render(<MultiDestinationPicker configuration={config} connections={[dummyConnections[0]!, central]} providers={dummyProviders} pending={false} error={null} existingTarget={false} onChange={() => {}} onRefresh={() => {}} />)
     expect(within(screen.getByLabelText('Depolama bağlantısı')).getAllByRole('option').map(option => option.textContent)).toEqual(['Merkezi depolama · Platform yönetimli · Kullanılabilir'])
   })
 })

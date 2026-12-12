@@ -78,12 +78,12 @@ export function FirstBackupPage() {
       setResults({ ...outcome })
     }
     setPending(false)
-    if (items.every(item => outcome[item.key].jobId && !outcome[item.key].error)) setPhase(startFirstBackup ? 'running' : 'ready')
+    if (items.every(item => outcome[item.key]?.jobId && !outcome[item.key]?.error)) setPhase(startFirstBackup ? 'running' : 'ready')
   }
 
   const body = <QueryState isPending={agents.isPending || step === null} error={agents.error}>
     {!phase && step === 'computer' && <ComputerStep tenantId={tenantId} onOnline={computerOnline} />}
-    {phase === 'ready' && <ReadyStep settings={settings} pending={pending} failures={items.flatMap(item => results[item.key]?.error ? [results[item.key].error] : [])} onStart={() => void create(true)} base={base} />}
+    {phase === 'ready' && <ReadyStep settings={settings} pending={pending} failures={items.flatMap(item => { const error = results[item.key]?.error; return error ? [error] : [] })} onStart={() => void create(true)} base={base} />}
     {phase === 'running' && <ProgressStep items={items} names={itemName} runIds={Object.fromEntries(items.map(item => [item.key, results[item.key]?.runId ?? '']))} settings={settings} base={base} />}
     {!phase && step === 'data' && <DataStep agents={agents.data ?? []} names={names} onNames={setNames} picked={picked} onPicked={setPicked} onNext={chosen => { setItems(chosen); setStep('summary') }} />}
     {!phase && step === 'summary' && <SummaryStep items={items} names={names} settings={settings} onSettings={setSettings} results={results} pending={pending} onCreate={startFirstBackup => void create(startFirstBackup)} onBack={() => setStep('data')} />}

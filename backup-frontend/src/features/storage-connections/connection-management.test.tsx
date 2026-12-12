@@ -165,7 +165,7 @@ describe('Storage connections list and detail', () => {
     mount(detail('conn-local'))
     expect(await screen.findByRole('heading', { name: 'Depolama alanı' })).toBeInTheDocument()
     expect(await screen.findByText('Yeterli boş alan var.')).toBeVisible()
-    expect(screen.getAllByText('200 GB')[0]).toBeVisible()
+    expect(screen.getAllByText('200 GB')[0]!).toBeVisible()
     expect(screen.queryByRole('table', { name: 'Kapasite geçmişi - en son 30 ölçüm' })).not.toBeInTheDocument()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -609,7 +609,7 @@ describe('Enablement, test, deletion and editing', () => {
       ],
     }
     const driveProvider = {
-      ...catalog[3],
+      ...catalog[3]!,
       availability: 'Available' as const,
       tenantCreatable: true,
       configFields: [

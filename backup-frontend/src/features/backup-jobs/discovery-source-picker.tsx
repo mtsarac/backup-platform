@@ -30,7 +30,7 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
   const [pickedInstance, setPickedInstance] = useState(startInstance)
   const [picked, setPicked] = useState<string[]>([])
   const supported = agents.filter(agent => supportsDiscovery(agent.capabilities))
-  const agentId = supported.some(agent => agent.agentId === pickedAgent) ? pickedAgent : supported.length === 1 ? supported[0].agentId : ''
+  const agentId = supported.some(agent => agent.agentId === pickedAgent) ? pickedAgent : supported.length === 1 ? supported[0]!.agentId : ''
   const instances = useDiscoveryInstances({ agentId }, Boolean(agentId))
   const discovered = (instances.data?.items ?? []).filter(item => item.presence === 'Present')
   const usable = discovered.filter(canCreateJob)
@@ -41,7 +41,7 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
   const names = instance ? selectableNames(instance, picked) : []
   if (supported.length === 0) return <Notice tone="info">{tx("Otomatik keşfi destekleyen bilgisayar yok. Kaynağı elle yapılandırın.")}</Notice>
   return <div className="space-y-3">
-    {supported.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {supported[0].hostName ?? tx('Adsız bilgisayar')}</p>}
+    {supported.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {supported[0]!.hostName ?? tx('Adsız bilgisayar')}</p>}
     {supported.length > 1 && <Field id="discovery-agent" label={tx("Keşif Agent'ı")}>{control => <Select {...control} value={agentId} onChange={event => { setPickedAgent(event.target.value); setPickedInstance(''); setPicked([]) }}>
       <option value="">{tx("Agent seçin")}</option>{supported.map(agent => <option key={agent.agentId} value={agent.agentId}>{agent.hostName ?? tx('Adsız Agent')}</option>)}</Select>}</Field>}
     {agentId && <QueryState isPending={instances.isPending} error={instances.error}>

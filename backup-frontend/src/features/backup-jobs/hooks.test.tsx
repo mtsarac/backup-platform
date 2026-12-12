@@ -28,7 +28,7 @@ describe('manuel çalıştırma', () => {
       await first
     })
     expect(startJobRun).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(startJobRun).mock.calls[0][2]).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(vi.mocked(startJobRun).mock.calls[0]![2]!).toMatch(/^[0-9a-f-]{36}$/i)
   })
   it('belirsiz ağ hatasından sonra aynı idempotency anahtarını kullanır', async () => {
     vi.mocked(startJobRun).mockRejectedValueOnce(new TypeError('Network failed')).mockResolvedValue(makeRun({ id: 'run-a' }))
@@ -36,9 +36,9 @@ describe('manuel çalıştırma', () => {
     await act(async () => { await expect(result.current.run('job-a')).rejects.toThrow('Network failed') })
     await act(async () => { await result.current.run('job-a') })
     const calls = vi.mocked(startJobRun).mock.calls
-    expect(calls[0][2]).toBe(calls[1][2])
+    expect(calls[0]![2]!).toBe(calls[1]![2]!)
     await act(async () => { await result.current.run('job-a') })
-    expect(vi.mocked(startJobRun).mock.calls[2][2]).not.toBe(calls[0][2])
+    expect(vi.mocked(startJobRun).mock.calls[2]![2]!).not.toBe(calls[0]![2]!)
   })
 })
 describe('job oluşturma', () => {
@@ -51,7 +51,7 @@ describe('job oluşturma', () => {
     const reloaded = renderHook(() => useSaveBackupJob(), { wrapper })
     await act(async () => { await reloaded.result.current.mutateAsync(input) })
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[1][3]).toBe(calls[0][3])
+    expect(calls[1]![3]!).toBe(calls[0]![3]!)
     expect(sessionStorage.length).toBe(0)
 
     vi.mocked(saveBackupJob).mockRejectedValueOnce(new TypeError('response lost'))
@@ -60,11 +60,11 @@ describe('job oluşturma', () => {
     const other = renderHook(() => useSaveBackupJob(), { wrapper })
     await act(async () => { await other.result.current.mutateAsync(input) })
     access.tenantId = 'tenant-a'
-    expect(vi.mocked(saveBackupJob).mock.calls[3][3]).not.toBe(vi.mocked(saveBackupJob).mock.calls[2][3])
+    expect(vi.mocked(saveBackupJob).mock.calls[3]![3]!).not.toBe(vi.mocked(saveBackupJob).mock.calls[2]![3]!)
     pendingKeys.clear()
     const afterLogout = renderHook(() => useSaveBackupJob(), { wrapper })
     await act(async () => { await afterLogout.result.current.mutateAsync(input) })
-    expect(vi.mocked(saveBackupJob).mock.calls[4][3]).not.toBe(vi.mocked(saveBackupJob).mock.calls[2][3])
+    expect(vi.mocked(saveBackupJob).mock.calls[4]![3]!).not.toBe(vi.mocked(saveBackupJob).mock.calls[2]![3]!)
     expect(sessionStorage.length).toBe(0)
   })
   it('belirsiz hatadan sonra aynı anahtarla yeniden dener, başarıdan sonra yeni anahtar kullanır', async () => {
@@ -73,10 +73,10 @@ describe('job oluşturma', () => {
     await act(async () => { await expect(result.current.mutateAsync(input)).rejects.toThrow('Network failed') })
     await act(async () => { await result.current.mutateAsync(input) })
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[0][3]).toMatch(/^[0-9a-f-]{36}$/i)
-    expect(calls[1][3]).toBe(calls[0][3])
+    expect(calls[0]![3]!).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(calls[1]![3]!).toBe(calls[0]![3]!)
     await act(async () => { await result.current.mutateAsync(input) })
-    expect(vi.mocked(saveBackupJob).mock.calls[2][3]).not.toBe(calls[0][3])
+    expect(vi.mocked(saveBackupJob).mock.calls[2]![3]!).not.toBe(calls[0]![3]!)
   })
   it('farklı iş tamamlandığında belirsiz kalan işin anahtarını korur', async () => {
     const a = { name: 'A' } as never
@@ -87,8 +87,8 @@ describe('job oluşturma', () => {
     await act(async () => { await result.current.mutateAsync(b) })
     await act(async () => { await result.current.mutateAsync(a) })
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[0][3]).not.toBe(calls[1][3])
-    expect(calls[2][3]).toBe(calls[0][3])
+    expect(calls[0]![3]!).not.toBe(calls[1]![3]!)
+    expect(calls[2]![3]!).toBe(calls[0]![3]!)
   })
   it('eşzamanlı farklı işlerden biri bitince diğerinin anahtarını silmez', async () => {
     const firstCall = Promise.withResolvers<never>()
@@ -111,8 +111,8 @@ describe('job oluşturma', () => {
     })
     await act(async () => { await result.current.mutateAsync(a) })
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[0][3]).not.toBe(calls[1][3])
-    expect(calls[2][3]).toBe(calls[0][3])
+    expect(calls[0]![3]!).not.toBe(calls[1]![3]!)
+    expect(calls[2]![3]!).toBe(calls[0]![3]!)
   })
   it('aynı işin eşzamanlı yanıtlarından biri gelince diğeri sürerken anahtarı korur', async () => {
     const firstCall = Promise.withResolvers<never>()
@@ -133,15 +133,15 @@ describe('job oluşturma', () => {
       await second
     })
     const calls = vi.mocked(saveBackupJob).mock.calls
-    expect(calls[0][3]).toBe(calls[1][3])
-    expect(calls[2][3]).toBe(calls[0][3])
+    expect(calls[0]![3]!).toBe(calls[1]![3]!)
+    expect(calls[2]![3]!).toBe(calls[0]![3]!)
     await act(async () => { await result.current.mutateAsync(input) })
-    expect(vi.mocked(saveBackupJob).mock.calls[3][3]).not.toBe(calls[0][3])
+    expect(vi.mocked(saveBackupJob).mock.calls[3]![3]!).not.toBe(calls[0]![3]!)
   })
   it('düzenlemede (PUT) anahtar göndermez', async () => {
     vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-a' } as never)
     const { result } = renderHook(() => useSaveBackupJob('job-a'), { wrapper })
     await act(async () => { await result.current.mutateAsync(input) })
-    expect(vi.mocked(saveBackupJob).mock.calls[0][3]).toBeUndefined()
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![3]!).toBeUndefined()
   })
 })

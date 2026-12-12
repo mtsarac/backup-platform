@@ -29,7 +29,7 @@ function mount(url = '/tenants/tenant-a/agents') {
   const router = createMemoryRouter([{ path: '/tenants/:tenantId/agents', element: <><ClientsPage /><LocationProbe /></> }], { initialEntries: [url] })
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
 }
-const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)
+const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
 const location = () => screen.getByTestId('location')
 const header = (name: string) => screen.getByRole('columnheader', { name })
 async function ready() { await screen.findByRole('table') }

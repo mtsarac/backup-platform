@@ -26,10 +26,10 @@ function backendAuditActions(): string[] {
   for (const file of files) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     for (const block of source.matchAll(/static class \w*AuditActions\b[\s\S]*?\n\}/g)) {
-      for (const constant of block[0].matchAll(/const string \w+ = "([a-z_]+(?:\.[a-z_]+)+)"/g)) codes.add(constant[1])
+      for (const constant of block[0]!.matchAll(/const string \w+ = "([a-z_]+(?:\.[a-z_]+)+)"/g)) codes.add(constant[1]!)
     }
     for (const call of source.matchAll(/(?:AuditEvent\.Record|AddAudit|RecordSessionAudit)\(/g)) {
-      for (const literal of source.slice(call.index, call.index + 500).matchAll(/"([a-z_]+(?:\.[a-z_]+)+)"/g)) codes.add(literal[1])
+      for (const literal of source.slice(call.index, call.index + 500).matchAll(/"([a-z_]+(?:\.[a-z_]+)+)"/g)) codes.add(literal[1]!)
     }
   }
   return [...codes].sort()

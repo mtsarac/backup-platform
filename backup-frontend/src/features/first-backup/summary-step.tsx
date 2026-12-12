@@ -33,7 +33,7 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
   const [editing, setEditing] = useState<Row | null>(null)
   const connectionList = connections.data?.items ?? []
   const providerList = providers.data?.items ?? []
-  const destination = settings.destinations[0]
+  const destination = settings.destinations[0]!
   const where = useDestinationLabel(settings)
   const when = settings.scheduled ? schedulePresetLabel(settings.cronExpression) ?? tx('Özel zamanlama') : tx('Elle çalıştırılır (zamanlama yok)')
   const keep = settings.retention.enabled ? keepForLabel(settings.retention.keepForSeconds) : tx('Hiç silinmesin')
@@ -81,7 +81,7 @@ export function SummaryStep({ items, names, settings, onSettings, results, pendi
     </li>)}</ul>
     {failed.map(item => {
       const title = names[item.key] ?? autoJobName(item.database)
-      const error = results[item.key].error
+      const error = results[item.key]?.error
       if (error instanceof ApiError && error.field?.startsWith('configuration.databaseLogin')) return <ErrorNotice key={item.key} title={title}
         what={tx('Bu sunucu için kayıtlı bir veritabanı girişi yok.')} action={tx('Sunucunun giriş bilgilerini kaydedin, sonra buraya dönüp yeniden deneyin.')}
         control={<Link className={buttonVariants({ variant: 'outline' })} to={discoveryInstancePath(tenantId, item.instance.id)} target="_blank" rel="noreferrer">{tx('Giriş bilgilerini kaydet (yeni sekme)')}</Link>} />

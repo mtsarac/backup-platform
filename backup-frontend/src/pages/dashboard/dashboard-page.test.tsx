@@ -36,11 +36,11 @@ const makeJob = (id: string, name: string, patch: Partial<BackupJob> = {}) => ({
 const health = (jobId: string, reason: string | null, patch: Partial<BackupJobHealth> = {}, factor: keyof BackupJobHealth['factors'] = 'freshness'): BackupJobHealth => {
   const base = { ...healthyJobHealth, jobId, jobName: jobId }
   if (!reason) return { ...base, ...patch }
-  return { ...base, state: 'Critical', score: 30, ...patch, factors: { ...base.factors, [factor]: { ...base.factors[factor], score: 0, reason } } }
+  return { ...base, state: 'Critical', score: 30, ...patch, factors: { ...base.factors, [factor]: { ...base.factors[factor]!, score: 0, reason } } }
 }
 const agent = (connectivity: Agent['connectivity'], agentId = 'agent-a') => ({ agentId, connectivity, hostName: agentId }) as Agent
 const day = (index: number, status: string, attemptCount = status === 'Succeeded' ? 1 : 0) => ({ date: `2026-11-${String(index + 1).padStart(2, '0')}`, status, attemptCount })
-const strip = (...overrides: [number, string, number?][]) => Array.from({ length: 14 }, (_, index) => { const hit = overrides.find(([at]) => at === index); return hit ? day(index, hit[1], hit[2]) : day(index, 'NoBackup') })
+const strip = (...overrides: [number, string, number?][]) => Array.from({ length: 14 }, (_, index) => { const hit = overrides.find(([at]) => at === index); return hit ? day(index, hit[1]!, hit[2]!) : day(index, 'NoBackup') })
 const succeeded = strip([13, 'Succeeded'])
 const quota = (patch: Partial<TenantQuota> = {}) => ({ limitBytes: null, unlimited: true, usedBytes: 0, reservedBytes: 0, remainingBytes: null, state: 'Unlimited', ...patch }) as TenantQuota
 const page = (items: BackupRun[], totalCount = items.length) => ({ items, totalCount, page: 1, pageSize: 1 })
@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.mocked(getBackupJobs).mockImplementation(async () => jobs)
   vi.mocked(getAgents).mockResolvedValue([agent('online')])
   vi.mocked(getHealthSummary).mockImplementation(async () => (makeHealthSummary({ totalJobs: jobs.length, state: null, jobs: healths })))
-  vi.mocked(getHealthTimeline).mockImplementation(async () => ({ timeZone: 'UTC', jobs: jobs.map(job => ({ jobId: job.id, jobName: job.name, days: days[job.id] ?? strip() })) }))
+  vi.mocked(getHealthTimeline).mockImplementation(async () => ({ timeZone: 'UTC', jobs: jobs.map(job => ({ jobId: job.id, jobName: job.name, days: days[job.id]! ?? strip() })) }))
   vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [] }))
   vi.mocked(getBackups).mockImplementation(async (_tenant, filters) => {
     if (!filters?.jobId) return page([makeRun({ id: 'run-last', jobName: 'Muhasebe', status: 'Succeeded', completedAt: '2026-11-18T02:00:00Z' })], 1)
@@ -107,7 +107,7 @@ describe('rows', () => {
     if (setup.health) healths = [setup.health]
     if (setup.connectivity) vi.mocked(getAgents).mockResolvedValue([agent(setup.connectivity)])
     if (setup.succeeded === false) noSuccess.add('job-a')
-    if (setup.days) days['job-a'] = setup.days
+    if (setup.days) days['job-a']! = setup.days
     mount()
     expect(await within(await row('Muhasebe')).findByText(word)).toBeVisible()
   })
@@ -182,25 +182,25 @@ describe('rows', () => {
 
 describe('strip', () => {
   it('shows 14 cells in one focus stop, each with day, word and attempt count, moved by arrow keys', async () => {
-    days['job-a'] = strip([0, 'Failed', 2], [1, 'Running', 1], [2, 'NoJob'], [13, 'Succeeded', 1])
+    days['job-a']! = strip([0, 'Failed', 2], [1, 'Running', 1], [2, 'NoJob'], [13, 'Succeeded', 1])
     mount()
     const list = await screen.findByRole('list', { name: /Son 14 gün · Muhasebe/ })
     const cells = within(list).getAllByRole('listitem')
     expect(cells).toHaveLength(14)
-    expect(cells[0]).toHaveAccessibleName(/alınamadı, 2 deneme/)
-    expect(cells[1]).toHaveAccessibleName(/çalışıyor, 1 deneme/)
-    expect(cells[2]).toHaveAccessibleName(/iş yoktu/)
-    expect(cells[3]).toHaveAccessibleName(/yedek yoktu/)
-    expect(cells[13]).toHaveAccessibleName(/alındı, 1 deneme/)
-    expect(cells.filter(cell => cell.tabIndex === 0)).toEqual([cells[13]])
+    expect(cells[0]!).toHaveAccessibleName(/alınamadı, 2 deneme/)
+    expect(cells[1]!).toHaveAccessibleName(/çalışıyor, 1 deneme/)
+    expect(cells[2]!).toHaveAccessibleName(/iş yoktu/)
+    expect(cells[3]!).toHaveAccessibleName(/yedek yoktu/)
+    expect(cells[13]!).toHaveAccessibleName(/alındı, 1 deneme/)
+    expect(cells.filter(cell => cell.tabIndex === 0)).toEqual([cells[13]!])
     await userEvent.tab()
-    cells[13].focus()
+    cells[13]!.focus()
     await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
-    expect(cells[11]).toHaveFocus()
+    expect(cells[11]!).toHaveFocus()
     await userEvent.keyboard('{Home}')
-    expect(cells[0]).toHaveFocus()
+    expect(cells[0]!).toHaveFocus()
     await userEvent.keyboard('{End}')
-    expect(cells[13]).toHaveFocus()
+    expect(cells[13]!).toHaveFocus()
   })
 
   it('reads "Son başarılı" from the newest taken day, or says "14 günden önce"', async () => {
@@ -416,7 +416,7 @@ describe('jobs of a revoked computer', () => {
   it('never offers a job of a revoked computer as the next backup', async () => {
     jobs = [makeJob('job-a', 'Muhasebe'), revoked('job-r', 'Eski iş')]
     healths = [health('job-a', null), health('job-r', null)]
-    vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [jobs[1]] }))
+    vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 1, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [jobs[1]!] }))
     mount()
     const card = (await screen.findByRole('heading', { name: 'Sıradaki ve son yedek' })).closest('section')!
     expect(within(card).queryByRole('link', { name: 'Eski iş' })).not.toBeInTheDocument()

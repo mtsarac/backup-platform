@@ -8,8 +8,10 @@ function resolve(theme: Theme): ResolvedTheme {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const stored = localStorage.getItem('backup-theme')
-    return (stored as Theme) ?? 'system'
+    try {
+      const stored = localStorage.getItem('backup-theme')
+      return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
+    } catch { return 'system' }
   })
 
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => resolve('system'))
@@ -28,7 +30,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolvedTheme])
 
   const setTheme = (next: Theme) => {
-    localStorage.setItem('backup-theme', next)
+    try { localStorage.setItem('backup-theme', next) } catch {}
     setThemeState(next)
   }
 

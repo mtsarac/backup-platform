@@ -38,7 +38,7 @@ function mount(url = '/tenants/tenant-a/discovery') {
   const router = createMemoryRouter([{ path: '/tenants/:tenantId/discovery', element: <><DiscoveryPage /><LocationProbe /></> }], { initialEntries: [url] })
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>)
 }
-const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent)
+const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
 const location = () => screen.getByTestId('location')
 const header = (name: string) => screen.getByRole('columnheader', { name })
 async function ready() { await screen.findByRole('table') }
@@ -100,7 +100,7 @@ it('filters by database type and by computer when there is more than one', async
   mount()
   await ready()
   const user = userEvent.setup()
-  await chooseOption(user, screen.getByRole('combobox', { name: 'Veritabanı türü' }), engineLabels[otherEngine])
+  await chooseOption(user, screen.getByRole('combobox', { name: 'Veritabanı türü' }), engineLabels[otherEngine]!)
   expect(names()).toEqual(['Depo'])
   expect(location()).toHaveTextContent(`engine=${otherEngine}`)
   await chooseOption(user, screen.getByRole('combobox', { name: 'Veritabanı türü' }), 'Tümü')

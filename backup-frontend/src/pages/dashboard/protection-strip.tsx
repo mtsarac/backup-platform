@@ -26,7 +26,7 @@ export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: 
   return <div className="space-y-1">
     <div role="list" aria-label={tx('Son 14 gün · {0}', { '0': jobName })} onKeyDown={move} className="flex max-w-full flex-wrap gap-0.5 sm:gap-1">
       {days.map((day, index) => {
-        const cell = cells[day.status] ?? cells.NoBackup
+        const cell = (cells[day.status] ?? cells.NoBackup)!
         const Icon = cell.icon
         return <div key={day.date} role="listitem" ref={element => { items.current[index] = element }} tabIndex={index === active ? 0 : -1} aria-label={dayLabel(day)} title={dayLabel(day)}
           onFocus={() => setActive(index)} onClick={() => setActive(index)}
@@ -35,6 +35,6 @@ export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: 
         </div>
       })}
     </div>
-    <p aria-hidden="true" className="text-xs text-muted-foreground">{dayLabel(days[active])}</p>
+    <p aria-hidden="true" className="text-xs text-muted-foreground">{days[active] && dayLabel(days[active])}</p>
   </div>
 }

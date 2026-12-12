@@ -27,7 +27,7 @@ describe('tenant encryption page', () => {
     expect(await screen.findByText('Kendi kurtarma anahtarınız yok.')).toBeInTheDocument()
     expect(screen.queryByText('Şifreli yedekleriniz korunuyor')).not.toBeInTheDocument()
     expect(screen.queryByText(keyId)).not.toBeInTheDocument()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
     const details = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
     expect(within(details).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
   })

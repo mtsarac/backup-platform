@@ -15,7 +15,7 @@ export const enforcementModeLabels: Record<EnforcementMode, string> = {
 export const ownershipLabels: Record<string, string> = { get PlatformManaged() { return tx("Platform yönetimli") }, get TenantManaged() { return tx("Tenant yönetimli") } }
 
 export function ownershipLabel(ownership: string): string {
-  return Object.hasOwn(ownershipLabels, ownership) ? ownershipLabels[ownership] : ownership
+  return Object.hasOwn(ownershipLabels, ownership) ? ownershipLabels[ownership]! : ownership
 }
 
 export function scopeLabel(selector: ScopeSelector): string {

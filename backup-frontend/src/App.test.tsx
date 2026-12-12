@@ -28,7 +28,7 @@ beforeEach(() => {
     if (path === '/api/auth/antiforgery') return json({ requestToken: 't', headerName: 'X-CSRF-TOKEN' })
     if (path === '/api/auth/session') {
       if (sessionStatus !== 200) return json({}, sessionStatus)
-      return authenticated ? json({ authenticated: true, user: { userId: 'u', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } }) : json({ authenticated: false })
+      return authenticated ? json({ authenticated: true, restricted: null, user: { userId: 'u', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } }) : json({ authenticated: false, restricted: null, user: null })
     }
     if (path === '/api/me/tenants') return json([{ tenantId: 'a', name: 'Tenant A' }, { tenantId: 'b', name: 'Tenant B' }])
     if (path.startsWith('/api/notifications/in-app')) return json([])

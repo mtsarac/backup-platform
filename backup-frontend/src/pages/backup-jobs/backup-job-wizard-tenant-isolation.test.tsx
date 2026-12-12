@@ -59,7 +59,7 @@ describe('job connection picker tenant lifecycle', () => {
       }
       return Promise.resolve({ items: [makeConnection({ id: 'b-local', tenantId: 'tenant-b', name: 'B private Local' })] })
     })
-    vi.mocked(getTenantProviders).mockImplementation(tenantId => Promise.resolve({ items: tenantId === 'tenant-a' ? catalog : [catalog[0]] }))
+    vi.mocked(getTenantProviders).mockImplementation(tenantId => Promise.resolve({ items: tenantId === 'tenant-a' ? catalog : [catalog[0]!] }))
     cache.setQueryData(['tenant', 'tenant-a', 'backup-jobs', 'job-a'], { name: 'A private job' })
     mount(cache)
     await reachStorage('A private form')

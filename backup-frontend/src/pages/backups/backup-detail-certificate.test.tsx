@@ -59,7 +59,7 @@ describe('trusting the server certificate from a failed backup', () => {
     await waitFor(() => expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-id', expect.any(String)))
     const { name, agentId, configuration, retryPolicy, overlapPolicy, schedule, retention } = savedJob
     expect(saveBackupJob).toHaveBeenCalledWith('tenant-a', { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, schedule, retention }, 'job-id')
-    expect(vi.mocked(saveBackupJob).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(startJobRun).mock.invocationCallOrder[0])
+    expect(vi.mocked(saveBackupJob).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(startJobRun).mock.invocationCallOrder[0]!)
   })
 
   it('does not run again when saving the job fails, and says why', async () => {

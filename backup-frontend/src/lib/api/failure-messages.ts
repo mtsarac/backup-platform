@@ -271,7 +271,7 @@ const guidance: Record<string, { dataImpact?: () => string; action?: () => strin
   subscription_expired: { action: () => tx("Yeni bir plan atayın.") },
   subscription_not_found: { action: () => tx("Önce bir plan atayın.") },
 }
-const guided = (key: string) => Object.hasOwn(guidance, key) ? { dataImpact: guidance[key].dataImpact?.(), action: guidance[key].action?.() } : undefined
+const guided = (key: string) => Object.hasOwn(guidance, key) ? { dataImpact: guidance[key]!.dataImpact?.(), action: guidance[key]!.action?.() } : undefined
 const nextStep = (kind: FailureAction | undefined) => kind && kind !== 'retry' ? actionSentence(kind) : undefined
 
 function technicalItems(error: unknown): TechnicalItem[] {

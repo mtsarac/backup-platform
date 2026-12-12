@@ -93,10 +93,10 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
 
   function handleRemove(index: number) {
     if (destinations.length <= (configuration.enforceThreeTwoOne ? 3 : 1)) return
-    const wasPrimary = destinations[index].isPrimary
+    const wasPrimary = destinations[index]!.isPrimary
     const remaining = destinations.filter((_, i) => i !== index)
     if (wasPrimary && remaining.length > 0) {
-      remaining[0] = { ...remaining[0], isPrimary: true }
+      remaining[0] = { ...remaining[0]!, isPrimary: true }
     }
     updateDestinations(remaining)
   }
@@ -125,7 +125,9 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
       {compact ? <div className="space-y-1 md:col-span-2">
         <label htmlFor="primary-storage-destination" className="block text-sm font-medium text-foreground">{tx('Depolama hedefi')}</label>
         <Select id="primary-storage-destination" value={JSON.stringify([primary.storageProvider, selectedConnectionId ?? null])} disabled={pending || Boolean(error)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? 'primary-storage-connection-error' : undefined} onChange={event => {
-          const [providerType, connectionId] = JSON.parse(event.target.value) as [string, string | null]
+          let providerType: string, connectionId: string | null
+          try { [providerType, connectionId] = JSON.parse(event.target.value) as [string, string | null] } catch { return }
+          if (typeof providerType !== 'string') return
           if (connectionId) {
             chooseConnection(connectionId)
           } else if (providerType === primary.storageProvider) {
@@ -250,7 +252,7 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
                 const val = e.target.value
                 if (!val) return
                 if (val.startsWith('default:')) {
-                  const pType = val.split(':')[1]
+                  const pType = val.split(':')[1]!
                   handleAddDestination(pType, null)
                 } else {
                   const conn = connections.find(c => c.id === val)

@@ -51,7 +51,7 @@ export function StorageLayout() {
   const failures = [connections, quota, failed].filter(query => query.isError)
   return <div className="space-y-6">
     <PageHeader title={tx('Depolama')} actions={large && connections.data?.items.length ? <Link to={`${base}/storage/connections/new`} className={buttonVariants()}><Plus aria-hidden="true" className="size-4" />{tx('Depolama bağlantısı ekle')}</Link> : undefined} />
-    {failures.length > 0 && <ErrorNotice title={tx('Depolama bilgileri alınamadı')} error={failures[0].error} onRetry={() => { failures.forEach(query => void query.refetch()) }} />}
+    {failures.length > 0 && <ErrorNotice title={tx('Depolama bilgileri alınamadı')} error={failures[0]!.error} onRetry={() => { failures.forEach(query => void query.refetch()) }} />}
     {failures.length === 0 && <>
       <QueryState isPending={quota.isPending} error={null}>
         {quota.data && <Section title={tx('Depolama kullanımı')}>

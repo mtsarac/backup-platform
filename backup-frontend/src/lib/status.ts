@@ -231,7 +231,7 @@ export type StatusDomain = keyof typeof dictionary
 
 export function statusMeta(domain: StatusDomain, status: string): StatusMeta {
   const entries: Record<string, StatusMeta> = dictionary[domain]
-  return Object.hasOwn(entries, status) ? entries[status] : { level: 'neutral', label: tx('Bilinmiyor') }
+  return Object.hasOwn(entries, status) ? entries[status]! : { level: 'neutral', label: tx('Bilinmiyor') }
 }
 
 export function statusLabel(domain: StatusDomain, status: string): string {

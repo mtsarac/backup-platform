@@ -1,6 +1,8 @@
-import { act, render } from '@testing-library/react/pure'
+import { act, fireEvent, render, screen } from '@testing-library/react/pure'
+import { useContext } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeProvider } from './theme-provider'
+import { ThemeContext } from './theme-context'
 
 function systemPreference(initial: boolean) {
   let matches = initial
@@ -47,4 +49,31 @@ describe('theme preference', () => {
     setSystemDark(theme !== 'light')
     expect(document.documentElement.classList.contains('dark')).toBe(theme === 'dark')
   })
+
+  it('falls back to system when the stored value is not a theme', () => {
+    localStorage.setItem('backup-theme', 'neon')
+    systemPreference(true)
+    render(<ThemeProvider><div>Content</div></ThemeProvider>)
+    expect(document.documentElement).toHaveClass('dark')
+  })
+
+  it('falls back to system when reading storage throws', () => {
+    systemPreference(false)
+    vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    render(<ThemeProvider><div>Content</div></ThemeProvider>)
+    expect(document.documentElement).not.toHaveClass('dark')
+  })
+
+  it('still applies the chosen theme when writing storage throws', () => {
+    systemPreference(false)
+    render(<ThemeProvider><ThemeProbe /></ThemeProvider>)
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    fireEvent.click(screen.getByRole('button', { name: 'to-dark' }))
+    expect(document.documentElement).toHaveClass('dark')
+  })
 })
+
+function ThemeProbe() {
+  const theme = useContext(ThemeContext)
+  return <button type="button" onClick={() => theme?.setTheme('dark')}>to-dark</button>
+}

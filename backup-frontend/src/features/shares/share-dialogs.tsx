@@ -27,7 +27,7 @@ export function ShareActionDialogs({
   const [additionalHours, setAdditionalHours] = useState(1)
 
   const options = extendTarget ? extensionHours(extendTarget) : []
-  const chosenHours = options.includes(additionalHours) ? additionalHours : options[0]
+  const chosenHours = options.includes(additionalHours) ? additionalHours : options[0] ?? additionalHours
 
   function handleExtendSubmit() {
     if (!extendTarget || chosenHours === undefined) return

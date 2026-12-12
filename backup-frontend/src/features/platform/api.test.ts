@@ -12,7 +12,7 @@ beforeEach(() => {
     const request = new Request(input, init)
     requests.push(request)
     if (new URL(request.url).pathname === '/api/auth/antiforgery') return json({ requestToken: 'token', headerName: 'X-CSRF-TOKEN' })
-    return json({ items: [], totalCount: 0, page: 1, pageSize: 25 })
+    return new Response(null, { status: 204 })
   }))
 })
 afterEach(() => vi.unstubAllGlobals())

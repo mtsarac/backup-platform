@@ -38,15 +38,15 @@ describe('secure Backup download', () => {
     await screen.findByText(/İndirme başlatıldı/)
     expect(prepareDownload).toHaveBeenCalledWith('tenant-a', 'artifact-a', 'central')
     await waitFor(() => expect(click).toHaveBeenCalledOnce())
-    const anchor = click.mock.instances[0] as HTMLAnchorElement
+    const anchor = click.mock.instances[0]! as HTMLAnchorElement
     expect(anchor.download).toBe('backup.bak')
     expect(anchor.href).toContain('/api/tenants/tenant-a/backup-artifacts/artifact-a/downloads/session-a/content')
   })
   it('leaves automatic replica selection to the server and permits retry after exhausted fallback', async () => {
     vi.mocked(getDownloadAvailability).mockResolvedValue({ ...availability, replicas: [
-      availability.replicas[0],
+      availability.replicas[0]!,
       { replicaId: 'sftp', storageProvider: 'SFTP', storageTarget: 'Remote storage', available: true, reason: null },
-      availability.replicas[1],
+      availability.replicas[1]!,
     ] })
     vi.mocked(getDownloadStatus).mockResolvedValue({ sessionId: 'session-a', state: 'Failed', failureCode: 'storage_unavailable', transferredBytes: 0 })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})

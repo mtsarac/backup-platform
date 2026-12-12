@@ -4,5 +4,5 @@ import type { FirstBackupSettings } from './first-backup-model'
 
 export function useDestinationLabel(settings: FirstBackupSettings) {
   const connections = useTenantConnections()
-  return destinationName(settings.destinations[0], connections.data?.items ?? [])
+  return destinationName(settings.destinations[0]!, connections.data?.items ?? [])
 }

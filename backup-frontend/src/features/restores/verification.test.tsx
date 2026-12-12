@@ -40,7 +40,7 @@ const targets: RestoreTargetsResponse = {
 const base: RestoreView = {
   id: 'ver-1', artifactId: 'artifact-1', replicaId: 'r1', agentId: 'agent-1', databaseName: 'bp_verify_ab12', status: 'Succeeded',
   mode: 'NewDatabase', overwritePolicy: 'Forbidden', sourceAccess: 'CentralStorage', purpose: 'Verification',
-  target: targets.targets[0].target, options: { terminateActiveConnections: false, verifyChecksum: false, verifyBackup: false }, createdAt: '2026-10-08T12:10:00Z', startedAt: '2026-10-08T12:10:05Z', completedAt: '2026-10-08T12:10:35Z',
+  target: targets.targets[0]!.target, options: { terminateActiveConnections: false, verifyChecksum: false, verifyBackup: false }, createdAt: '2026-10-08T12:10:00Z', startedAt: '2026-10-08T12:10:05Z', completedAt: '2026-10-08T12:10:35Z',
   cancellationRequestedAt: null, failureCode: null, reason: null, targetState: 'NotModified', targetStateSummary: null,
   progress: { stage: 'Completed', percent: 100, at: null }, replicaPinned: false, result: null, attempts: [],
   verificationOutcome: 'Restored',
@@ -81,9 +81,9 @@ describe('artifact restore verification', () => {
     for (const gone of [/Hedef/, /Özel Bağlantı/, /Bağlantı Noktası/, /Sertifika/, /Windows kimlik/, /Yedekleme bilgisayarı/]) expect(screen.queryByLabelText(gone)).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: "Geri yükleme testi başlat" }))
     await waitFor(() => expect(RestoreApi.startRestoreVerification).toHaveBeenCalled())
-    const [tenant, artifactId, request, key] = vi.mocked(RestoreApi.startRestoreVerification).mock.calls[0]
+    const [tenant, artifactId, request, key] = vi.mocked(RestoreApi.startRestoreVerification).mock.calls[0]!
     expect([tenant, artifactId]).toEqual(['tenant-a', 'artifact-1'])
-    expect(request).toEqual({ agentId: 'agent-1', target: targets.targets[0].target, options: { verifyChecksum: true, verifyBackup: true } })
+    expect(request).toEqual({ agentId: 'agent-1', target: targets.targets[0]!.target, options: { verifyChecksum: true, verifyBackup: true } })
     expect(request).not.toHaveProperty('databaseName')
     expect(request).not.toHaveProperty('mode')
     expect(key).toMatch(/[0-9a-f-]{36}/)
@@ -99,7 +99,7 @@ describe('artifact restore verification', () => {
   })
 
   it('asks only for the computer when more than one can run the test', async () => {
-    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...targets, agents: [...targets.agents, { ...targets.agents[0], agentId: 'agent-3', hostName: 'Second' }] })
+    vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...targets, agents: [...targets.agents, { ...targets.agents[0]!, agentId: 'agent-3', hostName: 'Second' }] })
     vi.mocked(RestoreApi.startRestoreVerification).mockResolvedValue(base)
     renderSection()
     const select = await screen.findByLabelText('Yedekleme bilgisayarı')
@@ -107,7 +107,7 @@ describe('artifact restore verification', () => {
     fireEvent.change(select, { target: { value: 'agent-3' } })
     fireEvent.click(screen.getByRole('button', { name: "Geri yükleme testi başlat" }))
     await waitFor(() => expect(RestoreApi.startRestoreVerification).toHaveBeenCalled())
-    expect(vi.mocked(RestoreApi.startRestoreVerification).mock.calls[0][2]).toEqual({ agentId: 'agent-3', target: targets.targets[0].target, options: { verifyChecksum: true, verifyBackup: true } })
+    expect(vi.mocked(RestoreApi.startRestoreVerification).mock.calls[0]![2]!).toEqual({ agentId: 'agent-3', target: targets.targets[0]!.target, options: { verifyChecksum: true, verifyBackup: true } })
   })
 
   it('cannot start when the backup\'s server is not known', async () => {
@@ -161,7 +161,7 @@ describe('restore verification detail', () => {
     renderDetail()
     await screen.findByRole('heading', { level: 1, name: /Doğrulama denemesi/ })
     expect(screen.queryByText('The backup restored, but checks failed.')).not.toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
     expect(await screen.findByText('The backup restored, but checks failed.')).toBeInTheDocument()
     expect(screen.getByText('Başarısız', { selector: 'li span.font-medium' })).toBeInTheDocument()
     expect(screen.queryByText(/Hedef veritabanını kontrol edin/)).not.toBeInTheDocument()

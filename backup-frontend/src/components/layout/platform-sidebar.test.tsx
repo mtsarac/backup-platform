@@ -8,7 +8,7 @@ import { platformRoutes } from '@/route-tables'
 import { PlatformShell } from './platform-shell'
 import { PlatformSidebar } from './platform-sidebar'
 
-const nav = () => screen.getAllByRole('navigation')[0]
+const nav = () => screen.getAllByRole('navigation')[0]!
 const group = (name: string) => within(nav()).getByRole('group', { name })
 const links = (name: string) => within(group(name)).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])
 

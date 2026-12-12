@@ -175,7 +175,7 @@ describe('Storage connection wizard: generated name', () => {
     await user.type(name, 'Ofis deposu')
     await create()
     await screen.findByText('Bağlantı çalışıyor')
-    expect(vi.mocked(api.createTenantConnection).mock.calls[0][1]).toMatchObject({ providerType: type, name: 'Ofis deposu' })
+    expect(vi.mocked(api.createTenantConnection).mock.calls[0]![1]!).toMatchObject({ providerType: type, name: 'Ofis deposu' })
   })
 
   it('sends the generated name unchanged when it is left alone, and never sends hidden fields', async () => {

@@ -28,7 +28,7 @@ describe('DataTable', () => {
   it('keeps the state inside a cell when the parent rerenders with inline columns', async () => {
     setViewport(true)
     render(<Host />)
-    await userEvent.click(screen.getAllByRole('button', { name: 'Say 0' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'Say 0' })[0]!)
     await userEvent.click(screen.getByRole('button', { name: 'Yenile' }))
     expect(screen.getByRole('button', { name: 'Say 1' })).toBeInTheDocument()
   })
@@ -49,7 +49,7 @@ describe('DataTable', () => {
     render(<DataTable {...base} columns={cols} />)
     const header = screen.getByRole('columnheader', { name: 'İşlemler' })
     expect(header).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
-    const cell = screen.getAllByRole('button', { name: 'Sil' })[0].closest('td')
+    const cell = screen.getAllByRole('button', { name: 'Sil' })[0]!.closest('td')
     expect(cell).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
   })
 

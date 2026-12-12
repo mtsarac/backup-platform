@@ -7,7 +7,7 @@ import { changeLanguage } from '@/lib/i18n/runtime'
 import { errorMessage } from '@/lib/api/failure-messages'
 
 describe('tenantCreateState', () => {
-  const [local, central, sftp, drive] = catalog
+  const local = catalog[0]!, central = catalog[1]!, sftp = catalog[2]!, drive = catalog[3]!
   it('refuses Planned, platform-only and over-limit providers and accepts the rest', () => {
     expect(tenantCreateState(sftp, [])).toEqual({ creatable: false, reason: 'Yakında / henüz kullanılamaz' })
     expect(tenantCreateState(drive, []).creatable).toBe(false)
@@ -21,7 +21,7 @@ describe('tenantCreateState', () => {
 
   it('offers platform creation only for Available platform-creatable providers', () => {
     expect(catalog.filter(isPlatformCreatable).map((provider) => provider.providerType)).toEqual(['central'])
-    expect(isPlatformCreatable({ ...catalog[2], platformCreatable: true })).toBe(false)
+    expect(isPlatformCreatable({ ...catalog[2]!, platformCreatable: true })).toBe(false)
   })
 })
 

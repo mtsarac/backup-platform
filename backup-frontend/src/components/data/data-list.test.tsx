@@ -31,7 +31,7 @@ describe('DataList', () => {
   it('lets unbroken long values in wrap columns break anywhere so the table cannot overflow', () => {
     setViewport(true)
     const long = 'e2e.s2.e2e-s2-settings-8p5r4@example.test'
-    render(<DataList rows={[{ ...jobs[0], name: long }]} columns={[{ ...columns[0], wrap: true }]} keyExtractor={job => job.id} emptyMessage="" />)
+    render(<DataList rows={[{ ...jobs[0]!, name: long }]} columns={[{ ...columns[0]!, wrap: true }]} keyExtractor={job => job.id} emptyMessage="" />)
     expect(screen.getByRole('cell', { name: long }).className).toContain('[overflow-wrap:anywhere]')
   })
 
@@ -46,7 +46,7 @@ describe('DataList', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     const cards = screen.getAllByRole('listitem')
     expect(cards).toHaveLength(2)
-    const first = within(cards[0])
+    const first = within(cards[0]!)
     expect(first.getByRole('heading', { name: 'Muhasebe' })).toBeInTheDocument()
     expect(first.getByText('Başarılı')).toBeInTheDocument()
     expect(first.getByText('accounting')).toBeInTheDocument()
@@ -58,7 +58,7 @@ describe('DataList', () => {
   it('labels each card field with its column header', () => {
     setViewport(false)
     render(<DataList rows={jobs} columns={columns} keyExtractor={job => job.id} emptyMessage="Hiç iş yok." />)
-    const first = within(screen.getAllByRole('listitem')[0])
+    const first = within(screen.getAllByRole('listitem')[0]!)
     expect(first.getByText('Veritabanı').nextElementSibling).toHaveTextContent('accounting')
   })
 
@@ -66,7 +66,7 @@ describe('DataList', () => {
     setViewport(false)
     const many: Column<Job>[] = [...columns.slice(0, 5), { key: 'extra', header: 'Fazladan', render: () => 'ekstra değer' }, { key: 'extra2', header: 'Daha fazla', render: () => 'ikinci değer' }]
     render(<DataList rows={jobs} columns={many} keyExtractor={job => job.id} emptyMessage="Hiç iş yok." />)
-    const first = within(screen.getAllByRole('listitem')[0])
+    const first = within(screen.getAllByRole('listitem')[0]!)
     expect(first.getAllByRole('term')).toHaveLength(5)
     expect(first.getByText('Fazladan')).toBeInTheDocument()
     expect(first.getByText('ekstra değer')).toBeInTheDocument()
@@ -77,7 +77,7 @@ describe('DataList', () => {
     setViewport(false)
     const one: Column<Job>[] = [...columns.slice(0, 5), { key: 'extra', header: 'Fazladan', render: () => 'ekstra değer' }]
     render(<DataList rows={jobs} columns={one} keyExtractor={job => job.id} emptyMessage="Hiç iş yok." />)
-    const first = within(screen.getAllByRole('listitem')[0])
+    const first = within(screen.getAllByRole('listitem')[0]!)
     expect(first.getByText('ekstra değer')).toBeInTheDocument()
     expect(first.queryByText(/Diğer detaylar/)).not.toBeInTheDocument()
   })

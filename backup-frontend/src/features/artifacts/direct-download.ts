@@ -41,8 +41,9 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
             return
           }
           if (expectedSize !== undefined || event.data.length > 256) throw new Error('download_integrity_mismatch')
-          const header = JSON.parse(event.data) as { sizeBytes: number; checksum: string }
-          if (!Number.isSafeInteger(header.sizeBytes) || header.sizeBytes < 0 || header.checksum !== session.checksum || (!session.decrypted && header.sizeBytes !== session.sizeBytes)) throw new Error('download_integrity_mismatch')
+          let header: { sizeBytes: number; checksum: string }
+          try { header = JSON.parse(event.data) as { sizeBytes: number; checksum: string } } catch { throw new Error('download_integrity_mismatch') }
+          if (!header || typeof header !== 'object' || !Number.isSafeInteger(header.sizeBytes) || header.sizeBytes < 0 || header.checksum !== session.checksum || (!session.decrypted && header.sizeBytes !== session.sizeBytes)) throw new Error('download_integrity_mismatch')
           expectedSize = header.sizeBytes
           channel.send('ready')
         } else {
