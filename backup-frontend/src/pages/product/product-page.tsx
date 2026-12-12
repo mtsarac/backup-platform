@@ -112,6 +112,7 @@ export function ProductPage() {
       <div id="demo" className="scroll-mt-6">
         <Section title={tx("Demo talebi")}>
           <p className="text-sm text-muted-foreground">{tx("Ürünü denemek için demo talep edebilirsiniz.")}</p>
+          <p className="text-sm text-muted-foreground">{tx("Verilerinizin nasıl işlendiğini ")}<Link className="text-primary underline-offset-4 hover:underline" to={ROUTES.PRIVACY}>{tx("Gizlilik politikası")}</Link>{tx(" sayfasından öğrenebilirsiniz.")}</p>
           <form ref={formRef} onSubmit={submit} className="mt-4 max-w-xl space-y-4">
             <Field label={tx('Ad')} error={fieldErrors.name} required>{props => <TextInput {...props} name="name" autoComplete="name" required />}</Field>
             <Field label={tx('Şirket')} error={fieldErrors.company} required>{props => <TextInput {...props} name="company" autoComplete="organization" required />}</Field>
@@ -129,6 +130,7 @@ export function ProductPage() {
     <footer className="border-t border-border">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground">
         <span className="font-semibold text-foreground">{tx("backup-platform")}</span>
+        <Link className={buttonVariants({ variant: 'ghost', className: 'min-h-11' })} to={ROUTES.PRIVACY}>{tx("Gizlilik politikası")}</Link>
         <span>{tx("Tüm hakları saklıdır.")}</span>
       </div>
     </footer>

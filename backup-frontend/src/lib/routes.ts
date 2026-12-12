@@ -1,5 +1,6 @@
 export const ROUTES = {
   LOGIN: '/login',
+  PRIVACY: '/privacy',
   DASHBOARD: '/',
 } as const
 

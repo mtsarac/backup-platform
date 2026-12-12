@@ -35,6 +35,11 @@ describe('Product page', () => {
     show()
     expect(within(screen.getByRole('contentinfo')).getByText('backup-platform')).toBeInTheDocument()
   })
+  it('links to the privacy policy from the footer and near the demo form', () => {
+    show()
+    expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Gizlilik politikası' })).toHaveAttribute('href', '/privacy')
+    expect(within(document.getElementById('demo')!).getByRole('link', { name: 'Gizlilik politikası' })).toHaveAttribute('href', '/privacy')
+  })
 
   it('offers sign in and request demo in the top banner', () => {
     show()

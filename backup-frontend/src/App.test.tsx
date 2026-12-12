@@ -62,4 +62,9 @@ describe('root route', () => {
     expect(await screen.findByRole('textbox', { name: /^Kullanıcı adı( \*)?$/ })).toBeInTheDocument()
     cache.clear()
   })
+  it('shows the privacy policy to a visitor at /privacy', async () => {
+    const cache = renderAt('/privacy')
+    expect(await screen.findByRole('heading', { name: 'Gizlilik politikası' })).toBeInTheDocument()
+    cache.clear()
+  })
 })
