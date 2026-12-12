@@ -205,4 +205,43 @@ describe('SecurityPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Tamam' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kurtarma kodlarınız' })).not.toBeInTheDocument())
   })
+  it('toggles the current password visibility in the remove and regenerate dialogs (#688)', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === 'auth/security') return { hasTotp: true, remainingRecoveryCodes: 8 }
+      return {}
+    })
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: 'TOTP’yi kaldır' }))
+    let dialog = await screen.findByRole('dialog')
+    const removePassword = within(dialog).getByLabelText(/^Mevcut şifre( \*)?$/)
+    await userEvent.type(removePassword, 'my-password')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Şifreyi göster' }))
+    expect(removePassword).toHaveAttribute('type', 'text')
+    expect(removePassword).toHaveValue('my-password')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: /Kurtarma kodlarını yeniden oluştur/ }))
+    dialog = await screen.findByRole('dialog')
+    const regenPassword = within(dialog).getByLabelText(/^Mevcut şifre( \*)?$/)
+    expect(within(dialog).getByRole('button', { name: 'Şifreyi göster' })).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Şifreyi göster' }))
+    expect(regenPassword).toHaveAttribute('type', 'text')
+  })
+
+  it('toggles the current password visibility in the enrollment dialog (#688)', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }
+      if (path === 'auth/security/totp/setup') return { setupToken: 'test-setup-token', manualEntryKey: 'JBSWY3DPEHPK3PXP', qrUri: 'otpauth://totp/test', qrSvg: '<svg data-testid="qr-svg"></svg>' }
+      return {}
+    })
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: 'TOTP etkinleştir' }))
+    const dialog = await screen.findByRole('dialog')
+    const password = within(dialog).getByLabelText(/^Mevcut şifreniz( \*)?$/)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Şifreyi göster' }))
+    expect(password).toHaveAttribute('type', 'text')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Şifreyi gizle' }))
+    expect(password).toHaveAttribute('type', 'password')
+  })
 })

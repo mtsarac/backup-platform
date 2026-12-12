@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Field } from '@/components/ui/field'
+import { PasswordInput } from '@/components/ui/password-input'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmailVerificationCard } from './email-verification-card'
@@ -215,9 +216,8 @@ export function SecurityPage() {
             </Card>
             <Field label={tx('Mevcut şifreniz')} required>
               {(control) => (
-                <TextInput
+                <PasswordInput
                   {...control}
-                  type="password"
                   autoComplete="current-password"
                   value={setupPassword}
                   onChange={(e) => setSetupPassword(e.target.value)}
@@ -258,9 +258,8 @@ export function SecurityPage() {
         >
           <Field label={tx('Mevcut şifre')}>
             {(control) => (
-              <TextInput
+              <PasswordInput
                 {...control}
-                type="password"
                 autoComplete="current-password"
                 value={removePassword}
                 onChange={(e) => setRemovePassword(e.target.value)}
@@ -295,9 +294,8 @@ export function SecurityPage() {
         >
           <Field label={tx('Mevcut şifre')}>
             {(control) => (
-              <TextInput
+              <PasswordInput
                 {...control}
-                type="password"
                 autoComplete="current-password"
                 value={regenPassword}
                 onChange={(e) => setRegenPassword(e.target.value)}

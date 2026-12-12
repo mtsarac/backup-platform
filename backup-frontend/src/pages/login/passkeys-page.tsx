@@ -4,6 +4,7 @@ import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
+import { PasswordInput } from '@/components/ui/password-input'
 import { TextInput } from '@/components/ui/text-input'
 import { ErrorNotice } from '@/components/ui/notice'
 import { describePasskeyError, type ErrorDescription } from '@/lib/api/failure-messages'
@@ -143,9 +144,8 @@ export function PasskeysPage() {
           </Field>
           {!verifyWithPasskey && <Field label={tx('Mevcut şifreniz')} hint={tx('Güvenlik doğrulaması için mevcut şifrenizi girin.')} required>
             {(control) => (
-              <TextInput
+              <PasswordInput
                 {...control}
-                type="password"
                 autoComplete="current-password"
                 value={addPassword}
                 onChange={(e) => setAddPassword(e.target.value)}
@@ -184,9 +184,8 @@ export function PasskeysPage() {
           </p>
           {!verifyWithPasskey && <Field label={tx('Mevcut şifreniz')} hint={tx('Güvenlik doğrulaması için mevcut şifrenizi girin.')} required>
             {(control) => (
-              <TextInput
+              <PasswordInput
                 {...control}
-                type="password"
                 autoComplete="current-password"
                 value={deletePassword}
                 onChange={(e) => setDeletePassword(e.target.value)}

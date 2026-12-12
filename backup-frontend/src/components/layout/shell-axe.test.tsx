@@ -1,4 +1,5 @@
 import axe from 'axe-core'
+import userEvent from '@testing-library/user-event'
 import { screen } from '@testing-library/react'
 import { Route } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -26,5 +27,24 @@ describe('Shell accessibility', () => {
     const { container } = renderPlatform(null, { routes: <Route element={<ThemeProvider><PlatformShell /></ThemeProvider>}><Route path="*" element={<h1>Platform özeti</h1>} /></Route>, user: platformAdmin })
     await screen.findByRole('button', { name: /^Tema: Sistem/ })
     expect(await violations(container)).toEqual([])
+  })
+  it('puts the skip link first in the tenant shell (#688)', async () => {
+    renderPlatform(<ThemeProvider><AppShell><h1>Ana sayfa</h1></AppShell></ThemeProvider>, { path: '/tenants/tenant-a', user: tenantOwner, tenants: [{ tenantId: 'tenant-a', name: 'Acme' } as never] })
+    await screen.findByRole('button', { name: /^Tema: Sistem/ })
+    await userEvent.tab()
+    const skip = screen.getByRole('link', { name: 'Ana içeriğe geç' })
+    expect(skip).toHaveFocus()
+    expect(skip).toHaveAttribute('href', '#main')
+    expect(document.querySelector('main#main')).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('puts the skip link first in the platform shell (#688)', async () => {
+    renderPlatform(null, { routes: <Route element={<ThemeProvider><PlatformShell /></ThemeProvider>}><Route path="*" element={<h1>Platform özeti</h1>} /></Route>, user: platformAdmin })
+    await screen.findByRole('button', { name: /^Tema: Sistem/ })
+    await userEvent.tab()
+    const skip = screen.getByRole('link', { name: 'Ana içeriğe geç' })
+    expect(skip).toHaveFocus()
+    expect(skip).toHaveAttribute('href', '#main')
+    expect(document.querySelector('main#main')).toHaveAttribute('tabindex', '-1')
   })
 })
