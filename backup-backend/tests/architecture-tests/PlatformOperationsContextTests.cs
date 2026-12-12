@@ -54,6 +54,7 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Backups/GoogleDriveOAuthService.cs",
         "hosts/api/Backups/GoogleDriveRefreshSession.cs",
         "hosts/api/Backups/PostgreSqlGoogleDriveStagingStore.cs",
+        "hosts/api/Backups/StorageSecretReauthorizationMarker.cs",
         "hosts/api/Databases/IdempotencyFingerprintKey.cs",
         "hosts/api/Downloads/ShareRevocationCancellationWorker.cs",
         "hosts/api/Endpoints/AgentLogIngestEndpoint.cs",
