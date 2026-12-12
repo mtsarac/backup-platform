@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { TextInput } from '@/components/ui/text-input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { apiRequest, ApiError } from '@/lib/api/client'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
@@ -51,10 +51,10 @@ export function ResetPasswordPage() {
           ) : (
             <Card as="form" padding="lg" onSubmit={submit} className="space-y-4">
               <Field label={tx('Yeni şifre')} hint={tx('En az 12 karakter olmalıdır.')} required>
-                {(control) => <TextInput {...control} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required />}
+                {(control) => <PasswordInput {...control} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required />}
               </Field>
               <Field label={tx('Yeni şifre (tekrar)')} required>
-                {(control) => <TextInput {...control} type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />}
+                {(control) => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />}
               </Field>
               {error && <ErrorNotice {...error} />}
               <Button type="submit" className="w-full" disabled={loading}>{loading ? tx('Kaydediliyor…') : tx('Şifreyi sıfırla')}</Button>
