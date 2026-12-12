@@ -302,6 +302,12 @@ public static class AgentStorageTransferEndpoints
                     Password = fields.GetValueOrDefault("password"), Domain = fields.GetValueOrDefault("domain")
                 });
             }
+            catch (SecretUndecryptableException)
+            {
+                await StorageSecretReauthorizationMarker.MarkAsync(
+                    request.HttpContext.RequestServices.GetRequiredService<DbContextOptions<PlatformDbContext>>(), connection);
+                return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The stored storage credentials cannot be decrypted (the encryption key ring may have been lost or replaced). Re-enter the credentials or reauthorize the connection." });
+            }
             catch (StorageException)
             {
                 return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
@@ -347,6 +353,12 @@ public static class AgentStorageTransferEndpoints
             try
             {
                 credential = await SftpConnectionProviderFactory.ReadCredentialAsync(secrets, new SecretReference(reference), authType, cancellationToken);
+            }
+            catch (SecretUndecryptableException)
+            {
+                await StorageSecretReauthorizationMarker.MarkAsync(
+                    request.HttpContext.RequestServices.GetRequiredService<DbContextOptions<PlatformDbContext>>(), connection);
+                return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The stored storage credentials cannot be decrypted (the encryption key ring may have been lost or replaced). Re-enter the credentials or reauthorize the connection." });
             }
             catch (StorageException)
             {
