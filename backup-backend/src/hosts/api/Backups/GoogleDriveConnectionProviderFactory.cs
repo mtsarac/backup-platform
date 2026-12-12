@@ -140,8 +140,8 @@ public sealed class GoogleDriveConnectionProviderFactory(
                 }
                 catch (UnreadableSecretException)
                 {
-                    await MarkReauthorizationRequiredAsync(connection, options.RequestTimeout).ConfigureAwait(false);
-                    logger?.LogWarning("Google Drive stored credential cannot be decrypted; connection marked reauthorizationRequired.");
+                    var marked = await MarkReauthorizationRequiredAsync(connection, options.RequestTimeout).ConfigureAwait(false);
+                    logger?.LogWarning("Google Drive stored credential cannot be decrypted; connection {State}.", marked ? "marked reauthorizationRequired" : "could not be marked reauthorizationRequired");
                     throw InvalidCredentials();
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -184,7 +184,7 @@ public sealed class GoogleDriveConnectionProviderFactory(
         return (options, tokenManager);
     }
 
-    private async Task MarkReauthorizationRequiredAsync(StorageConnection connection, TimeSpan operationTimeout)
+    private async Task<bool> MarkReauthorizationRequiredAsync(StorageConnection connection, TimeSpan operationTimeout)
     {
         try
         {
@@ -196,19 +196,22 @@ public sealed class GoogleDriveConnectionProviderFactory(
             await GoogleDriveOAuthService.LockOwnerAsync(db, connection.TenantId, timeout.Token);
             var current = await FindConnectionAsync(db, connection, timeout.Token);
             if (current is null || current.SecretReference != connection.SecretReference
-                || current.SecretUpdatedAt != connection.SecretUpdatedAt
-                || current.Configuration.GetValueOrDefault("reauthorizationRequired") == "true")
-                return;
+                || current.SecretUpdatedAt != connection.SecretUpdatedAt)
+                return false;
+            if (current.Configuration.GetValueOrDefault("reauthorizationRequired") == "true")
+                return true;
             current.Reconfigure(new Dictionary<string, string>(current.Configuration, StringComparer.Ordinal)
             {
                 ["reauthorizationRequired"] = "true"
             }, DateTimeOffset.UtcNow);
             await db.SaveChangesAsync(timeout.Token);
             await transaction.CommitAsync(timeout.Token);
+            return true;
         }
         catch (Exception exception)
         {
             logger?.LogWarning("Google Drive connection could not be marked reauthorizationRequired ({ExceptionType}).", exception.GetType().Name);
+            return false;
         }
     }
 
