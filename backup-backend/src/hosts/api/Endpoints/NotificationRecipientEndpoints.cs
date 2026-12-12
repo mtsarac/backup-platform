@@ -1,6 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using BackupPlatform.Api.Notifications;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Notifications;
@@ -15,12 +13,13 @@ public static class NotificationRecipientEndpoints
         "if(t){document.getElementById('t').value=t;document.getElementById('f').hidden=false;history.replaceState(null,'',location.pathname)}" +
         "else{document.getElementById('m').textContent='This link is incomplete or has expired.'}";
 
-    private static readonly string ScriptPolicy =
-        $"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Script)))}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+    private const string ScriptPolicy =
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
     public static IEndpointRouteBuilder MapNotificationRecipientEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var recipient = endpoints.MapGroup("/api/notifications/recipient").AllowAnonymous();
+        recipient.MapGet("/script.js", () => Results.Content(Script, "application/javascript; charset=utf-8"));
         recipient.MapGet("/{route}", PageAsync);
         recipient.MapPost("/{route}", ApplyAsync).WithMetadata(new TokenOnlyEndpoint(), new RequestSizeLimitAttribute(4096));
         return endpoints;
@@ -34,7 +33,7 @@ public static class NotificationRecipientEndpoints
             : ("Stop Backup Platform alert emails to this address.", "Unsubscribe");
         Headers(context, ScriptPolicy);
         var html = Document($"<p id=\"m\">{WebUtility.HtmlEncode(question)}</p><form id=\"f\" method=\"post\" hidden><input type=\"hidden\" id=\"t\" name=\"token\">" +
-                            $"<button type=\"submit\">{WebUtility.HtmlEncode(button)}</button></form><noscript><p>Enable JavaScript to continue.</p></noscript><script>{Script}</script>");
+                            $"<button type=\"submit\">{WebUtility.HtmlEncode(button)}</button></form><noscript><p>Enable JavaScript to continue.</p></noscript><script src=\"/api/notifications/recipient/script.js\"></script>");
         return Results.Content(html, "text/html; charset=utf-8");
     }
 
@@ -88,12 +87,12 @@ public static class NotificationRecipientEndpoints
 
     private static IResult Message(HttpContext context, int status, string message)
     {
-        Headers(context, "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+        Headers(context, "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'");
         return Results.Content(Document($"<p>{WebUtility.HtmlEncode(message)}</p>"), "text/html; charset=utf-8", statusCode: status);
     }
 
     private static string Document(string body) =>
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Backup Platform</title>" +
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Backup Platform</title><link rel=\"icon\" href=\"data:,\">" +
         "<style>body{font:16px system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}button{font:inherit;padding:.5rem 1.2rem}</style></head>" +
         $"<body><h1>Backup Platform</h1>{body}</body></html>";
 }

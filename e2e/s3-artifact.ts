@@ -39,7 +39,7 @@ export async function createS3Connection(t: S5Tenant, name: string, bucket: stri
 export async function createS3Job(t: S5Tenant, agent: ProtocolAgent, name: string, dests: S3Dest[]): Promise<string> {
   const job = await t.tenant.call('POST', `/api/tenants/${t.tenantId}/backup-jobs`, {
     name, agentId: agent.agentId, overlapPolicy: 'Queue',
-    configuration: { engine: 'mssql', database: 'master', host: 'sql-server', integratedSecurity: true, requiredVerifiedReplicaCount: 1,
+    configuration: { engine: 'mssql', database: 'master', host: 'sql-server', integratedSecurity: true, requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off',
       destinations: dests.map((d, i) => ({ storageProvider: 's3', storageConnectionId: d.connectionId, storageExecutionLocation: 'Backend', isPrimary: i === 0 })) },
   }, [200, 201], { 'Idempotency-Key': randomUUID() })
   return job.id
@@ -78,13 +78,13 @@ export async function runWithRealBytes(t: S5Tenant, agent: ProtocolAgent, jobId:
   return { runId: backup.runId as string, artifactId: artifact.id as string, key, payload, checksum }
 }
 
-export async function repairWithRealBytes(t: S5Tenant, agent: ProtocolAgent, dests: S3Dest[]) {
+export async function repairWithRealBytes(t: S5Tenant, agent: ProtocolAgent, dests: S3Dest[], operationId?: string) {
   const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
     const response = await agent.ctx.get('/api/agent/tasks', { headers: agent.headers })
     if (!response.ok()) throw new Error(`poll -> ${response.status()} ${await response.text()}`)
     const poll: { tasks: { type: string; replicaRepair?: { operationId: string; leaseToken: string; sizeBytes: number; checksum: string; target: { storageConnectionId: string }; sources: { replicaId: string; storageConnectionId: string; storageKey: string }[] } }[] } = await response.json()
-    const task = poll.tasks.find(item => item.type === 'replica-repair')?.replicaRepair
+    const task = poll.tasks.find(item => item.type === 'replica-repair' && (!operationId || item.replicaRepair?.operationId === operationId))?.replicaRepair
     if (!task) { await sleep(500); continue }
     const source = task.sources.find(item => dests.some(d => d.connectionId === item.storageConnectionId))
     const sourceDest = dests.find(d => d.connectionId === source?.storageConnectionId)

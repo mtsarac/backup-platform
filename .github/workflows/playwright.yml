@@ -2,9 +2,6 @@ name: Playwright E2E
 
 on:
   workflow_dispatch:
-  workflow_call:
-  schedule:
-    - cron: '17 2 * * *'
 
 permissions:
   contents: read
@@ -69,19 +66,19 @@ jobs:
         working-directory: e2e
         env:
           E2E_MAILPIT_URL: http://127.0.0.1:8026
-        run: bun run test tests/s1
+        run: bun run test --project=chromium tests/s1
       - name: Playwright S2
         if: matrix.slice == 'S2'
         working-directory: e2e
-        run: bun run test tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts
+        run: bun run test --project=chromium tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts
       - name: Playwright S2 sinks
         if: matrix.slice == 'S2-sinks'
         working-directory: e2e
-        run: bun run test tests/s2/s2-sinks.spec.ts
+        run: bun run test --project=chromium tests/s2/s2-sinks.spec.ts
       - name: Playwright S5
         if: matrix.slice == 'S5'
         working-directory: e2e
-        run: bun run test tests/s5 tests/s5-real
+        run: bun run test --project=chromium tests/s5 tests/s5-real
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

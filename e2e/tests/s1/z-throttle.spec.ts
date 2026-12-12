@@ -117,8 +117,6 @@ test('recovery-code second-factor throttle: 5 wrong codes trigger 429 lockout no
 
 test('passkey assertion throttle: 5 failed assertions lock passkey sign-in with 429 lockout notice', async ({ page, context }) => {
   await virtualAuthenticator(context, page)
-  // Trigger 5 invalid passkey assertions against the API so the 6th browser attempt encounters 429
-  const anon = await request.newContext({ baseURL: apiUrl, ignoreHTTPSErrors: true })
   const dummyAssertion = {
     id: 'AAAAAAAAAAAAAAAAAAAAAA',
     rawId: 'AAAAAAAAAAAAAAAAAAAAAA',
@@ -127,14 +125,13 @@ test('passkey assertion throttle: 5 failed assertions lock passkey sign-in with 
     clientExtensionResults: {},
   }
   for (let i = 0; i < 5; i++) {
-    const csrf = await (await anon.get('/api/auth/antiforgery')).json()
-    const r = await anon.post('/api/auth/passkeys/login', {
+    const csrf = await (await page.request.get('/api/auth/antiforgery')).json()
+    const r = await page.request.post('/api/auth/passkeys/login', {
       headers: { [csrf.headerName]: csrf.requestToken },
       data: { challengeId: '11111111-1111-4111-8111-111111111111', response: dummyAssertion, rememberMe: false },
     })
     expect(r.status()).toBe(401)
   }
-  await anon.dispose()
 
   // Seed a valid passkey user so WebAuthn succeeds locally in Chromium and hits POST /api/auth/passkeys/login -> 429
   const platform = await platformApi()

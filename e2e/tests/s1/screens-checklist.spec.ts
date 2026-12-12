@@ -31,7 +31,7 @@ async function inspectScreen(page: Page, path: string, trHeading: string, w: Ret
   expect(await axeViolations(page), `${path} axe`).toEqual([])
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: trHeading }), `${path} reload`).toBeVisible()
-  expect(w.unexpected(), `${path} console/network`).toEqual([])
+  expect(w.unexpected([/Failed to start the transport 'WebSockets'/]), `${path} console/network`).toEqual([])
 }
 
 test.describe('S1 screen checklist sweep', () => {

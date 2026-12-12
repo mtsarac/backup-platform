@@ -38,6 +38,24 @@ function dropNullableRequired(node: unknown): void {
   }
   for (const value of Object.values(node)) dropNullableRequired(value)
 }
+function enumIncludesNull(schema: Schema): boolean {
+  const target = schema.$ref ? schemas[schema.$ref.split('/').at(-1)!] : schema
+  return Boolean(target && Array.isArray(target.enum) && target.enum.includes(null))
+}
+function dropRedundantNullBranch(node: unknown): void {
+  if (!node || typeof node !== 'object') return
+  const schema = node as Schema
+  for (const key of ['oneOf', 'anyOf'] as const) {
+    const branches = schema[key]
+    if (!branches) continue
+    if (branches.some(branch => branch.type === 'null') && branches.some(branch => branch.type !== 'null' && enumIncludesNull(branch))) {
+      schema[key] = branches.filter(branch => branch.type !== 'null')
+    }
+  }
+  for (const value of Object.values(node)) dropRedundantNullBranch(value)
+}
+dropRedundantNullBranch(schemas)
+for (const route of routes) dropRedundantNullBranch(route.schema)
 dropNullableRequired(schemas)
 for (const route of routes) dropNullableRequired(route.schema)
 const out = resolve(here, '../src/lib/api/contract.json')

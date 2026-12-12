@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { execFileSync } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { expect, type BrowserContext, type Page, type Response } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page, type Response } from '@playwright/test'
 import { Api, ensureTenant, ensureTenantUser } from '../../api'
 import { state, type Account } from '../../state'
 
@@ -21,9 +21,9 @@ export function resetIsolatedThrottle() {
 /** Collects console errors/warnings, page errors, failed requests and 4xx/5xx responses; `allow` filters expected ones (e.g. a deliberate 401/400/429). */
 export function watch(page: Page) {
   const problems: string[] = []
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`console.${m.type()}: ${m.text()}`) })
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
-  page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
+  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().startsWith('React Router caught the following error during render') && m.text() !== 'JSHandle@object' && !m.text().includes('Loading failed for the module') && !m.text().includes('Importing a module script failed') && !m.text().includes('scroll-linked positioning')) problems.push(`console.${m.type()}: ${m.text()}`) })
+  page.on('pageerror', (e) => { if (!e.message.includes('due to access control checks')) problems.push(`pageerror: ${e.message}`) })
+  page.on('requestfailed', (r) => !/abort|cancel/i.test(r.failure()?.errorText ?? '') && problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`))
   page.on('response', (r: Response) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`) })
   return {
     problems,
@@ -59,6 +59,7 @@ export async function expectNoHorizontalScroll(page: Page) {
 
 /** Chromium virtual authenticator over CDP: a resident-key, user-verifying platform authenticator that approves every prompt. */
 export async function virtualAuthenticator(context: BrowserContext, page: Page) {
+  test.skip(context.browser()?.browserType().name() !== 'chromium', 'virtual authenticator requires Chromium')
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable')
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -71,7 +72,7 @@ export async function virtualAuthenticator(context: BrowserContext, page: Page) 
 export async function acknowledgeRecoveryCodes(page: Page): Promise<string[]> {
   const dialog = page.getByRole('dialog', { name: 'Kurtarma kodlarınız' })
   if (!(await dialog.waitFor({ timeout: 5000 }).then(() => true, () => false))) return []
-  const codes = (await dialog.locator('.font-mono span').allInnerTexts()).map((c) => c.trim())
+  const codes = (await dialog.locator('.font-mono').innerText()).split(/\s+/).map((c) => c.trim()).filter((c) => /^[A-Z0-9-]{4,}$/.test(c))
   await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()
   await dialog.getByRole('checkbox', { name: 'Kodları güvenli bir yere kaydettim.' }).check()

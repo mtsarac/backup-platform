@@ -43,7 +43,7 @@ export async function enrollAgent(t: S5Tenant, hostName: string): Promise<Protoc
 export async function createJob(t: S5Tenant, agent: ProtocolAgent, name: string): Promise<string> {
   const job = await t.tenant.call('POST', `/api/tenants/${t.tenantId}/backup-jobs`, {
     name, agentId: agent.agentId, overlapPolicy: 'Queue',
-    configuration: { engine: 'mssql', database: 'master', host: 'sql-server', integratedSecurity: true, requiredVerifiedReplicaCount: 1, destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }] },
+    configuration: { engine: 'mssql', database: 'master', host: 'sql-server', integratedSecurity: true, requiredVerifiedReplicaCount: 1, encryptionPolicy: 'Off', destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Backend', isPrimary: true }] },
   }, [200, 201], { 'Idempotency-Key': randomUUID() })
   return job.id
 }

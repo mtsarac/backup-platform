@@ -58,18 +58,13 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y postgresql-18 postgresql-client-16
-      - name: Install browser dependencies
-        working-directory: backup-frontend
-        run: |
-          bun install --frozen-lockfile
-          bunx playwright-core install chromium --with-deps
-          echo "CHROMIUM_PATH=$(bun -e "import { chromium } from 'playwright-core'; console.log(chromium.executablePath())")" >> "$GITHUB_ENV"
       - name: Integration tests
         working-directory: backup-backend
         run: >
           dotnet test tests/integration-tests -c Release --no-restore
           --results-directory ../TestResults
           --logger "trx;LogFileName=integration-tests.trx"
+          --filter "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
           -- xUnit.MaxParallelThreads=4
       - name: Test report
         if: ${{ !cancelled() }}

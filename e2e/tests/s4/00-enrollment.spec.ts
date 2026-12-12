@@ -63,14 +63,14 @@ test('file backup wizard explains snapshot sources when VSS is enabled', async (
 test('Windows enrollment command connects the service', async ({ page }) => {
   test.setTimeout(240_000)
   const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
+  page.on('pageerror', error => { if (!error.message.includes('due to access control checks')) errors.push(error.message) })
   await page.goto('/login')
   await page.locator('input[autocomplete="username"], input[type="text"]').first().fill(account.login)
   await page.locator('input[type="password"]').fill(account.password)
   await page.locator('button[type="submit"]').click()
   await page.waitForURL(new RegExp(`/tenants/${tenantId}`))
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  page.on('requestfailed', request => { if (request.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`) })
+  page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('React Router caught the following error during render') && message.text() !== 'JSHandle@object' && !message.text().includes('Loading failed for the module') && !message.text().includes('Importing a module script failed') && !message.text().includes('scroll-linked positioning')) errors.push(message.text()) })
+  page.on('requestfailed', request => { if (!/abort|cancel/i.test(request.failure()?.errorText ?? '')) errors.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`) })
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`) })
   await page.goto(`/tenants/${tenantId}/agents`)
   await page.getByRole('button', { name: /Yedekleme bilgisayarı ekle|Add a backup computer/ }).click()

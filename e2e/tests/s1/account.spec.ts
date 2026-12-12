@@ -16,7 +16,7 @@ const PAGES = [
   ['/account/passkeys', 'Geçiş anahtarları'],
 ] as const
 
-const END_SESSION = /^Oturumu sonlandır — /
+const END_SESSION = /^Oturumu sonlandır - /
 
 test.describe('/account', () => {
   test('every account page: heading, tab navigation, axe, no overflow at 1440 and 390, clean console', async ({ page }) => {

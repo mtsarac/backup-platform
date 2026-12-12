@@ -93,7 +93,10 @@ test('until the password is changed the session reaches no protected page', asyn
   const u = await forcedUser()
   await signIn(page, u.login, u.password)
   await expect(page.getByRole('heading', { name: 'Şifrenizi değiştirin' })).toBeVisible()
-  for (const path of ['/', '/account', '/platform']) {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page).not.toHaveURL(/\/(account|platform|tenants)/)
+  for (const path of ['/account', '/platform']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: 'Şifrenizi değiştirin' }).or(page.getByLabel('Kullanıcı adı'))).toBeVisible()
     await expect(page).not.toHaveURL(/\/(account|platform|tenants)/)
