@@ -6,6 +6,8 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
 ### Added
 - install a second agent per host with an instance name
 - frontend: establish neutral design foundation
@@ -41,6 +43,7 @@ The format is based on Keep a Changelog.
 - frontend: password toggle on security and passkey reauth fields (#688)
 - frontend: add sample privacy policy page (#689)
 - account: disable on deletion request and delete after 30 days (#690)
+- release: generate changelog and release notes
 
 ### Changed
 - frontend: cleanup old components, aliases and lint rule becomes error
@@ -95,6 +98,11 @@ The format is based on Keep a Changelog.
 - frontend: runtime validation, guarded theme storage, noUncheckedIndexedAccess (#687)
 - frontend: lazy-load API contract validation to keep entry bundle under gate (#687)
 - frontend: match contract generation and formats to real API responses (#687)
+- storage: flag undecryptable stored secrets for reauthorization
+- storage: report marking result and add i18n catalog entry
+- storage: flag undecryptable secrets on backup runs for every provider
+- frontend: return real 404 for unknown paths (#707)
+- scripts: align bandwidth acceptance with direct Drive uploads
 
 ## [0.3.1] - 2026-12-04
 
