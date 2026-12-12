@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /account/
+Disallow: /tenants/
+Disallow: /platform/
+Disallow: /api/
+Disallow: /hubs/
+Sitemap: https://__PUBLIC_HOST__/sitemap.xml
