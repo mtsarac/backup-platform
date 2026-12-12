@@ -10,6 +10,7 @@ import { ProductPage } from './pages/product/product-page'
 import { PrivacyPage } from './pages/privacy/privacy-page'
 import { LoginPage } from './pages/login/login-page'
 import { Button } from './components/ui/button'
+import { NotFound } from './components/layout/not-found'
 import { RouteError } from './components/layout/route-error'
 import { platformRoutes, tenantRoutes } from './route-tables'
 
@@ -52,8 +53,8 @@ export function AppRoutes() {
       <Route path="/platform" element={<PlatformAdminRoute />}>
         <Route element={<PlatformShell />}>{platformRoutes}</Route>
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Route>
+    <Route path="*" element={<NotFound standalone />} />
   </Routes></Suspense>
 }
 const router = createBrowserRouter([{ path: '*', element: <AppRoutes />, errorElement: <RouteError /> }])

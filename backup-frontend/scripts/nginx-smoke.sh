@@ -25,6 +25,19 @@ check() { if ! grep -qi "$2" <<<"$1"; then echo "FAIL: missing $2"; fail=1; fi; 
 spa=$(curl -ksi "https://127.0.0.1:$port/")
 for h in "content-security-policy:.*frame-ancestors 'none'" "strict-transport-security:" "x-content-type-options: nosniff" "x-frame-options: DENY" "referrer-policy: no-referrer"; do check "$spa" "$h"; done
 check "$(curl -ks -D - -o /dev/null -H 'Accept-Encoding: gzip' "https://127.0.0.1:$port/app.js")" "content-encoding: gzip"
+for path in / /login /LOGIN /privacy /forgot-password /reset-password /verify-email /account /account/security /sessions /tenants/tenant-a/settings /tenants/tenant-a/backup-jobs/new /platform /platform/tenants /platform/storage/connections; do
+  code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "https://127.0.0.1:$port$path")
+  [ "$code" = "200" ] || { echo "FAIL: $path returned $code, expected 200"; fail=1; }
+  grep -qx ok "$tmp/body" || { echo "FAIL: $path did not return the SPA shell"; fail=1; }
+done
+for path in /no-such-page /loginx /tenantsx /platformx /accountx; do
+  code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "https://127.0.0.1:$port$path")
+  [ "$code" = "404" ] || { echo "FAIL: $path returned $code, expected 404"; fail=1; }
+  grep -qx ok "$tmp/body" || { echo "FAIL: $path returned 404 without the SPA shell"; fail=1; }
+done
+code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "https://127.0.0.1:$port/assets/nope.js")
+[ "$code" = "404" ] || { echo "FAIL: /assets/nope.js returned $code, expected 404"; fail=1; }
+! grep -qx ok "$tmp/body" || { echo "FAIL: /assets/nope.js returned the SPA shell"; fail=1; }
 api=$(curl -ksi -H 'X-Forwarded-For: 6.6.6.6' "https://127.0.0.1:$port/api/features")
 seen=$(grep -i '^x-seen-xff:' <<<"$api" | tr -d '\r' | sed 's/^[^:]*: *//')
 if [ -z "$seen" ] || grep -q 6.6.6.6 <<<"$seen" || [[ "$seen" == *,* ]]; then echo "FAIL: forwarded-for reached API as '$seen'"; fail=1; fi

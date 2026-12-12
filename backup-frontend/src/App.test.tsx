@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { AppRoutes } from '@/App'
 import { AuthProvider } from '@/features/auth/auth-provider'
+import { axeViolations } from '@/test/axe'
 import { resetAntiforgery } from '@/lib/api/client'
 
 vi.mock('./pages/product/product-page', () => ({ ProductPage: () => <h1>Product page</h1> }))
@@ -65,6 +66,19 @@ describe('root route', () => {
   it('shows the privacy policy to a visitor at /privacy', async () => {
     const cache = renderAt('/privacy')
     expect(await screen.findByRole('heading', { name: 'Gizlilik politikası' })).toBeInTheDocument()
+    cache.clear()
+  })
+  it('shows the not-found page to a visitor at an unknown path', async () => {
+    const cache = renderAt('/no-such-page')
+    expect(await screen.findByRole('heading', { name: 'Sayfa bulunamadı.' })).toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
+    cache.clear()
+  })
+  it('shows the not-found page to a signed-in user at an unknown path', async () => {
+    authenticated = true
+    const cache = renderAt('/no-such-page')
+    expect(await screen.findByRole('heading', { name: 'Sayfa bulunamadı.' })).toBeInTheDocument()
+    expect(screen.queryByText('Tenant A')).not.toBeInTheDocument()
     cache.clear()
   })
 })
