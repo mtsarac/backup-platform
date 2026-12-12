@@ -1315,6 +1315,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Depolama yapılandırılmamış.": {"tr":"Depolama yapılandırılmamış.","en":"Storage is not configured."},
   "Bu Storage Provider henüz uygulanmadı; test edilemez.": {"tr":"Bu depolama sağlayıcısı henüz uygulanmadı; test edilemez.","en":"This storage provider has not been implemented yet; it cannot be tested."},
   "Kimlik bilgisi kullanılamıyor; kimlik bilgisini yeniden ayarlayın.": {"tr":"Kimlik bilgisi kullanılamıyor; kimlik bilgisini yeniden ayarlayın.","en":"The credential is unavailable; configure it again."},
+  "Kayıtlı kimlik bilgileri okunamıyor (şifreleme anahtar halkası kaybolmuş veya değiştirilmiş olabilir); kimlik bilgisini yeniden ayarlayın.": {"tr":"Kayıtlı kimlik bilgileri okunamıyor (şifreleme anahtar halkası kaybolmuş veya değiştirilmiş olabilir); kimlik bilgisini yeniden ayarlayın.","en":"The stored credentials cannot be read (the encryption key ring may have been lost or replaced); configure the credential again."},
   "Depolama erişim izni reddedildi.": {"tr":"Depolama erişim izni reddedildi.","en":"Storage access denied."},
   "Depolama yapılandırması geçersiz.": {"tr":"Depolama yapılandırması geçersiz.","en":"Invalid storage configuration."},
   "Depolamada yeterli boş alan yok.": {"tr":"Depolamada yeterli boş alan yok.","en":"Not enough free space in storage."},

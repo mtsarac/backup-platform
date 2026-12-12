@@ -95,6 +95,26 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
     }
 
     [Fact]
+    public async Task AnUndecryptableStoredSecretMarksReauthorizationRequiredOnRefresh()
+    {
+        var connection = await SeedAsync();
+        var repository = new PostgreSqlSecretCiphertextRepository(DbOptions, TimeProvider.System);
+        var correctSecrets = new DataProtectionSecretStore(new EphemeralDataProtectionProvider(), repository);
+        var lostKeySecrets = new DataProtectionSecretStore(new EphemeralDataProtectionProvider(), repository);
+        await correctSecrets.SetAsync(new SecretReference(connection.SecretReference!), new SecretValue("{\"refreshToken\":\"initial\"}"), default);
+        using var handler = new TokenHandler();
+        using var http = new HttpClient(handler);
+
+        var failure = await Assert.ThrowsAsync<StorageException>(() =>
+            Factory(http, lostKeySecrets).Create(connection, lostKeySecrets).ExistsAsync(Key(connection), default));
+
+        Assert.Equal(StorageFailureKind.AuthenticationFailed, failure.Kind);
+        await using var db = fixture.CreatePlatformContext();
+        var persisted = await db.StorageConnections.SingleAsync(row => row.Id == connection.Id);
+        Assert.Equal("true", persisted.Configuration["reauthorizationRequired"]);
+    }
+
+    [Fact]
     public async Task ReauthorizationFlagCannotBeSubmittedAndOrdinaryUpdatesPreserveIt()
     {
         var connection = await SeedAsync(reauthorizationRequired: "true");

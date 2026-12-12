@@ -185,6 +185,8 @@ public sealed class StorageConnectionService(
                 if (connection.ProviderType == StorageProviderTypes.GoogleDrive)
                     newConfiguration["reauthorizationRequired"] = connection.Configuration.GetValueOrDefault("reauthorizationRequired")
                         ?? (connection.HasSecret ? "false" : "true");
+                else if (connection.Configuration.TryGetValue("reauthorizationRequired", out var flagged))
+                    newConfiguration["reauthorizationRequired"] = flagged;
                 var before = connection.Configuration.Keys.ToHashSet(StringComparer.Ordinal);
                 var keysChanged = newConfiguration.Keys.Union(before, StringComparer.Ordinal)
                     .Where(key => !connection.Configuration.TryGetValue(key, out var current) || !newConfiguration.TryGetValue(key, out var next) || current != next).Order(StringComparer.Ordinal).ToList();
@@ -263,6 +265,11 @@ public sealed class StorageConnectionService(
                     return StorageMutationResult.Rejected("concurrent_update");
                 var hadSecret = connection.HasSecret;
                 superseded = connection.AttachSecret(reference, secret.FieldNames, now);
+                if (connection.Configuration.GetValueOrDefault("reauthorizationRequired") == "true")
+                    connection.Reconfigure(new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal)
+                    {
+                        ["reauthorizationRequired"] = "false"
+                    }, now);
                 if (rotationTest is not null) connection.RecordTest(rotationTest.Status, rotationTest.Code, now);
                 var details = Details(connection);
                 details["secretFields"] = secret.FieldNames;
@@ -385,22 +392,43 @@ public sealed class StorageConnectionService(
         var testedConfiguration = record.Connection.Configuration;
         var testedSecret = record.Connection.SecretReference;
         var test = await RunTesterAsync(record.Connection, descriptor, cancellationToken);
+        if (test.Status == StorageTestStatus.Failed && test.Code != StorageTestCodes.SecretUndecryptable
+            && testedSecret is not null)
+        {
+            try
+            {
+                await secrets.ResolveAsync(new SecretReference(testedSecret), cancellationToken);
+            }
+            catch (SecretUndecryptableException)
+            {
+                test = new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable, StorageTestMessages.For(StorageTestCodes.SecretUndecryptable));
+            }
+        }
         watch.Stop();
         StorageConnectionResult result = await Store(scope).MutateAsync(id, scope.TenantId, (connection, now) =>
         {
             IReadOnlyDictionary<string, string> currentConfiguration = connection.Configuration;
             IReadOnlyDictionary<string, string> expectedConfiguration = testedConfiguration;
-            if (connection.ProviderType == StorageProviderTypes.GoogleDrive)
-            {
-                var current = new Dictionary<string, string>(currentConfiguration, StringComparer.Ordinal);
-                var expected = new Dictionary<string, string>(expectedConfiguration, StringComparer.Ordinal);
-                current.Remove("reauthorizationRequired");
-                expected.Remove("reauthorizationRequired");
-                currentConfiguration = current;
-                expectedConfiguration = expected;
-            }
+            var current = new Dictionary<string, string>(currentConfiguration, StringComparer.Ordinal);
+            var expected = new Dictionary<string, string>(expectedConfiguration, StringComparer.Ordinal);
+            current.Remove("reauthorizationRequired");
+            expected.Remove("reauthorizationRequired");
+            currentConfiguration = current;
+            expectedConfiguration = expected;
             if (connection.SecretReference != testedSecret || !SftpConnectionRules.SameConfiguration(currentConfiguration, expectedConfiguration))
                 return StorageMutationResult.Rejected("concurrent_update");
+            if (test.Code == StorageTestCodes.SecretUndecryptable
+                && connection.Configuration.GetValueOrDefault("reauthorizationRequired") != "true")
+                connection.Reconfigure(new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal)
+                {
+                    ["reauthorizationRequired"] = "true"
+                }, now);
+            else if (test.Status == StorageTestStatus.Succeeded
+                && connection.Configuration.GetValueOrDefault("reauthorizationRequired") == "true")
+                connection.Reconfigure(new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal)
+                {
+                    ["reauthorizationRequired"] = "false"
+                }, now);
             connection.RecordTest(test.Status, test.Code, now);
             var details = Details(connection);
             details["status"] = test.Status.ToString();
@@ -424,6 +452,10 @@ public sealed class StorageConnectionService(
         try
         {
             return await tester.TestAsync(connection, secrets, cancellationToken);
+        }
+        catch (SecretUndecryptableException)
+        {
+            return new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable, StorageTestMessages.For(StorageTestCodes.SecretUndecryptable));
         }
         catch (SecretUnavailableException)
         {
@@ -637,6 +669,7 @@ public static class StorageTestMessages
         StorageTestCodes.StorageNotConfigured => "The platform has no central storage configured for this tenant.",
         StorageTestCodes.ProviderNotImplemented => "This provider type is not implemented yet, so the connection cannot be tested or used.",
         StorageTestCodes.SecretUnavailable => "The stored credentials could not be read.",
+        StorageTestCodes.SecretUndecryptable => "The stored credentials cannot be decrypted (the encryption key ring may have been lost or replaced). Re-enter the credentials.",
         StorageTestCodes.AccessDenied => "The storage refused access.",
         StorageTestCodes.InvalidConfiguration => "The storage is not configured correctly.",
         StorageTestCodes.InsufficientSpace => "The storage has no space left.",

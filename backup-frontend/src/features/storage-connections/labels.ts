@@ -28,6 +28,7 @@ const testMessages: Record<string, string> = {
   get storage_not_configured() { return tx("Depolama yapılandırılmamış.") },
   get provider_not_implemented() { return tx("Bu Storage Provider henüz uygulanmadı; test edilemez.") },
   get secret_unavailable() { return tx("Kimlik bilgisi kullanılamıyor; kimlik bilgisini yeniden ayarlayın.") },
+  get secret_undecryptable() { return tx("Kayıtlı kimlik bilgileri okunamıyor (şifreleme anahtar halkası kaybolmuş veya değiştirilmiş olabilir); kimlik bilgisini yeniden ayarlayın.") },
   get access_denied() { return tx("Depolama erişim izni reddedildi.") },
   get invalid_configuration() { return tx("Depolama yapılandırması geçersiz.") },
   get insufficient_space() { return tx("Depolamada yeterli boş alan yok.") },
@@ -69,7 +70,7 @@ export type Health = { key: 'disabled' | 'reauthorize' | 'failed' | 'untested' |
 
 export function connectionHealth(connection: Pick<ConnectionView, 'effectiveEnabled' | 'lastTest' | 'providerType' | 'hasSecret' | 'configuration' | 'ownership' | 'permissions'>): Health {
   if (!connection.effectiveEnabled) return { key: 'disabled', label: tx('Devre dışı'), level: 'attention' }
-  if (connection.providerType === 'google-drive' && (!connection.hasSecret || connection.configuration?.reauthorizationRequired === 'true')) return { key: 'reauthorize', label: connection.configuration?.reauthorizationRequired === 'true' ? tx('Yeniden yetkilendirme gerekli') : tx('Yetkilendirme gerekiyor'), level: 'attention' }
+  if (connection.configuration?.reauthorizationRequired === 'true' || (connection.providerType === 'google-drive' && !connection.hasSecret)) return { key: 'reauthorize', label: connection.configuration?.reauthorizationRequired === 'true' ? tx('Yeniden yetkilendirme gerekli') : tx('Yetkilendirme gerekiyor'), level: 'attention' }
   const test = connection.lastTest
   if (!test) return connection.ownership === 'PlatformManaged' && !connection.permissions.canTest ? { key: 'platform-tested', label: tx('Test platform tarafından yapılır'), level: 'neutral' } : { key: 'untested', label: tx('Test edilmedi'), level: 'neutral' }
   if (test.status === 'Failed') return { key: 'failed', label: tx('Bağlantı sorunu'), level: 'urgent' }

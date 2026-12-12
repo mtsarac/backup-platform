@@ -58,8 +58,9 @@ export function SecretStatus({ connection }: { connection: Pick<ConnectionView, 
       {connection.configuration?.accountEmail && <span className="text-xs text-muted-foreground">{String(connection.configuration.accountEmail)}</span>}
     </span>
   }
+  const reauth = connection.configuration?.reauthorizationRequired === 'true'
   return <span className="inline-flex flex-wrap items-center gap-1.5">
-    <StatusBadge variant={connection.hasSecret ? 'success' : 'neutral'}>{secretStatusLabel(connection)}</StatusBadge>
+    <StatusBadge variant={reauth ? 'warning' : connection.hasSecret ? 'success' : 'neutral'}>{reauth ? tx('Yeniden yetkilendirme gerekli') : secretStatusLabel(connection)}</StatusBadge>
     {connection.hasSecret && connection.secretUpdatedAt && <span className="text-xs text-muted-foreground">{formatDateTime(connection.secretUpdatedAt, tx('Henüz bildirilmedi'))}</span>}
   </span>
 }

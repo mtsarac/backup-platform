@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api/client'
-import { capabilityLabel, testMessage, configurationSummary, invalidFieldName, isPlatformCreatable, secretStatusLabel, tenantCreateState } from './labels'
+import { capabilityLabel, connectionHealth, testMessage, configurationSummary, invalidFieldName, isPlatformCreatable, secretStatusLabel, tenantCreateState } from './labels'
 import { statusMeta } from '@/lib/status'
 import { catalog, fakeProvider, makeConnection } from './test-fixtures'
 import { changeLanguage } from '@/lib/i18n/runtime'
@@ -41,10 +41,15 @@ describe('presentation helpers', () => {
     expect(capabilityLabel('storage.teleport')).toBe('storage.teleport')
   })
 
-  it.each(['ok', 'agent_side_storage', 'storage_not_configured', 'provider_not_implemented', 'secret_unavailable', 'access_denied', 'invalid_configuration', 'insufficient_space', 'integrity_mismatch', 'not_supported', 'io_error', 'unexpected'])('maps test code %s to Turkish, not the English backend text', (code) => {
+  it.each(['ok', 'agent_side_storage', 'storage_not_configured', 'provider_not_implemented', 'secret_unavailable', 'secret_undecryptable', 'access_denied', 'invalid_configuration', 'insufficient_space', 'integrity_mismatch', 'not_supported', 'io_error', 'unexpected'])('maps test code %s to Turkish, not the English backend text', (code) => {
     const text = testMessage({ code, message: 'English backend sentence.' })
     expect(text).not.toBe('English backend sentence.')
     expect(text).toMatch(/[ıİşŞğĞüÜöÖçÇ]|\./)
+  })
+
+  it('shows reauthorization required for any provider the backend flags, not only Google Drive', () => {
+    const flagged = makeConnection({ providerType: 's3', hasSecret: true, configuration: { reauthorizationRequired: 'true' } })
+    expect(connectionHealth(flagged)).toEqual({ key: 'reauthorize', label: 'Yeniden yetkilendirme gerekli', level: 'attention' })
   })
 
   it('explains the operator action for a network-denied storage test in both languages', () => {

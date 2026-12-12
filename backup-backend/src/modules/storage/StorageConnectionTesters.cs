@@ -14,6 +14,7 @@ public static class StorageTestCodes
     public const string AgentSideStorage = "agent_side_storage";
     public const string ProviderNotImplemented = "provider_not_implemented";
     public const string SecretUnavailable = "secret_unavailable";
+    public const string SecretUndecryptable = "secret_undecryptable";
     public const string AccessDenied = "access_denied";
     public const string InvalidConfiguration = "invalid_configuration";
     public const string InsufficientSpace = "insufficient_space";

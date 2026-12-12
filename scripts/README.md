@@ -555,6 +555,9 @@ Disposable integration smoke for backend-relayed SFTP storage:
 
 Not disposable: state lives in `~/.local/share/backup-platform-dev` (override with `BP_DEV_HOME`), the PostgreSQL database is `backup_platform_dev`
 in the existing `postgres` container, and accounts are written once to the git-ignored `docs/local-development-accounts.yaml` (0600).
+Back up `$BP_DEV_HOME/dp-keys` together with `$BP_DEV_HOME/cert.pfx` and the password in `$BP_DEV_HOME/secrets.env`
+whenever the dev database is backed up: without the ring every stored secret is unreadable and its connection is
+flagged for reauthorization. See the dev stack key ring section in `DISASTER_RECOVERY.md`.
 
 ```bash
 scripts/dev/start.sh [--no-build] [--no-agent]   # idempotent: MSSQL container, DB, migrations, API, seed, Vite, Linux Agent
