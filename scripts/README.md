@@ -31,6 +31,18 @@ workflow artifact, verify `SHA256SUMS.txt`, confirm its commit and embedded asse
 update package before signing and publishing it. Archive modes are normalized to 0644 for files and 0755 for directories
 and executable Linux files. The workflow produces no Git tag or GitHub release.
 
+### Release changelog
+
+`CHANGELOG.md` follows Keep a Changelog. The `## [Unreleased]` section collects entries until the next tag, generated from conventional commit subjects since the previous tag: `feat` lands under Added, `fix` under Fixed, `perf` and `refactor` under Changed, and `security` under Security. Merge commits, `chore`, `docs`, `test`, `ci`, `build` and plain subjects are skipped.
+
+Refresh the section before tagging:
+
+```bash
+python3 .github/scripts/generate-changelog.py --from "$(git describe --tags --abbrev=0)" --to main --write CHANGELOG.md
+```
+
+The Release workflow runs the same script for the tag range and publishes its output as the GitHub release notes, so the printed section is exactly what the release publishes. To backfill a range, pass the previous tag as `--from` and add `--version <version> --date <YYYY-MM-DD>` for a dated section. `bash .github/scripts/test-generate-changelog.sh` covers the grouping.
+
 ### Publishing and retiring agent updates
 
 Publishing and retiring are operator commands, not UI actions. `scripts/agent-update.py` signs a release

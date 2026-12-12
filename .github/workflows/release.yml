@@ -54,6 +54,8 @@ jobs:
         run: bash .github/scripts/test-manual-agent-version.sh
       - name: Test release version resolution
         run: bash .github/scripts/test-release-version.sh
+      - name: Test changelog generation
+        run: bash .github/scripts/test-generate-changelog.sh
       - name: Test agent update trust
         run: python3 .github/scripts/test-agent-update-trust.py
       - id: resolve
@@ -216,6 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -230,6 +233,14 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           ls -l
 
+      - name: Generate release notes
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 "$TAG^")
+          python3 .github/scripts/generate-changelog.py --from "$previous" --to "$TAG" --version "$VERSION" > release-notes.md
+
       - name: Create release (draft, upload, publish)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -237,7 +248,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          args=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes-file CHANGELOG.md)
+          args=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes-file release-notes.md)
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
           gh release create "$TAG" "${args[@]}" release-files/*
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
