@@ -19,7 +19,7 @@ import { useSecretValue } from '@/components/ui/secret-value'
 import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { useAssignTemporaryPassword, useCreateUser, useDisableUser, usePlatformTenants, usePlatformUsers, useUpdateUser } from '@/features/platform/hooks'
-import { enableUser } from '@/features/platform/api'
+import { cancelUserDeletion, enableUser } from '@/features/platform/api'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListPager } from '@/features/lists/list-pager'
 import { ListToolbar } from '@/features/lists/list-toolbar'
@@ -132,6 +132,14 @@ export function PlatformUsersPage() {
       <DropdownMenuContent>
         <DropdownMenuItem onClick={() => { setSaved(null); setEditing(user) }}>{tx('Düzenle')}</DropdownMenuItem>
         <DropdownMenuItem onClick={() => { setSaved(null); setAssigningTemp(user) }}>{tx('Geçici şifre ata')}</DropdownMenuItem>
+        {user.deletionRequestedAt && <DropdownMenuItem onClick={async () => {
+          setSaved(null); setActionError(null)
+          try {
+            await cancelUserDeletion(user.userId)
+            setSaved({ name: user.displayName, created: false, action: 'deletion-cancelled' })
+            void query.refetch()
+          } catch (e) { setActionError(e) }
+        }}>{tx('Hesap silme isteğini iptal et')}</DropdownMenuItem>}
         {user.isManuallyDisabled
           ? <DropdownMenuItem onClick={async () => {
             setSaved(null); setActionError(null)
@@ -150,7 +158,7 @@ export function PlatformUsersPage() {
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun kullanıcı bulunamadı.') : tx('Henüz kullanıcı yok.')
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx('Kullanıcılar')} description={tx('Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.')} actions={!empty && newUser} />
-    {saved && <Notice tone="success">{saved.action === 'temp' ? tx('“{0}” kullanıcısına geçici şifre atandı.', { '0': saved.name }) : saved.action === 'enabled' ? tx('“{0}” kullanıcısı etkinleştirildi.', { '0': saved.name }) : saved.action === 'disabled' ? tx('“{0}” kullanıcısı devre dışı bırakıldı.', { '0': saved.name }) : saved.created ? tx('“{0}” kullanıcısı oluşturuldu.', { '0': saved.name }) : tx('“{0}” kullanıcısı kaydedildi.', { '0': saved.name })}</Notice>}
+    {saved && <Notice tone="success">{saved.action === 'temp' ? tx('“{0}” kullanıcısına geçici şifre atandı.', { '0': saved.name }) : saved.action === 'enabled' ? tx('“{0}” kullanıcısı etkinleştirildi.', { '0': saved.name }) : saved.action === 'disabled' ? tx('“{0}” kullanıcısı devre dışı bırakıldı.', { '0': saved.name }) : saved.action === 'deletion-cancelled' ? tx('“{0}” kullanıcısının hesap silme isteği iptal edildi.', { '0': saved.name }) : saved.created ? tx('“{0}” kullanıcısı oluşturuldu.', { '0': saved.name }) : tx('“{0}” kullanıcısı kaydedildi.', { '0': saved.name })}</Notice>}
     {Boolean(actionError) && <ErrorNotice error={actionError} />}
     <ListToolbar state={state} label={tx('Kullanıcı filtreleri')} total={data?.totalCount} search={{ label: tx('Kullanıcı ara'), placeholder: tx('Ad veya kullanıcı adı') }} />
     {isForbidden(query.error)

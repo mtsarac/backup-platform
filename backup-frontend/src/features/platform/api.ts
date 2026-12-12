@@ -100,6 +100,10 @@ export function enableUser(id: string) {
   return apiRequest<PlatformUser>(`platform/users/${encodeURIComponent(id)}/enable`, { method: 'POST' })
 }
 
+export function cancelUserDeletion(id: string) {
+  return apiRequest<void>(`platform/users/${encodeURIComponent(id)}/deletion/cancel`, { method: 'POST' })
+}
+
 export function assignTemporaryPassword(userId: string, temporaryPassword: string) {
   return apiRequest<PlatformUser>(`platform/users/${encodeURIComponent(userId)}/temporary-password`, { method: 'POST', json: { temporaryPassword } })
 }

@@ -154,6 +154,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("POST", "/api/auth/passkeys/second-factor/options"), ("POST", "/api/auth/passkeys/second-factor"),
             ("GET", "/api/notifications/in-app/"), ("POST", "/api/notifications/in-app/{id:guid}/read"),
             ("GET", "/api/me"), ("GET", "/api/me/tenants"),
+            ("GET", "/api/me/deletion"), ("POST", "/api/me/deletion"), ("DELETE", "/api/me/deletion"),
             ("POST", "/api/backups/runs/{runId:guid}/pause"), ("POST", "/api/backups/runs/{runId:guid}/resume"),
             ("GET", "/api/v1/backups/jobs/{id:guid}/health"), ("GET", "/api/v1/observability/health-summary"),
             ("GET", "/api/v1/storage/connections/{id:guid}/capacity"), ("POST", "/api/v1/storage/connections/{id:guid}/probe")

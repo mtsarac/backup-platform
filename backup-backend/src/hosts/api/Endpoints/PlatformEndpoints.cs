@@ -9,6 +9,7 @@ using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
+using BackupPlatform.Identity;
 using BackupPlatform.Tenancy;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -57,7 +58,7 @@ public sealed record PlatformMembershipResponse(Guid UserId, string DisplayName,
 
 public sealed record PlatformUserResponse(
     Guid UserId, string DisplayName, string? Username, string? Email, [property: JsonConverter(typeof(JsonStringEnumConverter<UserRole>))] UserRole Role,
-    int MembershipCount, bool IsDisabled, bool IsManuallyDisabled, bool IsSecurityDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason);
+    int MembershipCount, bool IsDisabled, bool IsManuallyDisabled, bool IsSecurityDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason, DateTimeOffset? DeletionRequestedAt);
 
 public sealed record PlatformAgentResponse(
     Guid TenantId, string TenantName, Guid AgentId, string? HostName, string Status,
@@ -101,6 +102,7 @@ public static class PlatformEndpoints
         platform.MapPost("/users/{userId:guid}/disable", DisableUserAsync).Produces<PlatformUserResponse>();
         platform.MapPost("/users/{userId:guid}/enable", EnableUserAsync).Produces<PlatformUserResponse>();
         platform.MapPost("/users/{userId:guid}/temporary-password", AssignTemporaryPasswordAsync).Produces<PlatformUserResponse>();
+        platform.MapPost("/users/{userId:guid}/deletion/cancel", CancelUserDeletionAsync);
         platform.MapGet("/audit", ListAuditAsync).WithListQuery().Produces<PagedResult<PlatformAuditEntryResponse>>();
         return endpoints;
     }
@@ -310,6 +312,14 @@ public static class PlatformEndpoints
         }
     }
 
+    private static async Task<IResult> CancelUserDeletionAsync(
+        Guid userId, ICurrentUser currentUser, IIdentityStore store, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty) return Results.NotFound(new { error = "user_not_found" });
+        var cancelled = await store.CancelAccountDeletionAsync(new UserId(userId), currentUser.UserId!, time.GetUtcNow(), cancellationToken);
+        return cancelled ? Results.NoContent() : Results.NotFound(new { error = "deletion_not_requested" });
+    }
+
     private static async Task<IResult> AssignTemporaryPasswordAsync(
         Guid userId, TemporaryPasswordRequest? request, ICurrentUser currentUser, PlatformAdministrationService service, CancellationToken cancellationToken)
     {
@@ -399,7 +409,7 @@ public static class PlatformEndpoints
 
     private static PlatformUserResponse ToResponse(PlatformUserItem user) => new(
         user.UserId.Value, user.DisplayName, user.Username, user.Email, user.Role, user.MembershipCount, user.IsDisabled, user.IsManuallyDisabled,
-        user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason);
+        user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason, user.DeletionRequestedAt);
 
     private static PlatformMembershipResponse ToResponse(PlatformMembershipItem membership) =>
         new(membership.UserId.Value, membership.DisplayName, membership.LoginIdentifier);

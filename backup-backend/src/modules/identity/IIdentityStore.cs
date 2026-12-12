@@ -8,6 +8,22 @@ public enum TotpEnrollmentOutcome
     EnrolledWithoutRecoveryCodes,
     Conflict,
 }
+
+public enum AccountDeletionRequestOutcome
+{
+    Requested = 1,
+    AlreadyRequested = 2,
+    NotFound = 3,
+    LastTenantAdmin = 4,
+    LastPlatformAdmin = 5,
+}
+
+public static class AccountDeletionPolicy
+{
+    public const int GraceDays = 30;
+}
+
+public sealed record AccountDeletionStatus(DateTimeOffset RequestedAt, DateTimeOffset DeleteAfter);
 public interface IIdentityStore
 {
     Task<PasswordCredential?> FindCredentialAsync(string normalizedLoginIdentifier, CancellationToken cancellationToken);
@@ -45,4 +61,9 @@ public interface IIdentityStore
     Task<bool> ConfirmEmailAsync(string tokenHash, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> CompletePasswordResetAsync(string tokenHash, string newPasswordHash, DateTimeOffset now, CancellationToken cancellationToken);
     Task<string?> GetUserDisplayNameAsync(UserId userId, CancellationToken cancellationToken);
+    Task<AccountDeletionStatus?> GetAccountDeletionAsync(UserId userId, CancellationToken cancellationToken);
+    Task<AccountDeletionRequestOutcome> RequestAccountDeletionAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> CancelAccountDeletionAsync(UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<IReadOnlyList<UserId>> ListDueAccountDeletionsAsync(DateTimeOffset cutoff, CancellationToken cancellationToken);
+    Task<bool> DeleteDueAccountAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken);
 }

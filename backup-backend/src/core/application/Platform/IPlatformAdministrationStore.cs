@@ -17,7 +17,7 @@ public sealed record TenantDeletionStatus(DateTimeOffset RequestedAt, IReadOnlyL
 
 public sealed record PlatformUserItem(
     UserId UserId, string DisplayName, string? Username, string? Email, UserRole Role, int MembershipCount,
-    bool IsDisabled, bool IsManuallyDisabled, bool IsSecurityDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason);
+    bool IsDisabled, bool IsManuallyDisabled, bool IsSecurityDisabled, bool IsNoMembershipDisabled, string? ManualDisableReason, DateTimeOffset? DeletionRequestedAt = null);
 public sealed record PlatformMembershipItem(UserId UserId, string DisplayName, string? LoginIdentifier);
 
 public sealed record PlatformAuditItem(
