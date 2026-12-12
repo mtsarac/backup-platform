@@ -20,5 +20,25 @@ for (const [path, operations] of Object.entries(spec.paths)) {
     }
   }
 }
+type Schema = { type?: string | string[]; properties?: Record<string, Schema>; required?: string[]; oneOf?: Schema[]; anyOf?: Schema[]; enum?: unknown[]; $ref?: string }
+const schemas = spec.components.schemas as Record<string, Schema>
+function isNullable(schema: Schema): boolean {
+  if (schema.type === 'null' || (Array.isArray(schema.type) && schema.type.includes('null'))) return true
+  if (Array.isArray(schema.enum) && schema.enum.includes(null)) return true
+  if ((schema.oneOf ?? schema.anyOf)?.some(isNullable)) return true
+  if (schema.$ref) { const target = schemas[schema.$ref.split('/').at(-1)!]; return target ? isNullable(target) : false }
+  return false
+}
+function dropNullableRequired(node: unknown): void {
+  if (!node || typeof node !== 'object') return
+  const schema = node as Schema
+  if (schema.properties && schema.required) {
+    schema.required = schema.required.filter(name => { const property = schema.properties![name]; return !property || !isNullable(property) })
+    if (!schema.required.length) delete schema.required
+  }
+  for (const value of Object.values(node)) dropNullableRequired(value)
+}
+dropNullableRequired(schemas)
+for (const route of routes) dropNullableRequired(route.schema)
 const out = resolve(here, '../src/lib/api/contract.json')
-writeFileSync(out, JSON.stringify({ schemas: spec.components.schemas, routes }))
+writeFileSync(out, JSON.stringify({ schemas, routes }))

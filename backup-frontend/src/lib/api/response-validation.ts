@@ -1,10 +1,11 @@
 import Ajv, { type ValidateFunction } from 'ajv'
+import addFormats from 'ajv-formats'
 import contract from './contract.json'
 
 interface Route { method: string; path: string; status: string; schema: Record<string, unknown> }
 const schemas = contract.schemas as Record<string, unknown>
 const routes = contract.routes as Route[]
-const ajv = new Ajv({ strict: false, allErrors: false })
+const ajv = addFormats(new Ajv({ strict: false, allErrors: false }))
 const compiled = new Map<string, ValidateFunction>()
 const segmentsOf = (path: string) => (path.split('?')[0]!).split('/').filter(Boolean)
 

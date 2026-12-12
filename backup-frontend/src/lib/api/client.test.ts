@@ -98,6 +98,8 @@ describe('browser API contract', () => {
     await expect(apiRequest('auth/session')).rejects.toMatchObject({ status: 200, code: 'invalid_response' })
     handle = () => json({ authenticated: false, restricted: null, user: null })
     await expect(apiRequest('auth/session')).resolves.toEqual({ authenticated: false, restricted: null, user: null })
+    handle = () => json({ authenticated: false })
+    await expect(apiRequest('auth/session')).resolves.toEqual({ authenticated: false })
   })
   it('surfaces a handled error when a success response is not JSON', async () => {
     handle = () => new Response('not json', { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -106,5 +108,11 @@ describe('browser API contract', () => {
   it('surfaces a handled error when the antiforgery response is malformed', async () => {
     handle = () => json({})
     await expect(apiRequest('auth/logout', { method: 'POST' })).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+  it('validation emits no console warnings for known formats', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    handle = () => json({ userId: '11111111-1111-1111-1111-111111111111', displayName: 'Ada', role: 'UserAdmin', isPlatformAdmin: false })
+    await apiRequest('me')
+    expect(warn).not.toHaveBeenCalled()
   })
 })
