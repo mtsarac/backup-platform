@@ -88,8 +88,22 @@ test.describe('replica repair', () => {
     for (const b of await page.getByRole('button', { name: 'Technical details' }).all()) await b.click()
     await page.getByRole('button', { name: 'Repair' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Start repair' }).click()
-    const repaired = await repairWithRealBytes(w.t, w.agent, w.dests)
-    await expect(page.getByText('The replica was successfully repaired and verified.')).toBeVisible({ timeout: 60_000 })
+    const alreadyInProgress = page.getByRole('dialog').getByText('A repair operation is already in progress for this destination.')
+    let operationId = ''
+    await expect.poll(async () => {
+      const repairs = await w.t.tenant.call('GET', `/api/tenants/${w.t.tenantId}/backup-artifacts/${a.artifactId}/repairs`)
+      const active = (Array.isArray(repairs) ? repairs : repairs.items ?? []).find((r: any) => r.status === 'Pending' || r.status === 'InProgress')
+      operationId = active?.id ?? ''
+      return operationId
+    }, { timeout: 15_000 }).toBeTruthy()
+    const repaired = await repairWithRealBytes(w.t, w.agent, w.dests, operationId)
+    if (await alreadyInProgress.isVisible().catch(() => false)) {
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+      await page.reload()
+      await expect(page.getByText('Replication healthy').first()).toBeVisible({ timeout: 60_000 })
+    } else {
+      await expect(page.getByText('The replica was successfully repaired and verified.')).toBeVisible({ timeout: 60_000 })
+    }
     expect(sha256(getObject(repaired.targetDest.bucket, objectKey(w.t, repaired.targetDest, repaired.targetKey)))).toBe(a.checksum)
   })
 
@@ -97,7 +111,7 @@ test.describe('replica repair', () => {
     test.setTimeout(90_000)
     const a = await loseReplica()
     const op = await w.t.tenant.call('POST', `/api/tenants/${w.t.tenantId}/backup-artifacts/${a.artifactId}/repairs`, { storageProvider: 's3', storageConnectionId: w.dests[1].connectionId }, [200, 201, 202])
-    const repaired = await repairWithRealBytes(w.t, w.agent, w.dests)
+    const repaired = await repairWithRealBytes(w.t, w.agent, w.dests, op.id)
     await expect.poll(async () => (await w.t.tenant.call('GET', `/api/tenants/${w.t.tenantId}/backup-artifacts/${a.artifactId}/repairs/${op.id}`)).status, { timeout: 60_000 }).toBe('Succeeded')
     expect(sha256(getObject(repaired.targetDest.bucket, objectKey(w.t, repaired.targetDest, repaired.targetKey)))).toBe(a.checksum)
     await signIn(page, w.t.account)

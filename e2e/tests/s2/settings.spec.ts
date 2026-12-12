@@ -44,7 +44,16 @@ async function openTab(page: Page, name: string) {
   await page.goto(settingsUrl)
   await page.getByRole('tab', { name }).click()
 }
-const card = (page: Page, name: string) => page.getByRole('article', { name })
+const card = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name })
+const channelMenuItem = async (page: Page, name: string, item: string) => {
+  await card(page, name).getByRole('button', { name: /^İşlemler - / }).first().click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+const expectChannelMenuItem = async (page: Page, name: string, item: string) => {
+  await card(page, name).getByRole('button', { name: /^İşlemler - / }).first().click()
+  await expect(page.getByRole('menuitem', { name: item })).toBeVisible()
+  await page.keyboard.press('Escape')
+}
 
 test.describe('in-app notifications (top-bar bell)', () => {
   test('shows unread security notification from initial password change, marks as read, persists across reload', async ({ page }) => {
@@ -164,7 +173,7 @@ test.describe('notification channels & deliveries history', () => {
     await page.getByRole('tab', { name: 'Kanallar' }).click()
     await expect(card(page, name)).toBeVisible()
 
-    await page.getByRole('button', { name: `Düzenle — ${name}` }).click()
+    await channelMenuItem(page, name, 'Düzenle')
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Ad', { exact: true }).fill(renamed)
     await dialog.getByLabel('E-posta adresi').fill('e2e-s2-updated@example.test')
@@ -172,19 +181,24 @@ test.describe('notification channels & deliveries history', () => {
     await expect(dialog).toBeHidden()
     await expect(card(page, renamed)).toBeVisible()
 
-    await page.getByRole('button', { name: `Onay isteğini yeniden gönder — ${renamed}` }).click()
-    await expect(card(page, renamed)).toContainText('Bu kanal türü için platform aktarımı yapılandırılmamış. Platform yöneticisine başvurun.')
+    const platform = await platformApi()
+    const transports = await platform.call('GET', '/api/platform/notification-transports') as { email: { enabled: boolean; host: string; port: number; security: string; username?: string | null; fromAddress: string; fromName: string } }
+    const emailBefore = transports.email
+    const emailBody = (enabled: boolean) => ({ enabled, host: emailBefore.host ?? 'bpe2e-mailpit', port: emailBefore.port ?? 1025, security: emailBefore.security ?? 'none', username: emailBefore.username ?? null, fromAddress: emailBefore.fromAddress ?? 'platform@e2e.test', fromName: emailBefore.fromName ?? 'E2E Platform' })
+    await platform.call('PUT', '/api/platform/notification-transports/email', emailBody(false))
+    await channelMenuItem(page, renamed, 'Onay isteğini yeniden gönder')
+    await expect(page.getByText('Bu kanal türü için platform aktarımı yapılandırılmamış. Platform yöneticisine başvurun.')).toBeVisible()
+    await platform.call('PUT', '/api/platform/notification-transports/email', emailBody(emailBefore.enabled))
+    await platform.dispose()
 
-    await card(page, renamed).getByRole('button', { name: 'Teknik ayrıntılar' }).first().click()
-    await page.getByRole('button', { name: `Devre dışı bırak — ${renamed}` }).click()
-    await expect(page.getByRole('button', { name: `Etkinleştir — ${renamed}` })).toBeVisible()
+    await channelMenuItem(page, renamed, 'Devre dışı bırak')
+    await expectChannelMenuItem(page, renamed, 'Etkinleştir')
     await page.reload()
     await page.getByRole('tab', { name: 'Kanallar' }).click()
-    await card(page, renamed).getByRole('button', { name: 'Teknik ayrıntılar' }).click()
-    await page.getByRole('button', { name: `Etkinleştir — ${renamed}` }).click()
-    await expect(page.getByRole('button', { name: `Devre dışı bırak — ${renamed}` })).toBeVisible()
+    await channelMenuItem(page, renamed, 'Etkinleştir')
+    await expectChannelMenuItem(page, renamed, 'Devre dışı bırak')
 
-    await page.getByRole('button', { name: `Sil — ${renamed}` }).click()
+    await channelMenuItem(page, renamed, 'Sil')
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('button', { name: 'Kanalı sil' })).toBeDisabled()
     await dialog.getByRole('textbox').fill(renamed)
@@ -211,46 +225,45 @@ test.describe('notification channels & deliveries history', () => {
     await expect(dialog).toBeHidden()
     await expect(card(page, name)).toContainText('Web Kancası')
 
-    await card(page, name).getByRole('button', { name: 'Teknik ayrıntılar' }).click()
     await expect(card(page, name)).toContainText('Gizli anahtar kayıtlı')
-    await page.getByRole('button', { name: `Gizli anahtarı temizle — ${name}` }).click()
+    await channelMenuItem(page, name, 'Gizli anahtarı temizle')
     await page.getByRole('dialog').getByRole('button', { name: 'Gizli anahtarı temizle' }).click()
     await expect(card(page, name)).toContainText('Gizli anahtar ayarlanmadı')
 
     // Re-add secret via Edit dialog
-    await page.getByRole('button', { name: `Düzenle — ${name}` }).click()
+    await channelMenuItem(page, name, 'Düzenle')
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Gizli anahtar').fill('s2-hook-secret-2')
     await dialog.getByRole('button', { name: 'Kaydet' }).click()
     await expect(dialog).toBeHidden()
     await expect(card(page, name)).toContainText('Gizli anahtar kayıtlı')
 
-    await page.getByRole('button', { name: `Test gönder — ${name}` }).click()
+    await channelMenuItem(page, name, 'Test gönder')
     await expect(page.getByText(/Test bildirimi kuyruğa alındı/)).toBeVisible()
 
     // Deliveries screen: search, filters, technical details
     await page.getByRole('tab', { name: 'Gönderim geçmişi' }).click()
-    const item = page.getByRole('listitem').filter({ hasText: name }).first()
+    const item = page.getByRole('row').filter({ hasText: name }).first()
     await expect(item).toContainText('Test bildirimi')
     await page.getByLabel('Gönderim ara').fill(name)
     await expect(item).toBeVisible()
-    await page.getByLabel('Kanal türü', { exact: true }).selectOption('webhook')
-    await page.getByLabel('Olay türü', { exact: true }).selectOption('test')
+    await page.getByLabel('Kanal türü', { exact: true }).click()
+    await page.getByRole('option', { name: 'Web Kancası' }).click()
+    await page.getByLabel('Olay türü', { exact: true }).click()
+    await page.getByRole('option', { name: 'Test bildirimi' }).click()
     await expect(item).toBeVisible()
-    await item.getByRole('button', { name: 'Teknik ayrıntılar' }).click()
     await expect(item).toContainText('Gönderim kimliği')
 
     // Deleting the channel preserves its delivery history record
     await page.getByRole('tab', { name: 'Kanallar' }).click()
-    await card(page, name).getByRole('button', { name: 'Teknik ayrıntılar' }).click()
-    await page.getByRole('button', { name: `Sil — ${name}` }).click()
+    await channelMenuItem(page, name, 'Sil')
     dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox').fill(name)
     await dialog.getByRole('button', { name: 'Kanalı sil' }).click()
     await expect(dialog).toBeHidden()
 
     await page.getByRole('tab', { name: 'Gönderim geçmişi' }).click()
-    await expect(page.getByRole('listitem').filter({ hasText: name }).first()).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: name }).first()).toBeVisible()
     expect(problems).toEqual([])
   })
 
@@ -267,7 +280,7 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
     await signInAs(page, t.account)
     const problems = watch(page)
     await page.goto(`${settingsUrl}/bandwidth`)
-    await page.getByRole('button', { name: `Düzenle — ${t.tenantName}` }).click()
+    await page.getByRole('button', { name: `Düzenle - ${t.tenantName}` }).click()
     const dialog = page.getByRole('dialog')
     const save = dialog.getByRole('button', { name: 'Kaydet' })
     await dialog.getByLabel('Sınırsız (sınır yok)').uncheck()
@@ -283,7 +296,7 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
     await page.reload()
     await expect(page.getByTestId('tenant-limit')).toContainText('50 Mbit/sn')
 
-    await page.getByRole('button', { name: `Düzenle — ${t.tenantName}` }).click()
+    await page.getByRole('button', { name: `Düzenle - ${t.tenantName}` }).click()
     await page.getByRole('dialog').getByLabel('Sınırsız (sınır yok)').check()
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
@@ -337,7 +350,7 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
 
     await dialog.getByRole('button', { name: 'Kaydet' }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByRole('heading', { name: profName })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: profName })).toBeVisible()
     await expect(page.getByText(/Aktarımı duraklat/)).toBeVisible()
 
     // Assign profile to tenant & persist across reload
@@ -359,8 +372,9 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
 
     // Delete profile
     await page.getByRole('tab', { name: 'Profiller' }).click()
-    await page.getByRole('button', { name: 'Sil' }).first().click()
-    await expect(page.getByRole('heading', { name: profName })).toHaveCount(0)
+    await page.getByRole('row').filter({ hasText: profName }).getByRole('button', { name: /^İşlemler - / }).click()
+    await page.getByRole('menuitem', { name: 'Sil' }).click()
+    await expect(page.getByRole('row').filter({ hasText: profName })).toHaveCount(0)
 
     // Seed a protocol agent + backup job to test per-agent & per-job bandwidth forms & persistence
     const agentHost = uniq('bw-agent')
@@ -371,7 +385,8 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
       await createJob(s5Like, agent, jobName)
 
       await page.goto(`${settingsUrl}/bandwidth?tab=agents`)
-      await page.getByRole('button', { name: `Düzenle — ${agentHost}` }).click()
+      await page.getByRole('row').filter({ hasText: agentHost }).getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('menuitem', { name: 'Düzenle' }).click()
       dialog = page.getByRole('dialog')
       await dialog.getByLabel('Sınırsız (sınır yok)').uncheck()
       await dialog.getByLabel('Hız sınırı').fill('20')
@@ -382,7 +397,8 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
       await expect(page.getByRole('row').filter({ hasText: agentHost })).toContainText('20 Mbit/sn')
 
       await page.getByRole('tab', { name: 'Yedekleme işleri' }).click()
-      await page.getByRole('button', { name: `Düzenle — ${jobName}` }).click()
+      await page.getByRole('row').filter({ hasText: jobName }).getByRole('button', { name: /^İşlemler - / }).click()
+      await page.getByRole('menuitem', { name: 'Düzenle' }).click()
       dialog = page.getByRole('dialog')
       await dialog.getByLabel('Sınırsız (sınır yok)').uncheck()
       await dialog.getByLabel('Hız sınırı').fill('15')
@@ -408,12 +424,13 @@ test.describe('upload bandwidth (static limits, profiles, per-agent & per-job li
     await dialog.getByRole('button', { name: 'Kaydet' }).click()
     await expect(dialog).toBeHidden()
 
-    await page.getByRole('button', { name: 'Düzenle' }).first().click()
+    await page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: /^İşlemler - / }).click()
+    await page.getByRole('menuitem', { name: 'Düzenle' }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('Profil adı').fill(`${name}-r`)
     await dialog.getByRole('button', { name: 'Kaydet' }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByRole('heading', { name: `${name}-r` })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: `${name}-r` })).toBeVisible()
   })
 })
 

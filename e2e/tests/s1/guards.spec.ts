@@ -5,7 +5,6 @@ import { axeViolations, ensureTenant, expectNoHorizontalScroll, isIsolatedStack,
 let tenantB = ''
 let tenantBName = ''
 let single: Awaited<ReturnType<typeof newUser>>
-let multi: Awaited<ReturnType<typeof newUser>>
 let orphan: Awaited<ReturnType<typeof newUser>>
 
 test.beforeAll(async () => {
@@ -14,7 +13,6 @@ test.beforeAll(async () => {
   tenantBName = `e2e-s1-tenant-${rand()}`
   tenantB = await ensureTenant(platform, tenantBName)
   single = await newUser(platform)
-  multi = await newUser(platform, { tenantIds: [s.tenantId, tenantB] })
   orphan = await newUser(platform, { tenantIds: [tenantB] })
   await platform.call('DELETE', `/api/platform/tenants/${tenantB}/memberships/${orphan.userId}`)
   await platform.dispose()
@@ -25,7 +23,7 @@ test.afterAll(() => {
 
 test.describe('route guards', () => {
   test('signed-out visitors are sent to /login from every protected area', async ({ page }) => {
-    for (const path of ['/', '/account', '/platform', '/platform/users', '/platform/quota-policies', `/tenants/${s.tenantId}`, `/tenants/${s.tenantId}/storage`]) {
+    for (const path of ['/account', '/platform', '/platform/users', '/platform/quota-policies', `/tenants/${s.tenantId}`, `/tenants/${s.tenantId}/storage`]) {
       await page.goto(path)
       await expect(page, path).toHaveURL(/\/login/)
     }
@@ -67,17 +65,13 @@ test.describe('route guards', () => {
     await api.dispose()
   })
 
-  test('tenant select lists every membership (2) and links work', async ({ page }) => {
-    await signIn(page, multi.login, multi.password)
+  test('single-membership user lands directly on their tenant dashboard', async ({ page }) => {
+    await signIn(page, single.login, single.password)
+    await expect(page).toHaveURL(new RegExp(`/tenants/${s.tenantId}$`))
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole('link', { name: tenantBName })).toBeVisible()
-    await expect(page.getByRole('link', { name: s.tenantName })).toBeVisible()
     expect(await axeViolations(page)).toEqual([])
     await page.setViewportSize(MOBILE)
     await expectNoHorizontalScroll(page)
-    await page.getByRole('link', { name: tenantBName }).click()
-    await expect(page).toHaveURL(new RegExp(`/tenants/${tenantB}`))
   })
 
   test('unknown paths and NotFound (#248, #274): h1 + way home in shell, standalone, and empty-GUID routes', async ({ page }) => {

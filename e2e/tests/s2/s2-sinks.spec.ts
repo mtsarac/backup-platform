@@ -7,7 +7,7 @@
 // - HTTPS Webhook -> bps2-webhook (HMAC X-Backup-Signature, permanent 404 failure -> platform retry -> Sent)
 // - SMS behind Features__sms=true -> bps2-webhook/sms (validation, Bearer token secret set/clear, live delivery)
 import { createHmac } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { Api } from '../../api'
 import {
   clearWebhookSink,
@@ -52,6 +52,10 @@ test.afterAll(async () => {
 const signTenant = (page: any) => signInAs(page, t.account, { baseUrl: s2.baseUrl, apiUrl: s2.apiUrl })
 const signPlatform = (page: any) => signInAs(page, s2.accounts.platformAdmin, { baseUrl: s2.baseUrl, apiUrl: s2.apiUrl })
 const url = (path: string) => `${s2.baseUrl}${path}`
+const rowMenuItem = async (page: Page, subject: string, item: string) => {
+  await page.getByRole('row').filter({ hasText: subject }).first().getByRole('button', { name: /^İşlemler - / }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
 
 test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
   test('S3 BackendReadAccess against MinIO: bad credentials fail test, "Bilgileri düzelt" fixes in place, re-tests, edits, rotates secret and deletes', async ({ page }) => {
@@ -83,30 +87,30 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
     await expect(page.getByText('Bağlantı çalışıyor')).toBeVisible()
     await expect(page.getByText(/Bucket erişimi|Kova erişimi/i)).toBeVisible()
     await page.getByRole('link', { name: 'Depolamaya dön' }).click()
-    await expect(page.getByRole('article', { name })).toContainText('Sağlıklı')
+    await expect(page.getByRole('row').filter({ hasText: name })).toContainText('Sağlıklı')
 
     // Re-test from detail, rename, rotate secret against live MinIO and verify test stays green
     await page.getByRole('link', { name }).click()
-    await page.getByRole('button', { name: `Test et — ${name}` }).click()
+    await page.getByRole('button', { name: `Test et - ${name}` }).click()
     await expect(page.getByText('Sağlıklı').first()).toBeVisible()
 
     await page.getByRole('tab', { name: 'Yapılandırma' }).click()
-    await page.getByRole('button', { name: `Düzenle — ${name}` }).click()
+    await page.getByRole('button', { name: `Düzenle - ${name}` }).click()
     await page.getByRole('dialog').getByLabel('Ad', { exact: true }).fill(renamed)
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
 
     await page.getByRole('tab', { name: 'Kimlik bilgisi' }).click()
-    await page.getByRole('button', { name: `Kimlik bilgisini yenile — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Kimlik bilgisini yenile - ${renamed}` }).click()
     await page.getByRole('dialog').getByLabel('Erişim anahtarı').fill('s2minio')
     await page.getByRole('dialog').getByLabel('Gizli anahtar').fill('S2-minio-pass-1')
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
-    await page.getByRole('button', { name: `Test et — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Test et - ${renamed}` }).click()
     await expect(page.getByText('Sağlıklı').first()).toBeVisible()
 
     await page.getByRole('tab', { name: 'Yönetim' }).click()
-    await page.getByRole('button', { name: `Sil — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
     await page.getByRole('dialog').getByRole('textbox').fill(renamed)
     await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     expect(problems).toEqual([])
@@ -136,7 +140,7 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
     await page.getByRole('link', { name: 'Depolamaya dön' }).click()
     await page.getByRole('link', { name }).click()
     await page.getByRole('tab', { name: 'Yönetim' }).click()
-    await page.getByRole('button', { name: `Sil — ${name}` }).click()
+    await page.getByRole('button', { name: `Sil - ${name}` }).click()
     await page.getByRole('dialog').getByRole('textbox').fill(name)
     await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     expect(problems).toEqual([])
@@ -149,7 +153,8 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
     await page.getByLabel(/Depolama hedefi ara|Ara/i).fill('E2E Tenant')
     const row = page.getByRole('row').filter({ hasText: 'E2E Tenant' }).first()
     await expect(row).toBeVisible()
-    await row.getByRole('button', { name: /^Test et — /i }).click()
+    await row.getByRole('button', { name: /^İşlemler - / }).click()
+    await page.getByRole('menuitem', { name: 'Test et' }).click()
     await expect(row).toContainText('Yazma, doğrulama ve silme sınaması başarılı.')
     expect(problems).toEqual([])
   })
@@ -179,27 +184,27 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
 
     await page.getByRole('link', { name }).click()
     await page.getByRole('tab', { name: 'Yapılandırma' }).click()
-    await page.getByRole('button', { name: `Düzenle — ${name}` }).click()
+    await page.getByRole('button', { name: `Düzenle - ${name}` }).click()
     await page.getByRole('dialog').getByLabel('Ad', { exact: true }).fill(renamed)
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
 
     await page.getByRole('tab', { name: 'Kimlik bilgisi' }).click()
-    await page.getByRole('button', { name: `Kimlik bilgisini yenile — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Kimlik bilgisini yenile - ${renamed}` }).click()
     await page.getByRole('dialog').getByLabel('Kullanıcı adı').fill('bpe2e')
     await page.getByRole('dialog').getByLabel('Parola').fill('S2-smb-pass2')
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
 
     await page.getByRole('tab', { name: 'Yönetim' }).click()
-    await page.getByRole('button', { name: `Devre dışı bırak — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
     await expect(page.getByText(/Bu hedef.*devre dışı/)).toBeVisible()
-    await page.getByRole('button', { name: `Etkinleştir — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Etkinleştir - ${renamed}` }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Etkinleştir' }).click()
-    await expect(page.getByRole('button', { name: `Devre dışı bırak — ${renamed}` })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` })).toBeVisible()
 
-    await page.getByRole('button', { name: `Sil — ${renamed}` }).click()
+    await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
     await page.getByRole('dialog').getByRole('textbox').fill(renamed)
     await page.getByRole('dialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
     expect(problems).toEqual([])
@@ -257,9 +262,9 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
 
     // Back in tenant settings: channel is now verified ("Adres onaylandı"); send real test email
     await page.goto(url(`/tenants/${t.tenantId}/settings?tab=channels`))
-    const card = page.getByRole('article', { name: chanName })
+    const card = page.getByRole('row').filter({ hasText: chanName })
     await expect(card).toContainText('Adres onaylandı')
-    await page.getByRole('button', { name: `Test gönder — ${chanName}` }).click()
+    await rowMenuItem(page, chanName, 'Test gönder')
 
     let testMsgId = ''
     await expect
@@ -272,7 +277,7 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
       .toBeTruthy()
 
     await page.getByRole('tab', { name: 'Gönderim geçmişi' }).click()
-    await expect(page.getByRole('listitem').filter({ hasText: chanName }).first()).toContainText('Gönderildi')
+    await expect(page.getByRole('row').filter({ hasText: chanName }).first()).toContainText('Gönderildi')
 
     // Unsubscribe link from the alert email
     const testBody = await mailpitMessageBody(testMsgId)
@@ -303,7 +308,7 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
     await dialog.getByRole('button', { name: 'Kanal ekle' }).click()
     await expect(dialog).toBeHidden()
 
-    await page.getByRole('button', { name: `Test gönder — ${okName}` }).click()
+    await rowMenuItem(page, okName, 'Test gönder')
     let hit: Awaited<ReturnType<typeof webhookRequests>>[number] | undefined
     await expect
       .poll(async () => {
@@ -327,13 +332,13 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
     await dialog.getByLabel('Web kancası adresi').fill('https://bps2-webhook/fail')
     await dialog.getByRole('button', { name: 'Kanal ekle' }).click()
     await expect(dialog).toBeHidden()
-    await page.getByRole('button', { name: `Test gönder — ${failName}` }).click()
+    await rowMenuItem(page, failName, 'Test gönder')
     await expect
       .poll(async () => (await webhookRequests()).some((i) => i.path === '/fail' && i.status === 404), { timeout: 15_000 })
       .toBeTruthy()
 
     await page.getByRole('tab', { name: 'Gönderim geçmişi' }).click()
-    await expect(page.getByRole('listitem').filter({ hasText: failName }).first()).toContainText('Başarısız', { timeout: 15_000 })
+    await expect(page.getByRole('row').filter({ hasText: failName }).first()).toContainText('Başarısız', { timeout: 15_000 })
 
     await signPlatform(page)
     await page.goto(url('/platform/notification-transports'))
@@ -342,15 +347,16 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
     await expect(failedCard).toContainText('http_404')
 
     await setWebhookFailMode(false)
-    await failedCard.getByRole('button', { name: 'Gönderimi yeniden dene' }).click()
-
-    await expect
-      .poll(async () => (await webhookRequests()).some((i) => i.path === '/fail' && i.status === 200), { timeout: 15_000 })
-      .toBeTruthy()
+    await expect(async () => {
+      await failedCard.getByRole('button', { name: 'Gönderimi yeniden dene' }).click({ timeout: 5_000 })
+      await expect
+        .poll(async () => (await webhookRequests()).some((i) => i.path === '/fail' && i.status === 200), { timeout: 5_000 })
+        .toBeTruthy()
+    }).toPass({ timeout: 30_000 })
 
     await signTenant(page)
     await page.goto(url(`/tenants/${t.tenantId}/settings?tab=deliveries`))
-    await expect(page.getByRole('listitem').filter({ hasText: failName }).first()).toContainText('Gönderildi', { timeout: 15_000 })
+    await expect(page.getByRole('row').filter({ hasText: failName }).first()).toContainText('Gönderildi', { timeout: 15_000 })
     expect(problems).toEqual([])
   })
 
@@ -424,7 +430,7 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
     await dialog.getByRole('button', { name: 'Kanal ekle' }).click()
     await expect(dialog).toBeHidden()
 
-    await page.getByRole('button', { name: `Test gönder — ${smsName}` }).click()
+    await rowMenuItem(page, smsName, 'Test gönder')
     let smsHit: Awaited<ReturnType<typeof webhookRequests>>[number] | undefined
     await expect
       .poll(async () => {
@@ -436,7 +442,7 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
     expect(smsHit!.headers['authorization']).toBe('Bearer s2-sms-bearer-token')
 
     await page.getByRole('tab', { name: 'Gönderim geçmişi' }).click()
-    await expect(page.getByRole('listitem').filter({ hasText: smsName }).first()).toContainText('Gönderildi', { timeout: 15_000 })
+    await expect(page.getByRole('row').filter({ hasText: smsName }).first()).toContainText('Gönderildi', { timeout: 15_000 })
     expect(problems).toEqual([])
   })
 })

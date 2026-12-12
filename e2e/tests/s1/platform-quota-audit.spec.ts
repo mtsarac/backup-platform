@@ -64,7 +64,8 @@ test.describe('/platform/quota-policies', () => {
     await page.keyboard.press('Escape')
 
     // edit with impact confirmation
-    await row(page, name).getByRole('button', { name: 'Düzenle' }).click()
+    await row(page, name).getByRole('button', { name: `İşlemler - ${name}` }).click()
+    await page.getByRole('menuitem', { name: 'Düzenle' }).click()
     await expect(dialog(page).getByLabel('Politika anahtarı')).toHaveCount(0)
     await dialog(page).getByLabel('Politika adı').fill(`${name} edited`)
     await dialog(page).getByRole('button', { name: /Kaydet/ }).click()
@@ -79,7 +80,8 @@ test.describe('/platform/quota-policies', () => {
     // Default policy cannot be disabled
     await page.getByLabel('Politika ara').fill('')
     await page.getByLabel('Politika ara').press('Enter')
-    await row(page, 'Default').getByRole('button', { name: 'Düzenle' }).click()
+    await row(page, 'Default').getByRole('button', { name: 'İşlemler - Default' }).click()
+    await page.getByRole('menuitem', { name: 'Düzenle' }).click()
     await dialog(page).getByLabel(/Etkin politika/).uncheck()
     await dialog(page).getByRole('button', { name: 'Kaydet' }).click()
     await dialog(page).getByRole('button', { name: 'Kaydet' }).click()

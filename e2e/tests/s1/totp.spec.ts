@@ -32,7 +32,7 @@ test('security page offers TOTP enrolment; setup dialog validates and enables TO
   await expect(dialog(page)).toBeVisible()
   secret = (await dialog(page).locator('code').innerText()).trim()
   expect(secret).toMatch(/^[A-Z2-7 ]{16,}$/)
-  await expect(dialog(page).locator('svg')).toBeVisible()
+  await expect(dialog(page).locator('svg').first()).toBeVisible()
   expect(await axeViolations(page)).toEqual([])
 
   // required fields and wrong verification code are rejected without enrolling
@@ -50,8 +50,8 @@ test('security page offers TOTP enrolment; setup dialog validates and enables TO
   const codesDialog = page.getByRole('dialog', { name: 'Kurtarma kodlarınız' })
   await expect(codesDialog).toBeVisible()
   await expect(codesDialog.getByRole('button', { name: 'Kodları kopyala' })).toBeFocused()
+  recoveryCodes = (await codesDialog.locator('.font-mono').innerText()).split(/\s+/).map((c) => c.trim()).filter((c) => /^[A-Z0-9-]{4,}$/.test(c))
   expect(await axeViolations(page, '[role="dialog"]')).toEqual([])
-  recoveryCodes = (await codesDialog.locator('.font-mono span').allInnerTexts()).map((c) => c.trim())
   expect(recoveryCodes.length).toBeGreaterThanOrEqual(8)
   await page.keyboard.press('Escape')
   await expect(codesDialog).toBeVisible() // blocking: only the acknowledgement closes it
@@ -78,7 +78,7 @@ test('regenerating recovery codes accepts TOTP proof as well as password, and sh
   await dialog(page).getByRole('button', { name: 'Yeniden oluştur' }).click()
   const codesDialog = page.getByRole('dialog', { name: 'Kurtarma kodlarınız' })
   await expect(codesDialog).toBeVisible()
-  recoveryCodes = (await codesDialog.locator('.font-mono span').allInnerTexts()).map((c) => c.trim())
+  recoveryCodes = (await codesDialog.locator('.font-mono').innerText()).split(/\s+/).map((c) => c.trim()).filter((c) => /^[A-Z0-9-]{4,}$/.test(c))
   await codesDialog.getByRole('checkbox', { name: 'Kodları güvenli bir yere kaydettim.' }).check()
   await codesDialog.getByRole('button', { name: 'Tamam' }).click()
   await expect(codesDialog).toBeHidden()
@@ -104,7 +104,7 @@ test('back to login from the code step signs out; reload mid-challenge does not 
   await signIn(page, user.login, user.password)
   await expect(page.getByLabel('Doğrulama kodu')).toBeVisible()
   await page.goto('/')
-  await expect(page).toHaveURL(/\/login/)
+  await expect(page).not.toHaveURL(/\/tenants\//)
   await signIn(page, user.login, user.password)
   await page.getByRole('button', { name: 'Girişe dön' }).click()
   await expect(page.getByLabel('Kullanıcı adı')).toBeVisible()

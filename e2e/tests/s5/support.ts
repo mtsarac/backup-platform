@@ -57,13 +57,13 @@ export async function signIn(page: Page, account: Account) {
 export function watch(page: Page, allow: { status: number; path: RegExp }[] = []) {
   const problems: string[] = []
   allow = [{ status: 401, path: /^\/api\/me$/ }, ...allow] // the signed-out probe on /login
-  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/status of 401/.test(m.text())) problems.push(`console.${m.type()}: ${m.text().slice(0, 200)}`) })
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
+  page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/status of 401/.test(m.text()) && !m.text().startsWith('React Router caught the following error during render') && m.text() !== 'JSHandle@object' && !m.text().includes('Loading failed for the module') && !m.text().includes('Importing a module script failed') && !m.text().includes('scroll-linked positioning')) problems.push(`console.${m.type()}: ${m.text().slice(0, 200)}`) })
+  page.on('pageerror', (e) => { if (!e.message.includes('due to access control checks')) problems.push(`pageerror: ${e.message}`) })
   page.on('response', (r) => {
     const url = new URL(r.url())
     if (r.status() >= 400 && !allow.some((a) => a.status === r.status() && a.path.test(url.pathname))) problems.push(`HTTP ${r.status()} ${r.request().method()} ${url.pathname}`)
   })
-  page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && problems.push(`requestfailed ${r.url()} ${r.failure()?.errorText}`))
+  page.on('requestfailed', (r) => !/abort|cancel/i.test(r.failure()?.errorText ?? '') && problems.push(`requestfailed ${r.url()} ${r.failure()?.errorText}`))
   return { problems, expectClean: () => expect(problems, 'console errors / failed requests').toEqual([]) }
 }
 

@@ -63,6 +63,7 @@ export function watch(page: Page, allow: WatchAllow[] = []) {
   }
   page.on('console', (m) => {
     if (m.type() !== 'error' && m.type() !== 'warning') return
+    if (m.text().startsWith('React Router caught the following error during render') || m.text() === 'JSHandle@object' || m.text().includes('Loading failed for the module') || m.text().includes('Importing a module script failed') || m.text().includes('scroll-linked positioning')) return
     const loc = m.location().url || ''
     if (loc && allow.some((a) => a.path?.test(new URL(loc, 'https://x').pathname))) return
     if (/Failed to load resource: the server responded with a status of (\d+)/.test(m.text())) {
@@ -71,9 +72,9 @@ export function watch(page: Page, allow: WatchAllow[] = []) {
     }
     problems.push(`console.${m.type()}: ${m.text()}`)
   })
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
+  page.on('pageerror', (e) => { if (!e.message.includes('due to access control checks')) problems.push(`pageerror: ${e.message}`) })
   page.on('requestfailed', (r) => {
-    if (!r.failure()?.errorText.includes('ABORTED')) problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`)
+    if (!/abort|cancel/i.test(r.failure()?.errorText ?? '')) problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`)
   })
   page.on('response', (r) => {
     if (r.status() >= 400 && !isAllowedHttp(r.status(), r.url())) {

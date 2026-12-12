@@ -64,7 +64,6 @@ test('create and rename: duplicate workspace names are refused (#252)', async ({
   await page.keyboard.press('Escape')
 
   await page.goto(`/platform/tenants/${otherId}`)
-  await page.getByText('Yeniden adlandır').first().click()
   await page.getByRole('textbox', { name: /^Ad( \*)?$/ }).fill(name)
   await page.getByRole('button', { name: 'Yeniden adlandır' }).click()
   await expect(page.getByRole('alert')).toContainText('zaten var')
@@ -93,7 +92,6 @@ test('detail: all 6 tabs deep-link, back/forward keeps the tab, rename persists,
   await expect(page.getByText('Plan ve kota')).toBeVisible()
 
   await page.goto(`/platform/tenants/${id}`)
-  await page.getByText('Yeniden adlandır').first().click()
   const renamed = `${name}-renamed`
   await page.getByRole('textbox', { name: /^Ad( \*)?$/ }).fill(renamed)
   await page.getByRole('button', { name: 'Yeniden adlandır' }).click()
@@ -132,13 +130,15 @@ test('members: add an existing user, they sign in to that workspace; remove it a
   const platform = await platformApi()
   const name = `e2e-s1-tenant-${rand()}`
   const id = await ensureTenant(platform, name)
-  const u = await newUser(platform)
+  const u = await newUser(platform, { tenantIds: [id] })
+  await platform.call('DELETE', `/api/platform/tenants/${id}/memberships/${u.userId}`)
   await platform.dispose()
   await admin(page, `/platform/tenants/${id}?tab=people`)
   await page.getByLabel('Kullanıcı ara').fill(u.login)
   await page.getByRole('button', { name: 'Ara' }).click()
-  await expect(page.getByLabel('Kullanıcı', { exact: true }).locator('option')).toHaveCount(2)
-  await page.getByLabel('Kullanıcı', { exact: true }).selectOption({ index: 1 })
+  await page.getByLabel('Kullanıcı', { exact: true }).click()
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option').nth(0).click()
   await page.getByRole('button', { name: 'Üye ekle', exact: true }).click()
   await expect(row(page, u.login)).toBeVisible()
   await page.reload()
@@ -147,10 +147,11 @@ test('members: add an existing user, they sign in to that workspace; remove it a
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true })
   const p2 = await ctx.newPage()
   await signIn(p2, u.login, u.password)
-  await expect(p2.getByRole('link', { name })).toBeVisible()
+  await expect(p2.getByText(name).first()).toBeVisible()
   await ctx.close()
 
-  await row(page, u.login).getByRole('button', { name: /^Kaldır — / }).click()
+  await row(page, u.login).getByRole('button', { name: /^İşlemler - / }).click()
+  await page.getByRole('menuitem', { name: 'Kaldır' }).click()
   await dialog(page).getByRole('button', { name: 'Üyeliği kaldır' }).click()
   await expect(row(page, u.login)).toHaveCount(0)
 })

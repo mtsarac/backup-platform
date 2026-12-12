@@ -9,15 +9,11 @@ const searchUsers = async (page: Page, term: string) => {
   await box.press('Enter')
 }
 
-/** Click a button that lives in the row's collapsible "İşlemler" menu. */
-async function rowAction(page: Page, text: string, name: RegExp) {
+async function rowAction(page: Page, text: string, action: string) {
   const r = row(page, text)
   await expect(r).toBeVisible()
-  await expect(async () => {
-    if (!(await r.getByRole('button', { name }).isVisible())) await r.getByText('İşlemler').first().click()
-    await expect(r.getByRole('button', { name })).toBeVisible({ timeout: 500 })
-  }).toPass()
-  await r.getByRole('button', { name }).click()
+  await r.getByRole('button', { name: /^İşlemler - / }).click()
+  await page.getByRole('menuitem', { name: action }).click()
 }
 
 test.beforeAll(() => { resetIsolatedThrottle() })
@@ -111,7 +107,8 @@ test('create a PlatformAdmin: no workspace picker, appears as Platform yönetici
   await dialog(page).getByLabel('E-posta').fill(`${login}@example.test`)
   await dialog(page).getByLabel('Görünen ad').fill(`S1 ${login}`)
   await dialog(page).getByLabel('Şifre').fill(password)
-  await dialog(page).getByLabel('Rol').selectOption('PlatformAdmin')
+  await dialog(page).getByLabel('Rol').click()
+  await page.getByRole('option', { name: 'Platform yöneticisi' }).click()
   await expect(dialog(page).getByText('Çalışma alanları (en az birini seçin)')).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Kullanıcı oluştur' }).click()
   await expect(dialog(page)).toBeHidden()
@@ -131,7 +128,7 @@ test('create a PlatformAdmin: no workspace picker, appears as Platform yönetici
   await expect(p2.getByRole('heading', { level: 1, name: 'Kullanıcılar' })).toBeVisible()
   await ctx.close()
 
-  await rowAction(page, login, /^Devre dışı bırak — /i)
+  await rowAction(page, login, 'Devre dışı bırak')
   await dialog(page).getByRole('button', { name: 'Devre dışı bırak' }).click()
   await expect(row(page, login)).toContainText('Devre dışı')
 })
@@ -142,17 +139,18 @@ test('edit: e-mail and display name changes persist (#251), role membership conf
   await platform.dispose()
   await admin(page)
   await searchUsers(page, u.login)
-  await row(page, u.login).getByRole('button', { name: /^Düzenle — / }).click()
+  await rowAction(page, u.login, 'Düzenle')
   await expect(dialog(page).getByRole('heading', { name: 'Kullanıcı düzenle' })).toBeVisible()
   await expect(dialog(page).getByLabel('Şifre')).toHaveCount(0)
 
   // PlatformAdmin cannot keep existing workspace memberships
-  await dialog(page).getByLabel('Rol').selectOption('PlatformAdmin')
+  await dialog(page).getByLabel('Rol').click()
+  await page.getByRole('option', { name: 'Platform yöneticisi' }).click()
   await dialog(page).getByRole('button', { name: 'Kaydet' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText('Platform yöneticisinin çalışma alanı üyeliği olamaz')
   await dialog(page).getByRole('button', { name: /Vazgeç|İptal|Kapat/ }).click()
 
-  await row(page, u.login).getByRole('button', { name: /^Düzenle — / }).click()
+  await rowAction(page, u.login, 'Düzenle')
   await dialog(page).getByLabel('E-posta').fill(`${u.login}-new@example.test`)
   await dialog(page).getByLabel('Görünen ad').fill(`Renamed ${u.login}`)
   await dialog(page).getByRole('button', { name: 'Kaydet' }).click()
@@ -184,8 +182,8 @@ test('disable ends sessions at once and blocks sign-in; enable restores it', asy
 
   await admin(page)
   await searchUsers(page, u.login)
-  await rowAction(page, u.login, /^Devre dışı bırak — /i)
-  await expect(dialog(page)).toContainText('tüm aktif oturumları anında sonlandırılır')
+  await rowAction(page, u.login, 'Devre dışı bırak')
+  await expect(dialog(page)).toContainText('tüm açık oturumları anında sonlandırılır')
   await dialog(page).getByLabel('Devre dışı bırakma nedeni').fill('e2e-s1 disable test')
   await dialog(page).getByRole('button', { name: 'Devre dışı bırak' }).click()
   await expect(dialog(page)).toBeHidden()
@@ -200,7 +198,7 @@ test('disable ends sessions at once and blocks sign-in; enable restores it', asy
   }
 
   await expect(page.getByText('devre dışı bırakıldı')).toBeVisible()
-  await rowAction(page, u.login, /^Etkinleştir — /i)
+  await rowAction(page, u.login, 'Etkinleştir')
   await expect(row(page, u.login)).toContainText('Etkin')
   await signIn(victim, u.login, u.password)
   await expect(victim).toHaveURL(/\/(tenants\/|account$)/)
@@ -220,7 +218,7 @@ test('temporary password: sessions end, old password stops working, next sign-in
 
   await admin(page)
   await searchUsers(page, u.login)
-  await rowAction(page, u.login, /^Geçici şifre ata — /i)
+  await rowAction(page, u.login, 'Geçici şifre ata')
   await dialog(page).getByLabel('Geçici şifre').fill('short')
   await dialog(page).getByRole('button', { name: 'Geçici şifre ata' }).click()
   await expect(dialog(page).getByRole('alert')).toBeVisible()
@@ -251,8 +249,9 @@ test('last PlatformAdmin cannot be disabled (UI says so, account stays enabled)'
   await admin(page)
   await searchUsers(page, target.displayName)
   const r = row(page, target.displayName)
-  await rowAction(page, target.displayName, /^Devre dışı bırak — /i)
+  await rowAction(page, target.displayName, 'Devre dışı bırak')
   await dialog(page).getByRole('button', { name: 'Devre dışı bırak' }).click()
   await expect(page.getByText(/Son Platform Yöneticisi.*devre dışı bırakılamaz/)).toBeVisible()
+  await dialog(page).getByRole('button', { name: /Vazgeç|İptal|Kapat/ }).click()
   await expect(r).toContainText('Etkin')
 })

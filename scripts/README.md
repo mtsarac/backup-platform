@@ -4,6 +4,26 @@
 
 Reusable local and test automation lives under `scripts/`. This is the canonical location for development stacks, E2E scenarios, and agent distribution tools.
 
+## Browser E2E tests (Chromium, Firefox, WebKit)
+
+Playwright browser tests never run automatically in GitHub Actions. Run them locally on demand:
+
+```bash
+bash e2e/run-browsers.sh
+```
+
+With no arguments the command runs every slice that CI used to run (S1 auth stack, S2 stack, S2-sinks stack, S5 stack) on all three browser projects: `chromium`, `firefox`, `webkit`. Stacks come up and down one at a time; results are printed per slice and browser, and the command exits nonzero if any run fails. Prerequisites: Docker, Bun, and a system Chromium at `/usr/bin/chromium` (override with `CHROMIUM_PATH`); Firefox and WebKit builds are downloaded by the script on first use. The S2-sinks slice also needs the `192.168.122.1/32` loopback alias (`sudo ip address add 192.168.122.1/32 dev lo`); without sudo the script continues and that slice reports failures.
+
+Pick one browser by passing it as an argument:
+
+```bash
+bash e2e/run-browsers.sh firefox
+bash e2e/run-browsers.sh webkit
+bash e2e/run-browsers.sh chromium firefox
+```
+
+To run a single spec file on one browser against an already running stack, use the project flag directly, for example `bunx playwright test --project=firefox tests/s1/login.spec.ts` from `e2e/`.
+
 ## Linux agent packages and platform providers
 
 `backup-backend/deploy/linux/install-agent.sh` is the only Linux installer (there are no deb or rpm packages). Two ways to run it, both as root:

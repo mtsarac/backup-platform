@@ -112,19 +112,20 @@ test.describe('/login', () => {
     await expect(page).toHaveURL(/\/login/)
   })
 
-  test('keyboard: tab order is user, password, remember, submit, passkey, forgot link', async ({ page }) => {
+  test('keyboard: tab order is user, password, show toggle, remember, submit, passkey, forgot link', async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('Kullanıcı adı').focus()
     const names: string[] = []
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       names.push(await page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute('autocomplete') ?? e.textContent?.trim() ?? e.tagName }))
       await page.keyboard.press('Tab')
     }
     expect(names[0]).toBe('username')
     expect(names[1]).toBe('current-password')
-    expect(names.slice(3, 6).join('|')).toContain('Giriş yap')
-    expect(names.join('|')).toContain('Şifremi unuttum')
+    expect(names.slice(4, 7).join('|')).toContain('Giriş yap')
+    expect(names[6]).toContain('Şifremi unuttum')
   })
+
 
   test('language switch to EN translates the form and survives reload', async ({ page }) => {
     await page.goto('/login')

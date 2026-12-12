@@ -189,9 +189,12 @@ public sealed class NotificationRecipientApiIntegrationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.DoesNotContain(token, html);
-        Assert.Contains("location.hash", html);
-        Assert.Matches(@"script-src 'sha256-[A-Za-z0-9+/=]+'", string.Join(";", page.Headers.GetValues("Content-Security-Policy")));
-        Assert.Contains("no-referrer", page.Headers.GetValues("Referrer-Policy"));
+        Assert.Contains("src=\"/api/notifications/recipient/script.js\"", html);
+        Assert.DoesNotContain("location.hash", html);
+        Assert.Contains("script-src 'self'", string.Join(";", page.Headers.GetValues("Content-Security-Policy")));
+        using var script = await scene.World.Anonymous.GetAsync("/api/notifications/recipient/script.js");
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+        Assert.Contains("location.hash", await script.Content.ReadAsStringAsync());
         Assert.Equal((true, (bool?)false), await scene.StateAsync());
     }
 

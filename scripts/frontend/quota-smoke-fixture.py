@@ -140,7 +140,7 @@ def setup(options):
                       {'revision': 'c1-' + hashlib.sha256(canonical.encode()).hexdigest()[:48], 'capabilities': reports}, agent_headers(agent))
     _, job = tenant_admin.call('POST', f'/api/tenants/{tenant_id}/backup-jobs', {
         'name': 'Quota smoke backup', 'agentId': agent['agentId'], 'overlapPolicy': 'Queue',
-        'configuration': {'engine': 'mssql', 'database': 'master', 'host': 'sql-server', 'integratedSecurity': True, 'requiredVerifiedReplicaCount': 1,
+        'configuration': {'engine': 'mssql', 'database': 'master', 'host': 'sql-server', 'integratedSecurity': True, 'requiredVerifiedReplicaCount': 1, 'encryptionPolicy': 'Off',
                           'destinations': [{'storageProvider': 'local', 'storageConnectionId': None, 'storageExecutionLocation': 'Backend', 'isPrimary': True}]}}, headers={'Idempotency-Key': str(uuid.uuid4())})
     state = {'tenantId': tenant_id, 'tenantName': tenant['name'], 'tenantAdmin': {'login': login, 'password': password}, 'agent': agent, 'jobId': job['id']}
     write_private(options.state, state)

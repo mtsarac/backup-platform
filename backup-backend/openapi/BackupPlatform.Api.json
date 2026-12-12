@@ -6023,6 +6023,18 @@
         }
       }
     },
+    "/api/notifications/recipient/script.js": {
+      "get": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/notifications/recipient/{route}": {
       "get": {
         "tags": [

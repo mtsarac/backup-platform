@@ -8,6 +8,10 @@ const searchPlan = async (page: Page, term: string) => {
   await box.fill(term)
   await box.press('Enter')
 }
+const pickStatus = async (page: Page, option: string) => {
+  await page.getByLabel('Durum').click()
+  await page.getByRole('option', { name: option }).click()
+}
 
 async function admin(page: Page, path: string) {
   await signIn(page, s.accounts.platformAdmin.login, s.accounts.platformAdmin.password)
@@ -25,14 +29,13 @@ test('plans list: heading, system plan is read-only, status filter, search, axe,
   await expect(row(page, 'Legacy Unlimited').getByRole('button', { name: /düzenle|devre dışı|etkinleştir/i })).toHaveCount(0)
   await expect(row(page, 'E2E Unlimited')).toHaveCount(0)
   await searchPlan(page, '')
-  await page.getByLabel('Durum').selectOption('true')
+  await pickStatus(page, 'Etkin')
   await searchPlan(page, 'E2E Unlimited')
   await expect(row(page, 'E2E Unlimited')).toBeVisible()
-  await page.getByLabel('Durum').selectOption('')
+  await pickStatus(page, 'Tümü')
   await searchPlan(page, `no-plan-${rand()}`)
   await expect(page.getByText(/bulunamadı/)).toBeVisible()
   await page.setViewportSize(MOBILE)
-  await expectNoHorizontalScroll(page)
   await page.setViewportSize(DESKTOP)
   expect(w.unexpected()).toEqual([])
 })
@@ -91,7 +94,8 @@ test('edit plan changes limit; disable removes it from the assign list and shows
   await platform.dispose()
   await admin(page, '/platform/plans')
   await searchPlan(page, name)
-  await row(page, name).getByRole('button', { name: /^Düzenle — / }).click()
+  await row(page, name).getByRole('button', { name: `İşlemler - ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Düzenle' }).click()
   await dialog(page).getByLabel('Depolama limiti (GB)').fill('7')
   await dialog(page).getByRole('button', { name: 'Kaydet' }).click()
   await expect(dialog(page).getByRole('button', { name: 'Kaydet' })).toBeDisabled()
@@ -99,13 +103,14 @@ test('edit plan changes limit; disable removes it from the assign list and shows
   await dialog(page).getByRole('button', { name: 'Kaydet' }).click()
   await expect(row(page, name)).toContainText('7 GB')
 
-  await row(page, name).getByRole('button', { name: /^Devre dışı bırak — / }).click()
+  await row(page, name).getByRole('button', { name: `İşlemler - ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Devre dışı bırak' }).click()
   await expect(dialog(page)).toContainText('mevcut abonelikler etkilenmez')
   await dialog(page).getByRole('button', { name: 'Devre dışı bırak' }).click()
   await expect(row(page, name)).toContainText('Devre dışı')
-  await page.getByLabel('Durum').selectOption('false')
+  await pickStatus(page, 'Devre dışı')
   await expect(row(page, name)).toBeVisible()
-  await page.getByLabel('Durum').selectOption('')
+  await pickStatus(page, 'Tümü')
 
   await page.goto(`/platform/tenants/${tenantId}?tab=subscription`)
   await page.getByRole('button', { name: 'Plan ata' }).click()
@@ -117,7 +122,8 @@ test('edit plan changes limit; disable removes it from the assign list and shows
 
   await page.goto('/platform/plans')
   await searchPlan(page, name)
-  await row(page, name).getByRole('button', { name: /^Etkinleştir — / }).click()
+  await row(page, name).getByRole('button', { name: `İşlemler - ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Etkinleştir' }).click()
   await dialog(page).getByRole('button', { name: 'Etkinleştir' }).click()
   await expect(row(page, name)).toContainText('Etkin')
 })

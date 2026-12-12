@@ -133,7 +133,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("GET", "/api/agent-dist/SHA256SUMS.txt"), ("HEAD", "/api/agent-dist/SHA256SUMS.txt"),
             ("GET", "/api/agent-dist/packages/{platform}"), ("HEAD", "/api/agent-dist/packages/{platform}"),
             ("GET", "/api/agent-dist/status"),
-            ("GET", "/api/notifications/recipient/{route}"), ("POST", "/api/notifications/recipient/{route}"),
+            ("GET", "/api/notifications/recipient/{route}"), ("POST", "/api/notifications/recipient/{route}"), ("GET", "/api/notifications/recipient/script.js"),
             ("GET", "/api/tenants/{tenantId:guid}/storage-connections/google-drive/callback"),
             ("GET", "/api/platform/google-drive/oauth/callback"),
             ("POST", "/api/auth/passkeys/login/options"), ("POST", "/api/auth/passkeys/login"),
