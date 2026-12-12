@@ -1,45 +1,49 @@
 import { Route } from 'react-router-dom'
 import { NotFound } from './components/layout/not-found'
-import { DashboardPage } from './pages/dashboard/dashboard-page'
-import { ClientsPage } from './pages/clients/clients-page'
-import { ClientDetailPage } from './pages/clients/client-detail-page'
-import { AgentRegisterPage } from './pages/clients/agent-register-page'
-import { BackupCenterLayout } from './pages/backup-center/backup-center-layout'
-import { BackupJobsPage } from './pages/backup-jobs/backup-jobs-page'
-import { BackupJobDetailPage } from './pages/backup-jobs/backup-job-detail-page'
-import { BackupJobWizardPage } from './pages/backup-jobs/backup-job-wizard-page'
-import { BackupsPage } from './pages/backups/backups-page'
-import { FirstBackupPage } from './pages/first-backup/first-backup-page'
-import { DiscoveryPage } from './pages/discovery/discovery-page'
-import { InstanceDetailPage } from './pages/discovery/instance-detail-page'
-import { UploadBandwidthPage } from './pages/upload-bandwidth/upload-bandwidth-page'
-import { StorageLayout } from './pages/storage/storage-layout'
-import { ConnectionList } from './features/storage-connections/connection-list'
-import { ConnectionDetail } from './features/storage-connections/connection-detail'
-import { ConnectionWizard } from './features/storage-connections/connection-wizard'
-import { RestoresPage } from './pages/restores/restores-page'
-import { RestoreDetailPage } from './pages/restores/restore-detail-page'
-import { RestoreWizardPage } from './pages/restores/restore-wizard-page'
-import { SharesPage } from './pages/shares/shares-page'
-import { PlatformDashboardPage } from './pages/platform/platform-dashboard-page'
-import { PlatformPlansPage } from './pages/platform/platform-plans-page'
-import { PlatformStoragePage } from './pages/platform/platform-storage-page'
-import { PlatformStorageConnectionsPage } from './pages/platform/platform-storage-connections-page'
-import { PlatformStorageLayout, PlatformStorageConnectionsRedirect } from './pages/platform/platform-storage-layout'
-import { PlatformQuotaPoliciesPage } from './pages/platform/platform-quota-policies-page'
-import { PlatformTenantsPage } from './pages/platform/platform-tenants-page'
-import { PlatformTenantDetailPage } from './pages/platform/platform-tenant-detail-page'
-import { PlatformUsersPage } from './pages/platform/platform-users-page'
-import { PlatformAgentsPage } from './pages/platform/platform-agents-page'
-import { PlatformAgentDetailPage } from './pages/platform/platform-agent-detail-page'
-import { PlatformAuditPage } from './pages/platform/platform-audit-page'
-import { NotificationsPage } from './pages/notifications/notifications-page'
-import { PlatformNotificationTransportsPage } from './pages/platform/platform-notification-transports-page'
-import { PlatformAgentSettingsPage } from './pages/platform/platform-agent-settings-page'
-import { EncryptionPage } from './pages/encryption/encryption-page'
-import { SettingsLayout } from './pages/settings/settings-layout'
-import { PlatformDemoRequestsPage } from './pages/platform/platform-demo-requests-page'
-import { PlatformSharesPage } from './pages/platform/platform-shares-page'
+import {
+  DashboardPage,
+  ClientsPage,
+  ClientDetailPage,
+  AgentRegisterPage,
+  BackupCenterLayout,
+  BackupJobsPage,
+  BackupJobDetailPage,
+  BackupJobWizardPage,
+  BackupsPage,
+  FirstBackupPage,
+  DiscoveryPage,
+  InstanceDetailPage,
+  UploadBandwidthPage,
+  StorageLayout,
+  ConnectionList,
+  ConnectionDetail,
+  ConnectionWizard,
+  RestoresPage,
+  RestoreDetailPage,
+  RestoreWizardPage,
+  SharesPage,
+  PlatformDashboardPage,
+  PlatformPlansPage,
+  PlatformStoragePage,
+  PlatformStorageConnectionsPage,
+  PlatformStorageLayout,
+  PlatformStorageConnectionsRedirect,
+  PlatformQuotaPoliciesPage,
+  PlatformTenantsPage,
+  PlatformTenantDetailPage,
+  PlatformUsersPage,
+  PlatformAgentsPage,
+  PlatformAgentDetailPage,
+  PlatformAuditPage,
+  NotificationsPage,
+  PlatformNotificationTransportsPage,
+  PlatformAgentSettingsPage,
+  EncryptionPage,
+  SettingsLayout,
+  PlatformDemoRequestsPage,
+  PlatformSharesPage,
+} from './lazy-route-pages'
+
 
 export const tenantRoutes = <>
   <Route index element={<DashboardPage />} />
