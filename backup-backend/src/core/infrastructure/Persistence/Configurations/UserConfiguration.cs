@@ -27,7 +27,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.IsSecurityDisabled).HasDefaultValue(false).IsRequired();
         builder.Property(user => user.IsNoMembershipDisabled).HasDefaultValue(false).IsRequired();
         builder.Property(user => user.ManualDisableReason).HasMaxLength(500);
+        builder.Property(user => user.DeletionRequestedAt).HasColumnType("timestamp with time zone");
         builder.Property<uint>("xmin").IsRowVersion();
         builder.Ignore(user => user.IsDisabled);
+        builder.Ignore(user => user.IsDeletionRequested);
     }
 }

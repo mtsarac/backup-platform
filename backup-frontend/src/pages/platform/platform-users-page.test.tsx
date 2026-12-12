@@ -12,8 +12,8 @@ import { actionName } from '@/lib/accessible-name'
 
 vi.mock('@/features/platform/api')
 
-const admin: PlatformUser = { userId: 'u1', displayName: 'Root Admin', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null }
-const member: PlatformUser = { userId: 'u2', displayName: 'Ayşe Yılmaz', username: 'ayse', email: 'ayse@example.com', role: 'UserAdmin', membershipCount: 3, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null }
+const admin: PlatformUser = { userId: 'u1', displayName: 'Root Admin', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null }
+const member: PlatformUser = { userId: 'u2', displayName: 'Ayşe Yılmaz', username: 'ayse', email: 'ayse@example.com', role: 'UserAdmin', membershipCount: 3, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null }
 const tenants = [{ tenantId: 't1', name: 'Acme', memberCount: 1, agentCount: 0, enrollmentEnabled: true }, { tenantId: 't2', name: 'Beta', memberCount: 0, agentCount: 0, enrollmentEnabled: true }]
 
 beforeEach(() => {

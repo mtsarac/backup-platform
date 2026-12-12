@@ -92,6 +92,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<PlatformDbContext>();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddScoped<IIdentityStore, PostgreSqlIdentityStore>();
+        services.AddHostedService<BackupPlatform.Api.Accounts.AccountDeletionWorker>();
         services.AddScoped<IUserAccessStore, PostgreSqlUserAccessStore>();
         services.AddScoped<ICentralAuthorizationService, PostgreSqlCentralAuthorizationService>();
         services.AddSingleton<PasswordHashService>();

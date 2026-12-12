@@ -24,8 +24,8 @@ const tenant: PlatformTenantDetail = { tenantId: 'tenant-a', name: 'Acme A.Ş.',
 const ayse: PlatformMembership = { userId: 'user-1', displayName: 'Ayşe Yılmaz', loginIdentifier: 'ayse' }
 const can: PlatformMembership = { userId: 'user-2', displayName: 'Can Demir', loginIdentifier: null }
 const users: PlatformUser[] = [
-  { userId: 'user-3', displayName: 'Deniz Kaya', username: 'deniz', email: 'deniz@example.com', role: 'UserAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null },
-  { userId: 'user-4', displayName: 'Root', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null },
+  { userId: 'user-3', displayName: 'Deniz Kaya', username: 'deniz', email: 'deniz@example.com', role: 'UserAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
+  { userId: 'user-4', displayName: 'Root', username: 'root', email: 'root@example.com', role: 'PlatformAdmin', membershipCount: 0, isDisabled: false, isManuallyDisabled: false, isSecurityDisabled: false, isNoMembershipDisabled: false, manualDisableReason: null, deletionRequestedAt: null },
 ]
 const audit: PlatformAuditEntry = { id: 'audit-1', at: '2026-10-06T08:00:00Z', actorUserId: 'admin-id', actorDisplayName: 'Platform Operatörü', actorKind: 'PlatformAdmin', action: 'membership.role_changed', tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', targetType: 'Membership', targetId: 'user-1', details: { role: 'Admin', changed: true, note: null } }
 

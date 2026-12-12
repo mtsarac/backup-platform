@@ -344,6 +344,11 @@ public sealed class IdentityTests
         public Task IssueEmailTokenAsync(AccountEmailToken token, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<UserId?> FindUsableEmailTokenAsync(string tokenHash, AccountEmailPurpose purpose, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> ConfirmEmailAsync(string tokenHash, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AccountDeletionStatus?> GetAccountDeletionAsync(UserId userId, CancellationToken cancellationToken) => Task.FromResult<AccountDeletionStatus?>(null);
+        public Task<AccountDeletionRequestOutcome> RequestAccountDeletionAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(AccountDeletionRequestOutcome.NotFound);
+        public Task<bool> CancelAccountDeletionAsync(UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<IReadOnlyList<UserId>> ListDueAccountDeletionsAsync(DateTimeOffset cutoff, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<UserId>>([]);
+        public Task<bool> DeleteDueAccountAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<bool> CompletePasswordResetAsync(string tokenHash, string newPasswordHash, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -17,11 +17,17 @@ public sealed class User
     public UserId Id { get; }
     public string DisplayName { get; private set; }
     public UserRole Role { get; private set; }
-    public bool IsDisabled => IsManuallyDisabled || IsSecurityDisabled || IsNoMembershipDisabled;
+    public bool IsDisabled => IsManuallyDisabled || IsSecurityDisabled || IsNoMembershipDisabled || IsDeletionRequested;
     public bool IsManuallyDisabled { get; private set; }
     public bool IsSecurityDisabled { get; private set; }
     public bool IsNoMembershipDisabled { get; private set; }
+    public DateTimeOffset? DeletionRequestedAt { get; private set; }
+    public bool IsDeletionRequested => DeletionRequestedAt is not null;
     public string? ManualDisableReason { get; private set; }
+
+    public void RequestDeletion(DateTimeOffset now) => DeletionRequestedAt ??= now.ToUniversalTime();
+
+    public void CancelDeletion() => DeletionRequestedAt = null;
 
     public void DisableManual(string? reason = null)
     {

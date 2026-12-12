@@ -1,10 +1,13 @@
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Infrastructure.Notifications;
+using BackupPlatform.Infrastructure.Downloads;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Identity;
 
@@ -365,7 +368,7 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         return await context.Users.AsNoTracking().Where(row => row.Id == userId)
-            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled)
+            .Select(row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null)
             .SingleOrDefaultAsync(cancellationToken) ||
             await PostgreSqlUserAccessStore.HasOnlyDeletingTenantsAsync(context, userId, cancellationToken);
     }
@@ -428,6 +431,136 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
         context.RecordAudit(AuditEvent.Record(now, token.UserId, AuditActorKind.User, AuditActions.PasswordResetCompleted, null,
             "user", token.UserId.Value.ToString("D"), new Dictionary<string, object?> { ["userId"] = token.UserId.Value.ToString("D") }));
         await SecurityNotifications.RecordAsync(context, token.UserId, NotificationEventTypes.SecurityPasswordReset, now, cancellationToken);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<AccountDeletionStatus?> GetAccountDeletionAsync(UserId userId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var requestedAt = await context.Users.AsNoTracking()
+            .Where(row => row.Id == userId)
+            .Select(row => row.DeletionRequestedAt)
+            .SingleOrDefaultAsync(cancellationToken);
+        return requestedAt is { } at ? new AccountDeletionStatus(at, at.AddDays(AccountDeletionPolicy.GraceDays)) : null;
+    }
+
+    public async Task<AccountDeletionRequestOutcome> RequestAccountDeletionAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext('platform_admin_disable_guard'))", cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext('account_deletion_guard'))", cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE \"Id\" = {userId.Value} FOR UPDATE", cancellationToken);
+        var user = await context.Users.SingleOrDefaultAsync(row => row.Id == userId, cancellationToken);
+        if (user is null) return AccountDeletionRequestOutcome.NotFound;
+        if (user.IsDeletionRequested) return AccountDeletionRequestOutcome.AlreadyRequested;
+        if (user.Role == UserRole.PlatformAdmin)
+        {
+            var otherAdmins = await context.Users.CountAsync(row => row.Id != userId && row.Role == UserRole.PlatformAdmin
+                && !row.IsManuallyDisabled && !row.IsSecurityDisabled && !row.IsNoMembershipDisabled && row.DeletionRequestedAt == null, cancellationToken);
+            if (otherAdmins == 0) return AccountDeletionRequestOutcome.LastPlatformAdmin;
+        }
+        else if (await PostgreSqlUserAccessStore.HasNoOtherTenantAdminAsync(context, userId, cancellationToken))
+        {
+            return AccountDeletionRequestOutcome.LastTenantAdmin;
+        }
+        user.RequestDeletion(now);
+        await context.UserSessions.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.KnownSignIns.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.AccountEmailTokens.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.PasskeyChallenges.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        var shares = await context.BackupShares.Where(row => row.CreatedByUserId == userId && row.RevokedAtUtc == null && row.ExpiresAtUtc > now).ToListAsync(cancellationToken);
+        foreach (var share in shares)
+        {
+            share.Revoke(userId, now);
+            context.RecordAudit(AuditEvent.Record(now, userId, AuditActorKind.User, AuditActions.BackupShareRevoked, share.TenantId,
+                "backup_share", share.Id.ToString("D"), new Dictionary<string, object?> { ["reason"] = "account_deletion", ["result"] = "revoked" }));
+            await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_notify('backup_share_revoked', {share.Id.ToString("D")})", cancellationToken);
+        }
+        var shareIds = shares.Select(share => share.Id).ToList();
+        if (shareIds.Count > 0)
+        {
+            var downloadSessions = await context.DownloadSessions
+                .Where(row => row.ShareId != null && shareIds.Contains(row.ShareId.Value) && row.AgentId != null && row.ReleasedAt == null)
+                .ToListAsync(cancellationToken);
+            foreach (var downloadSession in downloadSessions)
+            {
+                if (downloadSession.CancelByRevocation(now)) DownloadStoreCore.RecordSessionAudit(context, downloadSession, now, "download.cancelled");
+            }
+        }
+        context.RecordAudit(AuditEvent.Record(now, userId, AuditActorKind.User, AuditActions.AccountDeletionRequested, null,
+            "user", userId.ToString(), new Dictionary<string, object?> { ["deleteAfter"] = now.AddDays(AccountDeletionPolicy.GraceDays) }));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return AccountDeletionRequestOutcome.Requested;
+    }
+
+    public async Task<bool> CancelAccountDeletionAsync(UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE \"Id\" = {userId.Value} FOR UPDATE", cancellationToken);
+        var user = await context.Users.SingleOrDefaultAsync(row => row.Id == userId, cancellationToken);
+        if (user is null || !user.IsDeletionRequested) return false;
+        user.CancelDeletion();
+        context.RecordAudit(AuditEvent.Record(now, actor, actor == userId ? AuditActorKind.User : AuditActorKind.PlatformAdmin,
+            AuditActions.AccountDeletionCancelled, null, "user", userId.ToString(), null));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<UserId>> ListDueAccountDeletionsAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.Users.AsNoTracking()
+            .Where(row => row.DeletionRequestedAt != null && row.DeletionRequestedAt <= cutoff)
+            .OrderBy(row => row.DeletionRequestedAt)
+            .Select(row => row.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteDueAccountAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM users WHERE \"Id\" = {userId.Value} FOR UPDATE", cancellationToken);
+        var user = await context.Users.SingleOrDefaultAsync(row => row.Id == userId, cancellationToken);
+        if (user?.DeletionRequestedAt is not { } requestedAt || requestedAt > now.AddDays(-AccountDeletionPolicy.GraceDays)) return false;
+
+        await context.UserSessions.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.KnownSignIns.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.AccountEmailTokens.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.PasskeyChallenges.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.RecoveryCodes.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.TotpCredentials.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.PasskeyCredentials.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.UserNotifications.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await context.DemoRequestEmailOptIns.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await PostgreSqlUserAccessStore.DeleteMembershipsAsync(context, userId, cancellationToken);
+        await context.PasswordCredentials.Where(row => row.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
+        await transaction.CreateSavepointAsync("account", cancellationToken);
+        try
+        {
+            await context.Users.Where(row => row.Id == userId).ExecuteDeleteAsync(cancellationToken);
+            await transaction.ReleaseSavepointAsync("account", cancellationToken);
+        }
+        catch (Exception exception) when (exception is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation }
+            or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation } })
+        {
+            await transaction.RollbackToSavepointAsync("account", cancellationToken);
+            await context.Users.Where(row => row.Id == userId).ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.DisplayName, "Deleted account")
+                .SetProperty(row => row.DeletionRequestedAt, (DateTimeOffset?)null)
+                .SetProperty(row => row.IsManuallyDisabled, true)
+                .SetProperty(row => row.ManualDisableReason, "account_deleted"), cancellationToken);
+        }
+
+        context.RecordAudit(AuditEvent.Record(now, userId, AuditActorKind.System, AuditActions.AccountDeleted, null,
+            "user", userId.ToString(), new Dictionary<string, object?> { ["requestedAt"] = requestedAt }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;

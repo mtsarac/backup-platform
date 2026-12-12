@@ -199,6 +199,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public required bool IsSecurityDisabled { get; init; }
         public required bool IsNoMembershipDisabled { get; init; }
         public string? ManualDisableReason { get; init; }
+        public DateTimeOffset? DeletionRequestedAt { get; init; }
     }
 
     private static readonly SortMap<UserRow> UserSorts = SortMap<UserRow>.Create()
@@ -207,7 +208,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         .Text("email", row => row.Email)
         .Ordinal("role", row => row.Role, UserRole.UserAdmin, UserRole.PlatformAdmin)
         .Value("membershipCount", row => row.MembershipCount)
-        .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled, true, false);
+        .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, true, false);
 
     public async Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, CancellationToken cancellationToken)
     {
@@ -219,7 +220,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
                     {
                         Id = user.Id, DisplayName = user.DisplayName, Role = user.Role,
                         IsManuallyDisabled = user.IsManuallyDisabled, IsSecurityDisabled = user.IsSecurityDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
-                        ManualDisableReason = user.ManualDisableReason,
+                        ManualDisableReason = user.ManualDisableReason, DeletionRequestedAt = user.DeletionRequestedAt,
                         Login = credential == null ? null : credential.LoginIdentifier, Email = credential == null ? null : credential.Email,
                         MembershipCount = context.TenantMemberships.Count(membership => membership.UserId == user.Id)
                     };
@@ -228,7 +229,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             .ApplySort(UserSorts, query, "displayName", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);
         return new PagedResult<PlatformUserItem>(
-            page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason)).ToList(),
+            page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
             page.TotalCount, page.Page, page.PageSize);
     }
 

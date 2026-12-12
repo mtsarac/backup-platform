@@ -44,6 +44,22 @@ public sealed class PostgreSqlUserAccessStore(DbContextOptions<PlatformDbContext
             !context.TenantMemberships.Any(membership => membership.UserId == user.Id &&
                 context.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.DeletionRequestedAt == null)), cancellationToken);
 
+    internal static async Task<bool> HasNoOtherTenantAdminAsync(PlatformDbContext context, UserId userId, CancellationToken cancellationToken)
+    {
+        var tenantIds = await context.TenantMemberships.Where(membership => membership.UserId == userId).Select(membership => membership.TenantId).ToListAsync(cancellationToken);
+        foreach (var tenantId in tenantIds)
+        {
+            var otherAdmins = await context.Users.CountAsync(user => user.Id != userId && user.Role == UserRole.UserAdmin
+                && !user.IsManuallyDisabled && !user.IsSecurityDisabled && !user.IsNoMembershipDisabled && user.DeletionRequestedAt == null
+                && context.TenantMemberships.Any(membership => membership.UserId == user.Id && membership.TenantId == tenantId), cancellationToken);
+            if (otherAdmins == 0) return true;
+        }
+        return false;
+    }
+
+    internal static Task<int> DeleteMembershipsAsync(PlatformDbContext context, UserId userId, CancellationToken cancellationToken) =>
+        context.TenantMemberships.Where(membership => membership.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
     public async Task<bool> IsPlatformAdminAsync(UserId userId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

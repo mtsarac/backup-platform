@@ -941,6 +941,52 @@
         }
       }
     },
+    "/api/me/deletion": {
+      "get": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/agent/enroll": {
       "post": {
         "tags": [
@@ -3088,6 +3134,29 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/platform/users/{userId}/deletion/cancel": {
+      "post": {
+        "tags": [
+          "PlatformEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -10566,6 +10635,33 @@
   },
   "components": {
     "schemas": {
+      "AccountDeletionResponse": {
+        "required": [
+          "requested",
+          "requestedAt",
+          "deleteAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "boolean"
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deleteAfter": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "AccountSessionResponse": {
         "required": [
           "id",
@@ -17999,7 +18095,8 @@
           "isManuallyDisabled",
           "isSecurityDisabled",
           "isNoMembershipDisabled",
-          "manualDisableReason"
+          "manualDisableReason",
+          "deletionRequestedAt"
         ],
         "type": "object",
         "properties": {
@@ -18046,6 +18143,13 @@
               "null",
               "string"
             ]
+          },
+          "deletionRequestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
