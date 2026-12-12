@@ -1,7 +1,12 @@
 import { currentLocale, tx } from '@/lib/i18n'
 import ky from 'ky'
 import type { components } from './generated'
-import { matchesContract } from './response-validation'
+import type { matchesContract as MatchesContract } from './response-validation'
+let validatorPromise: Promise<{ matchesContract: typeof MatchesContract }> | undefined
+async function matchesContract(method: string, path: string, status: number, body: unknown): Promise<boolean> {
+  validatorPromise ??= import('./response-validation')
+  return (await validatorPromise).matchesContract(method, path, status, body)
+}
 
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
 const http = ky.create({ credentials: 'include', retry: 0, timeout: 30_000, throwHttpErrors: false, headers: { Accept: 'application/json' }, hooks: { beforeRequest: [({ request }) => { request.headers.set('Accept-Language', currentLocale()) }] } })
@@ -57,7 +62,7 @@ async function getAntiforgery() {
       const response = await http(`${API_BASE_URL}/auth/antiforgery`)
       if (!response.ok) throw new ApiError(response.status)
       const token: unknown = await response.json().catch(() => { throw new ApiError(response.status, { code: 'invalid_response' }) })
-      if (!matchesContract('GET', 'auth/antiforgery', response.status, token)) throw new ApiError(response.status, { code: 'invalid_response' })
+      if (!await matchesContract('GET', 'auth/antiforgery', response.status, token)) throw new ApiError(response.status, { code: 'invalid_response' })
       if (generation === csrfGeneration) csrf = token as components['schemas']['AntiforgeryTokenResponse']
       return token as components['schemas']['AntiforgeryTokenResponse']
     })().finally(() => { if (generation === csrfGeneration) csrfRequest = undefined })
@@ -89,7 +94,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   if (response.status === 204) return undefined as T
   const body: unknown = await response.json().catch(() => { throw new ApiError(response.status, { code: 'invalid_response' }) })
-  if (!matchesContract(method, path, response.status, body)) throw new ApiError(response.status, { code: 'invalid_response' })
+  if (!await matchesContract(method, path, response.status, body)) throw new ApiError(response.status, { code: 'invalid_response' })
   return body as T
 }
 export function tenantPath(tenantId: string, resource: string) {
