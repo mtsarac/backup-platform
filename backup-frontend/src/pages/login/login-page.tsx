@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { CheckField } from '@/components/ui/check-field'
 import { Field } from '@/components/ui/field'
 import { TextInput } from '@/components/ui/text-input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { useAuth } from '@/features/auth/use-auth'
 import { ROUTES } from '@/lib/routes'
@@ -248,10 +249,9 @@ export function LoginPage() {
               </div>
               <Field label={tx('Mevcut şifre')} required>
                 {(control) => (
-                  <TextInput
+                  <PasswordInput
                     {...control}
                     ref={(el) => { stepFocusRef.current = el }}
-                    type="password"
                     autoComplete="current-password"
                     value={currentPasswordForChange}
                     onChange={(e) => setCurrentPasswordForChange(e.target.value)}
@@ -261,9 +261,8 @@ export function LoginPage() {
               </Field>
               <Field label={tx('Yeni şifre')} hint={tx('En az 12 karakter olmalıdır. Büyük/küçük harf veya özel karakter zorunluluğu yoktur.')} required>
                 {(control) => (
-                  <TextInput
+                  <PasswordInput
                     {...control}
-                    type="password"
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
@@ -273,9 +272,8 @@ export function LoginPage() {
               </Field>
               <Field label={tx('Yeni şifre (tekrar)')} required>
                 {(control) => (
-                  <TextInput
+                  <PasswordInput
                     {...control}
-                    type="password"
                     autoComplete="new-password"
                     value={newPasswordConfirm}
                     onChange={(e) => setNewPasswordConfirm(e.target.value)}
@@ -414,7 +412,7 @@ export function LoginPage() {
                 {(control) => <TextInput {...control} autoComplete="username" value={loginIdentifier} onChange={(e) => setLoginIdentifier(e.target.value)} required />}
               </Field>
               <Field label={tx('Şifre')} required>
-                {(control) => <TextInput {...control} type="password" value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />}
+                {(control) => <PasswordInput {...control} value={password} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} required />}
               </Field>
               <CheckField label={tx('Beni hatırla')} checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
               {sessionExpired && <Notice tone="warning">{tx('Oturumunuz sona erdi. Yeniden giriş yapın.')}</Notice>}

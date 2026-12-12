@@ -56,6 +56,28 @@ describe('email recovery screens', () => {
     expect(await screen.findByText(/Tüm oturumlarınız sonlandırıldı/)).toBeInTheDocument()
     expect(apiMock).toHaveBeenCalledWith('auth/password-reset/complete', { method: 'POST', json: { token: 'abc', newPassword: 'a-long-passphrase-1' } })
   })
+  it('toggles reset password visibility independently per field (#688)', async () => {
+    mount(<ResetPasswordPage />, '/reset-password?token=abc')
+    const password = screen.getByLabelText(/^Yeni şifre( \*)?$/)
+    const confirmation = screen.getByLabelText(/^Yeni şifre \(tekrar\)( \*)?$/)
+    await userEvent.type(password, 'a-long-passphrase-1')
+    const toggles = screen.getAllByRole('button', { name: 'Şifreyi göster' })
+    expect(toggles).toHaveLength(2)
+    await userEvent.click(toggles[0])
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue('a-long-passphrase-1')
+    expect(confirmation).toHaveAttribute('type', 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi gizle' }))
+    expect(password).toHaveAttribute('type', 'password')
+  })
+
+  it('puts the skip link first on the reset page (#688)', async () => {
+    mount(<ResetPasswordPage />, '/reset-password?token=abc')
+    const main = document.querySelector('main#main')
+    expect(main).toHaveAttribute('tabindex', '-1')
+    await userEvent.tab()
+    expect(screen.getByRole('link', { name: 'Ana içeriğe geç' })).toHaveFocus()
+  })
 
   it('explains an expired reset link', async () => {
     apiMock.mockRejectedValue(new client.ApiError(400, { error: 'invalid_token' }))

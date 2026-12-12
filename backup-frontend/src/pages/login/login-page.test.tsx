@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react'
+import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
 import { MemoryRouter } from 'react-router-dom'
@@ -221,6 +222,50 @@ describe('Sign-in page', () => {
 
     const firstPwdField = await screen.findByLabelText(/^Mevcut şifre( \*)?$/)
     await waitFor(() => expect(firstPwdField).toHaveFocus())
+  })
+  it('toggles the login password visibility without submitting (#688)', async () => {
+    render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    const input = screen.getByLabelText(/^Şifre( \*)?$/)
+    await userEvent.type(input, 'correct-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi göster' }))
+    expect(input).toHaveAttribute('type', 'text')
+    expect(input).toHaveValue('correct-password')
+    expect(loginMock).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi gizle' }))
+    expect(input).toHaveAttribute('type', 'password')
+  })
+
+  it('puts the skip link first and targets main#main (#688)', async () => {
+    render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    const main = document.querySelector('main#main')
+    expect(main).not.toBeNull()
+    expect(main).toHaveAttribute('tabindex', '-1')
+    await userEvent.tab()
+    const skip = screen.getByRole('link', { name: 'Ana içeriğe geç' })
+    expect(skip).toHaveFocus()
+    expect(skip).toHaveAttribute('href', '#main')
+  })
+
+  it('offers a show/hide toggle on every forced password change field (#688)', async () => {
+    loginMock.mockResolvedValueOnce({ passwordChangeRequired: true, requiresPasswordChange: true })
+    render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    await userEvent.type(screen.getByRole('textbox', { name: /^Kullanıcı adı( \*)?$/ }), 'alice')
+    await userEvent.type(screen.getByLabelText(/^Şifre( \*)?$/), 'temp-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
+    const current = await screen.findByLabelText(/^Mevcut şifre( \*)?$/)
+    const next = screen.getByLabelText(/^Yeni şifre( \*)?$/)
+    const confirm = screen.getByLabelText(/^Yeni şifre \(tekrar\)( \*)?$/)
+    const toggles = screen.getAllByRole('button', { name: 'Şifreyi göster' })
+    expect(toggles).toHaveLength(3)
+    await userEvent.click(toggles[1])
+    expect(next).toHaveAttribute('type', 'text')
+    expect(current).toHaveAttribute('type', 'password')
+    expect(confirm).toHaveAttribute('type', 'password')
+  })
+  it('has no axe violations on the login page (#688)', async () => {
+    const { container } = render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations).toEqual([])
   })
 
   it('offers only the second-factor methods the account has', async () => {

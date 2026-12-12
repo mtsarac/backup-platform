@@ -3100,6 +3100,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "En az 12 karakter olmalıdır. Büyük/küçük harf veya özel karakter zorunluluğu yoktur.": {"tr":"En az 12 karakter olmalıdır. Büyük/küçük harf veya özel karakter zorunluluğu yoktur.","en":"Must be at least 12 characters. No uppercase/lowercase or special character rules."},
   "Şifre değiştiriliyor...": {"tr":"Şifre değiştiriliyor...","en":"Changing password..."},
   "Şifreyi değiştir ve giriş yap": {"tr":"Şifreyi değiştir ve giriş yap","en":"Change password and sign in"},
+  "Şifreyi göster": {"tr":"Şifreyi göster","en":"Show password"},
+  "Şifreyi gizle": {"tr":"Şifreyi gizle","en":"Hide password"},
   "İptal et ve çıkış yap": {"tr":"İptal et ve çıkış yap","en":"Cancel and sign out"},
   "Şifre en az 12 karakter olmalıdır.": {"tr":"Şifre en az 12 karakter olmalıdır.","en":"Password must be at least 12 characters."},
   "Daha uzun bir şifre girin.": {"tr":"Daha uzun bir şifre girin.","en":"Enter a longer password."},
