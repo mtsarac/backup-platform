@@ -111,19 +111,19 @@ public sealed class DataProtectionSecretStoreTests
     }
 
     [Fact]
-    public async Task ACiphertextCopiedUnderAnotherReferenceDoesNotDecrypt()
+    public async Task ACiphertextCopiedUnderAnotherReferenceIsUndecryptable()
     {
         var store = Store();
         await store.SetAsync(Ref("tenant-a-secret"), new SecretValue(Plaintext), CancellationToken.None);
 
         _repository.Rows["tenant-b-secret"] = _repository.Rows["tenant-a-secret"];
 
-        await Assert.ThrowsAsync<SecretUnavailableException>(async () => await store.ResolveAsync(Ref("tenant-b-secret"), CancellationToken.None));
+        await Assert.ThrowsAsync<SecretUndecryptableException>(async () => await store.ResolveAsync(Ref("tenant-b-secret"), CancellationToken.None));
         Assert.Equal(Plaintext, (await store.ResolveAsync(Ref("tenant-a-secret"), CancellationToken.None)).Reveal());
     }
 
     [Fact]
-    public async Task ATamperedCiphertextIsSecretUnavailable()
+    public async Task ATamperedCiphertextIsUndecryptable()
     {
         var store = Store();
         await store.SetAsync(Ref("sc-1"), new SecretValue(Plaintext), CancellationToken.None);
@@ -132,20 +132,21 @@ public sealed class DataProtectionSecretStoreTests
         var flipped = original[middle] == 'A' ? 'B' : 'A';
         _repository.Rows["sc-1"] = original[..middle] + flipped + original[(middle + 1)..];
 
-        await Assert.ThrowsAsync<SecretUnavailableException>(async () => await store.ResolveAsync(Ref("sc-1"), CancellationToken.None));
+        await Assert.ThrowsAsync<SecretUndecryptableException>(async () => await store.ResolveAsync(Ref("sc-1"), CancellationToken.None));
     }
 
     [Theory]
     [InlineData("not a ciphertext at all")]
     [InlineData("")]
     [InlineData("AAAA")]
-    public async Task GarbageInTheRepositoryIsSecretUnavailableNotACryptoExceptionOrTheRawValue(string garbage)
+    public async Task GarbageInTheRepositoryIsUndecryptableNotACryptoExceptionOrTheRawValue(string garbage)
     {
         _repository.Rows["sc-1"] = garbage;
 
-        var exception = await Assert.ThrowsAsync<SecretUnavailableException>(async () => await Store().ResolveAsync(Ref("sc-1"), CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<SecretUndecryptableException>(async () => await Store().ResolveAsync(Ref("sc-1"), CancellationToken.None));
 
-        Assert.Equal("The referenced secret is unavailable.", exception.Message);
+        Assert.Equal("The referenced secret cannot be decrypted.", exception.Message);
+        Assert.IsAssignableFrom<SecretUnavailableException>(exception);
     }
 
     [Fact]
@@ -155,7 +156,7 @@ public sealed class DataProtectionSecretStoreTests
 
         var otherKeyRing = Store(new EphemeralDataProtectionProvider());
 
-        await Assert.ThrowsAsync<SecretUnavailableException>(async () => await otherKeyRing.ResolveAsync(Ref("sc-1"), CancellationToken.None));
+        await Assert.ThrowsAsync<SecretUndecryptableException>(async () => await otherKeyRing.ResolveAsync(Ref("sc-1"), CancellationToken.None));
     }
 
     [Fact]

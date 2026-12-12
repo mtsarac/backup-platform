@@ -142,6 +142,41 @@ public sealed class StorageConnectionServiceTestFlowTests
     }
 
     [Fact]
+    public async Task AnUndecryptableSecretIsReportedAsSuchAndFlagsReauthorizationRequired()
+    {
+        var h = new ServiceHarness(Throwing(TestProviders.Fake, new SecretUndecryptableException()));
+        var connection = await h.CreateFakeAsync("Archive", "stored-value");
+
+        var result = await RunTest(h, connection.Id);
+
+        Assert.Equal(StorageTestStatus.Failed, result.Value!.Test.Status);
+        Assert.Equal(StorageTestCodes.SecretUndecryptable, result.Value.Test.Code);
+        Assert.Equal(StorageTestMessages.For(StorageTestCodes.SecretUndecryptable), result.Value.Test.Message);
+        Assert.Equal("true", result.Value.Connection.Configuration["reauthorizationRequired"]);
+        Assert.Equal("true", connection.Configuration["reauthorizationRequired"]);
+    }
+
+    [Fact]
+    public async Task ASuccessfulTestClearsAReauthorizationFlagLeftByAnUndecryptableSecret()
+    {
+        var outcomes = new Queue<StorageTestResult>(new[]
+        {
+            new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable, "x"),
+            Ok
+        });
+        var h = new ServiceHarness(Tester(TestProviders.Fake, (_, _) => Task.FromResult(outcomes.Dequeue())));
+        var connection = await h.CreateFakeAsync("Archive", "stored-value");
+
+        await RunTest(h, connection.Id);
+        Assert.Equal("true", connection.Configuration["reauthorizationRequired"]);
+
+        var second = await RunTest(h, connection.Id);
+
+        Assert.Equal(StorageTestStatus.Succeeded, second.Value!.Test.Status);
+        Assert.Equal("false", second.Value.Connection.Configuration["reauthorizationRequired"]);
+    }
+
+    [Fact]
     public async Task CancellationIsNotSwallowedAndRecordsNothing()
     {
         var h = new ServiceHarness(Throwing(TestProviders.Fake, new OperationCanceledException()));

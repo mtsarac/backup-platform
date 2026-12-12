@@ -58,6 +58,17 @@ share to a different custodian and keep `recovery-public.pem` where the platform
 Without the Data Protection ring and certificate, stored storage credentials in the database stay unreadable, even
 when the database itself is restored.
 
+## Dev stack key ring
+
+The non-compose dev stack (`scripts/dev/start.sh`) keeps its Data Protection key ring at `$BP_DEV_HOME/dp-keys`
+(default `~/.local/share/backup-platform-dev/dp-keys`), and the certificate that encrypts it at `$BP_DEV_HOME/cert.pfx`
+with its password in `$BP_DEV_HOME/secrets.env` (mode 0600). Back these up together with a dump of the
+`backup_platform_dev` database: the ring, the certificate and the password are a set, and a database backup alone
+cannot read back any stored secret (Google Drive refresh tokens, storage credentials, database logins) when the
+ring is later lost or replaced. Nothing recreates a lost ring; affected connections are then flagged
+`reauthorizationRequired` in the UI and must be reconnected or have their credentials re-entered. Never delete
+or regenerate `$BP_DEV_HOME/dp-keys` while the dev database holds secrets sealed by it.
+
 ## Drill before you need it
 
 A drill proves that the shares in the kit open a real artifact. It writes no plaintext.

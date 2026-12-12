@@ -218,8 +218,8 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
 
         var otherKeys = _world.Secrets(new EphemeralDataProtectionProvider());
 
-        await Assert.ThrowsAsync<SecretUnavailableException>(async () => await store.ResolveAsync(copy, default));
-        await Assert.ThrowsAsync<SecretUnavailableException>(async () => await otherKeys.ResolveAsync(source, default));
+        await Assert.ThrowsAsync<SecretUndecryptableException>(async () => await store.ResolveAsync(copy, default));
+        await Assert.ThrowsAsync<SecretUndecryptableException>(async () => await otherKeys.ResolveAsync(source, default));
         Assert.Equal(Plaintext, (await store.ResolveAsync(source, default)).Reveal());
     }
 

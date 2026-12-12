@@ -138,6 +138,12 @@ public sealed class GoogleDriveConnectionProviderFactory(
                         connection.AttachSecret(snapshot.Reference, ["refreshToken"], snapshot.UpdatedAt ?? DateTimeOffset.UtcNow);
                     return accessToken;
                 }
+                catch (UnreadableSecretException)
+                {
+                    await MarkReauthorizationRequiredAsync(connection, options.RequestTimeout).ConfigureAwait(false);
+                    logger?.LogWarning("Google Drive stored credential cannot be decrypted; connection marked reauthorizationRequired.");
+                    throw InvalidCredentials();
+                }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                 catch (StorageException exception)
                 {
@@ -176,6 +182,34 @@ public sealed class GoogleDriveConnectionProviderFactory(
             });
 
         return (options, tokenManager);
+    }
+
+    private async Task MarkReauthorizationRequiredAsync(StorageConnection connection, TimeSpan operationTimeout)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(operationTimeout);
+            await using var session = await GoogleDriveRefreshSession.AcquireAsync(
+                dbOptions, connection.TenantId, connection.Id, operationTimeout, timeout.Token);
+            var db = session.Database;
+            await using var transaction = await db.Database.BeginTransactionAsync(timeout.Token);
+            await GoogleDriveOAuthService.LockOwnerAsync(db, connection.TenantId, timeout.Token);
+            var current = await FindConnectionAsync(db, connection, timeout.Token);
+            if (current is null || current.SecretReference != connection.SecretReference
+                || current.SecretUpdatedAt != connection.SecretUpdatedAt
+                || current.Configuration.GetValueOrDefault("reauthorizationRequired") == "true")
+                return;
+            current.Reconfigure(new Dictionary<string, string>(current.Configuration, StringComparer.Ordinal)
+            {
+                ["reauthorizationRequired"] = "true"
+            }, DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(timeout.Token);
+            await transaction.CommitAsync(timeout.Token);
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning("Google Drive connection could not be marked reauthorizationRequired ({ExceptionType}).", exception.GetType().Name);
+        }
     }
 
     private async Task<CredentialSnapshot> PersistRotationAsync(
@@ -252,14 +286,23 @@ public sealed class GoogleDriveConnectionProviderFactory(
         if (connection is null || connection.SecretReference != expected.Reference || connection.SecretUpdatedAt != expected.UpdatedAt
             || connection.Configuration.GetValueOrDefault("reauthorizationRequired") != expected.ReauthorizationRequired)
             return false;
-        var current = await ReadCredentialAsync(secrets, new SecretReference(expected.Reference), cancellationToken);
-        return string.Equals(current.RefreshToken, expected.RefreshToken, StringComparison.Ordinal);
+        try
+        {
+            var current = await ReadCredentialAsync(secrets, new SecretReference(expected.Reference), cancellationToken);
+            return string.Equals(current.RefreshToken, expected.RefreshToken, StringComparison.Ordinal);
+        }
+        catch (UnreadableSecretException)
+        {
+            return false;
+        }
     }
 
     private static CredentialSnapshot Snapshot(StorageConnection connection, string refreshToken) =>
         new(connection.SecretReference!, connection.SecretUpdatedAt, connection.Configuration.GetValueOrDefault("reauthorizationRequired"), refreshToken);
 
     private sealed record CredentialSnapshot(string Reference, DateTimeOffset? UpdatedAt, string? ReauthorizationRequired, string RefreshToken);
+
+    private sealed class UnreadableSecretException : Exception;
 
     private static async ValueTask<GoogleDriveCredential> ReadCredentialAsync(
         ISecretProvider secrets, SecretReference reference, CancellationToken cancellationToken)
@@ -277,6 +320,10 @@ public sealed class GoogleDriveConnectionProviderFactory(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (SecretUndecryptableException)
+        {
+            throw new UnreadableSecretException();
         }
         catch (StorageException)
         {

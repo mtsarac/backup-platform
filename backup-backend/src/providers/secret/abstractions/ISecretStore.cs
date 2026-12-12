@@ -1,8 +1,14 @@
 namespace BackupPlatform.SecretProviders.Abstractions;
 
-public sealed class SecretUnavailableException : InvalidOperationException
+public class SecretUnavailableException : InvalidOperationException
 {
     public SecretUnavailableException() : base("The referenced secret is unavailable.") { }
+    protected SecretUnavailableException(string message) : base(message) { }
+}
+
+public sealed class SecretUndecryptableException : SecretUnavailableException
+{
+    public SecretUndecryptableException() : base("The referenced secret cannot be decrypted.") { }
 }
 
 public interface ISecretStore : ISecretProvider

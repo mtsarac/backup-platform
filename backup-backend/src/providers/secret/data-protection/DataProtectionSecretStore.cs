@@ -17,7 +17,7 @@ public sealed class DataProtectionSecretStore(IDataProtectionProvider protection
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
-            throw new SecretUnavailableException();
+            throw new SecretUndecryptableException();
         }
     }
 
