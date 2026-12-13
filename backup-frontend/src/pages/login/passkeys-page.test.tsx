@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
+import { axeViolations } from '@/test/axe'
 import { AuthContext } from '@/features/auth/auth-context'
 import { PasskeysPage } from './passkeys-page'
 import type { Passkey } from '@/features/auth/types'
@@ -85,6 +86,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('Passkeys management page', () => {
+  it('has no axe violations', async () => {
+    const { container } = mount(<PasskeysPage />)
+    await screen.findByText('Work YubiKey')
+    expect(await axeViolations(container)).toEqual([])
+  })
   it('lists registered passkeys', async () => {
     mount(<PasskeysPage />)
     expect(await screen.findByText('Work YubiKey')).toBeInTheDocument()

@@ -3,6 +3,7 @@ import { render } from '@/test/render'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { userEvent } from '@testing-library/user-event'
+import { axeViolations } from '@/test/axe'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SecurityPage } from './security-page'
 import * as client from '@/lib/api/client'
@@ -28,6 +29,12 @@ function mount() {
 describe('SecurityPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+  it('has no axe violations', async () => {
+    apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+    const { container } = mount()
+    await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('shows enrollment button when TOTP is not active', async () => {
