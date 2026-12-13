@@ -6,6 +6,9 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- backup: name a server without TLS instead of invalid configuration
+
 ## [0.4.0] - 2026-12-12
 
 ### Added
