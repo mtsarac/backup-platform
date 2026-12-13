@@ -57,6 +57,7 @@ export interface DataTableFacet {
 export interface DataTableToolbar {
   search?: DataTableSearch
   facets?: readonly DataTableFacet[]
+  extra?: ReactNode
   onClear?: () => void
 }
 
@@ -206,6 +207,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
   return <div className="flex flex-wrap items-center gap-2">
     {toolbar.search && <SearchInput className="w-full sm:w-56" value={toolbar.search.value} onCommit={toolbar.search.onChange} label={toolbar.search.label} placeholder={toolbar.search.placeholder} />}
     {toolbar.facets?.map(facet => <FacetFilter key={facet.key} facet={facet} />)}
+    {toolbar.extra}
     {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
     <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>
   </div>

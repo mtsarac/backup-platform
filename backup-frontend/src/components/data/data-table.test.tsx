@@ -125,8 +125,10 @@ describe('DataTable toolbar and filters', () => {
     render(<DataTable {...base} toolbar={{
       search: { value: '', onChange: vi.fn(), label: 'Ara' },
       facets: [{ key: 'status', label: 'Durum', value: 'online', onChange, options: [{ value: '', label: 'Tümü', count: 3 }, { value: 'online', label: 'Çevrimiçi', count: 2 }] }],
+      extra: <button type="button">Çalışma alanı</button>,
       onClear: clear,
     }} />)
+    expect(screen.getByRole('button', { name: 'Çalışma alanı' })).toBeInTheDocument()
     expect(screen.getByRole('searchbox', { name: 'Ara' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Durum: Çevrimiçi/ }))
     expect(screen.getByRole('button', { name: /Tümü/ })).toHaveTextContent('3')
