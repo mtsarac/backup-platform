@@ -46,7 +46,7 @@ test.afterAll(async () => {
 })
 
 // Lab limitation, not an app bug: libvirt's firewall drops VM->host UDP, so the DTLS path from the Fedora VM agent
-// to a browser on the same host cannot connect (ICE: host 192.168.1.25 / srflx hairpin both fail). Run with a browser the VM can reach over UDP.
+// to a browser on the same host cannot connect (ICE: host candidate / srflx hairpin both fail). Run with a browser the VM can reach over UDP.
 test.skip('UserAdmin downloads agent-local backup artifact over WebRTC direct channel via UI and SHA-256 matches checksum', async ({ page }) => {
   // Headless Chromium cannot click an OS GTK file-save dialog; provide a File System Access API sink so the real
   // WebRTC RTCPeerConnection ('backup-download-v1') transfer from virtual-fedora runs end-to-end and publishes verified bytes.

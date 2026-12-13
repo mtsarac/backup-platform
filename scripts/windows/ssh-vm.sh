@@ -18,7 +18,7 @@ while [[ ${1:-} == --ssh-option ]]; do
 done
 target=${WINDOWS_SSH_TARGET:-virtual-win11}
 if [[ $target == virtual-win11 && -n ${WINDOWS_SSH_USER:-} ]]; then
-    target="${WINDOWS_SSH_USER}@${WINDOWS_SSH_HOST:-192.168.122.218}"
+    target="${WINDOWS_SSH_USER}@${WINDOWS_SSH_HOST:-virtual-win11}"
 fi
 [[ $target != -* && $target != *$'\n'* ]] || fail 'Invalid WINDOWS_SSH_TARGET.'
 case ${1:-} in

@@ -56,7 +56,7 @@ def configuration(sections):
             values["BACKUP_PLATFORM_TEST_WINDOWS_POSTGRES_" + suffix] = value
     ssh = vm.get("SSH", "")
     match = re.fullmatch(r"ssh\s+([\w.@-]+)", ssh)
-    host = os.environ.get("WINDOWS_SSH_HOST", vm.get("HOST", "192.168.122.218"))
+    host = os.environ.get("WINDOWS_SSH_HOST") or vm.get("HOST") or "virtual-win11"
     user = os.environ.get("WINDOWS_SSH_USER", "")
     alias = match[1] if match else ""
     if user:
