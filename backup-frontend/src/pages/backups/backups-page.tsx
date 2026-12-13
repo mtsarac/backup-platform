@@ -1,15 +1,11 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Field } from '@/components/ui/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { BackupDetailPage } from '@/pages/backups/backup-detail-page'
-import { DataTable } from '@/components/data/data-table'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { Disclosure } from '@/components/ui/disclosure'
-import { Filters } from '@/components/ui/filters'
 import { ErrorNotice } from '@/components/ui/notice'
 import { useAgents } from '@/features/agents/hooks'
 import { useBackupJobs } from '@/features/backup-jobs/hooks'
@@ -20,8 +16,6 @@ import { backupFacts } from '@/features/artifacts/backup-facts'
 import type { BackupRun } from '@/features/backups/types'
 import { DateRangeFilter } from '@/features/lists/date-range-filter'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { isInvertedRange } from '@/features/lists/url-params'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -74,40 +68,19 @@ export function BackupsPage() {
     const agent = agents.data?.find((item) => item.agentId === value)
     return !agent ? tx("Tüm yedekleme bilgisayarları") : agent.hostName ?? tx('Adsız yedekleme bilgisayarı')
   }
+  const statusFacet: DataTableFacet = { key: 'status', label: tx('Durum'), value: status, onChange: value => state.setFilter('status', value), options: [{ value: '', label: tx('Tüm durumlar') }, ...runStatuses.map(value => ({ value, label: statusLabel('general', value) }))] }
+  const jobFacet: DataTableFacet = { key: 'jobId', label: tx('İş'), value: jobId, onChange: value => state.setFilter('jobId', value), options: [{ value: '', label: tx('Tüm işler') }, ...(jobs.data ?? []).map(job => ({ value: job.id, label: jobLabel(job.id) }))] }
+  const agentFacet: DataTableFacet = { key: 'agentId', label: tx('Yedekleme bilgisayarı'), value: agentId, onChange: value => state.setFilter('agentId', value), options: [{ value: '', label: tx('Tüm yedekleme bilgisayarları') }, ...(agents.data ?? []).map(agent => ({ value: agent.agentId, label: agentLabel(agent.agentId) }))] }
+  const dateRange = <DateRangeFilter from={fromDay} to={toDay} fromLabel={tx("Oluşturulma başlangıcı")} toLabel={tx("Oluşturulma sonu")} onChange={(which, value) => state.setFilter(which, value)} />
 
   return (
     <div className="space-y-6">
       <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
       <div className={`min-w-0 space-y-6 ${id ? 'hidden md:block' : ''}`}>
-      <ListToolbar state={state} label={tx("Yedekleme filtreleri")} total={backups.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }}>
-        <Field label={tx("Durum")}>{control =>
-          <Select value={status || 'all'} onValueChange={(value) => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx("Tüm durumlar") : statusLabel('general', value)}</SelectValue></SelectTrigger>
-            <SelectContent><SelectItem value="all">{tx("Tüm durumlar")}</SelectItem>{runStatuses.map((value) => <SelectItem key={value} value={value}>{statusLabel('general', value)}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>
-        <Field label={tx("İş")}>{control =>
-          <Select value={jobId || 'all'} onValueChange={(value) => state.setFilter('jobId', value === 'all' ? '' : value ?? '')} disabled={jobs.isPending || Boolean(jobs.error)}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => jobLabel(value)}</SelectValue></SelectTrigger>
-            <SelectContent><SelectItem value="all">{tx("Tüm işler")}</SelectItem>{jobs.data?.map((job) => <SelectItem key={job.id} value={job.id}>{jobLabel(job.id)}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>
-      </ListToolbar>
-      <Disclosure title={tx('Diğer filtreler')} open={Boolean(agentId || fromDay || toDay)}>
-        <Filters label={tx("Diğer filtreler")} footer={<span className="text-sm text-muted-foreground">{tx("Tarihler yerel saat diliminizdeki oluşturulma günlerini kapsar.")}</span>}>
-        <Field label={tx("Yedekleme bilgisayarı")}>{control =>
-          <Select value={agentId || 'all'} onValueChange={(value) => state.setFilter('agentId', value === 'all' ? '' : value ?? '')} disabled={agents.isPending || Boolean(agents.error)}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => agentLabel(value)}</SelectValue></SelectTrigger>
-            <SelectContent><SelectItem value="all">{tx("Tüm yedekleme bilgisayarları")}</SelectItem>{agents.data?.map((agent) => <SelectItem key={agent.agentId} value={agent.agentId}>{agentLabel(agent.agentId)}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>
-        <DateRangeFilter from={fromDay} to={toDay} fromLabel={tx("Oluşturulma başlangıcı")} toLabel={tx("Oluşturulma sonu")} onChange={(which, value) => state.setFilter(which, value)} />
-      </Filters>
-      </Disclosure>
       {filterError && <ErrorNotice title={tx("Filtre seçenekleri yüklenemedi")} error={filterError} />}
+      {invalidDateRange && <div className="flex flex-wrap gap-2">{dateRange}</div>}
       {!invalidDateRange && <>
-        <DataTable rows={backups.data?.items ?? []} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} keyExtractor={(run) => run.id} caption={tx('Yedeklemeler')} isPending={backups.isPending} error={backups.error} onRetry={() => void backups.refetch()} emptyMessage={backups.data?.totalCount ? pastLastPageMessage() : filtering ? tx("Bu filtrelere uygun yedekleme denemesi bulunamadı.") : tx("Henüz yedekleme denemesi yok. Bir yedekleme işi çalıştığında burada görünür.")} emptyAction={!filtering ? <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link> : undefined} onClearFilters={filtering && backups.data?.totalCount === 0 ? state.clear : undefined} />
-        {backups.data && backups.data.totalCount > 0 && <ListPager label={tx("Yedekleme sayfaları")} state={state} total={backups.data.totalCount} disabled={backups.isFetching} />}
+        <DataTable rows={backups.data?.items ?? []} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, facets: [statusFacet, jobFacet, agentFacet], extra: dateRange, active: filtering, onClear: state.clear }} keyExtractor={(run) => run.id} caption={tx('Yedeklemeler')} isPending={backups.isPending} error={backups.error} onRetry={() => void backups.refetch()} emptyMessage={backups.data?.totalCount ? pastLastPageMessage() : filtering ? tx("Bu filtrelere uygun yedekleme denemesi bulunamadı.") : tx("Henüz yedekleme denemesi yok. Bir yedekleme işi çalıştığında burada görünür.")} emptyAction={!filtering ? <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link> : undefined} onClearFilters={filtering && backups.data?.totalCount === 0 ? state.clear : undefined} pagination={{ page: state.page, pageSize: state.pageSize, totalCount: backups.data?.totalCount ?? 0, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: backups.isFetching, label: tx("Yedekleme sayfaları") }} />
       </>}
       </div>
       {id && <section aria-label={tx('Yedekleme denemesi')} className="min-w-0"><BackupDetailPage /></section>}

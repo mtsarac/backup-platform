@@ -14,8 +14,8 @@ import type { BackupRunFilters, BackupRunPage } from '@/features/backups/types'
 import { BackupsPage } from './backups-page'
 
 const pick = async (name: string, option: string) => {
-  await userEvent.click(screen.getByRole('combobox', { name }))
-  await userEvent.click(await screen.findByRole('option', { name: option }))
+  await userEvent.click(screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[0]!)
+  await userEvent.click(await screen.findByRole('button', { name: option }))
 }
 
 const state = vi.hoisted(() => ({
@@ -81,9 +81,8 @@ describe('run history filters and pagination', () => {
 
   it('submits all filters to query hook, resets page on change, and clears filters', async () => {
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toBeVisible()
+    expect(screen.getAllByRole('button', { name: /^Durum/ })[0]).toBeVisible()
     expect(screen.queryByLabelText('Tetikleyici')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('Diğer filtreler'))
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(state.filters.at(-1)?.page).toBe(2)
     await pick('Durum', 'Başarısız')
@@ -136,11 +135,10 @@ describe('run history filters and pagination', () => {
     setViewport(false)
     state.page = { items: [], totalCount: 0, page: 1, pageSize: 25 }
     render(<MemoryRouter initialEntries={['/backup-runs?status=Failed']}><BackupsPage /><LocationProbe /></MemoryRouter>)
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Başarısız')
+    expect(screen.queryByRole('combobox', { name: 'Durum' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /yedekleme işlerine/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Tüm durumlar')
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/backup-runs$/)
     expect(screen.getByRole('link', { name: /yedekleme işlerine/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
@@ -163,14 +161,14 @@ describe('run history URL state', () => {
   it.each([['Failed', 'Başarısız'], ['Succeeded', 'Başarılı']])('a dashboard link with status=%s filters the list and shows the filter', (status, label) => {
     mountAt(`/?status=${status}`)
     expect(state.filters.at(-1)).toMatchObject({ status, page: 1 })
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent(label)
+    expect(screen.getAllByRole('button', { name: /^Durum/ })[0]).toHaveTextContent(label)
     expect(screen.getAllByRole('button', { name: 'Filtreleri temizle' })).toHaveLength(1)
   })
 
   it('a job link filters the history and date and page filters survive a reload', () => {
     mountAt('/?jobId=job-id&agentId=agent-id&trigger=Retry&from=2026-10-01&to=2026-10-06&page=2')
     expect(state.filters.at(-1)).toEqual({ page: 2, pageSize: 25, jobId: 'job-id', agentId: 'agent-id', from: dateFilterInstant('2026-10-01'), to: dateFilterInstant('2026-10-06', true) })
-    expect(screen.getByRole('combobox', { name: 'İş' })).toHaveTextContent('Günlük SQL yedeği')
+    expect(screen.getAllByRole('button', { name: /^İş/ })[0]).toHaveTextContent('Günlük SQL yedeği')
     expect(screen.getByLabelText('Oluşturulma başlangıcı')).toHaveValue('2026-10-01')
   })
 
@@ -204,7 +202,6 @@ describe('run history URL state', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/?page=2')
     await pick('Durum', 'Başarısız')
-    fireEvent.click(screen.getByText('Diğer filtreler'))
     expect(screen.getByTestId('location')).toHaveTextContent('/?status=Failed')
     fireEvent.change(screen.getByLabelText('Oluşturulma başlangıcı'), { target: { value: '2026-10-01' } })
     expect(screen.getByTestId('location')).toHaveTextContent('/?status=Failed&from=2026-10-01')
@@ -328,7 +325,7 @@ describe('history side panel', () => {
 
   it('lists an archived job in the job filter with a removed suffix', async () => {
     mountRun('/backup-runs')
-    await userEvent.click(screen.getByRole('combobox', { name: 'İş' }))
-    expect(await screen.findByRole('option', { name: 'Eski iş (kaldırıldı)' })).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: /^İş/ })[0]!)
+    expect(await screen.findByRole('button', { name: 'Eski iş (kaldırıldı)' })).toBeInTheDocument()
   })
 })

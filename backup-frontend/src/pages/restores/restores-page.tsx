@@ -1,14 +1,10 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Field } from '@/components/ui/field'
 import { Link } from 'react-router-dom'
 import type { Column } from '@/components/data/data-list'
-import { DataTable } from '@/components/data/data-table'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { Disclosure } from '@/components/ui/disclosure'
-import { Filters } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -21,8 +17,6 @@ import { restoreModeLabel, restoreStatuses, targetStateLabel } from '@/features/
 import { restoreTitle, sourceBackupLabel, useSourceDatabaseName } from '@/features/restores/source-backup'
 import type { RestoreView } from '@/features/restores/types'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -70,25 +64,15 @@ export function RestoresPage() {
     ? filtering ? tx("Bu filtrelere uyan geri yükleme yok.") : tx("Henüz geri yükleme yapılmadı. Bir yedeğin ayrıntısından geri yükleyebilirsiniz.")
     : pastLastPageMessage()
   const emptyAction = total === 0 && !filtering ? <Link className={buttonVariants()} to={`${base}/backup-runs`}>{tx("Yedek dosyalarını aç")}</Link> : undefined
+  const statusFacet: DataTableFacet = { key: 'status', label: tx('Durum'), value: status, onChange: value => state.setFilter('status', value), options: [{ value: '', label: tx('Tüm durumlar') }, ...restoreStatuses.map(value => ({ value, label: statusLabel('general', value) }))] }
+  const extraFilters = <>
+    <BackupPicker tenantId={tenantId} value={artifactId} onChange={value => state.setFilter('artifactId', value)} />
+    <SearchablePicker label={tx("Yedekleme bilgisayarı")} placeholder={tx("Tüm yedekleme bilgisayarları")} value={agentId} onChange={value => state.setFilter('agentId', value)}
+      options={(agents.data ?? []).map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx("Adsız yedekleme bilgisayarı") }))}
+      selectedLabel={agentId ? tx("Yedekleme bilgisayarı bulunamadı") : undefined} disabled={agents.isPending || Boolean(agents.error)} />
+  </>
   return <div className="space-y-6">
-    <ListToolbar state={state} label={tx("Geri yükleme filtreleri")} total={query.data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('Hedef, bilgisayar, veritabanı veya iş') }}>
-      <Field label={tx("Durum")}>{control =>
-        <Select value={status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
-          <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx("Tüm durumlar") : statusLabel('general', value)}</SelectValue></SelectTrigger>
-          <SelectContent><SelectItem value="all">{tx("Tüm durumlar")}</SelectItem>{restoreStatuses.map(value => <SelectItem key={value} value={value}>{statusLabel('general', value)}</SelectItem>)}</SelectContent>
-        </Select>}
-      </Field>
-    </ListToolbar>
-    <Disclosure title={tx('Diğer filtreler')} open={Boolean(artifactId || agentId)}>
-      <Filters label={tx('Diğer filtreler')}>
-      <BackupPicker tenantId={tenantId} value={artifactId} onChange={value => state.setFilter('artifactId', value)} />
-      <SearchablePicker label={tx("Yedekleme bilgisayarı")} placeholder={tx("Tüm yedekleme bilgisayarları")} value={agentId} onChange={value => state.setFilter('agentId', value)}
-        options={(agents.data ?? []).map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx("Adsız yedekleme bilgisayarı") }))}
-        selectedLabel={agentId ? tx("Yedekleme bilgisayarı bulunamadı") : undefined} disabled={agents.isPending || Boolean(agents.error)} />
-    </Filters>
-    </Disclosure>
     {agents.error && <ErrorNotice title={tx("Yedekleme bilgisayarları yüklenemedi")} error={agents.error} onRetry={() => void agents.refetch()} />}
-    <DataTable rows={query.data?.items ?? []} columns={columns} keyExtractor={(restore) => restore.id} caption={tx("Geri yüklemeler")} sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} emptyMessage={emptyMessage} emptyAction={emptyAction} onClearFilters={total === 0 && filtering ? state.clear : undefined} />
-    {query.data && <ListPager state={state} total={query.data.totalCount} disabled={query.isFetching} label={tx("Geri yükleme sayfaları")} />}
+    <DataTable rows={query.data?.items ?? []} columns={columns} keyExtractor={(restore) => restore.id} caption={tx("Geri yüklemeler")} sort={sortProps(state)} toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Ara'), placeholder: tx('Hedef, bilgisayar, veritabanı veya iş') }, facets: [statusFacet], extra: extraFilters, active: filtering, onClear: state.clear }} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} emptyMessage={emptyMessage} emptyAction={emptyAction} onClearFilters={total === 0 && filtering ? state.clear : undefined} pagination={{ page: state.page, pageSize: state.pageSize, totalCount: query.data?.totalCount ?? 0, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching, label: tx("Geri yükleme sayfaları") }} />
   </div>
 }

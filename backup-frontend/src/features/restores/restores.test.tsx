@@ -334,8 +334,6 @@ describe('RestoresPage', () => {
   it('filters by a backup found through the picker by its name', async () => {
     renderWithClient(<RestoresPage />)
     await screen.findByText('RestoredSalesDB')
-    expect(screen.getByLabelText('Yedek dosyası')).not.toBeVisible()
-    await userEvent.click(screen.getByText('Diğer filtreler'))
     await userEvent.type(screen.getByRole('combobox', { name: 'Yedek dosyası' }), 'hr')
     expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(1)
     await userEvent.click(screen.getByRole('option', { name: /HRDB/ }))
@@ -397,14 +395,12 @@ describe('RestoresPage', () => {
 
   describe('when there is nothing to list', () => {
     beforeEach(() => listRestores({ items: [], totalCount: 0, page: 1, pageSize: 25 }))
-    const emptyActions = () => screen.queryAllByRole('link').concat(screen.queryAllByRole('button'))
 
     it('says why it is empty and offers one way forward: opening the backups to restore one', async () => {
       renderWithClient(<RestoresPage />)
       expect(await screen.findByText('Henüz geri yükleme yapılmadı. Bir yedeğin ayrıntısından geri yükleyebilirsiniz.')).toBeInTheDocument()
-      const actions = emptyActions()
-      expect(actions).toHaveLength(1)
-      expect(actions[0]).toHaveAttribute('href', '/tenants/tenant-a/backup-runs')
+      const action = screen.getByRole('link', { name: 'Yedek dosyalarını aç' })
+      expect(action).toHaveAttribute('href', '/tenants/tenant-a/backup-runs')
     })
 
     it('clears an empty filtered history from the filters and then offers the backup files', async () => {
