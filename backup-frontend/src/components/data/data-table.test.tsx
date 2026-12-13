@@ -117,3 +117,103 @@ describe('DataTable', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 })
+
+describe('DataTable toolbar and filters', () => {
+  it('renders one compact toolbar with search, a faceted filter with its count, and a clear action', async () => {
+    const clear = vi.fn()
+    const onChange = vi.fn()
+    render(<DataTable {...base} toolbar={{
+      search: { value: '', onChange: vi.fn(), label: 'Ara' },
+      facets: [{ key: 'status', label: 'Durum', value: 'online', onChange, options: [{ value: '', label: 'Tümü', count: 3 }, { value: 'online', label: 'Çevrimiçi', count: 2 }] }],
+      onClear: clear,
+    }} />)
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Durum: Çevrimiçi/ }))
+    expect(screen.getByRole('button', { name: /Tümü/ })).toHaveTextContent('3')
+    await userEvent.click(screen.getByRole('button', { name: /Çevrimdışı|Tümü/ }))
+    expect(onChange).toHaveBeenCalledWith('')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(clear).toHaveBeenCalled()
+  })
+
+  it('says the filters matched nothing, with clear, instead of the empty message', async () => {
+    const clear = vi.fn()
+    render(<DataTable {...base} rows={[]} filtering noResultsMessage="Sonuç yok." onClearFilters={clear} />)
+    expect(screen.getByText('Sonuç yok.')).toBeInTheDocument()
+    expect(screen.queryByText('Bilgisayar yok.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(clear).toHaveBeenCalled()
+  })
+
+  it('hides and shows columns from the column chooser', async () => {
+    const many: Column<Pc>[] = [
+      { key: 'name', header: 'Ad', render: pc => pc.name },
+      { key: 'city', header: 'Şehir', render: () => 'Ankara' },
+      { key: 'team', header: 'Takım', render: () => 'Depo' },
+    ]
+    render(<DataTable {...base} columns={many} />)
+    expect(screen.getByRole('columnheader', { name: 'Şehir' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Şehir' }))
+    expect(screen.queryByRole('columnheader', { name: 'Şehir' })).not.toBeInTheDocument()
+  })
+})
+
+describe('DataTable rows', () => {
+  function Selectable() {
+    const [selected, setSelected] = useState<string[]>([])
+    return <DataTable {...base} selection={{ selected, onChange: setSelected, actions: <button type="button">Toplu işlem</button> }} />
+  }
+
+  it('selects rows, shows bulk actions and clears the selection', async () => {
+    render(<Selectable />)
+    await userEvent.click(screen.getAllByRole('checkbox', { name: 'Satırı seç' })[0]!)
+    expect(screen.getByRole('region', { name: 'Seçilenler' })).toHaveTextContent('1 seçildi')
+    expect(screen.getByRole('button', { name: 'Toplu işlem' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Sayfadaki tüm satırları seç' }))
+    expect(screen.getByRole('region', { name: 'Seçilenler' })).toHaveTextContent('2 seçildi')
+    await userEvent.click(screen.getByRole('button', { name: 'Seçimi temizle' }))
+    expect(screen.queryByRole('region', { name: 'Seçilenler' })).not.toBeInTheDocument()
+  })
+
+  it('opens technical details from the row menu in a side panel with unwrapped copyable values', async () => {
+    render(<DataTable {...base} rowActions={() => <button type="button">Aç</button>} details={pc => [{ label: 'Sunucu', value: `sunucu-${pc.id}` }]} />)
+    await userEvent.click(screen.getAllByRole('button', { name: /İşlemler/ })[0]!)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const panel = await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' })
+    expect(within(panel).getByText('sunucu-1')).toHaveClass('whitespace-nowrap')
+    expect(within(panel).getByRole('button', { name: 'Sunucu kopyala' })).toBeInTheDocument()
+    await userEvent.click(within(panel).getAllByRole('button', { name: 'Kapat' })[0]!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('hides mutation actions on a small screen but keeps technical details', async () => {
+    setViewport(false)
+    render(<DataTable {...base} rowActions={() => <button type="button">Sil</button>} details={() => [{ label: 'Kimlik', value: 'x' }]} />)
+    expect(screen.queryByRole('button', { name: /İşlemler/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })).toHaveLength(2)
+  })
+
+  it('keeps the rows on screen while refetching', () => {
+    render(<DataTable {...base} isFetching />)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByText('Ofis-PC')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Güncelleniyor…')
+  })
+
+  it('right-aligns numeric columns with tabular numerals', () => {
+    const numeric: Column<Pc>[] = [{ key: 'name', header: 'Boyut', numeric: true, render: pc => pc.name }]
+    render(<DataTable {...base} columns={numeric} />)
+    expect(screen.getByRole('columnheader', { name: 'Boyut' })).toHaveClass('text-right')
+    expect(screen.getAllByRole('cell')[0]).toHaveClass('text-right', 'tabular-nums')
+  })
+
+  it('changes the page size from the pagination footer', async () => {
+    const onPageSizeChange = vi.fn()
+    render(<DataTable {...base} pagination={{ page: 1, pageSize: 25, totalCount: 40, onPageChange: vi.fn(), pageSizeOptions: [10, 25, 50], onPageSizeChange }} />)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    expect(onPageSizeChange).toHaveBeenCalledWith(50)
+  })
+})

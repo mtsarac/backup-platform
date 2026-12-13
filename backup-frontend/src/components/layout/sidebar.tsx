@@ -1,4 +1,4 @@
-import { Database, DatabaseBackup, Gauge, LayoutDashboard, Monitor, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { Archive, Database, DatabaseBackup, Gauge, LayoutDashboard, Monitor, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/features/auth/use-auth'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -13,13 +13,20 @@ export function Sidebar({ mobileOpen, onMobileClose, collapsed = false }: { mobi
   useLanguage()
   const base = `/tenants/${tenantId}`
   const under = (...paths: string[]) => paths.map((path) => `${base}/${path}`)
-  const groups: NavGroup[] = [{ items: [
-    { label: tx("Ana sayfa"), to: base, icon: LayoutDashboard, end: true },
-    { label: tx("Yedeklemeler"), to: `${base}/backup-jobs`, icon: Database, activeFor: under('backup-jobs', 'backup-runs', 'artifacts', 'restores', 'backup-shares') },
-    { label: tx("Bilgisayarlar"), to: `${base}/agents`, icon: Monitor, activeFor: under('enrollment', 'discovery') },
-    { label: tx("Depolama"), to: `${base}/storage`, icon: Gauge },
-    { label: tx("Ayarlar"), to: `${base}/settings`, icon: SlidersHorizontal, activeFor: under('settings') },
-  ] }]
+  const groups: NavGroup[] = [
+    { heading: tx("Genel"), items: [
+      { label: tx("Ana sayfa"), to: base, icon: LayoutDashboard, end: true },
+      { label: tx("Bilgisayarlar"), to: `${base}/agents`, icon: Monitor, activeFor: under('enrollment', 'discovery') },
+      { label: tx("Yedekleme işleri"), to: `${base}/backup-jobs`, icon: Database },
+      { label: tx("Yedeklemeler"), to: `${base}/backup-runs`, icon: Archive, activeFor: under('backup-runs', 'artifacts', 'restores', 'backup-shares') },
+    ] },
+    { heading: tx("Depolama"), items: [
+      { label: tx("Depolama"), to: `${base}/storage`, icon: Gauge },
+    ] },
+    { heading: tx("Yönetim"), items: [
+      { label: tx("Ayarlar"), to: `${base}/settings`, icon: SlidersHorizontal, activeFor: under('settings') },
+    ] },
+  ]
   const platformLink = user?.role === 'PlatformAdmin' && <Link to="/platform" title={collapsed ? tx("Platform yönetimi") : undefined} className={cn('flex min-h-control items-center gap-3 rounded-lg text-body text-foreground transition-colors hover:bg-sidebar-accent', collapsed ? 'justify-center px-0' : 'px-3')}>
     <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className={collapsed ? 'sr-only' : undefined}>{tx("Platform yönetimi")}</span>
   </Link>

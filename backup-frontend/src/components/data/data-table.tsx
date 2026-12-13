@@ -1,14 +1,23 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Columns3, EllipsisVertical } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { CheckField } from '@/components/ui/check-field'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorNotice } from '@/components/ui/notice'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SearchInput } from '@/components/ui/search-input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
+import type { TechnicalItem } from '@/components/ui/technical-details'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { actionName } from '@/lib/accessible-name'
 import { cn } from '@/lib/utils'
 import { DataList, type Column, type SortState } from './data-list'
 import { Pagination } from './pagination'
@@ -18,8 +27,44 @@ export interface DataTablePagination {
   pageSize: number
   totalCount: number
   onPageChange: (page: number, options?: { replace?: boolean }) => void
+  pageSizeOptions?: readonly number[]
+  onPageSizeChange?: (size: number) => void
   disabled?: boolean
   label?: string
+}
+
+export interface DataTableSearch {
+  value: string
+  onChange: (value: string) => void
+  label: string
+  placeholder?: string
+}
+
+export interface DataTableFacetOption {
+  value: string
+  label: string
+  count?: number
+}
+
+export interface DataTableFacet {
+  key: string
+  label: string
+  value: string
+  options: readonly DataTableFacetOption[]
+  onChange: (value: string) => void
+}
+
+export interface DataTableToolbar {
+  search?: DataTableSearch
+  facets?: readonly DataTableFacet[]
+  onClear?: () => void
+}
+
+export interface DataTableSelection<T> {
+  selected: readonly string[]
+  onChange: (ids: string[]) => void
+  actions?: ReactNode
+  selectable?: (row: T) => boolean
 }
 
 export interface DataTableProps<T> {
@@ -29,12 +74,21 @@ export interface DataTableProps<T> {
   caption: string
   sort?: SortState
   isPending?: boolean
+  isFetching?: boolean
   error?: unknown
   onRetry?: () => void
   emptyMessage: string
+  noResultsMessage?: string
+  filtering?: boolean
   emptyAction?: ReactNode
   onClearFilters?: () => void
+  toolbar?: DataTableToolbar
   pagination?: DataTablePagination
+  columnVisibility?: boolean
+  selection?: DataTableSelection<T>
+  rowActions?: (row: T) => ReactNode
+  rowActionsLabel?: (row: T) => string
+  details?: (row: T) => readonly TechnicalItem[] | undefined
   className?: string
 }
 
@@ -44,7 +98,7 @@ function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState })
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
-  return <Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={() => sort.onChange(column.key, next)}>
+  return <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-0" onClick={() => sort.onChange(column.key, next)}>
     {column.header}<Icon aria-hidden="true" className={cn('size-3.5', !active && 'opacity-50')} />
   </Button>
 }
@@ -56,12 +110,12 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return column.card === 'actions' ? 'sticky right-0 bg-card text-right' : undefined
+  return cn('h-8', column.numeric && 'text-right', column.card === 'actions' && 'sticky right-0 bg-card text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
-  if (column.card === 'actions') return 'sticky right-0 bg-card whitespace-nowrap text-right'
-  return column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap'
+  if (column.card === 'actions') return 'px-3 py-0.5 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
+  return cn('px-3 py-0.5 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'>) {
@@ -116,24 +170,112 @@ function Loading({ caption }: { caption: string }) {
   </Card>
 }
 
-export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, error, onRetry, emptyMessage, emptyAction, onClearFilters, pagination, className }: DataTableProps<T>) {
+function FacetFilter({ facet }: { facet: DataTableFacet }) {
+  const [open, setOpen] = useState(false)
+  const active = facet.options.find(option => option.value === facet.value)
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className={cn(facet.value && 'border-dashed')} />}>
+      {facet.label}{facet.value && active ? `: ${active.label}` : ''}
+      {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums">{active.count}</Badge>}
+      <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
+    </PopoverTrigger>
+    <PopoverContent align="start" className="w-56 space-y-1">
+      {facet.options.map(option => <Button key={option.value} type="button" variant={option.value === facet.value ? 'secondary' : 'ghost'} size="sm" className="w-full justify-between" aria-pressed={option.value === facet.value} onClick={() => { facet.onChange(option.value); setOpen(false) }}>
+        <span className="min-w-0 truncate">{option.label}</span>
+        {option.count !== undefined && <span className="tabular-nums text-muted-foreground">{option.count}</span>}
+      </Button>)}
+    </PopoverContent>
+  </Popover>
+}
+
+function ColumnChooser<T>({ columns, hidden, onToggle }: { columns: readonly Column<T>[]; hidden: Readonly<Record<string, boolean>>; onToggle: (key: string) => void }) {
+  const hideable = columns.filter(column => column.card !== 'actions' && !column.key.startsWith('__'))
+  if (hideable.length < 2) return null
+  return <Popover>
+    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" />}>
+      <Columns3 aria-hidden="true" className="size-4" />{tx('Sütunlar')}
+    </PopoverTrigger>
+    <PopoverContent align="end" className="space-y-1">
+      {hideable.map(column => <CheckField key={column.key} label={typeof column.header === 'string' ? column.header : column.key} checked={!hidden[column.key]} onChange={() => onToggle(column.key)} />)}
+    </PopoverContent>
+  </Popover>
+}
+
+function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTableToolbar; columns: readonly Column<T>[]; hidden: Readonly<Record<string, boolean>>; onToggle: (key: string) => void }) {
+  const active = Boolean(toolbar.search?.value || toolbar.facets?.some(facet => facet.value))
+  return <div className="flex flex-wrap items-center gap-2">
+    {toolbar.search && <SearchInput className="w-full sm:w-56" value={toolbar.search.value} onCommit={toolbar.search.onChange} label={toolbar.search.label} placeholder={toolbar.search.placeholder} />}
+    {toolbar.facets?.map(facet => <FacetFilter key={facet.key} facet={facet} />)}
+    {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
+    <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>
+  </div>
+}
+
+export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, className }: DataTableProps<T>) {
   useLanguage()
   const large = useLargeScreen()
+  const [hidden, setHidden] = useState<Record<string, boolean>>({})
+  const [detailsRow, setDetailsRow] = useState<T | null>(null)
   const pastEnd = pagination && !pagination.disabled && pagination.totalCount > 0 ? Math.max(1, Math.ceil(pagination.totalCount / Math.max(1, pagination.pageSize))) : 0
   const clampTo = pagination && pastEnd > 0 && pagination.page > pastEnd ? pastEnd : null
   const onPageChange = pagination?.onPageChange
   useEffect(() => { if (clampTo !== null) onPageChange?.(clampTo, { replace: true }) }, [clampTo, onPageChange])
-  if (isPending) return <Loading caption={caption} />
-  if (error) return <ErrorNotice title={tx('Veriler alınamadı')} error={error} onRetry={onRetry} />
+  const visible = columns.filter(column => !hidden[column.key])
+  const selected = selection?.selected ?? []
+  const selectedSet = new Set(selected)
+  const pageIds = rows.filter(row => selection?.selectable?.(row) ?? true).map(keyExtractor)
+  const allSelected = pageIds.length > 0 && pageIds.every(id => selectedSet.has(id))
+  const toggleAll = () => selection?.onChange(allSelected ? selected.filter(id => !pageIds.includes(id)) : [...new Set([...selected, ...pageIds])])
+  const toggleOne = (id: string) => selection?.onChange(selectedSet.has(id) ? selected.filter(item => item !== id) : [...selected, id])
+  const actionColumn: Column<T> | null = rowActions || details ? {
+    key: '__actions',
+    header: tx('İşlemler'),
+    card: 'actions',
+    sortable: false,
+    render: row => {
+      const items = details?.(row)
+      const menu = rowActions?.(row)
+      if (!large) return items && items.length > 0 ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetailsRow(row)}>{tx('Teknik ayrıntılar')}</Button> : null
+      if (!menu && (!items || items.length === 0)) return null
+      return <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" size="icon" variant="ghost" className="size-6! min-h-0! min-w-0!" aria-label={actionName(tx('İşlemler'), rowActionsLabel?.(row) ?? tx('Satır işlemleri'))} />}>
+          <EllipsisVertical aria-hidden="true" className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          {menu}
+          {items && items.length > 0 && <DropdownMenuItem onClick={() => setDetailsRow(row)}>{tx('Teknik ayrıntılar')}</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    },
+  } : null
+  const selectColumn: Column<T> | null = selection && large ? {
+    key: '__select',
+    header: <Checkbox aria-label={tx('Sayfadaki tüm satırları seç')} checked={allSelected} disabled={pageIds.length === 0} onCheckedChange={toggleAll} />,
+    card: 'hidden',
+    render: row => <Checkbox aria-label={tx('Satırı seç')} checked={selectedSet.has(keyExtractor(row))} disabled={!(selection.selectable?.(row) ?? true)} onCheckedChange={() => toggleOne(keyExtractor(row))} />,
+  } : null
+  const allColumns = [...(selectColumn ? [selectColumn] : []), ...visible, ...(actionColumn ? [actionColumn] : [])]
+  const detailsItems = detailsRow ? details?.(detailsRow) ?? [] : []
+  const noResults = Boolean(filtering) && rows.length === 0
   const body = rows.length === 0
-    ? <Card padding="none" className={className}><EmptyState message={emptyMessage} action={emptyAction} onClearFilters={onClearFilters} /></Card>
+    ? <Card padding="none" className={className}><EmptyState message={noResults ? noResultsMessage ?? tx('Filtrelere uygun kayıt bulunamadı.') : emptyMessage} action={noResults ? undefined : emptyAction} onClearFilters={onClearFilters} /></Card>
     : large
-      ? <Card padding="none" className={cn('overflow-x-auto', className)}><Grid rows={rows} columns={columns} keyExtractor={keyExtractor} caption={caption} sort={sort} /></Card>
-      : <DataList rows={rows} columns={columns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
+      ? <Card padding="none" className={cn('overflow-x-auto', className)}><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} /></Card>
+      : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
   return (
     <div className="space-y-4">
-      {body}
-      {pagination && <Pagination {...pagination} page={clampTo ?? pagination.page} />}
+      {large && (toolbar || (columnVisibility && rows.length > 0)) && <Toolbar toolbar={toolbar ? { ...toolbar, onClear: rows.length > 0 ? toolbar.onClear : undefined } : {}} columns={allColumns} hidden={hidden} onToggle={key => setHidden(current => ({ ...current, [key]: !current[key] }))} />}
+      {selection && selected.length > 0 && <Card as="div" tone="subtle" padding="none" role="region" aria-label={tx('Seçilenler')} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+        <span className="font-medium text-foreground">{tx('{0} seçildi', { '0': selected.length })}</span>
+        {selection.actions}
+        <Button type="button" variant="ghost" size="sm" onClick={() => selection.onChange([])}>{tx('Seçimi temizle')}</Button>
+      </Card>}
+      {isPending ? <Loading caption={caption} /> : error ? <ErrorNotice title={tx('Veriler alınamadı')} error={error} onRetry={onRetry} /> : <div aria-busy={isFetching || undefined} className="space-y-4">
+        {isFetching && <p role="status" className="sr-only">{tx('Güncelleniyor…')}</p>}
+        {body}
+        {pagination && <Pagination {...pagination} page={clampTo ?? pagination.page} />}
+      </div>}
+      <TechnicalDetailsPanel open={detailsRow !== null} onOpenChange={open => { if (!open) setDetailsRow(null) }} items={detailsItems} />
     </div>
   )
 }

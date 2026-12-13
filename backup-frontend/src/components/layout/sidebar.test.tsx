@@ -23,13 +23,14 @@ const base = '/tenants/tenant-a'
 const nav = () => screen.getAllByRole('navigation')[0]!
 
 describe('Tenant sidebar', () => {
-  it('shows exactly five headingless items with their URLs', () => {
+  it('shows the grouped tenant items with their URLs', () => {
     render(<MemoryRouter><Sidebar /></MemoryRouter>)
-    expect(within(nav()).queryAllByRole('group')).toHaveLength(0)
+    expect(within(nav()).getAllByRole('group')).toHaveLength(3)
     expect(within(nav()).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Ana sayfa', base],
-      ['Yedeklemeler', `${base}/backup-jobs`],
       ['Bilgisayarlar', `${base}/agents`],
+      ['Yedekleme işleri', `${base}/backup-jobs`],
+      ['Yedeklemeler', `${base}/backup-runs`],
       ['Depolama', `${base}/storage`],
       ['Ayarlar', `${base}/settings`],
     ])
@@ -39,7 +40,7 @@ describe('Tenant sidebar', () => {
   it('pins Platform Yönetimi below the menu, only for platform administrators', () => {
     access.isPlatformAdmin = true
     render(<MemoryRouter><Sidebar /></MemoryRouter>)
-    expect(within(nav()).getAllByRole('link')).toHaveLength(5)
+    expect(within(nav()).getAllByRole('link')).toHaveLength(6)
     expect(within(nav().closest('aside')!).getByRole('link', { name: 'Platform yönetimi' })).toHaveAttribute('href', '/platform')
   })
 
@@ -63,14 +64,15 @@ describe('Tenant sidebar', () => {
   it('shows the same menu in English without leftover Turkish labels', () => {
     render(<MemoryRouter><Sidebar /></MemoryRouter>)
     act(() => changeLanguage('en'))
-    expect(within(nav()).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Backups', 'Computers', 'Storage', 'Settings'])
+    expect(within(nav()).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Computers', 'Backup jobs', 'Backups', 'Storage', 'Settings'])
   })
 
   it('opens the same menu in a drawer from the top bar on phones', () => {
     render(<MemoryRouter><AppShell>{null}</AppShell></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Menüyü aç' }))
     const drawer = screen.getByRole('dialog', { name: 'Ana menü' })
-    expect(within(drawer).getByRole('link', { name: 'Yedeklemeler' })).toHaveAttribute('href', `${base}/backup-jobs`)
+    expect(within(drawer).getByRole('link', { name: 'Yedekleme işleri' })).toHaveAttribute('href', `${base}/backup-jobs`)
+    expect(within(drawer).getByRole('link', { name: 'Yedeklemeler' })).toHaveAttribute('href', `${base}/backup-runs`)
     expect(within(drawer).getByRole('link', { name: /Ada/ })).toHaveAttribute('href', '/account')
     expect(within(drawer).getByRole('button', { name: 'Menüyü kapat' })).toBeInTheDocument()
   })
@@ -86,10 +88,10 @@ describe('Tenant sidebar', () => {
   })
 
   it.each([
-    'backup-jobs', 'backup-jobs/new', 'backup-jobs/j1', 'backup-runs', 'backup-runs/r1', 'backup-runs/r1/restore', 'restores', 'restores/x1', 'backup-shares',
-  ])('marks the single Yedeklemeler entry current on %s', (path) => {
+    ['backup-jobs', 'Yedekleme işleri'], ['backup-jobs/new', 'Yedekleme işleri'], ['backup-jobs/j1', 'Yedekleme işleri'], ['backup-runs', 'Yedeklemeler'], ['backup-runs/r1', 'Yedeklemeler'], ['backup-runs/r1/restore', 'Yedeklemeler'], ['restores', 'Yedeklemeler'], ['restores/x1', 'Yedeklemeler'], ['backup-shares', 'Yedeklemeler'],
+  ])('marks the matching entry current on %s', (path, label) => {
     render(<MemoryRouter initialEntries={[`${base}/${path}`]}><Sidebar /></MemoryRouter>)
-    expect(within(nav()).getAllByRole('link', { current: 'page' }).map((link) => link.textContent)).toEqual(['Yedeklemeler'])
+    expect(within(nav()).getAllByRole('link', { current: 'page' }).map((link) => link.textContent)).toEqual([label])
   })
 
   it.each([
@@ -106,7 +108,7 @@ describe('Tenant sidebar', () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[`${base}/backup-jobs`]}><Routes><Route path="/tenants/:tenantId" element={<BackupCenterLayout />}><Route path="backup-jobs" element={null} /></Route></Routes></MemoryRouter></QueryClientProvider>)
     const tabs = within(screen.getByRole('navigation', { name: 'Yedekleme bölümleri' })).getAllByRole('link').map((link) => link.textContent)
     expect(tabs).toHaveLength(4)
-    for (const tab of tabs) expect(names).not.toContain(tab)
+    for (const tab of tabs) if (!['Yedekleme işleri', 'Yedeklemeler'].includes(tab ?? '')) expect(names).not.toContain(tab)
   })
 
   it('pins the account settings entry with the display name', () => {

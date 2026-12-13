@@ -1,14 +1,12 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CheckField } from '@/components/ui/check-field'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { Column } from '@/components/data/data-list'
-import { DataTable } from '@/components/data/data-table'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { PageHeader } from '@/components/ui/page-header'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAgents } from '@/features/agents/hooks'
@@ -18,9 +16,9 @@ import { AddAgentDialog } from '@/features/agents/add-agent-dialog'
 import { linkClass } from '@/components/ui/form-styles'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
+import { formatDateTime } from '@/lib/format'
 
 const connectivities = ['online', 'offline', 'unknown'] as const
 const listConfig = {
@@ -38,9 +36,23 @@ const comparators = {
   enrolled: (a: Agent, b: Agent) => compareDate(a.enrolledAt, b.enrolledAt),
 }
 
+function agentDetails(agent: Agent) {
+  return [
+    { label: tx('Bilgisayar kimliği'), value: agent.agentId },
+    { label: tx('Platform'), value: agent.platform ?? '-' },
+    { label: tx('Aracı sürümü'), value: agent.agentVersion ?? '-' },
+    { label: tx('Protokol sürümü'), value: agent.protocolVersion ?? '-' },
+    { label: tx('İşletim sistemi'), value: agent.osDescription ?? '-' },
+    { label: tx('Çalışma zamanı'), value: agent.runtimeVersion ?? '-' },
+    { label: tx('Son görülme'), value: agent.lastSeenAt ? formatDateTime(agent.lastSeenAt) : '-' },
+    { label: tx('Eklenme'), value: agent.enrolledAt ? formatDateTime(agent.enrolledAt) : '-' },
+  ]
+}
+
 export function ClientsPage() {
   useLanguage()
   const large = useLargeScreen()
+  const navigate = useNavigate()
   const { tenantId } = useTenant()
   const state = useListState(listConfig)
   const { connectivity, revoked } = state.filters
@@ -52,6 +64,18 @@ export function ClientsPage() {
     filters: { connectivity: agent => agent.connectivity === connectivity },
     comparators, tieBreak: (a, b) => compareText(agentName(a), agentName(b)) || compareText(a.agentId, b.agentId), pageSize: state.pageSize,
   })
+  const labels: Record<string, string> = { all: tx("Tümü"), online: tx("Çevrimiçi"), offline: tx("Çevrimdışı"), unknown: tx("Bilinmiyor") }
+  const count = (value: string) => value === 'all' ? all.length : all.filter(agent => agent.connectivity === value).length
+  const connectivityFacet: DataTableFacet = {
+    key: 'connectivity', label: tx('Durum'), value: connectivity,
+    onChange: value => state.setFilter('connectivity', value === 'all' ? '' : value),
+    options: Object.entries(labels).map(([value, label]) => ({ value, label, count: value === 'all' ? all.length : count(value) })),
+  }
+  const revokedFacet: DataTableFacet = {
+    key: 'revoked', label: tx('İptal edilenler'), value: revoked ? 'true' : 'all',
+    onChange: value => state.setFilter('revoked', value === 'all' ? '' : value),
+    options: [{ value: 'all', label: tx('Gösterme') }, { value: 'true', label: tx('Göster') }],
+  }
   const columns: Column<Agent>[] = [
     { key: 'name', header: tx('Bilgisayar'), sortable: true, card: 'title', wrap: true, render: (agent) => <Link className={linkClass} to={`/tenants/${tenantId}/agents/${agent.agentId}`}>{agentName(agent)}</Link> },
     { key: 'status', card: 'status', header: tx('Durum'), sortable: true, render: (agent) => agent.status === 'Revoked' ? <StatusBadge domain="agent" status="Revoked" /> : <div className="flex flex-wrap items-center gap-1.5"><StatusBadge domain="agent" status={agent.connectivity} />{agent.status !== 'Active' && <StatusBadge domain="agent" status={agent.status} />}</div> },
@@ -59,21 +83,34 @@ export function ClientsPage() {
     { key: 'enrolled', header: tx('Eklenme'), sortable: true, render: (agent) => <RelativeTime value={agent.enrolledAt} /> },
   ]
   const empty = query.data?.length === 0
-  const labels: Record<string, string> = { all: tx("Tümü"), online: tx("Çevrimiçi"), offline: tx("Çevrimdışı"), unknown: tx("Bilinmiyor") }
   const addButton = large ? <Button onClick={() => setAddingTenant(tenantId)}>{tx("Yedekleme bilgisayarı ekle")}</Button> : null
   return <div className="space-y-6">
     <PageHeader title={tx("Bilgisayarlar")} description={tx("Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.")} actions={!empty && addButton} />
     <AgentsTabs />
-    <CheckField className="w-fit" label={tx("İptal edilenleri göster")} checked={Boolean(revoked)} onChange={(event) => state.setFilter('revoked', event.target.checked ? 'true' : '')} />
-    {!empty && <ListToolbar state={state} label={tx("Bilgisayar filtreleri")} total={list.total} search={{ label: tx("Bilgisayar ara"), placeholder: tx("Bilgisayar adı") }}>
-      <Field label={tx("Durum")}>{(control) =>
-        <Select value={connectivity || 'all'} onValueChange={(value) => state.setFilter('connectivity', value === 'all' ? '' : String(value))}>
-          <SelectTrigger {...control}><SelectValue>{(value: string) => labels[value]}</SelectValue></SelectTrigger>
-          <SelectContent>{Object.entries(labels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-        </Select>}
-      </Field>
-    </ListToolbar>}
-    <DataTable rows={list.rows} columns={columns} keyExtractor={(agent) => agent.agentId} caption={tx("Yedekleme bilgisayarları")} sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} emptyMessage={empty ? tx("Henüz yedekleme bilgisayarı eklenmedi.") : tx('Filtrelere uygun bilgisayar bulunamadı.')} emptyAction={empty ? addButton : undefined} onClearFilters={state.filtering ? state.clear : undefined} pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }} />
+    <DataTable
+      rows={list.rows}
+      columns={columns}
+      keyExtractor={(agent) => agent.agentId}
+      caption={tx("Yedekleme bilgisayarları")}
+      sort={sortProps(state)}
+      isPending={query.isPending}
+      isFetching={query.isFetching}
+      error={query.error}
+      onRetry={() => void query.refetch()}
+      filtering={state.filtering}
+      emptyMessage={tx("Henüz yedekleme bilgisayarı eklenmedi.")}
+      noResultsMessage={tx('Filtrelere uygun bilgisayar bulunamadı.')}
+      emptyAction={empty ? addButton : undefined}
+      onClearFilters={state.filtering ? state.clear : undefined}
+      toolbar={empty ? undefined : {
+        search: { value: state.search, onChange: state.setSearch, label: tx("Bilgisayar ara"), placeholder: tx("Bilgisayar adı") },
+        facets: [connectivityFacet, revokedFacet],
+        onClear: state.clear,
+      }}
+      pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize }}
+      details={agentDetails}
+      rowActions={(agent) => <DropdownMenuItem onClick={() => navigate(`/tenants/${tenantId}/agents/${agent.agentId}`)}>{tx('Bilgisayarı aç')}</DropdownMenuItem>}
+    />
     {addingTenant === tenantId && <AddAgentDialog key={tenantId} tenantId={tenantId} onClose={() => setAddingTenant(null)} />}
   </div>
 }

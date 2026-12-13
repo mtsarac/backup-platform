@@ -265,14 +265,16 @@ it('ignores a filter value in the URL that the list does not offer', async () =>
 
 const manyJobs = (count: number) => Array.from({ length: count }, (_, index) => makeJob(`job-${index}`, `İş ${String(index).padStart(2, '0')}`, 1 + Math.floor(index / 2), { createdAt: `2026-09-${String(1 + Math.floor(index / 2)).padStart(2, '0')}T${String(index % 2).padStart(2, '0')}:00:00Z` }))
 
-it('shows the count but no page buttons for a list of 25 jobs', async () => {
+it('shows the count and disabled page controls for a list of 25 jobs', async () => {
   vi.mocked(getBackupJobs).mockResolvedValue(manyJobs(25))
   mount()
   await ready()
   expect(screen.getAllByRole('row')).toHaveLength(26)
   const paging = within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' }))
-  expect(paging.getByText('25 kayıt')).toBeInTheDocument()
-  expect(paging.queryByRole('button')).not.toBeInTheDocument()
+  expect(paging.getByText('1-25 / 25 kayıt')).toBeInTheDocument()
+  expect(paging.getByRole('button', { name: 'Önceki' })).toBeDisabled()
+  expect(paging.getByRole('button', { name: '1. sayfa' })).toHaveAttribute('aria-current', 'page')
+  expect(paging.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
 })
 
 it('shows 25 jobs a page and the page lives in the URL', async () => {
@@ -281,11 +283,11 @@ it('shows 25 jobs a page and the page lives in the URL', async () => {
   await ready()
   const table = screen.getByRole('table')
   const paging = within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' }))
-  expect(paging.getByText(/60/)).toHaveTextContent('Sayfa 1 / 3')
+  expect(paging.getByText('1-25 / 60 kayıt')).toBeInTheDocument()
   expect(within(table).getAllByRole('row')).toHaveLength(26)
   fireEvent.click(paging.getByRole('button', { name: 'Sonraki' }))
   expect(location()).toHaveTextContent(/page=2/)
-  expect(paging.getByText(/60/)).toHaveTextContent('Sayfa 2 / 3')
+  expect(paging.getByText('26-50 / 60 kayıt')).toBeInTheDocument()
 })
 
 it('a page beyond the last shows the last page', async () => {
@@ -293,7 +295,7 @@ it('a page beyond the last shows the last page', async () => {
   mount('/tenants/tenant-a/backup-jobs?page=9')
   await ready()
   expect(screen.getAllByRole('row')).toHaveLength(11)
-  expect(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).toHaveTextContent('Sayfa 3 / 3')
+  expect(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).toHaveTextContent('51-60 / 60 kayıt')
 })
 
 it('going to page 1 after a search, a filter or another sort', async () => {
@@ -302,7 +304,7 @@ it('going to page 1 after a search, a filter or another sort', async () => {
   await ready()
   searchFor(screen.getByRole('searchbox', { name: 'İş, yedekleme bilgisayarı veya veritabanı ara' }), 'İş')
   expect(location()).not.toHaveTextContent('page=')
-  expect(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).toHaveTextContent('Sayfa 1 / 3')
+  expect(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).toHaveTextContent('1-25 / 60 kayıt')
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).getByRole('button', { name: 'Sonraki' }))
   await userEvent.click(filter('Durum'))
   await userEvent.click(await screen.findByRole('option', { name: 'Güncel' }))

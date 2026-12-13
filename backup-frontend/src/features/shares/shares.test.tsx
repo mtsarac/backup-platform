@@ -1136,7 +1136,7 @@ describe('Tenant shares page design language', () => {
     const table = await screen.findByRole('table', { name: 'Paylaşımlarım' })
     expect(within(table).getAllByRole('row')).toHaveLength(26)
     const nav = screen.getByRole('navigation', { name: 'Sayfalama' })
-    expect(nav).toHaveTextContent('30 kayıt · Sayfa 1 / 2')
+    expect(nav).toHaveTextContent('1-25 / 30 kayıt')
     fireEvent.click(within(nav).getByRole('button', { name: 'Sonraki' }))
     expect(screen.getByTestId('location-search')).toHaveTextContent('page=2')
     expect(within(screen.getByRole('table', { name: 'Paylaşımlarım' })).getAllByRole('row')).toHaveLength(6)

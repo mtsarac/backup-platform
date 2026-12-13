@@ -93,7 +93,7 @@ describe('platform global agents list', () => {
   it('paginates', async () => {
     vi.mocked(api.getPlatformAgents).mockResolvedValue(paged([makePlatformAgent()], { totalCount: 30 }))
     renderPlatform(<PlatformAgentsPage />, { path: '/platform/agents' })
-    expect(await screen.findByText('30 kayıt · Sayfa 1 / 2')).toBeInTheDocument()
+    expect(await screen.findByText('1-25 / 30 kayıt')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/agents?page=2'))

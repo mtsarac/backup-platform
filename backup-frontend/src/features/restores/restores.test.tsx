@@ -319,7 +319,7 @@ describe('RestoresPage', () => {
     renderWithClient(<><RestoresPage /><LocationProbe /></>, '/?page=5')
     expect(await screen.findByText('RestoredSalesDB')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
-    expect(screen.getByText('3 kayıt')).toBeInTheDocument()
+    expect(screen.getByText('1-3 / 3 kayıt')).toBeInTheDocument()
     expect(screen.queryByText(/Henüz geri yükleme yapılmadı/)).not.toBeInTheDocument()
   })
 

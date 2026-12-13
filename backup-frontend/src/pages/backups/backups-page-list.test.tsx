@@ -60,7 +60,7 @@ describe('run history: page past the last', () => {
   it('falls back to the last page and never says there is nothing yet while there are runs', async () => {
     mount('/?page=5')
     await waitFor(() => expect(location()).toHaveTextContent('/?page=2'))
-    expect(await screen.findByText('31 kayıt · Sayfa 2 / 2')).toBeInTheDocument()
+    expect(await screen.findByText('26-31 / 31 kayıt')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(7))
     expect(pagesAsked()).toEqual([5, 2])
     expect(screen.queryByText(/Henüz yedekleme denemesi yok/)).not.toBeInTheDocument()
@@ -69,7 +69,7 @@ describe('run history: page past the last', () => {
   it('caps an absurd page before it reaches the API', async () => {
     mount('/?page=2147483648')
     await waitFor(() => expect(location()).toHaveTextContent('/?page=2'))
-    expect(await screen.findByText('31 kayıt · Sayfa 2 / 2')).toBeInTheDocument()
+    expect(await screen.findByText('26-31 / 31 kayıt')).toBeInTheDocument()
     expect(pagesAsked()[0]).toBe(MAX_PAGE)
     expect(pagesAsked()).not.toContain(2147483648)
     expect(screen.queryByText(/Veriler alınamadı/)).not.toBeInTheDocument()
@@ -78,18 +78,20 @@ describe('run history: page past the last', () => {
   it('falls back to page 1 when the whole list fits on it', async () => {
     total = 10
     mount('/?page=3')
-    expect(await screen.findByText('10 kayıt')).toBeInTheDocument()
+    expect(await screen.findByText('1-10 / 10 kayıt')).toBeInTheDocument()
     await waitFor(() => expect(location()).toHaveTextContent(/^\/$/))
   })
 })
 
 describe('run history: count and default order', () => {
-  it('shows the record count when everything fits on one page, without page buttons', async () => {
+  it('shows the record count and disabled page controls when everything fits on one page', async () => {
     total = 6
     mount()
     const paging = within(await screen.findByRole('navigation', { name: 'Yedekleme sayfaları' }))
-    expect(paging.getByText('6 kayıt')).toBeInTheDocument()
-    expect(paging.queryByRole('button')).not.toBeInTheDocument()
+    expect(paging.getByText('1-6 / 6 kayıt')).toBeInTheDocument()
+    expect(paging.getByRole('button', { name: 'Önceki' })).toBeDisabled()
+    expect(paging.getByRole('button', { name: '1. sayfa' })).toHaveAttribute('aria-current', 'page')
+    expect(paging.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
   })
 
   it('marks the Oluşturulma column as the default order', async () => {

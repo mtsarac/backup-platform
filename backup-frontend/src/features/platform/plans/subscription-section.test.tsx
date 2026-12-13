@@ -180,7 +180,7 @@ describe('subscription history', () => {
     expect(details.getByText(/1\.000\.000\.000 bayt/)).toBeVisible()
     expect(details.getByText(/sub-0/)).toBeVisible()
     expect(api.getSubscriptionHistory).toHaveBeenCalledWith('tenant-a', { page: 2, pageSize: 10 }, expect.any(AbortSignal))
-    expect(screen.getByText('22 kayıt · Sayfa 2 / 3')).toBeInTheDocument()
+    expect(screen.getByText('11-20 / 22 kayıt')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('subscription-page=3'))
   })
