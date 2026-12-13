@@ -70,7 +70,7 @@ function mount(url = '/tenants/tenant-a/backup-jobs') {
 const names = () => screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
 const location = () => screen.getByTestId('location')
 const header = (name: string) => screen.getByRole('columnheader', { name })
-const filter = (name: string) => screen.getByRole('combobox', { name })
+const filter = (name: string) => screen.getAllByRole('button', { name: new RegExp('^' + name) })[0]!
 
 async function ready() { await screen.findByRole('table') }
 
@@ -78,7 +78,7 @@ it('shows the jobs in a table with name, computer, database, status, last and ne
   succeeded = { 'job-a': '2026-11-19T10:00:00Z' }
   mount()
   await ready()
-  expect(screen.getAllByRole('columnheader').map(item => item.textContent)).toEqual(['Ad', 'Durum', 'Bilgisayar', 'Veritabanı', 'Son yedek', 'Sonraki yedek', 'Oluşturulma'])
+  expect(screen.getAllByRole('columnheader').map(item => item.textContent)).toEqual(['Ad', 'Durum', 'Bilgisayar', 'Veritabanı', 'Son yedek', 'Sonraki yedek', 'Oluşturulma', 'İşlemler'])
   const row = screen.getByRole('row', { name: /Muhasebe/ })
   const cells = within(row).getAllByRole('cell')
   expect(within(cells[0]!).getByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-a')
@@ -219,8 +219,8 @@ it.each([
   await ready()
   await waitFor(() => expect(within(screen.getByRole('row', { name: /Dikkatli iş/ })).getAllByRole('cell')[1]!).toHaveTextContent('Dikkat gerekiyor'))
   await userEvent.click(filter('Durum'))
-  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['Tümü', 'Güncel', 'Dikkat gerekiyor', 'İlk yedek bekleniyor', 'Çalışıyor', 'Elle çalışır', 'Pasif'])
-  await userEvent.click(await screen.findByRole('option', { name: label }))
+  expect((await screen.findAllByRole('button', { name: /^(Tümü|Güncel|Dikkat gerekiyor|İlk yedek bekleniyor|Çalışıyor|Elle çalışır|Pasif)/ })).map(option => option.textContent?.replace(/\d+$/, ''))).toEqual(['Tümü', 'Güncel', 'Dikkat gerekiyor', 'İlk yedek bekleniyor', 'Çalışıyor', 'Elle çalışır', 'Pasif'])
+  await userEvent.click(await screen.findByRole('button', { name: label }))
   expect(names().toSorted()).toEqual(expected.toSorted())
   for (const row of screen.getAllByRole('row').slice(1)) expect(within(row).getAllByRole('cell')[1]!).toHaveTextContent(label === 'Pasif' ? 'Durduruldu' : label)
   expect(location()).toHaveTextContent(/status=/)
@@ -235,7 +235,7 @@ it('offers the computer filter only with more than one computer, and filters by 
   mount()
   await ready()
   await userEvent.click(filter('Bilgisayar'))
-  await userEvent.click(await screen.findByRole('option', { name: 'Depo-PC' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Depo-PC' }))
   expect(names()).toEqual(['B'])
   expect(location()).toHaveTextContent('agent=agent-b')
 })
@@ -245,8 +245,8 @@ it('offers the database type filter with the engines that are present', async ()
   mount()
   await ready()
   await userEvent.click(filter('Veritabanı türü'))
-  expect((await screen.findAllByRole('option')).map(option => option.textContent)).toEqual(['Tümü', 'SQL Server', 'PostgreSQL'])
-  await userEvent.click(await screen.findByRole('option', { name: 'PostgreSQL' }))
+  expect((await screen.findAllByRole('button', { name: /^(Tümü|SQL Server|PostgreSQL)/ })).map(option => option.textContent?.replace(/\d+$/, ''))).toEqual(['Tümü', 'SQL Server', 'PostgreSQL'])
+  await userEvent.click(await screen.findByRole('button', { name: 'PostgreSQL' }))
   expect(names()).toEqual(['B'])
   expect(location()).toHaveTextContent('engine=postgres')
 })
@@ -307,7 +307,7 @@ it('going to page 1 after a search, a filter or another sort', async () => {
   expect(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).toHaveTextContent('1-25 / 60 kayıt')
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).getByRole('button', { name: 'Sonraki' }))
   await userEvent.click(filter('Durum'))
-  await userEvent.click(await screen.findByRole('option', { name: 'Güncel' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Güncel' }))
   expect(location()).not.toHaveTextContent('page=')
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Yedekleme işi sayfaları' })).getByRole('button', { name: 'Sonraki' }))
   fireEvent.click(within(header('Ad')).getByRole('button'))
@@ -321,7 +321,8 @@ it('hides the jobs of revoked computers, and a switch shows them at the end, mut
   mount()
   await ready()
   expect(names()).toEqual(['Yeni iş', 'Eski iş'])
-  fireEvent.click(screen.getByRole('checkbox', { name: 'İptal edilmiş bilgisayarların işlerini göster' }))
+  await userEvent.click(screen.getByRole('button', { name: /^İptal edilmiş bilgisayarlar/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Göster' }))
   expect(names()).toEqual(['Yeni iş', 'Eski iş', 'İptal iş'])
   expect(location()).toHaveTextContent('revoked=true')
   const cells = within(screen.getByRole('row', { name: /İptal iş/ })).getAllByRole('cell')
@@ -336,7 +337,7 @@ it('hides the jobs of revoked computers, and a switch shows them at the end, mut
 it('has no revoked switch when no job belongs to a revoked computer', async () => {
   mount()
   await ready()
-  expect(screen.queryByRole('checkbox', { name: 'İptal edilmiş bilgisayarların işlerini göster' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^İptal edilmiş bilgisayarlar/ })).not.toBeInTheDocument()
 })
 
 it('a tenant without jobs sees the one action to create the first', async () => {
@@ -369,7 +370,8 @@ it('says so when every job belongs to a revoked computer, and the switch shows t
   mount()
   expect(await screen.findByText('Tüm işler iptal edilmiş bilgisayarlara ait.')).toBeInTheDocument()
   expect(screen.queryByText('Henüz yedekleme işi oluşturulmadı.')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('checkbox', { name: 'İptal edilmiş bilgisayarların işlerini göster' }))
+  await userEvent.click(screen.getByRole('button', { name: /^İptal edilmiş bilgisayarlar/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Göster' }))
   expect(await screen.findByRole('link', { name: 'İptal iş' })).toBeInTheDocument()
 })
 

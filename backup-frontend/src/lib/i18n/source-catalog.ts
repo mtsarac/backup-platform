@@ -2990,7 +2990,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Hedef sürüm, yedeğin kullanabileceği tüm Enterprise özelliklerini desteklemiyor; SQL Server bunu geri yükleme sırasında denetler, önceden doğrulanamaz.": {"tr":"Hedef sürüm, yedeğin kullanabileceği tüm Enterprise özelliklerini desteklemiyor; SQL Server bunu geri yükleme sırasında denetler, önceden doğrulanamaz.","en":"The target edition does not support every Enterprise feature a backup can use; SQL Server checks this during the restore, so it cannot be verified beforehand."},
   "Mevcut veritabanının bu yedeğin veritabanından oluşturulup oluşturulmadığı belirlenemedi.": {"tr":"Mevcut veritabanının bu yedeğin veritabanından oluşturulup oluşturulmadığı belirlenemedi.","en":"Whether the existing database was created from this backup's database could not be determined."},
   "Mevcut veritabanı yedeklenen veritabanıyla ilişkili değil (farklı aile GUID’i); üzerine yazma onaylandığı için değiştirilecek.": {"tr":"Mevcut veritabanı yedeklenen veritabanıyla ilişkili değil (farklı aile GUID’i); üzerine yazma onaylandığı için değiştirilecek.","en":"The existing database is not related to the backed-up database (different family GUID); it will be replaced because the overwrite was confirmed."},
-  "İptal edilmiş bilgisayarların işlerini göster": {"tr":"İptal edilmiş bilgisayarların işlerini göster","en":"Show jobs of revoked computers"},
   "Pasif": {"tr":"Pasif","en":"Inactive"},
   "Tüm denemeler": {"tr":"Tüm denemeler","en":"All attempts"},
   "Koruma": {"tr":"Koruma","en":"Protection"},
@@ -3704,4 +3703,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} plan seçildi.": {"tr":"{0} plan seçildi.","en":"{0} plans selected."},
   "Bu planları kullanan mevcut abonelikler etkilenmez; başka bir plana taşınmaz.": {"tr":"Bu planları kullanan mevcut abonelikler etkilenmez; başka bir plana taşınmaz.","en":"Existing subscriptions using these plans are not affected and are not moved to another plan."},
   "Evet. Planları istediğiniz zaman yeniden etkinleştirebilir veya devre dışı bırakabilirsiniz.": {"tr":"Evet. Planları istediğiniz zaman yeniden etkinleştirebilir veya devre dışı bırakabilirsiniz.","en":"Yes. You can enable or disable the plans again at any time."},
+  "İş kimliği": {"tr":"İş kimliği","en":"Job ID"},
+  "İptal edilmiş bilgisayarlar": {"tr":"İptal edilmiş bilgisayarlar","en":"Revoked computers"},
+  "İşi aç": {"tr":"İşi aç","en":"Open job"},
 }
