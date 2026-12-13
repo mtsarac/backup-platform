@@ -4,36 +4,23 @@ import { QueryClientContext, useMutation, useQuery, type QueryClient } from '@ta
 import { AlertTriangle, Bell, Check, Info, Server, Share2, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ErrorNotice } from '@/components/ui/notice'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AuthContext } from '@/features/auth/auth-context'
+import type { AccountSession } from '@/features/auth/types'
 import { TenantContext } from '@/features/tenancy/tenant-context'
 import { API_BASE_URL, apiRequest } from '@/lib/api/client'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 import type { InAppNotification } from './types'
 import { tx, useLanguage } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { eventTypeLabels } from './labels'
-
-const shareEventTypes: Record<string, true> = { backup_share_created: true, backup_share_extended: true, backup_share_revoked: true }
-
-
-function subjectHref(item: InAppNotification, role?: string, currentTenantId?: string): string | null {
-  const tenantId = item.tenantId || currentTenantId
-  const platform = role === 'PlatformAdmin'
-  if (item.subjectKind === 'backup_share' || shareEventTypes[item.type]) return platform ? '/platform/shares' : tenantId ? `/tenants/${encodeURIComponent(tenantId)}/backup-shares` : '/platform/shares'
-  if (item.type === 'demo_request_created') return platform ? '/platform/demo-requests' : null
-  if (!item.subjectId || !tenantId) return null
-  const t = encodeURIComponent(tenantId), id = encodeURIComponent(item.subjectId)
-  if (item.subjectKind === 'agent') return platform ? `/platform/tenants/${t}/agents/${id}` : `/tenants/${t}/agents/${id}`
-  if (platform) return null
-  if (item.subjectKind === 'backup_job') return `/tenants/${t}/backup-jobs/${id}`
-  if (item.subjectKind === 'storage_connection') return `/tenants/${t}/storage/connections/${id}`
-  return null
-}
+import { eventTypeLabels, shareEventTypes } from './labels'
+import { NotificationDetailPanel } from './notification-panel'
+import { notificationTarget } from './notification-target'
 
 type Tone = 'error' | 'warning' | 'neutral'
 const failureTypes = new Set(['backup_failed', 'agent_offline', 'quota_critical', 'storage_capacity_critical', 'replica_degraded'])
@@ -60,11 +47,25 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
   const tenant = useContext(TenantContext)
   const inRouter = useInRouterContext()
   const [open, setOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [confirmItem, setConfirmItem] = useState<InAppNotification | null>(null)
   const key = ['in-app-notifications', userId] as const
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => apiRequest<InAppNotification[]>('notifications/in-app', { signal }) })
   const markRead = useMutation({
     mutationFn: (ids: string[]) => Promise.all(ids.map((id) => apiRequest<void>(`notifications/in-app/${encodeURIComponent(id)}/read`, { method: 'POST' }))),
     onSettled: () => client.invalidateQueries({ queryKey: key }),
+  })
+
+  const confirmSessionId = confirmItem?.type === 'security_suspicious_login' ? confirmItem.facts?.sessionId : undefined
+  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<AccountSession[]>('auth/sessions', { signal }), enabled: Boolean(confirmSessionId) })
+  const confirmSession = confirmSessionId ? sessions.data?.find((session) => session.id === confirmSessionId) : undefined
+  const signOut = useMutation({
+    mutationFn: () => apiRequest<void>(`auth/sessions/${encodeURIComponent(confirmSessionId ?? '')}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      if (confirmSession?.isCurrent) { setConfirmItem(null); await auth?.clearAuth(); return }
+      await client.invalidateQueries({ queryKey: ['auth', 'sessions'] })
+      setConfirmItem(null)
+    },
   })
 
   useEffect(() => {
@@ -102,16 +103,14 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     : <a className={className} href={href} onClick={onClick}>{children}</a>
 
   const row = (item: InAppNotification) => {
-    const href = subjectHref(item, role, tenant?.tenantId)
     const { tone, Icon } = describeType(item.type)
     const security = item.type.startsWith('security_')
     const title = security ? tx('Hesap güvenliği') : item.subjectName
     const isUnread = !item.readAt
-    const titleClass = cn('block truncate font-medium text-foreground', href && 'min-h-0 rounded-sm after:absolute after:inset-0 hover:underline')
     return <li key={item.id} className={cn('relative flex items-start gap-3 px-4 py-3 hover:bg-muted', isUnread ? 'bg-accent/40' : 'text-muted-foreground')}>
       <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-muted text-muted-foreground')}><Icon className="size-4" /></span>
       <div className="min-w-0 flex-1 space-y-0.5">
-        {href ? openLink(href, titleClass, title, () => { setOpen(false); if (isUnread) markRead.mutate([item.id]) }) : <p className={titleClass}>{title}</p>}
+        <Button type="button" variant="ghost" className="block h-auto max-w-full truncate px-0 text-left font-medium text-foreground hover:bg-transparent hover:underline" onClick={() => { setSelectedId(item.id); if (isUnread) markRead.mutate([item.id]) }}>{title}</Button>
         <p className="text-sm text-muted-foreground">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</p>
         {security && <p className="text-xs text-muted-foreground">{tx('Zorunlu güvenlik bildirimi')}</p>}
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -123,7 +122,11 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     </li>
   }
 
-  return <Popover open={open} onOpenChange={setOpen}>
+  const selected = selectedId ? items.find((item) => item.id === selectedId) ?? null : null
+  const selectedTarget = selected ? notificationTarget(selected, role, tenant?.tenantId) : null
+
+  return <>
+    <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button variant="outline" size="sm" aria-label={tx('Bildirimler {0} okunmamış', { '0': unread > 99 ? `99+ (${unread})` : unread })} />}>
       <Bell aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{tx('Bildirimler')}</span>{' '}
       {unread > 0 && <Badge tone="accent" className="tabular-nums">{unread > 99 ? '99+' : unread}</Badge>}
@@ -142,5 +145,8 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
       </div>
       {settingsHref && <div className="border-t border-border px-4 py-2">{openLink(settingsHref, 'text-sm font-medium text-primary underline-offset-4 hover:underline', tx('Bildirim ayarları'), () => setOpen(false))}</div>}
     </PopoverContent>
-  </Popover>
+    </Popover>
+    {selected && <NotificationDetailPanel item={selected} href={selectedTarget?.href ?? null} linkLabel={selectedTarget?.label ?? null} userId={userId} onClose={() => setSelectedId(null)} onSignOutRequest={() => { setConfirmItem(selected); setSelectedId(null) }} />}
+    {confirmItem && <ConfirmDialog open onClose={() => setConfirmItem(null)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: confirmSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />}
+  </>
 }

@@ -32,6 +32,7 @@ public static class AuditActions
     public const string UserLoginSucceeded = "auth.login_succeeded";
     public const string UserLoginFailed = "auth.login_failed";
     public const string UserLogout = "auth.logout";
+    public const string SignInRecognized = "auth.sign_in_recognized";
     public const string EmailVerificationRequested = "auth.email_verification_requested";
     public const string EmailVerified = "auth.email_verified";
     public const string PasswordResetRequested = "auth.password_reset_requested";

@@ -86,10 +86,11 @@ public sealed class PostgreSqlNotificationObservationSource(
             .OrderByDescending(run => run.CompletedAt).Take(MaximumFailuresPerSweep)
             .Select(run => new { run.Id, run.JobId, run.Status, run.TerminalReason, run.CompletedAt }).ToListAsync(cancellationToken);
         var jobNames = await JobNamesAsync(context, policy, failures.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
+        var jobAgents = await JobAgentsAsync(context, policy.TenantId, failures.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
         return failures.Select(run => new NotificationObservation(
             $"{NotificationEventTypes.BackupFailed}:{run.Id:N}", NotificationEventTypes.BackupFailed, NotificationSeverity.Critical,
             new("backup_job", run.JobId, jobNames.GetValueOrDefault(run.JobId, "Backup job")), run.CompletedAt!.Value,
-            new Dictionary<string, string> { ["code"] = Code(run.TerminalReason, run.Status == BackupStatus.AgentLost ? "agent_lost" : "failed") })).ToList();
+            WithAgent(new Dictionary<string, string> { ["code"] = Code(run.TerminalReason, run.Status == BackupStatus.AgentLost ? "agent_lost" : "failed"), ["runId"] = run.Id.ToString("D") }, run.JobId, jobAgents))).ToList();
     }
 
     private async Task<IReadOnlyList<NotificationObservation>> SizeAnomaliesAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
@@ -103,19 +104,20 @@ public sealed class PostgreSqlNotificationObservationSource(
             .OrderBy(run => run.CompletedAt).ThenBy(run => run.Id).Take(MaximumFailuresPerSweep)
             .Include(run => run.Attempts).ThenInclude(attempt => attempt.Artifacts).ToListAsync(cancellationToken);
         var names = await JobNamesAsync(context, policy, runs.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
-        return runs.Select(run => SizeAnomaly(run, names.GetValueOrDefault(run.JobId, "Backup job"))).ToList();
+        var agents = await JobAgentsAsync(context, policy.TenantId, runs.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
+        return runs.Select(run => SizeAnomaly(run, names.GetValueOrDefault(run.JobId, "Backup job"), agents.GetValueOrDefault(run.JobId))).ToList();
     }
 
-    internal static NotificationObservation SizeAnomaly(BackupRun run, string jobName) => new(
+    internal static NotificationObservation SizeAnomaly(BackupRun run, string jobName, (Guid AgentId, string? AgentName) agent = default) => new(
         $"{NotificationEventTypes.BackupSizeAnomaly}:{run.Id:N}", NotificationEventTypes.BackupSizeAnomaly, NotificationSeverity.Warning,
         new("backup_job", run.JobId, jobName), run.CompletedAt!.Value,
-        new Dictionary<string, string>
+        WithAgent(new Dictionary<string, string>
         {
             ["runId"] = run.Id.ToString("D"),
             ["sizeBytes"] = run.CurrentAttempt.Artifacts.Sum(artifact => artifact.SizeBytes).ToString(CultureInfo.InvariantCulture),
             ["baselineBytes"] = run.SizeAnomalyBaselineBytes!.Value.ToString(CultureInfo.InvariantCulture),
             ["deviationPercent"] = (run.SizeAnomalyDeviationRatio!.Value * 100).ToString("0.##", CultureInfo.InvariantCulture)
-        });
+        }, run.JobId, agent.AgentId == Guid.Empty ? [] : new Dictionary<Guid, (Guid, string?)> { [run.JobId] = agent }));
 
 
     private async Task<IReadOnlyList<NotificationObservation>> StaleJobsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
@@ -126,13 +128,14 @@ public sealed class PostgreSqlNotificationObservationSource(
             .Select(job => new { job.Id, job.Name, job.CreatedAt }).ToListAsync(cancellationToken);
         var lastSuccess = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == policy.TenantId && run.Status == BackupStatus.Succeeded)
             .GroupBy(run => run.JobId).Select(group => new { JobId = group.Key, At = group.Max(run => run.CompletedAt) }).ToDictionaryAsync(row => row.JobId, row => row.At, cancellationToken);
+        var jobAgents = await JobAgentsAsync(context, policy.TenantId, jobs.Select(job => job.Id).ToList(), cancellationToken);
         var stale = new List<NotificationObservation>();
         foreach (var job in jobs)
         {
             var reference = lastSuccess.TryGetValue(job.Id, out var last) && last is { } completed ? completed : job.CreatedAt;
             if (now - reference < threshold) continue;
             stale.Add(new($"{NotificationEventTypes.BackupStale}:{job.Id:N}", NotificationEventTypes.BackupStale, NotificationSeverity.Warning,
-                new("backup_job", job.Id, job.Name), reference + threshold, new Dictionary<string, string> { ["hours"] = ((long)(now - reference).TotalHours).ToString() }));
+                new("backup_job", job.Id, job.Name), reference + threshold, WithAgent(new Dictionary<string, string> { ["hours"] = ((long)(now - reference).TotalHours).ToString() }, job.Id, jobAgents)));
         }
         return stale;
     }
@@ -179,6 +182,7 @@ public sealed class PostgreSqlNotificationObservationSource(
             .GroupBy(run => run.JobId).Select(group => group.OrderByDescending(run => run.CompletedAt).ThenByDescending(run => run.Id).Select(run => run.Id).First()).ToListAsync(cancellationToken);
         var runs = await BackupRunQueries.Runs(context).AsNoTracking().Where(run => run.TenantId == policy.TenantId && latest.Contains(run.Id)).ToListAsync(cancellationToken);
         var names = jobs.ToDictionary(job => job.Id, job => job.Name);
+        var jobAgents = await JobAgentsAsync(context, policy.TenantId, jobIds, cancellationToken);
         var result = new List<NotificationObservation>();
         foreach (var run in runs)
         {
@@ -187,11 +191,11 @@ public sealed class PostgreSqlNotificationObservationSource(
             if (health is null || health.Status == BackupReplicationStatuses.Healthy) continue;
             var severity = health.Status == BackupReplicationStatuses.Degraded ? NotificationSeverity.Warning : NotificationSeverity.Critical;
             result.Add(new($"{NotificationEventTypes.ReplicaDegraded}:{run.JobId:N}", NotificationEventTypes.ReplicaDegraded, severity, new("backup_job", run.JobId, names.GetValueOrDefault(run.JobId, "Backup job")),
-                run.CompletedAt ?? run.CreatedAt, new Dictionary<string, string>
+                run.CompletedAt ?? run.CreatedAt, WithAgent(new Dictionary<string, string>
                 {
                     ["status"] = health.Status == BackupReplicationStatuses.Degraded ? "degraded" : "insufficient",
-                    ["verified"] = health.VerifiedReplicas.ToString(), ["required"] = health.RequiredVerifiedReplicas.ToString()
-                }));
+                    ["verified"] = health.VerifiedReplicas.ToString(), ["required"] = health.RequiredVerifiedReplicas.ToString(), ["runId"] = run.Id.ToString("D")
+                }, run.JobId, jobAgents)));
         }
         return result;
     }
@@ -241,6 +245,28 @@ public sealed class PostgreSqlNotificationObservationSource(
                 }));
         }
         return observations;
+    }
+
+    private static async Task<Dictionary<Guid, (Guid AgentId, string? AgentName)>> JobAgentsAsync(PlatformDbContext context, TenantId tenantId, IReadOnlyCollection<Guid> jobIds, CancellationToken cancellationToken)
+    {
+        if (jobIds.Count == 0) return [];
+        var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && jobIds.Contains(job.Id))
+            .Select(job => new { job.Id, job.AgentId }).ToListAsync(cancellationToken);
+        var agentIds = jobs.Select(job => job.AgentId).Distinct().ToList();
+        var agents = await context.Agents.AsNoTracking().Where(agent => agentIds.Contains(agent.Id))
+            .Select(agent => new { agent.Id, agent.HostName }).ToListAsync(cancellationToken);
+        var names = agents.ToDictionary(agent => agent.Id.Value, agent => agent.HostName);
+        return jobs.ToDictionary(job => job.Id, job => (job.AgentId.Value, names.GetValueOrDefault(job.AgentId.Value)));
+    }
+
+    private static Dictionary<string, string> WithAgent(Dictionary<string, string> facts, Guid jobId, Dictionary<Guid, (Guid AgentId, string? AgentName)> agents)
+    {
+        if (agents.TryGetValue(jobId, out var agent))
+        {
+            facts["agentId"] = agent.AgentId.ToString("D");
+            if (!string.IsNullOrWhiteSpace(agent.AgentName)) facts["agentName"] = agent.AgentName.Length > 100 ? agent.AgentName[..100] : agent.AgentName;
+        }
+        return facts;
     }
 
     private static async Task<Dictionary<Guid, string>> JobNamesAsync(PlatformDbContext context, NotificationPolicy policy, List<Guid> jobIds, CancellationToken cancellationToken) =>

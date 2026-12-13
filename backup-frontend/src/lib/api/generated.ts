@@ -7011,6 +7011,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/in-app/{id}/recognize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/backup-jobs": {
         parameters: {
             query?: never;
@@ -13499,6 +13534,13 @@ export interface components {
             subjectKind?: null | string;
             /** Format: uuid */
             subjectId?: null | string;
+            /** @default info */
+            severity: string;
+            /** @default raised */
+            phase: string;
+            facts?: null | {
+                [key: string]: string;
+            };
         };
         JsonElement: unknown;
         LastDeliveryView: {

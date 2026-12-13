@@ -7,6 +7,7 @@ import { render } from '@/test/render'
 import { apiRequest } from '@/lib/api/client'
 import * as clientModule from '@/lib/api/client'
 import { InAppNotifications } from './in-app'
+import { axeViolations } from '@/test/axe'
 import type { InAppNotification } from './types'
 
 const hub = vi.hoisted(() => ({
@@ -24,7 +25,7 @@ vi.mock('@microsoft/signalr', () => ({
 }))
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof clientModule>()), apiRequest: vi.fn() }))
 
-const first: InAppNotification = { id: '1', eventId: 'event-1', type: 'backup_failed', subjectName: 'Sunucu A', occurredAt: '2026-01-01T12:00:00Z', readAt: null }
+const first: InAppNotification = { id: '1', eventId: 'event-1', type: 'backup_failed', subjectName: 'Sunucu A', occurredAt: '2026-01-01T12:00:00Z', readAt: null, severity: 'critical', phase: 'raised', facts: { code: 'timeout', agentName: 'prod-pc', runId: 'run-9' }, tenantId: 'tenant-a', subjectKind: 'backup_job', subjectId: 'job-1' }
 const second: InAppNotification = { ...first, id: '2', eventId: 'event-2', subjectName: 'Sunucu B' }
 let records: InAppNotification[]
 
@@ -34,10 +35,12 @@ beforeEach(() => {
   hub.reconnected = undefined
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path) => {
     if (path === 'notifications/in-app') return [...records] as never
-    if (path === 'notifications/in-app/1/read') { records = [{ ...first, readAt: '2026-01-02T00:00:00Z' }]; return undefined as never }
+    if (path.endsWith('/read')) { records = records.map((record) => record.id === path.split('/')[2] ? { ...record, readAt: '2026-01-02T00:00:00Z' } : record); return undefined as never }
+    if (path.endsWith('/recognize')) { records = records.map((record) => record.id === path.split('/')[2] ? { ...record, readAt: '2026-01-02T00:00:00Z' } : record); return undefined as never }
+    if (path.startsWith('auth/sessions/')) return undefined as never
     throw new Error('Unexpected request')
-  })
 })
+  })
 
 let unmountAll = () => undefined as void
 function mount() {
@@ -75,7 +78,7 @@ describe('in-app notifications', () => {
     expect(within(panel).getByText('Zorunlu güvenlik bildirimi')).toBeInTheDocument()
     expect(within(panel).queryByRole('checkbox')).not.toBeInTheDocument()
     expect(within(panel).queryByRole('switch')).not.toBeInTheDocument()
-    expect(within(panel).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Tümünü okundu işaretle', 'Okundu olarak işaretle: Hesap güvenliği'])
+    expect(within(panel).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Tümünü okundu işaretle', 'Hesap güvenliği', 'Okundu olarak işaretle: Hesap güvenliği'])
   })
 
   it('loads the durable list and marks a notification as read', async () => {
@@ -119,12 +122,12 @@ describe('in-app notifications', () => {
     expect(screen.getByRole('button', { name: 'Okundu olarak işaretle: Sunucu A' })).toBeInTheDocument()
   })
 
-  it('displays share notification labels and links to the related share screen for UserAdmin and PlatformAdmin', async () => {
+  it('displays share notification labels and opens a panel linking to the related share screen for UserAdmin and PlatformAdmin', async () => {
     const user = userEvent.setup()
     records = [
-      { id: 'share-n1', eventId: 'ev-1', type: 'backup_share_created', subjectName: 'ProductionDb', occurredAt: '2026-01-01T12:00:00Z', readAt: null, tenantId: 'tenant-a', subjectKind: 'backup_share', subjectId: 'share-1' },
-      { id: 'share-n2', eventId: 'ev-2', type: 'backup_share_extended', subjectName: 'AnalyticsDb', occurredAt: '2026-01-01T13:00:00Z', readAt: null, tenantId: 'tenant-a', subjectKind: 'backup_share', subjectId: 'share-2' },
-      { id: 'share-n3', eventId: 'ev-3', type: 'backup_share_revoked', subjectName: 'ArchiveDb', occurredAt: '2026-01-01T14:00:00Z', readAt: null, tenantId: 'tenant-a', subjectKind: 'backup_share', subjectId: 'share-3' },
+      { ...first, id: 'share-n1', eventId: 'ev-1', type: 'backup_share_created', subjectName: 'ProductionDb', readAt: null, tenantId: 'tenant-a', subjectKind: 'backup_share', subjectId: 'share-1', severity: 'info', facts: {} },
+      { ...first, id: 'share-n2', eventId: 'ev-2', type: 'backup_share_extended', subjectName: 'AnalyticsDb', occurredAt: '2026-01-01T13:00:00Z', readAt: null, tenantId: 'tenant-a', subjectKind: 'backup_share', subjectId: 'share-2', severity: 'info', facts: {} },
+      { ...first, id: 'share-n3', eventId: 'ev-3', type: 'backup_share_revoked', subjectName: 'ArchiveDb', occurredAt: '2026-01-01T14:00:00Z', readAt: null, tenantId: 'tenant-a', subjectKind: 'backup_share', subjectId: 'share-3', severity: 'info', facts: {} },
     ]
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const { unmount } = render(
@@ -136,7 +139,13 @@ describe('in-app notifications', () => {
     expect(await screen.findByText(/Paylaşım oluşturuldu/)).toBeInTheDocument()
     expect(screen.getByText(/Paylaşım süresi uzatıldı/)).toBeInTheDocument()
     expect(screen.getByText(/Paylaşım iptal edildi/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'ProductionDb' })).toHaveAttribute('href', '/tenants/tenant-a/backup-shares')
+    await user.click(screen.getByRole('button', { name: 'ProductionDb' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Paylaşım oluşturuldu' })
+    expect(within(sheet).getByRole('link', { name: 'Paylaşımlara git' })).toHaveAttribute('href', '/tenants/tenant-a/backup-shares')
+    expect(within(sheet).getByText('ProductionDb')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paylaşım oluşturuldu' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'ProductionDb' })).toHaveFocus()
     unmount()
 
     const platformClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -146,12 +155,14 @@ describe('in-app notifications', () => {
       </AuthContext.Provider>
     )
     await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
-    expect(await screen.findByRole('link', { name: 'ProductionDb' })).toHaveAttribute('href', '/platform/shares')
+    await user.click(screen.getByRole('button', { name: 'ProductionDb' }))
+    const platformSheet = await screen.findByRole('dialog', { name: 'Paylaşım oluşturuldu' })
+    expect(within(platformSheet).getByRole('link', { name: 'Paylaşımlara git' })).toHaveAttribute('href', '/platform/shares')
   })
 
-  it('labels a demo request notification and links a PlatformAdmin to the demo requests page', async () => {
+  it('labels a demo request notification and opens a panel linking a PlatformAdmin to the demo requests page', async () => {
     const user = userEvent.setup()
-    records = [{ id: 'demo-n1', eventId: 'ev-d', type: 'demo_request_created', subjectName: 'Acme A.Ş.', occurredAt: '2026-01-01T12:00:00Z', readAt: null, tenantId: null, subjectKind: 'demo_request', subjectId: 'demo-1' }]
+    records = [{ ...first, id: 'demo-n1', type: 'demo_request_created', subjectName: 'Acme A.Ş.', tenantId: null, subjectKind: 'demo_request', subjectId: 'demo-1', severity: 'info', facts: {} }]
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     render(
       <AuthContext.Provider value={{ user: { userId: 'pa-1', displayName: 'Peter', role: 'PlatformAdmin', isPlatformAdmin: true } } as AuthContextValue}>
@@ -160,7 +171,9 @@ describe('in-app notifications', () => {
     )
     await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
     expect(await screen.findByText('Yeni demo talebi')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/demo-requests')
+    await user.click(screen.getByRole('button', { name: 'Acme A.Ş.' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Yeni demo talebi' })
+    expect(within(sheet).getByRole('link', { name: 'Demo taleplerine git' })).toHaveAttribute('href', '/platform/demo-requests')
   })
 
   it('lists every notification newest first whatever its type or read state, marks all as read, and shows the unread count', async () => {
@@ -187,22 +200,111 @@ describe('in-app notifications', () => {
     expect(apiRequest).not.toHaveBeenCalledWith('notifications/in-app/b/read', { method: 'POST' })
   })
 
-  it('links job, connection and agent notifications to their screens and marks the item read on click', async () => {
+  it('opens a panel for job, connection and agent notifications linking to their screens, and marks the item read on open', async () => {
     const user = userEvent.setup()
     const base = { ...first, tenantId: 'tenant-a' }
     records = [
       { ...base, id: 'j', subjectName: 'Gece yedegi', subjectKind: 'backup_job', subjectId: 'job-1' },
-      { ...base, id: 'c', type: 'quota_critical', subjectName: 'Depo', subjectKind: 'storage_connection', subjectId: 'conn-1' },
-      { ...base, id: 'g', type: 'agent_offline', subjectName: 'host-1', subjectKind: 'agent', subjectId: 'agent-1' },
+      { ...base, id: 'c', type: 'storage_capacity_critical', subjectName: 'Depo', subjectKind: 'storage_connection', subjectId: 'conn-1', severity: 'critical', facts: { percent: '93' } },
+      { ...base, id: 'g', type: 'agent_offline', subjectName: 'host-1', subjectKind: 'agent', subjectId: 'agent-1', facts: { minutes: '45' } },
     ]
     mount()
     await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
-    expect(await screen.findByRole('link', { name: 'Gece yedegi' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
-    expect(screen.getByRole('link', { name: 'Depo' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/conn-1')
-    expect(screen.getByRole('link', { name: 'host-1' })).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-1')
-    await user.click(screen.getByRole('link', { name: 'Gece yedegi' }))
+    await user.click(await screen.findByRole('button', { name: 'Gece yedegi' }))
+    const jobSheet = await screen.findByRole('dialog', { name: 'Yedekleme başarısız' })
+    expect(within(jobSheet).getByRole('link', { name: 'Yedek işine git' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/j/read', { method: 'POST' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yedekleme başarısız' })).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Depo' }))
+    const connectionSheet = await screen.findByRole('dialog', { name: 'Depolama kapasitesi kritik' })
+    expect(within(connectionSheet).getByRole('link', { name: 'Depolama bağlantısına git' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/conn-1')
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: 'host-1' }))
+    const agentSheet = await screen.findByRole('dialog', { name: 'Yedekleme bilgisayarı çevrimdışı' })
+    expect(within(agentSheet).getByRole('link', { name: 'Bilgisayara git' })).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-1')
+  })
+
+  it('shows what happened, when and where from for a failed backup, with no read-state row, and passes axe', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Sunucu A' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Yedekleme başarısız' })
+    expect(within(sheet).getByText('Zaman')).toBeInTheDocument()
+    expect(within(sheet).getByText('prod-pc')).toBeInTheDocument()
+    expect(within(sheet).getByText('Yedek işi')).toBeInTheDocument()
+    expect(within(sheet).getAllByText(/zaman aşımı/i).length).toBeGreaterThan(0)
+    expect(within(sheet).queryByText('Okunmadı')).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('link', { name: 'Yedek işine git' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/1/read', { method: 'POST' }))
+    expect(await axeViolations(sheet)).toEqual([])
+  })
+
+  it('shows IP and device for a suspicious login, hides mutating actions below desktop width, and recognizes the sign-in', async () => {
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    expect(within(sheet).getByText('IP adresi')).toBeInTheDocument()
+    expect(within(sheet).getByText('85.105.22.14')).toBeInTheDocument()
+    expect(within(sheet).getByText('Cihaz')).toBeInTheDocument()
+    const recognize = within(sheet).getByRole('button', { name: 'Bu bendim' })
+    expect(recognize.closest('div')).toHaveClass('max-lg:hidden')
+    expect(within(sheet).getByRole('link', { name: 'Oturumlara git' })).toHaveAttribute('href', '/account/sessions')
+    await user.click(recognize)
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/s1/recognize', { method: 'POST' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Şüpheli giriş etkinliği' })).not.toBeInTheDocument())
+  })
+
+  it('signs out the suspicious session only after confirmation', async () => {
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === 'notifications/in-app') return [...records] as never
+      if (path === 'auth/sessions') return [{ id: 'session-9', device: 'Mozilla/5.0 Chrome', ipAddress: '85.105.22.14', lastActivityAt: '2026-01-01T12:00:00Z', isCurrent: false }] as never
+      if (path.endsWith('/read')) return undefined as never
+      if (path.startsWith('auth/sessions/')) return undefined as never
+      throw new Error('Unexpected request')
+    })
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    await user.click(within(sheet).getByRole('button', { name: 'Oturumu sonlandır' }))
+    const confirmTitle = await screen.findByText('Oturum sonlandırılsın mı?', {}, { timeout: 5000 })
+    const confirm = confirmTitle.closest('[role="alertdialog"], [role="dialog"]') as HTMLElement
+    expect(confirm).not.toBeNull()
+    expect(apiRequest).not.toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' })
+    await user.click(within(confirm).getByRole('button', { name: 'Oturumu sonlandır' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' }))
+  })
+
+  it('gives every notification type a related-page target in the panel', async () => {
+    const user = userEvent.setup()
+    const cases: [string, string, string, string][] = [
+      ['backup_stale', 'backup_job', 'job-2', '/tenants/tenant-a/backup-jobs/job-2'],
+      ['backup_size_anomaly', 'backup_job', 'job-3', '/tenants/tenant-a/backup-jobs/job-3'],
+      ['replica_degraded', 'backup_job', 'job-4', '/tenants/tenant-a/backup-jobs/job-4'],
+      ['quota_critical', 'quota', 'tenant-a', '/tenants/tenant-a'],
+      ['backup_deletion_warning', 'tenant', 'tenant-a', '/tenants/tenant-a/backup-runs'],
+      ['test', 'channel', 'chan-1', '/tenants/tenant-a/settings'],
+      ['recipient_verification', 'channel', 'chan-2', '/tenants/tenant-a/settings'],
+      ['security_password_changed', 'user_security', 'user-a', '/account/security'],
+    ]
+    for (const [type, subjectKind, subjectId, href] of cases) {
+      records = [{ ...first, id: `id-${type}`, type, subjectName: `Konu ${type}`, tenantId: 'tenant-a', subjectKind, subjectId, severity: 'warning', facts: {} }]
+      mount()
+      await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+      await user.click(await screen.findByRole('button', { name: type.startsWith('security_') ? 'Hesap güvenliği' : `Konu ${type}` }))
+      const sheet = await screen.findAllByRole('dialog')
+      const detail = sheet.find((dialog) => within(dialog).queryByRole('link', { name: /git$/ }))
+      expect(detail, type).toBeDefined()
+      expect(within(detail!).getByRole('link', { name: /git$/ })).toHaveAttribute('href', href)
+      unmountAll()
+    }
   })
 
   it('shows an empty state, and an error state with a retry that recovers', async () => {
