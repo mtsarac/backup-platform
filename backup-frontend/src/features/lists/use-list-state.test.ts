@@ -50,3 +50,9 @@ it('caps oversized pages and ignores invalid page numbers', () => {
   expect(pageParam('2.5')).toBe(1)
   expect(pageParam('-1')).toBe(1)
 })
+
+it('reads a supported page size and falls back to the configured one', () => {
+  expect(parse('pageSize=50').pageSize).toBe(50)
+  expect(parse('pageSize=7').pageSize).toBe(25)
+  expect(parse('', { ...config, pageSize: 10 }).pageSize).toBe(10)
+})

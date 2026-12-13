@@ -71,11 +71,11 @@ describe('platform tenants list', () => {
   it('paginates through the URL and searches from page one', async () => {
     vi.mocked(api.getTenants).mockResolvedValue(paged([acme], { totalCount: 60, pageSize: 25 }))
     renderPlatform(<PlatformTenantsPage />, { path: '/platform/tenants?page=2' })
-    expect(await screen.findByText('60 kayıt · Sayfa 2 / 3')).toBeInTheDocument()
+    expect(await screen.findByText('26-50 / 60 kayıt')).toBeInTheDocument()
     expect(api.getTenants).toHaveBeenCalledWith({ page: 2, pageSize: 25 }, expect.any(AbortSignal))
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/tenants?page=3'))
-    await screen.findByText('60 kayıt · Sayfa 3 / 3')
+    await screen.findByText('51-60 / 60 kayıt')
     expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
     await userEvent.type(screen.getByRole('searchbox', { name: "Çalışma alanı ara" }), 'acme')
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/tenants?search=acme'))

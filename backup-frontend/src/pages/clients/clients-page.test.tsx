@@ -87,20 +87,21 @@ it('searches by name; the search lives in the URL', async () => {
   expect(location()).toHaveTextContent('search=sat')
 })
 
-it('filters by connection state with the shared select; the filter lives in the URL', async () => {
+it('filters by connection state from the facet; the filter lives in the URL', async () => {
   mount()
   await ready()
-  await userEvent.click(screen.getByRole('combobox', { name: 'Durum' }))
-  await userEvent.click(await screen.findByRole('option', { name: 'Çevrimdışı' }))
+  await userEvent.click(screen.getAllByRole('button', { name: /^Durum/ })[0]!)
+  await userEvent.click(await screen.findByRole('button', { name: /Çevrimdışı/ }))
   expect(names()).toEqual(['Satış-PC'])
   expect(location()).toHaveTextContent('connectivity=offline')
 })
 
-it('asks for revoked computers only while the switch is on, and keeps the switch in the URL', async () => {
+it('asks for revoked computers only while the facet is on, and keeps it in the URL', async () => {
   vi.mocked(getAgents).mockImplementation(async (_tenant, _signal, includeRevoked) => includeRevoked ? [makeAgent('r', 'Eski-PC', 4, { status: 'Revoked' }), makeAgent('a', 'Muhasebe-PC', 1)] : [makeAgent('a', 'Muhasebe-PC', 1)])
   mount()
   await ready()
-  fireEvent.click(screen.getByRole('checkbox', { name: 'İptal edilenleri göster' }))
+  await userEvent.click(screen.getByRole('button', { name: /İptal edilenler/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Göster' }))
   expect(await screen.findByRole('link', { name: 'Eski-PC' })).toBeInTheDocument()
   expect(location()).toHaveTextContent('revoked=true')
   expect(getAgents).toHaveBeenLastCalledWith('tenant-a', expect.any(AbortSignal), true)
@@ -135,14 +136,14 @@ it('on a narrow screen the computers are cards and a menu sorts them', async () 
   expect(location()).toHaveTextContent('sort=name&dir=asc')
 })
 
-it('clicking the visible filter label opens the select once and chooses a value', async () => {
+it('opens the facet once and chooses a value', async () => {
   mount()
   await ready()
-  await userEvent.click(screen.getByText('Durum', { selector: 'label' }))
-  await userEvent.click(await screen.findByRole('option', { name: 'Çevrimdışı' }))
+  await userEvent.click(screen.getAllByRole('button', { name: /^Durum/ })[0]!)
+  await userEvent.click(await screen.findByRole('button', { name: /Çevrimdışı/ }))
   expect(names()).toEqual(['Satış-PC'])
-  expect(screen.queryByRole('option')).not.toBeInTheDocument()
-  expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Çevrimdışı')
+  expect(screen.queryByRole('button', { name: /Çevrimiçi/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Durum: Çevrimdışı/ })).toBeInTheDocument()
 })
 
 it('on a narrow screen it only shows: no add button, with or without computers', async () => {
@@ -158,6 +159,17 @@ it('on a narrow screen an empty tenant sees no add button', async () => {
   mount()
   expect(await screen.findByText('Henüz yedekleme bilgisayarı eklenmedi.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).not.toBeInTheDocument()
+})
+
+it('opens technical details from the row menu in the side panel', async () => {
+  mount()
+  await ready()
+  await userEvent.click(screen.getAllByRole('button', { name: /İşlemler/ })[0]!)
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+  const panel = await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' })
+  expect(within(panel).getByText('Bilgisayar kimliği')).toBeInTheDocument()
+  expect(within(panel).getByText('Windows')).toBeInTheDocument()
+  expect(within(panel).getByRole('button', { name: 'Platform kopyala' })).toBeInTheDocument()
 })
 
 it.each([true, false])('has no axe violations (large screen: %s)', async (large) => {

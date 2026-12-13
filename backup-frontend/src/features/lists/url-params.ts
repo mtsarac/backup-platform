@@ -5,6 +5,13 @@ export const LIST_PAGE_SIZE = 25
 
 export const MAX_PAGE = 100_000
 
+export const PAGE_SIZES = [10, 25, 50, 100] as const
+
+export function pageSizeParam(value: string, allowed: readonly number[] = PAGE_SIZES, fallback = LIST_PAGE_SIZE): number {
+  const size = Number(value)
+  return allowed.includes(size) ? size : fallback
+}
+
 export function pageParam(value: string): number {
   const page = Number(value)
   return Number.isInteger(page) && page >= 1 ? Math.min(page, MAX_PAGE) : 1

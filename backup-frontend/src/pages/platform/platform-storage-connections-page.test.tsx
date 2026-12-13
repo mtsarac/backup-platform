@@ -129,7 +129,7 @@ describe('platform storage targets list', () => {
     serve([managed], { totalCount: 60 })
     mount()
     await screen.findByText('Merkezi depolama')
-    expect(screen.getByText('60 kayıt · Sayfa 1 / 3')).toBeInTheDocument()
+    expect(screen.getByText('1-25 / 60 kayıt')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(location()).toBe('/platform/storage-connections?page=2'))
     await waitFor(() => expect(api.getPlatformConnections).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 25 }), expect.any(AbortSignal)))

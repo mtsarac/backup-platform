@@ -22,6 +22,7 @@ export interface Column<T> {
   readonly selfLabeled?: boolean
   readonly card?: CardRole
   readonly sortable?: boolean
+  readonly numeric?: boolean
 }
 
 export type SortDirection = 'asc' | 'desc'
@@ -66,7 +67,7 @@ function Cards<T>({ rows, columns, keyExtractor, className, caption }: ListProps
               {primaryFields.map((column) => (
                 <div key={column.key} className="min-w-0">
                   <dt className={cn('text-sm text-muted-foreground', column.selfLabeled && 'sr-only')}>{column.header}</dt>
-                  <dd className={cn('break-words text-body text-foreground', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
+                  <dd className={cn('break-words text-body text-foreground', column.numeric && 'tabular-nums', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
                 </div>
               ))}
             </dl>
@@ -77,7 +78,7 @@ function Cards<T>({ rows, columns, keyExtractor, className, caption }: ListProps
                 {secondaryFields.map((column) => (
                   <div key={column.key} className="min-w-0">
                     <dt className={cn('text-sm text-muted-foreground', column.selfLabeled && 'sr-only')}>{column.header}</dt>
-                    <dd className={cn('break-words text-body text-foreground', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
+                    <dd className={cn('break-words text-body text-foreground', column.numeric && 'tabular-nums', !column.selfLabeled && 'mt-0.5')}>{column.render(row)}</dd>
                   </div>
                 ))}
               </dl>
@@ -151,7 +152,7 @@ function Rows<T>({ rows, columns, keyExtractor, className, caption, sort }: List
             {rows.map((row) => (
               <TableRow key={keyExtractor(row)} className="group/row border-b border-border last:border-b-0 hover:bg-muted">
                 {columns.map((column) => (
-                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_button]:min-h-control [&_button]:py-1 [&_button]:text-sm', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
+                  <TableCell key={column.key} className={cn('px-3 py-2 align-top text-foreground [&_button]:min-h-control [&_button]:py-1 [&_button]:text-sm', column.numeric && 'text-right tabular-nums', column.card === 'actions' ? 'whitespace-nowrap [&_.flex-wrap]:flex-nowrap' : column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap', overflowing && column.card === 'actions' && 'bg-card group-hover/row:bg-muted', stuck(column))}>{column.render(row)}</TableCell>
                 ))}
               </TableRow>
             ))}

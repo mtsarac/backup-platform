@@ -19,7 +19,7 @@ function mount(path = '/platform/plans') {
   return renderPlatform(<PlatformPlansPage />, { path, route: '/platform/plans' })
 }
 function rowOf(name: string) {
-  const row = screen.getAllByRole('row').find((candidate) => within(candidate).queryAllByRole('cell')[0]?.textContent?.startsWith(name))
+  const row = screen.getAllByRole('row').find((candidate) => within(candidate).queryAllByRole('cell').some(cell => cell.textContent?.startsWith(name)))
   if (!row) throw new Error(`No row for ${name}`)
   return row
 }
@@ -80,11 +80,12 @@ describe('platform plans page states', () => {
 })
 
 describe('platform plans list', () => {
-  it('places İşlemler as the trailing column after Teknik ayrıntılar on desktop', async () => {
+  it('places İşlemler as the trailing column and keeps technical details in its row menu', async () => {
     mount()
     const table = await screen.findByRole('table', { name: 'Planlar' })
     const headers = within(table).getAllByRole('columnheader').map((header) => header.textContent)
-    expect(headers.slice(-2)).toEqual(['Teknik ayrıntılar', 'İşlemler'])
+    expect(headers.at(-1)).toBe('İşlemler')
+    expect(headers).not.toContain('Teknik ayrıntılar')
   })
 
   it('shows decimal GB and tenant count, with exact bytes and policy references in collapsed details and no system mutations', async () => {
@@ -93,10 +94,12 @@ describe('platform plans list', () => {
     const fiveRow = rowOf('5 GB')
     expect(within(fiveRow).getAllByText('5 GB')).toHaveLength(2)
     expect(within(fiveRow).queryByText('5000000000')).not.toBeInTheDocument()
-    await userEvent.click(within(fiveRow).getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(within(fiveRow).getByRole('region', { name: 'Teknik ayrıntılar' }))
-    expect(details.getByText('5000000000')).toBeVisible()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    await userEvent.click(within(fiveRow).getByRole('button', { name: actionName('İşlemler', '5 GB') }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const panel = await screen.findByRole('dialog')
+    expect(within(panel).getByText('5000000000')).toBeVisible()
+    expect(within(panel).getByRole('button', { name: 'Limit (bayt) kopyala' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
     expect(within(fiveRow).getByText('3')).toBeInTheDocument()
     const customRow = rowOf('Özel 2,5')
     expect(within(customRow).getByText('2,5 GB')).toBeInTheDocument()
@@ -105,27 +108,30 @@ describe('platform plans list', () => {
     const legacyRow = rowOf('Legacy Unlimited')
     expect(within(legacyRow).getByText(/(?:Sınırsız|Limitsiz)/)).toBeInTheDocument()
     expect(within(legacyRow).queryByRole('button', { name: /düzenle|etkinleştir|devre dışı bırak/i })).not.toBeInTheDocument()
-    expect(within(legacyRow).getByText('Sistem planı; salt okunur.')).toBeInTheDocument()
-    expect(api.getPlans).toHaveBeenCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
+    await userEvent.click(within(legacyRow).getByRole('button', { name: actionName('İşlemler', 'Legacy Unlimited') }))
+    expect(await screen.findByRole('menuitem', { name: 'Sistem planı; salt okunur.' })).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Escape}')
+    expect(api.getPlans).toHaveBeenCalledWith({ page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal))
   })
 
   it('filters by enabled state and searches from page one through the URL', async () => {
     vi.mocked(api.getPlans).mockResolvedValue(paged([five], { totalCount: 60, pageSize: 25 }))
     mount('/platform/plans?page=2')
-    await screen.findByText('60 kayıt · Sayfa 2 / 3')
-    await userEvent.click(screen.getByRole('combobox', { name: 'Durum' }))
-    await userEvent.click(await screen.findByRole('option', { name: 'Etkin' }))
+    await screen.findByText('26-50 / 60 kayıt')
+    await userEvent.click(screen.getAllByRole('button', { name: /^Durum/ })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: /^Etkin/ }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/plans?enabled=true'))
-    expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', page: 1, pageSize: 25 }, expect.any(AbortSignal))
+    expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal))
     await userEvent.type(screen.getByRole('searchbox', { name: 'Plan ara' }), '5')
-    await waitFor(() => expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', search: '5', page: 1, pageSize: 25 }, expect.any(AbortSignal)))
+    await waitFor(() => expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', search: '5', page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal)))
   })
 
-  it('sends a sortable column to the server', async () => {
+  it('sends a sortable column to the server and starts sorted by storage limit ascending', async () => {
     mount()
     await screen.findByText('Legacy Unlimited')
+    expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal))
     await userEvent.click(screen.getByRole('button', { name: /Depolama sınırı/ }))
-    await waitFor(() => expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal)))
+    await waitFor(() => expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'desc' }, expect.any(AbortSignal)))
   })
 
   it.each([false, true])('clears every filter from the filter section with rows present: %s', async (hasRows) => {
@@ -133,13 +139,11 @@ describe('platform plans list', () => {
     mount('/platform/plans?search=missing&enabled=false&page=2')
     if (hasRows) await screen.findByText('5 GB', { selector: 'span.font-medium' })
     else await screen.findByText('Filtreye uygun plan bulunamadı.')
-    const clear = screen.getByRole('button', { name: 'Filtreleri temizle' })
-    if (hasRows) expect(within(screen.getByRole('region', { name: 'Plan filtreleri' })).getByRole('button', { name: 'Filtreleri temizle' })).toBe(clear)
-    await userEvent.click(clear)
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/platform/plans'))
     expect(screen.getByRole('searchbox', { name: 'Plan ara' })).toHaveValue('')
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Tümü')
-    expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
+    expect(screen.getAllByRole('button', { name: /^Durum/ })[0]).toHaveTextContent('Durum')
+    expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal))
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
   })
 })
