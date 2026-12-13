@@ -58,7 +58,7 @@ public sealed class DirectDownloadSignalsTests
     [Fact]
     public void OfferWithoutMdnsCandidateOrWithoutClientAddressIsUnchanged()
     {
-        var plain = Head + "a=candidate:1 1 udp 2113937151 192.168.1.25 54321 typ host\r\n" + Tail;
+        var plain = Head + "a=candidate:1 1 udp 2113937151 192.0.2.25 54321 typ host\r\n" + Tail;
         Assert.Equal(plain, DirectDownloadSignals.WithObservedHostCandidates(plain, IPAddress.Parse("192.168.122.1")));
         Assert.Equal(Head + Mdns + Tail, DirectDownloadSignals.WithObservedHostCandidates(Head + Mdns + Tail, null));
     }
