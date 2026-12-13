@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { render } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, createRoutesFromChildren, matchRoutes } from 'react-router-dom'
@@ -113,5 +114,21 @@ describe('Tenant sidebar', () => {
     const entry = within(nav().closest('aside')!).getByRole('link', { name: /Ada/ })
     expect(entry).toHaveAttribute('href', '/account')
     expect(entry).toHaveTextContent('Ayarlar')
+  })
+
+  it('collapses the desktop menu to icons, remembers it and keeps names for keyboard users', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    const view = render(<MemoryRouter><AppShell>{null}</AppShell></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Menüyü daralt' }))
+    expect(screen.getByRole('button', { name: 'Menüyü genişlet' })).toHaveAttribute('aria-expanded', 'false')
+    const menu = nav().closest('aside')!
+    const link = within(menu).getByRole('link', { name: 'Yedeklemeler' })
+    expect(within(menu).getByText('Yedeklemeler')).toHaveClass('sr-only')
+    expect(localStorage.getItem('backup-sidebar-collapsed')).toBe('1')
+    expect(link).toHaveAttribute('title', 'Yedeklemeler')
+    view.unmount()
+    render(<MemoryRouter><AppShell>{null}</AppShell></MemoryRouter>)
+    expect(screen.getByRole('button', { name: 'Menüyü genişlet' })).toBeInTheDocument()
   })
 })

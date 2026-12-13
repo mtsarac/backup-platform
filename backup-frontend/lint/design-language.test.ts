@@ -12,7 +12,7 @@ const work = mkdtempSync(path.join(tmpdir(), 'design-language-'))
 writeFileSync(path.join(work, '.oxlintrc.json'), JSON.stringify({
   plugins: ['react'],
   jsPlugins: [plugin],
-  rules: { 'design-language/no-raw-table': 'warn', 'design-language/no-base-control': 'warn', 'design-language/no-em-dash': 'warn', 'design-language/no-comments': 'warn' },
+  rules: { 'design-language/no-raw-table': 'warn', 'design-language/no-base-control': 'warn', 'design-language/no-em-dash': 'warn', 'design-language/no-comments': 'warn', 'design-language/no-literal-colors': 'warn', 'design-language/no-palette-classes': 'warn', 'design-language/no-decorative-effects': 'warn' },
 }))
 
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -103,5 +103,53 @@ const b = 1
 export const A = () => <a href="http://example.com">{'// not a comment'}{a}{b}</a>
 `
     expect(codes('comment-ok.tsx', source)).toEqual([])
+  })
+})
+
+describe('no-palette-classes', () => {
+  it.each([
+    ['plain', `<div className="bg-red-500" />`],
+    ['variant', `<div className="dark:text-slate-300" />`],
+    ['opacity', `<div className="border-black/50" />`],
+    ['conditional', `export const A = ({ on }) => <div className={on ? 'bg-blue-100' : 'p-2'} />`],
+    ['cn call', `import { cn } from '@/lib/utils'\nexport const A = ({ on }) => <div className={cn('p-2', on && 'text-green-600')} />`],
+  ])('warns on a palette class in a %s', (name, source) => {
+    expect(codes(`palette-${name}.tsx`, source)).toEqual([expect.stringContaining('no-palette-classes')])
+  })
+
+  it('accepts design token classes that share a palette name', () => {
+    expect(codes('palette-ok.tsx', `export const A = () => <div className="bg-neutral-subtle text-muted-foreground border-destructive/30 bg-background text-success" />`)).toEqual([])
+  })
+})
+
+describe('no-literal-colors', () => {
+  it.each([
+    ['hex class', `<div className="bg-[#ffffff]" />`],
+    ['rgb class', `<div className="text-[rgb(0,0,0)]" />`],
+    ['hex style', `<div style={{ color: '#fff' }} />`],
+    ['named style', `<div style={{ backgroundColor: 'red' }} />`],
+  ])('warns on a literal color in a %s', (name, source) => {
+    expect(codes(`literal-${name}.tsx`, source)).toEqual([expect.stringContaining('no-literal-colors')])
+  })
+
+  it('accepts token classes and variable-valued styles', () => {
+    expect(codes('literal-ok.tsx', `export const A = () => <div className="bg-background text-foreground" style={{ color: 'var(--foreground)', borderColor: 'currentColor' }} />`)).toEqual([])
+  })
+})
+
+describe('no-decorative-effects', () => {
+  it.each([
+    ['gradient', `<div className="bg-gradient-to-r" />`],
+    ['gradient stop', `<div className="from-muted to-background" />`],
+    ['backdrop blur', `<div className="backdrop-blur" />`],
+    ['blur', `<div className="blur-sm" />`],
+    ['shadow', `<div className="shadow-lg" />`],
+    ['drop shadow', `<div className="drop-shadow-md" />`],
+  ])('warns on a %s', (name, source) => {
+    expect(codes(`effect-${name}.tsx`, source)).toEqual([expect.stringContaining('no-decorative-effects')])
+  })
+
+  it('accepts flat surfaces and state transitions', () => {
+    expect(codes('effect-ok.tsx', `export const A = () => <div className="bg-muted border-border shadow-none transition-colors" />`)).toEqual([])
   })
 })

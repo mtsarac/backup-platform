@@ -11,11 +11,19 @@ const consequence = { what: 'Kanal kalıcı olarak silinir.', who: 'Bu kanala ba
 describe('ConfirmDialog', () => {
   it('states what happens, who is affected and whether it can be undone before the action can be taken', () => {
     render(<ConfirmDialog open onClose={() => {}} title="Silinsin mi?" consequence={consequence} pending={false} onConfirm={() => {}} confirmLabel="Sil" />)
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('Silinsin mi?')
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Silinsin mi?')
     for (const text of Object.values(consequence)) expect(screen.getByText(text)).toBeInTheDocument()
     expect(screen.getByText('Ne olacak?')).toBeInTheDocument()
     expect(screen.getByText('Kimleri etkiler?')).toBeInTheDocument()
     expect(screen.getByText('Geri alınabilir mi?')).toBeInTheDocument()
+  })
+  it('does not dismiss on Escape or an outside press', async () => {
+    const onClose = vi.fn()
+    render(<ConfirmDialog open onClose={onClose} title="Silinsin mi?" consequence={consequence} pending={false} onConfirm={() => {}} confirmLabel="Sil" />)
+    await userEvent.keyboard('{Escape}')
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(onClose).not.toHaveBeenCalled()
   })
   it('runs the action on confirm and offers cancel with initial focus', async () => {
     const onConfirm = vi.fn(); const onClose = vi.fn()

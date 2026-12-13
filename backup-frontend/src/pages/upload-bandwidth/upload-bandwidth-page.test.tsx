@@ -320,11 +320,11 @@ describe('upload bandwidth page', () => {
     expect(await screen.findByRole('table', { name: 'Bant genişliği profilleri' })).toBeInTheDocument()
     expect(row('Mesai')).toHaveTextContent('Pazartesi 09:00–18:00: 10 Mbit/sn')
     await rowAction('Mesai', 'Sil')
-    const dialog = await screen.findByRole('dialog', { name: /Mesai/ })
+    const dialog = await screen.findByRole('alertdialog', { name: /Mesai/ })
     expect(deleteBandwidthProfile).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Profili sil' }))
     await waitFor(() => expect(deleteBandwidthProfile).toHaveBeenCalledWith('tenant-a', 'profile-1'))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
   it('shows an error with a retry when the profiles cannot be loaded', async () => {

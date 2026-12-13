@@ -7,8 +7,8 @@ import { useFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
 
 export interface Crumb { label: string; to?: string }
 
-export function PageHeader({ title, description, crumbs, actions, meta }: {
-  title: ReactNode; description?: ReactNode; crumbs?: readonly Crumb[]; actions?: ReactNode; meta?: ReactNode
+export function PageHeader({ title, description, crumbs, actions, meta, tabs }: {
+  title: ReactNode; description?: ReactNode; crumbs?: readonly Crumb[]; actions?: ReactNode; meta?: ReactNode; tabs?: ReactNode
 }) {
   useLanguage()
   usePageTitle(typeof title === 'string' ? title : undefined)
@@ -23,11 +23,12 @@ export function PageHeader({ title, description, crumbs, actions, meta }: {
     </ol></nav>}
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl space-y-1">
-        <h1 ref={heading} tabIndex={-1} className="break-words outline-none text-xl font-semibold text-foreground">{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className="break-words text-2xl font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{title}</h1>
         {description && <p className="break-words text-sm text-muted-foreground">{description}</p>}
         {meta && <div data-slot="page-meta" className="flex flex-wrap items-center gap-2 pt-1">{meta}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
+    {tabs}
   </header>
 }

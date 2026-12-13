@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { AccountLink } from './account-link'
 import { SidebarFrame, type NavGroup } from './nav'
 
-export function PlatformSidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; onMobileClose?: () => void }) {
+export function PlatformSidebar({ mobileOpen, onMobileClose, collapsed = false }: { mobileOpen?: boolean; onMobileClose?: () => void; collapsed?: boolean }) {
   useLanguage()
   const groups: NavGroup[] = [
     { heading: tx("Genel bakış"), items: [{ label: tx("Platform özeti"), to: platformPaths.root, icon: LayoutDashboard, end: true }] },
@@ -30,5 +30,5 @@ export function PlatformSidebar({ mobileOpen, onMobileClose }: { mobileOpen?: bo
     ] },
     { items: [{ label: tx("Çalışma alanı arayüzüne dön"), to: '/', icon: ArrowLeft, end: true }] },
   ]
-  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} dialogLabel={tx("Platform menüsü")} label={tx("Platform gezinme menüsü")} brand={{ icon: ShieldCheck, title: tx("Platform yönetimi"), caption: tx("Tüm müşteriler") }} groups={groups} footer={<div className="space-y-2"><div className="px-3"><Badge tone="warning">{tx("PlatformAdmin")}</Badge></div><AccountLink /></div>} />
+  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} collapsed={collapsed} dialogLabel={tx("Platform menüsü")} label={tx("Platform gezinme menüsü")} brand={{ icon: ShieldCheck, title: tx("Platform yönetimi"), caption: tx("Tüm müşteriler") }} groups={groups} footer={<div className="space-y-2">{!collapsed && <div className="px-3"><Badge tone="warning">{tx("PlatformAdmin")}</Badge></div>}<AccountLink collapsed={collapsed} /></div>} />
 }

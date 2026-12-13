@@ -5,8 +5,9 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { AccountLink } from './account-link'
 import { SidebarFrame, type NavGroup } from './nav'
 import { tx, useLanguage } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
-export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; onMobileClose?: () => void }) {
+export function Sidebar({ mobileOpen, onMobileClose, collapsed = false }: { mobileOpen?: boolean; onMobileClose?: () => void; collapsed?: boolean }) {
   const { tenantId } = useTenant()
   const { user } = useAuth()
   useLanguage()
@@ -19,9 +20,12 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; o
     { label: tx("Depolama"), to: `${base}/storage`, icon: Gauge },
     { label: tx("Ayarlar"), to: `${base}/settings`, icon: SlidersHorizontal, activeFor: under('settings') },
   ] }]
+  const platformLink = user?.role === 'PlatformAdmin' && <Link to="/platform" title={collapsed ? tx("Platform yönetimi") : undefined} className={cn('flex min-h-control items-center gap-3 rounded-lg text-body text-foreground transition-colors hover:bg-sidebar-accent', collapsed ? 'justify-center px-0' : 'px-3')}>
+    <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className={collapsed ? 'sr-only' : undefined}>{tx("Platform yönetimi")}</span>
+  </Link>
   const footer = <div className="space-y-1">
-    {user?.role === 'PlatformAdmin' && <Link to="/platform" className="flex min-h-control items-center gap-3 rounded-lg px-3 text-body text-foreground transition-colors hover:bg-sidebar-accent"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />{tx("Platform yönetimi")}</Link>}
-    <AccountLink />
+    {platformLink}
+    <AccountLink collapsed={collapsed} />
   </div>
-  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} dialogLabel={tx("Ana menü")} label={tx("Ana gezinme")} brand={{ icon: DatabaseBackup, title: tx("backup-platform"), caption: tx("Yönetim Konsolu") }} groups={groups} footer={footer} />
+  return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} collapsed={collapsed} dialogLabel={tx("Ana menü")} label={tx("Ana gezinme")} brand={{ icon: DatabaseBackup, title: tx("backup-platform"), caption: tx("Yönetim Konsolu") }} groups={groups} footer={footer} />
 }

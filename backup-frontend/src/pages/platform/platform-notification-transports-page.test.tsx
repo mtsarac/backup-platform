@@ -100,7 +100,7 @@ describe('platform notification transports page', () => {
     expect(screen.queryByText(tx('Kayıtlı'), { exact: true })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Temizle' }))
     expect(api.clearEmailSecret).not.toHaveBeenCalled()
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     for (const part of ['Ne olacak?', 'Kimleri etkiler?', 'Geri alınabilir mi?']) expect(dialog).toHaveTextContent(part)
     serve(email())
     await user.click(screen.getByRole('button', { name: "Gizli değeri temizle" }))

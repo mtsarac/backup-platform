@@ -1,8 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
+import { AlertDialog, AlertDialogHeader, AlertDialogPopup, DialogBody, DialogFooter } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
-import { DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/components/ui/dialog-parts'
 import { controlClass } from '@/components/ui/form-styles'
 import { ErrorNotice } from '@/components/ui/notice'
 import type { ErrorDescription, ErrorScope } from '@/lib/api/failure-messages'
@@ -42,11 +41,11 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
   const [typed, setTyped] = useState('')
   const blocked = pending || confirmDisabled || (name !== undefined && typed !== name)
   function submit(event: FormEvent) { event.preventDefault(); event.stopPropagation(); if (!blocked) onConfirm() }
-  return <DialogPopup size="md" initialFocus={name === undefined ? cancelRef : undefined}>
-    <DialogHeader title={title} />
+  return <AlertDialogPopup size="md" initialFocus={name === undefined ? cancelRef : undefined}>
+    <AlertDialogHeader title={title} />
     <form onSubmit={submit} className="contents">
       <DialogBody>
-        <Dialog.Description render={<div />} className="text-sm"><Consequences consequence={consequence} /></Dialog.Description>
+        <AlertDialog.Description render={<div />} className="text-sm"><Consequences consequence={consequence} /></AlertDialog.Description>
         {children}
         {name !== undefined && <div className="space-y-1">
           <label htmlFor={inputId} className="block text-sm font-medium text-foreground">{tx("Onaylamak için adı yazın: {0}", { "0": name })}</label>
@@ -55,19 +54,19 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
         {error ? isDescribed(error) ? <ErrorNotice {...error} /> : <ErrorNotice error={error} scope={errorScope} /> : null}
       </DialogBody>
       <DialogFooter>
-        <Dialog.Close render={<Button ref={cancelRef} type="button" variant="outline" disabled={pending} />}>{tx("Vazgeç")}</Dialog.Close>
+        <AlertDialog.Close render={<Button ref={cancelRef} type="button" variant="outline" disabled={pending} />}>{tx("Vazgeç")}</AlertDialog.Close>
         <Button type="submit" variant={destructive ? 'destructive' : undefined} disabled={blocked}>{pending ? tx('İşleniyor…') : confirmLabel}</Button>
       </DialogFooter>
     </form>
-  </DialogPopup>
+  </AlertDialogPopup>
 }
 
 export function ConfirmDialog({ open, onClose, pending, ...body }: ConfirmProps) {
   useLanguage()
-  return <Dialog.Root open={open} onOpenChange={next => { if (!next && !pending) onClose() }} disablePointerDismissal={pending}>
-    <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/50" />
+  return <AlertDialog.Root open={open} onOpenChange={(next, details) => { if (!next && !pending && details.reason === 'close-press') onClose() }}>
+    <AlertDialog.Portal>
+      <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
       <Body pending={pending} {...body} />
-    </Dialog.Portal>
-  </Dialog.Root>
+    </AlertDialog.Portal>
+  </AlertDialog.Root>
 }

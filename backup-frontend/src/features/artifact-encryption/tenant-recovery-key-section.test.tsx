@@ -75,7 +75,7 @@ describe('tenant recovery public key', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı kaldır' }))
     expect(api.removeTenantRecoveryKey).not.toHaveBeenCalled()
-    const dialog = within(await screen.findByRole('dialog'))
+    const dialog = within(await screen.findByRole('alertdialog'))
     expect(dialog.getByRole('button', { name: 'Kaldır' })).toBeDisabled()
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Acme' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Kaldır' }))

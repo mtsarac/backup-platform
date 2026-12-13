@@ -182,7 +182,7 @@ it('archives only after the name is typed, then the job leaves the list', async 
   mount()
   fireEvent.click(await screen.findByRole('button', { name: 'Diğer' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Korunan veriyi kaldır…' }))
-  const dialog = within(await screen.findByRole('dialog'))
+  const dialog = within(await screen.findByRole('alertdialog'))
   expect(dialog.getByText('Yedekleriniz silinmez; bu iş artık çalışmaz ve listede görünmez.')).toBeInTheDocument()
   const confirm = dialog.getByRole('button', { name: 'Korunan veriyi kaldır' })
   expect(confirm).toBeDisabled()

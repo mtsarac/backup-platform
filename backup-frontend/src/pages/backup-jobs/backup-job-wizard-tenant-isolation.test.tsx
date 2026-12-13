@@ -69,7 +69,7 @@ describe('job connection picker tenant lifecycle', () => {
     void cache.refetchQueries({ queryKey: storageConnectionKeys.tenantList('tenant-a') })
     await waitFor(() => expect(lateRequest.signal).toBeDefined())
     await userEvent.click(screen.getByRole('button', { name: action }))
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Kaydedilmemiş değişiklikler')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Kaydedilmemiş değişiklikler')
     expect(cache.getQueryData(['tenant', 'tenant-a', 'backup-jobs', 'job-a'])).toBeDefined()
     await userEvent.click(screen.getByRole('button', { name: 'Değişiklikleri at' }))
     await waitFor(() => expect(screen.getByLabelText('İş adı')).toHaveValue(''))

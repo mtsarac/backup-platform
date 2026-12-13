@@ -256,7 +256,7 @@ describe('Manual replica repair frontend flow', () => {
     const repairButton = screen.getByRole('button', { name: /^onar$/i })
     await user.click(repairButton)
     expect(state.startRepairFn).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog')).toHaveTextContent('Kaynak kopya korunur.')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Kaynak kopya korunur.')
     await user.click(screen.getByRole('button', { name: 'Onarımı başlat' }))
 
     expect(state.startRepairFn).toHaveBeenCalledWith({

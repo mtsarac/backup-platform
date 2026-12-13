@@ -9,7 +9,15 @@ const classText = (value) => {
   if (value.type === 'JSXExpressionContainer') return classText(value.expression)
   if (value.type === 'TemplateLiteral') return value.quasis.map((q) => q.value.cooked ?? '').join(' ')
   if (value.type === 'CallExpression') return value.arguments.map(classText).join(' ')
+  if (value.type === 'LogicalExpression') return `${classText(value.left)} ${classText(value.right)}`
+  if (value.type === 'ConditionalExpression') return `${classText(value.consequent)} ${classText(value.alternate)}`
+  if (value.type === 'ArrayExpression') return value.elements.map(classText).join(' ')
   return ''
+}
+
+const classTokens = (node) => {
+  const attr = node.attributes?.find((a) => a.type === 'JSXAttribute' && a.name?.name === 'className')
+  return classText(attr?.value).split(/\s+/).filter(Boolean).map((t) => t.slice(t.lastIndexOf(':') + 1))
 }
 
 const looksLikeCard = (classes) => {
@@ -102,7 +110,51 @@ const noComments = {
   },
 }
 
+const PALETTE_CLASS = /^(?:bg|text|border|ring|outline|from|via|to|fill|stroke|shadow|divide|accent|caret|decoration|placeholder)-(?:(?:black|white)(?:\/\d+)?|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}(?:\/\d+)?)$/
+const LITERAL_COLOR = /(?:#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch|oklab|lab|lch)\()/i
+const DECORATIVE = [/^bg-gradient-/, /^bg-\[(?:linear|radial|conic)-gradient/, /^(?:from|via|to)-/, /^backdrop-blur/, /^blur(?:-|$)/, /^drop-shadow/, /^shadow(?!-none)(?:-|$)/]
+
+const classRule = (matches, message) => ({
+  meta: { type: 'problem', docs: { description: message } },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        if (classTokens(node).some(matches)) context.report({ node, message })
+      },
+    }
+  },
+})
+
+const noPaletteClasses = classRule((token) => PALETTE_CLASS.test(token), 'Use a design token class instead of a Tailwind palette class.')
+
+const noDecorativeEffects = classRule((token) => DECORATIVE.some((re) => re.test(token)), 'Gradients, blur and decorative shadows are not allowed. Use a flat token surface.')
+
+const noLiteralColors = {
+  meta: { type: 'problem', docs: { description: 'Use design token classes instead of literal colors' } },
+  create(context) {
+    const report = (node) => context.report({ node, message: 'Literal colors are not allowed. Use a design token.' })
+    return {
+      JSXOpeningElement(node) {
+        if (classTokens(node).some((token) => LITERAL_COLOR.test(token))) report(node)
+      },
+      JSXAttribute(node) {
+        if (node.name?.name !== 'style' || node.value?.type !== 'JSXExpressionContainer') return
+        const expression = node.value.expression
+        if (expression.type !== 'ObjectExpression') return
+        for (const property of expression.properties) {
+          if (property.type !== 'Property') continue
+          const key = property.key.name ?? property.key.value ?? ''
+          if (!/color|background|border|fill|stroke|shadow/i.test(String(key))) continue
+          const value = classText(property.value).trim()
+          if (!value || /^(?:var\(|inherit$|currentColor$|transparent$|none$)/.test(value)) continue
+          if (/^(?:#[0-9a-f]{3,8}|(?:rgb|hsl|oklch|oklab|lab|lch)\(|[a-z]+$)/i.test(value)) report(property)
+        }
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'design-language' },
-  rules: { 'no-raw-table': rawTag, 'no-base-control': baseControl, 'no-em-dash': noEmDash, 'no-comments': noComments },
+  rules: { 'no-raw-table': rawTag, 'no-base-control': baseControl, 'no-em-dash': noEmDash, 'no-comments': noComments, 'no-literal-colors': noLiteralColors, 'no-palette-classes': noPaletteClasses, 'no-decorative-effects': noDecorativeEffects },
 }

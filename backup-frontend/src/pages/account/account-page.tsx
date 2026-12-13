@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorNotice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Fact, Facts } from '@/components/ui/section'
+import { AccountTabs } from '@/pages/account/account-layout'
 import { useAuth } from '@/features/auth/use-auth'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
 import { apiRequest } from '@/lib/api/client'
@@ -46,7 +47,7 @@ export function AccountPage() {
   }
   const requested = deletion.data?.requested === true
   return <div className="space-y-6">
-    <PageHeader title={tx('Hesap')} description={tx('Oturum açtığınız hesabın bilgileri.')} />
+    <PageHeader title={tx('Hesap')} description={tx('Oturum açtığınız hesabın bilgileri.')} tabs={<AccountTabs />} />
     <Facts columns={1}><Fact label={tx('Görünen ad')}>{user?.displayName}</Fact></Facts>
     <div><Button variant="outline" disabled={busy} onClick={() => { void signOut() }}><LogOut aria-hidden="true" className="size-4" />{tx('Çıkış')}</Button></div>
     {error && <ErrorNotice {...error} />}
