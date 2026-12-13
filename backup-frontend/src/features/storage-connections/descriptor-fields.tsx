@@ -13,7 +13,7 @@ function configLabel(field: ConfigField, providerType?: string) {
     if (field.name === 'hostKeyFingerprint') return tx("Sunucunun güvenlik parmak izi (SHA256)")
     if (field.name === 'host') return tx("Sunucu adresi")
   }
-  if (providerType === 'local' && field.name === 'volume') return tx("Disk adı")
+  if (providerType === 'local' && field.name === 'volume') return tx("Disk adı veya klasör yolu")
   return tx(field.label)
 }
 

@@ -124,7 +124,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
         }
     }
 
-    private static void ValidateConfiguration(BackupExecutionConfiguration configuration)
+    private void ValidateConfiguration(BackupExecutionConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         if (!DatabaseEngineKeys.IsValid(configuration.Engine) || configuration.StagingReference != "default"
@@ -159,7 +159,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
             {
                 throw new ArgumentException("The destination storage provider is unsupported.");
             }
-            if (destination.StorageTarget is not null && (destination.StorageProvider != AgentStorageProviders.Local || !LocalVolumes.IsValidName(destination.StorageTarget)))
+            if (destination.StorageTarget is not null && (destination.StorageProvider != AgentStorageProviders.Local || !LocalVolumes.IsNamedTarget(destination.StorageTarget) && volumes?.IsValidTarget(destination.StorageTarget) != true))
             {
                 throw new ArgumentException("The destination storage target is invalid.");
             }

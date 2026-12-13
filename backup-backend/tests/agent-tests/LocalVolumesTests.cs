@@ -31,4 +31,29 @@ public sealed class LocalVolumesTests
         Assert.Null(volumes.Resolve("unknown"));
         Assert.Null(LocalVolumes.None.Resolve("external-ssd"));
     }
+
+    [Fact]
+    public void An_absolute_path_resolves_through_the_path_resolver_only()
+    {
+        var chosen = Provider("chosen");
+        var path = Path.Combine(Path.GetTempPath(), "chosen");
+        var volumes = new LocalVolumes(null, new Dictionary<string, BackupPlatform.StorageProviders.Abstractions.IStorageProvider>(),
+            candidate => candidate == path ? chosen : null);
+
+        Assert.Same(chosen, volumes.Resolve(path));
+        Assert.Null(volumes.Resolve(Path.Combine(Path.GetTempPath(), "other")));
+        Assert.Null(LocalVolumes.None.Resolve(path));
+    }
+
+    [Theory]
+    [InlineData("external-ssd", true)]
+    [InlineData("local", true)]
+    [InlineData("unknown", true)]
+    [InlineData("../x", false)]
+    public void A_storage_target_is_a_volume_name_or_an_absolute_path(string target, bool valid)
+    {
+        var absolute = Path.Combine(Path.GetTempPath(), "disk");
+        Assert.Equal(valid, LocalVolumes.None.IsValidTarget(target));
+        Assert.False(LocalVolumes.None.IsValidTarget(absolute));
+    }
 }
