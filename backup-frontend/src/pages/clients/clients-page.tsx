@@ -19,21 +19,36 @@ import { compareDate, compareNumber, compareText } from '@/features/lists/compar
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { formatDateTime } from '@/lib/format'
+import { headerBadge, type ProtectionRow } from '@/features/dashboard/protection'
+import { useJobRows } from '@/pages/dashboard/use-protection'
 
 const connectivities = ['online', 'offline', 'unknown'] as const
 const listConfig = {
   search: true,
   filters: { connectivity: connectivities, revoked: ['true'] },
-  sort: { first: { name: 'asc', status: 'asc', lastSeen: 'desc', enrolled: 'desc' }, default: { key: 'enrolled', dir: 'desc' } },
+  sort: { first: { name: 'asc', status: 'asc', platform: 'asc', version: 'asc', lastSeen: 'desc', jobs: 'desc', protection: 'asc', enrolled: 'desc' }, default: { key: 'enrolled', dir: 'desc' } },
 } as const
 
 const agentName = (agent: Agent) => agent.hostName ?? tx('Adsız bilgisayar')
 const statusRank = (agent: Agent) => agent.status === 'Revoked' ? connectivities.length : connectivities.indexOf(agent.connectivity)
+const protectionRank = (rows: readonly ProtectionRow[]) => {
+  const badge = headerBadge(rows)
+  return badge === 'attention' ? 0 : badge === 'first' ? 1 : badge === 'current' ? 2 : 3
+}
 const comparators = {
   name: (a: Agent, b: Agent) => compareText(agentName(a), agentName(b)),
   status: (a: Agent, b: Agent) => compareNumber(statusRank(a), statusRank(b)),
+  platform: (a: Agent, b: Agent) => compareText(a.platform ?? '', b.platform ?? ''),
+  version: (a: Agent, b: Agent) => compareText(a.agentVersion ?? '', b.agentVersion ?? ''),
   lastSeen: (a: Agent, b: Agent) => compareDate(a.lastSeenAt, b.lastSeenAt),
   enrolled: (a: Agent, b: Agent) => compareDate(a.enrolledAt, b.enrolledAt),
+}
+function protectionBadge(rows: readonly ProtectionRow[]) {
+  const badge = headerBadge(rows)
+  if (badge === 'attention') return <StatusBadge variant="error">{tx('Dikkat gerekiyor')}</StatusBadge>
+  if (badge === 'first') return <StatusBadge variant="neutral">{tx('İlk yedek bekliyor')}</StatusBadge>
+  if (badge === 'current') return <StatusBadge variant="success">{tx('Korunuyor')}</StatusBadge>
+  return <span className="text-muted-foreground">{tx('İş yok')}</span>
 }
 
 function agentDetails(agent: Agent) {
@@ -58,11 +73,21 @@ export function ClientsPage() {
   const { connectivity, revoked } = state.filters
   const query = useAgents(tenantId, Boolean(revoked))
   const [addingTenant, setAddingTenant] = useState<string | null>(null)
+  const protection = useJobRows(tenantId)
+  const jobsByAgent = new Map<string, ProtectionRow[]>()
+  for (const row of protection.rows) jobsByAgent.set(row.job.agentId, [...(jobsByAgent.get(row.job.agentId) ?? []), row])
+  const jobsFor = (agent: Agent) => jobsByAgent.get(agent.agentId) ?? []
   const all = query.data ?? []
+  const mergedComparators = {
+    ...comparators,
+    jobs: (a: Agent, b: Agent) => compareNumber(jobsFor(a).length, jobsFor(b).length),
+    protection: (a: Agent, b: Agent) => compareNumber(protectionRank(jobsFor(a)), protectionRank(jobsFor(b))),
+  }
   const list = useClientList(all, state, {
     searchText: agentName,
     filters: { connectivity: agent => agent.connectivity === connectivity },
-    comparators, tieBreak: (a, b) => compareText(agentName(a), agentName(b)) || compareText(a.agentId, b.agentId), pageSize: state.pageSize,
+    comparators: mergedComparators,
+    tieBreak: (a, b) => compareText(agentName(a), agentName(b)) || compareText(a.agentId, b.agentId), pageSize: state.pageSize,
   })
   const labels: Record<string, string> = { all: tx("Tümü"), online: tx("Çevrimiçi"), offline: tx("Çevrimdışı"), unknown: tx("Bilinmiyor") }
   const count = (value: string) => value === 'all' ? all.length : all.filter(agent => agent.connectivity === value).length
@@ -79,7 +104,11 @@ export function ClientsPage() {
   const columns: Column<Agent>[] = [
     { key: 'name', header: tx('Bilgisayar'), sortable: true, card: 'title', wrap: true, render: (agent) => <Link className={linkClass} to={`/tenants/${tenantId}/agents/${agent.agentId}`}>{agentName(agent)}</Link> },
     { key: 'status', card: 'status', header: tx('Durum'), sortable: true, render: (agent) => agent.status === 'Revoked' ? <StatusBadge domain="agent" status="Revoked" /> : <div className="flex flex-wrap items-center gap-1.5"><StatusBadge domain="agent" status={agent.connectivity} />{agent.status !== 'Active' && <StatusBadge domain="agent" status={agent.status} />}</div> },
+    { key: 'platform', header: tx('Platform'), sortable: true, render: (agent) => agent.platform || '-' },
+    { key: 'version', header: tx('Sürüm'), sortable: true, render: (agent) => agent.agentVersion ?? '-' },
     { key: 'lastSeen', header: tx('Son görülme'), sortable: true, render: (agent) => agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı') },
+    { key: 'jobs', header: tx('İş sayısı'), sortable: true, numeric: true, render: (agent) => jobsFor(agent).length },
+    { key: 'protection', header: tx('Koruma'), sortable: true, render: (agent) => protectionBadge(jobsFor(agent)) },
     { key: 'enrolled', header: tx('Eklenme'), sortable: true, render: (agent) => <RelativeTime value={agent.enrolledAt} /> },
   ]
   const empty = query.data?.length === 0

@@ -18,10 +18,20 @@ import * as jobsApi from '@/features/backup-jobs/api'
 import * as discoveryApi from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, supportedAgent } from '@/features/discovery/test-fixtures'
 import { setViewport } from '@/test/viewport'
+import * as uploadApi from '@/features/upload-bandwidth/api'
+import * as dashboardApi from '@/features/dashboard/api'
+import * as backupsApi from '@/features/backups/api'
+import * as localDisksApi from '@/features/local-disks/api'
+import * as fileBrowseApi from '@/features/file-browsing/api'
 
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Test' } }))
-vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: vi.fn() }))
+vi.mock('@/features/backup-jobs/api', () => ({ getBackupJobs: vi.fn(), getHealthTimeline: vi.fn() }))
 vi.mock('@/features/discovery/api', () => ({ getDiscoveryAgents: vi.fn(), getDiscoveryInstances: vi.fn(), getDiscoveryInstance: vi.fn() }))
+vi.mock('@/features/upload-bandwidth/api', () => ({ getUploadBandwidth: vi.fn(), setUploadBandwidth: vi.fn() }))
+vi.mock('@/features/dashboard/api', () => ({ getHealthSummary: vi.fn() }))
+vi.mock('@/features/backups/api', () => ({ getBackups: vi.fn(), getBackup: vi.fn() }))
+vi.mock('@/features/local-disks/api', () => ({ getLocalDisks: vi.fn(), createLocalDisk: vi.fn(), deleteLocalDisk: vi.fn() }))
+vi.mock('@/features/file-browsing/api', () => ({ createFileBrowse: vi.fn(), getFileBrowse: vi.fn() }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', () => ({ getAgentDistribution: vi.fn(), getAgents: vi.fn(), getAgent: vi.fn(), revokeAgent: vi.fn(), getEnrollmentPolicy: vi.fn(), setEnrollmentPolicy: vi.fn(), getEnrollmentTokens: vi.fn(), getEnrollmentTokenStatus: vi.fn(), createEnrollmentToken: vi.fn(), revokeEnrollmentToken: vi.fn() }))
 
@@ -45,6 +55,11 @@ beforeEach(() => {
   vi.mocked(api.getAgentDistribution).mockResolvedValue({ serverUrl: 'https://backend.example:7443', packages: { 'win-x64': true, 'linux-x64': true, 'win-x64-setup': true } })
   Object.assign(tenancy, { tenantId: 'tenant-a' })
   vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([])
+  vi.mocked(jobsApi.getHealthTimeline).mockResolvedValue({ jobs: [] } as never)
+  vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 1000, maximumBytesPerSecond: 1_000_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [], jobs: [] })
+  vi.mocked(dashboardApi.getHealthSummary).mockResolvedValue({ jobs: [] } as never)
+  vi.mocked(backupsApi.getBackups).mockResolvedValue({ totalCount: 0, items: [] } as never)
+  vi.mocked(backupsApi.getBackup).mockResolvedValue(undefined as never)
   vi.mocked(discoveryApi.getDiscoveryAgents).mockResolvedValue({ items: [] })
   vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [] })
   vi.mocked(api.getAgents).mockResolvedValue([agent])
@@ -60,7 +75,7 @@ beforeEach(() => {
 })
 
 describe('Backup computers list', () => {
-  it('leads with name, online state and last seen, and keeps platform, version, id and capabilities out of the list', async () => {
+  it('leads with name, online state, platform, version and last seen, and keeps id and capabilities out of the list', async () => {
     const threeHoursAgo = new Date(Date.now() - 3 * 3_600_000).toISOString()
     vi.mocked(api.getAgents).mockResolvedValue([{ ...agent, lastSeenAt: threeHoursAgo }])
     mount(<ClientsPage />)
@@ -70,7 +85,8 @@ describe('Backup computers list', () => {
     const row = link.closest('tr')!
     expect(within(row).getByText('Çevrimiçi')).toBeInTheDocument()
     expect(within(row).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining('2026'))
-    for (const hidden of ['Windows', '1.2.0', 'agent-a', /yetenek/]) expect(within(row).queryByText(hidden)).not.toBeInTheDocument()
+    for (const shown of ['Windows', '1.2.0']) expect(within(row).getByText(shown)).toBeInTheDocument()
+    for (const hidden of ['agent-a', /yetenek/]) expect(within(row).queryByText(hidden)).not.toBeInTheDocument()
     expect(api.getAgents).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal), false)
   })
 
@@ -84,7 +100,7 @@ describe('Backup computers list', () => {
     await userEvent.click(screen.getByRole('button', { name: /İptal edilenler/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Göster' }))
     expect(await screen.findByRole('link', { name: 'Revoked host' })).toBeInTheDocument()
-    expect(api.getAgents).toHaveBeenLastCalledWith('tenant-a', expect.any(AbortSignal), true)
+    expect(api.getAgents).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal), true)
   })
 
   it('shows one status for a revoked computer, and lifecycle beside connectivity for a disabled one', async () => {
@@ -108,7 +124,7 @@ describe('Backup computers list', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(within(card).getByText('Çevrimiçi')).toBeInTheDocument()
     expect(within(card).getByText('Son görülme')).toBeInTheDocument()
-    expect(within(card).queryByText('Windows')).not.toBeInTheDocument()
+    expect(within(card).getByText('Windows')).toBeInTheDocument()
   })
 
   it('does not offer enrollment on a phone', async () => {
@@ -161,7 +177,29 @@ describe('Backup computers list', () => {
   })
 })
 
+it('opens a section from the URL and loads only the active tab', async () => {
+  vi.mocked(localDisksApi.getLocalDisks).mockResolvedValue([])
+  mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a?tab=disks')
+  expect(await screen.findByRole('region', { name: 'Yerel diskler' })).toBeVisible()
+  expect(discoveryApi.getDiscoveryInstances).not.toHaveBeenCalled()
+  expect(jobsApi.getBackupJobs).not.toHaveBeenCalled()
+  expect(backupsApi.getBackups).not.toHaveBeenCalled()
+})
+
 describe('Backup computer page', () => {
+  const openTab = async (name: string) => userEvent.click(await screen.findByRole('tab', { name }))
+
+  it('has no detectable accessibility violations on the computer tabs', async () => {
+    vi.mocked(fileBrowseApi.createFileBrowse).mockResolvedValue({ status: 'completed', entries: [] } as never)
+    for (const tab of ['Veritabanları', 'Yedekleme işleri', 'Kaynaklar', 'Diskler']) {
+      const { container, unmount } = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+      await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
+      await openTab(tab)
+      const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
+      expect(result.violations).toEqual([])
+      unmount()
+    }
+  })
   it('has no detectable accessibility violations on the computer page', async () => {
     const { container } = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
@@ -174,11 +212,13 @@ describe('Backup computer page', () => {
     vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [makeInstance(), makeInstance({ id: 'inst-2', displayName: 'Kilitli sunucu', access: 'CredentialsRequired' })] })
     vi.mocked(discoveryApi.getDiscoveryInstance).mockResolvedValue(makeDetail({ databases: [makeDatabase({ name: 'ERP' }), makeDatabase({ name: 'master', isSystem: true, fullBackup: 'Unsupported' })] }))
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await openTab('Veritabanları')
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarda bulunan veritabanları' }))
     expect(await section.findByText('ERP')).toBeVisible()
     expect(section.getByText('master')).toBeVisible()
-    expect(section.getByRole('link', { name: 'SQL Server (default)' })).toHaveAttribute('href', '/tenants/tenant-a/discovery/instances/inst-1')
-    expect(section.getByRole('link', { name: 'Kilitli sunucu' })).toBeVisible()
+    expect(section.getAllByText('SQL Server (default)').length).toBeGreaterThan(0)
+    expect(section.getByText('Kilitli sunucu')).toBeVisible()
+    expect(section.getByText('Liste alınamadı')).toBeVisible()
     expect(discoveryApi.getDiscoveryInstances).toHaveBeenCalledWith('tenant-a', { agentId: 'agent-a' }, expect.any(AbortSignal))
     expect(discoveryApi.getDiscoveryInstance).not.toHaveBeenCalledWith('tenant-a', 'inst-2', expect.anything())
   })
@@ -188,9 +228,10 @@ describe('Backup computer page', () => {
     vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ access: 'Error', accessReasonCode: 'server_tls_unavailable' })] })
     vi.mocked(discoveryApi.getDiscoveryInstance).mockResolvedValue(makeDetail({ access: 'Error', accessReasonCode: 'server_tls_unavailable', databases: [makeDatabase({ name: 'ERP' })] }))
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await openTab('Veritabanları')
     const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarda bulunan veritabanları' }))
     expect(await section.findByText('ERP')).toBeVisible()
-    expect(section.getByText('Son bilinen liste')).toBeVisible()
+    expect(section.getAllByText('Son bilinen liste').length).toBeGreaterThan(0)
     expect(section.getByText('Veritabanları listelenemiyor; son başarılı aramadan kalan liste gösteriliyor.')).toBeVisible()
     expect(section.queryByText('Yedeklenemez')).not.toBeInTheDocument()
     expect(section.queryByText('Yedeklenebilir')).not.toBeInTheDocument()
@@ -199,7 +240,7 @@ describe('Backup computer page', () => {
   it('keeps platform, versions, identifiers and lifecycle in collapsed, copyable technical details', async () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
-    for (const value of ['agent-a', 'Windows', 'Windows Server', '1.2.0', '.NET 10']) expect(screen.queryByText(value)).not.toBeInTheDocument()
+    for (const value of ['agent-a', '.NET 10']) expect(screen.queryByText(value)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     const dialog = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
     for (const value of ['agent-a', 'Windows Server', '1.2.0', '.NET 10']) expect(dialog.getByText(value)).toBeVisible()
@@ -238,40 +279,44 @@ describe('Backup computer page', () => {
 
   it('shows only this computer\'s backup jobs', async () => {
     vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([
-      { id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null },
-      { id: 'job-2', name: 'Başka bilgisayarın işi', agentId: 'agent-z', enabled: true, lastRun: null, nextOccurrenceAt: null },
+      { id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 } },
+      { id: 'job-2', name: 'Başka bilgisayarın işi', agentId: 'agent-z', enabled: true, lastRun: null, nextOccurrenceAt: null, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 } },
     ] as never)
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await openTab('Yedekleme işleri')
     expect(await screen.findByText('Muhasebe')).toBeInTheDocument()
     expect(screen.queryByText('Başka bilgisayarın işi')).not.toBeInTheDocument()
   })
 
   it('sorts this computer’s jobs by newest creation and lets the reader sort by name', async () => {
     vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([
-      { id: 'a', name: 'Alfa', agentId: 'agent-a', enabled: true, createdAt: '2026-01-01T00:00:00Z' },
-      { id: 'b', name: 'Zeta', agentId: 'agent-a', enabled: true, createdAt: '2026-02-01T00:00:00Z' },
+      { id: 'a', name: 'Alfa', agentId: 'agent-a', enabled: true, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 }, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 'b', name: 'Zeta', agentId: 'agent-a', enabled: true, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 }, createdAt: '2026-02-01T00:00:00Z' },
     ] as never)
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
-    const section = within(await screen.findByRole('region', { name: 'Bu bilgisayarın yedekleme işleri' }))
+    await openTab('Yedekleme işleri')
+    const table = await screen.findByRole('table', { name: 'Bu bilgisayarın yedekleme işleri' })
+    const section = within(table)
     await section.findByRole('link', { name: 'Zeta' })
     const names = () => section.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]!.textContent)
     expect(names()).toEqual(['Zeta', 'Alfa'])
-    fireEvent.click(within(section.getByRole('columnheader', { name: 'Yedekleme işi' })).getByRole('button'))
+    fireEvent.click(within(section.getByRole('columnheader', { name: 'Ad' })).getByRole('button'))
     expect(names()).toEqual(['Alfa', 'Zeta'])
-    expect(section.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('searchbox')).toBeInTheDocument()
   })
 
   it('links each job to its details and lists the discovered databases only for a computer that can scan', async () => {
-    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null }] as never)
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, lastRun: null, nextOccurrenceAt: null, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 } }] as never)
     vi.mocked(api.getAgent).mockResolvedValue({ ...agent, capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported', version: null, metadata: null }] })
     const view = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await openTab('Yedekleme işleri')
     expect(await screen.findByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs/job-1')
-    expect(screen.queryByRole('link', { name: 'Bulunan veritabanı sunucuları' })).not.toBeInTheDocument()
     view.unmount()
     vi.mocked(api.getAgent).mockResolvedValue(agent)
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
-    expect(screen.queryByRole('region', { name: 'Bu bilgisayarda bulunan veritabanları' })).not.toBeInTheDocument()
+    await openTab('Veritabanları')
+    expect(screen.getByText('Bu bilgisayar veritabanı keşfini desteklemiyor.')).toBeInTheDocument()
   })
 
   it('tells the reader what to check when an active computer is offline, and says Bilinmiyor when the connection is unknown', async () => {
@@ -320,8 +365,9 @@ describe('Backup computer page', () => {
     const header = (await screen.findByRole('heading', { level: 1, name: 'SQL-01' })).closest('header')!
     expect(within(header).queryByText(/şimdi/)).not.toBeInTheDocument()
     expect(within(header).getByText(/Son görülme: .*\d{4}/)).toBeInTheDocument()
+    await openTab('Veritabanları')
+    expect(screen.getByText('Bilgisayar iptal edildiği için veritabanı listesi gösterilmiyor.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Bu bilgisayarda bulunan veritabanları' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Bulunan veritabanı sunucuları' })).not.toBeInTheDocument()
     expect(discoveryApi.getDiscoveryInstances).not.toHaveBeenCalled()
   })
 
@@ -329,17 +375,20 @@ describe('Backup computer page', () => {
     let revoked = false
     vi.mocked(api.getAgent).mockImplementation(async () => revoked ? { ...agent, status: 'Revoked', operationalStatus: 'Revoked' } : agent)
     vi.mocked(api.revokeAgent).mockImplementation(async () => { revoked = true })
-    vi.mocked(jobsApi.getBackupJobs).mockImplementation(async () => [{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, agentRevoked: revoked, lastRun: null, nextOccurrenceAt: '2026-11-20T02:00:00Z' }] as never)
+    vi.mocked(jobsApi.getBackupJobs).mockImplementation(async () => [{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 }, agentRevoked: revoked, lastRun: null, nextOccurrenceAt: '2026-11-20T02:00:00Z' }] as never)
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
-    const jobRow = (await screen.findByRole('link', { name: 'Muhasebe' })).closest('tr')!
-    expect(within(jobRow).getByText('Etkin')).toBeInTheDocument()
+    await openTab('Yedekleme işleri')
+    expect(within((await screen.findByRole('link', { name: 'Muhasebe' })).closest('tr')!).getByText('İlk yedek bekleniyor')).toBeInTheDocument()
+    await openTab('Özet')
     fireEvent.click(screen.getByRole('button', { name: 'Bilgisayar kaydını iptal et' }))
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'İptali onayla' }))
     const header = (await screen.findByRole('heading', { level: 1, name: 'SQL-01' })).closest('header')!
     await waitFor(() => expect(within(header).getByText('İptal edildi')).toBeInTheDocument())
     expect(within(header).queryByText('Çevrimiçi')).not.toBeInTheDocument()
-    await waitFor(() => expect(within(jobRow).getByText('Devre dışı')).toBeInTheDocument())
-    expect(within(jobRow).getByText('Zamanlanmadı')).toBeInTheDocument()
+    await openTab('Yedekleme işleri')
+    const jobRow = (await screen.findByRole('link', { name: 'Muhasebe' })).closest('tr')!
+    await waitFor(() => expect(within(jobRow).getByText('Bilgisayar iptal edildi')).toBeInTheDocument())
+    expect(within(jobRow).getAllByText('-').length).toBeGreaterThan(0)
   })
 })
 describe('Adding a computer from the new-computer page', () => {

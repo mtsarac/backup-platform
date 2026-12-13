@@ -1,62 +1,24 @@
-import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
-import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
-import { RelativeTime } from '@/components/data/relative-time'
-import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { linkClass } from '@/components/ui/form-styles'
-import { jobStatusLabel, type JobStatus } from '@/features/backup-jobs/job-status'
+import type { JobStatus } from '@/features/backup-jobs/job-status'
+import { comparators, jobColumns, jobDetails, statusFacet, statusFilterKeys, statusFilters } from '@/features/backup-jobs/job-list'
 import { engineLabels } from '@/features/discovery/status'
-import { compareDate, compareText } from '@/features/lists/compare'
+import { compareText } from '@/features/lists/compare'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
-import type { ProtectionRow } from '@/features/dashboard/protection'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
-import { formatDateTime } from '@/lib/format'
 import { useJobRows } from '@/pages/dashboard/use-protection'
 
-const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
-const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
-const statusVariant: Record<JobStatus, StatusBadgeVariant> = { revoked: 'neutral', attention: 'error', running: 'running', first: 'neutral', manual: 'neutral', paused: 'neutral', current: 'success' }
 const listConfig = {
   search: true,
   filters: { status: statusFilterKeys, agent: 'text', engine: 'text', revoked: ['true'] },
   sort: { first: { name: 'asc', agent: 'asc', last: 'desc', next: 'asc', created: 'desc' }, default: { key: 'created', dir: 'desc' } },
 } as const
-
-const nextAt = ({ job }: ProtectionRow) => job.enabled && !job.agentRevoked && job.schedule?.enabled !== false ? job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt : null
-const order = (by: (a: ProtectionRow, b: ProtectionRow) => number) => (a: ProtectionRow, b: ProtectionRow) =>
-  a.job.agentRevoked !== b.job.agentRevoked ? (a.job.agentRevoked ? Infinity : -Infinity)
-    : by(a, b)
-const comparators = {
-  name: order((a, b) => compareText(a.job.name, b.job.name)),
-  agent: order((a, b) => compareText(a.job.agentName, b.job.agentName)),
-  last: order((a, b) => compareDate(a.lastSuccessAt, b.lastSuccessAt)),
-  next: order((a, b) => compareDate(nextAt(a), nextAt(b))),
-  created: order((a, b) => compareDate(a.job.createdAt, b.job.createdAt)),
-}
-
-const statusLabel = (key: keyof typeof statusFilters) => key === 'inactive' ? tx('Pasif') : jobStatusLabel(statusFilters[key][0])
-
-function jobDetails(row: ProtectionRow) {
-  const { job } = row
-  return [
-    { label: tx('İş kimliği'), value: job.id },
-    { label: tx('Bilgisayar kimliği'), value: job.agentId },
-    { label: tx('Veritabanı'), value: job.configuration.database || '-' },
-    { label: tx('Veritabanı türü'), value: job.configuration.engine },
-    { label: tx('Sunucu'), value: job.configuration.host },
-    { label: tx('Bağlantı noktası'), value: String(job.configuration.port) },
-    { label: tx('Zamanlama'), value: job.schedule?.cronExpression ?? '-' },
-    { label: tx('Oluşturulma zamanı'), value: formatDateTime(job.createdAt) },
-  ]
-}
-
 export function BackupJobsPage() {
   useLanguage()
   const large = useLargeScreen()
@@ -85,21 +47,9 @@ export function BackupJobsPage() {
     comparators, tieBreak: (a, b) => compareText(a.job.name, b.job.name) || compareText(a.job.id, b.job.id), pageSize: state.pageSize,
   })
 
-  const muted = (row: ProtectionRow, node: ReactNode) => row.job.agentRevoked ? <span className="text-muted-foreground">{node}</span> : node
-  const columns: Column<ProtectionRow>[] = [
-    { key: 'name', header: tx('Ad'), sortable: true, card: 'title', wrap: true, render: row => <Link className={`font-medium ${linkClass}`} state={{ listSearch: urlSearch }} to={`${base}/backup-jobs/${encodeURIComponent(row.job.id)}`}>{row.job.name}</Link> },
-    { key: 'status', header: tx('Durum'), card: 'status', render: row => <StatusBadge variant={statusVariant[row.status]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge> },
-    { key: 'agent', header: tx('Bilgisayar'), sortable: true, render: row => muted(row, row.job.agentName ?? tx('Adsız bilgisayar')) },
-    { key: 'database', header: tx('Veritabanı'), render: row => muted(row, row.job.configuration.database || '-') },
-    { key: 'last', header: tx('Son yedek'), sortable: true, render: row => muted(row, <RelativeTime value={row.lastSuccessAt} />) },
-    { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, <RelativeTime value={nextAt(row)} />) },
-    { key: 'created', header: tx('Oluşturulma'), sortable: true, render: row => muted(row, <RelativeTime value={row.job.createdAt} />) },
-  ]
+  const columns = jobColumns({ base, listSearch: urlSearch, includeAgent: true })
   const facets: DataTableFacet[] = [
-    { key: 'status', label: tx('Durum'), value: status, onChange: value => state.setFilter('status', value), options: [
-      { value: '', label: tx('Tümü'), count: scope.length },
-      ...statusFilterKeys.map(key => ({ value: key, label: statusLabel(key), count: scope.filter(row => (statusFilters[key] as readonly JobStatus[]).includes(row.status)).length })),
-    ] },
+    statusFacet(scope, status, value => state.setFilter('status', value)),
     ...(computers.length > 1 ? [{ key: 'agent', label: tx('Bilgisayar'), value: agentId ?? '', onChange: (value: string) => state.setFilter('agent', value), options: [
       { value: '', label: tx('Tümü'), count: scope.length },
       ...computers.map(([id, name]) => ({ value: id, label: name, count: scope.filter(row => row.job.agentId === id).length })),
