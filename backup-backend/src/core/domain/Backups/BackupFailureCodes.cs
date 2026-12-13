@@ -26,6 +26,7 @@ public static class BackupFailureCodes
     public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
     public const string EncryptionRequired = "EncryptionRequired";
     public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
+    public const string ServerTlsUnavailable = "ServerTlsUnavailable";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
 
@@ -56,6 +57,7 @@ public static class BackupFailureCodes
         [StorageHostKeyMismatch] = false,
         [EncryptionRequired] = false,
         [ServerCertificateUntrusted] = false,
+        [ServerTlsUnavailable] = false,
         [AgentNotConfigured] = false,
         [StagingInvalid] = false,
         [SnapshotFailed] = true

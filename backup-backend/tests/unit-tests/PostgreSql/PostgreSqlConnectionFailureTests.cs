@@ -58,14 +58,14 @@ public sealed class PostgreSqlConnectionFailureTests
     }
 
     [Fact]
-    public void AServerWithoutTlsGetsItsOwnReasonAndAConfigurationCause()
+    public void AServerWithoutTlsGetsItsOwnReasonAndCause()
     {
         var error = new DatabaseProviderException(DatabaseFailureKind.ServerTlsUnavailable, "no TLS");
 
         var backup = PostgreSqlFailures.FromConnection(error);
         var restore = PostgreSqlRestoreProvider.Failure(error, RestoreFailureKind.PreCheckFailed, RestoreExecutionStage.PreparingTarget);
 
-        Assert.Equal(("server_tls_unavailable", BackupFailureCause.InvalidConfiguration), (backup.ReasonCode, backup.Cause));
+        Assert.Equal(("server_tls_unavailable", BackupFailureCause.ServerTlsUnavailable), (backup.ReasonCode, backup.Cause));
         Assert.Equal(("server_tls_unavailable", BackupFailureCause.InvalidConfiguration), (restore.ReasonCode, restore.Cause));
         Assert.Equal("server_tls_unavailable", BackupPlatform.BackupProviders.PostgreSql.Restore.PostgreSqlRestoreVerifier.ReasonFor(error, "unexpected"));
     }

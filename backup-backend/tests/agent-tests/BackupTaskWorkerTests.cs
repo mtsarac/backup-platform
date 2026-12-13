@@ -446,6 +446,7 @@ public sealed class BackupTaskWorkerTests
     [InlineData(BackupFailureKind.SqlBackupFailed, BackupFailureCause.PermissionDenied, "PermissionDenied")]
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.StagingInvalid, "StagingInvalid")]
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.ServerCertificateUntrusted, "ServerCertificateUntrusted")]
+    [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.ServerTlsUnavailable, "ServerTlsUnavailable")]
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.AgentNotConfigured, "AgentNotConfigured")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageAuthenticationFailed, "StorageAuthenticationFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageHostKeyMismatch, "StorageHostKeyMismatch")]

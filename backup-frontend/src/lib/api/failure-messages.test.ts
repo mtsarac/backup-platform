@@ -126,6 +126,12 @@ describe('error description', () => {
     }
   })
 
+  it('tells a server that cannot encrypt from a generic configuration failure', () => {
+    const message = failureMessage('ServerTlsUnavailable')
+    expect(message).toMatch(/şifreli bağlantıyı desteklemiyor/)
+    expect(message).not.toBe(failureMessage('InvalidConfiguration'))
+  })
+
   it('looks up a bare failure code in the scope too', () => {
     expect(failureMessage('NotClaimed', 'restore')).toContain('Hedef değiştirilmedi')
   })

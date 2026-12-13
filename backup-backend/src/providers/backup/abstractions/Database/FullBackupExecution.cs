@@ -95,6 +95,7 @@ public enum BackupFailureCause
     StorageHostKeyMismatch,
 
     ServerCertificateUntrusted,
+    ServerTlsUnavailable,
 
     AgentNotConfigured
 }

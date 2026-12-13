@@ -1,9 +1,11 @@
 extern alias AgentCore;
 
+using AgentCore::BackupPlatform.Agent.Core.Backup;
 using AgentCore::BackupPlatform.Agent.Core.Restore;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Local;
+using BackupPlatform.StorageProviders.Central;
 using Microsoft.Extensions.Logging.Abstractions;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.PostgreSql;
@@ -72,6 +74,23 @@ public sealed class PostgreSqlServerWithoutTlsIntegrationTests(PostgreSqlProvide
     {
         var report = await fixture.Backup.PreCheckFullBackupAsync(Encrypted(false), fixture.Credential,
             new FullBackupPreCheckRequest("postgres", staging: StagingArea.SameHost(fixture.DirectoryPath)), CancellationToken.None);
-        Assert.Contains(report.Items, item => item.ReasonCode == PostgreSqlReasons.ServerTlsUnavailable && item.Status == BackupPreCheckStatus.Failed);
+        var failed = Assert.Single(report.Items, item => item.ReasonCode == PostgreSqlReasons.ServerTlsUnavailable && item.Status == BackupPreCheckStatus.Failed);
+        Assert.Equal(BackupFailureCause.ServerTlsUnavailable, failed.Cause);
+    }
+
+    [Fact]
+    public async Task EncryptedBackupToCentralStorageReportsTheServerWithoutTls()
+    {
+        var centralRoot = Directory.CreateDirectory(Path.Combine(fixture.DirectoryPath, "central")).FullName;
+        var storage = new CentralStorageProvider(new CentralStorageOptions(centralRoot, "tenant-tls"));
+        var pipeline = new DatabaseBackupPipeline([fixture.Backup], [storage], new PassThroughArtifactPreparer(), NullLogger<DatabaseBackupPipeline>.Instance);
+        var request = new DatabaseBackupPipelineRequest(DatabaseEngineId.PostgreSql, Encrypted(false), fixture.Credential, "postgres",
+            StagingArea.SameHost(fixture.DirectoryPath), storage.Id, new StorageObjectKey("tenant-tls/postgres/source.dump"));
+
+        var result = await pipeline.RunFullBackupAsync(request, null, CancellationToken.None);
+
+        Assert.Equal(DatabaseBackupStatus.Failed, result.Status);
+        Assert.Equal(BackupFailureCause.ServerTlsUnavailable, result.Failure!.Cause);
+        Assert.Equal(PostgreSqlReasons.ServerTlsUnavailable, result.Failure.ReasonCode);
     }
 }
