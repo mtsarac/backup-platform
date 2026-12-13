@@ -2,13 +2,11 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListToolbar } from '@/features/lists/list-toolbar'
+import type { DataTableFacet } from '@/components/data/data-table'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { Button } from '@/components/ui/button'
 import { AccessDenied } from '@/components/auth/access-denied'
-import { Field } from '@/components/ui/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { isForbidden } from '@/lib/api/client'
 import { Notice } from '@/components/ui/notice'
@@ -48,41 +46,29 @@ export function PlatformStorageConnectionsPage() {
   const ownershipNames: Record<string, string> = { PlatformManaged: tx("Platform yönetimli"), TenantManaged: tx("Tenant yönetimli"), all: tx("Tümü") }
   const providerNames: Record<string, string> = { all: tx("Tümü"), ...Object.fromEntries((providers.data?.items ?? []).map((provider) => [provider.providerType, tx(provider.displayName)])) }
   const enabledNames: Record<string, string> = { all: tx("Tümü"), true: tx("Etkin"), false: tx("Devre dışı") }
-
+  const facets: DataTableFacet[] = [
+    { key: 'ownership', label: tx('Sahiplik'), value: ownershipFilter(ownership) ?? 'all', onChange: value => state.setFilter('ownership', value === 'PlatformManaged' ? '' : value), options: Object.entries(ownershipNames).map(([value, label]) => ({ value, label })) },
+    { key: 'providerType', label: tx('Depolama sağlayıcısı'), value: providerType || 'all', onChange: value => state.setFilter('providerType', value === 'all' ? '' : value), options: Object.entries(providerNames).map(([value, label]) => ({ value, label })) },
+    { key: 'enabled', label: tx('Durum'), value: enabled || 'all', onChange: value => state.setFilter('enabled', value === 'all' ? '' : value), options: Object.entries(enabledNames).map(([value, label]) => ({ value, label })) },
+  ]
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx("Depolama hedefi ara"), placeholder: tx("Ad, sağlayıcı veya çalışma alanı") },
+    facets,
+    extra: tenantId ? <span className="text-sm text-muted-foreground">{tx("Tek bir çalışma alanına göre filtrelendi.")}</span> : undefined,
+    onClear: state.filtering ? state.clear : undefined,
+  }
   return <div className="space-y-6">
     <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshCw className={`size-4 ${query.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />{tx("Yenile")}</Button>
       {large && <Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden="true" />{tx("Yönetilen hedef ekle")}</Button>}
     </div>
     <Notice tone="info">{tx(platformLockMeaning)}</Notice>
-    <ListToolbar state={state} label={tx("Depolama hedefi filtreleri")} total={data?.totalCount}
-      search={{ label: tx("Depolama hedefi ara"), placeholder: tx("Ad, sağlayıcı veya çalışma alanı") }}
-      footer={tenantId ? <span className="text-sm text-muted-foreground">{tx("Tek bir çalışma alanına göre filtrelendi.")}</span> : undefined}>
-      <Field label={tx("Sahiplik")}>{(control) =>
-        <Select value={ownershipFilter(ownership) ?? 'all'} onValueChange={(value) => state.setFilter('ownership', value === 'PlatformManaged' ? '' : String(value))}>
-          <SelectTrigger {...control}><SelectValue>{(value: string) => ownershipNames[value]}</SelectValue></SelectTrigger>
-          <SelectContent>{Object.entries(ownershipNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
-        </Select>}
-      </Field>
-      <Field label={tx("Depolama sağlayıcısı")}>{(control) =>
-        <Select value={providerType || 'all'} onValueChange={(value) => state.setFilter('providerType', value === 'all' ? '' : String(value))}>
-          <SelectTrigger {...control}><SelectValue>{(value: string) => providerNames[value] ?? value}</SelectValue></SelectTrigger>
-          <SelectContent>{Object.entries(providerNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
-        </Select>}
-      </Field>
-      <Field label={tx("Durum")}>{(control) =>
-        <Select value={enabled || 'all'} onValueChange={(value) => state.setFilter('enabled', value === 'all' ? '' : String(value))}>
-          <SelectTrigger {...control}><SelectValue>{(value: string) => enabledNames[value]}</SelectValue></SelectTrigger>
-          <SelectContent>{Object.entries(enabledNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
-        </Select>}
-      </Field>
-    </ListToolbar>
 
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} />
-      : <PlatformConnectionTable rows={data?.items ?? []} providers={providers.data?.items ?? []} ops={ops} showTenant sort={sortProps(state)} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+      : <PlatformConnectionTable rows={data?.items ?? []} providers={providers.data?.items ?? []} ops={ops} showTenant sort={sortProps(state)} toolbar={toolbar} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun depolama hedefi bulunamadı.")}
         onClearFilters={state.filtering ? state.clear : undefined}
-        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }} />}
+        pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }} />}
 
     {adding && <CreateManagedTargetDialog onClose={() => setAdding(false)} />}
   </div>

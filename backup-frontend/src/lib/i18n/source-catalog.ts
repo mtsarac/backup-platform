@@ -1651,7 +1651,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Tanımlı kota politikası bulunamadı.": {"tr":"Tanımlı kota politikası bulunamadı.","en":"No quota policies have been defined."},
   "Kota politikaları": {"tr":"Kota politikaları","en":"Quota policies"},
   "Politika ara": {"tr":"Politika ara","en":"Search policies"},
-  "Depolama hedefi filtreleri": {"tr":"Depolama hedefi filtreleri","en":"Storage destination filters"},
   "Kriterlere uygun depolama hedefi bulunamadı.": {"tr":"Kriterlere uygun depolama hedefi bulunamadı.","en":"No storage destinations match the criteria."},
   "“{0}” için reconcile tamamlandı: {1}.": {"tr":"“{0}” için tutarlılık denetimi tamamlandı: {1}.","en":"Reconciliation completed for “{0}”: {1}."},
   "sapma düzeltildi": {"tr":"sapma düzeltildi","en":"drift corrected"},

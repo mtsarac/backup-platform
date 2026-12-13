@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { chooseOption } from '@/test/select'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as platformApi from '@/features/platform/api'
@@ -35,8 +34,8 @@ const menuLabels = async (name: string) => {
   return items
 }
 async function choose(user: ReturnType<typeof userEvent.setup>, field: string, option: string | RegExp) {
-  await user.click(screen.getByRole('combobox', { name: field }))
-  await user.click(await screen.findByRole('option', { name: option }))
+  await user.click(screen.getAllByRole('button', { name: new RegExp(`^${field}`) })[0]!)
+  await user.click(await screen.findByRole('button', { name: option }))
 }
 async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(screen.getByRole('button', { name: actionName('İşlemler', name) }))
@@ -65,7 +64,7 @@ describe('platform storage targets list', () => {
     mount()
     expect(await screen.findByText('Merkezi depolama')).toBeInTheDocument()
     expect(api.getPlatformConnections).toHaveBeenCalledWith(expect.objectContaining({ ownership: 'PlatformManaged', page: 1, pageSize: 25 }), expect.any(AbortSignal))
-    expect(screen.getByRole('combobox', { name: 'Sahiplik' })).toHaveTextContent('Platform yönetimli')
+    expect(screen.getAllByRole('button', { name: /^Sahiplik/ })[0]).toHaveTextContent('Platform yönetimli')
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     const row = rowOf('Merkezi depolama')
     expect(row.getByText('Platform yönetimli')).toBeInTheDocument()
@@ -297,14 +296,12 @@ describe('platform storage targets list sorting', () => {
   const lastQuery = () => vi.mocked(api.getPlatformConnections).mock.lastCall?.[0]
 
   it('offers the backend sort keys only and sends the choice with the search and filters, back on page 1', async () => {
-    setViewport(false)
     const user = userEvent.setup()
     mount('/platform/storage-connections?enabled=true&page=2')
     await screen.findByText('Merkezi depolama')
-    const sort = screen.getByRole('combobox', { name: 'Sırala' })
-    expect(sort).toHaveTextContent('Oluşturulma, azalan')
+    expect(screen.getByRole('columnheader', { name: /Depolama sağlayıcısı/ })).toHaveAttribute('aria-sort', 'none')
     await user.type(screen.getByRole('searchbox', { name: 'Depolama hedefi ara' }), 'acme')
-    await chooseOption(user, sort, 'Depolama sağlayıcısı, artan')
+    await user.click(within(screen.getByRole('columnheader', { name: /Depolama sağlayıcısı/ })).getByRole('button'))
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', enabled: true, sort: 'provider', dir: 'asc', page: 1 }))
   })
 

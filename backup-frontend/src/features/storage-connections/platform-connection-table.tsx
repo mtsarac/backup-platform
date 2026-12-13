@@ -2,7 +2,7 @@ import { tx, useLanguage, currentLocale } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { Column, SortState } from '@/components/data/data-list'
-import { DataTable, type DataTablePagination } from '@/components/data/data-table'
+import { DataTable, type DataTablePagination, type DataTableToolbar } from '@/components/data/data-table'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { RelativeTime } from '@/components/data/relative-time'
@@ -17,8 +17,8 @@ import type { ConnectionOps } from './hooks'
 import type { ConnectionView, ProviderDescriptor } from './types'
 import { formatBytes } from '@/lib/format'
 
-export function PlatformConnectionTable({ rows, providers, ops, showTenant, emptyMessage, sort, isPending, error, onRetry, onClearFilters, emptyAction, pagination }: {
-  rows: readonly ConnectionView[]; providers: readonly ProviderDescriptor[]; ops: ConnectionOps; showTenant: boolean; emptyMessage: string; sort?: SortState
+export function PlatformConnectionTable({ rows, providers, ops, showTenant, emptyMessage, sort, toolbar, isPending, error, onRetry, onClearFilters, emptyAction, pagination }: {
+  rows: readonly ConnectionView[]; providers: readonly ProviderDescriptor[]; ops: ConnectionOps; showTenant: boolean; emptyMessage: string; sort?: SortState; toolbar?: DataTableToolbar
   isPending?: boolean; error?: unknown; onRetry?: () => void; onClearFilters?: () => void; emptyAction?: ReactNode; pagination?: DataTablePagination
 }) {
   useLanguage()
@@ -42,5 +42,5 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
     ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (row: ConnectionView) =>
       <ConnectionActions menu connection={row} descriptor={providers.find((provider) => provider.providerType === row.providerType)} ops={ops} /> }] : []),
   ]
-  return <DataTable caption={tx("Depolama hedefleri")} rows={rows} columns={columns} sort={sort} keyExtractor={(row) => row.id} emptyMessage={emptyMessage} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} emptyAction={emptyAction} pagination={pagination} />
+  return <DataTable caption={tx("Depolama hedefleri")} rows={rows} columns={columns} sort={sort} toolbar={toolbar} keyExtractor={(row) => row.id} emptyMessage={emptyMessage} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} emptyAction={emptyAction} pagination={pagination} />
 }
