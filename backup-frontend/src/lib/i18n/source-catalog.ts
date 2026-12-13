@@ -2848,7 +2848,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bilgisayar veya çalışma alanı": {"tr":"Bilgisayar veya çalışma alanı","en":"Computer or workspace"},
   "Kayıt durumu": {"tr":"Kayıt durumu","en":"Registration status"},
   "Henüz hiçbir çalışma alanına yedekleme bilgisayarı eklenmedi.": {"tr":"Henüz hiçbir çalışma alanına yedekleme bilgisayarı eklenmedi.","en":"No backup computer has been added to any workspace yet."},
-  "Bilgisayar sayfaları": {"tr":"Bilgisayar sayfaları","en":"Computer pages"},
   "Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.": {"tr":"Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.","en":"Platform Administrator is not a workspace role; memberships are managed from the workspace page."},
   "“{0}” kullanıcısı oluşturuldu.": {"tr":"“{0}” kullanıcısı oluşturuldu.","en":"User “{0}” was created."},
   "Yükleme hızı sınırı değiştirildi": {"tr":"Yükleme hızı sınırı değiştirildi","en":"Upload speed limit changed"},
