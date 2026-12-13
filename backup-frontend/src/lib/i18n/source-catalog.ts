@@ -72,6 +72,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Henüz depolama bağlantısı yok.": { tr: "Henüz depolama bağlantısı yok.", en: "There are no storage connections yet." },
   "Beni hatırla": { tr: "Beni hatırla", en: "Remember me" },
   "Oturumlarım": { tr: "Oturumlarım", en: "My sessions" },
+  "Oturumlar": { tr: "Oturumlar", en: "Sessions" },
   "Etkin oturumlarınızı görüntüleyin ve sonlandırın.": { tr: "Etkin oturumlarınızı görüntüleyin ve sonlandırın.", en: "View and end your active sessions." },
   "Tüm oturumları sonlandır": { tr: "Tüm oturumları sonlandır", en: "End all sessions" },
   "Bu oturum": { tr: "Bu oturum", en: "Current session" },
