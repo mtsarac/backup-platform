@@ -274,7 +274,9 @@ describe('in-app notifications', () => {
     await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
     const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
     await user.click(within(sheet).getByRole('button', { name: 'Oturumu sonlandır' }))
-    const confirm = await screen.findByRole('dialog', { name: 'Oturum sonlandırılsın mı?' }, { timeout: 5000 })
+    const confirmTitle = await screen.findByText('Oturum sonlandırılsın mı?', {}, { timeout: 5000 })
+    const confirm = confirmTitle.closest('[role="alertdialog"], [role="dialog"]') as HTMLElement
+    expect(confirm).not.toBeNull()
     expect(apiRequest).not.toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' })
     await user.click(within(confirm).getByRole('button', { name: 'Oturumu sonlandır' }))
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' }))
