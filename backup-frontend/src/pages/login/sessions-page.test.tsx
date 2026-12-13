@@ -27,6 +27,11 @@ function mount(ui: ReactNode) {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={cache}><AuthContext.Provider value={auth}><MemoryRouter>{ui}</MemoryRouter></AuthContext.Provider></QueryClientProvider>)
 }
+async function rowAction(device: string, action: string) {
+  const row = screen.getByText(device).closest('tr')!
+  await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: action }))
+}
 beforeEach(() => { vi.clearAllMocks(); api.mockImplementation(async (_path, options) => options?.method === 'DELETE' ? undefined : records) })
 afterEach(() => vi.restoreAllMocks())
 
@@ -43,8 +48,9 @@ describe('session management', () => {
     expect(screen.getByText('Mobil Safari · iOS')).toBeInTheDocument()
     expect(screen.getByText('Bilinmeyen cihaz')).toBeInTheDocument()
     expect(screen.queryByText(CH)).not.toBeInTheDocument()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[1]!)
-    expect(screen.getByText(CH, { exact: false })).toBeInTheDocument()
+    await rowAction('Chrome · Windows', 'Teknik ayrıntılar')
+    const panel = await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' })
+    expect(within(panel).getByText(CH, { exact: false })).toBeInTheDocument()
   })
 
   it('lists devices and revokes another session without clearing authentication', async () => {
@@ -52,17 +58,18 @@ describe('session management', () => {
     expect(await screen.findByText(/Firefox · Linux/)).toBeInTheDocument()
     expect(screen.getByText('127.0.0.1', { exact: false })).toBeInTheDocument()
     expect(screen.getByText(/Bu oturum/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Oturumu sonlandır - Chrome · Windows' }))
+    await rowAction('Chrome · Windows', 'Oturumu sonlandır')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Oturumu sonlandır' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions/other', { method: 'DELETE' }))
     expect(clearAuth).not.toHaveBeenCalled()
   })
-  it.each([['current', 'Oturumu sonlandır - Firefox · Linux', 'auth/sessions/current'], ['all', 'Tüm oturumları sonlandır', 'auth/sessions']])('clears authentication when revoking %s', async (_kind, button, path) => {
+  it.each([['current', 'Firefox · Linux', 'auth/sessions/current'], ['all', 'Tüm oturumları sonlandır', 'auth/sessions']])('clears authentication when revoking %s', async (kind, target, path) => {
     mount(<SessionsPage />)
     await screen.findByText(/Firefox · Linux/)
-    await userEvent.click(screen.getByRole('button', { name: button }))
+    if (kind === 'all') await userEvent.click(screen.getByRole('button', { name: target }))
+    else await rowAction(target, 'Oturumu sonlandır')
     const dialog = screen.getByRole('alertdialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: button === 'Tüm oturumları sonlandır' ? button : 'Oturumu sonlandır' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: kind === 'all' ? target : 'Oturumu sonlandır' }))
     await waitFor(() => expect(clearAuth).toHaveBeenCalledOnce())
     expect(api).toHaveBeenCalledWith(path, { method: 'DELETE' })
   })
@@ -70,7 +77,7 @@ describe('session management', () => {
     api.mockImplementation(async (_path, options) => { if (options?.method === 'DELETE') throw new Error('failure'); return records })
     mount(<SessionsPage />)
     await screen.findByText(/Firefox · Linux/)
-    await userEvent.click(screen.getByRole('button', { name: 'Oturumu sonlandır - Firefox · Linux' }))
+    await rowAction('Firefox · Linux', 'Oturumu sonlandır')
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Oturumu sonlandır' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions/current', { method: 'DELETE' }))
     expect(clearAuth).not.toHaveBeenCalled()
