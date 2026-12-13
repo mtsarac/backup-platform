@@ -1,8 +1,8 @@
+import type { Column } from '@/components/data/data-list'
 import { useState, useContext, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import type { Column } from '@/components/data/data-list'
-import { DataTable } from '@/components/data/data-table'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { MoreHorizontal } from 'lucide-react'
 import { actionName } from '@/lib/accessible-name'
 import { Button } from '@/components/ui/button'
@@ -10,10 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { StatusBadge } from '@/components/ui/status-badge'
 import { linkClass, rowLinkClass } from '@/components/ui/form-styles'
 import { Notice } from '@/components/ui/notice'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Field } from '@/components/ui/field'
 import { compareDate, compareText } from '@/features/lists/compare'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { accountRoleLabel } from '@/features/auth/role-label'
@@ -176,23 +173,20 @@ export function SharesTable({
   ]
 
   const statusNames: Record<string, string> = { all: tx('Tümü'), Active: tx('Aktif'), Expired: tx('Süresi doldu'), Revoked: tx('İptal edildi') }
+  const statusFacet: DataTableFacet = {
+    key: 'status', label: tx('Durum'), value: state.filters.status,
+    onChange: value => state.setFilter('status', value),
+    options: Object.entries(statusNames).map(([value, label]) => ({ value, label, count: value === 'all' ? shares.length : shares.filter(share => share.status === value).length })),
+  }
   const showToolbar = !isPending && !error && (shares.length > 0 || state.filtering || Boolean(tenantFilter))
   return (
     <div className="space-y-4">
       {notice && <Notice tone="success">{notice}</Notice>}
-      {showToolbar && <ListToolbar state={state} label={tx('Paylaşım filtreleri')} total={list.total} search={{ label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }}>
-        {tenantFilter}
-        <Field label={tx('Durum')}>{control =>
-          <Select value={state.filters.status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => statusNames[value]}</SelectValue></SelectTrigger>
-            <SelectContent>{Object.entries(statusNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>
-      </ListToolbar>}
       <DataTable
         rows={list.rows}
         columns={columns}
         keyExtractor={(share) => share.id}
+        toolbar={showToolbar ? { search: { value: state.search, onChange: state.setSearch, label: tx('Paylaşım ara'), placeholder: tx('Yedek dosyası, oluşturan veya gerekçe') }, facets: [statusFacet], extra: tenantFilter, onClear: state.clear } : undefined}
         caption={caption || tx('Paylaşımlar')}
         sort={sortProps(state)}
         isPending={isPending}
@@ -201,7 +195,7 @@ export function SharesTable({
         emptyMessage={shares.length === 0 ? emptyMessage || tx('Henüz paylaşım yapılmamış.') : tx('Seçilen filtrelere uygun paylaşım bulunamadı.')}
         emptyAction={shares.length === 0 ? emptyAction : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}
-        pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }}
+        pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize }}
       />
       <ShareActionDialogs
         tenantId={extendTarget?.tenantId || revokeTarget?.tenantId || tenantContext?.tenantId || ''}
