@@ -12,7 +12,6 @@ import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { useCreateTenant, usePlatformTenants } from '@/features/platform/hooks'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { platformPaths } from '@/features/platform/paths'
@@ -61,16 +60,20 @@ export function PlatformTenantsPage() {
   const empty = data?.totalCount === 0 && !state.filtering
   const newTenant = large ? <Button onClick={() => { setCreated(''); setCreating(true) }}><Plus aria-hidden="true" />{tx("Yeni tenant")}</Button> : null
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun tenant bulunamadı.') : tx('Henüz tenant yok.')
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx('Tenant ara'), placeholder: tx('Tenant adı') },
+    onClear: state.filtering ? state.clear : undefined,
+  }
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx("Çalışma alanları")} description={tx("Çalışma alanlarının kişilerini, bilgisayarlarını ve kayıt durumunu inceleyin.")} actions={!empty && newTenant} />
     {created && <Notice tone="success">{tx("“{0}” çalışma alanı oluşturuldu.", { "0": created })}</Notice>}
-    <ListToolbar state={state} label={tx('Tenant filtreleri')} total={data?.totalCount} search={{ label: tx('Tenant ara'), placeholder: tx('Tenant adı') }} />
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
       : <DataTable caption={tx('Çalışma alanları')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(tenant) => tenant.tenantId}
+          toolbar={toolbar}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={emptyMessage} emptyAction={empty ? newTenant : undefined} onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching } : undefined} />}
+          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching } : undefined} />}
     {creating && <CreateTenantDialog onClose={() => setCreating(false)} onCreated={setCreated} />}
   </div>
 }
