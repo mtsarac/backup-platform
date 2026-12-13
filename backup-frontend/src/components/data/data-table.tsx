@@ -176,13 +176,13 @@ function FacetFilter({ facet }: { facet: DataTableFacet }) {
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className={cn(facet.value && 'border-dashed')} />}>
       {facet.label}{facet.value && active ? `: ${active.label}` : ''}
-      {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums">{active.count}</Badge>}
+      {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums" aria-hidden="true">{active.count}</Badge>}
       <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="start" className="w-56 space-y-1">
       {facet.options.map(option => <Button key={option.value} type="button" variant={option.value === facet.value ? 'secondary' : 'ghost'} size="sm" className="w-full justify-between" aria-pressed={option.value === facet.value} onClick={() => { facet.onChange(option.value); setOpen(false) }}>
         <span className="min-w-0 truncate">{option.label}</span>
-        {option.count !== undefined && <span className="tabular-nums text-muted-foreground">{option.count}</span>}
+        {option.count !== undefined && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{option.count}</span>}
       </Button>)}
     </PopoverContent>
   </Popover>

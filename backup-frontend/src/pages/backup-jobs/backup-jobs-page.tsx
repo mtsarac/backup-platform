@@ -1,26 +1,23 @@
 import type { ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { DataTable } from '@/components/data/data-table'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { CheckField } from '@/components/ui/check-field'
-import { Field } from '@/components/ui/field'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { linkClass } from '@/components/ui/form-styles'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { jobStatusLabel, type JobStatus } from '@/features/backup-jobs/job-status'
 import { engineLabels } from '@/features/discovery/status'
 import { compareDate, compareText } from '@/features/lists/compare'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import type { ProtectionRow } from '@/features/dashboard/protection'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { currentLocale, tx, useLanguage } from '@/lib/i18n'
+import { formatDateTime } from '@/lib/format'
 import { useJobRows } from '@/pages/dashboard/use-protection'
 
 const statusFilters = { current: ['current'], attention: ['attention'], first: ['first'], running: ['running'], manual: ['manual'], inactive: ['paused'] } as const
@@ -44,9 +41,26 @@ const comparators = {
   created: order((a, b) => compareDate(a.job.createdAt, b.job.createdAt)),
 }
 
+const statusLabel = (key: keyof typeof statusFilters) => key === 'inactive' ? tx('Pasif') : jobStatusLabel(statusFilters[key][0])
+
+function jobDetails(row: ProtectionRow) {
+  const { job } = row
+  return [
+    { label: tx('İş kimliği'), value: job.id },
+    { label: tx('Bilgisayar kimliği'), value: job.agentId },
+    { label: tx('Veritabanı'), value: job.configuration.database || '-' },
+    { label: tx('Veritabanı türü'), value: job.configuration.engine },
+    { label: tx('Sunucu'), value: job.configuration.host },
+    { label: tx('Bağlantı noktası'), value: String(job.configuration.port) },
+    { label: tx('Zamanlama'), value: job.schedule?.cronExpression ?? '-' },
+    { label: tx('Oluşturulma zamanı'), value: formatDateTime(job.createdAt) },
+  ]
+}
+
 export function BackupJobsPage() {
   useLanguage()
   const large = useLargeScreen()
+  const navigate = useNavigate()
   const { tenantId } = useTenant()
   const { search: urlSearch } = useLocation()
   const state = useListState(listConfig)
@@ -81,34 +95,42 @@ export function BackupJobsPage() {
     { key: 'next', header: tx('Sonraki yedek'), sortable: true, render: row => muted(row, <RelativeTime value={nextAt(row)} />) },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: row => muted(row, <RelativeTime value={row.job.createdAt} />) },
   ]
+  const facets: DataTableFacet[] = [
+    { key: 'status', label: tx('Durum'), value: status, onChange: value => state.setFilter('status', value), options: [
+      { value: '', label: tx('Tümü'), count: scope.length },
+      ...statusFilterKeys.map(key => ({ value: key, label: statusLabel(key), count: scope.filter(row => (statusFilters[key] as readonly JobStatus[]).includes(row.status)).length })),
+    ] },
+    ...(computers.length > 1 ? [{ key: 'agent', label: tx('Bilgisayar'), value: agentId ?? '', onChange: (value: string) => state.setFilter('agent', value), options: [
+      { value: '', label: tx('Tümü'), count: scope.length },
+      ...computers.map(([id, name]) => ({ value: id, label: name, count: scope.filter(row => row.job.agentId === id).length })),
+    ] }] : []),
+    ...(engines.length > 1 ? [{ key: 'engine', label: tx('Veritabanı türü'), value: engine ?? '', onChange: (value: string) => state.setFilter('engine', value), options: [
+      { value: '', label: tx('Tümü'), count: scope.length },
+      ...engines.map(item => ({ value: item, label: engineLabels[item] ?? item, count: scope.filter(row => row.job.configuration.engine === item).length })),
+    ] }] : []),
+    ...(hasRevoked ? [{ key: 'revoked', label: tx('İptal edilmiş bilgisayarlar'), value: revoked ? 'true' : '', onChange: (value: string) => state.setFilter('revoked', value), options: [
+      { value: '', label: tx('Gösterme'), count: all.filter(row => !row.job.agentRevoked).length },
+      { value: 'true', label: tx('Göster'), count: all.filter(row => row.job.agentRevoked).length },
+    ] }] : []),
+  ]
   const create = large ? <Link className={buttonVariants()} to={`${base}/backup-jobs/new`}>{tx('Yedekleme işi oluştur')}</Link> : undefined
   return <QueryState isPending={data.isPending} error={data.error}>
     {all.length === 0 ? <DataTable rows={[]} columns={columns} keyExtractor={row => row.job.id} caption={tx('Yedekleme işleri')} emptyMessage={tx('Henüz yedekleme işi oluşturulmadı.')} emptyAction={create} />
-      : <div className="space-y-4">
-        <ListToolbar state={state} label={tx('İş filtreleri')} total={list.total} search={{ label: tx('İş, yedekleme bilgisayarı veya veritabanı ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }}
-          footer={hasRevoked && <CheckField className="w-fit" label={tx('İptal edilmiş bilgisayarların işlerini göster')} checked={Boolean(revoked)} onChange={event => state.setFilter('revoked', event.target.checked ? 'true' : '')} />}>
-          <Field label={tx('Durum')}>{control =>
-            <Select value={status || 'all'} onValueChange={value => state.setFilter('status', value === 'all' ? '' : value ?? '')}>
-              <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx('Tümü') : value === 'inactive' ? tx('Pasif') : jobStatusLabel(statusFilters[value as keyof typeof statusFilters][0])}</SelectValue></SelectTrigger>
-              <SelectContent><SelectItem value="all">{tx('Tümü')}</SelectItem>{statusFilterKeys.map(key => <SelectItem key={key} value={key}>{key === 'inactive' ? tx('Pasif') : jobStatusLabel(statusFilters[key][0])}</SelectItem>)}</SelectContent>
-            </Select>}
-          </Field>
-          {computers.length > 1 && <Field label={tx('Bilgisayar')}>{control =>
-            <Select value={agentId ?? 'all'} onValueChange={value => state.setFilter('agent', value === 'all' ? '' : value ?? '')}>
-              <SelectTrigger {...control}><SelectValue>{(value: string) => computers.find(([id]) => id === value)?.[1] ?? tx('Tümü')}</SelectValue></SelectTrigger>
-              <SelectContent><SelectItem value="all">{tx('Tümü')}</SelectItem>{computers.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
-            </Select>}
-          </Field>}
-          {engines.length > 1 && <Field label={tx('Veritabanı türü')}>{control =>
-            <Select value={engine ?? 'all'} onValueChange={value => state.setFilter('engine', value === 'all' ? '' : value ?? '')}>
-              <SelectTrigger {...control}><SelectValue>{(value: string) => value === 'all' ? tx('Tümü') : engineLabels[value as keyof typeof engineLabels] ?? value}</SelectValue></SelectTrigger>
-              <SelectContent><SelectItem value="all">{tx('Tümü')}</SelectItem>{engines.map(item => <SelectItem key={item} value={item}>{engineLabels[item] ?? item}</SelectItem>)}</SelectContent>
-            </Select>}
-          </Field>}
-        </ListToolbar>
-        <DataTable rows={list.rows} columns={columns} keyExtractor={row => row.job.id} caption={tx('Yedekleme işleri')} sort={sortProps(state)}
-          emptyMessage={state.filtering ? tx('Aramanızla eşleşen iş yok.') : tx('Tüm işler iptal edilmiş bilgisayarlara ait.')} onClearFilters={state.filtering ? state.clear : undefined} />
-        <ListPager state={state} total={list.total} label={tx('Yedekleme işi sayfaları')} />
-      </div>}
+      : <DataTable
+        rows={list.rows}
+        columns={columns}
+        keyExtractor={row => row.job.id}
+        caption={tx('Yedekleme işleri')}
+        sort={sortProps(state)}
+        filtering={state.filtering}
+        emptyMessage={tx('Tüm işler iptal edilmiş bilgisayarlara ait.')}
+        noResultsMessage={tx('Aramanızla eşleşen iş yok.')}
+        onClearFilters={state.filtering ? state.clear : undefined}
+        toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('İş, yedekleme bilgisayarı veya veritabanı ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, facets, onClear: state.clear }}
+        pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Yedekleme işi sayfaları') }}
+        details={jobDetails}
+        rowActionsLabel={row => row.job.name}
+        rowActions={row => <DropdownMenuItem onClick={() => navigate(`${base}/backup-jobs/${encodeURIComponent(row.job.id)}`)}>{tx('İşi aç')}</DropdownMenuItem>}
+      />}
   </QueryState>
 }
