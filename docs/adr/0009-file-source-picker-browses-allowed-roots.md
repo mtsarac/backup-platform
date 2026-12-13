@@ -1,6 +1,6 @@
 # 0009: The file source picker browses the agent's allowed roots
 
-The job wizard offers a folder tree picker instead of a typed source reference. The agent lists one directory level at a time under its configured roots; the customer selects several folders and single files in one job, seeing names with type and size, with search and a path breadcrumb. See [#634](https://github.com/mtsarac/backup-platform/issues/634).
+The job wizard offers a folder tree picker instead of a typed source reference. The agent lists one directory level at a time under its configured roots; the customer selects several folders and single files in one job, seeing names with type and size, with search and a path breadcrumb.
 
 Decisions:
 

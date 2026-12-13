@@ -7,7 +7,7 @@
 ![Bun](https://img.shields.io/badge/Bun-1.4+-fbf0df?logo=bun)
 ![TanStack Query](https://img.shields.io/badge/TanStack_Query-v5-FF4154?logo=reactquery)
 
-The web UI for Backup Platform: accessible SPA following a single shadcn design language (see DESIGN.md), Passkeys/WebAuthn, real-time in-app notifications, and dual-language (TR/EN) support. Communicates via same-origin `/api` and `/hubs` requests.
+The web UI for Backup Platform: an accessible SPA following a single shadcn design language (see DESIGN.md), Passkeys/WebAuthn, real-time in-app notifications, dual-language (TR/EN) support, and public product and privacy pages. Communicates via same-origin `/api` and `/hubs` requests.
 
 > 🔗 **Subsystem Hub**: [Root README](../README.md) · [Backend Guide](../backup-backend/README.md) · [Scripts & Tooling](../scripts/README.md) · [Domain Glossary](../GLOSSARY.md) · [Architecture Decisions](../docs/adr/)
 ## Layout

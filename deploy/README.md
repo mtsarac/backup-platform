@@ -39,7 +39,7 @@ $DC exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
 
 The API reads `recovery-public.pem` from that volume, and the Traefik compose file uses the same volume. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
-Both proxies must remove client-supplied certificate headers before forwarding the certificate from the TLS handshake. Trust only the proxy address. An intermediary that terminates TLS before Traefik cannot forward the agent's client certificate. See the [backend request boundary](../backup-backend/README.md#request-boundary) and [mTLS setup](../scripts/README.md#agent-mtls-enrollment-and-rotation).
+Both proxies must remove client-supplied certificate headers before forwarding the certificate from the TLS handshake. Trust only the proxy address. An intermediary that terminates TLS before Traefik cannot forward the agent's client certificate. See the [backend request boundary](../backup-backend/README.md#request-boundary) and [mTLS setup](../e2e/README.md#agent-mtls-enrollment-and-rotation).
 
 ## Deploying images
 

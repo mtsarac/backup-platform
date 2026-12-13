@@ -48,7 +48,7 @@ Storage packages are plans with decimal byte limits. Every deployment, fresh or 
 
 A finite storage package is a hard limit across every destination. For a tenant whose plan has a finite limit, the effective quota policy counts all destinations and blocks new backups, central uploads, repairs and the cancellation of a pending backup deletion (`restore_exceeds_quota`) at the limit, whatever scope, `WarnOnly` or `None` the saved quota policy says; the accounting mode and the warning and critical thresholds still come from the policy. The saved scope and enforcement mode only apply to tenants with an unlimited plan. Quota policy responses carry `finitePackageBehavior: "AllDestinationsHardLimit"`, and the platform admin quota policy page and dialog say so in both languages. Projections computed before this rule are marked stale by the `HardPackageProjection` migration and rebuilt by the usage maintenance sweep.
 
-Central storage for every tenant: with `Backups:Storage:Central:AllTenants=true` (and `RootDirectory` set), a tenant without a `TenantScopes` entry gets central storage under the scope of its own id without hyphens, so a new tenant can back up to Managed Storage without any per-tenant setting. Tenants listed in `TenantScopes` keep their configured scope, and a configured scope may not be another tenant's id. The storage sweep also covers these tenant directories. Agents upload central backups over HTTPS by default (`Agent:Backup:CentralUpload` is `true` unless set to `false`); set it to `false` only for an agent that still writes through a mounted central share.
+Central storage is configured on the API with `Backups:Storage:Central:RootDirectory` and `AllTenants=true`, so every tenant gets its own scope; see [central storage](../README.md#operations). Tenants listed in `TenantScopes` keep their configured scope, and a configured scope may not be another tenant's id. The storage sweep also covers these tenant directories.
 
 Upgrade the API before agents when deploying `network_denied` deletion classification. Older APIs reject the new agent completion code; both backend and agent deletions keep their existing retry schedule.
 
@@ -276,10 +276,7 @@ because Npgsql 11 no longer supports multiplexing. Remove them from deployment c
 
 `--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. Other settings are listed in `.env.example`. The .NET tools do not load dotenv files, so export variables or use a secret store.
 
-When `Encryption:PlatformRecoveryKitDirectory` is set (the compose files set it to `/app/recovery-kit`), `--bootstrap-user`
-also writes the platform recovery kit there if neither a kit nor a configured recovery key exists. The API reads
-`recovery-public.pem` from that directory when `Encryption:PlatformRecoveryPublicKeyPem` is not set. See
-[DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+When `Encryption:PlatformRecoveryKitDirectory` is set, `--bootstrap-user` writes the platform recovery kit there if neither a kit nor a configured recovery key exists; the API reads `recovery-public.pem` from it when `Encryption:PlatformRecoveryPublicKeyPem` is not set. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
 Platform administrators manage accounts through `/api/platform/users`. Creation requires a username,
 email, initial password and role; `UserAdmin` accounts also require at least one tenant ID, while
