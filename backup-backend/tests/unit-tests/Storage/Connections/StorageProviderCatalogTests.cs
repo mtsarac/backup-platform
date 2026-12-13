@@ -29,7 +29,7 @@ public sealed class StorageProviderCatalogTests
         Assert.Equal(StorageProviderAvailability.Available, descriptor.Availability);
         Assert.True(descriptor.IsAvailable);
         Assert.Empty(descriptor.SecretFields);
-        Assert.Equal(providerType == "local" ? ["volume", "site", "mediaClass"] : ["site", "mediaClass"], descriptor.ConfigFields.Select(field => field.Name));
+        Assert.Equal(providerType == "local" ? ["agentId", "volume", "site", "mediaClass"] : ["site", "mediaClass"], descriptor.ConfigFields.Select(field => field.Name));
     }
 
     [Fact]
