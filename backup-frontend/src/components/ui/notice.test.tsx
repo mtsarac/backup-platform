@@ -103,9 +103,14 @@ describe('ErrorNotice', () => {
     expect(screen.getByText(/Bu işlem için yetkiniz yok\./)).toBeInTheDocument()
   })
 
-  it('shows a known conflict as a plain inline message, not the alarming banner', () => {
+  it('shows a known conflict as warning-tone guidance, not red error text', () => {
     render(<ErrorNotice error={new ApiError(409, { error: 'connection_in_use' })} />)
-    expect(screen.getByRole('alert')).toHaveTextContent(/kullanılıyor/)
+    const guidance = screen.getByRole('alert')
+    expect(guidance).toHaveTextContent(/kullanılıyor/)
+    expect(guidance).toHaveClass('border-warning/30')
+    expect(guidance.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(guidance).not.toHaveClass('text-destructive')
+    expect(guidance).not.toHaveTextContent('connection_in_use')
     expect(screen.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Kopyala' })).not.toBeInTheDocument()
   })
