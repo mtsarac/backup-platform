@@ -82,6 +82,16 @@ describe('platform tenants list', () => {
     await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ search: 'acme', page: 1, pageSize: 25 }, expect.any(AbortSignal)))
   })
 
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    vi.mocked(api.getTenants).mockResolvedValue(paged([acme], { totalCount: 60, pageSize: 25 }))
+    renderPlatform(<PlatformTenantsPage />)
+    await screen.findByRole('link', { name: 'Acme A.Ş.' })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+    await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ page: 1, pageSize: 50 }, expect.any(AbortSignal)))
+  })
+
   it('sends sortable column changes to the server', async () => {
     renderPlatform(<PlatformTenantsPage />)
     await screen.findByRole('link', { name: 'Acme A.Ş.' })

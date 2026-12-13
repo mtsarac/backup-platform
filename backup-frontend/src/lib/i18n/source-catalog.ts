@@ -1670,7 +1670,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Yeni tenant": {"tr":"Yeni çalışma alanı","en":"New workspace"},
   "Tenant, müşteriye ait yalıtılmış çalışma alanıdır. Üyeleri ve abonelik planını oluşturduktan sonra tenant detayından yönetirsiniz.": {"tr":"Çalışma alanı, müşteriye ait yalıtılmış bir ortamdır. Oluşturduktan sonra üyelerini ve abonelik planını çalışma alanı ayrıntılarından yönetebilirsiniz.","en":"A workspace is an isolated environment belonging to a customer. After creating it, you can manage its members and subscription plan from the workspace details."},
   "Tenant oluştur": {"tr":"Çalışma alanı oluştur","en":"Create workspace"},
-  "Tenant filtreleri": {"tr":"Çalışma alanı filtreleri","en":"Workspace filters"},
   "Henüz tenant yok.": {"tr":"Henüz çalışma alanı yok.","en":"No workspaces yet."},
   "Aramaya uygun tenant bulunamadı.": {"tr":"Aramaya uygun çalışma alanı bulunamadı.","en":"No workspaces match your search."},
   "Yeni kullanıcı": {"tr":"Yeni kullanıcı","en":"New user"},
