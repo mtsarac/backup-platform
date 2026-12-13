@@ -209,6 +209,19 @@ public sealed class BackupOrchestratorMappingTests
     }
 
     [Fact]
+    public void ViewOfAServerWithoutTlsNamesEncryptionAndIsNotRetried()
+    {
+        var run = NewRun();
+        Fail(run, BackupFailureCodes.ServerTlsUnavailable, Now);
+
+        var view = BackupOrchestrator.ToView(run);
+
+        Assert.Equal(BackupFailureCodes.ServerTlsUnavailable, view.ReasonCode);
+        Assert.Equal("NotRetryable", view.Retry.State);
+        Assert.Contains("encrypted", view.Reason!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ViewOfAnExhaustedRunReportsMaxAttemptsAsTotalAttemptsUsed()
     {
         var run = NewRun(Policy(maxAttempts: 2));

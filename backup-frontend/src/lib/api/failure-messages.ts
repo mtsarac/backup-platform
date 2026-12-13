@@ -32,6 +32,7 @@ const messages: Record<string, string> = {
   get 'restore-role-privilege'() { return tx('Girilen PostgreSQL kullanıcısı bu geri yüklemeye yetmiyor: nesne sahipliklerini, erişim izinlerini ve eklentileri korumak için süper kullanıcı (superuser) gerekir. Doğrulama amaçlı geri yüklemede CREATEDB yetkisi yeterlidir.') },
   get server_tls_unavailable() { return tx('Sunucu şifreli bağlantıyı desteklemiyor. Sunucuya TLS ekleyin ya da "Bağlantıyı şifrele"yi kapatın (parolanız ağda açık gidebilir).') },
   get ServerCertificateUntrusted() { return tx("Sunucunun sertifikası doğrulanamadı.") },
+  get ServerTlsUnavailable() { return tx('Sunucu şifreli bağlantıyı desteklemiyor. Sunucuya TLS ekleyin ya da "Bağlantıyı şifrele"yi kapatın (parolanız ağda açık gidebilir).') },
   get StorageAuthenticationFailed() { return tx("Storage kullanıcı adı veya parola/anahtar reddedildi. Bağlantının kimlik bilgilerini kontrol edin.") },
   get StorageHostKeyMismatch() { return tx("SFTP sunucusunun SSH anahtarı kayıtlı parmak iziyle uyuşmuyor; kimlik bilgisi gönderilmedi. Sunucuyu doğrulamadan parmak izini değiştirmeyin.") },
   get SnapshotFailed() { return tx("Kaynağın anlık görüntüsü (snapshot) alınamadı.") },
