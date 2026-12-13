@@ -3359,7 +3359,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kaydet ve Google ile bağlan": {"tr":"Kaydet ve Google ile bağlan","en":"Save and connect with Google"},
   "Kaydet ve yeniden test et": {"tr":"Kaydet ve yeniden test et","en":"Save and test again"},
   "Sunucu adresi": {"tr":"Sunucu adresi","en":"Server address"},
-  "Disk adı": {"tr":"Disk adı","en":"Disk name"},
   "Sunucu yöneticinizden parmak izini isteyin ya da ssh-keygen -lf çıktısını yapıştırın. Örnek: SHA256:AbCd…": {"tr":"Sunucu yöneticinizden parmak izini isteyin ya da ssh-keygen -lf çıktısını yapıştırın. Örnek: SHA256:AbCd…","en":"Ask your server administrator for the fingerprint or paste the output of ssh-keygen -lf. Example: SHA256:AbCd…"},
   "Yedekleme bilgisayarında tanımlı disk adı": {"tr":"Yedekleme bilgisayarında tanımlı disk adı","en":"Disk name defined on the backup computer"},
   "Yetkilendirme gerekiyor": {"tr":"Yetkilendirme gerekiyor","en":"Authorization required"},
