@@ -1,10 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { chooseOption } from '@/test/select'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/platform/api'
 import { paged, renderPlatform } from '@/features/platform/test-utils'
-import { setViewport } from '@/test/viewport'
 import { PlatformAuditPage } from './platform-audit-page'
 import { axeViolations } from '@/test/axe'
 
@@ -25,21 +23,21 @@ describe('platform audit page', () => {
     expect(screen.queryByText('tenant_wrap_key.rotated')).not.toBeInTheDocument()
     expect(screen.queryByText('request-1')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
-    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const dialog = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    await userEvent.click(screen.getAllByRole('button', { name: /İşlemler/ })[0]!)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     expect(dialog.getByText('tenant_wrap_key.rotated')).toBeVisible()
     expect(dialog.getByText('request-1')).toBeVisible()
   })
 
   it('sends search and sorting to the audit list', async () => {
     vi.mocked(api.getAudit).mockResolvedValue(paged([{ id: 'audit-1', at: new Date().toISOString(), actorUserId: 'admin-id', actorDisplayName: 'Admin', actorKind: 'PlatformAdmin', action: 'tenant_wrap_key.rotated', tenantId: null, tenantName: null, targetType: 'tenant', targetId: 'one', details: {} }]))
-    setViewport(false)
     const user = userEvent.setup()
     renderPlatform(<PlatformAuditPage />)
     await screen.findByText('Şifreleme anahtarı yenilendi')
     await user.type(screen.getByRole('searchbox', { name: 'Ara' }), 'Admin')
     await waitFor(() => expect(api.getAudit).toHaveBeenCalledWith(expect.objectContaining({ search: 'Admin', page: 1 }), expect.anything()))
-    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'İşlem, artan')
+    await user.click(screen.getByRole('button', { name: 'İşlem' }))
     await waitFor(() => expect(api.getAudit).toHaveBeenCalledWith(expect.objectContaining({ search: 'Admin', sort: 'action', dir: 'asc' }), expect.anything()))
   })
 
@@ -63,5 +61,15 @@ describe('platform audit page', () => {
     vi.mocked(api.getAudit).mockResolvedValue(paged([]))
     renderPlatform(<PlatformAuditPage />)
     expect(await screen.findByText('Henüz denetim kaydı yok.')).toBeVisible()
+  })
+
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    vi.mocked(api.getAudit).mockResolvedValue(paged([{ id: 'audit-1', at: new Date().toISOString(), actorUserId: 'admin-id', actorDisplayName: 'Admin', actorKind: 'PlatformAdmin', action: 'tenant_wrap_key.rotated', tenantId: null, tenantName: null, targetType: 'tenant', targetId: 'one', details: {} }], { totalCount: 60 }))
+    renderPlatform(<PlatformAuditPage />)
+    await screen.findByText('Şifreleme anahtarı yenilendi')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+    await waitFor(() => expect(api.getAudit).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 50 }), expect.anything()))
   })
 })
