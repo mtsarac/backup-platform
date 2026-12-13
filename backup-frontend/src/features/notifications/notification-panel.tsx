@@ -1,15 +1,11 @@
-import { useContext, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorNotice } from '@/components/ui/notice'
 import { Sheet, SheetClose, SheetDescription, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { AuthContext } from '@/features/auth/auth-context'
-import type { AccountSession } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -88,30 +84,17 @@ function detailRows(item: InAppNotification): [string, string][] {
   return rows
 }
 
-export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose }: { item: InAppNotification; href: string | null; linkLabel: string | null; userId: string; onClose: () => void }) {
+export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose, onSignOutRequest }: { item: InAppNotification; href: string | null; linkLabel: string | null; userId: string; onClose: () => void; onSignOutRequest: () => void }) {
   useLanguage()
   const cache = useQueryClient()
-  const auth = useContext(AuthContext)
   const inRouter = useInRouterContext()
-  const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const facts = item.facts ?? {}
   const sessionId = item.type === 'security_suspicious_login' ? facts.sessionId : undefined
   const canRecognize = item.type === 'security_suspicious_login' && Boolean(facts.ipAddress && (facts.deviceHash || facts.device))
-  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<AccountSession[]>('auth/sessions', { signal }), enabled: Boolean(sessionId) })
-  const currentSession = sessionId ? sessions.data?.find((session) => session.id === sessionId) : undefined
   const key = ['in-app-notifications', userId] as const
   const recognize = useMutation({
     mutationFn: () => apiRequest<void>(`notifications/in-app/${encodeURIComponent(item.id)}/recognize`, { method: 'POST' }),
     onSuccess: async () => { await cache.invalidateQueries({ queryKey: key }); onClose() },
-  })
-  const signOut = useMutation({
-    mutationFn: () => apiRequest<void>(`auth/sessions/${encodeURIComponent(sessionId ?? '')}`, { method: 'DELETE' }),
-    onSuccess: async () => {
-      setConfirmingSignOut(false)
-      if (currentSession?.isCurrent) { await auth?.clearAuth(); return }
-      await cache.invalidateQueries({ queryKey: ['auth', 'sessions'] })
-      onClose()
-    },
   })
   const severity = item.severity ?? 'info'
   const level = severity === 'critical' ? 'urgent' : severity === 'warning' ? 'attention' : 'info'
@@ -130,7 +113,7 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-2">
           <SheetDescription className="text-sm text-muted-foreground">{describe(item)}</SheetDescription>
-          {(recognize.error || signOut.error) && <div className="mt-4"><ErrorNotice error={recognize.error ?? signOut.error} /></div>}
+          {recognize.error && <div className="mt-4"><ErrorNotice error={recognize.error} /></div>}
           <dl className="mt-4">
             {detailRows(item).map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-6 border-b border-border py-2.5 last:border-b-0">
               <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
@@ -141,12 +124,11 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-6 py-4">
           {(canRecognize || sessionId) && <div className="flex flex-wrap gap-2 max-lg:hidden">
             {canRecognize && <Button type="button" variant="outline" disabled={recognize.isPending} onClick={() => recognize.mutate()}>{tx('Bu bendim')}</Button>}
-            {sessionId && <Button type="button" variant="outline" className="text-destructive hover:text-destructive" disabled={signOut.isPending} onClick={() => setConfirmingSignOut(true)}>{tx('Oturumu sonlandır')}</Button>}
+            {sessionId && <Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={onSignOutRequest}>{tx('Oturumu sonlandır')}</Button>}
           </div>}
           {primaryLink && <span className="ml-auto">{primaryLink}</span>}
         </div>
       </SheetPopup>
     </Sheet>
-    <ConfirmDialog open={confirmingSignOut} onClose={() => setConfirmingSignOut(false)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: currentSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />
   </>
 }

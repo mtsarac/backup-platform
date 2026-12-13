@@ -4,12 +4,14 @@ import { QueryClientContext, useMutation, useQuery, type QueryClient } from '@ta
 import { AlertTriangle, Bell, Check, Info, Server, Share2, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ErrorNotice } from '@/components/ui/notice'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AuthContext } from '@/features/auth/auth-context'
+import type { AccountSession } from '@/features/auth/types'
 import { TenantContext } from '@/features/tenancy/tenant-context'
 import { API_BASE_URL, apiRequest } from '@/lib/api/client'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
@@ -46,11 +48,24 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
   const inRouter = useInRouterContext()
   const [open, setOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [confirmItem, setConfirmItem] = useState<InAppNotification | null>(null)
   const key = ['in-app-notifications', userId] as const
   const list = useQuery({ queryKey: key, queryFn: ({ signal }) => apiRequest<InAppNotification[]>('notifications/in-app', { signal }) })
   const markRead = useMutation({
     mutationFn: (ids: string[]) => Promise.all(ids.map((id) => apiRequest<void>(`notifications/in-app/${encodeURIComponent(id)}/read`, { method: 'POST' }))),
     onSettled: () => client.invalidateQueries({ queryKey: key }),
+  })
+
+  const confirmSessionId = confirmItem?.type === 'security_suspicious_login' ? confirmItem.facts?.sessionId : undefined
+  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<AccountSession[]>('auth/sessions', { signal }), enabled: Boolean(confirmSessionId) })
+  const confirmSession = confirmSessionId ? sessions.data?.find((session) => session.id === confirmSessionId) : undefined
+  const signOut = useMutation({
+    mutationFn: () => apiRequest<void>(`auth/sessions/${encodeURIComponent(confirmSessionId ?? '')}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      if (confirmSession?.isCurrent) { setConfirmItem(null); await auth?.clearAuth(); return }
+      await client.invalidateQueries({ queryKey: ['auth', 'sessions'] })
+      setConfirmItem(null)
+    },
   })
 
   useEffect(() => {
@@ -131,6 +146,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
       {settingsHref && <div className="border-t border-border px-4 py-2">{openLink(settingsHref, 'text-sm font-medium text-primary underline-offset-4 hover:underline', tx('Bildirim ayarları'), () => setOpen(false))}</div>}
     </PopoverContent>
     </Popover>
-    {selected && <NotificationDetailPanel item={selected} href={selectedTarget?.href ?? null} linkLabel={selectedTarget?.label ?? null} userId={userId} onClose={() => setSelectedId(null)} />}
+    {selected && <NotificationDetailPanel item={selected} href={selectedTarget?.href ?? null} linkLabel={selectedTarget?.label ?? null} userId={userId} onClose={() => setSelectedId(null)} onSignOutRequest={() => { setConfirmItem(selected); setSelectedId(null) }} />}
+    {confirmItem && <ConfirmDialog open onClose={() => setConfirmItem(null)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: confirmSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />}
   </>
 }
