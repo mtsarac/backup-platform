@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { chooseOption } from '@/test/select'
 import * as api from '@/features/platform/api'
 import { makePlatformAgent, paged, renderPlatform } from '@/features/platform/test-utils'
 import { ApiError } from '@/lib/api/client'
@@ -66,14 +65,15 @@ describe('platform global agents list', () => {
     renderPlatform(<PlatformAgentsPage />, { path: '/platform/agents?tenantId=tenant-a&connectivity=offline&status=Revoked&search=sql&page=2' })
     await screen.findByRole('link', { name: 'SQL-01' })
     expect(api.getPlatformAgents).toHaveBeenCalledWith({ tenantId: 'tenant-a', connectivity: 'offline', status: 'Revoked', search: 'sql', page: 2, pageSize: 25 }, expect.any(AbortSignal))
-    expect(screen.getByRole('combobox', { name: 'Bağlantı' })).toHaveTextContent('Çevrimdışı')
-    expect(screen.getByRole('combobox', { name: 'Kayıt durumu' })).toHaveTextContent('İptal edildi')
+    expect(screen.getByRole('button', { name: 'Bağlantı: Çevrimdışı' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kayıt durumu: İptal edildi' })).toBeInTheDocument()
   })
 
   it('changing a filter updates the URL and resets the page', async () => {
     renderPlatform(<PlatformAgentsPage />, { path: '/platform/agents?page=2' })
     await screen.findByRole('link', { name: 'SQL-01' })
-    await chooseOption(userEvent.setup(), screen.getByRole('combobox', { name: 'Bağlantı' }), 'Çevrimiçi')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Bağlantı' })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Çevrimiçi' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/agents?connectivity=online'))
     expect(api.getPlatformAgents).toHaveBeenLastCalledWith({ connectivity: 'online', page: 1, pageSize: 25 }, expect.any(AbortSignal))
   })
@@ -105,5 +105,15 @@ describe('platform global agents list', () => {
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/platform/agents?page=2'))
+  })
+
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    vi.mocked(api.getPlatformAgents).mockResolvedValue(paged([makePlatformAgent()], { totalCount: 60 }))
+    renderPlatform(<PlatformAgentsPage />, { path: '/platform/agents' })
+    await screen.findByRole('link', { name: 'SQL-01' })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+    await waitFor(() => expect(api.getPlatformAgents).toHaveBeenLastCalledWith({ page: 1, pageSize: 50 }, expect.anything()))
   })
 })

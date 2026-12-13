@@ -1,23 +1,21 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
-import { DataList, type Column } from '@/components/data/data-list'
+import type { Column } from '@/components/data/data-list'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
+import { AccessDenied } from '@/components/auth/access-denied'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { FilterSelect } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { usePlatformAgents } from '@/features/platform/hooks'
-import { ListEmpty } from '@/features/lists/list-empty'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { platformPaths } from '@/features/platform/paths'
 import { TenantPicker } from '@/features/platform/tenant-picker'
 import type { PlatformAgent } from '@/features/platform/types'
-import { QueryState } from '@/components/data/query-state'
+import { isForbidden } from '@/lib/api/client'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 const agentListConfig = {
@@ -40,19 +38,25 @@ export function PlatformAgentsPage() {
     { key: 'lastSeenAt', sortable: true, header: tx('Son görülme'), render: (agent) => agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı') },
     { key: 'enrolledAt', sortable: true, header: tx('Kayıt zamanı'), render: (agent) => agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '-' },
   ]
+  const connectivityFacet: DataTableFacet = { key: 'connectivity', label: tx('Bağlantı'), value: connectivity, onChange: (value) => state.setFilter('connectivity', value), options: [{ value: '', label: tx('Tümü') }, { value: 'online', label: tx('Çevrimiçi') }, { value: 'offline', label: tx('Çevrimdışı') }, { value: 'unknown', label: tx('Bilinmiyor') }] }
+  const statusFacet: DataTableFacet = { key: 'status', label: tx('Kayıt durumu'), value: status, onChange: (value) => state.setFilter('status', value), options: [{ value: '', label: tx('Tümü') }, { value: 'PendingEnrollment', label: tx('Kayıt bekliyor') }, { value: 'Active', label: tx('Etkin') }, { value: 'Disabled', label: tx('Devre dışı') }, { value: 'Revoked', label: tx('İptal edildi') }] }
+  const empty = data?.totalCount === 0 && !state.filtering
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx('Bilgisayar ara'), placeholder: tx('Bilgisayar veya çalışma alanı') },
+    facets: [connectivityFacet, statusFacet],
+    extra: <TenantPicker value={tenantId} onChange={(value) => state.setFilter('tenantId', value)} />,
+    active: state.filtering,
+    onClear: state.filtering ? state.clear : undefined,
+  }
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx("Yedekleme bilgisayarları")} description={tx("Tüm çalışma alanlarındaki yedekleme bilgisayarları ve çevrimiçi olup olmadıkları. Bu görünüm salt okunurdur.")} />
-    <ListToolbar state={state} label={tx('Bilgisayar filtreleri')} total={data?.totalCount} search={{ label: tx('Bilgisayar ara'), placeholder: tx('Bilgisayar veya çalışma alanı') }}>
-      <TenantPicker value={tenantId} onChange={(value) => state.setFilter('tenantId', value)} />
-      <FilterSelect label={tx("Bağlantı")} value={connectivity} onChange={(value) => state.setFilter('connectivity', value)} options={{ '': tx("Tümü"), online: tx("Çevrimiçi"), offline: tx("Çevrimdışı"), unknown: tx("Bilinmiyor") }} />
-      <FilterSelect label={tx("Kayıt durumu")} value={status} onChange={(value) => state.setFilter('status', value)} options={{ '': tx("Tümü"), PendingEnrollment: tx("Kayıt bekliyor"), Active: tx("Etkin"), Disabled: tx("Devre dışı"), Revoked: tx("İptal edildi") }} />
-    </ListToolbar>
-    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
-      {data && <div className="space-y-4">
-        {data.totalCount === 0 ? <ListEmpty message={tx('Henüz hiçbir çalışma alanına yedekleme bilgisayarı eklenmedi.')} filtering={state.filtering} filteredMessage={tx('Filtrelere uygun bilgisayar bulunamadı.')} onClear={state.clear} />
-          : <DataList caption={tx('Yedekleme bilgisayarları')} rows={data.items} columns={columns} sort={sortProps(state)} keyExtractor={(agent) => `${agent.tenantId}:${agent.agentId}`} emptyMessage={pastLastPageMessage()} onClearFilters={state.filtering ? state.clear : undefined} />}
-        <ListPager state={state} total={data.totalCount} label={tx('Bilgisayar sayfaları')} disabled={query.isFetching} />
-      </div>}
-    </QueryState>
+    {isForbidden(query.error)
+      ? <AccessDenied what={platformOnlyMessage()} />
+      : <DataTable caption={tx('Yedekleme bilgisayarları')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(agent) => `${agent.tenantId}:${agent.agentId}`}
+          toolbar={!empty ? toolbar : undefined}
+          isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
+          emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Filtrelere uygun bilgisayar bulunamadı.') : tx('Henüz hiçbir çalışma alanına yedekleme bilgisayarı eklenmedi.')}
+          onClearFilters={state.filtering ? state.clear : undefined}
+          pagination={data ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching } : undefined} />}
   </div>
 }
