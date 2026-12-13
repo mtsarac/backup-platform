@@ -3705,4 +3705,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "İş kimliği": {"tr":"İş kimliği","en":"Job ID"},
   "İptal edilmiş bilgisayarlar": {"tr":"İptal edilmiş bilgisayarlar","en":"Revoked computers"},
   "İşi aç": {"tr":"İşi aç","en":"Open job"},
+  "{0} çalışma alanı": {"tr": "{0} çalışma alanı", "en": "{0} workspaces"},
+  "Sistem planı": {"tr": "Sistem planı", "en": "System plan"},
 }
