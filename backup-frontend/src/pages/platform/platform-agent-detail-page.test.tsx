@@ -6,6 +6,7 @@ import { makePlatformAgent, renderPlatform } from '@/features/platform/test-util
 import type { PlatformAgentDetail } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformAgentDetailPage } from './platform-agent-detail-page'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
 
@@ -41,6 +42,14 @@ describe('platform backup computer page', () => {
     const technical = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
     for (const value of ['agent-a', 'Windows Server 2025', '1.4.0', '.NET 10', 'rev-3', 'vendor.custom-feature']) expect(technical.getByText(value)).toBeVisible()
     expect(technical.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+  })
+
+  it('has no axe violations on the loaded page, including with technical details open', async () => {
+    const { container } = renderPlatform(<PlatformAgentDetailPage />, { path, route })
+    await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
+    expect(await axeViolations(container)).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('shows a revoked lifecycle beside the offline connection instead of folding them together', async () => {

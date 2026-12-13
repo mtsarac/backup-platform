@@ -7,6 +7,7 @@ import { makePlatformAgent, paged, renderPlatform } from '@/features/platform/te
 import { ApiError } from '@/lib/api/client'
 import { setViewport } from '@/test/viewport'
 import { PlatformAgentsPage } from './platform-agents-page'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
 
@@ -21,6 +22,13 @@ beforeEach(() => {
 })
 
 describe('platform global agents list', () => {
+  it('has no axe violations on the loaded list', async () => {
+    const { container } = renderPlatform(<PlatformAgentsPage />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Yedekleme bilgisayarları' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'SQL-01' })).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   it('leads with the computer, its workspace, connection state and last seen, keeping OS, versions and capabilities out of the list', async () => {
     const threeHoursAgo = new Date(Date.now() - 3 * 3_600_000).toISOString()
     vi.mocked(api.getPlatformAgents).mockResolvedValue(paged([
