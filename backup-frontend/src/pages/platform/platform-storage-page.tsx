@@ -1,25 +1,20 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MoreHorizontal, RefreshCw, ShieldCheck } from 'lucide-react'
+import { RefreshCw, ShieldCheck } from 'lucide-react'
 import type { Column } from '@/components/data/data-list'
-import { DataTable } from '@/components/data/data-table'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Field } from '@/components/ui/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { useLargeScreen } from '@/hooks/use-large-screen'
 import { isForbidden } from '@/lib/api/client'
-import { actionName } from '@/lib/accessible-name'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { CapacityPill } from '@/features/storage-connections/connection-parts'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -30,7 +25,6 @@ import { platformPaths } from '@/features/platform/paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { useStorageUsage, useReconcileUsage, useRebuildUsage } from '@/features/platform/storage/hooks'
 import { formatBytes, formatDateTime } from '@/lib/format'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 const subscriptionStatuses: readonly EntitlementStatus[] = ['Active', 'Suspended', 'Expired', 'NoSubscription']
@@ -113,7 +107,6 @@ function CentralCapacitySection({ soldBytes, central }: { soldBytes: number; cen
 
 export function PlatformStoragePage() {
   useLanguage()
-  const large = useLargeScreen()
   const state = useListState(listConfig)
   const { quotaState, subscriptionStatus } = state.filters
   const query = useStorageUsage({ ...toServerQuery(state), quotaState: quotaState || undefined, subscriptionStatus: subscriptionStatus || undefined })
@@ -224,47 +217,38 @@ export function PlatformStoragePage() {
         </div>
       ),
     },
-    {
-      key: 'technical',
-      header: tx('Teknik ayrıntılar'),
-      selfLabeled: true,
-      wrap: true,
-      render: (row) => <TechnicalDetails items={[
-        { label: tx("Çalışma alanı kimliği"), value: row.tenantId },
-        { label: tx("Plan"), value: row.plan?.name ?? tx("Abonelik yok") },
-        { label: tx("Abonelik"), value: row.subscriptionStatus },
-        { label: tx("Politika kimliği"), value: row.policy.policyId },
-        { label: tx("Politika anahtarı"), value: row.policy.key },
-        { label: tx("Politika sürümü"), value: String(row.policy.version) },
-        { label: tx("Hesaplama modu"), value: row.accountingMode },
-        { label: tx("Uygulama modu"), value: row.enforcementMode },
-        { label: tx("Uyarı eşiği (%)"), value: String(row.warningThreshold) },
-        { label: tx("Kritik eşik (%)"), value: String(row.criticalThreshold) },
-        { label: tx("Kullanılan (bayt)"), value: row.usedBytes === null ? '-' : String(row.usedBytes) },
-        { label: tx("Ayrılmış (bayt)"), value: row.reservedBytes === null ? '-' : String(row.reservedBytes) },
-        { label: tx("Limit (bayt)"), value: row.limitBytes === null ? '-' : String(row.limitBytes) },
-        { label: tx("Kalan (bayt)"), value: row.remainingBytes === null ? '-' : String(row.remainingBytes) },
-        { label: tx("Red kodu"), value: row.denialCode ?? '-' },
-        { label: tx("Son hesaplama"), value: formatDateTime(row.calculatedAt, tx('Henüz hesaplanmadı')) },
-      ]} />,
-    },
-    ...(large ? [{
-      key: 'actions',
-      card: 'actions' as const,
-      header: tx('İşlemler'),
-      render: (row: StorageUsageRow) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), row.tenantName)} />}>
-            <MoreHorizontal aria-hidden="true" className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem onClick={() => { reconcile.reset(); setActiveReconcile(row) }}>{tx("Kullanımı doğrula")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => { rebuild.reset(); setActiveRebuild(row) }}>{tx("Baştan hesapla")}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    }] : []),
   ]
+  const rowActions = (row: StorageUsageRow) => <>
+    <DropdownMenuItem onClick={() => { reconcile.reset(); setActiveReconcile(row) }}>{tx("Kullanımı doğrula")}</DropdownMenuItem>
+    <DropdownMenuItem onClick={() => { rebuild.reset(); setActiveRebuild(row) }}>{tx("Baştan hesapla")}</DropdownMenuItem>
+  </>
+  const details = (row: StorageUsageRow) => [
+    { label: tx("Çalışma alanı kimliği"), value: row.tenantId },
+    { label: tx("Plan"), value: row.plan?.name ?? tx("Abonelik yok") },
+    { label: tx("Abonelik"), value: row.subscriptionStatus },
+    { label: tx("Politika kimliği"), value: row.policy.policyId },
+    { label: tx("Politika anahtarı"), value: row.policy.key },
+    { label: tx("Politika sürümü"), value: String(row.policy.version) },
+    { label: tx("Hesaplama modu"), value: row.accountingMode },
+    { label: tx("Uygulama modu"), value: row.enforcementMode },
+    { label: tx("Uyarı eşiği (%)"), value: String(row.warningThreshold) },
+    { label: tx("Kritik eşik (%)"), value: String(row.criticalThreshold) },
+    { label: tx("Kullanılan (bayt)"), value: row.usedBytes === null ? '-' : String(row.usedBytes) },
+    { label: tx("Ayrılmış (bayt)"), value: row.reservedBytes === null ? '-' : String(row.reservedBytes) },
+    { label: tx("Limit (bayt)"), value: row.limitBytes === null ? '-' : String(row.limitBytes) },
+    { label: tx("Kalan (bayt)"), value: row.remainingBytes === null ? '-' : String(row.remainingBytes) },
+    { label: tx("Red kodu"), value: row.denialCode ?? '-' },
+    { label: tx("Son hesaplama"), value: formatDateTime(row.calculatedAt, tx('Henüz hesaplanmadı')) },
+  ]
+  const facets: DataTableFacet[] = [
+    { key: 'quotaState', label: tx("Kota durumu"), value: quotaState || 'all', onChange: value => state.setFilter('quotaState', value === 'all' ? '' : value), options: Object.entries(quotaNames).map(([value, label]) => ({ value, label })) },
+    { key: 'subscriptionStatus', label: tx("Abonelik"), value: subscriptionStatus || 'all', onChange: value => state.setFilter('subscriptionStatus', value === 'all' ? '' : value), options: Object.entries(subscriptionNames).map(([value, label]) => ({ value, label })) },
+  ]
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx("Tenant ara"), placeholder: tx("Tenant adı...") },
+    facets,
+    onClear: state.filtering ? state.clear : undefined,
+  }
 
   return (
     <div className="space-y-6">
@@ -276,29 +260,16 @@ export function PlatformStoragePage() {
       {data && (data.soldBytes !== undefined || data.centralCapacity !== undefined) && (
         <CentralCapacitySection soldBytes={data.soldBytes ?? 0} central={data.centralCapacity} />
       )}
-      <ListToolbar state={state} label={tx("Depolama kullanım filtreleri")} total={data?.totalCount} search={{ label: tx("Tenant ara"), placeholder: tx("Tenant adı...") }}>
-        <Field label={tx("Kota durumu")}>{(control) =>
-          <Select value={quotaState || 'all'} onValueChange={(value) => state.setFilter('quotaState', value === 'all' ? '' : String(value))}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => quotaNames[value]}</SelectValue></SelectTrigger>
-            <SelectContent>{Object.entries(quotaNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>
-        <Field label={tx("Abonelik")}>{(control) =>
-          <Select value={subscriptionStatus || 'all'} onValueChange={(value) => state.setFilter('subscriptionStatus', value === 'all' ? '' : String(value))}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => subscriptionNames[value]}</SelectValue></SelectTrigger>
-            <SelectContent>{Object.entries(subscriptionNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>
-      </ListToolbar>
 
       {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
         <p className="text-sm text-muted-foreground">{tx("Gösterilen kullanım, kullanılan ve ayrılmış alanın toplamıdır. Doğrulama ve baştan hesaplama yalnızca kullanım kayıtlarını günceller; yedek dosyalarını silmez.")}</p>
         <DataTable caption={tx("Depolama kullanımı")} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(row) => row.tenantId}
+          toolbar={toolbar} rowActions={rowActions} rowActionsLabel={(row) => row.tenantName} details={details}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : tx("Kriterlere uygun tenant kullanımı bulunamadı.")}
           emptyAction={<Link className={buttonVariants()} to={platformPaths.tenants}>{tx("Çalışma alanlarını görüntüle")}</Link>}
           onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }} />
+          pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }} />
       </>}
 
       <ConfirmDialog

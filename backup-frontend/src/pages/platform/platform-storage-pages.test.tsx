@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { chooseOption } from '@/test/select'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
@@ -57,6 +56,7 @@ const sampleUsageRow: StorageUsageRow = {
 }
 
 beforeEach(() => {
+  setViewport(true)
   vi.resetAllMocks()
   vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([sampleUsageRow]))
   vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [samplePolicy] })
@@ -101,10 +101,10 @@ describe('Platform Storage Usage Page states and operations', () => {
     await screen.findByRole('link', { name: 'Acme Corp' })
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
     expect(screen.queryByText('policy-1')).not.toBeInTheDocument()
-    await userEvent.click(await screen.findByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    await pickUsageAction('Teknik ayrıntılar')
+    const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText('policy-1')).toBeInTheDocument()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    expect(details.getByRole('button', { name: 'Politika kimliği kopyala' })).toBeInTheDocument()
     expect(details.getByText('5000000000')).toBeInTheDocument()
     expect(details.getByText('LogicalArtifactBytes')).toBeInTheDocument()
   })
@@ -119,8 +119,17 @@ describe('Platform Storage Usage Page states and operations', () => {
     expect(within(list).getByRole('progressbar')).toBeInTheDocument()
     expect(within(list).queryByText('policy-1')).not.toBeInTheDocument()
     await userEvent.click(within(list).getByRole('button', { name: 'Teknik ayrıntılar' }))
-    expect(within(list).getByRole('region', { name: 'Teknik ayrıntılar' })).toHaveTextContent('policy-1')
+    expect(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' })).toHaveTextContent('policy-1')
     expect(screen.queryByRole('button', { name: /İşlemler|Baştan hesapla|Kullanımı doğrula/ })).not.toBeInTheDocument()
+  })
+
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    renderPlatform(<PlatformStoragePage />, { path: '/platform/storage', route: '/platform/storage' })
+    await screen.findByRole('link', { name: 'Acme Corp' })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 50 }), expect.any(AbortSignal)))
   })
 
   it('keeps missing usage neutral and offers clearing filters when no workspaces match', async () => {
@@ -144,12 +153,11 @@ describe('Platform Storage Usage Page states and operations', () => {
     if (hasRows) await screen.findByRole('link', { name: 'Acme Corp' })
     else await screen.findByText('Kriterlere uygun çalışma alanı kullanımı bulunamadı.')
     const clear = screen.getByRole('button', { name: 'Filtreleri temizle' })
-    expect(within(screen.getByRole('region', { name: 'Depolama kullanım filtreleri' })).queryByRole('button', { name: 'Filtreleri temizle' })).toBe(hasRows ? clear : null)
     await userEvent.click(clear)
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/platform/storage'))
     expect(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' })).toHaveValue('')
-    expect(screen.getByRole('combobox', { name: 'Kota durumu' })).toHaveTextContent('Tümü')
-    expect(screen.getByRole('combobox', { name: 'Abonelik' })).toHaveTextContent('Tümü')
+    expect(screen.getByRole('button', { name: 'Kota durumu: Tümü' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Abonelik: Tümü' })).toBeInTheDocument()
     expect(storageApi.getStorageUsage).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
   })
@@ -158,7 +166,7 @@ describe('Platform Storage Usage Page states and operations', () => {
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?quotaState=bogus&subscriptionStatus=Superseded', route: '/platform/storage' })
     await screen.findByRole('link', { name: 'Acme Corp' })
     expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ quotaState: undefined, subscriptionStatus: undefined }), expect.any(AbortSignal))
-    expect(screen.getByRole('combobox', { name: 'Kota durumu' })).toHaveTextContent('Tümü')
+    expect(screen.getByRole('button', { name: 'Kota durumu: Tümü' })).toBeInTheDocument()
   })
 
   it('opens confirmation dialog and runs Reconcile', async () => {
@@ -506,7 +514,6 @@ describe('Platform Storage Usage Page list', () => {
   const lastQuery = () => vi.mocked(storageApi.getStorageUsage).mock.lastCall?.[0]
 
   it('sends search, the filters, every backend sort key and the page', async () => {
-    setViewport(false)
     vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([sampleUsageRow], { totalCount: 60 }))
     const user = userEvent.setup()
     renderPlatform(<PlatformStoragePage />, { path: '/platform/storage?quotaState=Warning&page=2', route: '/platform/storage' })
@@ -514,7 +521,7 @@ describe('Platform Storage Usage Page list', () => {
     expect(lastQuery()).toMatchObject({ quotaState: 'Warning', page: 2, pageSize: 25 })
     await user.type(screen.getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'acme')
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', quotaState: 'Warning', page: 1 }))
-    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'Sınır, azalan')
+    await user.click(screen.getByRole('button', { name: 'Sınır' }))
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', quotaState: 'Warning', sort: 'quota', dir: 'desc', page: 1 }))
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'acme', sort: 'quota', dir: 'desc', page: 2 }))

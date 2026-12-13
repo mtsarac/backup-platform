@@ -1655,7 +1655,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "“{0}” için kullanım baştan hesaplandı (Rebuild).": {"tr":"“{0}” için kullanım baştan hesaplandı.","en":"Usage was recalculated from scratch for “{0}”."},
   "{0} doluluk oranı": {"tr":"{0} doluluk oranı","en":"{0} utilization"},
   "Kota doldu": {"tr":"Kota doldu","en":"Quota Reached"},
-  "Depolama kullanım filtreleri": {"tr":"Depolama kullanım filtreleri","en":"Storage usage filters"},
   "Tenant adı...": {"tr":"Çalışma alanı adı...","en":"Workspace name..."},
   "Kriterlere uygun tenant kullanımı bulunamadı.": {"tr":"Kriterlere uygun çalışma alanı kullanımı bulunamadı.","en":"No workspace usage matching the criteria was found."},
   "Overview": {"tr":"Genel Bakış","en":"Overview"},
