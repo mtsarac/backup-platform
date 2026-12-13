@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import * as client from '@/lib/api/client'
 import userEvent from '@testing-library/user-event'
@@ -51,6 +51,12 @@ function mount(ui: ReactNode) {
       </AuthContext.Provider>
     </QueryClientProvider>
   )
+}
+
+async function openRemove() {
+  const row = screen.getByText('Work YubiKey').closest('tr')!
+  await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Kaldır' }))
 }
 
 beforeEach(() => {
@@ -169,7 +175,7 @@ describe('Passkeys management page', () => {
   it('verifies removal with an existing passkey instead of a password', async () => {
     mount(<PasskeysPage />)
     await screen.findByText('Work YubiKey')
-    await userEvent.click(screen.getByRole('button', { name: 'Kaldır - Work YubiKey' }))
+    await openRemove()
     await userEvent.click(screen.getByRole('button', { name: 'Geçiş anahtarıyla doğrula' }))
     await userEvent.click(screen.getByRole('button', { name: 'Kaldır' }))
     await waitFor(() => expect(api).toHaveBeenCalledWith('auth/passkeys/cred-1', {
@@ -182,7 +188,7 @@ describe('Passkeys management page', () => {
     mount(<PasskeysPage />)
     expect(await screen.findByText('Work YubiKey')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Kaldır - Work YubiKey' }))
+    await openRemove()
 
     expect(screen.getByText(/Bu geçiş anahtarını kaldırmak istediğinizden emin misiniz\?/)).toBeInTheDocument()
 
@@ -221,7 +227,7 @@ describe('Passkeys management page', () => {
     expect(auth.clearAuth).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Kaldır - Work YubiKey' }))
+    await openRemove()
     await userEvent.type(screen.getByLabelText(/^Mevcut şifreniz( \*)?$/), 'wrong-password')
     await userEvent.click(screen.getByRole('button', { name: 'Kaldır' }))
 
@@ -239,7 +245,7 @@ describe('Passkeys management page', () => {
     expect(addPassword).toHaveValue('Correct-password-123!')
     await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Kaldır - Work YubiKey' }))
+    await openRemove()
     const removePassword = screen.getByLabelText(/^Mevcut şifreniz( \*)?$/)
     await userEvent.click(screen.getByRole('button', { name: 'Şifreyi göster' }))
     expect(removePassword).toHaveAttribute('type', 'text')
