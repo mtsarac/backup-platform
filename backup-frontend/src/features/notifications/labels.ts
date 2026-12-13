@@ -1,5 +1,7 @@
 import { tx } from '@/lib/i18n'
 
+export const shareEventTypes: Record<string, true> = { backup_share_created: true, backup_share_extended: true, backup_share_revoked: true }
+
 export type SecurityEventType = 'security_password_changed' | 'security_temporary_password' | 'security_password_reset' | 'security_account_disabled' | 'security_account_enabled' | 'security_factor_added' | 'security_factor_removed' | 'security_recovery_regenerated' | 'security_recovery_used' | 'security_email_changed' | 'security_suspicious_login'
 
 export const eventTypeLabels: Record<string, string> = {

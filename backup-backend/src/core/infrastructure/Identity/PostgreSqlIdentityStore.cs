@@ -71,7 +71,13 @@ public sealed class PostgreSqlIdentityStore(DbContextOptions<PlatformDbContext> 
         }
         var seenBefore = await context.KnownSignIns.AnyAsync(row => row.UserId == session.UserId, cancellationToken);
         context.KnownSignIns.Add(new KnownSignIn(session.UserId, device, ip, now));
-        if (seenBefore) await SecurityNotifications.RecordAsync(context, session.UserId, NotificationEventTypes.SecuritySuspiciousLogin, now, cancellationToken);
+        if (seenBefore) await SecurityNotifications.RecordAsync(context, session.UserId, NotificationEventTypes.SecuritySuspiciousLogin, now, cancellationToken, null, new Dictionary<string, string>
+        {
+            ["sessionId"] = session.Id.ToString("D"),
+            ["ipAddress"] = ip,
+            ["device"] = session.Device.Length > 100 ? session.Device[..100] : session.Device,
+            ["deviceHash"] = device
+        });
     }
 
     public async Task RecordRepeatedLoginFailuresAsync(UserId userId, DateTimeOffset now, CancellationToken cancellationToken)

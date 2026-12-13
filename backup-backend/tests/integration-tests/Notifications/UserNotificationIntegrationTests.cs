@@ -78,6 +78,40 @@ public sealed class UserNotificationIntegrationTests : IAsyncLifetime
         using var afterRemoval = await a.Admin.GetAsync("/api/notifications/in-app");
         Assert.Empty(JsonDocument.Parse(await afterRemoval.Content.ReadAsStringAsync()).RootElement.EnumerateArray());
     }
+    [Fact]
+    public async Task Inbox_exposes_severity_phase_and_facts_and_recognize_trusts_the_sign_in()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var a = await world.CreateTenantAsync(false);
+        var b = await world.CreateTenantAsync(false);
+        var now = DateTimeOffset.UtcNow;
+        var notificationEvent = new NotificationEvent(Guid.NewGuid(), null, NotificationEventTypes.SecuritySuspiciousLogin, NotificationPhase.Raised,
+            NotificationSeverity.Warning, new NotificationSubject("user_security", a.Account.UserId.Value, "Account security"),
+            new Dictionary<string, string> { ["sessionId"] = Guid.NewGuid().ToString("D"), ["ipAddress"] = "85.105.22.14", ["device"] = "Mozilla/5.0 Chrome" },
+            "suspicious-detail-test", now, now);
+        await using (var context = fixture.CreatePlatformContext())
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await UserNotificationWriter.RecordAsync(context, notificationEvent, [a.Account.UserId], false, false, null, default);
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        using var inboxResponse = await a.Admin.GetAsync("/api/notifications/in-app");
+        var item = Assert.Single(JsonDocument.Parse(await inboxResponse.Content.ReadAsStringAsync()).RootElement.EnumerateArray());
+        Assert.Equal("warning", item.GetProperty("severity").GetString());
+        Assert.Equal("raised", item.GetProperty("phase").GetString());
+        var facts = item.GetProperty("facts");
+        Assert.Equal("85.105.22.14", facts.GetProperty("ipAddress").GetString());
+        Assert.Equal("Mozilla/5.0 Chrome", facts.GetProperty("device").GetString());
+        var id = item.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{id}/recognize")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{id}/recognize")).StatusCode);
+        var deviceHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("Mozilla/5.0 Chrome")));
+        await using var check = fixture.CreatePlatformContext();
+        Assert.Contains(await check.KnownSignIns.ToListAsync(), row => row.UserId == a.Account.UserId && row.DeviceHash == deviceHash && row.IpAddress == "85.105.22.14");
+        Assert.NotNull(await check.UserNotifications.Where(row => row.Id == id).Select(row => row.ReadAt).SingleAsync());
+    }
+
 
     [Fact]
     public async Task Tenant_engine_and_user_writer_share_the_outbox_lock()

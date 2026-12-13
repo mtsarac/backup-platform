@@ -18,7 +18,10 @@ public sealed record InAppNotificationMessage(
     DateTimeOffset? ReadAt,
     Guid? TenantId = null,
     string? SubjectKind = null,
-    Guid? SubjectId = null);
+    Guid? SubjectId = null,
+    string Severity = "info",
+    string Phase = "raised",
+    IReadOnlyDictionary<string, string>? Facts = null);
 
 public sealed class InAppNotificationFanout(
     DbContextOptions<PlatformDbContext> options,
@@ -130,7 +133,7 @@ public sealed class InAppNotificationFanout(
                 join notificationEvent in context.NotificationEvents.AsNoTracking() on item.EventId equals notificationEvent.Id
                 where item.UserId == connection.UserId
                 orderby item.Id
-                select new { item.Id, item.EventId, notificationEvent.Type, notificationEvent.SubjectName, notificationEvent.OccurredAt, item.ReadAt, notificationEvent.TenantId, notificationEvent.SubjectKind, notificationEvent.SubjectId })
+                select new { item.Id, item.EventId, notificationEvent.Type, notificationEvent.SubjectName, notificationEvent.OccurredAt, item.ReadAt, notificationEvent.TenantId, notificationEvent.SubjectKind, notificationEvent.SubjectId, notificationEvent.Severity, notificationEvent.Phase, notificationEvent.Facts })
                 .Skip(offset).Take(PageSize).ToListAsync(cancellationToken);
             foreach (var item in page)
             {
@@ -144,7 +147,7 @@ public sealed class InAppNotificationFanout(
                 }
                 if (item.TenantId is not null && !await context.VisibleUserNotifications(connection.UserId).AsNoTracking().AnyAsync(row => row.Id == item.Id, cancellationToken))
                     continue;
-                var message = new InAppNotificationMessage(item.Id, item.EventId, item.Type, item.SubjectName, item.OccurredAt, item.ReadAt, item.TenantId?.Value, item.SubjectKind, item.SubjectId);
+                var message = new InAppNotificationMessage(item.Id, item.EventId, item.Type, item.SubjectName, item.OccurredAt, item.ReadAt, item.TenantId?.Value, item.SubjectKind, item.SubjectId, item.Severity.ToString().ToLowerInvariant(), item.Phase.ToString().ToLowerInvariant(), item.Facts);
                 await hub.Clients.Client(connection.Context.ConnectionId).SendAsync("notificationReceived", message, cancellationToken);
                 connection.Seen.Add(item.Id);
             }

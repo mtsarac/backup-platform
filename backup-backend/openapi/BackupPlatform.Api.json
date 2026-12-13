@@ -6122,6 +6122,29 @@
         }
       }
     },
+    "/api/notifications/in-app/{id}/recognize": {
+      "post": {
+        "tags": [
+          "UserNotificationEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/backup-jobs": {
       "post": {
         "tags": [
@@ -16392,6 +16415,23 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "severity": {
+            "type": "string",
+            "default": "info"
+          },
+          "phase": {
+            "type": "string",
+            "default": "raised"
+          },
+          "facts": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },

@@ -34,6 +34,11 @@ export function DialogPopup({ size = 'md', className, onKeyDown, children, ...pr
     className={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg', sizes[size], className)}>{children}</Dialog.Popup>
 }
 
+export function SheetPopup({ className, onKeyDown, children, ...props }: { className?: string } & Omit<ComponentProps<typeof Dialog.Popup>, 'className'>) {
+  return <Dialog.Popup {...props} onKeyDown={event => { onKeyDown?.(event); keepTabInside(event) }}
+    className={cn('fixed inset-y-0 right-0 z-50 flex h-full w-[27.5rem] max-w-[100vw] flex-col overflow-hidden border-l border-border bg-popover text-popover-foreground shadow-lg', className)}>{children}</Dialog.Popup>
+}
+
 export function DialogHeader({ title, description }: { title: ReactNode; description?: ReactNode }) {
   return <div className="shrink-0 space-y-1 px-6 pb-2 pt-6">
     <Dialog.Title className="text-lg font-semibold text-foreground">{title}</Dialog.Title>

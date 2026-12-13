@@ -43,6 +43,7 @@ const actionLabels: Record<string, string> = {
   get 'storage_connection.secret_cleared'() { return tx("Depolama bağlantısı kimlik bilgisi temizlendi") },
   get 'storage_connection.quota_scope_changed'() { return tx("Depolama bağlantısı kota kapsamı değiştirildi") },
   get 'auth.login_succeeded'() { return tx("Kullanıcı girişi başarılı") },
+  get 'auth.sign_in_recognized'() { return tx("Giriş tanındı") },
   get 'auth.login_failed'() { return tx("Kullanıcı girişi başarısız") },
   get 'auth.logout'() { return tx("Kullanıcı çıkışı yapıldı") },
   get 'auth.totp_enrolled'() { return tx("TOTP iki faktörlü doğrulama etkinleştirildi") },
