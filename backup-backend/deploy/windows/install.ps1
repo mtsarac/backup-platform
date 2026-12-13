@@ -18,7 +18,7 @@ param(
     [ValidateSet('tr', 'en')] [string] $Language = 'en',
     [string] $Sha256,
     [string] $Instance,
-    [string[]] $Roots = @()
+    [string[]] $FileRoots = @()
 )
 $ErrorActionPreference = 'Stop'
 function Text([string] $English, [string] $Turkish) {
@@ -236,7 +236,7 @@ Assert-OutsideBinaries $store
 $data = Assert-SafePath $DataDirectory
 Assert-OutsideBinaries $data
 $stagingDirectory = Join-Path $data 'staging'
-foreach ($root in $Roots) {
+foreach ($root in $FileRoots) {
     $null = Assert-SafePath $root
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw 'Every Roots value must be an existing directory.' }
 }
@@ -403,7 +403,7 @@ if ($EnableVss) {
     $managed = @("Agent__CredentialStoreDirectory=$store", "Agent__Updates__SettingsFile=$settingsPath",
         'Agent__Backup__Staging__Mapping=SameHost', "Agent__Backup__Staging__AgentDirectory=$stagingDirectory",
         "AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=$(Join-Path $store 'client-certificate.pass')")
-    for ($index = 0; $index -lt $Roots.Count; $index++) { $managed += "Agent__Backup__BrowseRoots__$index=$($Roots[$index])" }
+    for ($index = 0; $index -lt $FileRoots.Count; $index++) { $managed += "Agent__Backup__BrowseRoots__$index=$($FileRoots[$index])" }
     if ($postgreSqlTools) { $managed += "Agent__Backup__PostgreSql__ClientToolsDirectory=$postgreSqlTools" }
     if ($BackendUri) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
     if ($Instance) { $managed += "Agent__Instance=$Instance" }

@@ -12,6 +12,7 @@ public sealed class FileBrowseDefaultsTests
         Assert.Equal("/", root.Value.RootDirectory);
         Assert.Contains("/proc", root.Value.ExcludedPaths!);
         Assert.Contains("/etc", root.Value.ExcludedPaths!);
+        Assert.Equal("Computer", new FileSourceBrowser(roots).Roots.Single().DisplayName);
     }
 
     [Fact]

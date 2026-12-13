@@ -564,7 +564,7 @@ and sensitive paths (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`,
 `/lost+found`, `/etc`, `/root`; on Windows the Windows, Program Files,
 ProgramData and Recovery trees, `$Recycle.Bin`, `System Volume Information` and
 the paging files). Narrow that default at install time with repeated
-`--roots DIR` (Linux installer) or `-Roots DIR` (Windows installer); the values
+`--file-roots DIR` (Linux installer) or `-FileRoots DIR` (Windows installer); the values
 are stored as `Agent__Backup__BrowseRoots__0=DIR`.
 
 The customer never types the `documents` reference. In the job wizard the

@@ -89,7 +89,7 @@ public static class BuiltInStorageProviders
         StorageProviderTypes.Local, "Local (Agent diski)", StorageProviderAvailability.Available, StorageTopology.AgentDirect, BackupStorageExecutionLocation.Agent,
         StorageProviderDescriptor.CapabilityNames(FileSystemStorageProvider.FileSystemCapabilities), [StorageOwnership.TenantManaged],
         tenantCreatable: true, platformCreatable: false, maxConnectionsPerTenant: null,
-        [new("volume", "Disk adı veya klasör yolu", StorageFieldKind.Text, true, 512)], [], StorageTestMode.AgentSide);
+        [new("agentId", "Bilgisayar", StorageFieldKind.Text, false, 36), new("volume", "Disk adı veya klasör yolu", StorageFieldKind.Text, true, 512)], [], StorageTestMode.AgentSide);
 
     public static StorageProviderDescriptor Central { get; } = new(
         StorageProviderTypes.Central, "Managed Storage (Central)", StorageProviderAvailability.Available, StorageTopology.AgentDirect, BackupStorageExecutionLocation.Backend,

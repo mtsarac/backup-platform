@@ -11,13 +11,30 @@ public sealed class CapacityProbeTaskHandlerTests
         var directory = Directory.CreateTempSubdirectory("bp-capacity-");
         try
         {
-            var result = await new CapacityProbeTaskHandler().ExecuteAsync(new CapacityProbeTaskRequest
+            var result = await new CapacityProbeTaskHandler(localTargetAllowed: path => path == directory.FullName).ExecuteAsync(new CapacityProbeTaskRequest
             {
                 TaskId = Guid.NewGuid(), ConnectionId = Guid.NewGuid(), ProviderType = "local",
                 Configuration = new Dictionary<string, string> { ["volume"] = directory.FullName }
             });
             Assert.True(result.Succeeded);
             Assert.NotNull(result.FreeBytes);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
+    public async Task A_path_outside_the_allowed_roots_is_invalid()
+    {
+        var directory = Directory.CreateTempSubdirectory("bp-capacity-");
+        try
+        {
+            var result = await new CapacityProbeTaskHandler(localTargetAllowed: _ => false).ExecuteAsync(new CapacityProbeTaskRequest
+            {
+                TaskId = Guid.NewGuid(), ConnectionId = Guid.NewGuid(), ProviderType = "local",
+                Configuration = new Dictionary<string, string> { ["volume"] = directory.FullName }
+            });
+            Assert.False(result.Succeeded);
+            Assert.Equal(CapacityProbeFailureCodes.InvalidConfiguration, result.ErrorCode);
         }
         finally { directory.Delete(true); }
     }

@@ -98,7 +98,8 @@ public static class AgentBackupServiceCollectionExtensions
             capacityRoots[LocalVolumes.DefaultName] = capacityRoot;
         services.AddSingleton(provider => new BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler(
             provider.GetRequiredService<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor>(),
-            provider.GetRequiredService<ILogger<BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler>>(), capacityRoots));
+            provider.GetRequiredService<ILogger<BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler>>(), capacityRoots,
+            path => BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.PathAllowed(fileSources, path)));
         if (options is null)
         {
             return services;

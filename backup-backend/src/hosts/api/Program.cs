@@ -85,6 +85,7 @@ app.MapDemoRequestEndpoints();
 app.MapManagedServicePlatformEndpoints();
 app.MapQuotaEndpoints();
 app.MapStorageConnectionEndpoints();
+app.MapLocalDiskEndpoints();
 app.MapNotificationEndpoints();
 app.MapNotificationRecipientEndpoints();
 app.MapUserNotificationEndpoints();

@@ -55,7 +55,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         if (string.IsNullOrWhiteSpace(rootDirectory)) return "";
         var trimmed = Path.TrimEndingDirectorySeparator(rootDirectory);
         var name = Path.GetFileName(trimmed);
-        return name.Length > 0 ? name : trimmed;
+        return name.Length > 0 ? name : trimmed == Path.GetPathRoot(trimmed) ? "Computer" : trimmed;
     }
 
     private static bool IsUsableRoot(string? rootDirectory)
@@ -75,15 +75,33 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath)
     {
         if (roots is null) return false;
-        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
+        var candidate = RealPath(fullPath);
         foreach (var root in roots.Values)
         {
             if (string.IsNullOrWhiteSpace(root.RootDirectory)) continue;
-            var basePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-            if (!candidate.Equals(basePath, NameComparison) && !candidate.StartsWith(basePath + Path.DirectorySeparatorChar, NameComparison)) continue;
-            if (!IsExcluded(root.ExcludedPaths, candidate)) return true;
+            var basePath = RealPath(root.RootDirectory);
+            if (!IsUnder(candidate, basePath)) continue;
+            var excluded = root.ExcludedPaths?.Select(RealPath).ToArray();
+            if (!IsExcluded(excluded, candidate)) return true;
         }
         return false;
+    }
+
+    private static bool IsUnder(string candidate, string root) =>
+        candidate.Equals(root, NameComparison) || candidate.StartsWith(root + Path.DirectorySeparatorChar, NameComparison);
+
+    internal static string RealPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full) ?? "";
+        var current = root;
+        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = Path.Combine(current, part);
+            FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+            current = info.Exists ? info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? next : next;
+        }
+        return Path.TrimEndingDirectorySeparator(current);
     }
 
     private static string CheckedDirectory(string root, string relative, IReadOnlyList<string>? excluded)

@@ -7,7 +7,7 @@ namespace BackupPlatform.Agent.Core.Storage;
 public sealed class CapacityProbeTaskHandler(
     ISftpCapacityProbeExecutor? sftpExecutor = null,
     ILogger<CapacityProbeTaskHandler>? logger = null,
-    IReadOnlyDictionary<string, string>? localVolumeDirectories = null)
+    IReadOnlyDictionary<string, string>? localVolumeDirectories = null, Func<string, bool>? localTargetAllowed = null)
 {
     public async Task<CapacityProbeTaskResult> ExecuteAsync(CapacityProbeTaskRequest request, CancellationToken cancellationToken = default)
     {
@@ -38,7 +38,12 @@ public sealed class CapacityProbeTaskHandler(
         {
             var volume = request.Configuration.GetValueOrDefault("volume") ?? "local";
             var target = localVolumeDirectories?.GetValueOrDefault(volume);
-            if (string.IsNullOrWhiteSpace(target) && Path.IsPathFullyQualified(volume)) target = volume;
+            if (string.IsNullOrWhiteSpace(target) && Path.IsPathFullyQualified(volume))
+            {
+                if (localTargetAllowed?.Invoke(volume) != true)
+                    return CapacityProbeTaskResult.Failure(request.TaskId, request.ConnectionId, CapacityProbeFailureCodes.InvalidConfiguration);
+                target = volume;
+            }
             if (string.IsNullOrWhiteSpace(target) || !Path.IsPathFullyQualified(target))
                 return CapacityProbeTaskResult.Failure(request.TaskId, request.ConnectionId, CapacityProbeFailureCodes.InvalidConfiguration);
             var (total, used, free) = BackupPlatform.StorageProviders.Abstractions.FileSystem.FileSystemCapacity.Query(target);
