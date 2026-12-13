@@ -1,6 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { CheckField } from '@/components/ui/check-field'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,6 @@ import { useAssignTemporaryPassword, useCreateUser, useDisableUser, usePlatformT
 import { cancelUserDeletion, enableUser } from '@/features/platform/api'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { ListPager } from '@/features/lists/list-pager'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState, type FilterSpec, type ListState } from '@/features/lists/use-list-state'
 import { FormDialog } from '@/components/ui/form-dialog'
@@ -31,7 +30,6 @@ import type { AccountRole, PlatformUser } from '@/features/platform/types'
 import { ApiError, isForbidden } from '@/lib/api/client'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
-import { actionName } from '@/lib/accessible-name'
 
 const tenantPickerConfig = { pageKey: 'tenants-page', sort: { first: { name: 'asc' }, default: { key: 'name', dir: 'asc' } } } as const
 
@@ -125,48 +123,47 @@ export function PlatformUsersPage() {
     { key: 'username', sortable: true, header: tx('Kullanıcı adı'), render: (user) => user.username },
     { key: 'membershipCount', sortable: true, header: tx('Çalışma alanı üyelikleri'), render: (user) => user.membershipCount },
     { key: 'email', sortable: true, header: tx('E-posta'), render: (user) => user.email },
-    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (user: PlatformUser) => <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), user.displayName)} />}>
-        <MoreHorizontal aria-hidden="true" className="size-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuItem onClick={() => { setSaved(null); setEditing(user) }}>{tx('Düzenle')}</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => { setSaved(null); setAssigningTemp(user) }}>{tx('Geçici şifre ata')}</DropdownMenuItem>
-        {user.deletionRequestedAt && <DropdownMenuItem onClick={async () => {
-          setSaved(null); setActionError(null)
-          try {
-            await cancelUserDeletion(user.userId)
-            setSaved({ name: user.displayName, created: false, action: 'deletion-cancelled' })
-            void query.refetch()
-          } catch (e) { setActionError(e) }
-        }}>{tx('Hesap silme isteğini iptal et')}</DropdownMenuItem>}
-        {user.isManuallyDisabled
-          ? <DropdownMenuItem onClick={async () => {
-            setSaved(null); setActionError(null)
-            try {
-              await enableUser(user.userId)
-              setSaved({ name: user.displayName, created: false, action: 'enabled' })
-              void query.refetch()
-            } catch (e) { setActionError(e) }
-          }}>{tx('Etkinleştir')}</DropdownMenuItem>
-          : <DropdownMenuItem variant="destructive" onClick={() => { disableMutation.reset(); setSaved(null); setActionError(null); setDisableReason(''); setDisablingUser(user) }}>{tx('Devre dışı bırak')}</DropdownMenuItem>}
-      </DropdownMenuContent>
-    </DropdownMenu> }] : []),
   ]
+  const rowActions = (user: PlatformUser) => <>
+    <DropdownMenuItem onClick={() => { setSaved(null); setEditing(user) }}>{tx('Düzenle')}</DropdownMenuItem>
+    <DropdownMenuItem onClick={() => { setSaved(null); setAssigningTemp(user) }}>{tx('Geçici şifre ata')}</DropdownMenuItem>
+    {user.deletionRequestedAt && <DropdownMenuItem onClick={async () => {
+      setSaved(null); setActionError(null)
+      try {
+        await cancelUserDeletion(user.userId)
+        setSaved({ name: user.displayName, created: false, action: 'deletion-cancelled' })
+        void query.refetch()
+      } catch (e) { setActionError(e) }
+    }}>{tx('Hesap silme isteğini iptal et')}</DropdownMenuItem>}
+    {user.isManuallyDisabled
+      ? <DropdownMenuItem onClick={async () => {
+        setSaved(null); setActionError(null)
+        try {
+          await enableUser(user.userId)
+          setSaved({ name: user.displayName, created: false, action: 'enabled' })
+          void query.refetch()
+        } catch (e) { setActionError(e) }
+      }}>{tx('Etkinleştir')}</DropdownMenuItem>
+      : <DropdownMenuItem variant="destructive" onClick={() => { disableMutation.reset(); setSaved(null); setActionError(null); setDisableReason(''); setDisablingUser(user) }}>{tx('Devre dışı bırak')}</DropdownMenuItem>}
+  </>
   const empty = data?.totalCount === 0 && !state.filtering
   const newUser = large ? <Button onClick={() => { setSaved(null); setCreating(true) }}><Plus aria-hidden="true" />{tx('Yeni kullanıcı')}</Button> : null
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun kullanıcı bulunamadı.') : tx('Henüz kullanıcı yok.')
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx('Kullanıcı ara'), placeholder: tx('Ad veya kullanıcı adı') },
+    onClear: state.filtering ? state.clear : undefined,
+  }
   return <div className="space-y-6">
     <PageHeader crumbs={[platformCrumb]} title={tx('Kullanıcılar')} description={tx('Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.')} actions={!empty && newUser} />
     {saved && <Notice tone="success">{saved.action === 'temp' ? tx('“{0}” kullanıcısına geçici şifre atandı.', { '0': saved.name }) : saved.action === 'enabled' ? tx('“{0}” kullanıcısı etkinleştirildi.', { '0': saved.name }) : saved.action === 'disabled' ? tx('“{0}” kullanıcısı devre dışı bırakıldı.', { '0': saved.name }) : saved.action === 'deletion-cancelled' ? tx('“{0}” kullanıcısının hesap silme isteği iptal edildi.', { '0': saved.name }) : saved.created ? tx('“{0}” kullanıcısı oluşturuldu.', { '0': saved.name }) : tx('“{0}” kullanıcısı kaydedildi.', { '0': saved.name })}</Notice>}
     {Boolean(actionError) && <ErrorNotice error={actionError} />}
-    <ListToolbar state={state} label={tx('Kullanıcı filtreleri')} total={data?.totalCount} search={{ label: tx('Kullanıcı ara'), placeholder: tx('Ad veya kullanıcı adı') }} />
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
       : <DataTable caption={tx('Kullanıcılar')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(user) => user.userId}
+          toolbar={toolbar} rowActions={rowActions} rowActionsLabel={(user) => user.displayName}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={emptyMessage} emptyAction={empty ? newUser : undefined} onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching } : undefined} />}
+          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching } : undefined} />}
     {(creating || editing) && <UserDialog user={editing ?? undefined} onClose={() => { setCreating(false); setEditing(null) }} onSaved={(name) => setSaved({ name, created: creating })} />}
     {disablingUser && <ConfirmDialog open onClose={() => setDisablingUser(null)} destructive title={tx('Kullanıcıyı devre dışı bırak')} confirmLabel={tx('Devre dışı bırak')} pending={disableMutation.isPending} error={disableMutation.error}
       consequence={{

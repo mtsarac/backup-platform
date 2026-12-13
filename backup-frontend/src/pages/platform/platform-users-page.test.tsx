@@ -51,6 +51,15 @@ describe('platform users', () => {
     await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith({ search: 'ayse', page: 1, pageSize: 25, sort: 'email', dir: 'asc' }, expect.any(AbortSignal)))
   })
 
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+    await waitFor(() => expect(api.getUsers).toHaveBeenLastCalledWith({ page: 1, pageSize: 50 }, expect.any(AbortSignal)))
+  })
+
   it('keeps every row action in one menu and keeps the warnings', async () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('Ayşe Yılmaz')

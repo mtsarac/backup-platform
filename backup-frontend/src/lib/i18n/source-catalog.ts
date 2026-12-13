@@ -1678,7 +1678,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Görünen ad": {"tr":"Görünen ad","en":"Display name"},
   "E-posta adresinizle de giriş yapabilirsiniz.": {"tr":"E-posta adresinizle de giriş yapabilirsiniz.","en":"You can also sign in with your email address."},
   "Platform rolü": {"tr":"Platform rolü","en":"Platform role"},
-  "Kullanıcı filtreleri": {"tr":"Kullanıcı filtreleri","en":"User filters"},
   "Henüz kullanıcı yok.": {"tr":"Henüz kullanıcı yok.","en":"No users yet."},
   "Aramaya uygun kullanıcı bulunamadı.": {"tr":"Aramaya uygun kullanıcı bulunamadı.","en":"No users match your search."},
   "Geri yükleme ön kontrolü": {"tr":"Geri yükleme ön kontrolü","en":"Restore precheck"},
