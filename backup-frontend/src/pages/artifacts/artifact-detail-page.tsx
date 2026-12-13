@@ -17,6 +17,7 @@ import { ReplicationSection } from '@/features/backups/replication'
 import type { ReplicationDestination } from '@/features/artifacts/types'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { useArtifact, useArtifactActions, useReplicaRepair, useRepairStatus, useArtifactRepairs } from '@/features/artifacts/hooks'
+import { useRestores } from '@/features/restores/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useAuth } from '@/features/auth/use-auth'
 import { type ErrorDescription, describeError, describeFailure } from '@/lib/api/failure-messages'
@@ -58,6 +59,9 @@ export function ArtifactDetail({ id }: { id: string }) {
   const [now, setNow] = useState(() => Date.now())
   const { startRepair, cancelRepair } = useReplicaRepair(tenantId, id)
   const repairQuery = useRepairStatus(tenantId, id, activeRepairId)
+  const restoreTests = useRestores({ purpose: 'Verification', artifactId: id, pageSize: 10 })
+  const latestRestoreTest = restoreTests.data?.items?.[0]
+  const restoreTestOutcome = restoreTests.isPending || restoreTests.error ? undefined : latestRestoreTest ? latestRestoreTest.verificationOutcome ?? latestRestoreTest.status : null
   const repairsQuery = useArtifactRepairs(tenantId, id)
 
   const repairStatus = activeRepairId ? repairQuery.data?.status : undefined
@@ -141,7 +145,7 @@ export function ArtifactDetail({ id }: { id: string }) {
         {artifact && <>
           <ArtifactDeletedNotice artifact={artifact} />
           {artifactState(artifact) === 'DeleteFailed' && <p className="text-sm text-foreground">{tx('Fiziksel silme tamamlanamadı; dosyalar hâlâ depolamada olabilir.')}{' '}<Link className={linkClass} to={`/tenants/${tenantId}/storage`}>{tx('Depolama')}</Link></p>}
-          <ArtifactAnswers artifact={artifact} now={now} />
+          <ArtifactAnswers artifact={artifact} now={now} restoreTestOutcome={restoreTestOutcome} />
           {artifact.state !== 'Deleted' && (canDownload || large && (artifact.state === 'Available' || canRequestDelete)) && <Section title={tx('Yedek dosyası işlemleri')}>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <div role="group" aria-label={tx('Yedek dosyası işlemleri')} className="flex flex-wrap gap-2">

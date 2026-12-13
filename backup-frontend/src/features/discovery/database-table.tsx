@@ -2,7 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { CheckField } from '@/components/ui/check-field'
 import { Link } from 'react-router-dom'
 import { DataList, type Column } from '@/components/data/data-list'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { linkClass } from '@/components/ui/form-styles'
 import { databaseAvailability, databaseSelectable, isStaleList } from './status'
@@ -19,9 +19,9 @@ export function DatabaseTable({ instance, selected = [], onChange }: { instance:
       : db.name },
     { key: 'backup', card: 'status', header: tx('Yedeklenebilir mi?'), render: db => {
       const { kind } = databaseAvailability(db, instance)
-      if (kind === 'available') return <StatusPill level="safe">{tx("Yedeklenebilir")}</StatusPill>
-      if (kind === 'covered') return <StatusPill level="info">{tx("Zaten yedekleniyor")}</StatusPill>
-      return <StatusPill level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusPill>
+      if (kind === 'available') return <StatusBadge level="safe">{tx("Yedeklenebilir")}</StatusBadge>
+      if (kind === 'covered') return <StatusBadge level="info">{tx("Zaten yedekleniyor")}</StatusBadge>
+      return <StatusBadge level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusBadge>
     } },
     { key: 'why', header: tx('Neden'), wrap: true, render: db => databaseAvailability(db, instance).reason ?? <span className="text-muted-foreground">-</span> },
     { key: 'jobs', header: tx('Yedekleme işi'), wrap: true, render: db => db.jobs.length === 0 ? <span className="text-muted-foreground">-</span> : <ul className="space-y-0.5">{db.jobs.map(job => <li key={job.id}><Link className={linkClass} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link></li>)}</ul> },

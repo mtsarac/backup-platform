@@ -14,7 +14,7 @@ import {
 } from './hooks'
 import type { EmailSecurity, EmailTransport, SmsAuthentication, SmsTransport } from './types'
 import { formatDateTime } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
 import { Select } from '@/components/ui/text-input'
 
@@ -94,7 +94,7 @@ export function EmailTransportCard({ transport }: { transport: EmailTransport })
   }
 
   const status = verdict(transport, tx('E-posta'))
-  return <Section title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} actions={<StatusPill level={status.level}>{status.label}</StatusPill>}>
+  return <Section title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
     <div className="space-y-6">
     <p className="text-sm text-foreground">{status.sentence}</p>
     <form onSubmit={submit} noValidate className="space-y-4">
@@ -144,7 +144,7 @@ export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
   }
 
   const status = verdict(transport, tx('SMS'))
-  return <Section title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} actions={<StatusPill level={status.level}>{status.label}</StatusPill>}>
+  return <Section title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
     <div className="space-y-6">
     <p className="text-sm text-foreground">{status.sentence}</p>
     <Notice tone="warning" title={tx("UYGULANDI - DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>

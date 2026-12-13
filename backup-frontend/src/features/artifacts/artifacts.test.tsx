@@ -59,7 +59,7 @@ function mount() {
 }
 const request = vi.mocked(apiRequest)
 const noRestoreTargets = { agents: [], targets: [] }
-const answering = (path: string, current: unknown) => path.endsWith('/restore-targets') ? noRestoreTargets : current
+const answering = (path: string, current: unknown) => path.endsWith('/restore-targets') ? noRestoreTargets : path.includes('/restores?') ? { items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 1 } : current
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 beforeEach(() => { permissions.role = 'UserAdmin' })
 const trigger = () => screen.getByRole("button", { name: "Teknik ayrıntılar" })
@@ -68,7 +68,7 @@ const openDetails = () => fireEvent.click(trigger())
 describe('Backup dosyaları', () => {
   it('does not offer artifact content to a platform administrator', async () => {
     permissions.role = 'PlatformAdmin'
-    request.mockResolvedValue(artifact())
+    request.mockImplementation(async (path) => answering(path, artifact()))
     mount()
     await screen.findByText('Kısaca durum')
     expect(screen.queryByRole('button', { name: 'İndir' })).not.toBeInTheDocument()
@@ -76,13 +76,13 @@ describe('Backup dosyaları', () => {
     expect(getDownloadAvailability).not.toHaveBeenCalled()
   })
   it('shows PostgreSQL archive facts without SQL Server physical backup metadata', async () => {
-    request.mockResolvedValue(artifact({ backupMetadata: {
+    request.mockImplementation(async (path) => answering(path, artifact({ backupMetadata: {
       engine: 'postgres', databaseName: 'sales', backupType: 'Full', backupStartedAt: null, backupFinishedAt: null,
       instance: { serverName: 'pg-host', version: '18.6', instanceName: null, edition: null, hostPlatform: null }, sqlDetails: null,
       verification: { state: 'Passed', method: 'pg_restore-full-read', startedAt: null, finishedAt: null },
       appliedOptions: { copyOnly: false, checksum: true, compression: true },
       postgreSqlDetails: { archiveFormat: 'custom', clientVersion: '18.6', encoding: 'UTF8', collation: 'C', dataChecksums: 'on', databaseSizeBytes: '16384', extensions: 'hstore' },
-    } }))
+    } })))
     mount()
     await screen.findByText('Kısaca durum')
     expect(screen.queryByText('UTF8')).not.toBeInTheDocument()
@@ -133,7 +133,7 @@ describe('Backup dosyaları', () => {
     expect(request).toHaveBeenCalledWith('tenants/tenant-a/backup-artifacts/artifact-a', { method: 'DELETE' })
     expect(screen.getByText(/Fiziksel silmeye kalan süre/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Silmeyi iptal et' })).toBeEnabled()
-    expect(screen.getAllByText('Siliniyor').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Silme bekliyor').length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Veritabanını geri yükle' })).not.toBeInTheDocument()
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tenant', 'tenant-a', 'backup-artifacts'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tenant', 'tenant-a', 'dashboard'] })
@@ -183,7 +183,7 @@ describe('Backup dosyaları', () => {
     request.mockImplementation(async (path) => answering(path, current))
     mount()
     const summary = within(await screen.findByText('Kısaca durum').then(el => el.closest('section')!))
-    expect(summary.getByText('Geri yüklemeye hazır')).toBeInTheDocument()
+    expect(summary.getByText('Sağlam')).toBeInTheDocument()
     expect(summary.queryByText('Silme başarısız')).not.toBeInTheDocument()
     expect(screen.queryByText(/Fiziksel silme tamamlanamadı/)).not.toBeInTheDocument()
     expect(await screen.findByText(failureMessage('host_key_mismatch'), { exact: false })).toBeInTheDocument()
@@ -248,12 +248,13 @@ describe('Backup dosyaları', () => {
   })
 
   it('önce dosyanın sağlam olup olmadığını, geri yüklenip yüklenemeyeceğini ve ne zaman silineceğini söyler', async () => {
-    request.mockResolvedValue(artifact())
+    request.mockImplementation(async (path) => answering(path, artifact()))
     mount()
     await screen.findByText('Kısaca durum')
-    for (const label of ['Geri yükleme', 'Saklama ve silme']) expect(screen.getAllByText(label)[0]).toBeVisible()
+    for (const label of ['Yedek sonucu', 'Bütünlük', 'Doğrulanmış kopyalar', 'Geri yükleme testi', 'Saklama ve silme']) expect(screen.getAllByText(label)[0]).toBeVisible()
     expect(screen.getByText('Sağlam')).toBeVisible()
-    expect(screen.getByText('Geri yüklemeye hazır')).toBeVisible()
+    expect(screen.getByText('1 doğrulanmış kopya')).toBeVisible()
+    expect(await screen.findByText('Test edilmedi')).toBeVisible()
     expect(screen.queryAllByText('abc123')).toHaveLength(0)
     expect(trigger()).toHaveAttribute('aria-expanded', 'false')
     openDetails()
@@ -276,12 +277,12 @@ describe('Backup dosyaları', () => {
   })
 
   it('saklama süresini ve etkin silme korumasını silme cevabında gösterir', async () => {
-    request.mockResolvedValue(artifact({ retentionExpiresAt: '2099-01-01T00:00:00Z', retentionPinnedAt: null }))
+    request.mockImplementation(async (path) => answering(path, artifact({ retentionExpiresAt: '2099-01-01T00:00:00Z', retentionPinnedAt: null })))
     mount()
     await screen.findByText('Kısaca durum')
     expect(screen.getByText(/Saklama süresi dolunca silinir/)).toBeVisible()
     cleanup()
-    request.mockResolvedValue(artifact({ retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: '2026-10-07T00:00:00Z' }))
+    request.mockImplementation(async (path) => answering(path, artifact({ retentionExpiresAt: '2026-11-05T10:02:00Z', retentionPinnedAt: '2026-10-07T00:00:00Z' })))
     mount()
     await screen.findByText('Kısaca durum')
     expect(screen.getByText(/Otomatik silme koruması etkin/)).toBeVisible()

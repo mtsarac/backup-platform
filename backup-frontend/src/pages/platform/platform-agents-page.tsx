@@ -2,7 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import { DataList, type Column } from '@/components/data/data-list'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { FilterSelect } from '@/components/ui/filters'
 import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
@@ -34,8 +34,8 @@ export function PlatformAgentsPage() {
   const { tenantId, connectivity, status } = state.filters
   const columns: Column<PlatformAgent>[] = [
     { key: 'hostName', sortable: true, card: 'title', header: tx('Bilgisayar'), wrap: true, render: (agent) => <Link className={linkClass} to={platformPaths.agent(agent.tenantId, agent.agentId)}>{agent.hostName ?? tx('Adsız bilgisayar')}</Link> },
-    { key: 'connectivity', sortable: true, card: 'status', header: tx('Bağlantı'), render: (agent) => <StatusPill domain="agent" status={agent.connectivity} /> },
-    { key: 'status', sortable: true, header: tx('Kayıt durumu'), render: (agent) => <StatusPill domain="agent" status={agent.status} /> },
+    { key: 'connectivity', sortable: true, card: 'status', header: tx('Bağlantı'), render: (agent) => <StatusBadge domain="agent" status={agent.connectivity} /> },
+    { key: 'status', sortable: true, header: tx('Kayıt durumu'), render: (agent) => <StatusBadge domain="agent" status={agent.status} /> },
     { key: 'tenantName', sortable: true, header: tx('Çalışma alanı'), wrap: true, render: (agent) => <Link className={linkClass} to={platformPaths.tenant(agent.tenantId)}>{agent.tenantName}</Link> },
     { key: 'lastSeenAt', sortable: true, header: tx('Son görülme'), render: (agent) => agent.lastSeenAt ? <RelativeTime value={agent.lastSeenAt} /> : tx('Henüz bağlanmadı') },
     { key: 'enrolledAt', sortable: true, header: tx('Kayıt zamanı'), render: (agent) => agent.enrolledAt ? <RelativeTime value={agent.enrolledAt} /> : '-' },

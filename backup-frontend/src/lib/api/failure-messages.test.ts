@@ -91,9 +91,10 @@ describe('error description', () => {
   })
 
 
-  it('moves the raw code, status and field into technical details, never the plain message', () => {
-    const { technical } = describeError(new ApiError(400, { error: 'invalid_request', field: 'name', code: 'invalid_length' }))
-    expect(technical.map(item => item.value)).toEqual(['invalid_length', '400', 'name'])
+  it('maps a known validation error to its field instead of technical details', () => {
+    const description = describeError(new ApiError(400, { error: 'invalid_request', field: 'name', code: 'invalid_length' }))
+    expect(description.technical).toEqual([])
+    expect(description.fieldErrors).toEqual({ name: 'Girilen değerin uzunluğu geçersiz.' })
     expect(describeError(new Error('offline')).technical).toEqual([])
   })
 
@@ -222,5 +223,28 @@ describe('backend codes that had no mapping', () => {
 
   it('words a repeated delete failure code in the delete scope, not as a plan limit', () => {
     expect(failureMessage('unexpected', 'delete')).not.toBe(failureMessage('unexpected'))
+  })
+})
+
+describe('error tiers', () => {
+  it('maps a known validation error to field errors without a banner', () => {
+    const description = describeError(new ApiError(400, { error: 'invalid_request', field: 'name', code: 'invalid_length' }))
+    expect(description.banner).toBe(false)
+    expect(description.fieldErrors).toEqual({ name: 'Girilen değerin uzunluğu geçersiz.' })
+    expect(description.technical).toEqual([])
+  })
+
+  it('maps a known conflict to an inline message without technical details', () => {
+    const description = describeError(new ApiError(409, { error: 'connection_in_use' }))
+    expect(description.banner).toBe(false)
+    expect(description.technical).toEqual([])
+  })
+
+  it('reserves the banner with a copyable code for 5xx and unknown codes', () => {
+    expect(describeError(new ApiError(500)).banner).toBe(true)
+    const unknown = describeError(new ApiError(409, { error: 'some_new_backend_code' }))
+    expect(unknown.banner).toBe(true)
+    expect(unknown.technical.some(item => item.value === 'some_new_backend_code')).toBe(true)
+    expect(describeError(new Error('offline')).banner).toBe(true)
   })
 })

@@ -1,7 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { RelativeTime } from '@/components/data/relative-time'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { levelVariant } from '@/features/artifacts/level-variant'
+import { levelVariant } from '@/lib/status'
 import { capabilityLabel, connectionHealth, secretStatusLabel, platformLockState, testMessage } from './labels'
 import type { ConnectionTest, ConnectionView } from './types'
 import { formatDateTime } from '@/lib/format'

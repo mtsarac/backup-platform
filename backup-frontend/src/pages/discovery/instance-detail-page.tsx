@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
 import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
 import { useAgents } from '@/features/agents/hooks'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { AccessPill } from '@/features/discovery/access-pill'
 import { DatabaseTable } from '@/features/discovery/database-table'
 import { useDiscoveryAgents, useDiscoveryInstance, useSaveCredential, useVerifyInstance } from '@/features/discovery/hooks'
@@ -152,7 +152,7 @@ export function InstanceDetailPage() {
     <PageHeader crumbs={[{ label: tx('Bulunan veritabanları'), to: discoveredDatabasesPath(tenantId) }, { label: instance?.displayName ?? tx('Veritabanı sunucusu') }]} title={instance?.displayName ?? tx('Veritabanı sunucusu')}
       description={instance && <>{tx("Bilgisayar")}: <Link className={linkClass} to={`/tenants/${tenantId}/agents/${encodeURIComponent(instance.agentId)}`}>{computer}</Link></>}
       meta={<>
-        {instance && (verifying ? <StatusPill level="neutral">{tx("Doğrulanıyor…")}</StatusPill> : <AccessPill status={instance.access} reasonCode={instance.accessReasonCode} />)}
+        {instance && (verifying ? <StatusBadge level="neutral">{tx("Doğrulanıyor…")}</StatusBadge> : <AccessPill status={instance.access} reasonCode={instance.accessReasonCode} />)}
         {scanning && !verifying && <span role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin" />{tx("Tarama sürüyor")}</span>}
       </>} />
     <QueryState isPending={query.isPending} error={query.error} notFound={{ backTo: discoveredDatabasesPath(tenantId), backLabel: tx('Bulunan veritabanları') }}>

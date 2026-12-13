@@ -2,7 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { KpiCard } from '@/components/data/kpi-card'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { PageHeader } from '@/components/ui/page-header'
 import { Notice } from '@/components/ui/notice'
 import { usePlatformEncryptionStatus, usePlatformSummary } from '@/features/platform/hooks'
@@ -35,7 +35,7 @@ export function PlatformDashboardPage() {
       {data && <>
         {encryption && (encryption.platformRecovery.configured
           ? <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <StatusPill level="safe">{tx("Platform kurtarma anahtarı hazır")}</StatusPill>
+              <StatusBadge level="safe">{tx("Platform kurtarma anahtarı hazır")}</StatusBadge>
               {encryption.platformRecovery.keyId && <span>{tx("Platform kurtarma anahtarı kimliği")}: <code className="font-mono">{encryption.platformRecovery.keyId}</code></span>}
             </p>
           : <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>)}
@@ -58,7 +58,7 @@ function DashboardAttention({ data }: { data: PlatformSummary }) {
   const items = attentionItems(data)
   return <section>
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <StatusPill level={items.length > 0 ? 'attention' : 'safe'} />
+      <StatusBadge level={items.length > 0 ? 'attention' : 'safe'} />
       <h2 className="text-base font-semibold text-foreground">{items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx("Dikkat gerektiren bir durum yok.")}</h2>
     </div>
     {items.length > 0 && <ul aria-label={tx("Dikkat gerektirenler")} className="mt-3 divide-y divide-border rounded-lg border border-border bg-card">

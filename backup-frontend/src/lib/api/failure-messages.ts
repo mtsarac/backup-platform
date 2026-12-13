@@ -249,6 +249,8 @@ export interface ErrorDescription {
   actionKind?: FailureAction
   technical: TechnicalItem[]
   certificateUntrusted?: boolean
+  banner?: boolean
+  fieldErrors?: Record<string, string>
 }
 
 const certificateGuidance = { action: () => tx("Sunucu sizin sunucunuzsa sertifikasına güvenebilirsiniz; değilse sistem yöneticinize danışın.") }
@@ -296,59 +298,65 @@ function describeCode(code: string | null | undefined, scope?: ErrorScope): Erro
   const what = failureMessage(code, scope)
   const technical = code && isPlainCode(code) ? [{ label: tx("Hata kodu"), value: code }] : []
   const key = code ?? ''
-  if (key && !knownMessage(key, scope)) return { what, actionKind: 'retry', technical }
+  if (key && !knownMessage(key, scope)) return { what, actionKind: 'retry', technical, banner: true }
   const actionKind = isCertificateCode(key) ? undefined : classOfCode.get(key) ?? (scope === 'restore' ? 'retry' : undefined)
-  return { what, ...(guided(key) ?? { action: nextStep(actionKind) }), actionKind, technical }
+  return { what, ...(guided(key) ?? { action: nextStep(actionKind) }), actionKind, technical, banner: true }
 }
 
 export function accessDenied(what: string): ErrorDescription {
-  return { what, technical: [] }
+  return { what, technical: [], banner: true }
 }
 
 export const platformOnlyMessage = () => tx('Platform Administration yalnızca PlatformAdmin yetkisi olan kullanıcılar içindir. Tenant yöneticiliği platform erişimi vermez.')
 
 export function notFound(what: string): ErrorDescription {
-  return { what, action: tx("Sayfayı yenileyip kaydı listeden yeniden seçin."), technical: [] }
+  return { what, action: tx("Sayfayı yenileyip kaydı listeden yeniden seçin."), technical: [], banner: true }
 }
 
 export function describeError(error: unknown, scope?: ErrorScope): ErrorDescription {
   const what = errorMessage(error, scope)
-  const technical = technicalItems(error)
   const key = error instanceof ApiError ? error.reason ?? error.code ?? '' : ''
+  const fieldErrors = error instanceof ApiError && Object.keys(error.fields).length > 0
+    ? Object.fromEntries(Object.entries(error.fields).map(([field, code]) => [field, failureMessage(code, scope)]))
+    : undefined
+  const unknownCode = error instanceof ApiError && key !== '' && !knownMessage(key, scope) && (error.status !== 401 || isPlainCode(key))
+  const banner = !(error instanceof ApiError) || error.status >= 500 || unknownCode
+  const technical = banner ? technicalItems(error) : []
+  const base = { what, technical, banner, ...(fieldErrors && !banner ? { fieldErrors } : {}) }
   const actionKind = classOfCode.get(key)
   const known = guided(key)
-  if (known) return { what, ...known, actionKind, technical }
-  if (!(error instanceof ApiError)) return { what, actionKind: 'retry', technical }
-  if (key && !knownMessage(key, scope) && (error.status !== 401 || isPlainCode(key))) return { what, actionKind: 'retry', technical }
-  if (error.status === 401) return { what, technical }
-  if (actionKind) return { what, action: nextStep(actionKind), actionKind, technical }
-  if (error.status === 403) return { what, technical }
-  if (error.status === 404) return { what, action: tx("Sayfayı yenileyip kaydı listeden yeniden seçin."), technical }
-  return { what, actionKind: error.status >= 500 ? 'retry' : undefined, technical }
+  if (known) return { ...base, ...known, actionKind }
+  if (!(error instanceof ApiError)) return { ...base, actionKind: 'retry' }
+  if (unknownCode) return { ...base, actionKind: 'retry' }
+  if (error.status === 401) return { ...base }
+  if (actionKind) return { ...base, action: nextStep(actionKind), actionKind }
+  if (error.status === 403) return { ...base }
+  if (error.status === 404) return { ...base, action: tx("Sayfayı yenileyip kaydı listeden yeniden seçin.") }
+  return { ...base, actionKind: error.status >= 500 ? 'retry' : undefined }
 }
 
 export function describePasskeyError(error: unknown): ErrorDescription {
   if (error instanceof ApiError) {
     if (error.status === 503 && error.code === 'passkeys_not_configured') {
-      return { what: tx("Geçiş anahtarları bu sunucuda henüz yapılandırılmamış."), action: tx("Şifrenizle giriş yapın veya platform yöneticisine başvurun."), technical: technicalItems(error) }
+      return { what: tx("Geçiş anahtarları bu sunucuda henüz yapılandırılmamış."), action: tx("Şifrenizle giriş yapın veya platform yöneticisine başvurun."), technical: [], banner: false }
     }
     if (error.status === 400 && error.code === 'passkey_not_enrolled') {
-      return { what: tx("Hesabınızda kayıtlı bir geçiş anahtarı yok."), action: tx("Doğrulama kodu veya kurtarma kodu kullanın."), technical: technicalItems(error) }
+      return { what: tx("Hesabınızda kayıtlı bir geçiş anahtarı yok."), action: tx("Doğrulama kodu veya kurtarma kodu kullanın."), technical: [], banner: false }
     }
     return describeError(error)
   }
   const name = error instanceof Error ? error.name : ''
   if (name === 'NotAllowedError' || name === 'AbortError') {
-    return { what: tx("Geçiş anahtarı işlemi iptal edildi veya zaman aşımına uğradı."), action: tx("Tekrar deneyin. Kayıtlı bir geçiş anahtarınız yoksa şifrenizle giriş yapıp ekleyin."), technical: [] }
+    return { what: tx("Geçiş anahtarı işlemi iptal edildi veya zaman aşımına uğradı."), action: tx("Tekrar deneyin. Kayıtlı bir geçiş anahtarınız yoksa şifrenizle giriş yapıp ekleyin."), technical: [], banner: false }
   }
   if (name === 'NotSupportedError' || !isWebAuthnSupported()) {
-    return { what: tx("Bu tarayıcı veya cihaz geçiş anahtarlarını desteklemiyor."), action: tx("Şifrenizle giriş yapın veya başka bir tarayıcı ya da cihaz kullanın."), technical: [] }
+    return { what: tx("Bu tarayıcı veya cihaz geçiş anahtarlarını desteklemiyor."), action: tx("Şifrenizle giriş yapın veya başka bir tarayıcı ya da cihaz kullanın."), technical: [], banner: false }
   }
   if (name === 'InvalidStateError') {
-    return { what: tx("Bu cihazdaki geçiş anahtarı hesabınıza zaten kayıtlı."), action: tx("Başka bir cihaz veya güvenlik anahtarı ile deneyin."), technical: [] }
+    return { what: tx("Bu cihazdaki geçiş anahtarı hesabınıza zaten kayıtlı."), action: tx("Başka bir cihaz veya güvenlik anahtarı ile deneyin."), technical: [], banner: false }
   }
   if (name === 'SecurityError') {
-    return { what: tx("Geçiş anahtarı bu adreste kullanılamıyor. Adres güvenli (HTTPS) olmalı ve sunucu yapılandırmasıyla eşleşmelidir."), technical: [] }
+    return { what: tx("Geçiş anahtarı bu adreste kullanılamıyor. Adres güvenli (HTTPS) olmalı ve sunucu yapılandırmasıyla eşleşmelidir."), technical: [], banner: false }
   }
   return describeError(error)
 }

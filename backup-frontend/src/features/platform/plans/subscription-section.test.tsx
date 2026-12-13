@@ -342,7 +342,8 @@ describe('assign and change plan', () => {
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent(what)
     expect(alert).toHaveTextContent(action)
-    expect(within(alert).getByText('Teknik ayrıntılar')).toBeInTheDocument()
+    expect(within(alert).queryByText('Teknik ayrıntılar')).not.toBeInTheDocument()
+    expect(within(alert).queryByText(code)).not.toBeInTheDocument()
   })
 })
 

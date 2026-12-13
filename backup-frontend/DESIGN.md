@@ -87,7 +87,13 @@ A `Field` wraps one control with its label, hint, and error, all bound for acces
 
 ### StatusBadge
 
-The only way to show a status. It maps a status to a label, an icon, and a status-token variant. Colors are the status-only set above. Plain `Badge` is for neutral tags, never for status.
+The only way to show a status. It maps a status to a label, an icon, and a status-token variant. Colors are the status-only set above. Plain `Badge` is for neutral tags, never for status. There is no second status component: `StatusBadge` accepts a domain status, a level, or an explicit variant, and every mapping (domain dictionary, level labels, and level-to-variant) lives once in `src/lib/status.ts`. A status is never color alone: always text, and an icon where space allows.
+
+Backup facts stay separate: backup result, integrity verification, verified copies, and restore test are shown as distinct facts, each with its own badge or count. One fact never implies another (a successful backup does not prove integrity; usable copies are not verified copies). Unknown or not measured is shown as such (for example "Bilinmiyor" or "Ölçülmedi"), never as zero and never as healthy.
+
+### Error display
+
+Errors are mapped once, in `src/lib/api/failure-messages.ts`. Known API validation and conflict codes become plain field-level messages (on the field, through `fieldErrors`) or a plain inline message. The alarming error banner with a copyable technical code is reserved for 5xx responses and unknown codes, where the code helps support. Known codes never show their raw code, HTTP status, or backend message in technical details. Every form and mutation goes through this mapper; a code that falls through to the banner is a bug in the mapping, not a reason to add a page-level banner.
 
 ### ConfirmDialog
 

@@ -1,7 +1,7 @@
 import { useLanguage } from '@/lib/i18n'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { artifactAvailability } from './availability'
-import { levelVariant } from './level-variant'
+import { levelVariant } from '@/lib/status'
 import type { BackupArtifact } from './types'
 
 export function ArtifactAvailability({ artifact }: { artifact: BackupArtifact }) {

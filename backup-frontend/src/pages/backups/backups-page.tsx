@@ -16,6 +16,7 @@ import { useBackupJobs } from '@/features/backup-jobs/hooks'
 import { useBackups } from '@/features/backups/hooks'
 import { dateFilterInstant, runStatuses } from '@/features/backups/presentation'
 import { SizeAnomalyBadge, SizeAnomalyComparison } from '@/features/backups/size-anomaly'
+import { backupFacts } from '@/features/artifacts/backup-facts'
 import type { BackupRun } from '@/features/backups/types'
 import { DateRangeFilter } from '@/features/lists/date-range-filter'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
@@ -55,9 +56,10 @@ export function BackupsPage() {
       if (run.status !== 'Succeeded') return '-'
       const artifact = [...run.attempts].reverse().flatMap((attempt) => attempt.artifacts)[0]
       if (!artifact) return '-'
-      const copies = artifact.replication?.verifiedReplicas ?? run.replication?.verifiedReplicas ?? artifact.replicas.filter((replica) => replica.usable).length
+      const verifiedCopies = backupFacts({ ...artifact, replication: artifact.replication ?? run.replication }).verifiedCopies
+      const copiesText = verifiedCopies.count === undefined ? tx('Doğrulanmış kopya bilinmiyor') : tx('{0} doğrulanmış kopya', { '0': verifiedCopies.count })
       const deletion = artifact.state === 'DeletePending' ? tx('Silme bekliyor') : artifact.state === 'DeleteFailed' ? tx('Silme başarısız') : artifact.state === 'Deleted' ? tx('Silindi') : artifact.state === 'Unverified' ? tx('Doğrulanmadı') : null
-      return <div><p>{formatBytes(artifact.sizeBytes)} · {tx('{0} kopya', { '0': copies })}</p><p>{artifact.retentionExpiresAt ? tx('Saklama sonu: {0}', { '0': formatDateTime(artifact.retentionExpiresAt) }) : tx('Süre sınırı yok')}</p>{deletion && <p>{deletion}</p>}</div>
+      return <div><p>{formatBytes(artifact.sizeBytes)} · {copiesText}</p><p>{artifact.retentionExpiresAt ? tx('Saklama sonu: {0}', { '0': formatDateTime(artifact.retentionExpiresAt) }) : tx('Süre sınırı yok')}</p>{deletion && <p>{deletion}</p>}</div>
     } },
     { key: 'createdAt', sortable: true, header: tx('Oluşturulma'), render: (run) => <RelativeTime value={run.createdAt} /> },
     { key: 'startedAt', sortable: true, header: tx('Başlangıç'), render: (run) => <RelativeTime value={run.startedAt} /> },
