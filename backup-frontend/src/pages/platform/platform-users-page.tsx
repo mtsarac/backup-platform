@@ -6,7 +6,6 @@ import { DataTable } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Badge } from '@/components/ui/badge'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { CheckField } from '@/components/ui/check-field'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -14,24 +13,22 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { SecretField } from '@/components/ui/secret-field'
+import { PasswordField } from '@/components/ui/password-field'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
+import { Link } from 'react-router-dom'
 import { useSecretValue } from '@/components/ui/secret-value'
 import { PageHeader } from '@/components/ui/page-header'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { useAssignTemporaryPassword, useCreateUser, useDisableUser, usePlatformTenants, usePlatformUsers, useUpdateUser } from '@/features/platform/hooks'
 import { cancelUserDeletion, enableUser } from '@/features/platform/api'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListPager } from '@/features/lists/list-pager'
 import { toServerQuery } from '@/features/lists/server-list-query'
-import { sortProps, useListState, type FilterSpec, type ListState } from '@/features/lists/use-list-state'
+import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { TextInput } from '@/components/ui/text-input'
 import type { AccountRole, PlatformUser } from '@/features/platform/types'
-import { ApiError, isForbidden } from '@/lib/api/client'
-import { QueryState } from '@/components/data/query-state'
-import { platformOnlyMessage } from '@/lib/api/failure-messages'
-
-const tenantPickerConfig = { pageKey: 'tenants-page', sort: { first: { name: 'asc' }, default: { key: 'name', dir: 'asc' } } } as const
+import { isForbidden } from '@/lib/api/client'
+import { describeError, platformOnlyMessage } from '@/lib/api/failure-messages'
 
 function UserDialog({ user, onClose, onSaved }: { user?: PlatformUser; onClose: () => void; onSaved: (name: string) => void }) {
   useLanguage()
@@ -39,33 +36,32 @@ function UserDialog({ user, onClose, onSaved }: { user?: PlatformUser; onClose: 
   const [email, setEmail] = useState(user?.email ?? '')
   const [displayName, setDisplayName] = useState(user?.displayName ?? '')
   const [role, setRole] = useState<AccountRole>(user?.role ?? 'UserAdmin')
-  const [tenantIds, setTenantIds] = useState<string[]>([])
-  const tenantList = useListState(tenantPickerConfig)
+  const [tenantId, setTenantId] = useState('')
+  const [tenantLabel, setTenantLabel] = useState('')
   const password = useSecretValue()
   const create = useCreateUser()
   const update = useUpdateUser(user?.userId ?? '')
   const mutation = user ? update : create
-  const invalidField = mutation.error instanceof ApiError ? mutation.error.field : undefined
+  const fieldErrors = mutation.error ? describeError(mutation.error).fieldErrors : undefined
   function close() {
-    tenantList.setPage(1)
     onClose()
   }
   function submit() {
     const input = { username: username.trim(), email: email.trim(), displayName: displayName.trim(), role }
     const options = { onSuccess: () => { onSaved(input.displayName); close() } }
     if (user) update.mutate(input, options)
-    else create.mutate({ ...input, password: password.take(), tenantIds: role === 'UserAdmin' ? tenantIds : [] }, options)
+    else create.mutate({ ...input, password: password.take(), tenantIds: role === 'UserAdmin' && tenantId ? [tenantId] : [] }, options)
   }
-  return <FormDialog title={user ? tx('Kullanıcı düzenle') : tx('Yeni kullanıcı')} submitLabel={user ? tx('Kaydet') : tx('Kullanıcı oluştur')} pendingLabel={tx('Kaydediliyor…')} pending={mutation.isPending} onSubmit={submit} onClose={close} error={mutation.error} disabled={!user && role === 'UserAdmin' && tenantIds.length === 0}>
-    <Field label={tx('Kullanıcı adı')} required>{(control) => <TextInput {...control} value={username} required autoComplete="off" aria-invalid={invalidField === 'username'} onChange={(event) => setUsername(event.target.value)} />}</Field>
-    <Field label={tx('E-posta')} required>{(control) => <TextInput {...control} type="email" value={email} required autoComplete="off" aria-invalid={invalidField === 'email'} onChange={(event) => setEmail(event.target.value)} />}</Field>
-    <Field label={tx('Görünen ad')} required>{(control) => <TextInput {...control} value={displayName} required autoComplete="off" aria-invalid={invalidField === 'displayName'} onChange={(event) => setDisplayName(event.target.value)} />}</Field>
-    {!user && <SecretField label={tx('Şifre')} required value={password.value} invalid={invalidField === 'password'} onChange={password.set} />}
+  return <FormDialog title={user ? tx('Kullanıcı düzenle') : tx('Yeni kullanıcı')} submitLabel={user ? tx('Kaydet') : tx('Kullanıcı oluştur')} pendingLabel={tx('Kaydediliyor…')} pending={mutation.isPending} onSubmit={submit} onClose={close} error={fieldErrors ? undefined : mutation.error} disabled={!user && role === 'UserAdmin' && !tenantId}>
+    <Field label={tx('Kullanıcı adı')} required error={fieldErrors?.username}>{(control) => <TextInput {...control} value={username} required autoComplete="off" onChange={(event) => setUsername(event.target.value)} />}</Field>
+    <Field label={tx('E-posta')} hint={tx('İsteğe bağlı. E-posta yoksa parola sıfırlama kullanılamaz; yönetici parolayı sıfırlayabilir.')} error={fieldErrors?.email}>{(control) => <TextInput {...control} type="email" value={email} placeholder={tx('İsteğe bağlı')} autoComplete="off" onChange={(event) => setEmail(event.target.value)} />}</Field>
+    <Field label={tx('Görünen ad')} required error={fieldErrors?.displayName}>{(control) => <TextInput {...control} value={displayName} required autoComplete="off" onChange={(event) => setDisplayName(event.target.value)} />}</Field>
+    {!user && <PasswordField label={tx('Şifre')} required hint={tx('Kullanıcı ilk girişinde parolayı değiştirmek zorundadır.')} error={fieldErrors?.password} value={password.value} onChange={password.set} />}
     <Field label={tx('Rol')}>{(control) => <Select value={role} onValueChange={(value) => setRole(value as AccountRole)}>
-      <SelectTrigger {...control} aria-invalid={invalidField === 'role'}><SelectValue>{(value: AccountRole) => tx(value)}</SelectValue></SelectTrigger>
+      <SelectTrigger {...control}><SelectValue>{(value: AccountRole) => tx(value)}</SelectValue></SelectTrigger>
       <SelectContent><SelectItem value="UserAdmin">{tx('UserAdmin')}</SelectItem><SelectItem value="PlatformAdmin">{tx('PlatformAdmin')}</SelectItem></SelectContent>
     </Select>}</Field>
-    {!user && role === 'UserAdmin' && <TenantSelection state={tenantList} selected={tenantIds} setSelected={setTenantIds} invalid={invalidField === 'tenantIds'} />}
+    {!user && role === 'UserAdmin' && <TenantPicker value={tenantId} selectedLabel={tenantLabel} onChange={(id, label) => { setTenantId(id); setTenantLabel(label) }} error={fieldErrors?.tenantIds} />}
   </FormDialog>
 }
 
@@ -73,25 +69,25 @@ function TemporaryPasswordDialog({ user, onClose, onAssigned }: { user: Platform
   useLanguage()
   const tempPassword = useSecretValue()
   const mutation = useAssignTemporaryPassword(user.userId)
-  const invalidField = mutation.error instanceof ApiError ? mutation.error.field : undefined
+  const fieldErrors = mutation.error ? describeError(mutation.error).fieldErrors : undefined
   function submit() {
     mutation.mutate(tempPassword.take(), { onSuccess: () => { onAssigned(user.displayName); onClose() } })
   }
-  return <FormDialog title={tx('Geçici şifre ata')} submitLabel={tx('Geçici şifre ata')} pendingLabel={tx('Atanıyor…')} pending={mutation.isPending} onSubmit={submit} onClose={onClose} error={mutation.error}>
+  return <FormDialog title={tx('Geçici şifre ata')} submitLabel={tx('Geçici şifre ata')} pendingLabel={tx('Atanıyor…')} pending={mutation.isPending} onSubmit={submit} onClose={onClose} error={fieldErrors ? undefined : mutation.error}>
     <p className="text-sm text-muted-foreground">{tx('Geçici şifre atandığında kullanıcının tüm açık oturumları sonlandırılır ve sonraki girişinde şifresini değiştirmesi zorunlu tutulur.')}</p>
-    <SecretField label={tx('Geçici şifre')} hint={tx('En az 12 karakter olmalıdır.')} required value={tempPassword.value} invalid={invalidField === 'temporaryPassword'} onChange={tempPassword.set} />
+    <PasswordField label={tx('Geçici şifre')} required error={fieldErrors?.temporaryPassword} value={tempPassword.value} onChange={tempPassword.set} />
   </FormDialog>
 }
 
-function TenantSelection({ state, selected, setSelected, invalid }: { state: ListState<'name', Record<never, FilterSpec>>; selected: string[]; setSelected: (ids: string[]) => void; invalid: boolean }) {
-  const tenants = usePlatformTenants(toServerQuery(state))
-  return <fieldset className="space-y-2" aria-invalid={invalid}>
-    <legend className="text-sm font-medium">{tx('Çalışma alanları (en az birini seçin)')}</legend>
-    <QueryState isPending={tenants.isPending} error={tenants.error}>
-      {tenants.data?.items.map((tenant) => <CheckField key={tenant.tenantId} label={tenant.name} checked={selected.includes(tenant.tenantId)} onChange={(event) => setSelected(event.target.checked ? [...selected, tenant.tenantId] : selected.filter((id) => id !== tenant.tenantId))} />)}
-      {tenants.data && <ListPager state={state} total={tenants.data.totalCount} disabled={tenants.isFetching} label={tx('Çalışma alanı sayfaları')} />}
-    </QueryState>
-  </fieldset>
+function TenantPicker({ value, selectedLabel, onChange, error }: { value: string; selectedLabel: string; onChange: (id: string, label: string) => void; error?: string }) {
+  const [search, setSearch] = useState('')
+  const tenants = usePlatformTenants({ search: search || undefined, page: 1, pageSize: 25, sort: 'name', dir: 'asc' })
+  const options = (tenants.data?.items ?? []).map((tenant) => ({ value: tenant.tenantId, label: tenant.name }))
+  return <div className="space-y-2">
+    <SearchablePicker label={tx('Çalışma alanı')} value={value} selectedLabel={selectedLabel} placeholder={tx('Çalışma alanı ara')} options={options} onSearchChange={setSearch} onChange={(id) => onChange(id, options.find((option) => option.value === id)?.label ?? '')} />
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {tenants.data && tenants.data.totalCount === 0 && <p className="text-sm text-muted-foreground">{tx('Kullanıcı tek çalışma alanına üye olur. Henüz çalışma alanı yok.')} <Link className="underline underline-offset-2" to="/platform/tenants">{tx('Çalışma alanı oluşturun')}</Link></p>}
+  </div>
 }
 
 const userListConfig = {
@@ -122,7 +118,7 @@ export function PlatformUsersPage() {
     { key: 'isDisabled', sortable: true, card: 'status', header: tx('Durum'), render: (user) => <StatusBadge domain="general" status={user.isDisabled ? 'Disabled' : 'Active'} /> },
     { key: 'username', sortable: true, header: tx('Kullanıcı adı'), render: (user) => user.username },
     { key: 'membershipCount', sortable: true, header: tx('Çalışma alanı üyelikleri'), render: (user) => user.membershipCount },
-    { key: 'email', sortable: true, header: tx('E-posta'), render: (user) => user.email },
+    { key: 'email', sortable: true, header: tx('E-posta'), render: (user) => user.email ?? <span className="text-muted-foreground">{tx('E-posta belirtilmemiş')}</span> },
   ]
   const rowActions = (user: PlatformUser) => <>
     <DropdownMenuItem onClick={() => { setSaved(null); setEditing(user) }}>{tx('Düzenle')}</DropdownMenuItem>

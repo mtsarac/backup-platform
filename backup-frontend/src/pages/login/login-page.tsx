@@ -8,6 +8,7 @@ import { CheckField } from '@/components/ui/check-field'
 import { Field } from '@/components/ui/field'
 import { TextInput } from '@/components/ui/text-input'
 import { PasswordInput } from '@/components/ui/password-input'
+import { PasswordField } from '@/components/ui/password-field'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { useAuth } from '@/features/auth/use-auth'
 import { ROUTES } from '@/lib/routes'
@@ -46,6 +47,7 @@ export function LoginPage() {
   const [totpCode, setTotpCode] = useState('')
   const [recoveryCode, setRecoveryCode] = useState('')
   const [error, setError] = useState<ErrorDescription | null>(null)
+  const [changeFieldErrors, setChangeFieldErrors] = useState<{ current?: string; next?: string; confirm?: string }>({})
   const [loading, setLoading] = useState(false)
   const stepFocusRef = useRef<HTMLInputElement | HTMLButtonElement | null>(null)
 
@@ -107,16 +109,17 @@ export function LoginPage() {
   const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
-    if (newPassword.length < 12) {
-      setError({ what: tx('Şifre en az 12 karakter olmalıdır.'), action: tx('Daha uzun bir şifre girin.'), technical: [] })
+    setChangeFieldErrors({})
+    if (newPassword.length < 8) {
+      setChangeFieldErrors({ next: tx('Parola en az 8 karakter olmalıdır.') })
       return
     }
     if (newPassword !== newPasswordConfirm) {
-      setError({ what: tx('Yeni şifreler eşleşmiyor.'), action: tx('Lütfen yeni şifreyi tekrar kontrol edin.'), technical: [] })
+      setChangeFieldErrors({ confirm: tx('Yeni şifreler eşleşmiyor.') })
       return
     }
     if (newPassword === currentPasswordForChange) {
-      setError({ what: tx('Yeni şifre mevcut şifreyle aynı olamaz.'), action: tx('Farklı bir şifre seçin.'), technical: [] })
+      setChangeFieldErrors({ next: tx('Yeni şifre mevcut şifreyle aynı olamaz.') })
       return
     }
     setLoading(true)
@@ -136,12 +139,10 @@ export function LoginPage() {
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 400) {
         const errCode = err.code
-        if (errCode === 'password_same_as_current') {
-          setError({ what: tx('Yeni şifre mevcut şifreyle aynı olamaz.'), action: tx('Farklı bir şifre seçin.'), technical: [] })
-        } else if (errCode === 'password_common_or_breached') {
-          setError({ what: tx('Bu şifre çok yaygın veya sızdırılmış listelerde yer alıyor. Farklı bir şifre seçin.'), action: tx('Daha güvenli ve tahmin edilmesi zor bir şifre belirleyin.'), technical: [] })
-        } else if (errCode === 'password_too_short') {
-          setError({ what: tx('Şifre en az 12 karakter olmalıdır.'), action: tx('Daha uzun bir şifre girin.'), technical: [] })
+        if (errCode === 'invalid_password') {
+          setChangeFieldErrors({ current: describeError(err).what })
+        } else if (errCode === 'password_same_as_current' || errCode === 'password_common_or_breached' || errCode === 'password_too_short' || errCode === 'password_too_long' || errCode === 'password_required') {
+          setChangeFieldErrors({ next: describeError(err).what })
         } else {
           setError(describeError(err))
         }
@@ -247,7 +248,7 @@ export function LoginPage() {
                 <h2 className="text-lg font-semibold text-foreground">{tx('Şifrenizi değiştirin')}</h2>
                 <p className="text-sm text-muted-foreground">{tx('İlk girişinizde veya geçici şifre atandığında şifrenizi değiştirmeniz zorunludur.')}</p>
               </div>
-              <Field label={tx('Mevcut şifre')} required>
+              <Field label={tx('Mevcut şifre')} required error={changeFieldErrors.current}>
                 {(control) => (
                   <PasswordInput
                     {...control}
@@ -259,18 +260,8 @@ export function LoginPage() {
                   />
                 )}
               </Field>
-              <Field label={tx('Yeni şifre')} hint={tx('En az 12 karakter olmalıdır. Büyük/küçük harf veya özel karakter zorunluluğu yoktur.')} required>
-                {(control) => (
-                  <PasswordInput
-                    {...control}
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <Field label={tx('Yeni şifre (tekrar)')} required>
+              <PasswordField label={tx('Yeni şifre')} required showRules error={changeFieldErrors.next} value={newPassword} onChange={setNewPassword} />
+              <Field label={tx('Yeni şifre (tekrar)')} required error={changeFieldErrors.confirm}>
                 {(control) => (
                   <PasswordInput
                     {...control}

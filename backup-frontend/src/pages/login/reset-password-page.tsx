@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { PasswordInput } from '@/components/ui/password-input'
+import { PasswordField } from '@/components/ui/password-field'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { apiRequest, ApiError } from '@/lib/api/client'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
@@ -20,13 +21,15 @@ export function ResetPasswordPage() {
   const [done, setDone] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<ErrorDescription | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ next?: string; confirm?: string }>({})
 
   const fail = (what: string, action: string) => setError({ what, action, technical: [] })
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError(null)
-    if (password !== confirmation) return fail(tx('Yeni şifreler eşleşmiyor.'), tx('Lütfen yeni şifreyi tekrar kontrol edin.'))
+    setFieldErrors({})
+    if (password !== confirmation) { setFieldErrors({ confirm: tx('Yeni şifreler eşleşmiyor.') }); return }
     setLoading(true)
     try {
       await apiRequest('auth/password-reset/complete', { method: 'POST', json: { token, newPassword: password } })
@@ -34,8 +37,7 @@ export function ResetPasswordPage() {
     } catch (err) {
       const code = err instanceof ApiError && err.status === 400 ? err.code : undefined
       if (code === 'invalid_token') fail(tx('Sıfırlama bağlantısı geçersiz veya süresi dolmuş.'), tx('Yeni bir sıfırlama bağlantısı isteyin.'))
-      else if (code === 'password_common_or_breached') fail(tx('Bu şifre çok yaygın veya sızdırılmış listelerde yer alıyor. Farklı bir şifre seçin.'), tx('Daha güvenli ve tahmin edilmesi zor bir şifre belirleyin.'))
-      else if (code === 'password_too_short') fail(tx('Şifre en az 12 karakter olmalıdır.'), tx('Daha uzun bir şifre girin.'))
+      else if (code === 'password_common_or_breached' || code === 'password_too_short' || code === 'password_too_long' || code === 'password_required') setFieldErrors({ next: describeError(err).what })
       else setError(describeError(err))
     } finally {
       setLoading(false)
@@ -50,10 +52,8 @@ export function ResetPasswordPage() {
             <Notice tone="warning">{tx('Sıfırlama bağlantısı geçersiz veya süresi dolmuş.')}</Notice>
           ) : (
             <Card as="form" padding="lg" onSubmit={submit} className="space-y-4">
-              <Field label={tx('Yeni şifre')} hint={tx('En az 12 karakter olmalıdır.')} required>
-                {(control) => <PasswordInput {...control} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required />}
-              </Field>
-              <Field label={tx('Yeni şifre (tekrar)')} required>
+              <PasswordField label={tx('Yeni şifre')} required showRules error={fieldErrors.next} value={password} onChange={setPassword} />
+              <Field label={tx('Yeni şifre (tekrar)')} required error={fieldErrors.confirm}>
                 {(control) => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />}
               </Field>
               {error && <ErrorNotice {...error} />}

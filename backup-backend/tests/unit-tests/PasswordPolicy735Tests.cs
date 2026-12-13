@@ -1,0 +1,127 @@
+using BackupPlatform.Application.Platform;
+using BackupPlatform.Application.Lists;
+using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Tenancy;
+using BackupPlatform.Identity;
+using BackupPlatform.Tenancy;
+using Microsoft.Extensions.Time.Testing;
+
+namespace BackupPlatform.UnitTests;
+
+public sealed class PasswordPolicy735Tests
+{
+    [Theory]
+    [InlineData("short12", false, "password_too_short")]
+    [InlineData("eightchr", true, null)]
+    [InlineData("onlylowercase", true, null)]
+    [InlineData("NoClassesNeeded1", true, null)]
+    [InlineData("password", false, "password_common_or_breached")]
+    [InlineData("PASSWORD", false, "password_common_or_breached")]
+    [InlineData("12345678", false, "password_common_or_breached")]
+    [InlineData("qwerty12", false, "password_common_or_breached")]
+    [InlineData("password1234", false, "password_common_or_breached")]
+    public void OwnPasswordRulesMinEightAndCommonBlocked(string password, bool expectedValid, string? expectedReason)
+    {
+        var valid = PasswordPolicy.Validate(password, out var reason);
+        Assert.Equal(expectedValid, valid);
+        Assert.Equal(expectedReason, reason);
+    }
+
+    [Fact]
+    public void BlankPasswordIsRequired()
+    {
+        Assert.False(PasswordPolicy.Validate("   ", out var reason));
+        Assert.Equal("password_required", reason);
+    }
+
+    private sealed class FakeStore : IPlatformAdministrationStore
+    {
+        public string? CreatedEmail;
+        public string? UpdatedEmail;
+        public bool TemporaryAssigned;
+
+        public Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(TenantId tenantId, string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChangeOutcome> RequestTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformUserItem>> CreateUserAsync(UserId userId, string displayName, string username, string? email, string passwordHash, UserRole role, IReadOnlyList<TenantId> tenantIds, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            CreatedEmail = email;
+            return Task.FromResult(new PlatformChange<PlatformUserItem>(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, tenantIds.Count, false, false, false, false, null)));
+        }
+        public Task<PlatformChange<PlatformUserItem>> UpdateUserAsync(UserId userId, string displayName, string username, string? email, UserRole role, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            UpdatedEmail = email;
+            return Task.FromResult(new PlatformChange<PlatformUserItem>(PlatformChangeOutcome.Changed, new PlatformUserItem(userId, displayName, username, email, role, 0, false, false, false, false, null)));
+        }
+        public Task<PlatformChange<PlatformUserItem>> DisableUserAsync(UserId userId, string? reason, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformUserItem>> EnableUserAsync(UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformUserItem>> AssignTemporaryPasswordAsync(UserId targetUserId, string passwordHash, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            TemporaryAssigned = true;
+            return Task.FromResult(new PlatformChange<PlatformUserItem>(PlatformChangeOutcome.Changed, new PlatformUserItem(targetUserId, "Target", "target", null, UserRole.UserAdmin, 1, false, false, false, false, null)));
+        }
+        public Task<PagedResult<PlatformMembershipItem>?> ListMembershipsAsync(TenantId tenantId, ListQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformMembershipItem>> AddMembershipAsync(TenantId tenantId, UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformMembershipItem>> RemoveMembershipAsync(TenantId tenantId, UserId userId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PagedResult<PlatformAuditItem>> ListAuditAsync(TenantId? tenantId, ListQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
+    }
+
+    private static (PlatformAdministrationService Service, FakeStore Store) Sut()
+    {
+        var store = new FakeStore();
+        var service = new PlatformAdministrationService(store, new PasswordHashService(), new FakeTimeProvider());
+        return (service, store);
+    }
+
+    private static readonly UserId Actor = UserId.New();
+
+    [Fact]
+    public async Task CreateUserAcceptsEmptyEmailAndWeakInitialPassword()
+    {
+        var (service, store) = Sut();
+        await service.CreateUserAsync("deniz", "  ", "Deniz Kaya", "x", "PlatformAdmin", [], Actor, default);
+        Assert.Null(store.CreatedEmail);
+    }
+
+    [Fact]
+    public async Task CreateUserStillRejectsMalformedEmail()
+    {
+        var (service, _) = Sut();
+        var error = await Assert.ThrowsAsync<InvalidPlatformRequestException>(() =>
+            service.CreateUserAsync("deniz", "not-an-email", "Deniz Kaya", "whatever-1", "PlatformAdmin", [], Actor, default));
+        Assert.Equal("email", error.Field);
+    }
+
+    [Fact]
+    public async Task CreateUserRejectsBlankInitialPassword()
+    {
+        var (service, _) = Sut();
+        var error = await Assert.ThrowsAsync<InvalidPlatformRequestException>(() =>
+            service.CreateUserAsync("deniz", null, "Deniz Kaya", "   ", "PlatformAdmin", [], Actor, default));
+        Assert.Equal("password", error.Field);
+    }
+
+    [Fact]
+    public async Task UpdateUserAcceptsEmptyEmail()
+    {
+        var (service, store) = Sut();
+        await service.UpdateUserAsync(UserId.New(), "deniz", "", "Deniz Kaya", "PlatformAdmin", Actor, default);
+        Assert.Null(store.UpdatedEmail);
+    }
+
+    [Fact]
+    public async Task TemporaryPasswordHasNoRules()
+    {
+        var (service, store) = Sut();
+        await service.AssignTemporaryPasswordAsync(UserId.New(), "x", Actor, default);
+        Assert.True(store.TemporaryAssigned);
+    }
+}

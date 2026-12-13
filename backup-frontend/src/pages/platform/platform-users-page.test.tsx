@@ -38,7 +38,12 @@ async function createForm() {
   await userEvent.type(screen.getByLabelText('Kullanıcı adı'), 'deniz')
   await userEvent.type(screen.getByLabelText('E-posta'), 'deniz@example.com')
   await userEvent.type(screen.getByLabelText('Görünen ad'), 'Deniz Kaya')
-  await userEvent.type(screen.getByLabelText(/Şifre/), 'secret-password')
+  await userEvent.type(screen.getByLabelText('Şifre'), 'secret-password')
+}
+
+async function pickWorkspace(name: string) {
+  await userEvent.click(screen.getByRole('combobox', { name: 'Çalışma alanı' }))
+  await userEvent.click(await screen.findByRole('option', { name }))
 }
 
 describe('platform users', () => {
@@ -78,33 +83,50 @@ describe('platform users', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Yeni kullanıcı')
   })
 
-  it('requires a workspace for UserAdmin and creates memberships in multiple workspaces', async () => {
+  it('requires one workspace for UserAdmin from the searchable picker', async () => {
     vi.mocked(api.createUser).mockResolvedValue(member)
     renderPlatform(<PlatformUsersPage />)
     expect(await screen.findByText('ayse@example.com')).toBeInTheDocument()
     await createForm()
     const submit = screen.getByRole('button', { name: 'Kullanıcı oluştur' })
     expect(submit).toBeDisabled()
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Acme' }))
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Beta' }))
+    await pickWorkspace('Acme')
     await userEvent.click(submit)
-    expect(api.createUser).toHaveBeenCalledWith({ username: 'deniz', email: 'deniz@example.com', displayName: 'Deniz Kaya', password: 'secret-password', role: 'UserAdmin', tenantIds: ['t1', 't2'] })
+    expect(api.createUser).toHaveBeenCalledWith({ username: 'deniz', email: 'deniz@example.com', displayName: 'Deniz Kaya', password: 'secret-password', role: 'UserAdmin', tenantIds: ['t1'] })
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
-  it('pages the workspaces of the new-user dialog through the list state and starts over when it closes', async () => {
-    vi.mocked(api.getTenants).mockResolvedValue(paged(tenants, { totalCount: 40 }))
+  it('creates a user without an email and says email recovery is unavailable', async () => {
+    vi.mocked(api.createUser).mockResolvedValue(member)
+    renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Root Admin')
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni kullanıcı' }))
+    expect(screen.getByText(/E-posta yoksa parola sıfırlama kullanılamaz/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Kullanıcı adı'), 'deniz')
+    await userEvent.type(screen.getByLabelText('Görünen ad'), 'Deniz Kaya')
+    await userEvent.type(screen.getByLabelText('Şifre'), 'x')
+    await pickWorkspace('Beta')
+    await userEvent.click(screen.getByRole('button', { name: 'Kullanıcı oluştur' }))
+    expect(api.createUser).toHaveBeenCalledWith(expect.objectContaining({ email: '', password: 'x', tenantIds: ['t2'] }))
+  })
+
+  it('links to workspace creation when no workspace exists', async () => {
+    vi.mocked(api.getTenants).mockResolvedValue(paged([]))
+    renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Root Admin')
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni kullanıcı' }))
+    const link = await screen.findByRole('link', { name: 'Çalışma alanı oluşturun' })
+    expect(link).toHaveAttribute('href', '/platform/tenants')
+  })
+
+  it('searches workspaces on the server from the picker', async () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('ayse@example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Yeni kullanıcı' }))
-    const pages = await screen.findByRole('navigation', { name: 'Çalışma alanı sayfaları' })
-    expect(api.getTenants).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
-    await userEvent.click(within(pages).getByRole('button', { name: 'Sonraki' }))
-    await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ page: 2, pageSize: 25 }, expect.any(AbortSignal)))
-    expect(screen.getByTestId('location')).toHaveTextContent('tenants-page=2')
-    expect(api.getUsers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
-    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Vazgeç' }))
-    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('tenants-page'))
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Çalışma alanı' }), 'Bet')
+    await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Bet', page: 1, pageSize: 25 }), expect.any(AbortSignal)))
+    await userEvent.click(await screen.findByRole('option', { name: 'Beta' }))
+    expect(screen.getByRole('combobox', { name: 'Çalışma alanı' })).toHaveValue('Beta')
   })
 
   it('creates PlatformAdmin without memberships after changing roles', async () => {
@@ -112,9 +134,9 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('Root Admin')
     await createForm()
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Acme' }))
+    await pickWorkspace('Acme')
     await chooseRole('PlatformAdmin')
-    expect(screen.queryByRole('checkbox', { name: 'Acme' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Çalışma alanı' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Kullanıcı oluştur' }))
     expect(api.createUser).toHaveBeenCalledWith(expect.objectContaining({ role: 'PlatformAdmin', tenantIds: [] }))
   })
@@ -137,7 +159,7 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('Root Admin')
     await createForm()
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Acme' }))
+    await pickWorkspace('Acme')
     await userEvent.click(screen.getByRole('button', { name: 'Kullanıcı oluştur' }))
     expect(await screen.findByText('Kullanıcı adı veya e-posta zaten kullanılıyor.')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).not.toHaveTextContent('secret-password')
@@ -148,12 +170,12 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('Root Admin')
     await createForm()
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Acme' }))
+    await pickWorkspace('Acme')
     await userEvent.click(screen.getByRole('button', { name: 'Kullanıcı oluştur' }))
     await waitFor(() => expect(screen.getByLabelText('Kullanıcı adı')).toHaveAttribute('aria-invalid', 'true'))
     expect(screen.getByText('Girilen değer geçersiz.')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText(/Şifre/), 'secret-password')
+    await userEvent.type(screen.getByLabelText('Şifre'), 'secret-password')
     await userEvent.click(screen.getByRole('button', { name: 'Kullanıcı oluştur' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(api.createUser).toHaveBeenCalledTimes(2)
@@ -235,6 +257,14 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     await screen.findByText('Henüz kullanıcı yok.')
     expect(screen.queryByRole('button', { name: 'Yeni kullanıcı' })).not.toBeInTheDocument()
+  })
+
+  it('has no accessibility violations with the create dialog open', async () => {
+    const { container } = renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni kullanıcı' }))
+    await screen.findByRole('combobox', { name: 'Çalışma alanı' })
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('has no accessibility violations', async () => {

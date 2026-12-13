@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
+import { Notice } from '@/components/ui/notice'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
@@ -148,6 +149,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
       <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
         <div className="space-y-6">
           {security.data?.hasEmail && <EmailVerificationCard emailVerified={security.data.emailVerified} />}
+          {security.data?.hasEmail === false && <Notice tone="warning">{tx('E-posta adresiniz yok. E-posta ile parola sıfırlama kullanılamaz; parolanızı yöneticiniz sıfırlayabilir.')}</Notice>}
           <Card padding="lg" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>

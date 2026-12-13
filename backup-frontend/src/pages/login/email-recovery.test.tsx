@@ -56,6 +56,19 @@ describe('email recovery screens', () => {
     expect(await screen.findByText(/Tüm oturumlarınız sonlandırıldı/)).toBeInTheDocument()
     expect(apiMock).toHaveBeenCalledWith('auth/password-reset/complete', { method: 'POST', json: { token: 'abc', newPassword: 'a-long-passphrase-1' } })
   })
+  it('shows a server password rejection on the new password field, not as a banner', async () => {
+    apiMock.mockRejectedValue(new client.ApiError(400, { error: 'password_common_or_breached' }))
+    mount(<ResetPasswordPage />, '/reset-password?token=abc')
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre( \*)?$/), 'password')
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)( \*)?$/), 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi sıfırla' }))
+    const field = screen.getByLabelText(/^Yeni şifre( \*)?$/)
+    expect(await screen.findByText(/çok yaygın veya sızdırılmış/)).toBeInTheDocument()
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText(/Beklenmeyen bir sorun/)).not.toBeInTheDocument()
+    expect(screen.getByText('Yaygın bir parola değil')).toBeInTheDocument()
+  })
+
   it('toggles reset password visibility independently per field (#688)', async () => {
     mount(<ResetPasswordPage />, '/reset-password?token=abc')
     const password = screen.getByLabelText(/^Yeni şifre( \*)?$/)
