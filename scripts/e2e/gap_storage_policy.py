@@ -8,7 +8,7 @@ from lib import ST, scenario
 
 MB = g.MB
 SFTP_PW = ST["fedora"]["sftp_password"]
-FED_IP = "192.168.122.115"
+FED_IP = next(l.split()[1] for l in subprocess.run(["ssh", "-G", "virtual-fedora"], capture_output=True, text=True).stdout.splitlines() if l.startswith("hostname "))
 CTX = {}
 REASONS = {}
 

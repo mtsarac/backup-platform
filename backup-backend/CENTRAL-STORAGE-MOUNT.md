@@ -52,7 +52,7 @@ the underlying synchronous read can remain blocked after a timeout.
 
 1. The underlying mount point directory is owned by root, mode 755 or stricter, and empty. The API and agent run as
    unprivileged users with no capabilities, so they cannot create anything in it while the share is absent.
-   Verified read-only on nexus-pi and the Fedora VM on 2026-11-29 (owner root, mode 755, no children).
+   Verified read-only on a deployment host and the Fedora VM (owner root, mode 755, no children).
 2. The share is mounted with options that let the service user write (for SSHFS: `allow_other`, `default_permissions`,
    a matching `idmap`).
 3. API container only: bind the host's init mount table read-only and name the host mount point:

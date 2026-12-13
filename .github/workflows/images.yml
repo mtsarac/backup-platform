@@ -1,7 +1,7 @@
 name: Images
 
 # Builds the API and frontend images natively on arm64 runners and pushes them to GHCR.
-# Never build these images on nexus-pi: a build there froze the whole host. Deploys pull by tag.
+# Never build these images on the deployment host: a build there can freeze the whole host. Deploys pull by tag.
 on:
   push:
     branches: [main]

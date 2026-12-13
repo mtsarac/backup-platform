@@ -263,8 +263,8 @@ def auth03_expiry():
     return {"beforeExpiry": still, "afterExpiry": gone}
 
 
-AGENT_BIN = "/home/msarac/.local/share/bpe2e-host-agent/pkg/backup-agent-linux-x64-1.0.0/bin"
-WORK = pathlib.Path("/home/msarac/.cache/gap-authops")
+AGENT_BIN = os.environ.get("BP_E2E_AGENT_BIN", str(pathlib.Path.home() / ".local/share/bpe2e-host-agent/pkg/backup-agent-linux-x64-1.0.0/bin"))
+WORK = pathlib.Path(os.environ.get("BP_E2E_GAP_WORK", pathlib.Path.home() / ".cache/gap-authops"))
 
 
 def start_local_agent(tag, tenant_key, source, files_dir):
