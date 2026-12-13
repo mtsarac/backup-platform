@@ -911,23 +911,35 @@ describe('BackupShare frontend', () => {
     })
     renderSharesPage()
     fireEvent.click(screen.getByText('İndirme girişimleri', { selector: 'summary' }))
-    const history = await screen.findByRole('region', { name: 'İndirme girişimi filtreleri' })
+    await screen.findByRole('table', { name: 'İndirme girişimleri' })
 
-    fireEvent.change(within(history).getByRole('searchbox', { name: 'İndirme girişimi ara' }), { target: { value: 'ayşe' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'İndirme girişimi ara' }), { target: { value: 'ayşe' } })
     await waitFor(() => expect(attemptCalls().at(-1)).toBe('tenants/tenant-a/backup-shares/download-attempts?page=1&pageSize=25&search=ay%C5%9Fe'))
     expect(screen.getByRole('searchbox', { name: 'Paylaşım ara' })).toHaveValue('')
     expect(screen.getByTestId('location-search')).toHaveTextContent('attempts-search=ay%C5%9Fe')
 
-    await userEvent.click(within(history).getByRole('combobox', { name: 'Sonuç' }))
-    await userEvent.click(await screen.findByRole('option', { name: 'Reddedildi' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Sonuç' })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Reddedildi' }))
     await waitFor(() => expect(attemptCalls().at(-1)).toContain('search=ay%C5%9Fe&result=Refused'))
-    expect(within(history).queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Paylaşım ID' })).not.toBeInTheDocument()
 
     expect(within(screen.getByRole('table', { name: 'İndirme girişimleri' })).queryByRole('button', { name: 'Paylaşım' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Sonuç' }))
+    fireEvent.click(within(screen.getByRole('table', { name: 'İndirme girişimleri' })).getByRole('button', { name: 'Sonuç' }))
     await waitFor(() => expect(attemptCalls().at(-1)).toContain('sort=result&dir=asc'))
-    fireEvent.click(screen.getByRole('button', { name: 'Sonuç' }))
+    fireEvent.click(within(screen.getByRole('table', { name: 'İndirme girişimleri' })).getByRole('button', { name: 'Sonuç' }))
     await waitFor(() => expect(attemptCalls().at(-1)).toContain('sort=result&dir=desc'))
+  })
+
+  it('keeps the download history page size in the URL from the shared footer', async () => {
+    permissions.role = 'UserAdmin'
+    request.mockImplementation(async (path: string) => path.includes('download-attempts') ? attemptPage([completedAttempt], 60) : [testShare])
+    renderSharesPage()
+    fireEvent.click(screen.getByText('İndirme girişimleri', { selector: 'summary' }))
+    const nav = await screen.findByRole('navigation', { name: 'İndirme girişimi sayfaları' })
+    await userEvent.click(within(nav).getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(attemptCalls().at(-1)).toContain('pageSize=50'))
+    expect(screen.getByTestId('location-search')).toHaveTextContent('attempts-pageSize=50')
   })
 
   it('says so when nothing matches the search, and offers to clear it', async () => {
@@ -948,7 +960,7 @@ describe('BackupShare frontend', () => {
       return []
     })
     renderPlatformSharesPage('/platform/shares?result=Failed')
-    expect(await screen.findByRole('combobox', { name: 'Sonuç' })).toHaveTextContent('Başarısız')
+    expect(await screen.findByRole('button', { name: 'Sonuç: Başarısız' })).toBeInTheDocument()
     expect(await screen.findByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeVisible()
   })
 
@@ -1001,9 +1013,9 @@ describe('BackupShare frontend', () => {
       expect(screen.getByDisplayValue('365')).toBeInTheDocument()
     })
 
-    const resultSelect = screen.getByRole('combobox', { name: 'Sonuç' })
+    const resultSelect = screen.getAllByRole('button', { name: 'Sonuç' })[0]!
     await userEvent.click(resultSelect)
-    await userEvent.click(await screen.findByRole('option', { name: 'Başarısız' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Başarısız' }))
 
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith(

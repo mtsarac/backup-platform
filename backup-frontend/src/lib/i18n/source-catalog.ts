@@ -3148,7 +3148,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "İndirme girişimleri": {"tr":"İndirme girişimleri","en":"Download attempts"},
   "Çalışma alanınıza ait paylaşımlar ve yedek dosyaları üzerindeki indirme girişimleri.": {"tr":"Çalışma alanınıza ait paylaşımlar ve yedek dosyaları üzerindeki indirme girişimleri.","en":"Download attempts on shares and backup files belonging to your workspace."},
   "Paylaşımlar ve yedek dosyaları üzerinden yapılan tüm indirme girişimleri.": {"tr":"Paylaşımlar ve yedek dosyaları üzerinden yapılan tüm indirme girişimleri.","en":"All download attempts made across shares and backup files."},
-  "İndirme girişimi filtreleri": {"tr":"İndirme girişimi filtreleri","en":"Download attempt filters"},
   "İndirme girişimi ara": {"tr":"İndirme girişimi ara","en":"Search download attempts"},
   "Yedek dosyası, kullanıcı veya sonuç": {"tr":"Yedek dosyası, kullanıcı veya sonuç","en":"Backup file, user or result"},
   "Aramanızla eşleşen indirme girişimi yok.": {"tr":"Aramanızla eşleşen indirme girişimi yok.","en":"No download attempts match your search."},
