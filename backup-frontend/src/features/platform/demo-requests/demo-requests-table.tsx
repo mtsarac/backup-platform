@@ -2,7 +2,6 @@ import { AccessDenied } from '@/components/auth/access-denied'
 import { DataTable } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { isForbidden } from '@/lib/api/client'
@@ -31,20 +30,24 @@ export function DemoRequestsTable() {
   ]
   if (isForbidden(query.error)) return <AccessDenied what={platformOnlyMessage()} />
   const empty = data !== undefined && data.totalCount === 0 && !state.filtering
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx('Ara'), placeholder: tx('Ad, şirket, e-posta veya mesaj') },
+    onClear: state.filtering ? state.clear : undefined,
+  }
   return <div className="space-y-4">
-    {!empty && <ListToolbar state={state} label={tx('Demo talebi filtreleri')} total={data?.totalCount} search={{ label: tx('Ara'), placeholder: tx('Ad, şirket, e-posta veya mesaj') }} />}
     <DataTable
       rows={data?.items ?? []}
       columns={columns}
       keyExtractor={(row) => row.id}
       caption={tx('Demo talepleri')}
+      toolbar={!empty ? toolbar : undefined}
       sort={sortProps(state)}
       isPending={query.isPending}
       error={query.error}
       onRetry={() => void query.refetch()}
       emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : empty ? tx('Henüz demo talebi yok.') : tx('Filtrelere uygun demo talebi bulunamadı.')}
       onClearFilters={state.filtering ? state.clear : undefined}
-      pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching }}
+      pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }}
     />
   </div>
 }
