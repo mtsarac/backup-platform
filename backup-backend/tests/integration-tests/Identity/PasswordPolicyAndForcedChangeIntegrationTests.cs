@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
@@ -11,8 +12,11 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
-    [InlineData("short123456", false, "password_too_short")]
+    [InlineData("short12", false, "password_too_short")]
+    [InlineData("eightchr", true, null)]
     [InlineData("validlowercase123", true, null)]
+    [InlineData("password", false, "password_common_or_breached")]
+    [InlineData("12345678", false, "password_common_or_breached")]
     [InlineData("password1234", false, "password_common_or_breached")]
     [InlineData("qwertyuiop12", false, "password_common_or_breached")]
     [InlineData("backupplatform", false, "password_common_or_breached")]
@@ -96,6 +100,27 @@ public sealed class PasswordPolicyAndForcedChangeIntegrationTests(PostgreSqlFixt
         Assert.NotNull(audit);
         Assert.DoesNotContain(initialPassword, audit.DetailsJson);
         Assert.DoesNotContain(newPassword, audit.DetailsJson);
+    }
+
+    [Fact]
+    public async Task CreateUser_WithoutEmail_WeakInitialPassword_Accepted_EmailNull()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var adminAccount = await world.SeedUserAsync(platformAdmin: true);
+        var admin = await world.SignInAsync(adminAccount);
+
+        var username = $"noemail_{Guid.NewGuid():N}"[..16];
+        using var resp = await admin.SendAsync(HttpMethod.Post, "/api/platform/users", new
+        {
+            username,
+            email = "",
+            displayName = "No Email User",
+            password = "x",
+            role = "PlatformAdmin",
+            tenantIds = Array.Empty<Guid>()
+        });
+        Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
+        Assert.Equal(JsonValueKind.Null, AgentWorld.ReadJson(resp).GetProperty("email").ValueKind);
     }
 
     [Fact]

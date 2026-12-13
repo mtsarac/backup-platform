@@ -37,6 +37,12 @@ describe('SecurityPage', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('says email recovery is unavailable when the account has no email', async () => {
+    apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, hasEmail: false, emailVerified: false, remainingRecoveryCodes: 0 } : {})
+    mount()
+    expect(await screen.findByText(/E-posta adresiniz yok\. E-posta ile parola sıfırlama kullanılamaz/)).toBeInTheDocument()
+  })
+
   it('shows enrollment button when TOTP is not active', async () => {
     apiMock.mockImplementation(async (path) => {
       if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }

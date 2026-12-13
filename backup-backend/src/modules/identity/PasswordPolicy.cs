@@ -2,12 +2,22 @@ namespace BackupPlatform.Identity;
 
 public static class PasswordPolicy
 {
-    public const int MinimumLength = 12;
+    public const int MinimumLength = 8;
     public const int MaximumLength = 1024;
 
     private static readonly HashSet<string> BlockedPasswords = new(StringComparer.OrdinalIgnoreCase)
     {
         "password1234",
+        "password",
+        "12345678",
+        "123456789",
+        "qwerty12",
+        "qwertyui",
+        "11111111",
+        "iloveyou",
+        "admin123",
+        "letmein1",
+        "welcome1",
         "password12345",
         "123456789012",
         "1234567890123",
@@ -96,7 +106,7 @@ public static class PasswordPolicy
         {
             throw new ArgumentException(reason switch
             {
-                "password_too_short" => "A password must be at least 12 characters long.",
+                "password_too_short" => "A password must be at least 8 characters long.",
                 "password_too_long" => "A password must not exceed 1024 characters.",
                 "password_common_or_breached" => "This password is too common or known to be breached. Choose a different password.",
                 _ => "A valid password is required."

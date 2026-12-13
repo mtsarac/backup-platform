@@ -234,7 +234,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     }
 
     public async Task<PlatformChange<PlatformUserItem>> CreateUserAsync(
-        UserId userId, string displayName, string username, string email, string passwordHash, UserRole role, IReadOnlyList<TenantId> tenantIds, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+        UserId userId, string displayName, string username, string? email, string passwordHash, UserRole role, IReadOnlyList<TenantId> tenantIds, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         if (await context.Tenants.CountAsync(tenant => tenantIds.Contains(tenant.Id), cancellationToken) != tenantIds.Count)
@@ -258,7 +258,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     }
 
     public async Task<PlatformChange<PlatformUserItem>> UpdateUserAsync(
-        UserId userId, string displayName, string username, string email, UserRole role, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+        UserId userId, string displayName, string username, string? email, UserRole role, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -272,7 +272,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         if (credential is null) return new(PlatformChangeOutcome.UserNotFound);
         if (user.DisplayName == displayName && user.Role == role && credential.LoginIdentifier == username && credential.Email == email)
             return new(PlatformChangeOutcome.Unchanged, new PlatformUserItem(userId, displayName, username, email, role, count, user.IsDisabled, user.IsManuallyDisabled, user.IsSecurityDisabled, user.IsNoMembershipDisabled, user.ManualDisableReason));
-        var emailChanged = credential.NormalizedEmail != LoginIdentifierNormalizer.NormalizeEmail(email);
+        var emailChanged = credential.NormalizedEmail != (email is null ? null : LoginIdentifierNormalizer.NormalizeEmail(email));
         user.Rename(displayName);
         user.ChangeRole(role);
         credential.UpdateIdentity(username, email);

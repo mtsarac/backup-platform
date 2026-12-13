@@ -14,8 +14,6 @@ public sealed class InvalidPlatformRequestException(string field, string code) :
 public sealed class PlatformAdministrationService(IPlatformAdministrationStore store, PasswordHashService passwordHasher, TimeProvider timeProvider)
 {
     public const int MaximumNameLength = 200;
-    public const int MinimumPasswordLength = 12;
-    public const int MaximumPasswordLength = 1024;
 
     public Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string? name, UserId actor, CancellationToken cancellationToken)
     {
@@ -34,9 +32,9 @@ public sealed class PlatformAdministrationService(IPlatformAdministrationStore s
         string? username, string? email, string? displayName, string? password, string? role, Guid[]? tenantIds, UserId actor, CancellationToken cancellationToken)
     {
         var (name, login, address, accountRole) = ValidateAccount(displayName, username, email, role);
-        if (!PasswordPolicy.Validate(password, out var failureReason))
+        if (string.IsNullOrWhiteSpace(password))
         {
-            throw new InvalidPlatformRequestException("password", failureReason ?? "invalid_value");
+            throw new InvalidPlatformRequestException("password", "required");
         }
         if (tenantIds is null || tenantIds.Any(id => id == Guid.Empty) || tenantIds.Distinct().Count() != tenantIds.Length)
         {
@@ -85,25 +83,29 @@ public sealed class PlatformAdministrationService(IPlatformAdministrationStore s
     {
         ArgumentNullException.ThrowIfNull(targetUserId);
         ArgumentNullException.ThrowIfNull(actor);
-        if (!PasswordPolicy.Validate(temporaryPassword, out var failureReason))
+        if (string.IsNullOrWhiteSpace(temporaryPassword))
         {
-            throw new InvalidPlatformRequestException("temporaryPassword", failureReason ?? "invalid_value");
+            throw new InvalidPlatformRequestException("temporaryPassword", "required");
         }
         return store.AssignTemporaryPasswordAsync(targetUserId, passwordHasher.Hash(targetUserId, temporaryPassword!), actor, timeProvider.GetUtcNow(), cancellationToken);
     }
 
-    private static (string Name, string Username, string Email, UserRole Role) ValidateAccount(string? displayName, string? username, string? email, string? role)
+    private static (string Name, string Username, string? Email, UserRole Role) ValidateAccount(string? displayName, string? username, string? email, string? role)
     {
         var name = ValidName(displayName, "displayName");
         try { LoginIdentifierNormalizer.Normalize(username!); }
         catch (ArgumentException) { throw new InvalidPlatformRequestException("username", "invalid_value"); }
-        try { LoginIdentifierNormalizer.NormalizeEmail(email!); }
-        catch (ArgumentException) { throw new InvalidPlatformRequestException("email", "invalid_value"); }
+        var trimmedEmail = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+        if (trimmedEmail is not null)
+        {
+            try { LoginIdentifierNormalizer.NormalizeEmail(trimmedEmail); }
+            catch (ArgumentException) { throw new InvalidPlatformRequestException("email", "invalid_value"); }
+        }
         if (!Enum.TryParse<UserRole>(role, out var parsedRole) || !Enum.IsDefined(parsedRole) || role != parsedRole.ToString())
         {
             throw new InvalidPlatformRequestException("role", "invalid_value");
         }
-        return (name, username!.Trim(), email!.Trim(), parsedRole);
+        return (name, username!.Trim(), trimmedEmail, parsedRole);
     }
 
     public Task<PlatformChange<PlatformMembershipItem>> AddMembershipAsync(

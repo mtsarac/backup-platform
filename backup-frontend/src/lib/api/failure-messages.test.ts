@@ -71,6 +71,23 @@ describe('platform failure messages', () => {
   })
 })
 
+describe('password validation codes', () => {
+  it.each([
+    ['password_required', 'Parola gereklidir.'],
+    ['password_too_short', 'Parola en az 8 karakter olmalıdır.'],
+    ['password_too_long', 'Parola en fazla 1024 karakter olabilir.'],
+    ['password_common_or_breached', 'Bu parola çok yaygın veya sızdırılmış listelerde yer alıyor. Farklı bir parola seçin.'],
+  ])('maps %s to a field-level message, never the unknown banner', (code, expected) => {
+    const description = describeError(new ApiError(400, { error: 'invalid_request', field: 'password', code }))
+    expect(description.banner).toBe(false)
+    expect(description.fieldErrors).toEqual({ password: expected })
+    expect(description.technical).toEqual([])
+    const bare = describeError(new ApiError(400, { error: code }))
+    expect(bare.banner).toBe(false)
+    expect(bare.what).toBe(expected)
+  })
+})
+
 describe('error description', () => {
   it('is a plain message for every kind of failure, with no generic data reassurance', () => {
     const failures: unknown[] = [new ApiError(401), new ApiError(403), new ApiError(404), new ApiError(409, { error: 'already_member' }), new ApiError(500), new Error('offline')]
