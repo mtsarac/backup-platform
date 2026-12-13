@@ -1,10 +1,10 @@
 import { screen, waitFor } from '@testing-library/react'
-import { chooseOption } from '@/test/select'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as clientModule from '@/lib/api/client'
 import { apiRequest } from '@/lib/api/client'
 import { renderPlatform } from '@/features/platform/test-utils'
+import { axeViolations } from '@/test/axe'
 import { NotificationAdministration } from './administration'
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof clientModule>()), apiRequest: vi.fn() }))
@@ -30,7 +30,8 @@ describe('notification administration', () => {
     renderPlatform(<NotificationAdministration />)
     expect(await screen.findByText(/Sunucu A/)).toBeInTheDocument()
     expect(screen.getByText(/tenant-1/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Gönderimi yeniden dene' }))
+    await user.click(screen.getByRole('button', { name: /İşlemler/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Gönderimi yeniden dene' }))
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/delivery-1/retry', { method: 'POST' }))
     await waitFor(() => expect(screen.queryByText(/Sunucu A/)).not.toBeInTheDocument())
   })
@@ -55,7 +56,8 @@ describe('notification administration', () => {
     renderPlatform(<NotificationAdministration />)
     await screen.findByText(/Sunucu A/)
     vi.mocked(apiRequest).mockRejectedValue(new Error('Network error'))
-    await user.click(screen.getByRole('button', { name: 'Gönderimi yeniden dene' }))
+    await user.click(screen.getByRole('button', { name: /İşlemler/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Gönderimi yeniden dene' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText(/Sunucu A/)).toBeInTheDocument()
   })
@@ -68,7 +70,7 @@ describe('notification administration', () => {
     expect(apiRequest).toHaveBeenCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20', expect.anything())
     await user.type(screen.getByRole('searchbox', { name: 'Gönderim ara' }), 'smtp')
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20&search=smtp', expect.anything()))
-    await chooseOption(user, screen.getByRole('combobox', { name: 'Sırala' }), 'Deneme, azalan')
+    await user.click(screen.getByRole('button', { name: 'Deneme' }))
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20&search=smtp&sort=attempts&dir=desc', expect.anything()))
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=2&pageSize=20&search=smtp&sort=attempts&dir=desc', expect.anything()))
@@ -81,5 +83,21 @@ describe('notification administration', () => {
     await screen.findByText('Aramayla eşleşen kayıt yok.')
     await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=20', expect.anything()))
+  })
+
+  it('keeps the failed delivery page size in the URL from the shared footer', async () => {
+    total = 45
+    const user = userEvent.setup()
+    renderPlatform(<NotificationAdministration />)
+    await screen.findByText(/Sunucu A/)
+    await user.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await user.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('platform/notifications/deliveries/failed?page=1&pageSize=50', expect.anything()))
+  })
+
+  it('has no axe violations', async () => {
+    const { container } = renderPlatform(<NotificationAdministration />)
+    await screen.findByText(/Sunucu A/)
+    expect(await axeViolations(container)).toEqual([])
   })
 })
