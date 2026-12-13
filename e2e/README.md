@@ -156,7 +156,7 @@ External stores receive **Data Protection ciphertext**, not plaintext credential
 ## Full-system e2e (`scripts/e2e`)
 
 GitHub Fast CI runs fast backend, frontend, E2E static, advisory and image-guard checks on pull requests; Nightly CI runs the full CI including the integration project nightly and on manual dispatch.
-The Playwright E2E workflow runs S1, S2 (default and sinks) and S5 nightly and on manual dispatch.
+The Playwright E2E workflow runs S1, S2 (default and sinks) and S5 on manual dispatch only; run them locally with `e2e/run-browsers.sh`.
 S2 uses separate default and real-sink stacks, keeping their feature flags and
 mail transport isolated; S3 and S4 still require the lab VMs.
 
@@ -172,7 +172,7 @@ A Python scenario harness for a lab with the real stack and agents: Linux and Wi
 
 ## Playwright E2E (`e2e/`)
 
-`e2e/` holds the Playwright UI suites (not the Python harness above). Install once with `cd e2e && bun install --frozen-lockfile && bunx playwright install chromium`; the config launches `/usr/bin/chromium` through `e2e/chromium-isolated.sh` unless `CHROMIUM_PATH` is set (the wrapper puts Chromium in its own `pasta` network namespace so host link/address events cannot cause `ERR_NETWORK_CHANGED`, #306; it falls back to plain Chromium without `pasta` or with `E2E_NETNS=0`; on a failed run `e2e/test-results/netdiag/` keeps one NetLog per browser launch, timestamped host and in-namespace `ip monitor` output and a clock calibration line, and is deleted on a pass), runs one worker with no retries, and trusts the self-signed certificate. Each stack script brings up its own Compose project and seeds a state file; the specs read it through `E2E_STATE_FILE`. `.github/workflows/playwright.yml` (nightly at 02:17 UTC and on manual dispatch) is the reference for the exact environment of each slice. Run the stack script from the repository root, then the specs from `e2e/`:
+`e2e/` holds the Playwright UI suites (not the Python harness above). Install once with `cd e2e && bun install --frozen-lockfile && bunx playwright install chromium`; the config launches `/usr/bin/chromium` through `e2e/chromium-isolated.sh` unless `CHROMIUM_PATH` is set (the wrapper puts Chromium in its own `pasta` network namespace so host link/address events cannot cause `ERR_NETWORK_CHANGED`; it falls back to plain Chromium without `pasta` or with `E2E_NETNS=0`; on a failed run `e2e/test-results/netdiag/` keeps one NetLog per browser launch, timestamped host and in-namespace `ip monitor` output and a clock calibration line, and is deleted on a pass), runs one worker with no retries, and trusts the self-signed certificate. Each stack script brings up its own Compose project and seeds a state file; the specs read it through `E2E_STATE_FILE`. `.github/workflows/playwright.yml` (manual dispatch only) is the reference for the exact environment of each slice. Run the stack script from the repository root, then the specs from `e2e/`:
 
 | Slice | Stack script (compose project) | Specs | `E2E_STATE_FILE`, `E2E_BASE_URL`, `E2E_API_URL` |
 |---|---|---|---|
@@ -644,7 +644,7 @@ Focused PostgreSQL regression command (no MSSQL acceptance suite):
 scripts/integration/run-postgres-tests.sh --filter 'FullyQualifiedName~GoogleDrive|FullyQualifiedName~StorageRelay_RejectsAnotherAgentEvenWithTheCorrectRestoreLease|FullyQualifiedName~StorageConnectionApiIntegrationTests'
 ```
 
-## Proven lab script commands (ticket #602 audit)
+## Proven lab script commands
 
 Each command below was actually run against disposable containers/stacks and passed, except where a limitation is noted. Disposable runners remove their containers and runtime files on exit.
 

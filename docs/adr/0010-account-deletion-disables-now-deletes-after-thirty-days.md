@@ -1,6 +1,6 @@
 # 0010: Account deletion disables now and deletes after 30 days
 
-A user can request deletion of their account from account settings. The request disables the account immediately: sign-in is refused, every session is revoked, and pending sign-in and email tokens are removed. A background sweep deletes the account 30 days after the request. Within that window a PlatformAdmin can cancel the request and restore the account. See [#690](https://github.com/mtsarac/backup-platform/issues/690).
+A user can request deletion of their account from account settings. The request disables the account immediately: sign-in is refused, every session is revoked, and pending sign-in and email tokens are removed. A background sweep deletes the account 30 days after the request. Within that window a PlatformAdmin can cancel the request and restore the account.
 
 Decisions:
 
