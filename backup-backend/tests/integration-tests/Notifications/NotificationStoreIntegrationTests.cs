@@ -203,6 +203,7 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         var before = await _world.Admin().GetPolicyAsync(tenant, default);
         Assert.True(before!.Enabled);
         Assert.Null(before.UpdatedAt);
+        var switchedOn = _world.Clock.GetUtcNow();
 
         await _world.EnableAsync(tenant, ["backup_failed"], "critical", ["email"], recovery: false, staleHours: 12, offlineMinutes: 30, reminderHours: 0, perHour: 5);
         _world.Clock.Advance(TimeSpan.FromHours(1));
@@ -211,7 +212,7 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         Assert.Equal(NotificationOutcome.Unchanged, again.Outcome);
         await using var context = fixture.CreatePlatformContext();
         var row = await context.NotificationPolicies.AsNoTracking().SingleAsync(policy => policy.TenantId == tenant);
-        Assert.Equal(before.ActiveSince, row.ActiveSince);
+        Assert.Equal(switchedOn, row.ActiveSince);
         Assert.Equal((NotificationSeverity.Critical, 12, 30, 0, 5), (row.MinimumSeverity, row.StaleAfterHours, row.AgentOfflineAfterMinutes, row.ReminderIntervalHours, row.MaxNotificationsPerHour));
         Assert.Equal(["backup_failed"], row.EventTypes);
         Assert.Equal([NotificationChannelKind.Email], row.ChannelKinds);
