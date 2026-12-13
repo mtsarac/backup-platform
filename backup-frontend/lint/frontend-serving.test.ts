@@ -87,11 +87,42 @@ describe('frontend serving contract', () => {
     }
   })
 
-  it('ships an optimized favicon.svg and no unused icons.svg', () => {
+  it('ships a square neutral product mark as favicon.svg and no unused icons.svg', () => {
     const svg = readBytes('public/favicon.svg')
+    const text = svg.toString('utf8')
     expect(svg.byteLength).toBeLessThan(9522)
-    expect(svg.toString('utf8')).toContain('viewBox="0 0 48 46"')
+    expect(text).toContain('viewBox="0 0 64 64"')
+    const colors = new Set([...text.matchAll(/#[0-9a-fA-F]{6}/g)].map((m) => m[0].toLowerCase()))
+    expect(colors).toEqual(new Set(['#171717', '#fafafa']))
+    expect(text.toLowerCase()).not.toContain('#863bff')
     expect(existsSync(path.join(root, 'public/icons.svg'))).toBe(false)
+  })
+
+  it('derives every raster icon from the neutral mark at its declared size', () => {
+    const pngSize = (rel: string) => {
+      const buf = readBytes(rel)
+      expect([...buf.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
+      return [buf.readUInt32BE(16), buf.readUInt32BE(20)]
+    }
+    expect(pngSize('public/apple-touch-icon.png')).toEqual([180, 180])
+    expect(pngSize('public/icon-192.png')).toEqual([192, 192])
+    expect(pngSize('public/icon-512.png')).toEqual([512, 512])
+
+    const ico = readBytes('public/favicon.ico')
+    const count = ico.readUInt16LE(4)
+    const sizes = Array.from({ length: count }, (_, i) => {
+      const w = ico[6 + i * 16]
+      const h = ico[7 + i * 16]
+      return [w === 0 ? 256 : w, h === 0 ? 256 : h]
+    })
+    expect(sizes).toEqual(expect.arrayContaining([[16, 16], [32, 32]]))
+  })
+
+  it('uses the neutral tile color instead of the Vite purple for theme colors', () => {
+    expect(indexHtml).toContain('content="#171717"')
+    expect(indexHtml).not.toContain('863bff')
+    const manifest = JSON.parse(read('public/site.webmanifest')) as { theme_color: string }
+    expect(manifest.theme_color).toBe('#171717')
   })
 
   it('has no stale CSP sha256 hash', () => {
