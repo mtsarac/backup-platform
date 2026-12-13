@@ -557,6 +557,16 @@ an access check never claims that backup bytes or retention have been verified.
 
 Configure agent-local roots, for example
 `Agent__Backup__FileSources__documents__RootDirectory=/srv/documents`.
+
+With no `FileSources`, the picker browses the whole computer: `/` on Linux and
+every ready fixed or removable drive on Windows, minus a fixed list of system
+and sensitive paths (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`,
+`/lost+found`, `/etc`, `/root`; on Windows the Windows, Program Files,
+ProgramData and Recovery trees, `$Recycle.Bin`, `System Volume Information` and
+the paging files). Narrow that default at install time with repeated
+`--roots DIR` (Linux installer) or `-Roots DIR` (Windows installer); the values
+are stored as `Agent__Backup__BrowseRoots__0=DIR`.
+
 The customer never types the `documents` reference. In the job wizard the
 customer picks a configured root, then browses it like a file manager: folders
 open one level at a time with a breadcrumb trail, the current level can be

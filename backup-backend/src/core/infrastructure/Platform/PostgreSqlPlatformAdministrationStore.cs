@@ -524,7 +524,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             Id = tenant.Id, Name = tenant.Name,
             MemberCount = context.TenantMemberships.Count(membership => membership.TenantId == tenant.Id),
             AgentCount = context.Agents.Count(agent => agent.TenantId == tenant.Id),
-            EnrollmentEnabled = context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && policy.IsEnabled)
+            EnrollmentEnabled = !context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && !policy.IsEnabled)
         });
 
     private static PlatformTenantItem ToItem(TenantRow row) => new(row.Id, row.Name, row.MemberCount, row.AgentCount, row.EnrollmentEnabled);

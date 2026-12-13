@@ -83,7 +83,7 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
             for (var i = 0; i < agents; i++) context.Agents.Add(NewAgent(tenant.Id, $"host-{i}"));
             await context.SaveChangesAsync();
         }
-        if (enrollment) await world.SetEnrollmentAsync(tenant, true);
+        await world.SetEnrollmentAsync(tenant, enrollment);
         return tenant;
     }
 

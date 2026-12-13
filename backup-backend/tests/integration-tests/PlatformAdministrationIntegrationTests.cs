@@ -370,14 +370,14 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         await using var world = await AgentWorld.CreateAsync(fixture);
         var platformAccount = await world.SeedUserAsync(platformAdmin: true);
         var platform = await world.SignInAsync(platformAccount);
-        var setup = await world.CreateTenantAsync(enrollmentEnabled: false);
+        var setup = await world.CreateTenantAsync();
         var platformPath = $"/api/platform/tenants/{setup.Tenant.Id.Value}/agent-enrollment";
         var tenantPath = $"/api/tenants/{setup.Tenant.Id.Value}/agent-enrollment";
 
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, platformPath, new { enabled = true })).Status);
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, platformPath, new { enabled = true })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, platformPath, new { enabled = false })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, platformPath, new { enabled = false })).Status);
         world.Clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(setup.Admin, HttpMethod.Put, tenantPath, new { enabled = false })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(setup.Admin, HttpMethod.Put, tenantPath, new { enabled = true })).Status);
 
         var audit = await AuditOfAsync(setup.Tenant.Id);
         Assert.Equal(2, audit.Count);
@@ -388,7 +388,7 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(setup.Account.UserId, audit[1].ActorUserId);
 
         var detail = await CallAsync(platform, HttpMethod.Get, $"/api/platform/tenants/{setup.Tenant.Id.Value}");
-        Assert.False(detail.Json.GetProperty("enrollment").GetProperty("enabled").GetBoolean());
+        Assert.True(detail.Json.GetProperty("enrollment").GetProperty("enabled").GetBoolean());
         Assert.Equal(JsonValueKind.String, detail.Json.GetProperty("enrollment").GetProperty("changedAt").ValueKind);
     }
 

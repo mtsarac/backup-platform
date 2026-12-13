@@ -23,13 +23,14 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             throw new ArgumentException("Unknown or unavailable file source.", nameof(reference));
         var normalized = Normalize(relativePath);
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
-        var directory = CheckedDirectory(fullRoot, normalized);
+        var directory = CheckedDirectory(fullRoot, normalized, root.ExcludedPaths);
         var entries = new List<FileSourceEntryInfo>();
         var truncated = false;
         foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (entries.Count >= MaximumEntriesPerDirectory) { truncated = true; break; }
+            if (IsExcluded(root.ExcludedPaths, item.FullName)) continue;
             var relative = normalized.Length == 0 ? item.Name : normalized + "/" + item.Name;
             var isDirectory = (item.Attributes & FileAttributes.Directory) != 0;
             var isLink = (item.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -71,19 +72,35 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         }
     }
 
-    private static string CheckedDirectory(string root, string relative)
+    private static string CheckedDirectory(string root, string relative, IReadOnlyList<string>? excluded)
     {
         var result = root;
         if (relative.Length == 0) return result;
         foreach (var part in relative.Split('/'))
         {
             result = Path.Combine(result, part);
+            if (IsExcluded(excluded, result))
+                throw new ArgumentException("The path is excluded from the file source.", nameof(relative));
             if ((File.GetAttributes(result) & FileAttributes.ReparsePoint) != 0)
                 throw new ArgumentException("A symbolic link or reparse point cannot be entered.", nameof(relative));
         }
         if (!Directory.Exists(result))
             throw new ArgumentException("The directory does not exist inside the file source.", nameof(relative));
         return result;
+    }
+
+    private static bool IsExcluded(IReadOnlyList<string>? excluded, string fullPath)
+    {
+        if (excluded is not { Count: > 0 }) return false;
+        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
+        foreach (var entry in excluded)
+        {
+            if (string.IsNullOrWhiteSpace(entry)) continue;
+            var blocked = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entry));
+            if (candidate.Equals(blocked, NameComparison)) return true;
+            if (candidate.StartsWith(blocked + Path.DirectorySeparatorChar, NameComparison)) return true;
+        }
+        return false;
     }
 
     private static string Normalize(string path)

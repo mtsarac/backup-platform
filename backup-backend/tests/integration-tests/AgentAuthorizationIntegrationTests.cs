@@ -17,22 +17,22 @@ public sealed class AgentAuthorizationIntegrationTests(PostgreSqlFixture fixture
         var path = $"/api/platform/tenants/{tenant.Id.Value}/agent-enrollment";
 
         using var initial = await admin.GetAsync(path);
-        Assert.False(AgentWorld.ReadJson(initial).GetProperty("enabled").GetBoolean());
-        using var enable = await admin.SendAsync(HttpMethod.Put, path, new { enabled = true });
-        var enabled = AgentWorld.ReadJson(enable);
-        Assert.True(enabled.GetProperty("enabled").GetBoolean());
-        Assert.True(enabled.GetProperty("changed").GetBoolean());
-        using var repeat = await admin.SendAsync(HttpMethod.Put, path, new { enabled = true });
+        Assert.True(AgentWorld.ReadJson(initial).GetProperty("enabled").GetBoolean());
+        using var disable = await admin.SendAsync(HttpMethod.Put, path, new { enabled = false });
+        var disabled = AgentWorld.ReadJson(disable);
+        Assert.False(disabled.GetProperty("enabled").GetBoolean());
+        Assert.True(disabled.GetProperty("changed").GetBoolean());
+        using var repeat = await admin.SendAsync(HttpMethod.Put, path, new { enabled = false });
         Assert.False(AgentWorld.ReadJson(repeat).GetProperty("changed").GetBoolean());
         using var otherPolicy = await admin.GetAsync($"/api/platform/tenants/{other.Id.Value}/agent-enrollment");
-        Assert.False(AgentWorld.ReadJson(otherPolicy).GetProperty("enabled").GetBoolean());
-        using var disable = await admin.SendAsync(HttpMethod.Put, path, new { enabled = false });
-        Assert.False(AgentWorld.ReadJson(disable).GetProperty("enabled").GetBoolean());
+        Assert.True(AgentWorld.ReadJson(otherPolicy).GetProperty("enabled").GetBoolean());
+        using var enable = await admin.SendAsync(HttpMethod.Put, path, new { enabled = true });
+        Assert.True(AgentWorld.ReadJson(enable).GetProperty("enabled").GetBoolean());
         using var missing = await admin.SendAsync(HttpMethod.Put, $"/api/platform/tenants/{Guid.NewGuid()}/agent-enrollment", new { enabled = true });
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         await using var context = fixture.CreatePlatformContext();
         var policy = await context.TenantAgentEnrollmentPolicies.SingleAsync(row => row.TenantId == tenant.Id);
-        Assert.False(policy.IsEnabled);
+        Assert.True(policy.IsEnabled);
         Assert.False(await context.TenantAgentEnrollmentPolicies.AnyAsync(row => row.TenantId == other.Id));
     }
 

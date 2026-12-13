@@ -61,8 +61,11 @@ public static class AgentBackupServiceCollectionExtensions
                     provider.GetRequiredService<BackupPlatform.SnapshotProviders.Abstractions.ISnapshotCommandRunner>()));
         }
         var configuredFileSources = configuration.GetSection("Agent:Backup:FileSources").Get<Dictionary<string, BackupPlatform.BackupProviders.FileSystem.FileSystemRoot>>();
+        var narrowedBrowseRoots = configuration.GetSection("Agent:Backup:BrowseRoots").Get<string[]>();
         var flags = new FeatureFlags(key => configuration.GetValue<bool?>($"Features:{key}"));
-        var (fileSources, fileSourceProblems) = AgentBackupOptionsValidation.ValidFileSources(configuredFileSources, flags);
+        var (configuredSources, fileSourceProblems) = AgentBackupOptionsValidation.ValidFileSources(configuredFileSources, flags);
+        var fileSources = BackupPlatform.BackupProviders.FileSystem.FileBrowseDefaults.Resolve(configuredSources, narrowedBrowseRoots, out var rootProblems);
+        fileSourceProblems = [.. fileSourceProblems, .. rootProblems];
         services.AddSingleton(provider =>
         {
             var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("AgentFileSources");

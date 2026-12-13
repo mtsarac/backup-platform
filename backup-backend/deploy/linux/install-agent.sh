@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE=''
+SERVER='' TOKEN='' AGENT_NAME='' LANGUAGE=en WORK='' PIN='' INSTANCE='' ROOTS=()
 text() { if [[ "$LANGUAGE" == tr ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 fail() { text "$1" "${2:-$1}" >&2; printf '\n' >&2; exit 1; }
 cleanup() { unset TOKEN BACKUP_AGENT_ENROLLMENT_TOKEN; [[ -z "$WORK" ]] || rm -rf -- "$WORK"; }
@@ -57,15 +57,18 @@ PY
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
-      --server|--token|--name|--language|--sha256|--instance)
+      --server|--token|--name|--language|--sha256|--instance|--roots)
         (( $# >= 2 )) && [[ "$2" != --* ]] || fail 'Missing option value.' 'Parametre degeri eksik.'
-        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; esac
+        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --roots) ROOTS+=("$2") ;; esac
         shift 2 ;;
       *) fail 'Unknown installer option.' 'Bilinmeyen kurulum parametresi.' ;;
     esac
   done
   set_names
   [[ "$LANGUAGE" == en || "$LANGUAGE" == tr ]] || fail 'Language must be tr or en.' 'Dil tr veya en olmalidir.'
+  for root in "${ROOTS[@]}"; do
+    [[ "$root" == /* && -d "$root" ]] || fail 'Every --roots value must be an existing absolute directory.' 'Her --roots degeri var olan mutlak bir dizin olmalidir.'
+  done
   [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
   [[ -n "$SERVER" && -n "$TOKEN" ]] || fail 'Server and enrollment token are required; the installer never prompts.' 'Sunucu ve kayit anahtari zorunludur; kurulum soru sormaz.'
@@ -193,7 +196,7 @@ PY
 fi
 (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME]\n' >&2
+  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--roots DIR]...\n' >&2
   exit 1
 fi
 payload=$1
@@ -216,13 +219,14 @@ install -d -m 0755 -o $account -g $account "$base"
 runuser -u $account -- install -d -m 0755 "$base/releases"
 [[ ! -L $state ]] || { printf 'Unsafe state root.\n' >&2; exit 1; }
 install -d -m 0750 -o root -g $account $state
-for directory in identity staging backups updates; do
+for directory in identity staging updates; do
   [[ ! -L "$state/$directory" ]] || { printf 'Unsafe state directory.\n' >&2; exit 1; }
   install -d -m 0700 -o $account -g $account "$state/$directory"
 done
 install -d -m 0750 -o root -g $account $config
 if [[ ! -e $config/agent.env ]]; then
   sed "s|/var/lib/backup-platform-agent/|$state/|" "$script_dir/agent-environment.example" > "$rendered"
+  for index in "${!ROOTS[@]}"; do printf 'Agent__Backup__BrowseRoots__%s=%s\n' "$index" "${ROOTS[$index]}" >> "$rendered"; done
   install -m 0640 -o root -g $account "$rendered" $config/agent.env
 fi
 for configuration in "$payload"/appsettings*.json; do

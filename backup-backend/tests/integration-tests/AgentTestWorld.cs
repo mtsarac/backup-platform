@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using BackupPlatform.Agents.Enrollment;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Security.Cryptography;
@@ -257,6 +258,12 @@ internal sealed class AgentWorld : IAsyncDisposable
         if (enrollmentEnabled)
         {
             await SetEnrollmentAsync(tenant, true);
+        }
+        else
+        {
+            await using var context = Database.CreatePlatformContext();
+            context.TenantAgentEnrollmentPolicies.Add(new TenantAgentEnrollmentPolicy(tenant.Id, false, account.UserId, Clock.GetUtcNow()));
+            await context.SaveChangesAsync();
         }
         return new TenantSetup(tenant, account, await SignInAsync(account));
     }
