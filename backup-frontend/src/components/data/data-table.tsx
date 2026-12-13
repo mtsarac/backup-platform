@@ -58,6 +58,7 @@ export interface DataTableToolbar {
   search?: DataTableSearch
   facets?: readonly DataTableFacet[]
   extra?: ReactNode
+  active?: boolean
   onClear?: () => void
 }
 
@@ -203,7 +204,7 @@ function ColumnChooser<T>({ columns, hidden, onToggle }: { columns: readonly Col
 }
 
 function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTableToolbar; columns: readonly Column<T>[]; hidden: Readonly<Record<string, boolean>>; onToggle: (key: string) => void }) {
-  const active = Boolean(toolbar.search?.value || toolbar.facets?.some(facet => facet.value))
+  const active = toolbar.active || Boolean(toolbar.search?.value || toolbar.facets?.some(facet => facet.value))
   return <div className="flex flex-wrap items-center gap-2">
     {toolbar.search && <SearchInput className="w-full sm:w-56" value={toolbar.search.value} onCommit={toolbar.search.onChange} label={toolbar.search.label} placeholder={toolbar.search.placeholder} />}
     {toolbar.facets?.map(facet => <FacetFilter key={facet.key} facet={facet} />)}

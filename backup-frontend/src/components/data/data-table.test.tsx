@@ -139,6 +139,13 @@ describe('DataTable toolbar and filters', () => {
     expect(clear).toHaveBeenCalled()
   })
 
+  it('shows the clear action for a filter held outside the toolbar facets', async () => {
+    const clear = vi.fn()
+    render(<DataTable {...base} toolbar={{ active: true, onClear: clear }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(clear).toHaveBeenCalled()
+  })
+
   it('says the filters matched nothing, with clear, instead of the empty message', async () => {
     const clear = vi.fn()
     render(<DataTable {...base} rows={[]} filtering noResultsMessage="Sonuç yok." onClearFilters={clear} />)

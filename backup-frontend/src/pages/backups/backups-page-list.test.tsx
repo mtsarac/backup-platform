@@ -122,11 +122,9 @@ describe('run history: keyboard sorting', () => {
 })
 
 describe('run history: date filter', () => {
-  const field = async (name: string) => { fireEvent.click(await screen.findByText('Diğer filtreler')); return screen.getByLabelText(name) }
-
   it('writes a date to the URL only once it is complete, so typing the year digit by digit does not reload the list', async () => {
     mount()
-    const from = await field('Oluşturulma başlangıcı')
+    const from = screen.getByLabelText('Oluşturulma başlangıcı')
     await screen.findAllByRole('row')
     const asked = vi.mocked(getBackups).mock.calls.length
     from.focus()
@@ -145,7 +143,7 @@ describe('run history: date filter', () => {
 
   it('takes a real day that is still incomplete when the field loses focus', async () => {
     mount()
-    const from = await field('Oluşturulma başlangıcı')
+    const from = screen.getByLabelText('Oluşturulma başlangıcı')
     fireEvent.change(from, { target: { value: '0202-11-19' } })
     expect(location()).not.toHaveTextContent('from=')
     fireEvent.blur(from)
@@ -154,7 +152,7 @@ describe('run history: date filter', () => {
 
   it('clears the filter on blur when the field is emptied', async () => {
     mount('/?from=2026-11-19')
-    const from = await field('Oluşturulma başlangıcı')
+    const from = screen.getByLabelText('Oluşturulma başlangıcı')
     fireEvent.change(from, { target: { value: '' } })
     expect(location()).toHaveTextContent('from=2026-11-19')
     fireEvent.blur(from)
@@ -165,7 +163,7 @@ describe('run history: date filter', () => {
     mount('/?from=2026-12-01&to=2026-01-01')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Başlangıç tarihi bitiş tarihinden sonra olamaz.')
-    expect(alert.closest('section')).toContainElement(screen.getByLabelText('Oluşturulma sonu'))
+    expect(alert.parentElement).toContainElement(screen.getByLabelText('Oluşturulma sonu'))
     expect(getBackups).not.toHaveBeenCalled()
     expect(screen.queryByText(/Veriler alınamadı/)).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Oluşturulma başlangıcı'), { target: { value: '2026-01-01' } })
