@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { QueryState } from '@/components/data/query-state'
+import type { Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
@@ -17,9 +18,8 @@ import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import { createCredential, getAssertion } from '@/features/auth/webauthn'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
-import { Key, Plus, Trash2 } from 'lucide-react'
-import { EmptyState } from '@/components/ui/empty-state'
-import { actionName } from '@/lib/accessible-name'
+import { Key, Plus } from 'lucide-react'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 
 export function PasskeysPage() {
   useLanguage()
@@ -106,6 +106,11 @@ export function PasskeysPage() {
     }
   }
 
+  const columns: Column<Passkey>[] = [
+    { key: 'name', card: 'title', header: tx('Ad'), render: passkey => <span className="flex items-center gap-2 font-semibold text-foreground"><Key aria-hidden="true" className="size-4 text-muted-foreground" />{passkey.name}</span> },
+    { key: 'createdAt', header: tx('Kayıt tarihi'), render: passkey => formatDateTime(passkey.createdAt) },
+    { key: 'lastUsedAt', header: tx('Son kullanım'), render: passkey => passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : '-' },
+  ]
   return (
     <div className="space-y-6">
       <PageHeader
@@ -219,51 +224,11 @@ export function PasskeysPage() {
         </Card>
       )}
 
-      <QueryState
-        isPending={passkeys.isPending}
-        error={passkeys.error}
-        empty={passkeys.data?.length === 0}
-        emptyState={<EmptyState icon={Key} message={tx("Henüz geçiş anahtarı eklenmedi.")} />}
-        onRetry={() => {
-          void passkeys.refetch()
-        }}
-      >
-        <Card padding="none">
-          <ul className="divide-y divide-border">
-            {passkeys.data?.map((passkey) => (
-              <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Key aria-hidden="true" className="size-4 text-muted-foreground" />
-                    <p className="break-words font-semibold text-foreground">{passkey.name}</p>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {tx('Kayıt tarihi')}: {formatDateTime(passkey.createdAt)}
-                  </p>
-                  {passkey.lastUsedAt && (
-                    <p className="text-sm text-muted-foreground">
-                      {tx('Son kullanım')}: {formatDateTime(passkey.lastUsedAt)}
-                    </p>
-                  )}
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={actionName(tx("Kaldır"), passkey.name)}
-                  onClick={() => {
-                    setDeleteTarget(passkey)
-                    setDeleteError(null)
-                    setDeletePassword('')
-                  }}
-                >
-                  <Trash2 aria-hidden="true" className="size-4" />
-                  {tx('Kaldır')}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </QueryState>
+      <DataTable caption={tx('Geçiş anahtarları')} rows={passkeys.data ?? []} columns={columns} keyExtractor={passkey => passkey.id}
+        isPending={passkeys.isPending} error={passkeys.error} onRetry={() => void passkeys.refetch()}
+        emptyMessage={tx('Henüz geçiş anahtarı eklenmedi.')}
+        rowActions={passkey => <DropdownMenuItem onClick={() => { setDeleteTarget(passkey); setDeleteError(null); setDeletePassword('') }}>{tx('Kaldır')}</DropdownMenuItem>}
+        rowActionsLabel={passkey => passkey.name} />
     </div>
   )
 }
