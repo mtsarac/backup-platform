@@ -6,14 +6,14 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { AccountShell } from '@/components/layout/account-shell'
 import { renderPlatform, tenantOwner } from '@/features/platform/test-utils'
 import { axeViolations } from '@/test/axe'
-import { AccountLayout } from './account-layout'
+import { AccountLayout, AccountTabs } from './account-layout'
 import { AccountPage } from './account-page'
 
 const tree = <>
   <Route path="/account" element={<ThemeProvider><AccountShell /></ThemeProvider>}>
     <Route element={<AccountLayout />}>
       <Route index element={<AccountPage />} />
-      {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={page} element={<p>{page} page</p>} />)}
+      {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={page} element={<><AccountTabs /><p>{page} page</p></>} />)}
     </Route>
   </Route>
   {['sessions', 'security', 'passkeys'].map((page) => <Route key={page} path={`/${page}`} element={<Navigate to={`/account/${page}`} replace />} />)}
@@ -51,6 +51,13 @@ describe('Account settings', () => {
     expect(screen.getAllByText('Platform Operatörü').length).toBeGreaterThan(0)
     await userEvent.click(screen.getByRole('button', { name: 'Çıkış' }))
     expect(auth.logout).toHaveBeenCalled()
+  })
+
+  it('puts the page header before the account tabs', async () => {
+    renderPlatform(null, { path: '/account', routes: tree })
+    const heading = await screen.findByRole('heading', { name: 'Hesap', level: 1 })
+    const tabs = screen.getByRole('navigation', { name: 'Hesap ayarları' })
+    expect(heading.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('has no axe violations on the account page', async () => {

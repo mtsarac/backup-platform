@@ -9,6 +9,7 @@ import { TextInput } from '@/components/ui/text-input'
 import { ErrorNotice } from '@/components/ui/notice'
 import { describePasskeyError, type ErrorDescription } from '@/lib/api/failure-messages'
 import { PageHeader } from '@/components/ui/page-header'
+import { AccountTabs } from '@/pages/account/account-layout'
 import { usePageTitle } from '@/hooks/use-page-title'
 import type { Passkey, PasskeyAssertionOptions, PasskeyCreationOptions, RecoveryCodes } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
@@ -124,6 +125,7 @@ export function PasskeysPage() {
             {tx('Geçiş anahtarı ekle')}
           </Button>
         }
+        tabs={<AccountTabs />}
       />
 
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}

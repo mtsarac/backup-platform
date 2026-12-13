@@ -8,6 +8,7 @@ import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
+import { AccountTabs } from '@/pages/account/account-layout'
 import { EmailVerificationCard } from './email-verification-card'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { usePageTitle } from '@/hooks/use-page-title'
@@ -141,6 +142,7 @@ export function SecurityPage() {
       <PageHeader
         title={tx('Güvenlik ayarları')}
         description={tx('İki faktörlü kimlik doğrulama ve kurtarma kodlarınızı yönetin.')}
+        tabs={<AccountTabs />}
       />
 
       <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>

@@ -4,9 +4,9 @@ import { PlatformSidebar } from './platform-sidebar'
 import { ShellFrame } from './shell-frame'
 import { ShellBar } from './top-bar'
 
-function PlatformTopBar({ onMenuToggle }: { onMenuToggle: () => void }) {
+function PlatformTopBar({ onMenuToggle, collapsed, onCollapseToggle }: { onMenuToggle: () => void; collapsed?: boolean; onCollapseToggle?: () => void }) {
   useLanguage()
-  return <ShellBar onMenuToggle={onMenuToggle} context={<span className="text-sm font-medium text-foreground">{tx("Platform yönetimi")}</span>} />
+  return <ShellBar onMenuToggle={onMenuToggle} collapsed={collapsed} onCollapseToggle={onCollapseToggle} context={<span className="text-sm font-medium text-foreground">{tx("Platform yönetimi")}</span>} />
 }
 
 export function PlatformShell() {

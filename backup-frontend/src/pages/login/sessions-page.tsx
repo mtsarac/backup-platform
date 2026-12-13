@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { PageHeader } from '@/components/ui/page-header'
+import { AccountTabs } from '@/pages/account/account-layout'
 import { useAuth } from '@/features/auth/use-auth'
 import { usePageTitle } from '@/hooks/use-page-title'
 import type { AccountSession } from '@/features/auth/types'
@@ -43,7 +44,7 @@ export function SessionsPage() {
   }
   const all = selected === 'all'
   return <div className="space-y-6">
-    <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} />
+    <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />
     <QueryState isPending={sessions.isPending} error={sessions.error} empty={sessions.data?.length === 0} emptyState={<EmptyState message={tx('Henüz etkin oturum görünmüyor.')} />} onRetry={() => { void sessions.refetch() }}>
       <Card padding="none"><ul className="divide-y divide-border">{sessions.data?.map(session => <li key={session.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="min-w-0 space-y-1"><p className="break-words font-semibold text-foreground">{deviceName(session.device)} {session.isCurrent && <span className="text-sm font-normal text-muted-foreground">· {tx('Bu oturum')}</span>}</p>

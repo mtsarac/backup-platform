@@ -1876,6 +1876,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Altyapı": {"tr":"Altyapı","en":"Infrastructure"},
   "Yönetim Konsolu": {"tr":"Yönetim Konsolu","en":"Management Console"},
   "Menüyü aç": {"tr":"Menüyü aç","en":"Open menu"},
+  "Menüyü daralt": {"tr":"Menüyü daralt","en":"Collapse menu"},
+  "Menüyü genişlet": {"tr":"Menüyü genişlet","en":"Expand menu"},
   "Ana menü": {"tr":"Ana menü","en":"Main menu"},
   "Platform yöneticisi": {"tr":"Platform yöneticisi","en":"Platform Administrator"},
   "Kaydediliyor…": {"tr":"Kaydediliyor…","en":"Saving…"},
