@@ -143,7 +143,9 @@ public static class AgentBackupServiceCollectionExtensions
         var volumes = (options.LocalStorage?.Volumes ?? [])
             .Where(entry => LocalVolumes.IsValidName(entry.Key) && AgentBackupOptionsValidation.IsAbsolute(entry.Value))
             .ToDictionary(entry => entry.Key, entry => (IStorageProvider)new LocalStorageProvider(new LocalStorageOptions(entry.Value)), StringComparer.Ordinal);
-        services.AddSingleton(new LocalVolumes(defaultLocal, volumes));
+        var pathStores = new System.Collections.Concurrent.ConcurrentDictionary<string, IStorageProvider>(StringComparer.Ordinal);
+        services.AddSingleton(new LocalVolumes(defaultLocal, volumes, path =>
+            pathStores.GetOrAdd(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)), full => new LocalStorageProvider(new LocalStorageOptions(full)))));
 
         if (options.CentralStorage is { RootDirectory: { } centralRoot, TenantScope: { } scope } centralSettings
             && AgentBackupOptionsValidation.TryCreateCentral(centralRoot, scope, out var central))

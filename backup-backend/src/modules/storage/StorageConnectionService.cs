@@ -599,10 +599,14 @@ public sealed class StorageConnectionService(
         }
         if (descriptor.ProviderType == StorageProviderTypes.Sftp) SftpConnectionRules.ValidateConfiguration(result);
         NetworkStorageConnectionRules.Validate(result, descriptor.ProviderType);
-        if (descriptor.ProviderType == StorageProviderTypes.Local && !StorageProviderTypes.IsValid(result.GetValueOrDefault("volume")))
+        if (descriptor.ProviderType == StorageProviderTypes.Local && !IsLocalTarget(result.GetValueOrDefault("volume")))
             throw new InvalidStorageConnectionException("configuration.volume", "invalid_value");
         return result;
     }
+
+    private static bool IsLocalTarget(string? value) =>
+        StorageProviderTypes.IsValid(value) || value is { Length: >= 1 and <= 512 } && Path.IsPathFullyQualified(value);
+
 
     private sealed record ValidatedSecret(SecretValue Value, IReadOnlyList<string> FieldNames);
 

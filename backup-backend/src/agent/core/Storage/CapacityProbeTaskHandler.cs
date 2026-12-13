@@ -38,6 +38,7 @@ public sealed class CapacityProbeTaskHandler(
         {
             var volume = request.Configuration.GetValueOrDefault("volume") ?? "local";
             var target = localVolumeDirectories?.GetValueOrDefault(volume);
+            if (string.IsNullOrWhiteSpace(target) && Path.IsPathFullyQualified(volume)) target = volume;
             if (string.IsNullOrWhiteSpace(target) || !Path.IsPathFullyQualified(target))
                 return CapacityProbeTaskResult.Failure(request.TaskId, request.ConnectionId, CapacityProbeFailureCodes.InvalidConfiguration);
             var (total, used, free) = BackupPlatform.StorageProviders.Abstractions.FileSystem.FileSystemCapacity.Query(target);

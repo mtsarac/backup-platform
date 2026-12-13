@@ -159,7 +159,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
             {
                 throw new ArgumentException("The destination storage provider is unsupported.");
             }
-            if (destination.StorageTarget is not null && (destination.StorageProvider != AgentStorageProviders.Local || !LocalVolumes.IsValidName(destination.StorageTarget)))
+            if (destination.StorageTarget is not null && (destination.StorageProvider != AgentStorageProviders.Local || !LocalVolumes.IsValidTarget(destination.StorageTarget)))
             {
                 throw new ArgumentException("The destination storage target is invalid.");
             }

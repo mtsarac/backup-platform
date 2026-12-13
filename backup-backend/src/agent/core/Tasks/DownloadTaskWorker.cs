@@ -182,7 +182,7 @@ public sealed partial class DownloadTaskWorker(
     private (IStorageProvider Provider, StorageObjectKey Key, ContentChecksum Checksum) ResolveSource(DownloadTaskSnapshot task)
     {
         if (task.ChecksumAlgorithm != "sha256" || task.SizeBytes <= 0
-            || task.StorageProvider == AgentStorageProviders.Local && task.StorageTarget != "local" && !LocalVolumes.IsValidName(task.StorageTarget))
+            || task.StorageProvider == AgentStorageProviders.Local && !LocalVolumes.IsValidTarget(task.StorageTarget))
         {
             throw new ArgumentException("The download source is invalid.");
         }
