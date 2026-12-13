@@ -10,6 +10,12 @@ const entry = (action: string, index: number, overrides: Partial<PlatformAuditEn
   action, tenantId: null, tenantName: null, targetType: 'plan', targetId: 'plan-1', details: {}, ...overrides,
 })
 
+async function openDetails() {
+  await userEvent.click(screen.getAllByRole('button', { name: /İşlemler/ })[0]!)
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+  return screen.findByRole('dialog', { name: 'Teknik ayrıntılar' })
+}
+
 describe('audit action labels', () => {
   it.each([
     ['plan.created', 'Plan oluşturuldu'], ['plan.changed', 'Plan değiştirildi'], ['plan.enabled', 'Plan etkinleştirildi'], ['plan.disabled', 'Plan devre dışı bırakıldı'],
@@ -25,8 +31,8 @@ describe('audit action labels', () => {
     renderPlatform(<AuditTable rows={[entry(action, 1)]} emptyMessage="yok" />)
     expect(screen.getByText(label)).toBeVisible()
     expect(screen.queryByText(action)).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText(action)).toBeVisible()
+    const panel = await openDetails()
+    expect(within(panel).getByText(action)).toBeVisible()
   })
 })
 
@@ -39,19 +45,18 @@ describe('audit log rows', () => {
     expect(screen.getByText('Platform Operatörü')).toBeVisible()
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     for (const raw of ['membership.role_changed', 'Membership', 'user-1', 'audit-1', 'role', 'Admin', 'PlatformAdmin']) expect(screen.queryByText(raw)).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const region = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
-    expect(within(region).getByText('membership.role_changed')).toBeVisible()
-    expect(within(region).getByText('Admin')).toBeVisible()
-    expect(within(region).getByRole('button', { name: 'Kopyala' })).toBeVisible()
+    const panel = await openDetails()
+    expect(within(panel).getByText('membership.role_changed')).toBeVisible()
+    expect(within(panel).getByText('Admin')).toBeVisible()
+    expect(within(panel).getByRole('button', { name: 'Tümünü kopyala' })).toBeVisible()
   })
 
   it('says a code it cannot translate is an unknown action instead of printing the code in the body', async () => {
     renderPlatform(<AuditTable rows={[entry('made.up_code', 1)]} emptyMessage="yok" />)
     expect(screen.getByText('Bilinmeyen işlem')).toBeVisible()
     expect(screen.queryByText('made.up_code')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText('made.up_code')).toBeVisible()
+    const panel = await openDetails()
+    expect(within(panel).getByText('made.up_code')).toBeVisible()
   })
 
   it('shows what a platform admin changed in a tenant without opening technical details', async () => {

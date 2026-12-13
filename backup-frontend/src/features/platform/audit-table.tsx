@@ -1,9 +1,9 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
-import { DataList, type Column, type SortState } from '@/components/data/data-list'
+import type { Column, SortState } from '@/components/data/data-list'
+import { DataTable, type DataTablePagination, type DataTableToolbar } from '@/components/data/data-table'
 import { RelativeTime } from '@/components/data/relative-time'
 import { Badge } from '@/components/ui/badge'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { platformPaths } from './paths'
 import { linkClass } from '@/components/ui/form-styles'
 import type { PlatformAuditEntry } from './types'
@@ -19,14 +19,17 @@ const actorLabels: Record<PlatformAuditEntry['actorKind'], string> = {
   get Anonymous() { return tx("Anonim") },
 }
 
-export function AuditTable({ rows, emptyMessage, showTenant = true, className, sort }: { rows: readonly PlatformAuditEntry[]; emptyMessage: string; showTenant?: boolean; className?: string; sort?: SortState }) {
+export function AuditTable({ rows, emptyMessage, showTenant = true, className, sort, toolbar, pagination, isPending, error, onRetry, onClearFilters }: { rows: readonly PlatformAuditEntry[]; emptyMessage: string; showTenant?: boolean; className?: string; sort?: SortState; toolbar?: DataTableToolbar; pagination?: DataTablePagination; isPending?: boolean; error?: unknown; onRetry?: () => void; onClearFilters?: () => void }) {
   useLanguage()
   const columns: Column<PlatformAuditEntry>[] = [
     { key: 'at', header: tx('Zaman'), sortable: true, render: (entry) => <RelativeTime value={entry.at} /> },
     { key: 'action', card: 'title', header: tx('İşlem'), sortable: true, wrap: true, render: (entry) => { const summary = entry.action === 'tenant.support_request' ? supportRequestSummary(entry.targetId, entry.details) : ''; return <span className="font-medium">{auditActionLabel(entry.action) ?? tx('Bilinmeyen işlem')}{summary ? <span className="block font-normal text-muted-foreground">{summary}</span> : null}</span> } },
     { key: 'actor', header: tx('Yapan'), sortable: true, wrap: true, render: (entry) => <div className="flex flex-wrap items-center gap-1.5"><span>{entry.actorDisplayName ?? tx('Bilinmeyen kullanıcı')}</span><Badge tone={entry.actorKind === 'System' || entry.actorKind === 'Anonymous' ? 'neutral' : 'accent'}>{actorLabels[entry.actorKind]}</Badge></div> },
     ...(showTenant ? [{ key: 'tenant', header: tx('Tenant'), sortable: true, wrap: true, render: (entry: PlatformAuditEntry) => entry.tenantId ? <Link className={`${linkClass} inline-flex min-h-6 items-center`} to={platformPaths.tenant(entry.tenantId)}>{entry.tenantName ?? tx('Tenant')}</Link> : <span className="text-muted-foreground">-</span> }] : []),
-    { key: 'technical', card: 'actions', header: tx('Ayrıntılar'), wrap: true, render: (entry) => <TechnicalDetails items={[
+  ]
+  return <DataTable caption={tx('Denetim kayıtları')} rows={rows} columns={columns} keyExtractor={(entry) => entry.id} emptyMessage={emptyMessage} className={className} sort={sort}
+    toolbar={toolbar} pagination={pagination} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} rowActionsLabel={(entry) => auditActionLabel(entry.action) ?? tx('Bilinmeyen işlem')}
+    details={(entry) => [
       { label: tx('İşlem kodu'), value: entry.action },
       { label: tx('Hedef türü'), value: entry.targetType },
       { label: tx('Hedef kimliği'), value: entry.targetId },
@@ -35,7 +38,5 @@ export function AuditTable({ rows, emptyMessage, showTenant = true, className, s
       { label: tx('Yapan türü'), value: entry.actorKind },
       { label: tx('Tam zaman'), value: formatDateTime(entry.at) },
       ...auditDetailItems(entry.details),
-    ]} /> },
-  ]
-  return <DataList caption={tx('Denetim kayıtları')} rows={rows} columns={columns} keyExtractor={(entry) => entry.id} emptyMessage={emptyMessage} className={className} sort={sort} />
+    ]} />
 }
