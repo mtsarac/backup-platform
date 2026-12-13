@@ -2,7 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
 import { QueryState } from '@/components/data/query-state'
 import { AccessPill } from '@/features/discovery/access-pill'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { linkClass } from '@/components/ui/form-styles'
 import { Section } from '@/components/ui/section'
 import { databaseAvailability, isStaleList, staleListNote, staleListTitle } from '@/features/discovery/status'
@@ -44,8 +44,8 @@ function DatabaseItem({ db, instance }: { db: DiscoveryDatabase; instance: Disco
   const { kind, reason } = databaseAvailability(db, instance)
   return <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2">
     <div className="min-w-0"><span className="font-medium text-foreground">{db.name}</span>{reason && <p className="text-sm text-muted-foreground">{reason}</p>}</div>
-    {kind === 'available' ? <StatusPill level="safe">{tx("Yedeklenebilir")}</StatusPill>
-      : kind === 'covered' ? <StatusPill level="info">{tx("Zaten yedekleniyor")}</StatusPill>
-      : <StatusPill level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusPill>}
+    {kind === 'available' ? <StatusBadge level="safe">{tx("Yedeklenebilir")}</StatusBadge>
+      : kind === 'covered' ? <StatusBadge level="info">{tx("Zaten yedekleniyor")}</StatusBadge>
+      : <StatusBadge level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusBadge>}
   </li>
 }

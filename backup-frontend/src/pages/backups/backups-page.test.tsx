@@ -73,7 +73,7 @@ describe('run history filters and pagination', () => {
     state.page = { items: [run], totalCount: 1, page: 1, pageSize: 25 }
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
     const row = within(screen.getAllByRole('row')[1]!)
-    expect(row.getByText(/2 GB · 2 kopya/)).toBeInTheDocument()
+    expect(row.getByText(/2 GB · 2 doğrulanmış kopya/)).toBeInTheDocument()
     expect(row.getByText(/Saklama sonu:/)).toBeInTheDocument()
     if (note) expect(row.getByText(note)).toBeInTheDocument()
     else expect(row.queryByText('Silme bekliyor')).not.toBeInTheDocument()

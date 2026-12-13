@@ -32,4 +32,15 @@ describe('StatusBadge', () => {
     expect(screen.getByText('Başarısız').closest('[data-variant]')).toHaveAttribute('data-variant', 'error')
     expect(screen.getByText('Bilinmiyor')).toBeInTheDocument()
   })
+
+  it('shows a level with the central mapping, replacing StatusBadge levels', () => {
+    render(<><StatusBadge level="safe">Güvende</StatusBadge><StatusBadge level="attention">Dikkat</StatusBadge><StatusBadge level="urgent">Acil</StatusBadge><StatusBadge level="running">Çalışıyor</StatusBadge><StatusBadge level="pending">Beklemede</StatusBadge><StatusBadge level="neutral">Bilinmiyor</StatusBadge></>)
+    expect(screen.getByText('Güvende').closest('[data-variant]')).toHaveAttribute('data-variant', 'success')
+    expect(screen.getByText('Dikkat').closest('[data-variant]')).toHaveAttribute('data-variant', 'warning')
+    expect(screen.getByText('Acil').closest('[data-variant]')).toHaveAttribute('data-variant', 'error')
+    expect(screen.getByText('Çalışıyor').closest('[data-variant]')).toHaveAttribute('data-variant', 'running')
+    expect(screen.getByText('Beklemede').closest('[data-variant]')).toHaveAttribute('data-variant', 'pending')
+    expect(screen.getByText('Bilinmiyor').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
+    for (const text of ['Güvende', 'Dikkat', 'Acil']) expect(screen.getByText(text).closest('[data-variant]')!.querySelector('svg')).not.toBeNull()
+  })
 })

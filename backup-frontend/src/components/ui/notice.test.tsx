@@ -15,15 +15,11 @@ describe('ErrorNotice', () => {
     expect(alert.querySelectorAll('p')).toHaveLength(1)
   })
 
-  it('keeps the technical code collapsed and copyable', async () => {
+  it('shows a known conflict plainly without exposing its backend text', () => {
     render(<ErrorNotice error={new ApiError(409, { error: 'admission_denied', code: 'quota_exceeded', message: 'Storage is full.' })} />)
     expect(screen.queryByText('quota_exceeded')).toBeNull()
     expect(screen.queryByText('Storage is full.')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
-    expect(details.getByText('quota_exceeded')).toBeVisible()
-    expect(details.getByText('Storage is full.')).toBeVisible()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
   })
 
   it('keeps a free-form server reason in copyable technical details', async () => {
@@ -105,6 +101,20 @@ describe('ErrorNotice', () => {
     render(<ErrorNotice title="Veriler alınamadı" error={new ApiError(403)} />)
     expect(screen.getByText('Veriler alınamadı')).toBeInTheDocument()
     expect(screen.getByText(/Bu işlem için yetkiniz yok\./)).toBeInTheDocument()
+  })
+
+  it('shows a known conflict as a plain inline message, not the alarming banner', () => {
+    render(<ErrorNotice error={new ApiError(409, { error: 'connection_in_use' })} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/kullanılıyor/)
+    expect(screen.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kopyala' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the banner with copyable code for server errors', async () => {
+    render(<ErrorNotice error={new ApiError(500, { error: 'boom_code' })} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByText('boom_code')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
   })
 })
 

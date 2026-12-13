@@ -2,6 +2,8 @@ import { tx } from '@/lib/i18n'
 
 export type StatusLevel = 'safe' | 'attention' | 'urgent' | 'running' | 'pending' | 'info' | 'neutral'
 export interface StatusMeta { level: StatusLevel; label: string }
+export type StatusVariant = 'success' | 'warning' | 'error' | 'running' | 'pending' | 'neutral'
+export const levelVariant: Record<StatusLevel, StatusVariant> = { safe: 'success', attention: 'warning', urgent: 'error', running: 'running', pending: 'pending', info: 'neutral', neutral: 'neutral' }
 
 export function levelLabel(level: StatusLevel): string | undefined {
   switch (level) {

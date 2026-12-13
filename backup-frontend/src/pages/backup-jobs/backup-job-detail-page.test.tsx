@@ -136,15 +136,14 @@ it('starts a backup with "Şimdi yedekle" and links to the new attempt; a double
 it.each([
   ['storage_connection_disabled', /yeni yedekleme başlatılamaz/],
   ['quota_size_unknown', /kesin depolama kotası/],
-])('explains a refused start (%s) in Turkish with the code under technical details', async (code, text) => {
+])('explains a refused start (%s) in Turkish as a plain inline message without the code', async (code, text) => {
   vi.mocked(startJobRun).mockRejectedValue(new ApiError(409, { error: 'admission_denied', code }))
   mount()
   fireEvent.click(await screen.findByRole('button', { name: 'Şimdi yedekle' }), { detail: 1 })
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent(text)
   expect(within(alert).queryByText(code)).toBeNull()
-  await userEvent.click(within(alert).getByRole('button', { name: 'Teknik ayrıntılar' }))
-  expect(within(screen.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText(code)).toBeVisible()
+  expect(within(alert).queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
 })
 
 it('points to the running attempt when another one already runs', async () => {

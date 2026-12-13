@@ -43,7 +43,14 @@ type ErrorNoticeProps = {
 
 export function ErrorNotice(props: ErrorNoticeProps) {
   useLanguage()
-  const { what, dataImpact, action, actionKind, technical = [], certificateUntrusted } = 'error' in props ? describeError(props.error, props.scope) : 'failureCode' in props ? describeFailure(props.failureCode, props.scope) : props
+  const { what, dataImpact, action, actionKind, technical = [], certificateUntrusted, banner } = 'error' in props ? describeError(props.error, props.scope) : 'failureCode' in props ? describeFailure(props.failureCode, props.scope) : props
+  if (banner === false) return <div role="alert" className={cn('flex flex-wrap items-start gap-3 text-sm', props.className)}>
+    <div className="min-w-0 flex-1 space-y-1">
+      {props.title && <p className="font-medium text-destructive">{props.title}</p>}
+      <p className="text-destructive">{[what, dataImpact, action].filter(Boolean).join(' ')}</p>
+    </div>
+    {props.control && <div className="shrink-0 self-center">{props.control}</div>}
+  </div>
   const { icon: Icon, box, text } = tones.error
   const run = actionKind === 'retry' ? props.onRetry ?? props.onAction : actionKind ? props.onAction ?? props.onRetry : props.onRetry
   const label = actionKind && (actionKind === 'retry' || props.onAction) ? actionLabel(actionKind) : actionLabel('retry')

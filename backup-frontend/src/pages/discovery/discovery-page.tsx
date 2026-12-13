@@ -6,7 +6,7 @@ import { Loader2, Radar } from 'lucide-react'
 import { DataList, type Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { ErrorNotice } from '@/components/ui/notice'
@@ -89,7 +89,7 @@ export function DiscoveryPage() {
   })
   const columns: Column<DiscoveryInstanceSummary>[] = [
     { key: 'name', card: 'title', header: tx('Veritabanı sunucusu'), sortable: true, wrap: true, render: item => <Link className={linkClass} to={discoveryInstancePath(tenantId, item.id)}>{item.displayName}</Link> },
-    { key: 'status', card: 'status', header: tx('Durum'), sortable: true, render: item => <span className="flex flex-wrap gap-1"><AccessPill status={item.access} reasonCode={item.accessReasonCode} />{item.presence === 'Missing' && <StatusPill level="neutral">{tx("Bulunamadı")}</StatusPill>}</span> },
+    { key: 'status', card: 'status', header: tx('Durum'), sortable: true, render: item => <span className="flex flex-wrap gap-1"><AccessPill status={item.access} reasonCode={item.accessReasonCode} />{item.presence === 'Missing' && <StatusBadge level="neutral">{tx("Bulunamadı")}</StatusBadge>}</span> },
     { key: 'computer', header: tx('Bilgisayar'), sortable: true, wrap: true, render: item => <Link className={linkClass} to={`${computersPath}/${encodeURIComponent(item.agentId)}`}>{agentName(item.agentId)}</Link> },
     { key: 'eligible', header: tx('Yedeklenebilir veritabanı'), sortable: true, render: item => eligibleDatabases(item) ?? '-' },
     { key: 'seen', header: tx('Son görülme'), sortable: true, render: item => <RelativeTime value={item.lastSeenAt} /> },

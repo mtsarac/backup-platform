@@ -8,7 +8,7 @@ import { platformPaths } from '../paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { useStorageUsage } from './hooks'
 import { formatBytes } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
@@ -17,7 +17,7 @@ const columns: Column<StorageUsageRow>[] = [
   { key: 'used', get header() { return tx("Kullanılan") }, render: (row) => row.hasUsage && row.usedBytes !== null ? formatBytes(row.usedBytes) : tx('Henüz hesaplanmadı') },
   { key: 'reserved', card: 'hidden', get header() { return tx("Rezerve") }, render: (row) => row.hasUsage && row.reservedBytes !== null ? formatBytes(row.reservedBytes) : '-' },
   { key: 'limit', get header() { return tx("Limit") }, render: (row) => row.limitBytes === null ? row.subscriptionStatus === 'NoSubscription' ? tx('Limit tanımlı değil') : tx('Limitsiz') : formatBytes(row.limitBytes) },
-  { key: 'state', card: 'status', get header() { return tx("Kota durumu") }, render: (row) => row.state ? <StatusPill domain="quota" status={row.state} /> : tx('Henüz hesaplanmadı') },
+  { key: 'state', card: 'status', get header() { return tx("Kota durumu") }, render: (row) => row.state ? <StatusBadge domain="quota" status={row.state} /> : tx('Henüz hesaplanmadı') },
 ]
 
 export function DashboardStorage() {

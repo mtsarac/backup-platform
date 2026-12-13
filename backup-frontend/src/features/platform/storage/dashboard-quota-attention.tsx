@@ -10,7 +10,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import { useStorageUsage } from './hooks'
 import { allocatedPercent } from '@/features/storage/format'
 import { formatBytes } from '@/lib/format'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,7 @@ const columns: Column<StorageUsageRow>[] = [
   { key: 'used', get header() { return tx("Kullanılan") }, render: (row) => row.usedBytes !== null ? formatBytes(row.usedBytes) : '-' },
   { key: 'limit', get header() { return tx("Limit") }, render: (row) => row.limitBytes !== null ? formatBytes(row.limitBytes) : '-' },
   { key: 'percent', get header() { return tx("Doluluk") }, render: (row) => { const percent = allocatedPercent(row.usedBytes ?? 0, row.reservedBytes ?? 0, row.limitBytes); return percent === null ? '-' : `%${percent}` } },
-  { key: 'state', card: 'status', get header() { return tx("Kota durumu") }, render: (row) => row.state ? <StatusPill domain="quota" status={row.state} /> : '-' },
+  { key: 'state', card: 'status', get header() { return tx("Kota durumu") }, render: (row) => row.state ? <StatusBadge domain="quota" status={row.state} /> : '-' },
 ]
 
 const bounded = (quotaState: QuotaState, page: number) => ({ page, pageSize: 5, quotaState, sort: 'used', dir: 'desc' }) as const

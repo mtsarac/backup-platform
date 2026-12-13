@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { ProgressBar } from '@/components/data/progress-bar'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { schedulePresetLabel } from '@/features/backup-jobs/job-wizard-model'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import { useBackup } from '@/features/backups/hooks'
@@ -78,7 +78,7 @@ function ItemProgress({ runId, name, where, onFinished }: { runId: string; name:
   return <Card className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-medium text-foreground">{name}</h3>
-      {phase === 'done' ? <StatusPill level="safe">{phaseLabel(phase)}</StatusPill> : <StatusPill level="running">{phaseLabel(phase)}</StatusPill>}
+      {phase === 'done' ? <StatusBadge level="safe">{phaseLabel(phase)}</StatusBadge> : <StatusBadge level="running">{phaseLabel(phase)}</StatusBadge>}
     </div>
     <ProgressBar label={tx('{0}: ilerleme', { '0': name })} value={shown} valueText={shown == null ? phaseLabel(phase) : tx('{0}, %{1}', { '0': phaseLabel(phase), '1': Math.round(shown) })} />
     <p role="status" className="sr-only">{tx('{0}: {1}', { '0': name, '1': phaseLabel(phase) })}</p>
@@ -113,7 +113,7 @@ function RestoreOutcome({ tenantId, restoreId }: { tenantId: string; restoreId: 
   useLanguage()
   const restore = useRestore(restoreId)
   return <div role="status" className="flex flex-wrap items-center gap-3 text-sm">
-    {restore.data ? <StatusPill status={restore.data.verificationOutcome ?? restore.data.status} domain={restore.data.verificationOutcome ? 'verification' : 'general'} /> : <span>{tx('Başlatıldı')}</span>}
+    {restore.data ? <StatusBadge status={restore.data.verificationOutcome ?? restore.data.status} domain={restore.data.verificationOutcome ? 'verification' : 'general'} /> : <span>{tx('Başlatıldı')}</span>}
     <Link className="text-primary hover:underline" to={restorePath(tenantId, restoreId)}>{tx('Ayrıntı')}</Link>
   </div>
 }

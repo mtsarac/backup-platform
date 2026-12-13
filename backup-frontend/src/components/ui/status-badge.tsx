@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Circle, Clock, LoaderCircle, OctagonAlert, type LucideIcon } from 'lucide-react'
 import { useLanguage } from '@/lib/i18n'
-import { levelLabel, statusMeta, type StatusDomain, type StatusLevel } from '@/lib/status'
+import { levelLabel, levelVariant, statusMeta, type StatusDomain, type StatusLevel, type StatusVariant } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
-export type StatusBadgeVariant = 'success' | 'warning' | 'error' | 'running' | 'pending' | 'neutral'
+export type StatusBadgeVariant = StatusVariant
 
-const variants: Record<StatusBadgeVariant, { icon: LucideIcon; className: string }> = {
+const variants: Record<StatusVariant, { icon: LucideIcon; className: string }> = {
   success: { icon: CheckCircle2, className: 'bg-success-subtle text-success' },
   warning: { icon: AlertTriangle, className: 'bg-warning-subtle text-warning' },
   error: { icon: OctagonAlert, className: 'bg-error-subtle text-error' },
@@ -15,18 +15,18 @@ const variants: Record<StatusBadgeVariant, { icon: LucideIcon; className: string
   neutral: { icon: Circle, className: 'bg-neutral-subtle text-muted-foreground' },
 }
 
-const levelVariant: Record<StatusLevel, StatusBadgeVariant> = { safe: 'success', attention: 'warning', urgent: 'error', running: 'running', pending: 'pending', info: 'neutral', neutral: 'neutral' }
-
 type Props = { className?: string } & (
-  | { variant: StatusBadgeVariant; children: ReactNode; status?: undefined; domain?: undefined }
-  | { status: string; domain?: StatusDomain; children?: ReactNode; variant?: undefined }
+  | { variant: StatusVariant; children: ReactNode; status?: undefined; domain?: undefined; level?: undefined }
+  | { level: StatusLevel; children?: ReactNode; status?: undefined; domain?: undefined; variant?: undefined }
+  | { status: string; domain?: StatusDomain; children?: ReactNode; variant?: undefined; level?: undefined }
 )
 
 export function StatusBadge({ className, ...props }: Props) {
   useLanguage()
-  const meta = props.variant === undefined ? statusMeta(props.domain ?? 'general', props.status) : undefined
-  const variant = props.variant ?? levelVariant[meta!.level]
-  const label = props.children ?? meta?.label ?? levelLabel(meta!.level)
+  const level = 'level' in props ? props.level : undefined
+  const meta = props.variant === undefined && level === undefined ? statusMeta(props.domain ?? 'general', props.status ?? '') : undefined
+  const variant = props.variant ?? (level !== undefined ? levelVariant[level] : levelVariant[meta!.level])
+  const label = props.children ?? meta?.label ?? levelLabel(level ?? meta!.level)
   const { icon: Icon, className: tone } = variants[variant]
   return <span data-variant={variant} className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-sm font-medium', tone, className)}>
     <Icon aria-hidden="true" className="size-3.5 shrink-0" />

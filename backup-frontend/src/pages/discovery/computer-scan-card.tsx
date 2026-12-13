@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { RelativeTime } from '@/components/data/relative-time'
-import { StatusPill } from '@/components/data/status-pill'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
@@ -21,16 +21,16 @@ import { actionName } from '@/lib/accessible-name'
 function ScanSummary({ supported, status }: { supported: boolean; status: DiscoveryAgentStatus | undefined }) {
   useLanguage()
   if (!supported) return <div className="space-y-1">
-    <StatusPill level="attention">{tx("Güncelleme gerekli")}</StatusPill>
+    <StatusBadge level="attention">{tx("Güncelleme gerekli")}</StatusBadge>
     <p className="text-sm text-muted-foreground">{tx("Bu bilgisayardaki program veritabanı bulmayı desteklemiyor. Programı güncelledikten sonra tarayabilirsiniz.")}</p>
   </div>
-  if (!status) return <div className="space-y-1"><StatusPill level="neutral">{tx("Henüz taranmadı")}</StatusPill><p className="text-sm text-muted-foreground">{tx("Bu bilgisayar henüz taranmadı.")}</p></div>
-  if (status.scanState !== 'Idle') return <span className="flex items-center gap-2" role="status" aria-label={tx("Tarama durumu")}><StatusPill domain="scanState" status={status.scanState} /></span>
+  if (!status) return <div className="space-y-1"><StatusBadge level="neutral">{tx("Henüz taranmadı")}</StatusBadge><p className="text-sm text-muted-foreground">{tx("Bu bilgisayar henüz taranmadı.")}</p></div>
+  if (status.scanState !== 'Idle') return <span className="flex items-center gap-2" role="status" aria-label={tx("Tarama durumu")}><StatusBadge domain="scanState" status={status.scanState} /></span>
   const when = <p className="text-sm text-muted-foreground">{tx("Son tarama:")}{' '}<RelativeTime value={status.lastScanAt} /></p>
-  if (status.lastOutcome === 'Failed') return <div className="space-y-2" role="status" aria-label={tx("Tarama durumu")}><StatusPill level="urgent">{tx("Tarama başarısız")}</StatusPill>{when}<ErrorNotice what={plainReasonText(status.lastFailureCode) ?? tx('Bilgisayara ulaşılamadı ya da tarama tamamlanamadı. Yeniden tarayın.')} action={tx("Yedekleme bilgisayarının açık ve bağlı olduğunu kontrol edip yeniden deneyin.")} /></div>
-  if (status.lastOutcome === 'Partial') return <div className="space-y-1" role="status" aria-label={tx("Tarama durumu")}><StatusPill level="attention">{tx("Kısmen tarandı")}</StatusPill>{when}<p className="text-sm text-foreground">{tx("Bazı kaynaklar taranamadı; bulunan liste eksik olabilir.")}</p></div>
-  if (status.lastOutcome === 'Completed') return <div className="space-y-1" role="status" aria-label={tx("Tarama durumu")}><StatusPill level="safe">{tx("Liste güncel")}</StatusPill>{when}</div>
-  return <div className="space-y-1" role="status" aria-label={tx("Tarama durumu")}><StatusPill level="neutral">{tx("Henüz taranmadı")}</StatusPill></div>
+  if (status.lastOutcome === 'Failed') return <div className="space-y-2" role="status" aria-label={tx("Tarama durumu")}><StatusBadge level="urgent">{tx("Tarama başarısız")}</StatusBadge>{when}<ErrorNotice what={plainReasonText(status.lastFailureCode) ?? tx('Bilgisayara ulaşılamadı ya da tarama tamamlanamadı. Yeniden tarayın.')} action={tx("Yedekleme bilgisayarının açık ve bağlı olduğunu kontrol edip yeniden deneyin.")} /></div>
+  if (status.lastOutcome === 'Partial') return <div className="space-y-1" role="status" aria-label={tx("Tarama durumu")}><StatusBadge level="attention">{tx("Kısmen tarandı")}</StatusBadge>{when}<p className="text-sm text-foreground">{tx("Bazı kaynaklar taranamadı; bulunan liste eksik olabilir.")}</p></div>
+  if (status.lastOutcome === 'Completed') return <div className="space-y-1" role="status" aria-label={tx("Tarama durumu")}><StatusBadge level="safe">{tx("Liste güncel")}</StatusBadge>{when}</div>
+  return <div className="space-y-1" role="status" aria-label={tx("Tarama durumu")}><StatusBadge level="neutral">{tx("Henüz taranmadı")}</StatusBadge></div>
 }
 
 export function ComputerScanCard({ agent, status }: { agent: Agent; status: DiscoveryAgentStatus | undefined }) {
