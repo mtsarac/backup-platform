@@ -176,6 +176,31 @@ public sealed class BackupExecutionCompositionTests
         Assert.Contains(provider.GetServices<IDatabaseBackupProvider>(), engine => engine.Engine == new DatabaseEngineId("file-system"));
     }
 
+    [Fact]
+    public void WithNoFileSourcesTheBrowserDefaultsToTheWholeComputer()
+    {
+        using var provider = Build();
+        var browser = provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser>();
+        Assert.NotEmpty(browser.Roots);
+        Assert.All(browser.Roots, root => Assert.True(root.IsAvailable));
+        Assert.Contains(provider.GetServices<IDatabaseBackupProvider>(), engine => engine.Engine == new DatabaseEngineId("file-system"));
+    }
+
+    [Fact]
+    public void InstallerBrowseRootsNarrowTheDefault()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "agent-browse-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using var provider = Build(("Agent:Backup:BrowseRoots:0", directory));
+            var browser = provider.GetRequiredService<BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser>();
+            var root = Assert.Single(browser.Roots);
+            Assert.Equal(Path.GetFileName(directory), root.DisplayName);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
     private sealed class CapturingLoggerProvider(List<string> logs) : ILoggerProvider
     {
         public ILogger CreateLogger(string categoryName) => new CapturingLogger(logs);

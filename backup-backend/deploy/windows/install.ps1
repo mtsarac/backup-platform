@@ -17,7 +17,8 @@ param(
     [switch] $NoPrompt,
     [ValidateSet('tr', 'en')] [string] $Language = 'en',
     [string] $Sha256,
-    [string] $Instance
+    [string] $Instance,
+    [string[]] $Roots = @()
 )
 $ErrorActionPreference = 'Stop'
 function Text([string] $English, [string] $Turkish) {
@@ -235,7 +236,10 @@ Assert-OutsideBinaries $store
 $data = Assert-SafePath $DataDirectory
 Assert-OutsideBinaries $data
 $stagingDirectory = Join-Path $data 'staging'
-$backupsDirectory = Join-Path $data 'backups'
+foreach ($root in $Roots) {
+    $null = Assert-SafePath $root
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw 'Every Roots value must be an existing directory.' }
+}
 $executable = Join-Path $binary 'BackupPlatform.Agent.Host.exe'
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw 'BackupPlatform.Agent.Host.exe was not found in BinaryDirectory.' }
 $null = Assert-SafePath $executable
@@ -344,7 +348,7 @@ if ($EnableVss) {
     $updateStage = Assert-SafePath "$store.updates"
     Assert-OutsideBinaries $updateStage
     New-ProtectedDirectory $updateStage $serviceSid
-    foreach ($directory in @($data, $stagingDirectory, $backupsDirectory)) {
+    foreach ($directory in @($data, $stagingDirectory)) {
         $null = Assert-SafePath $directory
         if (-not (Test-Path -LiteralPath $directory)) { New-ProtectedDirectory $directory $serviceSid }
     }
@@ -397,8 +401,9 @@ if ($EnableVss) {
     [IO.File]::WriteAllBytes($requestPath, $encrypted)
     $certificateFile = Join-Path $store 'client-certificate.pfx'
     $managed = @("Agent__CredentialStoreDirectory=$store", "Agent__Updates__SettingsFile=$settingsPath",
-        'Agent__Backup__Staging__Mapping=SameHost', "Agent__Backup__Staging__AgentDirectory=$stagingDirectory", "Agent__Backup__LocalStorage__RootDirectory=$backupsDirectory",
+        'Agent__Backup__Staging__Mapping=SameHost', "Agent__Backup__Staging__AgentDirectory=$stagingDirectory",
         "AGENT_MTLS_CERTIFICATE_PASSWORD_FILE=$(Join-Path $store 'client-certificate.pass')")
+    for ($index = 0; $index -lt $Roots.Count; $index++) { $managed += "Agent__Backup__BrowseRoots__$index=$($Roots[$index])" }
     if ($postgreSqlTools) { $managed += "Agent__Backup__PostgreSql__ClientToolsDirectory=$postgreSqlTools" }
     if ($BackendUri) { $managed += "Agent__Backend__BaseUri=$BackendUri" }
     if ($Instance) { $managed += "Agent__Instance=$Instance" }

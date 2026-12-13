@@ -109,4 +109,23 @@ public sealed class FileSourceBrowserTests
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }
+
+    [Fact]
+    public void Excluded_paths_are_hidden_and_never_entered()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var blocked = Path.Combine(root, "docs");
+            var browser = new FileSourceBrowser(new Dictionary<string, FileSystemRoot>
+            {
+                ["files"] = new(root, ExcludedPaths: [blocked])
+            });
+            var listing = browser.List("files", "", default);
+            Assert.DoesNotContain(listing.Entries, entry => entry.Name == "docs");
+            Assert.Contains(listing.Entries, entry => entry.Name == "notes.txt");
+            Assert.Throws<ArgumentException>(() => browser.List("files", "docs", default));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
 }

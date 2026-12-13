@@ -4,7 +4,7 @@ using BackupPlatform.SnapshotProviders.Abstractions;
 namespace BackupPlatform.BackupProviders.FileSystem;
 
 public sealed record FileSystemRoot(string RootDirectory, SnapshotKind? SnapshotKind = null, string? SnapshotSource = null,
-    string SnapshotRelativePath = ".", string? LvmSize = null);
+    string SnapshotRelativePath = ".", string? LvmSize = null, IReadOnlyList<string>? ExcludedPaths = null);
 
 public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time, double stagingSpaceMultiplier = 2.0)
     : IDatabaseBackupProvider, IDatabaseRestoreProvider
