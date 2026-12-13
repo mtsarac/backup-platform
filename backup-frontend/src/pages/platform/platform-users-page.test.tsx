@@ -80,7 +80,7 @@ describe('platform users', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Beta' }))
     await userEvent.click(submit)
     expect(api.createUser).toHaveBeenCalledWith({ username: 'deniz', email: 'deniz@example.com', displayName: 'Deniz Kaya', password: 'secret-password', role: 'UserAdmin', tenantIds: ['t1', 't2'] })
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
   it('pages the workspaces of the new-user dialog through the list state and starts over when it closes', async () => {
@@ -175,7 +175,7 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     await openActions('Ayşe Yılmaz')
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
-    const dialog = within(await screen.findByRole('dialog'))
+    const dialog = within(await screen.findByRole('alertdialog'))
     expect(api.disableUser).not.toHaveBeenCalled()
     await userEvent.type(dialog.getByLabelText('Devre dışı bırakma nedeni'), 'ayrıldı')
     await userEvent.click(dialog.getByRole('button', { name: 'Devre dışı bırak' }))
@@ -187,11 +187,11 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     await openActions('Root Admin')
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Devre dışı bırak' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Devre dışı bırak' }))
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent('Son Platform Yöneticisi')
-    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(screen.getByRole('alertdialog')).toBe(dialog)
   })
 
   it('enables a manually disabled user and renders an error alert when enabling fails', async () => {

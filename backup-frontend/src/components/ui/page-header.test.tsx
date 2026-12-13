@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { MemoryRouter, Route, Routes, Link } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
@@ -43,5 +44,17 @@ describe('PageHeader', () => {
     expect(screen.getByText('Bilgisayarlar', { selector: '[aria-current="page"]' })).toBeInTheDocument()
     expect(screen.getByText('Sağlıklı').parentElement).toHaveAttribute('data-slot', 'page-meta')
     expect(screen.getByRole('button', { name: 'Ekle' })).toBeInTheDocument()
+  })
+
+  it('keeps the header while the tabs below it switch', async () => {
+    const user = userEvent.setup()
+    function Tabs() {
+      const [tab, setTab] = useState('Bir')
+      return <PageHeader title="Bilgisayarlar" tabs={<button onClick={() => setTab('İki')}>{tab}</button>} />
+    }
+    render(<MemoryRouter><Tabs /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Bir' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Bilgisayarlar' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'İki' })).toBeInTheDocument()
   })
 })

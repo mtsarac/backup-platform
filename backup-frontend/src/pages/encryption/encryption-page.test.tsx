@@ -98,7 +98,7 @@ describe('tenant encryption page', () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Anahtarı kaldır' }))
     expect(api.removeTenantRecoveryKey).not.toHaveBeenCalled()
-    const dialog = within(await screen.findByRole('dialog'))
+    const dialog = within(await screen.findByRole('alertdialog'))
     const confirm = dialog.getByRole('button', { name: 'Kaldır' })
     expect(confirm).toBeDisabled()
     fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'acme' } })

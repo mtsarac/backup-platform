@@ -204,6 +204,7 @@ export function SecurityPage() {
             <p className="text-muted-foreground">
               {tx('Kimlik doğrulama uygulamanızla aşağıdaki QR kodunu tarayın veya gizli anahtarı manuel girin.')}
             </p>
+            {/* oxlint-disable-next-line design-language/no-palette-classes */}
             <div
               className="mx-auto flex size-48 items-center justify-center rounded-lg bg-white p-2 [&>svg]:size-full"
               dangerouslySetInnerHTML={{ __html: setupData.qrSvg }}

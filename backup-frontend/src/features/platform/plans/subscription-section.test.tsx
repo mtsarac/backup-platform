@@ -42,6 +42,7 @@ async function otherActions() {
 }
 async function openOthers() { await userEvent.click((await section()).getByText('Diğer işlemler')) }
 const dialogByName = async () => screen.findByRole('dialog')
+const confirmByName = async () => screen.findByRole('alertdialog')
 async function pickPlan(dialog: HTMLElement, name: string) {
   const picker = within(dialog).getByRole('combobox', { name: 'Plan' })
   fireEvent.change(picker, { target: { value: name } })
@@ -354,7 +355,7 @@ describe('suspend, resume and override', () => {
     await screen.findByText('Abonelik geçmişi')
     await openOthers()
     await userEvent.click(screen.getByRole('button', { name: 'Askıya al' }))
-    const dialog = await dialogByName()
+    const dialog = await confirmByName()
     expect(dialog).toHaveTextContent('Abonelik askıya alınsın mı?')
     expect(dialog).toHaveTextContent('Ne olacak?')
     expect(dialog).toHaveTextContent('Kimleri etkiler?')
@@ -376,7 +377,7 @@ describe('suspend, resume and override', () => {
     await screen.findByText('Abonelik geçmişi')
     await openOthers()
     await userEvent.click(screen.getByRole('button', { name: 'Planı kaldır' }))
-    const dialog = await dialogByName()
+    const dialog = await confirmByName()
     expect(dialog).toHaveTextContent('Plan kaldırılsın mı?')
     expect(dialog).toHaveTextContent('yedek silme geri sayımı başlar')
     expect(api.removeSubscription).not.toHaveBeenCalled()
@@ -391,13 +392,13 @@ describe('suspend, resume and override', () => {
     vi.mocked(api.resumeSubscription).mockResolvedValue(active)
     mount()
     await userEvent.click(await screen.findByRole('button', { name: 'Yeniden etkinleştir' }))
-    const dialog = await dialogByName()
+    const dialog = await confirmByName()
     expect(dialog).toHaveTextContent('Geri alınabilir mi?')
     expect(api.resumeSubscription).not.toHaveBeenCalled()
     serve(active)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Yeniden etkinleştir' }))
     await waitFor(() => expect(api.resumeSubscription).toHaveBeenCalledWith('tenant-a'))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     await screen.findByText('Abonelik geçmişi')
     await openOthers()
     expect(screen.getByRole('button', { name: 'Askıya al' })).toBeInTheDocument()
@@ -412,7 +413,7 @@ describe('suspend, resume and override', () => {
     await screen.findByText('Abonelik geçmişi')
     await openOthers()
     await userEvent.click(screen.getByRole('button', { name: 'Askıya al' }))
-    const dialog = await dialogByName()
+    const dialog = await confirmByName()
     const calls = vi.mocked(api.getTenantSubscription).mock.calls.length
     await userEvent.click(within(dialog).getByRole('button', { name: 'Askıya al' }))
     const alert = await within(dialog).findByRole('alert')
@@ -425,7 +426,7 @@ describe('suspend, resume and override', () => {
     vi.mocked(api.resumeSubscription).mockRejectedValue(new ApiError(409, { error: 'subscription_not_suspended' }))
     mount()
     await userEvent.click(await screen.findByRole('button', { name: 'Yeniden etkinleştir' }))
-    const dialog = await dialogByName()
+    const dialog = await confirmByName()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Yeniden etkinleştir' }))
     const alert = await within(dialog).findByRole('alert')
     expect(alert).toHaveTextContent('Abonelik askıda değil; yeniden etkinleştirilemez.')
@@ -435,7 +436,7 @@ describe('suspend, resume and override', () => {
     await screen.findByText('Abonelik geçmişi')
     await openOthers()
     await userEvent.click(screen.getByRole('button', { name: 'Özel limit' }))
-    return dialogByName()
+    return confirmByName()
   }
 
   it('sets a limited override with exact bytes after a consequence dialog, prefilled from the current override', async () => {
@@ -452,7 +453,7 @@ describe('suspend, resume and override', () => {
     await userEvent.type(size, '3')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(api.setStorageLimitOverride).toHaveBeenCalledWith('tenant-a', { kind: 'limited', bytes: 3_000_000_000 }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
   it('validates a limited override locally before sending', async () => {

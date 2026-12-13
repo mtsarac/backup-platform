@@ -288,7 +288,7 @@ describe('Backup computer page', () => {
     const { client } = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     fireEvent.click(await screen.findByRole('button', { name: 'Bilgisayar kaydını iptal et' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Vazgeç' })).toHaveFocus())
     expect(api.revokeAgent).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'İptali onayla' }))
@@ -302,7 +302,7 @@ describe('Backup computer page', () => {
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     const trigger = await screen.findByRole('button', { name: 'Bilgisayar kaydını iptal et' })
     fireEvent.click(trigger)
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByRole('button', { name: 'İptali onayla' }).className).toBe(trigger.className)
   })
 
@@ -326,7 +326,7 @@ describe('Backup computer page', () => {
     const jobRow = (await screen.findByRole('link', { name: 'Muhasebe' })).closest('tr')!
     expect(within(jobRow).getByText('Etkin')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Bilgisayar kaydını iptal et' }))
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'İptali onayla' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'İptali onayla' }))
     const header = (await screen.findByRole('heading', { level: 1, name: 'SQL-01' })).closest('header')!
     await waitFor(() => expect(within(header).getByText('İptal edildi')).toBeInTheDocument())
     expect(within(header).queryByText('Çevrimiçi')).not.toBeInTheDocument()
@@ -373,7 +373,7 @@ describe('Adding a computer from the new-computer page', () => {
     const revoke = await screen.findByRole('button', { name: /^İptal et - .* tarihinde oluşturulan kayıt anahtarı$/ })
     expect(revoke.getAttribute('aria-label')!.startsWith(revoke.textContent!)).toBe(true)
     fireEvent.click(revoke)
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(api.revokeEnrollmentToken).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'İptali onayla' }))
     await waitFor(() => expect(api.revokeEnrollmentToken).toHaveBeenCalledWith('tenant-a', 'token-a'))

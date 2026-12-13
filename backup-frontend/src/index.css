@@ -137,7 +137,7 @@
 }
 
 :root {
-  --control-target: 2rem;
+  --control-target: 2.25rem;
 }
 
 /* Standalone controls are 44 px on touch screens and phone widths; dense table rows keep the compact 32 px. */

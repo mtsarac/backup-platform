@@ -23,7 +23,7 @@ describe('touch target token', () => {
   })
 
   it('raises the control target on coarse pointers and phone widths, and keeps dense tables compact', () => {
-    expect(css).toContain('--control-target: 2rem')
+    expect(css).toMatch(/:root \{\s*--control-target: 2\.25rem/)
     expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 40rem\) \{\s*:root \{\s*--control-target: 2\.75rem/)
     expect(css).toMatch(/table, \[data-dense\] \{\s*--control-target: 2rem/)
     expect(css).toContain('min-width: var(--control-target)')

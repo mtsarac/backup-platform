@@ -1,8 +1,9 @@
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
+import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { cn } from '@/lib/utils'
 
-export { Dialog }
+export { Dialog, AlertDialog }
 
 const focusable = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])'
 
@@ -28,10 +29,11 @@ function keepTabInside(event: KeyboardEvent<HTMLElement>) {
 }
 
 const sizes = { md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' } as const
+const popupBase = 'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg'
 
 export function DialogPopup({ size = 'md', className, onKeyDown, children, ...props }: { size?: keyof typeof sizes; className?: string } & Omit<ComponentProps<typeof Dialog.Popup>, 'className'>) {
   return <Dialog.Popup {...props} onKeyDown={event => { onKeyDown?.(event); keepTabInside(event) }}
-    className={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg', sizes[size], className)}>{children}</Dialog.Popup>
+    className={cn(popupBase, sizes[size], className)}>{children}</Dialog.Popup>
 }
 
 export function DialogHeader({ title, description }: { title: ReactNode; description?: ReactNode }) {
@@ -47,4 +49,16 @@ export function DialogBody({ className, children }: { className?: string; childr
 
 export function DialogFooter({ className, children }: { className?: string; children: ReactNode }) {
   return <div className={cn('flex shrink-0 flex-wrap justify-end gap-2 border-t border-border px-6 py-4', className)}>{children}</div>
+}
+
+export function AlertDialogPopup({ size = 'md', className, onKeyDown, children, ...props }: { size?: keyof typeof sizes; className?: string } & Omit<ComponentProps<typeof AlertDialog.Popup>, 'className'>) {
+  return <AlertDialog.Popup {...props} onKeyDown={event => { onKeyDown?.(event); keepTabInside(event) }}
+    className={cn(popupBase, sizes[size], className)}>{children}</AlertDialog.Popup>
+}
+
+export function AlertDialogHeader({ title, description }: { title: ReactNode; description?: ReactNode }) {
+  return <div className="shrink-0 space-y-1 px-6 pb-2 pt-6">
+    <AlertDialog.Title className="text-lg font-semibold text-foreground">{title}</AlertDialog.Title>
+    {description && <AlertDialog.Description className="text-sm text-muted-foreground">{description}</AlertDialog.Description>}
+  </div>
 }

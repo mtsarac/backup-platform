@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import { axeViolations } from '@/test/axe'
 import { render } from '@/test/render'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -19,7 +20,7 @@ function mount(path: string) {
 }
 
 describe('Settings layout', () => {
-  it('shows one heading and the three sections as tabs, the open one marked current', () => {
+  it('shows one heading and the three sections as tabs, the open one marked current', async () => {
     const tabs = mount('/tenants/tenant-a/settings/recovery-key')
     expect(screen.getByRole('heading', { level: 1, name: 'Ayarlar' })).toBeInTheDocument()
     expect(tabs.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
@@ -29,5 +30,6 @@ describe('Settings layout', () => {
     ])
     expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent('Kurtarma anahtarı')
     expect(screen.getByText('recovery key section')).toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
   })
 })

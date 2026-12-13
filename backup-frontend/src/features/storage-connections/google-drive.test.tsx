@@ -64,7 +64,7 @@ describe('Google Drive storage destination', () => {
     vi.mocked(api.disconnectGoogleDrive).mockResolvedValue({ disconnected: true })
     mount({ hasSecret: true, configuration: { accountEmail: 'test@gmail.com' } })
     await userEvent.click(await screen.findByRole('button', { name: /bağlantıyı kes/i }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent(/Google bağlantısı kesilsin mi/i)
     expect(dialog).toHaveTextContent(/aynı Google hesabını ve uygulamayı kullanan diğer bağlantıların da erişimi iptal olabilir/i)
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()

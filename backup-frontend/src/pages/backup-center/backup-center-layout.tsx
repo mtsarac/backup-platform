@@ -20,13 +20,12 @@ export function BackupCenterLayout() {
   const base = `/tenants/${tenantId}`
   const onJobs = useMatch(`${base}/backup-jobs`)
   return <div className="space-y-6">
-    <PageHeader title={tx("Yedeklemeler")} actions={onJobs && <CreateJobAction to={`${base}/backup-jobs/new`} />} />
-    <RouteTabs label={tx("Yedekleme bölümleri")} items={[
+    <PageHeader title={tx("Yedeklemeler")} actions={onJobs && <CreateJobAction to={`${base}/backup-jobs/new`} />} tabs={<RouteTabs label={tx("Yedekleme bölümleri")} items={[
       { to: `${base}/backup-jobs`, label: tx('Yedekleme işleri') },
       { to: `${base}/backup-runs`, label: tx('Geçmiş') },
       { to: `${base}/restores`, label: tx('Geri yüklemeler') },
       { to: `${base}/backup-shares`, label: tx('Paylaşımlar') },
-    ]} />
+    ]} />} />
     <Outlet />
   </div>
 }
