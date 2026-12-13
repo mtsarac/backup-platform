@@ -371,6 +371,25 @@ class WindowsTransport(unittest.TestCase):
             removed = self.invoke('--command', f"Remove-Item -LiteralPath '{root}' -Recurse -Force")
             self.assertEqual(removed.returncode, 0)
 
+class ScriptsReadme(unittest.TestCase):
+    def test_every_entry_script_has_a_readme_command(self):
+        readme = (REPO / 'scripts/README.md').read_text(encoding='utf-8')
+        entries = {str(path.relative_to(REPO)) for path in REPO.glob('scripts/**/run-*.sh')}
+        entries.update({
+            'scripts/dev/start.sh', 'scripts/dev/status.sh', 'scripts/dev/stop.sh', 'scripts/dev/agent.sh',
+            'scripts/integration/enroll-agent.sh',
+            'scripts/frontend/browser-smoke-env.sh',
+            'scripts/database/check-databases.sh', 'scripts/database/test-mssql.sh',
+            'scripts/database/test-postgres.sh', 'scripts/database/with-disposable-databases.sh',
+            'scripts/windows/check-vm.sh', 'scripts/windows/copy-to-vm.sh', 'scripts/windows/ssh-vm.sh',
+            'scripts/windows/run-powershell.sh', 'scripts/windows/test-agent-service.sh',
+            'scripts/windows/dev-windows-agent.sh',
+            'scripts/ci/check-no-images.sh',
+            'backup-frontend/scripts/nginx-smoke.sh',
+        })
+        missing = sorted(entry for entry in entries if entry not in readme)
+        self.assertEqual(missing, [], 'entry scripts without a scripts/README.md command')
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
@@ -381,6 +400,7 @@ if __name__ == '__main__':
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DisposableDatabases))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BackendRunners))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DownloadFixture))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ScriptsReadme))
     if options.windows:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(WindowsTransport))
     result = unittest.TextTestRunner(verbosity=2).run(suite)

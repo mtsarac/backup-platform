@@ -45,6 +45,15 @@ class RunIntegrationTests(unittest.TestCase):
             encoding="utf-8",
         )
         fake_dotnet.chmod(0o700)
+        self.tools = self.root / "pgtools"
+        self.tools.mkdir()
+        self.write_pg_tool("pg_dump", 18)
+        self.write_pg_tool("pg_restore", 18)
+
+    def write_pg_tool(self, name, major):
+        tool = self.tools / name
+        tool.write_text(f"#!/usr/bin/env bash\necho '{name} (PostgreSQL) {major}.1'\n", encoding="utf-8")
+        tool.chmod(0o700)
 
     def invoke(self, *args, cwd=None, env_overrides=None):
         env = {
@@ -52,6 +61,7 @@ class RunIntegrationTests(unittest.TestCase):
             "PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
             "BP_CREDENTIAL_FILE": str(self.root / "absent-cred.yaml"),
             "BP_TEST_DOTNET_CALLS": str(self.calls_file),
+            "BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY": str(self.tools),
             "TMPDIR": str(self.root),
         }
         env.pop("BP_COMMON_LOADED", None)
@@ -109,6 +119,31 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("passed=2", result.stdout)
         self.assertIn("failed=0", result.stdout)
         self.assertRegex(result.stdout, r"duration=\d+(\.\d+)?s")
+
+    def test_missing_pg_tools_fail_fast_before_dotnet(self):
+        empty = self.root / "no-tools"
+        empty.mkdir()
+        result = self.invoke("--full", env_overrides={"BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY": str(empty)})
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = result.stdout + result.stderr
+        self.assertIn("pg_dump", output)
+        self.assertIn("pg_restore", output)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_old_pg_tools_fail_fast_before_dotnet(self):
+        self.write_pg_tool("pg_dump", 16)
+        self.write_pg_tool("pg_restore", 16)
+        result = self.invoke("--full")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("too old", result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_missing_pg_restore_is_named(self):
+        (self.tools / "pg_restore").unlink()
+        result = self.invoke("--full")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("pg_restore", result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
 
     def test_non_backend_changes_skip_dotnet_and_report_none_affected(self):
         repo = self.init_repo(
