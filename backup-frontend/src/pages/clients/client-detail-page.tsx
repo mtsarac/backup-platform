@@ -28,6 +28,7 @@ import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { AgentDatabases } from './agent-databases'
+import { BandwidthLimitSection } from '@/features/upload-bandwidth/bandwidth-limit-section'
 
 export function ClientDetailPage() {
   useLanguage()
@@ -65,6 +66,7 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
           </>} />
         {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx("Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.")}</Notice>}
         {agent.status !== 'Revoked' && supportsDiscovery(agent.capabilities) && <AgentDatabases agentId={id} />}
+        <BandwidthLimitSection target={{ scope: 'agent', id }} name={agent.hostName ?? tx('Adsız bilgisayar')} />
         <AgentJobs agentId={id} />
         <AgentTechnicalDetails agent={agent} />
         <AgentLogs tenantId={tenantId} agentId={id} />

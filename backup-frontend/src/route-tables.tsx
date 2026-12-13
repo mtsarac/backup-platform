@@ -1,4 +1,4 @@
-import { Route } from 'react-router-dom'
+import { Navigate, Route } from 'react-router-dom'
 import { NotFound } from './components/layout/not-found'
 import {
   DashboardPage,
@@ -40,6 +40,13 @@ import {
   PlatformAgentSettingsPage,
   EncryptionPage,
   SettingsLayout,
+  ProfileSettingsPage,
+  SecuritySettingsPage,
+  PersonalNotificationsPage,
+  GeneralSettingsPage,
+  MembersSettingsPage,
+  RetentionSettingsPage,
+  DeliveriesPage,
   PlatformDemoRequestsPage,
   PlatformSharesPage,
 } from './lazy-route-pages'
@@ -70,9 +77,17 @@ export const tenantRoutes = <>
   <Route path="discovery/instances/:instanceId" element={<InstanceDetailPage />} />
   <Route path="restores/:id" element={<RestoreDetailPage />} />
   <Route path="settings" element={<SettingsLayout />}>
-    <Route index element={<NotificationsPage />} />
+    <Route index element={<Navigate to="profile" replace />} />
+    <Route path="profile" element={<ProfileSettingsPage />} />
+    <Route path="security" element={<SecuritySettingsPage />} />
+    <Route path="personal-notifications" element={<PersonalNotificationsPage />} />
+    <Route path="general" element={<GeneralSettingsPage />} />
+    <Route path="members" element={<MembersSettingsPage />} />
+    <Route path="notifications" element={<NotificationsPage />} />
+    <Route path="deliveries" element={<DeliveriesPage />} />
     <Route path="recovery-key" element={<EncryptionPage />} />
     <Route path="bandwidth" element={<UploadBandwidthPage />} />
+    <Route path="retention" element={<RetentionSettingsPage />} />
   </Route>
   <Route path="*" element={<NotFound />} />
 </>

@@ -1,8 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -15,9 +14,6 @@ import { useClearChannelSecret, useDeleteChannel, useNotificationChannels, useSe
 import { authenticationLabels, kindLabels } from './labels'
 import type { NotificationChannel } from './types'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
-import { DetailList } from './detail-list'
-import { actionName } from '@/lib/accessible-name'
-
 type Dialog = 'edit' | 'clearSecret' | 'delete'
 
 const usesSecret = (channel: NotificationChannel) => channel.kind === 'webhook' && channel.authentication !== 'none'
@@ -62,8 +58,8 @@ export function ChannelsSection() {
 
   const columns: Column<NotificationChannel>[] = [
     {
-      key: 'name', header: tx('Kanal'), card: 'title', wrap: true,
-      render: channel => <><span className="block font-medium">{channel.name}</span><span className="block break-all text-sm text-muted-foreground">{kindLabels[channel.kind]} · {channel.targetDisplay}</span></>,
+      key: 'name', header: tx('Kanal'), card: 'title',
+      render: channel => <><span className="block font-medium">{channel.name}</span><span className="block truncate text-sm text-muted-foreground" title={channel.targetDisplay}>{kindLabels[channel.kind]} · {channel.targetDisplay}</span></>,
     },
     {
       key: 'status', header: tx('Durum'), card: 'status',
@@ -78,43 +74,34 @@ export function ChannelsSection() {
         ? <span className="flex flex-wrap items-center gap-2"><StatusBadge domain="delivery" status={channel.lastDelivery.status} /><time dateTime={channel.lastDelivery.at} title={formatDateTime(channel.lastDelivery.at)}>{formatRelativeTime(channel.lastDelivery.at)}</time></span>
         : tx('Henüz gönderim yok'),
     },
-    {
-      key: 'details', header: tx('Ayrıntılar'), card: 'hidden', wrap: true,
-      render: channel => <DetailList items={[
-        { label: tx('Kanal kimliği'), value: channel.id },
-        { label: tx('Oluşturma'), value: formatDateTime(channel.createdAt) },
-        { label: tx('Son güncelleme'), value: formatDateTime(channel.updatedAt) },
-        ...(channel.lastDelivery?.errorCode ? [{ label: tx('Hata kodu'), value: channel.lastDelivery.errorCode! }] : []),
-        ...(channel.secretUpdatedAt ? [{ label: tx('Gizli anahtar güncelleme zamanı'), value: formatDateTime(channel.secretUpdatedAt) }] : []),
-        ...(channel.kind === 'webhook' ? [{ label: tx('Kimlik doğrulama'), value: authenticationLabels[channel.authentication]! }] : []),
-        ...(usesSecret(channel) ? [{ label: tx('Gizli anahtar'), value: channel.hasSecret ? tx('Secret kayıtlı') : tx('Secret ayarlanmadı') }] : []),
-      ]} />,
-    },
-    ...(large ? [{
-      key: 'actions', header: tx('İşlemler'), card: 'actions' as const,
-      render: (channel: NotificationChannel) => <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), channel.name)} />}>
-          <MoreHorizontal aria-hidden="true" className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuItem onClick={() => setTarget({ channel, dialog: 'edit' })}>{tx('Düzenle')}</DropdownMenuItem>
-          <DropdownMenuItem disabled={test.isPending} onClick={() => test.mutate(channel.id)}>{unconfirmed(channel) ? tx('Onay isteğini yeniden gönder') : tx('Test gönder')}</DropdownMenuItem>
-          <DropdownMenuItem disabled={toggle.isPending} onClick={() => toggle.mutate({ id: channel.id, enabled: !channel.enabled })}>{channel.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</DropdownMenuItem>
-          {usesSecret(channel) && channel.hasSecret && <DropdownMenuItem onClick={() => setTarget({ channel, dialog: 'clearSecret' })}>{tx('Secret temizle')}</DropdownMenuItem>}
-          <DropdownMenuItem variant="destructive" onClick={() => setTarget({ channel, dialog: 'delete' })}>{tx('Sil')}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>,
-    }] : []),
   ]
 
-  return <Section title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")} actions={items.length ? addButton : undefined}>
+  return <Section title={tx("Kanallar")} description={tx("Bildirimlerin gönderileceği adresler. Hedefler güvenlik için yalnızca kısaltılmış biçimde gösterilir.")}>
     <div className="space-y-4">
       {toggle.error && <ErrorNotice error={toggle.error} />}
       {test.error && <ErrorNotice error={test.error} />}
       {test.isSuccess && tested && <Notice tone="success">{unconfirmed(tested) ? tx('Onay isteği adrese gönderilmek üzere kuyruğa alındı; sonucu Gönderim geçmişi sekmesinde görün.') : tx('Test bildirimi kuyruğa alındı; sonucu Gönderim geçmişi sekmesinde görün.')}</Notice>}
       <DataTable rows={items} columns={columns} keyExtractor={channel => channel.id} caption={tx('Kanallar')}
+        toolbar={{ extra: addButton }}
+        rowActionsLabel={channel => channel.name}
+        rowActions={channel => <>
+          <DropdownMenuItem onClick={() => setTarget({ channel, dialog: 'edit' })}>{tx('Düzenle')}</DropdownMenuItem>
+          <DropdownMenuItem disabled={test.isPending} onClick={() => test.mutate(channel.id)}>{unconfirmed(channel) ? tx('Onay isteğini yeniden gönder') : tx('Test gönder')}</DropdownMenuItem>
+          <DropdownMenuItem disabled={toggle.isPending} onClick={() => toggle.mutate({ id: channel.id, enabled: !channel.enabled })}>{channel.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</DropdownMenuItem>
+          {usesSecret(channel) && channel.hasSecret && <DropdownMenuItem onClick={() => setTarget({ channel, dialog: 'clearSecret' })}>{tx('Secret temizle')}</DropdownMenuItem>}
+          <DropdownMenuItem variant="destructive" onClick={() => setTarget({ channel, dialog: 'delete' })}>{tx('Sil')}</DropdownMenuItem>
+        </>}
+        details={channel => [
+          { label: tx('Kanal kimliği'), value: channel.id },
+          { label: tx('Oluşturma'), value: formatDateTime(channel.createdAt) },
+          { label: tx('Son güncelleme'), value: formatDateTime(channel.updatedAt) },
+          ...(channel.lastDelivery?.errorCode ? [{ label: tx('Hata kodu'), value: channel.lastDelivery.errorCode }] : []),
+          ...(channel.secretUpdatedAt ? [{ label: tx('Gizli anahtar güncelleme zamanı'), value: formatDateTime(channel.secretUpdatedAt) }] : []),
+          ...(channel.kind === 'webhook' ? [{ label: tx('Kimlik doğrulama'), value: authenticationLabels[channel.authentication]! }] : []),
+          ...(usesSecret(channel) ? [{ label: tx('Gizli anahtar'), value: channel.hasSecret ? tx('Secret kayıtlı') : tx('Secret ayarlanmadı') }] : []),
+        ]}
         isPending={channels.isPending} error={channels.error} onRetry={() => void channels.refetch()}
-        emptyMessage={tx('Henüz bildirim kanalı yok.')} emptyAction={addButton} />
+        emptyMessage={tx('Henüz bildirim kanalı yok.')} />
     </div>
     {adding && <AddChannelDialog onClose={() => setAdding(false)} />}
     {target && <ChannelDialogs channel={target.channel} dialog={target.dialog} onClose={() => setTarget(null)} />}

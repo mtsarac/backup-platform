@@ -13,6 +13,14 @@ public sealed class NotificationValidationTests
     public void A_plain_email_address_is_accepted(string input, string expected) =>
         Assert.Equal(expected, NotificationTargets.Normalize(NotificationChannelKind.Email, input));
 
+    [Fact]
+    public void A_new_tenant_notification_policy_defaults_to_enabled()
+    {
+        var policy = NotificationPolicy.Defaults(Tenant, DateTimeOffset.UtcNow);
+        Assert.True(policy.Enabled);
+        Assert.NotNull(policy.ActiveSince);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("no-at-sign")]

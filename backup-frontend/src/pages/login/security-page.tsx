@@ -16,7 +16,7 @@ import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/t
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 
-export function SecurityPage() {
+export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Güvenlik ayarları'))
   const cache = useQueryClient()
@@ -139,11 +139,11 @@ export function SecurityPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded && <PageHeader
         title={tx('Güvenlik ayarları')}
         description={tx('İki faktörlü kimlik doğrulama ve kurtarma kodlarınızı yönetin.')}
         tabs={<AccountTabs />}
-      />
+      />}
 
       <QueryState isPending={security.isPending} error={security.error} onRetry={() => { void security.refetch() }}>
         <div className="space-y-6">
