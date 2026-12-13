@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
+import { axeViolations } from '@/test/axe'
 import { AuthContext } from '@/features/auth/auth-context'
 import { SessionsPage } from './sessions-page'
 import { LoginPage } from './login-page'
@@ -30,6 +31,11 @@ beforeEach(() => { vi.clearAllMocks(); api.mockImplementation(async (_path, opti
 afterEach(() => vi.restoreAllMocks())
 
 describe('session management', () => {
+  it('has no axe violations', async () => {
+    const { container } = mount(<SessionsPage />)
+    await screen.findByText(/Firefox · Linux/)
+    expect(await axeViolations(container)).toEqual([])
+  })
   it('shows a friendly device name and keeps the raw user agent in collapsed technical details', async () => {
     api.mockResolvedValue([...records, { id: 'ios', device: IOS, ipAddress: null, lastActivityAt: '2026-01-03T12:00:00Z', isCurrent: false }, { id: 'none', device: null, ipAddress: null, lastActivityAt: '2026-01-04T12:00:00Z', isCurrent: false }])
     mount(<SessionsPage />)
