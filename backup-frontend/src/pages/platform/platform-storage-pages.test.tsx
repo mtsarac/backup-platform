@@ -310,6 +310,14 @@ describe('Platform Quota Policies Page and Dialog', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
+    await screen.findByText('Default Policy')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+  })
+
   it('renders Yeni politika in the empty state rather than the header when no policies exist, and renders AccessDenied on 403', async () => {
     vi.mocked(storageApi.getQuotaPolicies).mockResolvedValue({ items: [] })
     const { unmount } = renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
@@ -496,14 +504,19 @@ describe('Platform Quota Policies Page and Dialog', () => {
       { ...samplePolicy, policyId: 'policy-2', key: 'one', name: 'One connection', isDefault: false, includedStorageScopes: [{ kind: 'storageConnection', values: ['3f2b8c1e-0d4a-4b6e-9a7c-5e1d2f3a4b5c'] }] },
     ] })
     renderPlatform(<PlatformQuotaPoliciesPage />, { path: '/platform/quota-policies', route: '/platform/quota-policies' })
-    expect((await screen.findAllByRole('button', { name: 'Teknik ayrıntılar' })).length).toBe(2)
+    await screen.findByText('Default Policy')
     expect(screen.queryByText('Kota kapsamı: managed, tenant')).not.toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
-    await user.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[1]!)
-    const regions = screen.getAllByRole('region', { name: 'Teknik ayrıntılar' }); const first = regions[0]!, second = regions[1]!
-    expect(within(first).getByText('Kota kapsamı: managed, tenant')).toBeInTheDocument()
-    expect(within(first).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
-    expect(within(second).getByText('Depolama bağlantısı: 3f2b8c1e-0d4a-4b6e-9a7c-5e1d2f3a4b5c')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'Default Policy') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const first = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
+    expect(first.getByText('Kota kapsamı: managed, tenant')).toBeInTheDocument()
+    expect(first.getByRole('button', { name: 'Kapsam kopyala' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: actionName('İşlemler', 'One connection') }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const second = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
+    expect(second.getByText('Depolama bağlantısı: 3f2b8c1e-0d4a-4b6e-9a7c-5e1d2f3a4b5c')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
     await editFirstPolicy()
     expect(await screen.findByLabelText(/Depolama kapsamı/i)).toHaveValue('quotaScope')
     expect(screen.getByLabelText(/Kota kapsamı etiketleri/)).toHaveValue('managed, tenant')

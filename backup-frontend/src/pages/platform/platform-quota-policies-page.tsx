@@ -1,21 +1,19 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
-import { MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { Plus, RefreshCw } from 'lucide-react'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { isForbidden } from '@/lib/api/client'
-import { actionName } from '@/lib/accessible-name'
 import { PageHeader } from '@/components/ui/page-header'
 import { Notice } from '@/components/ui/notice'
 import { platformCrumb } from '@/features/platform/crumbs'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { accountingModeLabels, enforcementModeLabels, scopeLabels } from '@/features/storage/labels'
@@ -23,7 +21,6 @@ import type { QuotaPolicy } from '@/features/storage/types'
 import { useQuotaPolicies } from '@/features/platform/storage/hooks'
 import { QuotaPolicyDialog } from '@/features/platform/storage/quota-policy-dialog'
 import { formatDateTime } from '@/lib/format'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 const listConfig = {
@@ -54,26 +51,23 @@ export function PlatformQuotaPoliciesPage() {
     { key: 'status', card: 'status', header: tx('Durum'), sortable: true, render: (policy) => <StatusBadge domain="general" status={policy.enabled ? 'Active' : 'Disabled'} /> },
     { key: 'enforcement', header: tx('Sınıra ulaşınca'), sortable: true, wrap: true, render: (policy) => enforcementModeLabels[policy.enforcementMode] },
     { key: 'created', header: tx('Oluşturulma'), sortable: true, render: policy => formatDateTime(policy.createdAt) },
-    { key: 'technical', header: tx('Teknik ayrıntılar'), selfLabeled: true, wrap: true, render: (policy) => <TechnicalDetails items={[
-      { label: tx("Politika kimliği"), value: policy.policyId },
-      { label: tx("Politika anahtarı"), value: policy.key },
-      { label: tx("Politika sürümü"), value: String(policy.version) },
-      { label: tx("Hesaplama modu"), value: accountingModeLabels[policy.accountingMode] },
-      { label: tx("Uyarı eşiği (%)"), value: String(policy.warningThresholdPercent) },
-      { label: tx("Kritik eşik (%)"), value: String(policy.criticalThresholdPercent) },
-      { label: tx("Kapsam"), value: scopeLabels(policy.includedStorageScopes).join('; ') },
-      { label: tx("Oluşturulma zamanı"), value: formatDateTime(policy.createdAt) },
-      { label: tx("Güncellendi"), value: formatDateTime(policy.updatedAt) },
-    ]} /> },
-    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (policy: QuotaPolicy) => <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), policy.name)} />}>
-        <MoreHorizontal aria-hidden="true" className="size-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuItem onClick={() => setEditingPolicy(policy)}>{tx("Düzenle")}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu> }] : []),
   ]
+  const rowActions = (policy: QuotaPolicy) => <DropdownMenuItem onClick={() => setEditingPolicy(policy)}>{tx("Düzenle")}</DropdownMenuItem>
+  const details = (policy: QuotaPolicy) => [
+    { label: tx("Politika kimliği"), value: policy.policyId },
+    { label: tx("Politika anahtarı"), value: policy.key },
+    { label: tx("Politika sürümü"), value: String(policy.version) },
+    { label: tx("Hesaplama modu"), value: accountingModeLabels[policy.accountingMode] },
+    { label: tx("Uyarı eşiği (%)"), value: String(policy.warningThresholdPercent) },
+    { label: tx("Kritik eşik (%)"), value: String(policy.criticalThresholdPercent) },
+    { label: tx("Kapsam"), value: scopeLabels(policy.includedStorageScopes).join('; ') },
+    { label: tx("Oluşturulma zamanı"), value: formatDateTime(policy.createdAt) },
+    { label: tx("Güncellendi"), value: formatDateTime(policy.updatedAt) },
+  ]
+  const toolbar = {
+    search: { value: state.search, onChange: state.setSearch, label: tx('Politika ara'), placeholder: tx('Politika adı veya anahtarı') },
+    onClear: state.filtering ? state.clear : undefined,
+  }
   const empty = !query.isPending && !query.error && policies.length === 0 && !state.filtering
   const newPolicy = <Button onClick={() => setIsCreating(true)}><Plus aria-hidden="true" className="size-4" />{tx("Yeni politika")}</Button>
   return <div className="space-y-6">
@@ -83,13 +77,13 @@ export function PlatformQuotaPoliciesPage() {
     </>} />
     <Notice tone="info" title={tx("Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez")}>{tx("Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.")}</Notice>
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
-      {policies.length > 0 && <ListToolbar state={state} label={tx('Kota politikaları')} total={list.total} search={{ label: tx('Politika ara'), placeholder: tx('Politika adı veya anahtarı') }} />}
       <DataTable caption={tx("Kota politikaları")} rows={list.rows} columns={columns} sort={sortProps(state)} keyExtractor={(policy) => policy.policyId}
+        toolbar={policies.length > 0 ? toolbar : undefined} rowActions={rowActions} rowActionsLabel={(policy) => policy.name} details={details}
         isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={policies.length === 0 ? tx("Tanımlı kota politikası bulunamadı.") : tx("Aramayla eşleşen kayıt yok.")}
         emptyAction={large && empty ? newPolicy : undefined}
         onClearFilters={state.filtering ? state.clear : undefined}
-        pagination={query.data && { page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage }} />
+        pagination={query.data && { page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize }} />
     </>}
     {isCreating && <QuotaPolicyDialog onClose={() => setIsCreating(false)} />}
     {editingPolicy && <QuotaPolicyDialog policy={editingPolicy} onClose={() => setEditingPolicy(null)} />}
