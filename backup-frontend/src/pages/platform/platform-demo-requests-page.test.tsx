@@ -6,6 +6,7 @@ import type { DemoRequest } from '@/features/platform/demo-requests/types'
 import { renderPlatform, tenantOwner } from '@/features/platform/test-utils'
 import { ApiError } from '@/lib/api/client'
 import { PlatformDemoRequestsPage } from './platform-demo-requests-page'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/demo-requests/api')
 
@@ -118,5 +119,22 @@ describe('platform demo requests page', () => {
     renderPlatform(<PlatformDemoRequestsPage />, { user: tenantOwner })
     expect(await screen.findByRole('alert')).toBeVisible()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('changes page size from the shared footer and keeps it in the URL', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue(page([request()], 60))
+    renderPlatform(<PlatformDemoRequestsPage />)
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
+    await waitFor(() => expect(api.getDemoRequests).toHaveBeenLastCalledWith({ page: 1, pageSize: 50 }, expect.anything()))
+  })
+
+  it('has no accessibility violations', async () => {
+    vi.mocked(api.getDemoRequests).mockResolvedValue(page([request()]))
+    const { container } = renderPlatform(<PlatformDemoRequestsPage />)
+    await screen.findByText('Ayşe Yılmaz')
+    expect(await axeViolations(container)).toEqual([])
   })
 })
