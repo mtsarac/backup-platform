@@ -5,6 +5,7 @@ import * as api from '@/features/platform/api'
 import * as storageApi from '@/features/platform/storage/api'
 import { usagePage, renderPlatform } from '@/features/platform/test-utils'
 import type { PlatformSummary } from '@/features/platform/types'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
 vi.mock('@/features/platform/storage/api')
@@ -67,5 +68,12 @@ describe('platform dashboard status', () => {
       '/platform/audit', '/platform/agents?connectivity=offline', '/platform/agents?connectivity=unknown', '/platform/agents?status=Disabled',
     ])
     expect(within(items).getAllByRole('link').every(link => link.textContent?.trim())).toBe(true)
+  })
+
+  it('has no axe violations with every attention item listed', async () => {
+    vi.mocked(api.getSummary).mockResolvedValue({ ...healthy, failedRunsLast24Hours: 4, agents: { ...healthy.agents, offline: 2, unknown: 1, disabled: 1 } })
+    const { container } = renderPlatform(<PlatformDashboardPage />)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dikkat'))
+    expect(await axeViolations(container)).toEqual([])
   })
 })

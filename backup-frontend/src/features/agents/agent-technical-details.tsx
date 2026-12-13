@@ -30,7 +30,7 @@ export function AgentTechnicalDetails({ agent }: { agent: TechnicalAgent }) {
   useLanguage()
   return <TechnicalDetails items={technicalItems(agent)}>
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold text-foreground">{tx("Bildirilen yetenekler")}</h3>
+      <h2 className="text-sm font-semibold text-foreground">{tx("Bildirilen yetenekler")}</h2>
       {agent.capabilities.length ? <>
         <CapabilityList capabilities={agent.capabilities} />
         <p className="text-sm text-muted-foreground">{tx("Bilgisayar düzeyindeki destek, veritabanı sunucusunun gerçek desteğini garanti etmez; her yedekten önce ön kontrol yapılır.")}</p>

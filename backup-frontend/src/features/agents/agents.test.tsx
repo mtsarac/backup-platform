@@ -161,6 +161,13 @@ describe('Backup computers list', () => {
 })
 
 describe('Backup computer page', () => {
+  it('has no detectable accessibility violations on the computer page', async () => {
+    const { container } = mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
+    expect(result.violations).toEqual([])
+  })
+
   it('shows the databases found on this computer, with whether each can be backed up', async () => {
     vi.mocked(api.getAgent).mockResolvedValue({ ...agent, capabilities: supportedAgent.capabilities as AgentDetail['capabilities'] })
     vi.mocked(discoveryApi.getDiscoveryInstances).mockResolvedValue({ items: [makeInstance(), makeInstance({ id: 'inst-2', displayName: 'Kilitli sunucu', access: 'CredentialsRequired' })] })

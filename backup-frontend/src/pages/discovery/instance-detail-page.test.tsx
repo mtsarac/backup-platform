@@ -13,6 +13,7 @@ import { catalog, makeConnection, makeManaged } from '@/features/storage-connect
 import { ApiError } from '@/lib/api/client'
 import { BackupJobWizardPage } from '@/pages/backup-jobs/backup-job-wizard-page'
 import { InstanceDetailPage } from './instance-detail-page'
+import { axeViolations } from '@/test/axe'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { name: 'Acme' } }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
@@ -78,6 +79,11 @@ describe('instance detail page', () => {
     expect(screen.queryByText('Yedeklenemez')).not.toBeInTheDocument()
     expect(screen.queryByText('Yedeklenebilir')).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Yedeklenebilir mi?' })).not.toBeInTheDocument()
+  })
+  it('has no axe violations on the loaded page', async () => {
+    mount()
+    expect(await screen.findByRole('heading', { name: 'Veritabanları' })).toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
   })
   it('keeps the normal list with its pills when the login works', async () => {
     mount()

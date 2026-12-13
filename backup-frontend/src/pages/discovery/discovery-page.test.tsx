@@ -9,6 +9,7 @@ import { getDiscoveryAgents, getDiscoveryInstances, rescanDiscoveryAgent } from 
 import { legacyAgent, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
 import { ApiError } from '@/lib/api/client'
 import { DiscoveryPage } from './discovery-page'
+import { axeViolations } from '@/test/axe'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { name: 'Acme' } }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
@@ -38,6 +39,11 @@ describe('discovery page', () => {
     const details = within(computer).getByRole('region', { name: 'Teknik ayrıntılar' })
     expect(within(details).getByText(/Docker yok demek değildir/)).toBeInTheDocument()
     expect(within(details).getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+  })
+  it('has no axe violations on the loaded page', async () => {
+    mount()
+    expect(await screen.findByRole('link', { name: 'SQL Server (default)' })).toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
   })
   it('links the computer from its scan card and from every server row', async () => {
     mount()
