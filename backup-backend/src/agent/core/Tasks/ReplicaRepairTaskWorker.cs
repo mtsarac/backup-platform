@@ -65,18 +65,18 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         }
     }
 
-    private static bool IsValid(ReplicaRepairTaskSnapshot task, DateTimeOffset now) =>
+    private bool IsValid(ReplicaRepairTaskSnapshot task, DateTimeOffset now) =>
         task.OperationId != Guid.Empty && task.TenantId != Guid.Empty && task.AgentId != Guid.Empty
         && task.ArtifactId != Guid.Empty && task.LeaseToken != Guid.Empty && task.LeaseExpiresAt > now
         && task.SizeBytes > 0 && task.Checksum.Length == ContentChecksum.Sha256HexLength && task.Checksum.All(Uri.IsHexDigit)
         && task.Target.StorageConnectionId != Guid.Empty
         && (task.Target.StorageProvider == AgentStorageProviders.Local
-            ? LocalVolumes.IsValidTarget(task.Target.StorageTarget)
+            ? LocalVolumes.IsNamedTarget(task.Target.StorageTarget) || _volumes?.IsValidTarget(task.Target.StorageTarget) == true
             : AgentStorageProviders.External(task.Target.StorageProvider))
         && task.Sources is { Count: > 0 }
         && task.Sources.All(source => source.ReplicaId != Guid.Empty && StorageObjectKey.TryCreate(source.StorageKey, out _)
             && (source.StorageProvider == AgentStorageProviders.Local
-                ? source.StorageConnectionId == Guid.Empty && LocalVolumes.IsValidTarget(source.StorageTarget)
+                ? source.StorageConnectionId == Guid.Empty && (LocalVolumes.IsNamedTarget(source.StorageTarget) || _volumes?.IsValidTarget(source.StorageTarget) == true)
                 : source.StorageConnectionId != Guid.Empty && AgentStorageProviders.External(source.StorageProvider)));
 
     public async Task RunAsync(CancellationToken stoppingToken)

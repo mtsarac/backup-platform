@@ -138,12 +138,12 @@ describe('Storage connection wizard: details', () => {
     expect(screen.queryByLabelText(/Domain|Alan adı/)).not.toBeInTheDocument()
   })
 
-  it('takes a free-text "Disk adı" for Yerel disk', async () => {
+  it('takes a free-text "Disk adı veya klasör yolu" for Yerel disk', async () => {
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByRole('radio', { name: /Yerel disk/ }))
     await next()
-    expect(screen.getByLabelText('Disk adı')).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('Disk adı veya klasör yolu')).toHaveAttribute('type', 'text')
     expect(screen.getByText('Yedekleme bilgisayarında tanımlı disk adı')).toBeInTheDocument()
   })
 })
@@ -151,7 +151,7 @@ describe('Storage connection wizard: details', () => {
 describe('Storage connection wizard: generated name', () => {
   it.each([
     ['sftp', /SFTP/, 'Sunucu adresi', 'sunucu', 'SFTP (sunucu)'],
-    ['local', /Yerel disk/, 'Disk adı', 'D', 'Yerel disk (D)'],
+    ['local', /Yerel disk/, 'Disk adı veya klasör yolu', 'D', 'Yerel disk (D)'],
     ['smb', /SMB/, 'Paylaşım adı', 'paylaşım', 'NAS (paylaşım)'],
     ['s3', /S3/, 'Kova', 'bucket', 'S3 (bucket)'],
   ])('names %s from its identifying field and lets it be changed on the summary', async (type, radio, label, value, expected) => {
@@ -252,7 +252,7 @@ describe('Storage connection wizard: result', () => {
     expect(api.setTenantConnectionSecret).toHaveBeenCalledWith('tenant-a', 'new', { password: 'new-secret-value' })
   })
 
-  it.each([['local', /Yerel disk/, 'Disk adı'], ['smb', /SMB/, 'NAS adı']])('does not present %s as a success but as a neutral note', async (type, radio, label) => {
+  it.each([['local', /Yerel disk/, 'Disk adı veya klasör yolu'], ['smb', /SMB/, 'NAS adı']])('does not present %s as a success but as a neutral note', async (type, radio, label) => {
     const user = userEvent.setup()
     const connection = saved({ providerType: type, name: 'x' })
     vi.mocked(api.createTenantConnection).mockResolvedValue(connection)

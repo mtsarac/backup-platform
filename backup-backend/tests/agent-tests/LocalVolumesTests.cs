@@ -53,7 +53,7 @@ public sealed class LocalVolumesTests
     public void A_storage_target_is_a_volume_name_or_an_absolute_path(string target, bool valid)
     {
         var absolute = Path.Combine(Path.GetTempPath(), "disk");
-        Assert.Equal(valid, LocalVolumes.IsValidTarget(target));
-        Assert.True(LocalVolumes.IsValidTarget(absolute));
+        Assert.Equal(valid, LocalVolumes.None.IsValidTarget(target));
+        Assert.False(LocalVolumes.None.IsValidTarget(absolute));
     }
 }

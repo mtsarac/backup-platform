@@ -3364,6 +3364,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Yedekleme bilgisayarında tanımlı disk adı": {"tr":"Yedekleme bilgisayarında tanımlı disk adı","en":"Disk name defined on the backup computer"},
   "Yetkilendirme gerekiyor": {"tr":"Yetkilendirme gerekiyor","en":"Authorization required"},
   "Yerel disk": {"tr":"Yerel disk","en":"Local disk"},
+  "Disk adı veya klasör yolu": {"tr":"Disk adı veya klasör yolu","en":"Disk name or folder path"},
   "Google hesabı henüz bağlanmadı": {"tr":"Google hesabı henüz bağlanmadı","en":"Google account not connected yet"},
   "Bağlantı kaydedildi; izin verilene kadar listede “yetkilendirme gerekiyor” görünür. Google ile bağlan düğmesiyle yeniden deneyin. Google hesabının uygulamada test kullanıcısı olarak eklenmiş olması gerekir.": {"tr":"Bağlantı kaydedildi; izin verilene kadar listede “yetkilendirme gerekiyor” görünür. Google ile bağlan düğmesiyle yeniden deneyin. Google hesabının uygulamada test kullanıcısı olarak eklenmiş olması gerekir.","en":"The connection is saved; until access is allowed it shows as “authorization required” in the list. Try again with Connect with Google. The Google account must be added as a test user of the app."},
   "Bağlantı kaydedildi": {"tr":"Bağlantı kaydedildi","en":"Connection saved"},

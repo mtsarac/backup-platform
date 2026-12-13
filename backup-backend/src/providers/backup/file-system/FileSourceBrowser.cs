@@ -72,6 +72,20 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         }
     }
 
+    public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath)
+    {
+        if (roots is null) return false;
+        var candidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
+        foreach (var root in roots.Values)
+        {
+            if (string.IsNullOrWhiteSpace(root.RootDirectory)) continue;
+            var basePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root.RootDirectory));
+            if (!candidate.Equals(basePath, NameComparison) && !candidate.StartsWith(basePath + Path.DirectorySeparatorChar, NameComparison)) continue;
+            if (!IsExcluded(root.ExcludedPaths, candidate)) return true;
+        }
+        return false;
+    }
+
     private static string CheckedDirectory(string root, string relative, IReadOnlyList<string>? excluded)
     {
         var result = root;

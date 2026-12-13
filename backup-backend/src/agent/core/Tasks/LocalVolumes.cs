@@ -23,7 +23,9 @@ public sealed class LocalVolumes(IStorageProvider? defaultStorage, IReadOnlyDict
         name is { Length: >= 1 and <= 32 } && name != DefaultName && name[0] != '-' && name[^1] != '-'
         && name.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
-    public static bool IsValidTarget(string? target) =>
+    public static bool IsNamedTarget(string? target) => target == DefaultName || IsValidName(target);
+
+    public bool IsValidTarget(string? target) =>
         target == DefaultName || IsValidName(target)
-        || (target is { Length: >= 1 and <= MaximumTargetLength } && Path.IsPathFullyQualified(target));
+        || (target is { Length: >= 1 and <= MaximumTargetLength } && Path.IsPathFullyQualified(target) && Resolve(target) is not null);
 }
