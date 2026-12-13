@@ -2688,7 +2688,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu bilgisayarda bulunan veritabanları": {"tr":"Bu bilgisayarda bulunan veritabanları","en":"Databases found on this computer"},
   "Bu bilgisayarda henüz veritabanı bulunamadı.": {"tr":"Bu bilgisayarda henüz veritabanı bulunamadı.","en":"No databases have been found on this computer yet."},
   "Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.": {"tr":"Veritabanı yedeklerini alan bilgisayarlar ve açık olup olmadıkları.","en":"The computers that take your database backups, and whether they are on."},
-  "Bilgisayar filtreleri": {"tr":"Bilgisayar filtreleri","en":"Computer filters"},
   "Bilgisayar ara": {"tr":"Bilgisayar ara","en":"Search computers"},
   "Bilgisayar adı": {"tr":"Bilgisayar adı","en":"Computer name"},
   "Eklenme": {"tr":"Eklenme","en":"Added"},
