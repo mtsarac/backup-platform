@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SearchablePicker, type PickerOption } from './searchable-picker'
 
@@ -97,6 +97,32 @@ describe('SearchablePicker', () => {
   it('names a current choice that is not among the loaded options', () => {
     render(<SearchablePicker label="Yedek dosyası" options={options} value="old" selectedLabel="Eski yedek" onChange={() => undefined} />)
     expect(screen.getByRole('combobox', { name: 'Yedek dosyası' })).toHaveValue('Eski yedek')
+  })
+
+  it('renders the list in a portaled popover outside the picker subtree, with its own scroll container', async () => {
+    const { container } = render(<div id="picker-host"><Harness /></div>)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Yedek dosyası' }))
+    const listbox = await screen.findByRole('listbox')
+    expect(document.getElementById('picker-host')!.contains(listbox)).toBe(false)
+    expect(container.contains(listbox)).toBe(false)
+    const scroller = listbox.parentElement!
+    expect(scroller).toHaveClass('max-h-64')
+    expect(scroller).toHaveClass('overflow-y-auto')
+    expect(screen.getByRole('combobox', { name: 'Yedek dosyası' })).toHaveFocus()
+  })
+
+  it('closes on an outside click and on Escape, returning focus to the input', async () => {
+    render(<><Harness /><button type="button">dışarısı</button></>)
+    const input = screen.getByRole('combobox', { name: 'Yedek dosyası' })
+    await userEvent.click(input)
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'dışarısı' }))
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+    await userEvent.click(input)
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input).toHaveFocus()
   })
 
   it('stops offering choices when access is disabled while the list is open', async () => {
