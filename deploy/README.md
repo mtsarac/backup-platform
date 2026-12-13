@@ -15,7 +15,21 @@ docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod run --rm b
 docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
-The bootstrap step also creates the platform recovery key in the `recovery_kit` volume. Once the stack is up, copy the shares out and delete them from the server:
+If the bootstrap one-off fails it can stay behind as an unhealthy running container named `backup-platform-bootstrap-run-<id>`. Inspect it, then remove it before retrying:
+
+```bash
+docker ps -a --filter name=backup-platform-bootstrap
+docker logs backup-platform-bootstrap-run-<id>
+docker rm -f backup-platform-bootstrap-run-<id>
+```
+
+The bootstrap step also creates the platform recovery key in the `recovery_kit` volume. Verify the kit before deleting the shares from the server:
+
+```bash
+$DC exec api ls -l /app/recovery-kit
+```
+
+Expect `recovery-public.pem` plus `recovery-share-1-of-5.bpshare` through `recovery-share-5-of-5.bpshare`. Once the stack is up, copy the shares out and delete them from the server:
 
 ```bash
 DC="docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod"
