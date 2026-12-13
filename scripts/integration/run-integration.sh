@@ -200,6 +200,24 @@ if [[ -z "${BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY:-}" && -d "/usr/li
     export BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY="/usr/lib/postgresql/16/bin"
 fi
 
+for pg_tool in pg_dump pg_restore; do
+    if [[ -n "${BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY:-}" ]]; then
+        pg_tool_path="${BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY}/${pg_tool}"
+        [[ -x ${pg_tool_path}.exe ]] && pg_tool_path="${pg_tool_path}.exe"
+        [[ -x $pg_tool_path ]] || fail "PostgreSQL client tool missing: ${pg_tool} not found in BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY=${BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY}. Install PostgreSQL 18 client tools (pg_dump and pg_restore) on PATH or set BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY to a directory containing them."
+    else
+        pg_tool_path="$(command -v "$pg_tool" || true)"
+        [[ -n $pg_tool_path ]] || fail "PostgreSQL client tool missing: ${pg_tool} not found on PATH. Install PostgreSQL 18 client tools (pg_dump and pg_restore) on PATH or set BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY to a directory containing them."
+    fi
+    pg_tool_version="$("$pg_tool_path" --version 2>/dev/null || true)"
+    if [[ $pg_tool_version =~ \(PostgreSQL\)[[:space:]]([0-9]+) ]]; then
+        pg_tool_major="${BASH_REMATCH[1]}"
+    else
+        fail "Could not determine $pg_tool version from '${pg_tool_version}'. Install a runnable PostgreSQL 18 pg_dump and pg_restore."
+    fi
+    (( pg_tool_major >= 18 )) || fail "${pg_tool} ${pg_tool_version} is too old: integration tests run against PostgreSQL 18. Install PostgreSQL 18 or newer pg_dump and pg_restore, or set BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY to a PostgreSQL 18 tools directory."
+done
+
 filter_expr=
 if [[ $run_all == false ]]; then
     IFS='|' filter_expr="${filter_tokens[*]}"

@@ -57,4 +57,22 @@ test.describe('a11y route sweep', () => {
       '/platform/agents', '/platform/audit', '/platform/shares', '/platform/notification-transports', '/platform/agent-settings',
     ])
   })
+
+  test.describe('a11y route sweep at 375px', () => {
+    test('main tenant routes at 375px viewport', async ({ page }) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width: 375, height: 812 })
+      await signIn(page, w.populated.account)
+      const base = `/tenants/${w.populated.tenantId}`
+      await sweep(page, ['', '/agents', '/backup-jobs', '/backup-runs', '/restores', '/storage', '/settings'].map((path) => base + path))
+    })
+
+    test('main platform routes at 375px viewport', async ({ page }) => {
+      test.setTimeout(180_000)
+      await page.setViewportSize({ width: 375, height: 812 })
+      const admin = state().accounts.platformAdmin
+      await signIn(page, admin)
+      await sweep(page, ['/platform', '/platform/tenants', '/platform/users', '/platform/audit'])
+    })
+  })
 })
