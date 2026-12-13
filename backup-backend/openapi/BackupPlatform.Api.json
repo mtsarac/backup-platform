@@ -5259,6 +5259,115 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/agents/{agentId}/local-disks": {
+      "get": {
+        "tags": [
+          "LocalDiskEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocalDiskResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "LocalDiskEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateLocalDiskRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDiskResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}/agents/{agentId}/local-disks/{diskId}": {
+      "delete": {
+        "tags": [
+          "LocalDiskEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "diskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/notifications/policy": {
       "get": {
         "tags": [
@@ -14403,6 +14512,27 @@
           }
         }
       },
+      "CreateLocalDiskRequest": {
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CreateNotificationChannelRequest": {
         "type": "object",
         "properties": {
@@ -16456,6 +16586,51 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "LocalDiskResponse": {
+        "required": [
+          "id",
+          "name",
+          "agentId",
+          "path",
+          "totalBytes",
+          "freeBytes",
+          "capacityStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "capacityStatus": {
+            "type": "string"
           }
         }
       },
@@ -22618,6 +22793,9 @@
     },
     {
       "name": "QuotaEndpoints"
+    },
+    {
+      "name": "LocalDiskEndpoints"
     },
     {
       "name": "NotificationEndpoints"

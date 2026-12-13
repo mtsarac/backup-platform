@@ -21,7 +21,7 @@ public sealed record BackupDestination(
         BackupGuard.Reference(StorageProvider);
         if (StorageConnectionId == Guid.Empty)
             throw new ArgumentException("A storage connection identifier must not be empty.");
-        if (StorageTarget is not null && (StorageProvider != StorageProviderTypes.Local || !StorageProviderTypes.IsValid(StorageTarget)))
+        if (StorageTarget is not null && (StorageProvider != StorageProviderTypes.Local || !StorageProviderTypes.IsValid(StorageTarget) && !StorageProviderTypes.IsFolderTarget(StorageTarget)))
             throw new ArgumentException("Invalid storage target for destination.");
         if (StorageExecutionLocation is not (BackupStorageExecutionLocation.Backend or BackupStorageExecutionLocation.Agent) ||
             StorageExecutionLocation == BackupStorageExecutionLocation.Agent && StorageProvider != StorageProviderTypes.Local)

@@ -35,6 +35,11 @@ public static class StorageProviderTypes
 
     public static bool IsValid(string? value) =>
         value is { Length: >= 1 and <= 32 } && value.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') && value[0] != '-' && value[^1] != '-';
+
+    public static bool IsFolderTarget([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? value) =>
+        value is { Length: >= 1 and <= 512 } && !value.Any(char.IsControl)
+        && (value[0] == '/' || value.StartsWith("\\", StringComparison.Ordinal)
+            || value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] == ':' && value[2] is '\\' or '/');
 }
 
 public static class StorageQuotaScopes

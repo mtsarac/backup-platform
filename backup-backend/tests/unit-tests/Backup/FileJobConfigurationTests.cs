@@ -22,4 +22,29 @@ public sealed class FileJobConfigurationTests
 
     [Fact]
     public void A_stored_job_saved_before_the_rule_still_loads() => Files(false, "Disabled").Validate();
+
+    [Fact]
+    public void A_folder_path_target_on_a_local_destination_is_valid()
+    {
+        var destination = new BackupDestination("local", Guid.NewGuid())
+        {
+            StorageTarget = OperatingSystem.IsWindows() ? @"C:\data\disk" : "/srv/data/disk"
+        };
+        Assert.Same(destination, destination.Validate());
+    }
+
+    [Theory]
+    [InlineData("relative/disk")]
+    [InlineData("~/disk")]
+    public void A_non_absolute_folder_target_on_a_local_destination_is_rejected(string target) =>
+        Assert.Throws<ArgumentException>(() => new BackupDestination("local", Guid.NewGuid()) { StorageTarget = target }.Validate());
+
+    [Theory]
+    [InlineData("/srv/data/disk", true)]
+    [InlineData(@"C:\proof732\files\disk", true)]
+    [InlineData(@"D:/data/disk", true)]
+    [InlineData("relative/disk", false)]
+    [InlineData("~/disk", false)]
+    public void Folder_targets_are_absolute_paths(string value, bool expected) =>
+        Assert.Equal(expected, BackupPlatform.Domain.Storage.StorageProviderTypes.IsFolderTarget(value));
 }

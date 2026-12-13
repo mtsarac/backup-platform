@@ -22,6 +22,7 @@ public static class BackupInputValidation
     public static bool IsValidKey(string? key) => key is { Length: > 0 and <= 128 } && key.All(c => c is >= '!' and <= '~') && !key.StartsWith("scheduled-", StringComparison.OrdinalIgnoreCase);
     private static bool Text(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && !value.Any(char.IsControl);
     private static bool Reference(string? value) => Text(value, 128) && value!.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+    private static bool ReplicaTarget(string? value) => Reference(value) || StorageProviderTypes.IsFolderTarget(value);
     private static bool SafeKey(string? value) => value == string.Empty || value is { Length: <= StorageObjectKey.MaxLength } && !value.StartsWith('/') && !value.Contains('\\') &&
         !value.Split('/').Any(s => s is "" or "." or "..") && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/');
 
@@ -126,7 +127,7 @@ public static class BackupInputValidation
         if (request.Status == "Succeeded" && configuration.EnforceThreeTwoOne && (a.Replicas.Count < configuration.RequiredVerifiedReplicaCount || !BackupReplicationEvaluator.MeetsThreeTwoOne(
             snapshot.Where(destination => a.Replicas.Any(replica => replica.StorageProvider == destination.StorageProvider
                 && replica.StorageConnectionId == destination.StorageConnectionId)).Select(d => (d.MediaClass, d.Site, d.OffsiteVerified)), configuration.SourceSite))) return false;
-        return a.Replicas.All(r => r is not null && Destination(snapshot, r.StorageProvider, r.StorageConnectionId) is { } destination && Reference(r.StorageTarget) &&
+        return a.Replicas.All(r => r is not null && Destination(snapshot, r.StorageProvider, r.StorageConnectionId) is { } destination && ReplicaTarget(r.StorageTarget) &&
             (destination.StorageExecutionLocation != BackupStorageExecutionLocation.Agent || r.StorageTarget == (destination.StorageTarget ?? r.StorageProvider)) &&
             (!StorageProviderTypes.External(destination.StorageProvider) || r.StorageTarget == destination.StorageConnectionId?.ToString("D")) &&
             Text(r.Key, StorageObjectKey.MaxLength) && SafeKey(r.Key) && r.SizeBytes == a.SizeBytes && r.ChecksumAlgorithm == a.ChecksumAlgorithm &&

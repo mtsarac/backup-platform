@@ -57,9 +57,9 @@ PY
 if [[ ${1:-} == --* ]]; then
   while (( $# )); do
     case "$1" in
-      --server|--token|--name|--language|--sha256|--instance|--roots)
+      --server|--token|--name|--language|--sha256|--instance|--file-roots)
         (( $# >= 2 )) && [[ "$2" != --* ]] || fail 'Missing option value.' 'Parametre degeri eksik.'
-        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --roots) ROOTS+=("$2") ;; esac
+        case "$1" in --server) SERVER=$2 ;; --token) TOKEN=$2 ;; --name) AGENT_NAME=$2 ;; --language) LANGUAGE=$2 ;; --sha256) PIN=${2,,} ;; --instance) INSTANCE=$2 ;; --file-roots) ROOTS+=("$2") ;; esac
         shift 2 ;;
       *) fail 'Unknown installer option.' 'Bilinmeyen kurulum parametresi.' ;;
     esac
@@ -67,7 +67,7 @@ if [[ ${1:-} == --* ]]; then
   set_names
   [[ "$LANGUAGE" == en || "$LANGUAGE" == tr ]] || fail 'Language must be tr or en.' 'Dil tr veya en olmalidir.'
   for root in "${ROOTS[@]}"; do
-    [[ "$root" == /* && -d "$root" ]] || fail 'Every --roots value must be an existing absolute directory.' 'Her --roots degeri var olan mutlak bir dizin olmalidir.'
+    [[ "$root" == /* && -d "$root" ]] || fail 'Every --file-roots value must be an existing absolute directory.' 'Her --file-roots degeri var olan mutlak bir dizin olmalidir.'
   done
   [[ -z "$PIN" || "$PIN" =~ ^[0-9a-f]{64}$ ]] || fail 'The --sha256 value must be 64 hexadecimal characters.' '--sha256 degeri 64 onaltilik karakter olmalidir.'
   AGENT_NAME=${AGENT_NAME:-$(uname -n)}
@@ -196,7 +196,7 @@ PY
 fi
 (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--roots DIR]...\n' >&2
+  printf 'Usage (root): bash install-agent.sh /absolute/published-agent version [instance] | --server https://host --token T [--name N] [--language tr|en] [--instance NAME] [--file-roots DIR]...\n' >&2
   exit 1
 fi
 payload=$1

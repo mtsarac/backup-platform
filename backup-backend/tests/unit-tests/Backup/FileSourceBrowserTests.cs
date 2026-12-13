@@ -128,4 +128,34 @@ public sealed class FileSourceBrowserTests
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
     }
+
+    [Fact]
+    public void Path_allowed_requires_a_root_and_respects_its_exclusions()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var blocked = Path.Combine(root, "docs");
+            var roots = new Dictionary<string, FileSystemRoot> { ["files"] = new(root, ExcludedPaths: [blocked]) };
+            Assert.True(FileSourceBrowser.PathAllowed(roots, Path.Combine(root, "notes.txt")));
+            Assert.False(FileSourceBrowser.PathAllowed(roots, blocked));
+            Assert.False(FileSourceBrowser.PathAllowed(roots, outside));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
+
+    [LinuxFact]
+    public void Path_allowed_rejects_a_symlink_that_leaves_the_root()
+    {
+        var root = NewRoot(out var outside);
+        try
+        {
+            var link = Path.Combine(root, "escape");
+            Directory.CreateSymbolicLink(link, outside);
+            var roots = new Dictionary<string, FileSystemRoot> { ["files"] = new(root) };
+            Assert.False(FileSourceBrowser.PathAllowed(roots, Path.Combine(link, "secret.txt")));
+            Assert.False(FileSourceBrowser.PathAllowed(roots, link));
+        }
+        finally { Directory.Delete(root, true); Directory.Delete(outside, true); }
+    }
 }

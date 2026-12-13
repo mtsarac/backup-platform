@@ -605,7 +605,7 @@ public sealed class StorageConnectionService(
     }
 
     private static bool IsLocalTarget(string? value) =>
-        StorageProviderTypes.IsValid(value) || value is { Length: >= 1 and <= 512 } && Path.IsPathFullyQualified(value);
+        StorageProviderTypes.IsValid(value) || StorageProviderTypes.IsFolderTarget(value);
 
 
     private sealed record ValidatedSecret(SecretValue Value, IReadOnlyList<string> FieldNames);
