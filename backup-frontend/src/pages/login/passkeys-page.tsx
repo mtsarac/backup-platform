@@ -21,7 +21,7 @@ import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { Key, Plus } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 
-export function PasskeysPage() {
+export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Geçiş anahtarları'))
   const cache = useQueryClient()
@@ -113,7 +113,7 @@ export function PasskeysPage() {
   ]
   return (
     <div className="space-y-6">
-      <PageHeader
+      {embedded ? <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Geçiş anahtarları')}</h2><p className="text-sm text-muted-foreground">{tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}</p></div><Button disabled={addOpen || addPending} onClick={() => { setAddOpen(true); setAddError(null); setAddName(''); setAddPassword('') }}><Plus aria-hidden="true" className="size-4" />{tx('Geçiş anahtarı ekle')}</Button></div> : <PageHeader
         title={tx('Geçiş anahtarları')}
         description={tx('Geçiş anahtarlarınızı görüntüleyin ve yönetin.')}
         actions={
@@ -131,7 +131,7 @@ export function PasskeysPage() {
           </Button>
         }
         tabs={<AccountTabs />}
-      />
+      />}
 
       {recoveryCodes.length > 0 && <RecoveryCodesDialog codes={recoveryCodes} onClose={() => setRecoveryCodes([])} />}
 

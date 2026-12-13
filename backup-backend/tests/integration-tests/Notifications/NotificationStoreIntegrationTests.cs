@@ -197,14 +197,14 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_policy_is_created_on_the_first_change_remembers_when_it_was_switched_on_and_ignores_a_repeat()
+    public async Task The_policy_defaults_on_is_created_on_the_first_change_and_remembers_when_it_was_activated_and_ignores_a_repeat()
     {
         var tenant = await TenantAsync();
         var before = await _world.Admin().GetPolicyAsync(tenant, default);
-        Assert.False(before!.Enabled);
+        Assert.True(before!.Enabled);
         Assert.Null(before.UpdatedAt);
-
         var switchedOn = _world.Clock.GetUtcNow();
+
         await _world.EnableAsync(tenant, ["backup_failed"], "critical", ["email"], recovery: false, staleHours: 12, offlineMinutes: 30, reminderHours: 0, perHour: 5);
         _world.Clock.Advance(TimeSpan.FromHours(1));
         var again = await _world.Admin().UpdatePolicyAsync(tenant, new PolicyCommand(true, ["backup_failed"], "critical", ["email"], false, 12, 30, 0, 5), _world.Actor, default);

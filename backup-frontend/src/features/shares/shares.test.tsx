@@ -975,7 +975,7 @@ describe('BackupShare frontend', () => {
     expect(await screen.findByRole('searchbox', { name: 'İndirme girişimi ara' })).toHaveValue('sağlama')
   })
 
-  it('renders download attempt history with filters and configurable 365-day retention in Paylaşılan yedekler for PlatformAdmin', async () => {
+  it('renders download attempt history with filters in Paylaşılan yedekler for PlatformAdmin, without the retention setting', async () => {
     permissions.role = 'PlatformAdmin'
     request.mockImplementation(async (path: string, options?: { method?: string; json?: unknown }) => {
       if (path.includes('platform/settings/audit-retention')) {
@@ -1010,7 +1010,7 @@ describe('BackupShare frontend', () => {
     await waitFor(() => {
       expect(screen.getByText('Paylaşım iptal edilmiş.')).toBeInTheDocument()
       expect(screen.getByText(/Dosya sağlama toplamı doğrulaması başarısız/)).toBeInTheDocument()
-      expect(screen.getByDisplayValue('365')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Saklama süresi (gün)')).not.toBeInTheDocument()
     })
 
     const resultSelect = screen.getAllByRole('button', { name: 'Sonuç' })[0]!
@@ -1024,20 +1024,6 @@ describe('BackupShare frontend', () => {
       )
     })
 
-    const retentionInput = screen.getByLabelText('Saklama süresi (gün)')
-    fireEvent.change(retentionInput, { target: { value: '180' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Saklama süresini kaydet' }))
-
-    await waitFor(() => {
-      expect(request).toHaveBeenCalledWith(
-        'platform/settings/audit-retention',
-        expect.objectContaining({
-          method: 'PUT',
-          json: { retentionDays: 180 },
-        })
-      )
-      expect(screen.getByText('Saklama süresi güncellendi.')).toBeInTheDocument()
-    })
   })
 })
 

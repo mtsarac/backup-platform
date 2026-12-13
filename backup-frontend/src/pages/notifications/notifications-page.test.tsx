@@ -12,7 +12,7 @@ import * as api from '@/features/notifications/api'
 import type { NotificationChannel, NotificationDelivery, NotificationPolicy } from '@/features/notifications/types'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { ApiError } from '@/lib/api/client'
-import { NotificationsPage } from './notifications-page'
+import { DeliveriesPage, NotificationsPage } from './notifications-page'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a', tenant: { tenantId: 'tenant-a', name: 'Acme' } }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
@@ -39,10 +39,11 @@ const delivery = (overrides: Partial<NotificationDelivery> = {}): NotificationDe
 let client: QueryClient
 function mount(path = '/') {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={client}><NotificationsPage /></QueryClientProvider></MemoryRouter>)
+  const page = path.includes('tab=deliveries') ? <DeliveriesPage /> : <NotificationsPage />
+  return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={client}>{page}</QueryClientProvider></MemoryRouter>)
 }
 
-const openTab = async (user: UserEvent, name: string) => user.click(await screen.findByRole('tab', { name }))
+const openTab = async (_user: UserEvent, name: string) => { await screen.findByRole('heading', { name }) }
 const row = async (name: string) => within(await screen.findByRole('row', { name: new RegExp(name) }))
 const channelAction = async (user: UserEvent, channelName: string, item: string | RegExp) => {
   await user.click(await screen.findByRole('button', { name: new RegExp(`^İşlemler\\W+${channelName}$`) }))
@@ -61,29 +62,22 @@ beforeEach(() => {
 })
 
 describe('role gating', () => {
-  it('shows all three sections to admins, one tab at a time', async () => {
-    const user = userEvent.setup()
+  it('shows policy and channels stacked to admins, without nested tabs or deliveries', async () => {
     mount()
-    expect(screen.getByText('Acme · E-posta ve web kancası ile uyarı bildirimleri.')).toBeInTheDocument()
+    expect(await screen.findByText('Acme · E-posta ve web kancası ile uyarı bildirimleri.')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Bildirim politikası' })).toBeInTheDocument()
     await screen.findByLabelText('Bildirimler etkin')
-    expect(api.getChannels).not.toHaveBeenCalled()
-    expect(api.getDeliveries).not.toHaveBeenCalled()
-    await openTab(user, 'Kanallar')
     expect(await screen.findByRole('heading', { name: 'Kanallar' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Bildirimler etkin')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(api.getDeliveries).not.toHaveBeenCalled()
-    await openTab(user, 'Gönderim geçmişi')
-    expect(await screen.findByRole('heading', { name: 'Gönderim geçmişi' })).toBeInTheDocument()
-    expect(screen.queryByRole('table', { name: 'Kanallar' })).not.toBeInTheDocument()
   })
 })
 
 describe('URL state', () => {
-  it('opens the tab named in the URL and ignores unknown tab values', async () => {
-    mount('/?tab=channels')
-    expect(await screen.findByRole('heading', { name: 'Kanallar' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Kanallar' })).toHaveAttribute('aria-selected', 'true')
+  it('shows the deliveries page on its own route', async () => {
+    mount('/?tab=deliveries')
+    expect(await screen.findByRole('heading', { name: 'Gönderim geçmişi' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   })
 
   it('falls back to the policy tab for an unknown tab value', async () => {
@@ -131,7 +125,7 @@ describe('policy', () => {
 })
 
 describe('channels', () => {
-  it('lists channels in a table with status, last delivery and technical codes shown in the row', async () => {
+  it('lists channels in a table with status and last delivery, technical details in the side panel', async () => {
     vi.mocked(api.getChannels).mockResolvedValue({ items: [channel({ lastDelivery: { status: 'failed', at: '2026-10-14T10:00:00Z', errorCode: 'smtp_unavailable' } }), channel({ id: 'c-hook', kind: 'webhook', name: 'Pager', recipientVerified: null, targetDisplay: 'https://hooks.example.com/…', authentication: 'bearer', hasSecret: true })] })
     const user = userEvent.setup()
     mount()
@@ -145,9 +139,12 @@ describe('channels', () => {
     expect(pager.getByText(/https:\/\/hooks.example.com\/…/)).toBeInTheDocument()
     expect(pager.getByText('Henüz gönderim yok')).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(pager.getByText(/Gizli anahtar kayıtlı/)).toBeInTheDocument()
-    expect(mailbox.getByText('smtp_unavailable')).toBeInTheDocument()
-    expect(mailbox.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
+    expect(pager.queryByText(/Gizli anahtar kayıtlı/)).not.toBeInTheDocument()
+    expect(mailbox.queryByText('smtp_unavailable')).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^İşlemler\W+Ops mailbox$/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    expect(await screen.findByText('smtp_unavailable')).toBeInTheDocument()
+    expect(screen.getByText('Kanal kimliği')).toBeInTheDocument()
   })
 
   it('offers the secret action only for a webhook that holds a secret', async () => {
@@ -155,7 +152,7 @@ describe('channels', () => {
     mount()
     await openTab(user, 'Kanallar')
     await user.click(await screen.findByRole('button', { name: /^İşlemler\W+Ops mailbox$/ }))
-    expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Düzenle', 'Test gönder', 'Devre dışı bırak', 'Sil'])
+    expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Düzenle', 'Test gönder', 'Devre dışı bırak', 'Sil', 'Teknik ayrıntılar'])
     await user.keyboard('{Escape}')
     await user.click(await screen.findByRole('button', { name: /^İşlemler\W+Pager$/ }))
     expect(await screen.findByRole('menuitem', { name: /(?:Secret|Gizli anahtarı) temizle/ })).toBeInTheDocument()
@@ -324,7 +321,7 @@ describe('delivery history', () => {
   it('clears all delivery filters from the empty state', async () => {
     vi.mocked(api.getDeliveries).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 25 })
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await pickFilter(user, 'Durum', 'Başarısız')
     await pickFilter(user, 'Kanal türü', 'Web Kancası')
@@ -337,7 +334,7 @@ describe('delivery history', () => {
 
   it('lists deliveries in a table with status badge, attempts and error code, with technical ids shown in the row', async () => {
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     const delivery = await row('build-01')
     expect(delivery.getByText('Başarısız')).toBeInTheDocument()
@@ -352,7 +349,7 @@ describe('delivery history', () => {
   it('shows an empty state with a refresh action when there are no deliveries', async () => {
     vi.mocked(api.getDeliveries).mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 25 })
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     expect(await screen.findByText('Gönderim kaydı bulunamadı.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Yenile' }))
@@ -362,7 +359,7 @@ describe('delivery history', () => {
   it('shows an error with a retry when the deliveries cannot be loaded', async () => {
     vi.mocked(api.getDeliveries).mockRejectedValueOnce(new ApiError(503, { error: 'service_unavailable' })).mockResolvedValue({ items: [delivery()], totalCount: 1, page: 1, pageSize: 25 })
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await user.click(await screen.findByRole('button', { name: /tekrar|dene|yenile/i }))
     expect(await row('build-01')).toBeTruthy()
@@ -371,7 +368,7 @@ describe('delivery history', () => {
   it('shows deliveries as cards on small screens, view only', async () => {
     setViewport(false)
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     expect(await screen.findByRole('list', { name: 'Gönderim geçmişi' })).toBeInTheDocument()
     expect(screen.getByText(/build-01/)).toBeInTheDocument()
@@ -381,7 +378,7 @@ describe('delivery history', () => {
 
   it('sends status, kind and eventType filters and resets to page 1', async () => {
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything())
@@ -404,7 +401,7 @@ describe('delivery history', () => {
   it('pages through results', async () => {
     vi.mocked(api.getDeliveries).mockResolvedValue({ items: [delivery()], totalCount: 60, page: 1, pageSize: 25 })
     const user = userEvent.setup()
-    mount()
+    mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await screen.findByText(/build-01/)
     await user.click(screen.getByRole('button', { name: 'Sonraki' }))
@@ -413,16 +410,18 @@ describe('delivery history', () => {
 })
 
 describe('accessibility', () => {
-  it('has no axe violations on the channels and deliveries tabs', async () => {
+  it('has no axe violations on the workspace notifications and deliveries pages', async () => {
     const user = userEvent.setup()
-    const { container } = mount()
+    const first = mount()
     await screen.findByLabelText('Bildirimler etkin')
-    expect(await axeViolations(container)).toEqual([])
+    expect(await axeViolations(first.container)).toEqual([])
     await openTab(user, 'Kanallar')
     await row('Ops mailbox')
-    expect(await axeViolations(container)).toEqual([])
+    expect(await axeViolations(first.container)).toEqual([])
+    first.unmount()
+    const second = mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
     await row('build-01')
-    expect(await axeViolations(container)).toEqual([])
+    expect(await axeViolations(second.container)).toEqual([])
   })
 })

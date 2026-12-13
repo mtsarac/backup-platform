@@ -193,14 +193,14 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_policy_defaults_to_off_round_trips_and_rejects_values_outside_the_contract()
+    public async Task The_policy_defaults_to_on_round_trips_and_rejects_values_outside_the_contract()
     {
         var (world, setup) = await CreateAsync();
         await using var _ = world;
         var path = Notifications(setup) + "/policy";
 
         var initial = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
-        Assert.False(initial.GetProperty("enabled").GetBoolean());
+        Assert.True(initial.GetProperty("enabled").GetBoolean());
         Assert.Equal(NotificationEventTypes.Selectable.Count, initial.GetProperty("eventTypes").GetArrayLength());
         Assert.Equal((48, 15, 24, 30), (initial.GetProperty("staleAfterHours").GetInt32(), initial.GetProperty("agentOfflineAfterMinutes").GetInt32(),
             initial.GetProperty("reminderIntervalHours").GetInt32(), initial.GetProperty("maxNotificationsPerHour").GetInt32()));

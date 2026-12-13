@@ -28,6 +28,8 @@ public sealed class NotificationPolicy : ITenantOwned
         ChannelKinds = [NotificationChannelKind.Email, NotificationChannelKind.Webhook, NotificationChannelKind.Sms];
         MinimumSeverity = NotificationSeverity.Warning;
         RecoveryNotifications = true;
+        Enabled = true;
+        ActiveSince = BackupGuard.Timestamp(now);
         StaleAfterHours = 48;
         AgentOfflineAfterMinutes = 15;
         ReminderIntervalHours = 24;

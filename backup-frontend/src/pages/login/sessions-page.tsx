@@ -16,7 +16,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { deviceName } from './device-name'
 
 
-export function SessionsPage() {
+export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Oturumlarım'))
   const { clearAuth } = useAuth()
@@ -47,7 +47,7 @@ export function SessionsPage() {
     { key: 'lastActivityAt', header: tx('Son etkinlik'), render: session => formatDateTime(session.lastActivityAt) },
   ]
   return <div className="space-y-6">
-    <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />
+    {embedded ? <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Oturumlarım')}</h2><p className="text-sm text-muted-foreground">{tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')}</p></div><Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button></div> : <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />}
     <DataTable caption={tx('Oturumlar')} rows={sessions.data ?? []} columns={columns} keyExtractor={session => session.id}
       isPending={sessions.isPending} error={sessions.error} onRetry={() => void sessions.refetch()}
       emptyMessage={tx('Henüz etkin oturum görünmüyor.')}

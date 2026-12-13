@@ -25,6 +25,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { ApiError } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { BandwidthLimitSection } from '@/features/upload-bandwidth/bandwidth-limit-section'
 
 function JobDetail({ job }: { job: BackupJob }) {
   const large = useLargeScreen()
@@ -91,6 +92,7 @@ function JobDetail({ job }: { job: BackupJob }) {
       {!offline && reasons.includes('capacity_critical') && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
     </div>
     <JobSections job={job} initialEdit={initialEdit} />
+    <BandwidthLimitSection target={{ scope: 'job', id: job.id }} name={job.name} />
     <AgentLogs tenantId={tenantId} jobId={job.id} />
     <Link className={`inline-block text-sm ${linkClass}`} to={`${base}/backup-runs?jobId=${encodeURIComponent(job.id)}`}>{tx('Tüm denemeler')}</Link>
     <ConfirmDialog open={confirm} onClose={() => setConfirm(false)} title={tx('Korunan veriyi kaldır…')} name={job.name} pending={archive.isPending} error={archive.error} confirmLabel={tx('Korunan veriyi kaldır')} onConfirm={() => archive.mutate()} consequence={{ what: tx('Yedekleriniz silinmez; bu iş artık çalışmaz ve listede görünmez.'), who: job.name, reversible: tx('Bu işlem geri alınamaz.') }} />
