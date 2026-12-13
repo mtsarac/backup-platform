@@ -6103,8 +6103,8 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description No Content */
-                204: {
+                /** @description OK */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13088,6 +13088,10 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        CreateLocalDiskRequest: {
+            name: null | string;
+            path: null | string;
+        };
         CreateNotificationChannelRequest: {
             kind?: null | string;
             name?: null | string;
@@ -13104,10 +13108,6 @@ export interface components {
             durationHours?: null | number;
             duration?: null | string;
             reason?: null | string;
-        };
-        CreateLocalDiskRequest: {
-            name?: null | string;
-            path?: null | string;
         };
         CreateStorageConnectionRequest: {
             providerType?: null | string;
