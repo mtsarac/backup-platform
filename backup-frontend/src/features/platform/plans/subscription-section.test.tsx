@@ -46,7 +46,7 @@ const confirmByName = async () => screen.findByRole('alertdialog')
 async function pickPlan(dialog: HTMLElement, name: string) {
   const picker = within(dialog).getByRole('combobox', { name: 'Plan' })
   fireEvent.change(picker, { target: { value: name } })
-  fireEvent.click(await within(dialog).findByRole('option', { name: new RegExp(name) }))
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
   return picker
 }
 
@@ -233,12 +233,12 @@ describe('assign and change plan', () => {
     const picker = within(dialog).getByRole('combobox', { name: 'Plan' })
     fireEvent.change(picker, { target: { value: 'Kurum' } })
     await waitFor(() => expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', search: 'Kurum', page: 1, pageSize: 100 }, expect.any(AbortSignal)))
-    expect(await within(dialog).findByRole('option', { name: /Kurumsal 50/ })).toHaveTextContent('50 GB')
-    expect(within(dialog).queryByRole('option', { name: /Legacy Unlimited/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /Kurumsal 50/ })).toHaveTextContent('50 GB')
+    expect(screen.queryByRole('option', { name: /Legacy Unlimited/ })).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Sistem planlarını göster' }))
     fireEvent.click(picker)
-    expect(await within(dialog).findByRole('option', { name: /Legacy Unlimited/ })).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('option', { name: /Kurumsal 50/ }))
+    expect(await screen.findByRole('option', { name: /Legacy Unlimited/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /Kurumsal 50/ }))
     expect(picker).toHaveValue('Kurumsal 50')
     vi.mocked(api.assignSubscriptionPlan).mockResolvedValue({ outcome: 'assigned', subscription: makeSubscription({ planId: 'plan-50', planName: 'Kurumsal 50' }), previousSubscriptionId: null })
     serve(makeSubscription({ planId: 'plan-50', planName: 'Kurumsal 50', planStorageLimitBytes: 50_000_000_000, effectiveStorageLimit: { unlimited: false, bytes: 50_000_000_000, source: 'plan' } }))
@@ -248,6 +248,23 @@ describe('assign and change plan', () => {
     await userEvent.click(region.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
     expect(within(region.getByRole('region', { name: 'Teknik ayrıntılar' })).getAllByText(/50\.000\.000\.000 bayt/)[0]!).toBeVisible()
     expect(region.getAllByText('Kurumsal 50').length).toBeGreaterThan(0)
+  })
+
+  it('shows storage limit and workspace count in plan options, with a system marker for system plans', async () => {
+    serve(null)
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: 'Plan ata' }))
+    const dialog = await dialogByName()
+    const picker = within(dialog).getByRole('combobox', { name: 'Plan' })
+    fireEvent.click(picker)
+    const corporate = await screen.findByRole('option', { name: /Kurumsal 50/ })
+    expect(corporate).toHaveTextContent('50 GB')
+    expect(corporate).toHaveTextContent('çalışma alanı')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Sistem planlarını göster' }))
+    fireEvent.click(picker)
+    const legacy = await screen.findByRole('option', { name: /Legacy Unlimited/ })
+    expect(legacy).toHaveTextContent('Sistem planı')
+    expect(legacy).toHaveTextContent('Sınırsız')
   })
 
   it('blocks submitting until a plan is picked', async () => {
@@ -310,9 +327,9 @@ describe('assign and change plan', () => {
     expect(dialog).toHaveTextContent('Değiştirildi')
     expect(dialog).toHaveTextContent(/(?:Override|Özel limit) yeni plana taşınmaz/)
     fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
-    expect(await within(dialog).findByRole('option', { name: /Kurumsal 50/ })).toBeInTheDocument()
-    expect(within(dialog).queryByRole('option', { name: /^5 GB/ })).not.toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('option', { name: /Kurumsal 50/ }))
+    expect(await screen.findByRole('option', { name: /Kurumsal 50/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /^5 GB/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('option', { name: /Kurumsal 50/ }))
     serve(next, [next, old])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Planı değiştir' }))
     await waitFor(() => expect(api.assignSubscriptionPlan).toHaveBeenCalledWith('tenant-a', { planId: 'plan-50' }))
@@ -327,7 +344,7 @@ describe('assign and change plan', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Plan ata' }))
     const dialog = await dialogByName()
     fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
-    expect(await within(dialog).findByRole('option', { name: /^5 GB/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /^5 GB/ })).toBeInTheDocument()
   })
 
   it.each([

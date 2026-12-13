@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { foldSearch } from '@/features/lists/fold-search'
 import { tx, useLanguage } from '@/lib/i18n'
 import { filterControlClass } from '@/components/ui/filters'
+import { Popover, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
 export interface PickerOption {
@@ -60,14 +61,21 @@ export function SearchablePicker({ label, options, value, onChange, selectedLabe
       {value && !disabled && <button type="button" aria-label={tx("Seçimi temizle")} className="absolute inset-y-0 right-0 flex min-w-8 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
         onClick={() => { onChange(''); close(); input.current?.focus() }}><X aria-hidden="true" className="size-4" /></button>}
     </div>
-    {expanded && matches.length === 0 && <div role="status" className="absolute z-20 w-full rounded-lg border border-border bg-popover text-popover-foreground px-3 py-2 font-normal text-muted-foreground shadow-lg">{tx("Eşleşen sonuç yok")}</div>}
-    {listed && <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} onMouseDown={event => event.preventDefault()}
-      className="absolute z-20 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground py-1 font-normal text-foreground shadow-lg">
-      {matches.map((option, index) => <li key={option.value} id={`${id}-${index}`} role="option" aria-selected={option.value === value} onClick={() => pick(option)}
-        className={cn('min-h-8 px-3 py-2', index === current && 'bg-muted', option.value === value && 'font-medium')}>
-        <span className="block break-words">{option.label}</span>
-        {option.description && <span className="block break-words text-xs text-muted-foreground">{option.description}</span>}
-      </li>)}
-    </ul>}
+    <Popover open={expanded} onOpenChange={next => { if (!next) close() }}>
+      <PopoverContent anchor={input} align="start" sideOffset={4} collisionPadding={8} initialFocus={false} finalFocus={false} aria-label={tx(label)}
+        className="max-h-64 w-(--anchor-width) max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1">
+        {matches.length === 0 ? <div role="status" className="px-3 py-2 font-normal text-muted-foreground">{tx("Eşleşen sonuç yok")}</div>
+        : <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} onMouseDown={event => event.preventDefault()} className="font-normal text-foreground">
+          {matches.map((option, index) => <li key={option.value} id={`${id}-${index}`} role="option" aria-selected={option.value === value} onClick={() => pick(option)}
+            className={cn('flex min-h-8 items-start gap-2 rounded-md px-3 py-2', index === current && 'bg-muted', option.value === value && 'font-medium')}>
+            <Check aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', option.value !== value && 'invisible')} />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words">{option.label}</span>
+              {option.description && <span className="block break-words text-xs text-muted-foreground">{option.description}</span>}
+            </span>
+          </li>)}
+        </ul>}
+      </PopoverContent>
+    </Popover>
   </div>
 }

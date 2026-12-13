@@ -3704,4 +3704,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "{0} plan seçildi.": {"tr":"{0} plan seçildi.","en":"{0} plans selected."},
   "Bu planları kullanan mevcut abonelikler etkilenmez; başka bir plana taşınmaz.": {"tr":"Bu planları kullanan mevcut abonelikler etkilenmez; başka bir plana taşınmaz.","en":"Existing subscriptions using these plans are not affected and are not moved to another plan."},
   "Evet. Planları istediğiniz zaman yeniden etkinleştirebilir veya devre dışı bırakabilirsiniz.": {"tr":"Evet. Planları istediğiniz zaman yeniden etkinleştirebilir veya devre dışı bırakabilirsiniz.","en":"Yes. You can enable or disable the plans again at any time."},
+  "{0} çalışma alanı": {"tr": "{0} çalışma alanı", "en": "{0} workspaces"},
+  "Sistem planı": {"tr": "Sistem planı", "en": "System plan"},
 }
