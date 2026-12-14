@@ -85,48 +85,7 @@ PY
   SERVER=${SERVER%/}
   (( EUID == 0 )) || fail 'Run this installer as root (sudo bash).' 'Kurulumu root yetkisiyle calistirin (sudo bash).'
   case $(uname -m) in x86_64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; *) fail 'Only Linux x64 and arm64 are supported.' 'Yalnizca Linux x64 ve arm64 desteklenir.' ;; esac
-  [[ ! -e /etc/systemd/system/backup-agent.service && ! -e /opt/backup-agent ]] || fail 'A legacy install.sh agent (backup-agent.service, /opt/backup-agent) was found. Remove it first: systemctl disable --now backup-agent; rm -rf /opt/backup-agent /var/lib/backup-agent /etc/systemd/system/backup-agent.service' 'Eski install.sh ajani bulundu. Once kaldirin: systemctl disable --now backup-agent; rm -rf /opt/backup-agent /var/lib/backup-agent /etc/systemd/system/backup-agent.service'
-  identity=$state/identity/agent-identity.json
-  if [[ -e "$identity" || -L "$identity" ]]; then
-    [[ -f "$identity" && ! -L "$identity" ]] || fail 'The existing identity is invalid; nothing was changed.' 'Mevcut kimlik gecersiz; hicbir sey degistirilmedi.'
-    if python3 - "$identity" "$SERVER" <<'PY'
-import json, re, sys, urllib.parse, uuid
-def uri(value):
-    p = urllib.parse.urlsplit(value)
-    if p.scheme != 'https' or not p.hostname or p.username or p.password or p.query or p.fragment:
-        raise ValueError()
-    return (p.hostname.lower(), p.port or 443, p.path.rstrip('/'))
-def guid(value):
-    return uuid.UUID(value).int != 0
-def credential(value):
-    return (isinstance(value, dict) and guid(value['CredentialId'])
-            and isinstance(value['Secret'], str) and re.fullmatch(r'[A-Za-z0-9_-]{43}', value['Secret'])
-            and type(value['Generation']) is int and value['Generation'] > 0)
-try:
-    with open(sys.argv[1], encoding='utf-8') as f: identity = json.load(f)
-    if (identity['Version'] != 1 or not guid(identity['AgentId']) or not guid(identity['InstallationId'])
-            or not credential(identity['Current']) or (identity.get('Pending') is not None
-            and (not credential(identity['Pending']) or identity['Pending']['Generation'] != identity['Current']['Generation'] + 1))):
-        raise ValueError()
-    sys.exit(0 if uri(identity['ServerUri']) == uri(sys.argv[2]) else 2)
-except (OSError, ValueError, KeyError, TypeError, AttributeError):
-    sys.exit(1)
-PY
-    then
-      [[ -x $base/current/BackupPlatform.Agent.Host && -f /etc/systemd/system/$unit.service ]] || fail 'The existing agent installation is incomplete; nothing was changed.' 'Mevcut ajan kurulumu eksik; hicbir sey degistirilmedi.'
-      provision_mtls
-      systemctl restart $unit.service
-      systemctl is-active --quiet $unit.service || fail "The service did not start; see journalctl -u $unit." "Hizmet baslamadi; journalctl -u $unit komutuna bakin."
-      text 'Existing agent verified and service started; enrollment token was not used.' 'Mevcut ajan dogrulandi ve hizmet baslatildi; kayit anahtari kullanilmadi.'; printf '\n'
-      exit 0
-    else
-      status=$?
-      if [[ "$status" == 2 ]]; then
-        fail 'The existing agent belongs to a different server; nothing was changed.' 'Mevcut ajan farkli bir sunucuya ait; hicbir sey degistirilmedi.'
-      fi
-      fail 'The existing identity is invalid; nothing was changed.' 'Mevcut kimlik gecersiz; hicbir sey degistirilmedi.'
-    fi
-  fi
+  [[ ! -e "$state/identity/agent-identity.json" && ! -L "$state/identity/agent-identity.json" ]] || fail 'An agent identity already exists; uninstall the agent with --remove-identity first.' 'Bir ajan kimligi zaten var; once --remove-identity ile ajani kaldirin.'
   WORK=$(mktemp -d /tmp/backup-agent-install.XXXXXXXX)
   chmod 755 "$WORK"; umask 022
   text 'Downloading and validating the agent package...' 'Ajan paketi indiriliyor ve dogrulaniyor...'; printf '\n'
@@ -206,6 +165,7 @@ set_names
 rendered=$(mktemp)
 [[ "$payload" = /* && -x "$payload/BackupPlatform.Agent.Host" ]] || { printf 'A published Linux agent directory is required.\n' >&2; exit 1; }
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}$ ]] || { printf 'Use a canonical numeric release version.\n' >&2; exit 1; }
+[[ ! -e $base && ! -L $base ]] || { printf 'An agent installation already exists; uninstall it first.\n' >&2; exit 1; }
 command -v systemctl >/dev/null
 command -v runuser >/dev/null
 if ! getent group $account >/dev/null; then groupadd --system $account; fi

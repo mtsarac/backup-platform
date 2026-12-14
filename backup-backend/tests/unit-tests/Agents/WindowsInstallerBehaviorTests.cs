@@ -57,18 +57,6 @@ public sealed class WindowsInstallerBehaviorTests
         return output.Trim();
     }
 
-    [PowerShellTheory]
-    [InlineData("", "1.0.0", "", "https://backup.example", "install")]
-    [InlineData("1.0.0", "1.0.0", "https://backup.example/", "https://backup.example", "rerun")]
-    [InlineData("1.0.0", "1.0.0", "", "https://backup.example", "rerun")]
-    [InlineData("1.0.0", "1.0.1", "https://backup.example", "https://BACKUP.example/", "upgrade")]
-    [InlineData("1.0.0", "1.0.1", "", "https://backup.example", "upgrade")]
-    [InlineData("1.0.2", "1.0.0", "https://backup.example", "https://backup.example", "rerun")]
-    [InlineData("1.0.0", "1.0.1", "https://backup.example", "https://other.example", "wrong-server")]
-    [InlineData("1.0.0", "1.0.0", "https://backup.example", "https://backup.example:8443", "wrong-server")]
-    public void Install_plan_keeps_the_identity_upgrades_only_forward_and_refuses_a_different_server(string installed, string package, string installedServer, string requested, string expected) =>
-        Assert.Equal(expected, Run($"Get-InstallPlan '{installed}' '{package}' '{installedServer}' '{requested}'"));
-
     [PowerShellFact]
     public void UpdateTrustPrefersExplicitThenSavedThenPackagedKeys()
     {

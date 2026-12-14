@@ -3,9 +3,9 @@
 ;   ISCC.exe /DAppVersion=1.2.3 /DFileVersion=1.2.3.0 [/Fbackup-agent-win-x64-setup-1.2.3] BackupAgentSetup.iss
 ;
 ; The wizard asks only for the one-time enrollment key and the computer name, then runs the existing ..\install.ps1 non-interactively.
-; Command line: /Key=<key> /Name=<computer name> for silent runs. Running it on a computer that already has the agent keeps the identity
-; (the key is not used) and upgrades a newer version; a different server stops with a nonzero exit code and the reason in the /LOG file.
-; /REPLACEEXISTING=1 is the explicit purge: it removes the installed agent and its identity and enrolls again with the key.
+; Command line: /Key=<key> /Name=<computer name> for silent runs. Running it on a computer that already has the agent stops
+; with a nonzero exit code and the reason in the /LOG file; /REPLACEEXISTING=1 is the explicit purge: it removes the
+; installed agent and its identity and enrolls again with the key.
 ; It writes no installation logic of its own. The server address is not asked: the backend appends it to the file when it serves it
 ; (see AgentDistributionEndpoints.SetupTrailerPrefix), and this wizard reads it back from its own file.
 #ifndef AppVersion
