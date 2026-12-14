@@ -1,21 +1,29 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import type { LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 
 interface KpiCardProps {
   label: string
   value: ReactNode
   hint?: ReactNode
+  icon?: LucideIcon
+  to?: string
   className?: string
 }
 
-export function KpiCard({ label, value, hint, className }: KpiCardProps) {
+export function KpiCard({ label, value, hint, icon: Icon, to, className }: KpiCardProps) {
   useLanguage()
-  return (
-    <Card padding="lg" className={className}>
-      <div className="text-xl font-semibold tabular-nums text-foreground">{value}</div>
-      <div className="mt-1 text-sm text-muted-foreground">{tx(label)}</div>
-      {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
-    </Card>
-  )
+  const body = <>
+    <div className="flex items-center justify-between gap-3">
+      <div className="text-sm font-medium text-muted-foreground">{tx(label)}</div>
+      {Icon && <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+    </div>
+    <div className="mt-2 text-3xl font-semibold tabular-nums text-foreground">{value}</div>
+    {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
+  </>
+  if (to) return <Card as={Link} to={to} padding="lg" className={cn('block cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring', className)}>{body}</Card>
+  return <Card padding="lg" className={className}>{body}</Card>
 }

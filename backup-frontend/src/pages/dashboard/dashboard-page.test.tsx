@@ -347,6 +347,35 @@ describe('cards', () => {
   })
 })
 
+describe('stat cards', () => {
+  it('puts the label and icon on top, the large value under them and the hint last, on a whole-card link to the current list', async () => {
+    mount()
+    const card = await screen.findByRole('link', { name: /Korunan veriler/ })
+    expect(card).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs?status=current')
+    const label = within(card).getByText('Korunan veriler')
+    const value = within(card).getByText('1', { exact: true })
+    const hint = within(card).getByText('1 güncel')
+    expect(label.compareDocumentPosition(value)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(value.compareDocumentPosition(hint)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(value).toHaveClass('text-3xl')
+    const icon = card.querySelector('svg')
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+    expect(label.compareDocumentPosition(icon!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(card).not.toHaveClass('h-full')
+  })
+  it.each([
+    ['Dikkat gerekiyor', '/tenants/tenant-a/backup-jobs?status=attention'],
+    ['İlk yedek bekliyor', '/tenants/tenant-a/backup-jobs?status=first'],
+  ])('links the %s card to its filtered job list', async (label, href) => {
+    mount()
+    const card = await screen.findByRole('link', { name: new RegExp(label) })
+    expect(card).toHaveAttribute('href', href)
+    expect(card).toHaveClass('cursor-pointer')
+    card.focus()
+    expect(card).toHaveFocus()
+  })
+})
+
 describe('no jobs', () => {
   beforeEach(() => { jobs = []; healths = [] })
 
