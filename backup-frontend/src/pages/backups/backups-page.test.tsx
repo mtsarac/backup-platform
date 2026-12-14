@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { render } from '@/test/render'
 import { searchFor } from '@/test/search'
+import { pickDay } from '@/test/pick-day'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,13 +19,14 @@ const pick = async (name: string, option: string) => {
   await userEvent.click(await screen.findByRole('button', { name: option }))
 }
 
+
 const state = vi.hoisted(() => ({
   filters: [] as BackupRunFilters[],
   page: undefined as BackupRunPage | undefined,
 }))
 vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOriginal<typeof import('@tanstack/react-query')>(), useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
-vi.mock('@/features/backups/hooks', () => ({ useBackups: (filters: BackupRunFilters) => { state.filters.push(filters); return { data: state.page, isPending: false, isFetching: false, error: null } } }))
+vi.mock('@/features/backups/use-history-page', () => ({ useHistoryPage: (args: { runFilters: BackupRunFilters; page: number; pageSize: number; includeBackups: boolean; includeRestores: boolean }) => { state.filters.push(args.runFilters); const base = state.page?.items ?? []; const total = state.page?.totalCount ?? 0; const prefix = args.includeBackups && args.includeRestores && args.page > 1 ? Math.min(args.page * args.pageSize, total) : 0; const runs = prefix > base.length && base.length ? Array.from({ length: prefix }, (_, i) => ({ ...base[i % base.length]!, id: `${base[i % base.length]!.id}-${i}` })) : base; return { data: { runs, restores: [], runsTotal: total, restoresTotal: 0 }, isPending: false, isFetching: false, error: null, refetch: vi.fn() } } }))
 vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [{ id: 'job-id', name: 'Günlük SQL yedeği' }, { id: 'old-job', name: 'Eski iş', archivedAt: '2026-10-01T00:00:00Z' }], isPending: false, error: null }) }))
 vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => { const { id } = useParams(); return <p>detail {id}</p> } }))
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [{ agentId: 'agent-id', hostName: 'SQL ajanı' }], isPending: false, error: null }) }))
@@ -38,7 +40,7 @@ beforeEach(() => {
 describe('run history filters and pagination', () => {
   it('names the backup history table and has no accessibility violations', async () => {
     const { container } = render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    expect(screen.getByRole('table', { name: 'Yedeklemeler' })).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: /^Yedeklemeler/ })).toBeInTheDocument()
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(result.violations).toEqual([])
   })
@@ -61,7 +63,7 @@ describe('run history filters and pagination', () => {
     ['DeleteFailed', 'Silme başarısız'],
     ['Deleted', 'Silindi'],
     ['Available', null],
-  ])('shows backup file details and deletion state %s on a successful run', (stateName, note) => {
+  ])('shows the backup file size on a successful run %s, with copy and retention facts left to the detail sheet', (stateName, _note) => {
     const run = makeRun({ status: 'Succeeded' })
     run.attempts[0]!.artifacts = [{
       id: 'artifact-id', sizeBytes: 2_000_000_000, sourceChecksum: '', artifactChecksum: '', checksumAlgorithm: '',
@@ -73,10 +75,12 @@ describe('run history filters and pagination', () => {
     state.page = { items: [run], totalCount: 1, page: 1, pageSize: 25 }
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
     const row = within(screen.getAllByRole('row')[1]!)
-    expect(row.getByText(/2 GB · 2 doğrulanmış kopya/)).toBeInTheDocument()
-    expect(row.getByText(/Saklama sonu:/)).toBeInTheDocument()
-    if (note) expect(row.getByText(note)).toBeInTheDocument()
-    else expect(row.queryByText('Silme bekliyor')).not.toBeInTheDocument()
+    expect(row.getByText('2 GB')).toBeInTheDocument()
+    expect(row.queryByText(/doğrulanmış kopya/)).not.toBeInTheDocument()
+    expect(row.queryByText(/Saklama sonu:/)).not.toBeInTheDocument()
+    expect(row.queryByText('Silme bekliyor')).not.toBeInTheDocument()
+    expect(row.queryByText('Silme başarısız')).not.toBeInTheDocument()
+    expect(row.queryByText('Silindi')).not.toBeInTheDocument()
   })
 
   it('submits all filters to query hook, resets page on change, and clears filters', async () => {
@@ -86,26 +90,30 @@ describe('run history filters and pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
     expect(state.filters.at(-1)?.page).toBe(2)
     await pick('Durum', 'Başarısız')
-    await pick('İş', 'Günlük SQL yedeği')
+    await userEvent.click(screen.getAllByRole('button', { name: /^İş/ })[0]!)
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Günlük SQL yedeği' })).at(-1)!)
     await pick('Yedekleme bilgisayarı', 'SQL ajanı')
-    fireEvent.change(screen.getByLabelText('Oluşturulma başlangıcı'), { target: { value: '2026-10-01' } })
-    fireEvent.change(screen.getByLabelText('Oluşturulma sonu'), { target: { value: '2026-10-06' } })
+    await pickDay('Oluşturulma başlangıcı', '2026-10-01', /^1 Ekim 2026/)
+    await pickDay('Oluşturulma sonu', '2026-10-06', /^6 Ekim 2026/)
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25, status: 'Failed', jobId: 'job-id', agentId: 'agent-id', from: dateFilterInstant('2026-10-01'), to: dateFilterInstant('2026-10-06', true) })
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(screen.getByLabelText('Oluşturulma başlangıcı')).toHaveValue('')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
   })
 
-  it('shows job, result, start time and duration, with the job linking to the run and no raw ids', () => {
+  it('shows time, job, computer, kind, result, size and duration, with the job opening the run and no raw ids', () => {
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    for (const name of ['İş', 'Durum', 'Yedek dosyası', 'Oluşturulma', 'Başlangıç', 'Süre']) {
+    for (const name of ['Tarih', 'Başlık', 'Bilgisayar', 'Tür', 'Durum', 'Boyut', 'Süre']) {
       expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
     }
-    expect(screen.getAllByRole('columnheader')).toHaveLength(6)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(7)
     const row = within(screen.getAllByRole('row')[1]!)
-    expect(row.getByRole('link', { name: 'Günlük SQL yedeği' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-id')
+    expect(row.getByRole('button', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
     expect(row.getByText('Çalışıyor')).toBeInTheDocument()
-    expect(row.getAllByText(/önce/)).toHaveLength(2)
+    expect(row.getByText('Yedekleme')).toBeInTheDocument()
+    expect(row.getByText('SQL ajanı')).toBeInTheDocument()
+    expect(screen.getAllByRole('row')[1]!.querySelector('time')?.textContent).toMatch(/\d{1,2} Eki 2026 \d{2}:\d{2}/)
+    expect(screen.getAllByRole('row')[1]!.querySelector('time')?.getAttribute('title')).toMatch(/önce|sonra/)
     expect(screen.queryByText('job-id')).not.toBeInTheDocument()
     expect(screen.queryByText('agent-id')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
@@ -122,13 +130,13 @@ describe('run history filters and pagination', () => {
     expect(screen.queryByText('Uygulama · SQL ajanı')).not.toBeInTheDocument()
   })
 
-  it('on a phone shows each run as a card with the job, result, start time and duration', () => {
+  it('on a phone shows each entry as a card with the job, result, time and duration', () => {
     setViewport(false)
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
     const card = within(screen.getByRole('listitem'))
-    expect(card.getByRole('link', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
+    expect(card.getByRole('button', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
     expect(card.getByText('Çalışıyor')).toBeInTheDocument()
-    expect(card.getAllByRole('term').map((term) => term.textContent)).toEqual(['Yedek dosyası', 'Oluşturulma', 'Başlangıç', 'Süre'])
+    expect(card.getAllByRole('term').map((term) => term.textContent)).toEqual(['Tarih', 'Bilgisayar', 'Tür', 'Boyut', 'Süre'])
   })
 
   it('on a phone clears an empty filtered history from its filters and restores the first-run action', async () => {
@@ -169,7 +177,7 @@ describe('run history URL state', () => {
     mountAt('/?jobId=job-id&agentId=agent-id&trigger=Retry&from=2026-10-01&to=2026-10-06&page=2')
     expect(state.filters.at(-1)).toEqual({ page: 2, pageSize: 25, jobId: 'job-id', agentId: 'agent-id', from: dateFilterInstant('2026-10-01'), to: dateFilterInstant('2026-10-06', true) })
     expect(screen.getAllByRole('button', { name: /^İş/ })[0]).toHaveTextContent('Günlük SQL yedeği')
-    expect(screen.getByLabelText('Oluşturulma başlangıcı')).toHaveValue('2026-10-01')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('1 Eki 2026 - 6 Eki 2026')
   })
 
   it('ignores a status, trigger or date that is not a real value instead of sending it to the server', () => {
@@ -185,16 +193,14 @@ describe('run history URL state', () => {
   ])('ignores invalid URL day %s in both date filters', (day) => {
     mountAt(`/?from=${encodeURIComponent(day)}&to=${encodeURIComponent(day)}`)
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(screen.getByLabelText('Oluşturulma başlangıcı')).toHaveValue('')
-    expect(screen.getByLabelText('Oluşturulma sonu')).toHaveValue('')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
   })
 
   it.each(['2024-02-29', '2000-02-29'])('uses valid leap day %s from the URL without changing the calendar day', (day) => {
     mountAt(`/?from=${day}&to=${day}`)
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25, from: dateFilterInstant(day), to: dateFilterInstant(day, true) })
-    expect(screen.getByLabelText('Oluşturulma başlangıcı')).toHaveValue(day)
-    expect(screen.getByLabelText('Oluşturulma sonu')).toHaveValue(day)
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent(day.slice(0, 4) === '2000' ? '29 Şub 2000 - 29 Şub 2000' : '29 Şub 2024 - 29 Şub 2024')
   })
 
   it('writes every filter and page change to the URL; changing a filter drops the page and clearing empties the URL', async () => {
@@ -203,7 +209,7 @@ describe('run history URL state', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/?page=2')
     await pick('Durum', 'Başarısız')
     expect(screen.getByTestId('location')).toHaveTextContent('/?status=Failed')
-    fireEvent.change(screen.getByLabelText('Oluşturulma başlangıcı'), { target: { value: '2026-10-01' } })
+    await pickDay('Oluşturulma başlangıcı', '2026-10-01', /^1 Ekim 2026/)
     expect(screen.getByTestId('location')).toHaveTextContent('/?status=Failed&from=2026-10-01')
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
@@ -214,26 +220,25 @@ describe('run history search, sorting and paging', () => {
   const mountAt = (url: string) => render(<MemoryRouter initialEntries={[url]}><BackupsPage /><LocationProbe /></MemoryRouter>)
   const header = (name: string) => screen.getByRole('columnheader', { name })
   const location = () => screen.getByTestId('location')
-  const sortHeaders = ['İş', 'Durum', 'Yedek dosyası', 'Başlangıç', 'Süre']
+  const sortHeaders = ['Başlık', 'Durum', 'Boyut', 'Süre']
 
-  it('asks for the newest runs first without sending a sort, and shows that order on the Oluşturulma column', () => {
+  it('asks for the newest runs first without sending a sort, and shows that order on the Tarih column', () => {
     mountAt('/')
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(header('Oluşturulma')).toHaveAttribute('aria-sort', 'descending')
+    expect(header('Tarih')).toHaveAttribute('aria-sort', 'descending')
     for (const name of sortHeaders) expect(header(name)).toHaveAttribute('aria-sort', 'none')
   })
 
   it('on a phone the Sırala select shows the real default order', () => {
     setViewport(false)
     mountAt('/')
-    expect(screen.getByRole('combobox', { name: 'Sırala' })).toHaveTextContent('Oluşturulma, azalan')
+    expect(screen.getByRole('combobox', { name: 'Sırala' })).toHaveTextContent('Tarih, azalan')
   })
 
   it.each([
-    ['İş', 'jobName', 'asc'],
+    ['Başlık', 'jobName', 'asc'],
     ['Durum', 'status', 'asc'],
-    ['Yedek dosyası', 'size', 'asc'],
-    ['Başlangıç', 'startedAt', 'desc'],
+    ['Boyut', 'size', 'asc'],
     ['Süre', 'duration', 'asc'],
   ])('the %s header sorts by %s, %s first, and the next click reverses it', (name, field, first) => {
     mountAt('/?page=2')
@@ -246,11 +251,10 @@ describe('run history search, sorting and paging', () => {
     expect(header(name)).toHaveAttribute('aria-sort', first === 'asc' ? 'descending' : 'ascending')
   })
 
-  it('the Başlangıç header sorts by the start time it shows, not by the creation time', () => {
+  it('the Tarih header sorts by the creation time it shows', () => {
     mountAt('/')
-    fireEvent.click(within(header('Başlangıç')).getByRole('button'))
-    expect(state.filters.at(-1)?.sort).toBe('startedAt')
-    expect(state.filters.at(-1)?.sort).not.toBe('createdAt')
+    fireEvent.click(within(header('Tarih')).getByRole('button'))
+    expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25, sort: 'createdAt', dir: 'asc' })
   })
 
   it('searches the runs, keeps the filters and goes back to the first page', () => {
@@ -279,7 +283,7 @@ describe('run history search, sorting and paging', () => {
   it('a direction alone in the URL sorts the default field and an unknown sort is ignored', () => {
     mountAt('/?sort=password&dir=sideways')
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(header('Oluşturulma')).toHaveAttribute('aria-sort', 'descending')
+    expect(header('Tarih')).toHaveAttribute('aria-sort', 'descending')
     for (const name of sortHeaders) expect(header(name)).toHaveAttribute('aria-sort', 'none')
   })
 
@@ -310,12 +314,11 @@ describe('run history search, sorting and paging', () => {
 describe('history side panel', () => {
   const mountRun = (url: string) => render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/backup-runs" element={<BackupsPage />} /><Route path="/backup-runs/:id" element={<BackupsPage />} /></Routes></MemoryRouter>)
 
-  it('opens the selected attempt beside the list, keeps the filters in the row links and marks the open row', () => {
+  it('opens the selected attempt beside the list and marks the open row', () => {
     mountRun('/backup-runs/run-id?status=Succeeded')
     expect(screen.getByRole('region', { name: 'Yedekleme denemesi' })).toHaveTextContent('detail run-id')
-    expect(screen.getByRole('link', { name: 'Günlük SQL yedeği' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Günlük SQL yedeği' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-id?status=Succeeded')
-    expect(screen.queryByRole('columnheader', { name: 'Başlangıç' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Günlük SQL yedeği' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('columnheader', { name: 'Tarih' })).not.toBeInTheDocument()
   })
 
   it('shows no panel without a selected attempt', () => {

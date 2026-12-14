@@ -25,6 +25,16 @@ export function formatDateTime(value: string | number | Date | null | undefined,
   return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) : fallback
 }
 
+export function formatDay(value: string | number | Date | null | undefined): string {
+  const date = toDate(value)
+  return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'full' }).format(date) : MISSING
+}
+
+export function formatDateOnly(value: string | number | Date | null | undefined, fallback = MISSING): string {
+  const date = toDate(value)
+  return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(date) : fallback
+}
+
 const relativeUnits: readonly [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 86_400], ['month', 30 * 86_400], ['day', 86_400], ['hour', 3600], ['minute', 60], ['second', 1],
 ]

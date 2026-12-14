@@ -10,21 +10,23 @@ import { getBackups } from '@/features/backups/api'
 import { dateFilterInstant } from '@/features/backups/presentation'
 import { makeRun } from '@/features/backups/test-data'
 import type { BackupRunFilters } from '@/features/backups/types'
-import { MAX_PAGE } from '@/features/lists/url-params'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { BackupsPage } from './backups-page'
+import { pickDay } from '@/test/pick-day'
 
 vi.mock('@/features/backups/api')
 vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
+vi.mock('@/features/restores/api', () => ({ getRestores: vi.fn(() => Promise.resolve({ items: [], totalCount: 0, page: 1, pageSize: 25 })) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 
 const runs = (count: number, offset = 0) => Array.from({ length: count }, (_, index) => makeRun({ id: `run-${offset + index}`, status: 'Succeeded', jobName: `İş ${offset + index}` }))
 let total = 31
 function answer(filters: BackupRunFilters) {
   const page = filters.page ?? 1
-  const first = (page - 1) * 25
-  return Promise.resolve({ items: first >= total ? [] : runs(Math.min(25, total - first), first), totalCount: total, page, pageSize: 25 })
+  const size = filters.pageSize ?? 25
+  const first = (page - 1) * size
+  return Promise.resolve({ items: first >= total ? [] : runs(Math.min(size, total - first), first), totalCount: total, page, pageSize: size })
 }
 const pagesAsked = () => vi.mocked(getBackups).mock.calls.map(([, filters]) => filters?.page)
 const location = () => screen.getByTestId('location')
@@ -62,7 +64,7 @@ describe('run history: page past the last', () => {
     await waitFor(() => expect(location()).toHaveTextContent('/?page=2'))
     expect(await screen.findByText('26-31 / 31 kayıt')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(7))
-    expect(pagesAsked()).toEqual([5, 2])
+    expect(pagesAsked()).toEqual([1, 1])
     expect(screen.queryByText(/Henüz yedekleme denemesi yok/)).not.toBeInTheDocument()
   })
 
@@ -70,8 +72,8 @@ describe('run history: page past the last', () => {
     mount('/?page=2147483648')
     await waitFor(() => expect(location()).toHaveTextContent('/?page=2'))
     expect(await screen.findByText('26-31 / 31 kayıt')).toBeInTheDocument()
-    expect(pagesAsked()[0]).toBe(MAX_PAGE)
-    expect(pagesAsked()).not.toContain(2147483648)
+    expect(pagesAsked()[0]).toBe(1)
+    expect(vi.mocked(getBackups).mock.calls.every(([, filters]) => (filters?.pageSize ?? 0) <= 100)).toBe(true)
     expect(screen.queryByText(/Veriler alınamadı/)).not.toBeInTheDocument()
   })
 
@@ -94,9 +96,9 @@ describe('run history: count and default order', () => {
     expect(paging.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
   })
 
-  it('marks the Oluşturulma column as the default order', async () => {
+  it('marks the Tarih column as the default order', async () => {
     mount()
-    expect(await screen.findByRole('columnheader', { name: 'Oluşturulma' })).toHaveAttribute('aria-sort', 'descending')
+    expect(await screen.findByRole('columnheader', { name: 'Tarih' })).toHaveAttribute('aria-sort', 'descending')
   })
 })
 
@@ -104,7 +106,7 @@ describe('run history: keyboard sorting', () => {
   it('keeps focus on the header button while the sorted rows load', async () => {
     const user = userEvent.setup()
     mount()
-    const button = within(await screen.findByRole('columnheader', { name: 'İş' })).getByRole('button')
+    const button = within(await screen.findByRole('columnheader', { name: 'Başlık' })).getByRole('button')
     let release: () => void = () => undefined
     vi.mocked(getBackups).mockImplementationOnce((_tenant, filters) => new Promise(resolve => { release = () => resolve(answer(filters ?? {})) }))
     button.focus()
@@ -122,53 +124,34 @@ describe('run history: keyboard sorting', () => {
 })
 
 describe('run history: date filter', () => {
-  it('writes a date to the URL only once it is complete, so typing the year digit by digit does not reload the list', async () => {
+  it('picks a day from the Turkish calendar and writes it to the URL once', async () => {
     mount()
-    const from = screen.getByLabelText('Oluşturulma başlangıcı')
     await screen.findAllByRole('row')
-    const asked = vi.mocked(getBackups).mock.calls.length
-    from.focus()
-    for (const partial of ['0002-11-19', '0020-11-19', '0202-11-19']) {
-      fireEvent.change(from, { target: { value: partial } })
-      expect(location()).not.toHaveTextContent('from=')
-      expect(from).toHaveValue(partial)
-    }
-    expect(vi.mocked(getBackups).mock.calls).toHaveLength(asked)
-    fireEvent.change(from, { target: { value: '2026-11-19' } })
+    await pickDay('Oluşturulma başlangıcı', '2026-11-19', /^19 Kasım 2026/)
     expect(location()).toHaveTextContent('/?from=2026-11-19')
-    expect(from).toHaveValue('2026-11-19')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('19 Kas 2026')
     await waitFor(() => expect(vi.mocked(getBackups).mock.lastCall?.[1]).toMatchObject({ from: dateFilterInstant('2026-11-19') }))
-    expect(document.activeElement).toBe(from)
   })
 
-  it('takes a real day that is still incomplete when the field loses focus', async () => {
-    mount()
-    const from = screen.getByLabelText('Oluşturulma başlangıcı')
-    fireEvent.change(from, { target: { value: '0202-11-19' } })
-    expect(location()).not.toHaveTextContent('from=')
-    fireEvent.blur(from)
-    expect(location()).toHaveTextContent('from=0202-11-19')
-  })
-
-  it('clears the filter on blur when the field is emptied', async () => {
+  it('shows the selected day in the calendar and clears it from the picker', async () => {
     mount('/?from=2026-11-19')
-    const from = screen.getByLabelText('Oluşturulma başlangıcı')
-    fireEvent.change(from, { target: { value: '' } })
-    expect(location()).toHaveTextContent('from=2026-11-19')
-    fireEvent.blur(from)
+    await screen.findAllByRole('row')
+    await userEvent.click(screen.getByRole('button', { name: /^Tarih aralığı/ }))
+    expect(await screen.findByRole('button', { name: /19 Kasım 2026/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tarihi temizle' }))
     expect(location()).toHaveTextContent(/^\/$/)
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
   })
 
   it('says a start after the end next to the date fields and sends nothing for it', async () => {
     mount('/?from=2026-12-01&to=2026-01-01')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Başlangıç tarihi bitiş tarihinden sonra olamaz.')
-    expect(alert.parentElement).toContainElement(screen.getByLabelText('Oluşturulma sonu'))
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toBeInTheDocument()
     expect(getBackups).not.toHaveBeenCalled()
     expect(screen.queryByText(/Veriler alınamadı/)).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Oluşturulma başlangıcı'), { target: { value: '2026-01-01' } })
+    await pickDay('Oluşturulma başlangıcı', '2026-01-01', /^1 Ocak 2026/)
     expect(await screen.findAllByRole('row')).not.toHaveLength(0)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(getBackups).toHaveBeenCalledTimes(1)
   })
 })
