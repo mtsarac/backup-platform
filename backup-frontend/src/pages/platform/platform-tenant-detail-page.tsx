@@ -1,6 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { CalendarClock, Monitor, Users } from 'lucide-react'
 import { KpiCard } from '@/components/data/kpi-card'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -130,7 +131,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
     <Tabs label={tx("Tenant bölümleri")} idPrefix="tenant" value={tab} items={tabs} onChange={(value) => update({ tab: value })} />
     <div role="tabpanel" id={`tenant-panel-${tab}`} aria-labelledby={`tenant-tab-${tab}`} className="space-y-6">
       {tab === 'summary' && <>
-        <div className="grid gap-4 sm:grid-cols-3"><KpiCard label={tx("Kişiler")} value={tenant.memberCount} /><KpiCard label={tx("Yedekleme bilgisayarları")} value={tenant.agents.total} /><KpiCard label={tx("Etkin yedekleme işleri")} value={tenant.enabledBackupJobs} /></div>
+        <div className="grid items-start gap-4 sm:grid-cols-3"><KpiCard icon={Users} to={`${platformPaths.tenant(tenant.tenantId)}?tab=people`} label={tx("Kişiler")} value={tenant.memberCount} /><KpiCard icon={Monitor} to={platformPaths.agents(tenant.tenantId)} label={tx("Yedekleme bilgisayarları")} value={tenant.agents.total} /><KpiCard icon={CalendarClock} to={`/tenants/${encodeURIComponent(tenant.tenantId)}/backup-jobs`} label={tx("Etkin yedekleme işleri")} value={tenant.enabledBackupJobs} /></div>
         {large && <RenameForm key={tenant.name} tenantId={tenant.tenantId} name={tenant.name} />}
         <RecentAudit tenantId={tenant.tenantId} />
         {large && <TenantDeletionSection tenantId={tenant.tenantId} tenantName={tenant.name} />}

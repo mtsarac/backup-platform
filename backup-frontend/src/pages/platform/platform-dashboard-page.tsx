@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { AlertTriangle, ChevronRight } from 'lucide-react'
+import { AlertTriangle, Building2, CalendarClock, ChevronRight, Monitor, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { KpiCard } from '@/components/data/kpi-card'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -40,11 +40,11 @@ export function PlatformDashboardPage() {
             </p>
           : <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>)}
         <DashboardAttention data={data} />
-        <div className="grid gap-4 grid-cols-2 xl:grid-cols-4">
-          <Link to={platformPaths.tenants} className="block rounded-lg"><KpiCard label={tx("Çalışma alanları")} value={data.tenants} className="h-full hover:bg-muted" /></Link>
-          <Link to={platformPaths.users} className="block rounded-lg"><KpiCard label={tx("Kullanıcılar")} value={data.users} className="h-full hover:bg-muted" /></Link>
-          <Link to={platformPaths.agents()} className="block rounded-lg"><KpiCard label={tx("Yedekleme bilgisayarları")} value={data.agents.total} hint={tx("{0} çevrimiçi · {1} iptal edilmiş", { "0": data.agents.online, "1": data.agents.revoked })} className="h-full hover:bg-muted" /></Link>
-          <KpiCard label={tx("Etkin yedekleme işleri")} value={data.enabledBackupJobs} />
+        <div className="grid items-start gap-4 grid-cols-2 xl:grid-cols-4">
+          <KpiCard icon={Building2} to={platformPaths.tenants} label={tx("Çalışma alanları")} value={data.tenants} />
+          <KpiCard icon={Users} to={platformPaths.users} label={tx("Kullanıcılar")} value={data.users} />
+          <KpiCard icon={Monitor} to={platformPaths.agents()} label={tx("Yedekleme bilgisayarları")} value={data.agents.total} hint={tx("{0} çevrimiçi · {1} iptal edilmiş", { "0": data.agents.online, "1": data.agents.revoked })} />
+          <KpiCard icon={CalendarClock} label={tx("Etkin yedekleme işleri")} value={data.enabledBackupJobs} />
         </div>
         <DashboardQuotaAttention />
         <DashboardStorage />

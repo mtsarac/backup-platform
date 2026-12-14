@@ -226,6 +226,20 @@ it.each([
   expect(location()).toHaveTextContent(/status=/)
 })
 
+it.each([
+  ['current', ['Güncel iş']],
+  ['attention', ['Dikkatli iş']],
+  ['first', ['Yeni iş']],
+])('opens filtered to %s from the URL, as the dashboard stat cards link here', async (key, expected) => {
+  vi.mocked(getBackupJobs).mockResolvedValue(statusJobs())
+  health = [{ ...critical, jobId: 'job-attention' }]
+  neverSucceeded = ['job-first']
+  succeeded = { 'job-manual': '2026-11-01T00:00:00Z' }
+  mount(`/tenants/tenant-a/backup-jobs?status=${key}`)
+  await ready()
+  expect(names().toSorted()).toEqual(expected.toSorted())
+})
+
 it('offers the computer filter only with more than one computer, and filters by it', async () => {
   const single = mount()
   await ready()

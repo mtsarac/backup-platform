@@ -77,3 +77,38 @@ describe('platform dashboard status', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 })
+
+describe('stat cards', () => {
+  it.each([
+    ['Çalışma alanları', '/platform/tenants'],
+    ['Kullanıcılar', '/platform/users'],
+    ['Yedekleme bilgisayarları', '/platform/agents'],
+  ])('links the %s card to its list, pointer cursor and keyboard focus included', async (label, href) => {
+    renderPlatform(<PlatformDashboardPage />)
+    const card = await screen.findByRole('link', { name: new RegExp(label) })
+    expect(card).toHaveAttribute('href', href)
+    expect(card).toHaveClass('cursor-pointer')
+    expect(card).not.toHaveClass('h-full')
+    card.focus()
+    expect(card).toHaveFocus()
+  })
+
+  it('puts label and icon on top, the large value under them and the agents hint last', async () => {
+    renderPlatform(<PlatformDashboardPage />)
+    const card = await screen.findByRole('link', { name: /Yedekleme bilgisayarları/ })
+    const label = within(card).getByText('Yedekleme bilgisayarları')
+    const value = within(card).getByText('10', { exact: true })
+    const hint = within(card).getByText(/çevrimiçi/)
+    expect(label.compareDocumentPosition(value)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(value.compareDocumentPosition(hint)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(value).toHaveClass('text-3xl')
+    expect(card.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(label.compareDocumentPosition(card.querySelector('svg')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('keeps the enabled jobs card linkless because no platform job list exists', async () => {
+    renderPlatform(<PlatformDashboardPage />)
+    expect(await screen.findByText('Etkin yedekleme işleri')).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Etkin yedekleme işleri/ })).not.toBeInTheDocument()
+  })
+})

@@ -116,6 +116,14 @@ describe('platform tenant detail', () => {
     expect(screen.getByRole('searchbox', { name: 'Üye ara' })).toHaveValue('ayse')
   })
 
+  it('links each summary stat card to its matching list or tab', async () => {
+    mount()
+    await screen.findByText('Acme A.Ş.')
+    expect(await screen.findByRole('link', { name: /Kişiler/ })).toHaveAttribute('href', '/platform/tenants/tenant-a?tab=people')
+    expect(screen.getByRole('link', { name: /Yedekleme bilgisayarları 4/ })).toHaveAttribute('href', '/platform/agents?tenantId=tenant-a')
+    expect(screen.getByRole('link', { name: /Etkin yedekleme işleri/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs')
+  })
+
   it('offers one action to add the first member', async () => {
     vi.mocked(api.getMemberships).mockResolvedValue(paged([]))
     mount('people')

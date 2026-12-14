@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Circle, Plus } from 'lucide-react'
+import { AlertTriangle, Check, Circle, Clock, Plus, ShieldCheck } from 'lucide-react'
 import { DataTable } from '@/components/data/data-table'
 import { KpiCard } from '@/components/data/kpi-card'
 import type { Column } from '@/components/data/data-list'
@@ -201,10 +201,10 @@ export function DashboardPage() {
     <QueryState isPending={p.isPending} error={p.error} onRetry={p.refetch}>
       <div className="space-y-6">
         {band && <AttentionBand band={band} base={base} />}
-        {!empty && <div className="grid gap-4 sm:grid-cols-3">
-          <KpiCard label={tx('Korunan veriler')} value={counts.total} hint={tx('{0} güncel', { '0': counts.current })} />
-          <KpiCard label={tx('Dikkat gerekiyor')} value={counts.attention} />
-          <KpiCard label={tx('İlk yedek bekliyor')} value={counts.first} />
+        {!empty && <div className="grid items-start gap-4 sm:grid-cols-3">
+          <KpiCard icon={ShieldCheck} to={`${base}/backup-jobs?status=current`} label={tx('Korunan veriler')} value={counts.total} hint={tx('{0} güncel', { '0': counts.current })} />
+          <KpiCard icon={AlertTriangle} to={`${base}/backup-jobs?status=attention`} label={tx('Dikkat gerekiyor')} value={counts.attention} />
+          <KpiCard icon={Clock} to={`${base}/backup-jobs?status=first`} label={tx('İlk yedek bekliyor')} value={counts.first} />
         </div>}
         {empty && <Steps p={p} base={base} />}
         <ProtectedData rows={p.rows} revokedRows={p.revokedRows} agents={p.agents} base={base} />
