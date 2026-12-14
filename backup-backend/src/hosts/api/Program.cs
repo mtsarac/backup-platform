@@ -97,6 +97,7 @@ app.MapBackupTaskEndpoints();
 app.MapReplicaRepairTaskEndpoints();
 app.MapUploadBandwidthEndpoints();
 app.MapRestoreEndpoints();
+app.MapTenantMemberEndpoints();
 app.MapRestoreTaskEndpoints();
 app.MapDownloadEndpoints();
 app.MapArtifactEncryptionEndpoints();

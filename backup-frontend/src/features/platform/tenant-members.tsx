@@ -13,7 +13,7 @@ import { Section } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { isForbidden } from '@/lib/api/client'
 import { errorMessage, platformOnlyMessage } from '@/lib/api/failure-messages'
-import { useAddMembership, usePlatformMemberships, usePlatformUsers, useRemoveMembership } from './hooks'
+import { useAddMembership, useAddTenantMember, usePlatformMemberships, usePlatformUsers, useRemoveMembership, useRemoveTenantMember, useTenantMemberCandidates, useTenantMemberships } from './hooks'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -23,14 +23,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { actionName } from '@/lib/accessible-name'
 
 
-function AddMemberForm({ tenantId, formRef }: { tenantId: string; formRef: RefObject<HTMLDivElement | null> }) {
+function AddMemberForm({ tenantId, formRef, scope }: { tenantId: string; formRef: RefObject<HTMLDivElement | null>; scope: 'platform' | 'tenant' }) {
   useLanguage()
   const [userSearch, setUserSearch] = useState('')
   const [userId, setUserId] = useState('')
   const [added, setAdded] = useState('')
-  const users = usePlatformUsers({ search: userSearch, page: 1, pageSize: 20 })
-  const add = useAddMembership(tenantId)
-  const candidates = users.data?.items.filter((user) => user.role === 'UserAdmin') ?? []
+  const platformUsers = usePlatformUsers({ search: userSearch, page: 1, pageSize: 20 }, scope === 'platform')
+  const tenantUsers = useTenantMemberCandidates(scope === 'tenant' ? tenantId : '', { search: userSearch, page: 1, pageSize: 20 })
+  const users = scope === 'platform' ? platformUsers : tenantUsers
+  const platformAdd = useAddMembership(tenantId)
+  const tenantAdd = useAddTenantMember(tenantId)
+  const add = scope === 'platform' ? platformAdd : tenantAdd
+  const candidates = users.data?.items.filter((user) => scope === 'tenant' || user.role === 'UserAdmin') ?? []
   function submit(event: FormEvent) {
     event.preventDefault()
     setAdded('')
@@ -62,12 +66,16 @@ const memberListConfig = {
   sort: { first: { displayName: 'asc', username: 'asc' }, default: { key: 'displayName', dir: 'asc' } },
 } as const
 
-export function MembershipsSection({ tenantId, tenantName }: { tenantId: string; tenantName: string }) {
+export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }: { tenantId: string; tenantName: string; scope?: 'platform' | 'tenant' }) {
   useLanguage()
   const large = useLargeScreen()
   const state = useListState(memberListConfig)
-  const query = usePlatformMemberships(tenantId, toServerQuery(state))
-  const remove = useRemoveMembership(tenantId)
+  const platformQuery = usePlatformMemberships(scope === 'platform' ? tenantId : '', toServerQuery(state))
+  const tenantQuery = useTenantMemberships(scope === 'tenant' ? tenantId : '', toServerQuery(state))
+  const query = scope === 'platform' ? platformQuery : tenantQuery
+  const platformRemove = useRemoveMembership(tenantId)
+  const tenantRemove = useRemoveTenantMember(tenantId)
+  const remove = scope === 'platform' ? platformRemove : tenantRemove
   const [selected, setSelected] = useState<PlatformMembership | null>(null)
   const formRef = useRef<HTMLDivElement>(null)
   const data = query.data
@@ -84,11 +92,10 @@ export function MembershipsSection({ tenantId, tenantName }: { tenantId: string;
     </DropdownMenu> }] : []),
   ]
   return <div className="space-y-6">
-    {large && <AddMemberForm tenantId={tenantId} formRef={formRef} />}
-
+    {large && <AddMemberForm tenantId={tenantId} formRef={formRef} scope={scope} />}
     <Section title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
       {isForbidden(query.error)
-        ? <AccessDenied what={platformOnlyMessage()} />
+        ? <AccessDenied what={scope === 'platform' ? platformOnlyMessage() : tx('Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.')} />
         : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}
             toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Üye ara'), placeholder: tx('Ad veya kullanıcı adı') }, onClear: state.clear }}
             isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}

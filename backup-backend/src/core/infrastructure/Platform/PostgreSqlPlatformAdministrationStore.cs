@@ -210,27 +210,42 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         .Value("membershipCount", row => row.MembershipCount)
         .Ordinal("isDisabled", row => row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, true, false);
 
+    private static IQueryable<UserRow> UsersQuery(PlatformOperationsDbContext context) =>
+        from user in context.Users.AsNoTracking()
+        join credential in context.PasswordCredentials.AsNoTracking() on user.Id equals credential.UserId into joined
+        from credential in joined.DefaultIfEmpty()
+        select new UserRow
+        {
+            Id = user.Id, DisplayName = user.DisplayName, Role = user.Role,
+            IsManuallyDisabled = user.IsManuallyDisabled, IsSecurityDisabled = user.IsSecurityDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
+            ManualDisableReason = user.ManualDisableReason, DeletionRequestedAt = user.DeletionRequestedAt,
+            Login = credential == null ? null : credential.LoginIdentifier, Email = credential == null ? null : credential.Email,
+            MembershipCount = context.TenantMemberships.Count(membership => membership.UserId == user.Id)
+        };
+
+    private static PagedResult<PlatformUserItem> ToUserPage(PagedResult<UserRow> page) => new(
+        page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
+        page.TotalCount, page.Page, page.PageSize);
+
     public async Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var users = from user in context.Users.AsNoTracking()
-                    join credential in context.PasswordCredentials.AsNoTracking() on user.Id equals credential.UserId into joined
-                    from credential in joined.DefaultIfEmpty()
-                    select new UserRow
-                    {
-                        Id = user.Id, DisplayName = user.DisplayName, Role = user.Role,
-                        IsManuallyDisabled = user.IsManuallyDisabled, IsSecurityDisabled = user.IsSecurityDisabled, IsNoMembershipDisabled = user.IsNoMembershipDisabled,
-                        ManualDisableReason = user.ManualDisableReason, DeletionRequestedAt = user.DeletionRequestedAt,
-                        Login = credential == null ? null : credential.LoginIdentifier, Email = credential == null ? null : credential.Email,
-                        MembershipCount = context.TenantMemberships.Count(membership => membership.UserId == user.Id)
-                    };
-        var page = await users
+        var page = await UsersQuery(context)
             .ApplySearch(query, row => row.DisplayName, row => row.Login, row => row.Email)
             .ApplySort(UserSorts, query, "displayName", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);
-        return new PagedResult<PlatformUserItem>(
-            page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
-            page.TotalCount, page.Page, page.PageSize);
+        return ToUserPage(page);
+    }
+
+    public async Task<PagedResult<PlatformUserItem>> ListMembershipCandidatesAsync(ListQuery query, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var page = await UsersQuery(context)
+            .Where(row => row.Role == UserRole.UserAdmin && row.MembershipCount == 0)
+            .ApplySearch(query, row => row.DisplayName, row => row.Login, row => row.Email)
+            .ApplySort(UserSorts, query, "displayName", row => row.Id)
+            .ToPagedResultAsync(query, cancellationToken);
+        return ToUserPage(page);
     }
 
     public async Task<PlatformChange<PlatformUserItem>> CreateUserAsync(

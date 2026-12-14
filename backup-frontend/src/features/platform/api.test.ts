@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetAntiforgery } from '@/lib/api/client'
-import { addMembership, createUser, getAudit, getPlatformAgent, getPlatformAgents, getTenants, setTenantEnrollment, updateUser } from './api'
+import { addMembership, addTenantMember, createUser, getAudit, getPlatformAgent, getPlatformAgents, getTenantMemberCandidates, getTenantMembers, getTenants, removeTenantMember, setTenantEnrollment, updateUser } from './api'
 
 let requests: Request[] = []
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -40,6 +40,20 @@ describe('platform API paths', () => {
     await addMembership('tenant-a', 'user-1')
     expect(last().method).toBe('POST')
     expect(await last().json()).toEqual({ userId: 'user-1' })
+  })
+
+  it('uses tenant-scoped member paths for workspace members', async () => {
+    await getTenantMembers('tenant-a', { page: 1, pageSize: 25 })
+    expect(new URL(last().url).pathname).toBe('/api/tenants/tenant-a/members')
+    await getTenantMemberCandidates('tenant-a', { search: 'ayse', page: 1, pageSize: 20 })
+    expect(new URL(last().url).pathname).toBe('/api/tenants/tenant-a/members/candidates')
+    await addTenantMember('tenant/a', 'user-1')
+    expect(last().method).toBe('POST')
+    expect(new URL(last().url).pathname).toBe('/api/tenants/tenant%2Fa/members')
+    expect(await last().json()).toEqual({ userId: 'user-1' })
+    await removeTenantMember('tenant-a', 'user/1')
+    expect(last().method).toBe('DELETE')
+    expect(new URL(last().url).pathname).toBe('/api/tenants/tenant-a/members/user%2F1')
   })
 
   it('sends account creation and update payloads', async () => {

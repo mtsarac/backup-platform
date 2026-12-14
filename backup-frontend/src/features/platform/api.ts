@@ -80,6 +80,24 @@ export function removeMembership(tenantId: string, userId: string) {
   return apiRequest<void>(`${tenantUrl(tenantId)}/memberships/${encodeURIComponent(userId)}`, { method: 'DELETE' })
 }
 
+const tenantMembersUrl = (tenantId: string) => `tenants/${encodeURIComponent(tenantId)}/members`
+
+export function getTenantMembers(tenantId: string, params: PageParams, signal?: AbortSignal) {
+  return apiRequest<PagedResult<PlatformMembership>>(`${tenantMembersUrl(tenantId)}${query(params)}`, { signal })
+}
+
+export function getTenantMemberCandidates(tenantId: string, params: SearchParams, signal?: AbortSignal) {
+  return apiRequest<PagedResult<PlatformUser>>(`${tenantMembersUrl(tenantId)}/candidates${query(params)}`, { signal })
+}
+
+export function addTenantMember(tenantId: string, userId: string) {
+  return apiRequest<PlatformMembership>(tenantMembersUrl(tenantId), { method: 'POST', json: { userId } })
+}
+
+export function removeTenantMember(tenantId: string, userId: string) {
+  return apiRequest<void>(`${tenantMembersUrl(tenantId)}/${encodeURIComponent(userId)}`, { method: 'DELETE' })
+}
+
 export function getUsers(params: SearchParams, signal?: AbortSignal) {
   return apiRequest<PagedResult<PlatformUser>>(`platform/users${query(params)}`, { signal })
 }

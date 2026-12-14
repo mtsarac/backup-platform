@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addMembership, assignTemporaryPassword, completeTenantDeletion, createTenant, createUser, disableUser, enableUser, forceFinishTenantDeletion, getAudit, getMemberships, getPlatformAgent, getPlatformEncryptionStatus,
-  getPlatformAgents, getSummary, getTenant, getTenantDeletion, getTenants, getUsers, removeMembership, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser,
+  getPlatformAgents, getSummary, getTenant, getTenantDeletion, getTenantMemberCandidates, getTenantMembers, getTenants, getUsers, removeMembership, removeTenantMember, renameTenant, requestTenantDeletion, setTenantEnrollment, updateUser, addTenantMember,
 } from './api'
 import type { PlanFilters } from './plans/types'
 import type { StorageUsageFilters } from '@/features/storage/types'
@@ -16,6 +16,8 @@ export const platformKeys = {
   tenant: (tenantId: string) => ['platform', 'tenants', 'detail', tenantId] as const,
   tenantDeletion: (tenantId: string) => ['platform', 'tenants', 'deletion', tenantId] as const,
   membershipPage: (tenantId: string, params: PageParams) => ['platform', 'tenants', 'memberships', tenantId, params] as const,
+  tenantMembershipPage: (tenantId: string, params: PageParams) => ['tenant', tenantId, 'members', params] as const,
+  tenantMemberCandidates: (tenantId: string, params: SearchParams) => ['tenant', tenantId, 'member-candidates', params] as const,
   users: ['platform', 'users'] as const,
   userList: (params: SearchParams) => ['platform', 'users', 'list', params] as const,
   agents: ['platform', 'agents'] as const,
@@ -146,6 +148,30 @@ export function useRemoveMembership(tenantId: string) {
   return useMutation({
     mutationFn: (userId: string) => removeMembership(tenantId, userId),
     onSuccess: () => invalidateMembershipViews(client),
+  })
+}
+
+export function useTenantMemberships(tenantId: string, params: PageParams) {
+  return useQuery({ queryKey: platformKeys.tenantMembershipPage(tenantId, params), queryFn: ({ signal }) => getTenantMembers(tenantId, params, signal), enabled: Boolean(tenantId), placeholderData: keepPreviousData })
+}
+
+export function useTenantMemberCandidates(tenantId: string, params: SearchParams) {
+  return useQuery({ queryKey: platformKeys.tenantMemberCandidates(tenantId, params), queryFn: ({ signal }) => getTenantMemberCandidates(tenantId, params, signal), enabled: Boolean(tenantId), placeholderData: keepPreviousData })
+}
+
+export function useAddTenantMember(tenantId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => addTenantMember(tenantId, userId),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['tenant', tenantId, 'members'] }),
+  })
+}
+
+export function useRemoveTenantMember(tenantId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: string) => removeTenantMember(tenantId, userId),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['tenant', tenantId, 'members'] }),
   })
 }
 
