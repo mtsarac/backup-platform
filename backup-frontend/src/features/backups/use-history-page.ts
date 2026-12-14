@@ -18,6 +18,7 @@ export interface HistoryPageArgs {
   includeRestores: boolean
   restoreFrom?: string
   restoreTo?: string
+  fetchAll?: boolean
   enabled?: boolean
 }
 
@@ -28,14 +29,15 @@ export interface HistoryPageData {
   restoresTotal: number
 }
 
-export function useHistoryPage({ runFilters, restoreFilters, page, pageSize, includeBackups, includeRestores, restoreFrom, restoreTo, enabled = true }: HistoryPageArgs) {
+export function useHistoryPage({ runFilters, restoreFilters, page, pageSize, includeBackups, includeRestores, restoreFrom, restoreTo, fetchAll = false, enabled = true }: HistoryPageArgs) {
   const { tenantId } = useTenant()
   const visible = useVisibleTab()
   const both = includeBackups && includeRestores
   const need = page * pageSize
+  const prefixNeed = fetchAll ? Number.POSITIVE_INFINITY : need
   const dateFiltered = Boolean(restoreFrom || restoreTo)
   return useQuery<HistoryPageData>({
-    queryKey: ['tenant', tenantId, 'history', { runFilters, restoreFilters, page, pageSize, includeBackups, includeRestores, restoreFrom, restoreTo }],
+    queryKey: ['tenant', tenantId, 'history', { runFilters, restoreFilters, page, pageSize, includeBackups, includeRestores, restoreFrom, restoreTo, fetchAll }],
     enabled,
     placeholderData: keepPreviousData,
     refetchInterval: (query) => visible && !query.state.error && query.state.data && (query.state.data.runs.some((run) => isActiveRun(run.status)) || query.state.data.restores.some((restore) => isActiveRestore(restore.status))) ? 5000 : false,
@@ -45,7 +47,7 @@ export function useHistoryPage({ runFilters, restoreFilters, page, pageSize, inc
       const runsPromise = !includeBackups
         ? Promise.resolve({ items: [] as BackupRun[], totalCount: 0 })
         : both
-          ? fetchPagePrefix((p, s) => getBackups(tenantId, { ...runFilters, page: p, pageSize: s }, signal), need)
+          ? fetchPagePrefix((p, s) => getBackups(tenantId, { ...runFilters, page: p, pageSize: s }, signal), prefixNeed)
           : getBackups(tenantId, runFilters, signal).then((result) => ({ items: result.items, totalCount: result.totalCount }))
       const restoresPromise = !includeRestores
         ? Promise.resolve({ items: [] as RestoreView[], totalCount: 0 })
@@ -53,7 +55,7 @@ export function useHistoryPage({ runFilters, restoreFilters, page, pageSize, inc
             const fetched = dateFiltered
               ? await fetchPagePrefix((p, s) => getRestores(tenantId, { ...restoreFilters, page: p, pageSize: s }, signal), Number.POSITIVE_INFINITY)
               : both
-                ? await fetchPagePrefix((p, s) => getRestores(tenantId, { ...restoreFilters, page: p, pageSize: s }, signal), need)
+                ? await fetchPagePrefix((p, s) => getRestores(tenantId, { ...restoreFilters, page: p, pageSize: s }, signal), prefixNeed)
                 : await getRestores(tenantId, restoreFilters, signal).then((result) => ({ items: result.items, totalCount: result.totalCount }))
             if (!dateFiltered) return fetched
             const items = fetched.items.filter((restore) => (!restoreFrom || restore.createdAt >= restoreFrom) && (!restoreTo || restore.createdAt <= restoreTo))

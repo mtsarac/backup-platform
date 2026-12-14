@@ -50,7 +50,7 @@ export function BackupsPage() {
   const history = useHistoryPage({
     runFilters: filters,
     restoreFilters: { page: state.page, pageSize: state.pageSize, status: restoreStatus, agentId: agentId || undefined, search: state.search.trim() || undefined, sort: state.sort.key === 'createdAt' || state.sort.key === 'startedAt' ? state.sort.key : 'createdAt', dir: state.sort.key === 'createdAt' || state.sort.key === 'startedAt' ? state.sort.dir : 'desc', purpose: 'All' },
-    page: state.page, pageSize: state.pageSize, includeBackups, includeRestores, restoreFrom: fromInstant, restoreTo: toInstant, enabled: !invalidDateRange,
+    page: state.page, pageSize: state.pageSize, includeBackups, includeRestores, restoreFrom: fromInstant, restoreTo: toInstant, fetchAll: includeBackups && includeRestores && state.sort.key !== 'createdAt' && state.sort.key !== 'startedAt', enabled: !invalidDateRange,
   })
   const jobs = useBackupJobs({ includeArchived: true })
   const agents = useAgents(tenantId, true)
