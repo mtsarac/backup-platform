@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Folder } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -26,9 +26,6 @@ export function FolderPicker({ agentId, isWindows, onPick }: {
   const absolute = rootAbsolute === null ? null : joinAbsolutePath(rootAbsolute, currentPath, isWindows)
   const segments = currentPath ? currentPath.split('/') : []
   const folders = (listing.data?.entries ?? []).filter(item => item.isDirectory && !item.isSymbolicLink)
-
-  useEffect(() => { onPick(absolute) }, [absolute, onPick])
-
   return <div className="space-y-3">
     <Field id="disk-folder-root" label={tx('Klasörün bulunduğu kaynak')}>
       {control => <Select {...control} value={reference} disabled={roots.isPending} onChange={event => { setReference(event.target.value); setCurrentPath('') }}>
