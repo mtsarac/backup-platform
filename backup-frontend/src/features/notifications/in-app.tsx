@@ -110,7 +110,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     return <li key={item.id} className={cn('relative flex items-start gap-3 px-4 py-3 hover:bg-muted', isUnread ? 'bg-accent/40' : 'text-muted-foreground')}>
       <span aria-hidden="true" className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', isUnread ? toneClass[tone] : 'bg-muted text-muted-foreground')}><Icon className="size-4" /></span>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <Button type="button" variant="ghost" className="block h-auto max-w-full truncate px-0 text-left font-medium text-foreground hover:bg-transparent hover:underline" onClick={() => { setSelectedId(item.id); if (isUnread) markRead.mutate([item.id]) }}>{title}</Button>
+        <Button type="button" variant="ghost" className="block h-auto max-w-full truncate px-0 text-left font-medium text-foreground hover:bg-transparent hover:underline" onClick={() => { setOpen(false); setSelectedId(item.id); if (isUnread) markRead.mutate([item.id]) }}>{title}</Button>
         <p className="text-sm text-muted-foreground">{eventTypeLabels[item.type as keyof typeof eventTypeLabels] ?? item.type}</p>
         {security && <p className="text-xs text-muted-foreground">{tx('Zorunlu güvenlik bildirimi')}</p>}
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -140,7 +140,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
         {markRead.error && <ErrorNotice className="m-3" error={markRead.error} />}
         {list.isPending ? <div role="status" aria-label={tx('Yükleniyor')} className="space-y-3 p-4"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-4/5" /><span className="sr-only">{tx('Yükleniyor…')}</span></div>
           : list.error && !list.data ? <ErrorNotice className="m-3" title={tx('Veriler alınamadı')} error={list.error} onRetry={() => void list.refetch()} />
-          : items.length === 0 ? <EmptyState icon={Bell} message={tx('Henüz bildiriminiz yok.')} action={<Button variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>{tx('Yenile')}</Button>} />
+          : items.length === 0 ? <EmptyState message={tx('Henüz bildiriminiz yok.')} action={<Button variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>{tx('Yenile')}</Button>} />
           : <ul className="divide-y divide-border">{items.map(row)}</ul>}
       </div>
       {settingsHref && <div className="border-t border-border px-4 py-2">{openLink(settingsHref, 'text-sm font-medium text-primary underline-offset-4 hover:underline', tx('Bildirim ayarları'), () => setOpen(false))}</div>}

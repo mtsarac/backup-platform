@@ -5,6 +5,7 @@ import { DataTable } from '@/components/data/data-table'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Section } from '@/components/ui/section'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
 import { useAuth } from '@/features/auth/use-auth'
@@ -47,13 +48,43 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     { key: 'lastActivityAt', header: tx('Son etkinlik'), render: session => formatDateTime(session.lastActivityAt) },
   ]
   return <div className="space-y-6">
-    {embedded ? <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Oturumlarım')}</h2><p className="text-sm text-muted-foreground">{tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')}</p></div><Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button></div> : <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />}
+    {embedded ? <div className="space-y-1"><h2 className="text-lg font-semibold text-foreground">{tx('Oturumlarım')}</h2><p className="text-sm text-muted-foreground">{tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')}</p></div> : <PageHeader title={tx('Oturumlarım')} description={tx('Etkin oturumlarınızı görüntüleyin ve sonlandırın.')} actions={<Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setSelected('all') }}>{tx('Tüm oturumları sonlandır')}</Button>} tabs={<AccountTabs />} />}
     <DataTable caption={tx('Oturumlar')} rows={sessions.data ?? []} columns={columns} keyExtractor={session => session.id}
       isPending={sessions.isPending} error={sessions.error} onRetry={() => void sessions.refetch()}
       emptyMessage={tx('Henüz etkin oturum görünmüyor.')}
       details={session => session.device ? [{ label: tx('Tarayıcı bilgisi'), value: session.device }] : undefined}
       rowActions={session => <DropdownMenuItem disabled={pending} onClick={() => { setError(null); setSelected(session) }}>{tx('Oturumu sonlandır')}</DropdownMenuItem>}
       rowActionsLabel={session => deviceName(session.device)} />
+    {embedded && <Section tone="danger" title={tx('Tehlikeli bölge')} description={tx('Geri alınamayan oturum işlemleri.')}>
+      <div className="space-y-4"><AllSessionsAction /></div>
+    </Section>}
     <ConfirmDialog open={selected !== null} onClose={() => setSelected(null)} title={all ? tx('Tüm oturumlar sonlandırılsın mı?') : tx('Oturum sonlandırılsın mı?')} consequence={{ what: all ? tx('Tüm oturumlarınız sonlandırılır.') : tx('Seçilen oturum sonlandırılır.'), who: all ? tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.') : selected?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={pending} error={error} onConfirm={() => { void revoke() }} confirmLabel={all ? tx('Tüm oturumları sonlandır') : tx('Oturumu sonlandır')} />
   </div>
+}
+
+export function AllSessionsAction() {
+  useLanguage()
+  const { clearAuth } = useAuth()
+  const cache = useQueryClient()
+  const sessions = useQuery({ queryKey: ['auth', 'sessions'], queryFn: ({ signal }) => apiRequest<AccountSession[]>('auth/sessions', { signal }) })
+  const [confirming, setConfirming] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  async function revokeAll() {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      await apiRequest<void>('auth/sessions', { method: 'DELETE' })
+      cache.removeQueries({ queryKey: ['auth', 'sessions'] })
+      await clearAuth()
+    } catch (error) { setError(error) } finally { setPending(false) }
+  }
+  return <>
+    <p className="text-sm text-muted-foreground">{tx('Bu cihaz dahil tüm cihazlardan çıkış yapılır.')}</p>
+    <Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setConfirming(true) }}>{tx('Tüm oturumları sonlandır')}</Button>
+    <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} title={tx('Tüm oturumlar sonlandırılsın mı?')}
+      consequence={{ what: tx('Tüm oturumlarınız sonlandırılır.'), who: tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }}
+      pending={pending} error={error} onConfirm={() => { void revokeAll() }} confirmLabel={tx('Tüm oturumları sonlandır')} />
+  </>
 }

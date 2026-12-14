@@ -53,6 +53,14 @@ describe('session management', () => {
     expect(within(panel).getByText(CH, { exact: false })).toBeInTheDocument()
   })
 
+  it('keeps the all-session action inside the settings danger zone', async () => {
+    const { container } = mount(<SessionsPage embedded />)
+    await screen.findByText(/Firefox · Linux/)
+    const danger = screen.getByRole('region', { name: 'Tehlikeli bölge' })
+    expect(within(danger).getByRole('button', { name: 'Tüm oturumları sonlandır' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Tüm oturumları sonlandır' })).toHaveLength(1)
+    expect(await axeViolations(container)).toEqual([])
+  })
   it('lists devices and revokes another session without clearing authentication', async () => {
     mount(<SessionsPage />)
     expect(await screen.findByText(/Firefox · Linux/)).toBeInTheDocument()
