@@ -92,7 +92,9 @@ up)
         --backend "https://127.0.0.1:$API_PORT" --mssql-port "$MSSQL_PORT" --sql-reference disc_mssql >/dev/null
     BACKUP_PLATFORM_BOOTSTRAP_LOGIN=$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$accounts" platform_admin_login) \
     BACKUP_PLATFORM_BOOTSTRAP_PASSWORD=$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$accounts" platform_admin_password) \
-    BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Discovery PlatformAdmin' run_redacted dotnet "$API_DLL" --bootstrap-user >/dev/null
+    BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Discovery PlatformAdmin' \
+    ASPNETCORE_ENVIRONMENT=Development Secrets__DataProtection__KeysDirectory="$H/dp-keys" \
+        run_redacted dotnet "$API_DLL" --bootstrap-user >/dev/null
     start_api
     printf 'API ready (https://127.0.0.1:%s, https://%s:%s)\n' "$API_PORT" "$PUBLIC_HOST" "$API_PORT"
     python3 "$REPO_ROOT/scripts/dev/bootstrap.py" seed --accounts-file "$accounts" --server "https://127.0.0.1:$API_PORT" --certificate "$H/cert.pem"
