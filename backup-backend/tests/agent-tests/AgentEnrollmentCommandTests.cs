@@ -28,7 +28,7 @@ public sealed class AgentEnrollmentCommandTests : IDisposable
         {
             AgentId = TestIdentity.AgentId,
             Credential = new IssuedAgentCredential { CredentialId = TestIdentity.CredentialId, Secret = TestIdentity.Secret, Generation = 1 },
-            Protocol = new AgentServerProtocol { Current = "1.0", MinimumSupported = "1.0", MaximumSupported = "1.0" }
+            Protocol = new AgentServerProtocol { Current = "1.0" }
         }, JsonSerializerOptions.Web))
         : FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new AgentIdentityResponse
         {
@@ -136,7 +136,7 @@ public sealed class AgentEnrollmentCommandTests : IDisposable
             {
                 AgentId = TestIdentity.AgentId,
                 Credential = new IssuedAgentCredential { CredentialId = fresh, Secret = TestIdentity.RotatedSecret, Generation = 1 },
-                Protocol = new AgentServerProtocol { Current = "1.0", MinimumSupported = "1.0", MaximumSupported = "1.0" }
+                Protocol = new AgentServerProtocol { Current = "1.0" }
             }, JsonSerializerOptions.Web))
             : FakeHttpHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new AgentIdentityResponse
             {

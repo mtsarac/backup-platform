@@ -21,7 +21,7 @@ public sealed class AgentUpdateServiceTests : IDisposable
 
     private AgentUpdateManifest Sign(byte[] bytes, string platform = "win-x64") => AgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload
     {
-        Version = "2.0.0", MinimumSupportedVersion = "1.0.0", Platform = platform,
+        Version = "2.0.0", Platform = platform,
         PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PackageSize = bytes.Length,
         PublishedAt = DateTimeOffset.UnixEpoch, DownloadUrl = $"/api/agent/updates/packages/{platform}/2.0.0"
     }, _key, "release");

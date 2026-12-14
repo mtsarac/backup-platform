@@ -23,7 +23,7 @@ public sealed class HttpDownloadTaskClientTests
             Assert.Equal(string.Empty, request.RequestUri.Query);
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal($"BackupAgent {TestIdentity.CredentialId:N}.{TestIdentity.Secret}", request.Headers.GetValues("Authorization").Single());
-            Assert.Equal(AgentProtocol.Current.Version.ToString(), request.Headers.GetValues(AgentProtocolHeader.Name).Single());
+            Assert.Equal(AgentProtocol.Current.ToString(), request.Headers.GetValues(AgentProtocolHeader.Name).Single());
             Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
             using var json = JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken));
             Assert.Equal(lease, json.RootElement.GetProperty("leaseToken").GetGuid());

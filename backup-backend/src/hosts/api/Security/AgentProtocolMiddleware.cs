@@ -41,10 +41,8 @@ public sealed class AgentProtocolMiddleware(RequestDelegate next, AgentProtocolG
         }, context.RequestAborted);
     }
 
-    public static AgentServerProtocol ToWire(ProtocolNegotiationContract protocol) => new()
+    public static AgentServerProtocol ToWire(ProtocolVersion protocol) => new()
     {
-        Current = protocol.Version.ToString(),
-        MinimumSupported = protocol.SupportedVersions.Minimum.ToString(),
-        MaximumSupported = protocol.SupportedVersions.Maximum.ToString()
+        Current = protocol.ToString()
     };
 }

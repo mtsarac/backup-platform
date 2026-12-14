@@ -52,7 +52,6 @@ public static class AgentUpdateEndpoints
         if (manifest?.Payload is not { PackageSize: > 0 and <= 256L * 1024 * 1024 } payload
             || string.IsNullOrWhiteSpace(manifest.KeyId)
             || !Version.TryParse(payload.Version, out var version) || version.ToString() != payload.Version
-            || !Version.TryParse(payload.MinimumSupportedVersion, out var minimum) || minimum > version || AgentUpdatePolicy.IsRetiredSeries(version)
             || payload.DownloadUrl?.EndsWith($"/api/agent/updates/packages/{payload.Platform}/{payload.Version}", StringComparison.Ordinal) != true
             || payload.Platform is not ("linux-x64" or "linux-arm64" or "win-x64")
             || (request.ContentLength is { } length && length != payload.PackageSize))

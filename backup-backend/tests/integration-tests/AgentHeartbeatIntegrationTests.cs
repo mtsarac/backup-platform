@@ -207,7 +207,7 @@ public sealed class AgentHeartbeatIntegrationTests(PostgreSqlFixture fixture) : 
     }
 
     [Fact]
-    public async Task ProtocolMustBeDeclaredAndInsideTheWindowForHeartbeatAndPolling()
+    public async Task ProtocolMustBeDeclaredAndMatchForHeartbeatAndPolling()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var agent = await world.EnrollAsync(await world.CreateTenantAsync());
@@ -227,9 +227,8 @@ public sealed class AgentHeartbeatIntegrationTests(PostgreSqlFixture fixture) : 
             var error = AgentWorld.ReadJson(response);
             Assert.Equal("protocol_incompatible", error.GetProperty("error").GetString());
             Assert.Equal("wait_for_server_upgrade", error.GetProperty("action").GetString());
-            var window = error.GetProperty("supportedProtocol");
-            Assert.Equal("1.0", window.GetProperty("minimumSupported").GetString());
-            Assert.Equal("1.0", window.GetProperty("maximumSupported").GetString());
+            var supportedProtocol = error.GetProperty("supportedProtocol");
+            Assert.Equal("1.0", supportedProtocol.GetProperty("current").GetString());
         }
         Assert.Null(await world.ConnectivityOfAsync(agent.AgentId));
 
@@ -242,10 +241,7 @@ public sealed class AgentHeartbeatIntegrationTests(PostgreSqlFixture fixture) : 
     {
         var options = new BackupPlatform.Agents.AgentSecurityOptions
         {
-            Protocol = new BackupPlatform.Contracts.Protocol.ProtocolNegotiationContract(
-                new BackupPlatform.Contracts.Protocol.ProtocolVersion(2, 0),
-                new BackupPlatform.Contracts.Protocol.ProtocolVersionRange(
-                    new BackupPlatform.Contracts.Protocol.ProtocolVersion(2, 0), new BackupPlatform.Contracts.Protocol.ProtocolVersion(2, 0)))
+            Protocol = new BackupPlatform.Contracts.Protocol.ProtocolVersion(2, 0)
         };
         await using var world = await AgentWorld.CreateAsync(fixture, options);
         var agent = await world.EnrollAsync(await world.CreateTenantAsync(), protocolVersion: "2.0");

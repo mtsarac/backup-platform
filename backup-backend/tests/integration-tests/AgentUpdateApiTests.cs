@@ -25,7 +25,7 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var bytes = "release package bytes"u8.ToArray();
             var payload = new AgentUpdateManifestPayload
             {
-                Version = "2.0.0", MinimumSupportedVersion = "1.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
+                Version = "2.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
                 PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PublishedAt = world.Clock.GetUtcNow(),
                 DownloadUrl = "/api/agent/updates/packages/linux-x64/2.0.0"
             };
@@ -84,13 +84,10 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var bytes = "release package bytes"u8.ToArray();
             AgentUpdateManifestPayload Payload(string version, string? url = null) => new()
             {
-                Version = version, MinimumSupportedVersion = "0.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
+                Version = version, Platform = "linux-x64", PackageSize = bytes.Length,
                 PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PublishedAt = world.Clock.GetUtcNow(),
                 DownloadUrl = url ?? $"/api/agent/updates/packages/linux-x64/{version}"
             };
-            using var retiredSeries = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("1.0.5"), key, "release-key"), bytes);
-            Assert.Equal(HttpStatusCode.BadRequest, retiredSeries.StatusCode);
-            Assert.Equal("invalid_manifest", AgentWorld.ReadJson(retiredSeries).GetProperty("error").GetString());
             using var foreignUrl = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("0.4.0", "https://elsewhere.example/package"), key, "release-key"), bytes);
             Assert.Equal(HttpStatusCode.BadRequest, foreignUrl.StatusCode);
             Assert.Equal("invalid_manifest", AgentWorld.ReadJson(foreignUrl).GetProperty("error").GetString());

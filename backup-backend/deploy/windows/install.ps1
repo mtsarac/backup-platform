@@ -73,22 +73,6 @@ function Get-PackageChecksum([string] $List, [string] $FileName) {
     if ($hits.Count -eq 1) { return $hits[0].Substring(0, 64) }
     return ''
 }
-function Get-InstallPlan([string] $InstalledVersion, [string] $PackageVersion, [string] $InstalledServer, [string] $RequestedServer) {
-    if ($InstalledServer -and $RequestedServer -and ([Uri] $InstalledServer).AbsoluteUri.TrimEnd('/') -ne ([Uri] $RequestedServer).AbsoluteUri.TrimEnd('/')) { return 'wrong-server' }
-    if (-not $InstalledVersion) { return 'install' }
-    if ([Version] $PackageVersion -gt [Version] $InstalledVersion) { return 'upgrade' }
-    return 'rerun'
-}
-function Get-InstalledVersion([string] $InstallPath) {
-    $executable = Join-Path $InstallPath 'bin\BackupPlatform.Agent.Host.exe'
-    if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { return }
-    $active = Join-Path $InstallPath 'bin\update-control\active.json'
-    if (Test-Path -LiteralPath $active -PathType Leaf) {
-        $version = (Get-Content -LiteralPath $active -Raw | ConvertFrom-Json).Version
-        if ($version) { return $version }
-    }
-    return [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductVersion.Split('+')[0]
-}
 function Get-ServiceState {
     $cim = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
     @{ Path = $cim.PathName; StartMode = $cim.StartMode; Running = ($cim.State -eq 'Running')
@@ -520,15 +504,8 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 $Server = $uri.AbsoluteUri.TrimEnd('/')
 $existing = [bool]((Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $installPath) -or (Test-Path -LiteralPath $storePath))
-$installedServer = Get-ServiceSetting 'Agent__Backend__BaseUri'
-$registeredStore = Get-ServiceSetting 'Agent__CredentialStoreDirectory'
 if ($existing -and -not $ReplaceExisting) {
-    if ($registeredStore -and -not $registeredStore.Equals($storePath, [StringComparison]::OrdinalIgnoreCase)) {
-        Fail 'The installed agent uses another identity store; nothing was changed. Use Uninstall-BackupAgentService.ps1 -RemoveIdentity, or add -ReplaceExisting to purge it explicitly.' 'Kurulu ajan baska bir kimlik deposu kullaniyor; hicbir sey degistirilmedi. Uninstall-BackupAgentService.ps1 -RemoveIdentity calistirin veya acikca silmek icin -ReplaceExisting ekleyin.'
-    }
-    if ((Get-InstallPlan (Get-InstalledVersion $installPath) '0.0.0' $installedServer $Server) -eq 'wrong-server') {
-        Fail 'This agent is enrolled with a different server; nothing was changed. Use the server it was enrolled with, or purge it explicitly with -ReplaceExisting.' 'Bu ajan farkli bir sunucuya kayitli; hicbir sey degistirilmedi. Kayitli sunucuyu kullanin veya -ReplaceExisting ile acikca silin.'
-    }
+    Fail 'An agent is already installed; uninstall it first or add -ReplaceExisting to purge it explicitly.' 'Ajan zaten kurulu; once kaldirin veya acikca silmek icin -ReplaceExisting ekleyin.'
 }
 if ($guided) {
     Write-Host (Text '3. Installation summary (token hidden)' '3. Kurulum ozeti (kayit anahtari gizli)')
@@ -606,35 +583,9 @@ try {
     if ($existing -and $ReplaceExisting) {
         Write-Host (Text 'Removing the existing agent installation...' 'Mevcut ajan kurulumu kaldiriliyor...')
         Remove-ExistingAgent $installPath $storePath
-        $existing = $false
-        $installedServer = $null
     }
-    $installedVersion = Get-InstalledVersion $installPath
-    $packageVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $package 'bin\BackupPlatform.Agent.Host.exe')).ProductVersion.Split('+')[0]
-    $plan = Get-InstallPlan $installedVersion $packageVersion $installedServer $Server
-    if ($plan -eq 'wrong-server') { Fail 'This agent is enrolled with a different server; nothing was changed.' 'Bu ajan farkli bir sunucuya kayitli; hicbir sey degistirilmedi.' }
-    $serviceBefore = if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Get-ServiceState }
-    $backup = $null
     try {
-        if ($plan -ne 'rerun') {
-            if ($serviceBefore) {
-                Stop-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue
-                $running = Get-Service -Name $ServiceName
-                if ($running.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force; $running.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
-                $running.Dispose()
-            }
-            if (Test-Path -LiteralPath $installPath) {
-                $backup = "$installPath.previous-$([Guid]::NewGuid().ToString('N'))"
-                [IO.Directory]::Move($installPath, $backup)
-            }
-            [IO.Directory]::Move($package, $installPath)
-            $savedSettings = if ($backup) { Join-Path $backup 'bin\update-control\update-settings.json' }
-            if ($savedSettings -and (Test-Path -LiteralPath $savedSettings -PathType Leaf)) {
-                $control = Join-Path $installPath 'bin\update-control'
-                $null = [IO.Directory]::CreateDirectory($control)
-                Copy-Item -LiteralPath $savedSettings -Destination $control
-            }
-        }
+        [IO.Directory]::Move($package, $installPath)
         Install-AgentService -BinaryDirectory (Join-Path $installPath 'bin') -BackendUri $Server -EnrollmentToken $Token -AgentName $AgentName -StoreDirectory $storePath -TrustedUpdateKeys $TrustedUpdateKeys -PackagedUpdateKeys $PackagedUpdateKeys -DataDirectory $DataDirectory *> $null
         $service = Get-Service -Name $ServiceName
         try { $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30)); $service.Refresh(); if ($service.Status -ne 'Running') { throw 'Service is not running.' } }
@@ -642,25 +593,9 @@ try {
         $configuration = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
         if ($configuration.StartName -ne "NT SERVICE\$ServiceName" -or $configuration.StartMode -ne 'Auto') { throw 'Unexpected service configuration.' }
     } catch {
-        $failure = $_.Exception.Message
-        if ($backup -and (Test-Path -LiteralPath $backup)) {
-            $broken = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-            if ($broken -and $broken.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue; $broken.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
-            if (Test-Path -LiteralPath $installPath) { Remove-Item -LiteralPath $installPath -Recurse -Force }
-            [IO.Directory]::Move($backup, $installPath)
-            $backup = $null
-            if ($serviceBefore) { Restore-ServiceState $serviceBefore; Start-PreviousService $serviceBefore }
-            Fail "The upgrade failed ($failure). The previous version, its configuration and the agent identity were restored." "Yukseltme basarisiz ($failure). Onceki surum, yapilandirmasi ve ajan kimligi geri yuklendi."
-        }
-        if ($serviceBefore) { Restore-ServiceState $serviceBefore; Start-PreviousService $serviceBefore }
-        Fail "Service enrollment or activation failed ($failure). Any identity and installation were preserved; the token may have been consumed. Check Windows service events and the server before retrying." "Hizmet kaydi veya etkinlestirme basarisiz ($failure). Kimlik ve kurulum korundu; anahtar kullanilmis olabilir. Yeniden denemeden once Windows hizmet olaylarini ve sunucuyu denetleyin."
+        Fail "Service enrollment or activation failed ($($_.Exception.Message)). The installation was preserved; the token may have been consumed. Check Windows service events and the server before retrying." "Hizmet kaydi veya etkinlestirme basarisiz ($($_.Exception.Message)). Kurulum korundu; anahtar kullanilmis olabilir. Yeniden denemeden once Windows hizmet olaylarini ve sunucuyu denetleyin."
     }
-    if ($backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
-    switch ($plan) {
-        'rerun' { Write-Host (Text 'Agent already installed; its identity was verified, the token was not used and the service is running.' 'Ajan zaten kurulu; kimligi dogrulandi, kayit anahtari kullanilmadi ve hizmet calisiyor.') }
-        'upgrade' { Write-Host (Text 'Agent upgraded; its identity and configuration were kept and the service is running.' 'Ajan yukseltildi; kimligi ve yapilandirmasi korundu ve hizmet calisiyor.') }
-        default { Write-Host (Text 'Agent installed; the automatic service is running. Confirm Online in Agents after heartbeat.' 'Ajan kuruldu; otomatik hizmet calisiyor. Yasam sinyalinden sonra Ajanlar sayfasinda cevrimici durumunu dogrulayin.') }
-    }
+    Write-Host (Text 'Agent installed; the automatic service is running. Confirm Online in Agents after heartbeat.' 'Ajan kuruldu; otomatik hizmet calisiyor. Yasam sinyalinden sonra Ajanlar sayfasinda cevrimici durumunu dogrulayin.')
 } finally {
     $Token = $null
     if (Test-Path -LiteralPath $work) { $null = Assert-SafePath $work; Remove-Item -LiteralPath $work -Recurse -Force }

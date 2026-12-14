@@ -35,7 +35,7 @@ public sealed class HttpAgentBackendClientTests
     {
         _handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, """
             {"serverTime":"2026-01-01T00:00:05+00:00","heartbeatIntervalSeconds":20,"offlineTimeoutSeconds":60,
-             "protocol":{"current":"1.0","minimumSupported":"1.0","maximumSupported":"1.0"},"capabilitySyncRequested":false}
+             "protocol":{"current":"1.0"},"capabilitySyncRequested":false}
             """));
 
         var result = await SendHeartbeat();
@@ -46,7 +46,7 @@ public sealed class HttpAgentBackendClientTests
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://backup.example.test/api-root/api/agent/heartbeat", request.Uri.ToString());
         Assert.Equal(ExpectedAuthorization, request.Headers["Authorization"]);
-        Assert.Equal(AgentProtocol.Current.Version.ToString(), request.Headers[AgentProtocolHeader.Name]);
+        Assert.Equal(AgentProtocol.Current.ToString(), request.Headers[AgentProtocolHeader.Name]);
         Assert.Equal(string.Empty, request.Uri.Query);
         Assert.Contains("\"agentVersion\":\"1.2.3\"", request.Body, StringComparison.Ordinal);
         Assert.Contains("\"platform\":\"linux\"", request.Body, StringComparison.Ordinal);
@@ -110,14 +110,14 @@ public sealed class HttpAgentBackendClientTests
     public async Task Protocol_errors_map_to_protocol_incompatible_with_the_error_body(string error, string action)
     {
         _handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.BadRequest,
-            $$$"""{"error":"{{{error}}}","action":"{{{action}}}","supportedProtocol":{"current":"2.0","minimumSupported":"2.0","maximumSupported":"2.1"}}"""));
+            $$$"""{"error":"{{{error}}}","action":"{{{action}}}","supportedProtocol":{"current":"2.0"}}"""));
 
         var result = await SendHeartbeat();
 
         Assert.Equal(AgentBackendFailureKind.ProtocolIncompatible, result.Failure!.Kind);
         Assert.Equal(error, result.Failure.Error!.Error);
         Assert.Equal(action, result.Failure.Error.Action);
-        Assert.Equal("2.0", result.Failure.Error.SupportedProtocol!.MinimumSupported);
+        Assert.Equal("2.0", result.Failure.Error.SupportedProtocol!.Current);
     }
 
     [Theory]

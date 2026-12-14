@@ -44,18 +44,17 @@ public sealed class AgentConnectivityEvaluatorTests
 
 public sealed class AgentProtocolGateTests
 {
-    private static AgentProtocolGate Gate(int major = 1, int minMinor = 0, int maxMinor = 0) => new(new AgentSecurityOptions
+    private static AgentProtocolGate Gate(int major = 1, int minor = 0) => new(new AgentSecurityOptions
     {
-        Protocol = new ProtocolNegotiationContract(new ProtocolVersion(major, maxMinor),
-            new ProtocolVersionRange(new ProtocolVersion(major, minMinor), new ProtocolVersion(major, maxMinor)))
+        Protocol = new ProtocolVersion(major, minor)
     });
 
     [Fact]
-    public void ADeclaredVersionInsideTheWindowIsCompatible()
+    public void ADeclaredVersionMatchingTheServerIsCompatible()
     {
-        var decision = Gate(1, 0, 2).Evaluate("1.1");
+        var decision = Gate().Evaluate("1.0");
         Assert.True(decision.IsCompatible);
-        Assert.Equal(new ProtocolVersion(1, 1), decision.Version);
+        Assert.Equal(new ProtocolVersion(1, 0), decision.Version);
         Assert.Null(decision.ToError());
     }
 
@@ -96,13 +95,12 @@ public sealed class AgentProtocolGateTests
     }
 
     [Fact]
-    public void MinorVersionsOutsideTheWindowAreBoundedOnBothSides()
+    public void AnotherMinorVersionIsClassifiedByDirection()
     {
-        var gate = Gate(1, minMinor: 2, maxMinor: 4);
+        var gate = Gate(1, minor: 2);
         Assert.Equal(AgentProtocolOutcome.AgentTooOld, gate.Evaluate("1.1").Outcome);
         Assert.True(gate.Evaluate("1.2").IsCompatible);
-        Assert.True(gate.Evaluate("1.4").IsCompatible);
-        Assert.Equal(AgentProtocolOutcome.AgentTooNew, gate.Evaluate("1.5").Outcome);
+        Assert.Equal(AgentProtocolOutcome.AgentTooNew, gate.Evaluate("1.3").Outcome);
     }
 }
 

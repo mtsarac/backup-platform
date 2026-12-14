@@ -37,7 +37,7 @@ public sealed class HttpAgentUpdateClientTests
             Assert.All(handler.Requests, request =>
             {
                 Assert.Equal($"BackupAgent {TestIdentity.CredentialId:N}.{TestIdentity.Secret}", request.Headers["Authorization"]);
-                Assert.Equal(AgentProtocol.Current.Version.ToString(), request.Headers[AgentProtocolHeader.Name]);
+                Assert.Equal(AgentProtocol.Current.ToString(), request.Headers[AgentProtocolHeader.Name]);
                 Assert.DoesNotContain(TestIdentity.Secret, request.Uri.ToString(), StringComparison.Ordinal);
             });
         }
@@ -76,7 +76,7 @@ public sealed class HttpAgentUpdateClientTests
 
     private static AgentUpdateManifest Sign(ECDsa key, byte[] bytes, string url) => AgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload
     {
-        Version = "2.0.0", MinimumSupportedVersion = "1.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
+        Version = "2.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
         PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), DownloadUrl = url, PublishedAt = DateTimeOffset.UnixEpoch
     }, key, "release");
 }

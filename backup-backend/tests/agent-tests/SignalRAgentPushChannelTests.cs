@@ -39,14 +39,14 @@ public sealed class SignalRAgentPushChannelTests
         Assert.All(received, r =>
         {
             Assert.Equal(ExpectedAuthorization, r.Authorization);
-            Assert.Equal(AgentProtocol.Current.Version.ToString(), r.Protocol);
+            Assert.Equal(AgentProtocol.Current.ToString(), r.Protocol);
             Assert.DoesNotContain("access_token", r.Query, StringComparison.Ordinal);
             Assert.DoesNotContain(TestIdentity.Secret, r.Query + r.Path, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public async Task Receives_poll_hints_and_protocol_notices_from_the_server()
+    public async Task Receives_poll_hints_from_the_server()
     {
         await using var server = await TestHubServer.StartAsync();
         await using var channel = CreateChannel(server.BaseUri);
@@ -54,16 +54,9 @@ public sealed class SignalRAgentPushChannelTests
         Assert.True((await channel.ConnectAsync(TestIdentity.Create(), listener, CancellationToken.None)).IsConnected);
 
         await server.SendPollHintAsync("work-available");
-        await server.SendAsync(AgentPushChannelContract.ProtocolNoticeMethod, new AgentProtocolNotice
-        {
-            Kind = AgentPushChannelContract.NoticeUpgradeRequired,
-            Action = AgentErrorActions.UpgradeAgent,
-        });
-        await listener.NoticeSignal.Task.WaitAsync(Patience);
 
-        Assert.Equal(1, listener.Hints);
+        await Wait.UntilAsync(() => listener.Hints == 1, "poll hint");
         Assert.Contains("hint:work-available", listener.Events);
-        Assert.Equal(AgentErrorActions.UpgradeAgent, listener.Notice!.Action);
     }
 
     [Fact]

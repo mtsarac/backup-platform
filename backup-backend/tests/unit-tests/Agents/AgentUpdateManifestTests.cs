@@ -28,7 +28,6 @@ public sealed class AgentUpdateManifestTests
         {
             Version = "2.0.0",
             Platform = "linux",
-            MinimumSupportedVersion = "1.0.0",
             PackageSha256 = packageSha256,
             PackageSize = packageBytes.Length,
             DownloadUrl = "/api/agent/packages/linux/2.0.0",
@@ -55,7 +54,6 @@ public sealed class AgentUpdateManifestTests
         {
             Version = "2.0.0",
             Platform = "linux",
-            MinimumSupportedVersion = "1.0.0",
             PackageSha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             PackageSize = 1000,
             DownloadUrl = "/api/agent/packages/linux/2.0.0",
@@ -76,29 +74,18 @@ public sealed class AgentUpdateManifestTests
     {
         var currentVersion = new Version(1, 2, 0);
         var targetVersion = new Version(2, 0, 0);
-        var minSupported = new Version(1, 0, 0);
 
-        Assert.True(AgentUpdatePolicy.IsEligible(currentVersion, targetVersion, minSupported, out var reason));
+        Assert.True(AgentUpdatePolicy.IsEligible(currentVersion, targetVersion, out var reason));
         Assert.Equal(AgentUpdateEligibility.Eligible, reason);
 
-        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 0, 0), targetVersion, minSupported, out reason));
+        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 0, 0), targetVersion, out reason));
         Assert.Equal(AgentUpdateEligibility.AlreadyUpToDate, reason);
 
-        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 1, 0), targetVersion, minSupported, out reason));
+        Assert.False(AgentUpdatePolicy.IsEligible(new Version(2, 1, 0), targetVersion, out reason));
         Assert.Equal(AgentUpdateEligibility.CurrentIsNewer, reason);
 
-        Assert.True(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, minSupported, out reason));
+        Assert.True(AgentUpdatePolicy.IsEligible(new Version(0, 9, 0), targetVersion, out reason));
         Assert.Equal(AgentUpdateEligibility.Eligible, reason);
-    }
-
-    [Theory]
-    [InlineData("1.0.0")]
-    [InlineData("1.0.10")]
-    [InlineData("1.0.11")]
-    public void A_zero_series_agent_never_moves_to_a_release_of_the_retired_one_zero_series(string target)
-    {
-        Assert.False(AgentUpdatePolicy.IsEligible(new Version(0, 3, 0), Version.Parse(target), new Version(0, 0, 0), out var reason));
-        Assert.Equal(AgentUpdateEligibility.RetiredVersionSeries, reason);
     }
 
     [Theory]
@@ -108,5 +95,5 @@ public sealed class AgentUpdateManifestTests
     [InlineData("0.3.1", "0.3.0", false)]
     [InlineData("1.0.10", "0.3.0", false)]
     public void Zero_series_releases_follow_plain_version_order(string current, string target, bool eligible) =>
-        Assert.Equal(eligible, AgentUpdatePolicy.IsEligible(Version.Parse(current), Version.Parse(target), new Version(0, 0, 0), out _));
+        Assert.Equal(eligible, AgentUpdatePolicy.IsEligible(Version.Parse(current), Version.Parse(target), out _));
 }

@@ -34,10 +34,6 @@ public sealed partial class AgentConnectivityService
     [LoggerMessage(EventId = 16, Level = LogLevel.Information, Message = "Poll hint received: AgentId={AgentId} Reason={Reason}")]
     private partial void LogPollHint(Guid agentId, string reason);
 
-    [LoggerMessage(EventId = 17, Level = LogLevel.Warning,
-        Message = "Protocol notice received: AgentId={AgentId} Kind={Kind} Action={Action} ServerMinimum={ServerMinimum} ServerMaximum={ServerMaximum}")]
-    private partial void LogProtocolNotice(Guid agentId, string kind, string action, string serverMinimum, string serverMaximum);
-
     [LoggerMessage(EventId = 20, Level = LogLevel.Information, Message = "Polling fallback active: AgentId={AgentId} PushUnavailableFor={Unavailable} PollPeriod={PollPeriod}")]
     private partial void LogPollingActivated(Guid agentId, TimeSpan unavailable, TimeSpan pollPeriod);
 

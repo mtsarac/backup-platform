@@ -93,7 +93,7 @@ class FakeApi(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "package_hash_mismatch"})
                 return
             canonical = (
-                f"{payload['platform']}:{payload['version']}:{payload['minimumSupportedVersion']}:"
+                f"{payload['platform']}:{payload['version']}:"
                 f"{payload['packageSha256'].lower()}:{payload['packageSize']}:{payload['downloadUrl']}:"
                 f"{int(__import__('datetime').datetime.fromisoformat(payload['publishedAt']).timestamp())}"
             ).encode()
@@ -185,7 +185,7 @@ class AgentUpdateScriptTests(unittest.TestCase):
     def test_publish_signs_manifest_and_retire_hides_it_from_agent(self):
         result = run_script([
             "publish", "--server", self.base, "--package", str(self.package),
-            "--platform", "linux-x64", "--version", "2.0.0", "--min-supported", "1.1.0",
+            "--platform", "linux-x64", "--version", "2.0.0",
             "--key", self.key_path, "--key-id", "release", "--username", USERNAME,
         ], self.env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -200,14 +200,6 @@ class AgentUpdateScriptTests(unittest.TestCase):
         status, _ = self.agent_manifest_status()
         self.assertEqual(status, 404)
 
-    def test_publish_rejects_retired_series_version_before_calling_api(self):
-        result = run_script([
-            "publish", "--server", self.base, "--package", str(self.package),
-            "--platform", "linux-x64", "--version", "1.0.5", "--min-supported", "0.0.0",
-            "--key", self.key_path, "--username", USERNAME,
-        ], self.env)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIsNone(self.server.release)
 
 
 if __name__ == "__main__":

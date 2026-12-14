@@ -36,8 +36,7 @@ internal static class StorageCapacityAgentRouting
                 .Select(job => job.AgentId.Value).Distinct()];
         }
         var cutoff = now - connectivity.OfflineTimeout;
-        var minimum = AgentProtocol.Current.SupportedVersions.Minimum;
-        var maximum = AgentProtocol.Current.SupportedVersions.Maximum;
+        var protocol = AgentProtocol.Current;
         var anyWriter = writers.Length == 0;
         var limit = local && anyWriter ? 2 : local ? writers.Length : 1;
         var agents = await db.Database.SqlQuery<Guid>($"""
@@ -47,8 +46,7 @@ internal static class StorageCapacityAgentRouting
             WHERE a."TenantId" = {connection.TenantId.Value} AND a."Status" = 2 AND live."LastSeenAt" >= {cutoff}
               AND cap."Identifier" = {CapacityProbeProtocol.Capability} AND cap."Support" = 1
               AND cap."Revision" = live."CapabilityRevision"
-              AND ROW(live."ReportedProtocolMajor", live."ReportedProtocolMinor") >= ROW({minimum.Major}, {minimum.Minor})
-              AND ROW(live."ReportedProtocolMajor", live."ReportedProtocolMinor") <= ROW({maximum.Major}, {maximum.Minor})
+              AND ROW(live."ReportedProtocolMajor", live."ReportedProtocolMinor") = ROW({protocol.Major}, {protocol.Minor})
               AND ({anyWriter} OR a."Id" = ANY({writers}))
             ORDER BY a."Id" LIMIT {limit}
             """).ToListAsync(cancellationToken);

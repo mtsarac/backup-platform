@@ -73,20 +73,3 @@ $DC up -d
 
 Never build images on a small deploy host: a build on a Raspberry Pi 5 froze the whole machine. The [Images workflow](../.github/workflows/images.yml) builds `linux/arm64` on native arm runners and pushes `ghcr.io/mtsarac/backup-platform-api` and `ghcr.io/mtsarac/backup-platform-frontend`, tagged with the full commit SHA (plus `main` on pushes to `main`). Run it for a branch or PR with `gh workflow run images.yml --ref main -f ref=<branch>` (or `-f ref=refs/pull/<n>/head`). For private packages, run `docker login ghcr.io` on the host with a token that has only `read:packages`.
 
-To update a Traefik deployment, set `NEW` to the full commit SHA of a successful Images run and `ENVFILE` to your private environment file. The compose file and `backup-frontend/nginx.traefik.conf` of the target revision must be the ones in the checkout you run from. Host paths below are examples; use your `DATA_DIR` and backup directory:
-
-```bash
-set -eu
-umask 077
-DC="docker compose -f deploy/docker-compose.traefik.yml --env-file $ENVFILE"
-$DC exec -T postgres pg_dump -U postgres -Fc backup_platform > "$BACKUP_DIR/pre-$NEW.dump"
-test -s "$BACKUP_DIR/pre-$NEW.dump"
-$DC exec -T postgres pg_restore -l < "$BACKUP_DIR/pre-$NEW.dump" > /dev/null
-for s in api frontend; do docker tag "$($DC images -q "$s")" "backup-platform-$s:rollback-pre-$NEW"; done
-# Record the previous IMAGE_TAG and set IMAGE_TAG to $NEW in $ENVFILE.
-$DC pull api frontend
-$DC up -d --no-build --no-deps --wait api frontend
-docker inspect backup-platform-api-1 backup-platform-frontend-1 --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.Image}}'
-```
-
-Both revision labels must equal `$NEW`. To roll back, retag each saved rollback image as `ghcr.io/mtsarac/backup-platform-<service>:rollback`, set `IMAGE_TAG=rollback`, and run `$DC up -d --no-build --no-deps api frontend`. Image rollback does not reverse database migrations; retain the dump.

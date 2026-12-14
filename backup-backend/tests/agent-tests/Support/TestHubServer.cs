@@ -40,7 +40,7 @@ internal sealed class TestAgentHub(TestHubState state) : Hub
         {
             AgentId = state.HelloAgentId,
             ServerTime = DateTimeOffset.UtcNow,
-            Protocol = new AgentServerProtocol { Current = "1.0", MinimumSupported = "1.0", MaximumSupported = "1.0" },
+            Protocol = new AgentServerProtocol { Current = "1.0" },
             HeartbeatIntervalSeconds = 30,
         });
     }

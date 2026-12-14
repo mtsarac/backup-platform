@@ -23,9 +23,6 @@ public sealed class AgentPushConnectResult
 public interface IAgentPushChannelListener
 {
     void OnPollHint(AgentPollHint hint);
-
-    void OnProtocolNotice(AgentProtocolNotice notice);
-
     void OnReconnecting(AgentBackendFailure? reason);
 
     void OnReconnected();

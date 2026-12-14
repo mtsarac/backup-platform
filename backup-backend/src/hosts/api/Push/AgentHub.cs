@@ -11,8 +11,6 @@ public interface IAgentHubClient
 {
     Task ServerHello(AgentServerHello message);
 
-    Task ProtocolNotice(AgentProtocolNotice message);
-
     Task PollHint(AgentPollHint message);
 }
 
@@ -50,15 +48,6 @@ public sealed class AgentHub(
             Protocol = AgentProtocolMiddleware.ToWire(security.Protocol),
             HeartbeatIntervalSeconds = (int)options.HeartbeatInterval.TotalSeconds
         });
-        if (Context.GetHttpContext()?.Features.Get<AgentProtocolFeature>() is { } declared && declared.Version.CompareTo(security.Protocol.Version) < 0)
-        {
-            await Clients.Caller.ProtocolNotice(new AgentProtocolNotice
-            {
-                Kind = AgentPushChannelContract.NoticeUpgradeAvailable,
-                Action = AgentErrorActions.UpgradeAgent,
-                Protocol = AgentProtocolMiddleware.ToWire(security.Protocol)
-            });
-        }
         await base.OnConnectedAsync();
     }
 

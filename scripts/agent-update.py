@@ -31,10 +31,6 @@ def parse_version(value, name):
     return tuple(int(p) for p in parts)
 
 
-def padded(version):
-    return version + (0,) * (4 - len(version))
-
-
 def der_to_raw(der):
     if len(der) < 8 or der[0] != 0x30:
         fail("openssl returned an unexpected signature encoding")
@@ -143,13 +139,12 @@ def publish(args, session):
     now = datetime.datetime.now(datetime.timezone.utc)
     sha = hashlib.sha256(package).hexdigest()
     download_url = f"{session.server}/api/agent/updates/packages/{args.platform}/{args.version}"
-    canonical = f"{args.platform}:{args.version}:{args.min_supported}:{sha}:{len(package)}:{download_url}:{int(now.timestamp())}".encode()
+    canonical = f"{args.platform}:{args.version}:{sha}:{len(package)}:{download_url}:{int(now.timestamp())}".encode()
     signature = sign_canonical(canonical, args.key)
     manifest = {
         "payload": {
             "version": args.version,
             "platform": args.platform,
-            "minimumSupportedVersion": args.min_supported,
             "packageSha256": sha,
             "packageSize": len(package),
             "downloadUrl": download_url,
@@ -196,7 +191,6 @@ def main(argv=None):
     pub.add_argument("--package", required=True)
     pub.add_argument("--platform", required=True, choices=PLATFORMS)
     pub.add_argument("--version", required=True)
-    pub.add_argument("--min-supported", required=True)
     pub.add_argument("--key", required=True, help="ECDSA P-256 private key PEM used for signing")
     pub.add_argument("--key-id", default="release", help="key id trusted by the server (default release)")
 
@@ -212,12 +206,7 @@ def main(argv=None):
         fail(f"password environment variable {args.password_env} is not set")
 
     if args.command == "publish":
-        version = parse_version(args.version, "--version")
-        minimum = parse_version(args.min_supported, "--min-supported")
-        if padded(minimum) > padded(version):
-            fail("--min-supported must not be greater than --version")
-        if version[:2] == (1, 0):
-            fail("1.0.x releases are retired and cannot be published")
+        parse_version(args.version, "--version")
 
     session = Session(args.server, args.username, password, args.ca_bundle)
     if args.command == "publish":

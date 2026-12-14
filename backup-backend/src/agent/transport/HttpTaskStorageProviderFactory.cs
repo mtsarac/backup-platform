@@ -121,7 +121,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 ?? throw new StorageException(StorageFailureKind.AccessDenied, "The agent identity is unavailable.");
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint.BaseUri, $"api/agent/restore-tasks/{attemptId:D}/central/{operation}"));
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, operationId.ToString("D"));
             try { return await http.SendAsync(request, completion, cancellationToken).ConfigureAwait(false); }
@@ -152,7 +152,7 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 using var statusRequest = new HttpRequestMessage(HttpMethod.Get, uri);
                 statusRequest.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-                statusRequest.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+                statusRequest.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
                 statusRequest.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
                 statusRequest.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
                 HttpResponseMessage statusResponse;
@@ -194,7 +194,7 @@ public sealed class HttpTaskStorageProviderFactory(
             if (offset > 0) body.Headers.ContentRange = new ContentRangeHeaderValue(offset, options.ExpectedLength.Value - 1, options.ExpectedLength.Value);
             using var request = new HttpRequestMessage(HttpMethod.Put, uri) { Content = body };
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.ChecksumHeader, options.ExpectedChecksum.Hex);
@@ -332,7 +332,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 throw new StorageException(StorageFailureKind.AccessDenied, "The storage task identity is unavailable.");
             using var request = new HttpRequestMessage(method, new Uri(endpoint.BaseUri, $"{path}/{operation}")) { Content = content };
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
             if (checksum is not null) request.Headers.TryAddWithoutValidation(TaskStorageProtocol.ChecksumHeader, checksum);
@@ -568,7 +568,7 @@ public sealed class HttpTaskStorageProviderFactory(
                 Content = JsonContent.Create(new TaskStorageVerifyRequest(options.ExpectedLength.Value, options.ExpectedChecksum.Hex), options: JsonSerializerOptions.Web)
             };
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
@@ -599,7 +599,7 @@ public sealed class HttpTaskStorageProviderFactory(
 
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint.BaseUri, relativePath));
             request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             if (scopedAccessPath is null && restoreOperationId is null)
                 request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
@@ -721,7 +721,7 @@ public sealed class HttpTaskStorageProviderFactory(
         private HttpRequestMessage CreateRequest(HttpMethod method, string relativePath)
         {
             var request = new HttpRequestMessage(method, new Uri(endpoint.BaseUri, relativePath));
-            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+            request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
             request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
             if (restoreOperationId is null)
                 request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));

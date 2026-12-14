@@ -91,14 +91,15 @@ bash "$script_dir/install-agent.sh" "$1" 0.0.1
 cmp "$script_dir/backup-platform-agent.service" /etc/systemd/system/backup-platform-agent.service
 cmp "$script_dir/agent-environment.example" /etc/backup-platform-agent/agent.env
 runuser -u backup-agent -- touch /var/lib/backup-platform-agent/staging/preserve-across-upgrade
-bash "$script_dir/install-agent.sh" "$1" 0.0.2
-[[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.2 ]]
+if bash "$script_dir/install-agent.sh" "$1" 0.0.2; then printf 'An existing installation was unexpectedly upgraded.\n' >&2; exit 1; fi
+[[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.1 ]]
 [[ -f /var/lib/backup-platform-agent/staging/preserve-across-upgrade ]]
 [[ -x /opt/backup-platform-agent/releases/0.0.1/BackupPlatform.Agent.Host ]]
-if bash "$script_dir/install-agent.sh" "$1" 0.0.2; then printf 'Existing release was unexpectedly replaced.\n' >&2; exit 1; fi
 [[ -x /usr/local/sbin/backup-platform-agent-uninstall ]]
 bash "$script_dir/uninstall-agent.sh"
-[[ ! -e /etc/systemd/system/backup-platform-agent.service && -d /opt/backup-platform-agent/releases/0.0.2 && -d /var/lib/backup-platform-agent/identity ]]
+[[ ! -e /etc/systemd/system/backup-platform-agent.service && -d /opt/backup-platform-agent/releases/0.0.1 && -d /var/lib/backup-platform-agent/identity ]]
+if bash "$script_dir/install-agent.sh" "$1" 0.0.3; then printf 'An installation with preserved state was unexpectedly replaced.\n' >&2; exit 1; fi
+bash "$script_dir/uninstall-agent.sh" --remove-identity
 bash "$script_dir/install-agent.sh" "$1" 0.0.3
 [[ $(readlink /opt/backup-platform-agent/current) = releases/0.0.3 ]]
 if bash "$script_dir/install-agent.sh" "$1" 0.0.1 Second; then printf 'An invalid instance name was accepted.\n' >&2; exit 1; fi
@@ -123,4 +124,4 @@ bash "$script_dir/uninstall-agent.sh" --remove-identity
 [[ ! -e /etc/systemd/system/backup-platform-agent.service.d/mtls.conf && ! -e /etc/backup-platform-agent/mtls-pfx.pass ]]
 [[ -f /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf ]]
 rm /etc/systemd/system/backup-platform-agent.service.d/installer-test.conf
-printf 'Installer acceptance passed: unprivileged service, secure store, atomic version switch, preserved state, no enrollment side effect, uninstall with and without identity purge, isolated second instance.\n'
+printf 'Installer acceptance passed: unprivileged service, secure store, refused upgrade, preserved state, no enrollment side effect, uninstall with and without identity purge, isolated second instance.\n'
