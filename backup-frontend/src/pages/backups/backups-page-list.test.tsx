@@ -17,6 +17,7 @@ import { BackupsPage } from './backups-page'
 vi.mock('@/features/backups/api')
 vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
+vi.mock('@/features/restores/api', () => ({ getRestores: vi.fn(() => Promise.resolve({ items: [], totalCount: 0, page: 1, pageSize: 25 })) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 
 const runs = (count: number, offset = 0) => Array.from({ length: count }, (_, index) => makeRun({ id: `run-${offset + index}`, status: 'Succeeded', jobName: `İş ${offset + index}` }))
@@ -94,9 +95,9 @@ describe('run history: count and default order', () => {
     expect(paging.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
   })
 
-  it('marks the Oluşturulma column as the default order', async () => {
+  it('marks the Saat column as the default order', async () => {
     mount()
-    expect(await screen.findByRole('columnheader', { name: 'Oluşturulma' })).toHaveAttribute('aria-sort', 'descending')
+    expect(await screen.findByRole('columnheader', { name: 'Saat' })).toHaveAttribute('aria-sort', 'descending')
   })
 })
 
@@ -104,7 +105,7 @@ describe('run history: keyboard sorting', () => {
   it('keeps focus on the header button while the sorted rows load', async () => {
     const user = userEvent.setup()
     mount()
-    const button = within(await screen.findByRole('columnheader', { name: 'İş' })).getByRole('button')
+    const button = within(await screen.findByRole('columnheader', { name: 'Başlık' })).getByRole('button')
     let release: () => void = () => undefined
     vi.mocked(getBackups).mockImplementationOnce((_tenant, filters) => new Promise(resolve => { release = () => resolve(answer(filters ?? {})) }))
     button.focus()
