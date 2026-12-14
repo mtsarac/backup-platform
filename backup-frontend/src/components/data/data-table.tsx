@@ -116,8 +116,8 @@ function headClass<T>(column: Column<T>) {
 }
 
 function cellClass<T>(column: Column<T>) {
-  if (column.card === 'actions') return 'px-3 py-0.5 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
-  return cn('px-3 py-0.5 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap')
+  if (column.card === 'actions') return 'h-8 px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
+  return cn('h-8 px-3 py-0 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'>) {
@@ -152,7 +152,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableP
       </TableHeader>
       <TableBody>
         {table.getRowModel().rows.map(row => (
-          <TableRow key={row.id}>
+          <TableRow key={row.id} className="h-8">
             {row.getVisibleCells().map(cell => (
               <TableCell key={cell.id} className={cellClass(source(cell.column.id))}>
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
