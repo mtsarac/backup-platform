@@ -371,6 +371,33 @@ class WindowsTransport(unittest.TestCase):
             removed = self.invoke('--command', f"Remove-Item -LiteralPath '{root}' -Recurse -Force")
             self.assertEqual(removed.returncode, 0)
 
+class BootstrapContract(unittest.TestCase):
+    def test_dev_bootstrap_uses_the_api_development_environment(self):
+        for relative in ('scripts/dev/start.sh', 'scripts/dev/discovery-stack.sh'):
+            lines = (REPO / relative).read_text(encoding='utf-8').splitlines()
+            bootstrap = [i for i, line in enumerate(lines) if '--bootstrap-user' in line]
+            self.assertEqual(len(bootstrap), 1, relative)
+            block = '\n'.join(lines[max(0, bootstrap[0] - 6):bootstrap[0] + 1])
+            self.assertIn('ASPNETCORE_ENVIRONMENT=Development', block, relative)
+            self.assertIn('Secrets__DataProtection__KeysDirectory', block, relative)
+
+    def test_dev_bootstrap_retries_until_it_succeeds(self):
+        text = (REPO / 'scripts/dev/start.sh').read_text(encoding='utf-8')
+        lines = text.splitlines()
+        bootstrap = next(i for i, line in enumerate(lines) if '--bootstrap-user' in line)
+        marker = next((i for i, line in enumerate(lines) if 'platform-admin-bootstrapped' in line and ': >' in line), None)
+        self.assertIsNotNone(marker, 'readiness marker written after bootstrap')
+        self.assertGreater(marker, bootstrap)
+        gate = next(line for line in lines[:bootstrap] if 'platform-admin-bootstrapped' in line and 'if' in line)
+        self.assertIn('! -f $BP_DEV_HOME/platform-admin-bootstrapped', gate)
+        self.assertIn('no platform administrator exists', text)
+
+    def test_production_compose_bootstrap_has_data_protection_certificate(self):
+        text = (REPO / 'deploy/docker-compose.prod.yml').read_text(encoding='utf-8')
+        self.assertGreaterEqual(text.count('Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx'), 2)
+        self.assertGreaterEqual(text.count('Secrets__DataProtection__CertificatePassword:'), 2)
+        self.assertGreaterEqual(text.count('${DATA_PROTECTION_CERT_FILE:?set DATA_PROTECTION_CERT_FILE in .env.prod}:/run/data-protection/certificate.pfx:ro'), 2)
+
 class ScriptsReadme(unittest.TestCase):
     def test_every_entry_script_has_a_readme_command(self):
         readme = (REPO / 'scripts/README.md').read_text(encoding='utf-8')
@@ -400,6 +427,7 @@ if __name__ == '__main__':
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DisposableDatabases))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BackendRunners))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DownloadFixture))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ScriptsReadme))
     if options.windows:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(WindowsTransport))

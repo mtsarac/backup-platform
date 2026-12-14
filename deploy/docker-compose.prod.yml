@@ -1,6 +1,6 @@
 name: backup-platform
 # Production: `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod up -d`.
-# Required in .env.prod: IMAGE_TAG (a commit SHA built by the Images workflow; images are pulled, never built), POSTGRES_PASSWORD, PUBLIC_HOST (the public DNS name), TLS_CERT_FILE and TLS_KEY_FILE (host paths of a certificate chain and key for PUBLIC_HOST; the stack never generates one).
+# Required in .env.prod: IMAGE_TAG (a commit SHA built by the Images workflow; images are pulled, never built), POSTGRES_PASSWORD, PUBLIC_HOST (the public DNS name), TLS_CERT_FILE and TLS_KEY_FILE (host paths of a certificate chain and key for PUBLIC_HOST; the stack never generates one), DATA_PROTECTION_CERT_FILE (host path of the PKCS#12 certificate encrypting the Data Protection key ring) and DATA_PROTECTION_CERT_PASSWORD.
 # First administrator (once): `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod run --rm bootstrap` with BOOTSTRAP_ADMIN_LOGIN and BOOTSTRAP_ADMIN_PASSWORD set.
 # Everything (UI, API, agent paths, agent hub, OAuth callback) is served on https://PUBLIC_HOST:443 by nginx. PostgreSQL and the API are not published on the host.
 services:
@@ -30,6 +30,8 @@ services:
       # nginx terminates TLS; the API honours X-Forwarded-* and the forwarded agent client certificate only from this address.
       Authentication__TrustedProxies: ${TRUSTED_PROXIES:-172.29.0.10}
       Secrets__DataProtection__KeysDirectory: /app/dp-keys
+      Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx
+      Secrets__DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?set DATA_PROTECTION_CERT_PASSWORD in .env.prod}
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       AgentSecurity__Mtls__Enabled: "true"
       AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca
@@ -46,6 +48,7 @@ services:
         condition: service_healthy
     volumes:
       - api_dp_keys:/app/dp-keys
+      - ${DATA_PROTECTION_CERT_FILE:?set DATA_PROTECTION_CERT_FILE in .env.prod}:/run/data-protection/certificate.pfx:ro
       - api_gdrive_staging:/app/gdrive-staging
       - recovery_kit:/app/recovery-kit
       - agent_ca:/app/agent-ca
@@ -62,6 +65,8 @@ services:
       BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       AgentSecurity__Mtls__IssuerDirectory: /app/agent-ca
+      Secrets__DataProtection__CertificatePath: /run/data-protection/certificate.pfx
+      Secrets__DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?set DATA_PROTECTION_CERT_PASSWORD in .env.prod}
     command: ["--bootstrap-user"]
     depends_on:
       postgres:
@@ -69,6 +74,7 @@ services:
     volumes:
       - recovery_kit:/app/recovery-kit
       - agent_ca:/app/agent-ca
+      - ${DATA_PROTECTION_CERT_FILE:?set DATA_PROTECTION_CERT_FILE in .env.prod}:/run/data-protection/certificate.pfx:ro
 
   frontend:
     image: ghcr.io/mtsarac/backup-platform-frontend:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
