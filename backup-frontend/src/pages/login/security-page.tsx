@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
@@ -6,7 +6,8 @@ import { Card } from '@/components/ui/card'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { Field } from '@/components/ui/field'
 import { PasswordInput } from '@/components/ui/password-input'
-import { Notice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
+import { PasswordField } from '@/components/ui/password-field'
 import { TextInput } from '@/components/ui/text-input'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccountTabs } from '@/pages/account/account-layout'
@@ -194,6 +195,8 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         </div>
       </QueryState>
 
+      <ChangePasswordCard />
+
       {setupOpen && setupData && (
         <FormDialog
           title={tx('İki faktörlü doğrulama kurulumu')}
@@ -323,4 +326,49 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
       )}
     </div>
   )
+}
+
+function ChangePasswordCard() {
+  useLanguage()
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [changed, setChanged] = useState(false)
+  const mismatch = confirmation.length > 0 && newPassword !== confirmation
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (pending || mismatch) return
+    setPending(true)
+    setError(null)
+    setChanged(false)
+    try {
+      await apiRequest('auth/change-password', { method: 'POST', json: { currentPassword, newPassword } })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmation('')
+      setChanged(true)
+    } catch (err) {
+      setError(err)
+    } finally {
+      setPending(false)
+    }
+  }
+  return <Card as="form" padding="lg" className="space-y-4" onSubmit={submit}>
+    <div>
+      <h2 className="text-lg font-semibold text-foreground">{tx('Şifre değiştir')}</h2>
+      <p className="text-sm text-muted-foreground">{tx('Mevcut şifrenizi doğrulayıp yeni bir şifre belirleyin.')}</p>
+    </div>
+    {changed && <Notice tone="info">{tx('Şifreniz değiştirildi.')}</Notice>}
+    {error ? <ErrorNotice error={error} /> : null}
+    <Field label={tx('Mevcut şifre')} required>
+      {control => <PasswordInput {...control} autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required />}
+    </Field>
+    <PasswordField label={tx('Yeni şifre')} required showRules value={newPassword} onChange={setNewPassword} />
+    <Field label={tx('Yeni şifre (tekrar)')} required error={mismatch ? tx('Yeni şifreler eşleşmiyor.') : undefined}>
+      {control => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required />}
+    </Field>
+    <Button type="submit" disabled={pending || mismatch}>{pending ? tx('Değiştiriliyor…') : tx('Şifreyi değiştir')}</Button>
+  </Card>
 }

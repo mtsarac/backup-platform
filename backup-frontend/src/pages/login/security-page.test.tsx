@@ -37,6 +37,31 @@ describe('SecurityPage', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('changes the own password with the live rules field and the current password check', async () => {
+    apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+    mount()
+    await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'old-password')
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
+    expect(screen.getByRole('list', { name: 'Parola kuralları' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')
+    await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith('auth/change-password', { method: 'POST', json: { currentPassword: 'old-password', newPassword: 'a-strong-password' } }))
+    expect(await screen.findByText('Şifreniz değiştirildi.')).toBeInTheDocument()
+  })
+
+  it('marks a common password as not meeting the rule and refuses a mismatched confirmation', async () => {
+    apiMock.mockImplementation(async (path: string) => path === 'auth/security' ? { hasTotp: false, remainingRecoveryCodes: 0 } : {})
+    mount()
+    await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'password')
+    expect(screen.getByRole('listitem', { name: 'Yaygın bir parola değil (karşılanmadı)' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'different')
+    expect(screen.getByText('Yeni şifreler eşleşmiyor.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Şifreyi değiştir' })).toBeDisabled()
+    expect(apiMock).not.toHaveBeenCalledWith('auth/change-password', expect.anything())
+  })
+
   it('says email recovery is unavailable when the account has no email', async () => {
     apiMock.mockImplementation(async (path) => path === 'auth/security' ? { hasTotp: false, hasEmail: false, emailVerified: false, remainingRecoveryCodes: 0 } : {})
     mount()
