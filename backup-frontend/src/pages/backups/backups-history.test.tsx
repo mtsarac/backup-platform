@@ -1,27 +1,32 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
-import { render } from '@/test/render'
+import { render as baseRender } from '@/test/render'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { setViewport } from '@/test/viewport'
 import { makeRun } from '@/features/backups/test-data'
-import type { BackupRunFilters, BackupRunPage } from '@/features/backups/types'
-import type { RestoreFilters, RestorePage, RestoreView } from '@/features/restores/types'
+import type { BackupRun, BackupRunFilters } from '@/features/backups/types'
+import type { RestoreFilters, RestoreView } from '@/features/restores/types'
 import { changeLanguage } from '@/lib/i18n/runtime'
+import { fetchPagePrefix } from '@/features/backups/history'
 import { BackupsPage } from './backups-page'
+
+const render = (ui: ReactElement) => baseRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 
 const state = vi.hoisted(() => ({
   runFilters: [] as BackupRunFilters[],
   restoreFilters: [] as RestoreFilters[],
-  runs: undefined as BackupRunPage | undefined,
-  restores: undefined as RestorePage | undefined,
+  runs: [] as BackupRun[],
+  restores: [] as RestoreView[],
 }))
 vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOriginal<typeof import('@tanstack/react-query')>(), useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
-vi.mock('@/features/backups/hooks', () => ({ useBackups: (filters: BackupRunFilters) => { state.runFilters.push(filters); return { data: state.runs, isPending: false, isFetching: false, error: null, refetch: vi.fn() } } }))
-vi.mock('@/features/restores/hooks', () => ({ useRestores: (filters: RestoreFilters) => { state.restoreFilters.push(filters); return { data: state.restores, isPending: false, isFetching: false, error: null, refetch: vi.fn() } } }))
+vi.mock('@/features/backups/api', () => ({ getBackups: async (_tenant: string, filters: BackupRunFilters) => { state.runFilters.push(filters); const page = filters.page ?? 1, size = filters.pageSize ?? 25; return { items: state.runs.slice((page - 1) * size, page * size), totalCount: state.runs.length, page, pageSize: size } } }))
+vi.mock('@/features/restores/api', () => ({ getRestores: async (_tenant: string, filters: RestoreFilters) => { state.restoreFilters.push(filters); const page = filters.page ?? 1, size = filters.pageSize ?? 25; return { items: state.restores.slice((page - 1) * size, page * size), totalCount: state.restores.length, page, pageSize: size } } }))
 vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [{ id: 'job-id', name: 'Günlük SQL yedeği' }], isPending: false, error: null }) }))
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [{ agentId: 'agent-id', hostName: 'SQL ajanı' }], isPending: false, error: null }) }))
 vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => <p>detail page</p> }))
@@ -67,32 +72,34 @@ beforeEach(() => {
   setViewport(true)
   state.runFilters = []
   state.restoreFilters = []
-  state.runs = {
-    items: [
-      succeededRun(),
-      makeRun({ id: 'run-old', status: 'Failed', jobName: 'Haftalık iş', reasonCode: 'AgentLost', createdAt: '2026-10-05T08:00:00Z', startedAt: '2026-10-05T08:01:00Z', completedAt: '2026-10-05T08:02:00Z' }),
-    ],
-    totalCount: 3, page: 1, pageSize: 25,
-  }
-  state.restores = { items: [makeRestore()], totalCount: 1, page: 1, pageSize: 25 }
+  state.runs = [
+    succeededRun(),
+    makeRun({ id: 'run-old', status: 'Failed', jobName: 'Haftalık iş', reasonCode: 'AgentLost', createdAt: '2026-10-05T08:00:00Z', startedAt: '2026-10-05T08:01:00Z', completedAt: '2026-10-05T08:02:00Z' }),
+  ]
+  state.restores = [makeRestore()]
 })
 
 afterEach(() => changeLanguage('tr'))
 
 describe('backup history list', () => {
-  it('groups backup and restore entries by day, newest first, with time, computer, kind, status, size and duration', async () => {
+  it('shows one flat newest-first list with the absolute date and time in the row, relative time as tooltip', async () => {
     const { container } = render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    for (const name of ['Saat', 'Başlık', 'Bilgisayar', 'Tür', 'Durum', 'Boyut', 'Süre']) {
-      expect(screen.getAllByRole('columnheader', { name }).length).toBeGreaterThan(0)
+    await screen.findByRole('button', { name: 'UygulamaDB' })
+    for (const name of ['Tarih', 'Başlık', 'Bilgisayar', 'Tür', 'Durum', 'Boyut', 'Süre']) {
+      expect(screen.getAllByRole('columnheader', { name })).toHaveLength(1)
     }
-    expect(screen.getByRole('heading', { name: /6 Ekim 2026/ })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /5 Ekim 2026/ })).toBeInTheDocument()
-    const rows = screen.getAllByRole('row').filter((row) => !row.textContent?.startsWith('Saat'))
+    expect(screen.getAllByRole('table')).toHaveLength(1)
+    expect(screen.queryByRole('heading', { name: /6 Ekim 2026/ })).not.toBeInTheDocument()
+    const rows = screen.getAllByRole('row').filter((row) => !row.textContent?.startsWith('Tarih'))
     expect(rows[0]).toHaveTextContent('UygulamaDB')
     expect(rows[0]).toHaveTextContent('Geri yükleme')
     expect(rows[0]).toHaveTextContent('SQL ajanı')
     expect(rows[0]).toHaveTextContent('Başarılı')
     expect(rows[0]).toHaveTextContent('3 dk 0 sn')
+    const time = rows[0]!.querySelector('time')
+    expect(time?.textContent).toMatch(/\d{1,2} Eki 2026 \d{2}:\d{2}/)
+    expect(time?.getAttribute('title')).toMatch(/önce|sonra|ay|s[au]at/i)
+    expect(rows[1]!.querySelector('time')?.textContent).toMatch(/\d{1,2} Eki 2026 \d{2}:\d{2}/)
     expect(rows[1]).toHaveTextContent('Günlük SQL yedeği')
     expect(rows[1]).toHaveTextContent('Yedekleme')
     expect(rows[1]).toHaveTextContent('2 GB')
@@ -105,9 +112,11 @@ describe('backup history list', () => {
 
   it('opens backup details in the shared sheet with facts, artifact block and restore action', async () => {
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    await userEvent.click(screen.getByRole('button', { name: 'Günlük SQL yedeği' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Günlük SQL yedeği' }))
     const dialog = await screen.findByRole('dialog', { name: /Günlük SQL yedeği/ })
     expect(within(dialog).getByText(/artifact block artifact-1/)).toBeInTheDocument()
+    expect(dialog.className).toContain('w-[40rem]')
+    expect(dialog.querySelector('[data-variant]')?.className).toContain('whitespace-nowrap')
     expect(within(dialog).getByText('SQL ajanı')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Geri yükle' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new/restore')
     expect(within(dialog).getByRole('link', { name: /aç/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new')
@@ -115,7 +124,7 @@ describe('backup history list', () => {
 
   it('shows the failure reason in the sheet for a failed backup', async () => {
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    await userEvent.click(screen.getByRole('button', { name: 'Haftalık iş' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Haftalık iş' }))
     const dialog = await screen.findByRole('dialog', { name: /Haftalık iş/ })
     expect(dialog).toHaveTextContent(/bilgisayarı bağlantısı kaybedildi/)
     expect(within(dialog).queryByRole('link', { name: 'Geri yükle' })).not.toBeInTheDocument()
@@ -123,44 +132,68 @@ describe('backup history list', () => {
 
   it('opens restore details in the sheet with target facts and a link to the restore detail', async () => {
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    await userEvent.click(screen.getByRole('button', { name: 'UygulamaDB' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'UygulamaDB' }))
     const dialog = await screen.findByRole('dialog', { name: /UygulamaDB/ })
     expect(dialog).toHaveTextContent(/Yeni (Database|veritabanı)/)
     expect(within(dialog).getByText('SQL ajanı')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: /aç/ })).toHaveAttribute('href', '/tenants/tenant-a/restores/restore-1')
   })
 
-  it('filters by kind from the URL', () => {
+  it('filters by kind from the URL', async () => {
     render(<MemoryRouter initialEntries={['/backup-runs?kind=restore']}><BackupsPage /></MemoryRouter>)
-    expect(screen.getByRole('button', { name: 'UygulamaDB' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'UygulamaDB' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Günlük SQL yedeği' })).not.toBeInTheDocument()
     expect(state.restoreFilters.at(-1)).toMatchObject({ purpose: 'All', agentId: undefined })
   })
 
-  it('does not send a backup-only status to the restores query and hides restore entries for it', () => {
+  it('does not send a backup-only status to the restores query and hides restore entries for it', async () => {
     render(<MemoryRouter initialEntries={['/backup-runs?status=Paused']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
     expect(state.restoreFilters.at(-1)?.status).toBeUndefined()
+    expect(state.restoreFilters).toHaveLength(0)
     expect(screen.queryByRole('button', { name: 'UygulamaDB' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
   })
 
-  it('shows the list in English', () => {
+  it('shows the list in English', async () => {
     changeLanguage('en')
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    expect(screen.getByRole('button', { name: 'UygulamaDB' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'UygulamaDB' })).toBeInTheDocument()
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Restore')
     expect(rows[1]).toHaveTextContent('Backup')
-    expect(screen.getAllByRole('columnheader', { name: 'Time' }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('columnheader', { name: 'Status' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('columnheader', { name: 'Date' })).toHaveLength(1)
+    expect(screen.getAllByRole('columnheader', { name: 'Status' })).toHaveLength(1)
   })
 
   it('on a phone shows entries as cards and the sheet without the restore action', async () => {
     setViewport(false)
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0)
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: 'Günlük SQL yedeği' }))
     const dialog = await screen.findByRole('dialog', { name: /Günlük SQL yedeği/ })
     expect(within(dialog).queryByRole('link', { name: 'Geri yükle' })).not.toBeInTheDocument()
+  })
+
+  it('pages the merged list correctly: page 2 of the interleaved runs and restores, fetching the prefix from page 1 of both endpoints', async () => {
+    state.runs = Array.from({ length: 12 }, (_, i) => makeRun({ id: `run-${i}`, status: 'Succeeded', jobName: `İş ${i}`, createdAt: `2026-10-06T${String(22 - i * 2).padStart(2, '0')}:00:00Z`, startedAt: `2026-10-06T${String(22 - i * 2).padStart(2, '0')}:01:00Z`, completedAt: `2026-10-06T${String(22 - i * 2).padStart(2, '0')}:03:00Z` }))
+    state.restores = Array.from({ length: 12 }, (_, i) => makeRestore({ id: `restore-${i}`, databaseName: `DB ${i}`, createdAt: `2026-10-06T${String(21 - i * 2).padStart(2, '0')}:00:00Z`, startedAt: `2026-10-06T${String(21 - i * 2).padStart(2, '0')}:01:00Z`, completedAt: `2026-10-06T${String(21 - i * 2).padStart(2, '0')}:03:00Z` }))
+    render(<MemoryRouter initialEntries={['/backup-runs?page=2&pageSize=10']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'DB 5' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'İş 0' })).not.toBeInTheDocument()
+    expect(state.runFilters.at(-1)).toMatchObject({ page: 1, pageSize: 20 })
+    expect(state.restoreFilters.at(-1)).toMatchObject({ page: 1, pageSize: 20 })
+  })
+})
+
+describe('fetchPagePrefix', () => {
+  it('fetches in chunks of at most 100 until the prefix is covered, and stops at the total', async () => {
+    const calls: [number, number][] = []
+    const fetchPage = async (page: number, pageSize: number) => { calls.push([page, pageSize]); expect(pageSize).toBeLessThanOrEqual(100); const items = Array.from({ length: Math.max(0, Math.min(pageSize, 250 - (page - 1) * pageSize)) }, (_, i) => (page - 1) * pageSize + i); return { items, totalCount: 250 } }
+    const result = await fetchPagePrefix(fetchPage, 125)
+    expect(result.items).toHaveLength(200)
+    expect(result.totalCount).toBe(250)
+    expect(calls).toEqual([[1, 100], [2, 100]])
+    const small = await fetchPagePrefix(fetchPage, 500)
+    expect(small.items).toHaveLength(250)
   })
 })

@@ -81,19 +81,19 @@ function RestoreSheetBody({ entry }: { entry: HistoryEntry }) {
 export function HistoryDetailSheet({ entry, onClose }: { entry: HistoryEntry | null; onClose: () => void }) {
   useLanguage()
   return <Sheet open={entry !== null} onOpenChange={(open) => { if (!open) onClose() }}>
-    {entry && <SheetPopup aria-labelledby="history-detail-title">
+    {entry && <SheetPopup aria-labelledby="history-detail-title" className="w-[40rem] max-w-[100vw]">
       <div className="flex items-start gap-3 px-6 pb-2 pt-6">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={entry.status} />
-            <Badge>{kindLabel(entry)}</Badge>
+            <StatusBadge status={entry.status} className="shrink-0 whitespace-nowrap" />
+            <Badge className="shrink-0 whitespace-nowrap">{kindLabel(entry)}</Badge>
           </div>
           <SheetTitle id="history-detail-title" className="text-lg font-semibold text-foreground">{entry.title}</SheetTitle>
           <SheetDescription className="text-sm text-muted-foreground">{`${entry.computer} · ${formatDuration(entry.startedAt, entry.completedAt)}`}</SheetDescription>
         </div>
         <SheetClose render={<Button type="button" variant="ghost" size="icon" aria-label={tx('Kapat')}><X aria-hidden="true" className="size-4" /></Button>} />
       </div>
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-2">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-2 [&_dl]:lg:grid-cols-2! [&_[data-variant]]:shrink-0 [&_[data-variant]]:whitespace-nowrap [&_button]:shrink-0">
         {entry.kind === 'backup' ? <BackupSheetBody entry={entry} /> : <RestoreSheetBody entry={entry} />}
       </div>
     </SheetPopup>}

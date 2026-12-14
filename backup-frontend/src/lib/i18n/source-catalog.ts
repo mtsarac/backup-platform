@@ -1,6 +1,5 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Şirket": { tr: "Şirket", en: "Company" },
-  "Saat": {"tr":"Saat","en":"Time"},
   "Başlık": {"tr":"Başlık","en":"Title"},
   "Tüm türler": {"tr":"Tüm türler","en":"All types"},
   "Ayrıntıyı aç": {"tr":"Ayrıntıyı aç","en":"Open detail"},
@@ -2247,6 +2246,10 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Agent seçilen yedekleme motorunu desteklemiyor. Agent yeteneklerini kontrol edin veya Agent’ı güncelleyin.": {"tr":"Yedekleme bilgisayarı seçilen yedekleme motorunu desteklemiyor. Yeteneklerini kontrol edin veya programını güncelleyin.","en":"The backup computer does not support the selected backup engine. Check its capabilities or update the backup computer."},
   "İş merkezi depolamaya yazıyor ancak İşin Agent'ı HTTPS ile yükleme desteği bildirmedi. Agent'ı güncelleyin ve yapılandırmasında merkezi yüklemeyi açın. Yeni backup başlatılamadı.": {"tr":"İş merkezi depolamaya yazıyor ancak yedekleme bilgisayarı HTTPS ile yükleme desteği bildirmedi. Programı güncelleyin ve yapılandırmasında merkezi yüklemeyi açın. Yeni yedekleme başlatılamadı.","en":"The job writes to central storage but its backup computer did not report HTTPS upload support. Update the program and turn on central upload in its configuration. No new backup was started."},
   "Tarih": {"tr":"Tarih","en":"Date"},
+  "Tarih seç": {"tr":"Tarih seç","en":"Select date"},
+  "Önceki ay": {"tr":"Önceki ay","en":"Previous month"},
+  "Sonraki ay": {"tr":"Sonraki ay","en":"Next month"},
+  "Tarihi temizle": {"tr":"Tarihi temizle","en":"Clear date"},
   "Bucket erişimi ve Object Lock ayarları doğrulandı. Yazılan her yedek ayrıca okunarak doğrulanır.": {"tr":"Bucket erişimi ve Object Lock ayarları doğrulandı. Yazılan her yedek ayrıca okunarak doğrulanır.","en":"Bucket access and Object Lock settings were verified. Every backup written is also verified by reading it back."},
   "Bucket erişimi ve koruma ayarları; WORM sınama nesnesi oluşturulmaz": {"tr":"Bucket erişimi ve koruma ayarları; WORM sınama nesnesi oluşturulmaz","en":"Bucket access and protection settings; no WORM test object is created"},
   "3-2-1 koruması: 3 doğrulanmış kopya, 2 medya sınıfı, 1 doğrulanmış off-site": {"tr":"3-2-1 koruması: 3 doğrulanmış kopya, 2 medya sınıfı, 1 doğrulanmış off-site","en":"3-2-1 protection: 3 verified copies, 2 media classes, 1 verified off-site"},

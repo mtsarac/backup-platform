@@ -88,21 +88,15 @@ export function sortHistoryEntries(entries: readonly HistoryEntry[], key: string
   })
 }
 
-export function historyDayKey(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-export function groupHistoryByDay(entries: readonly HistoryEntry[]): { dayKey: string; entries: HistoryEntry[] }[] {
-  const groups = new Map<string, HistoryEntry[]>()
-  for (const entry of entries) {
-    const dayKey = historyDayKey(entry.at)
-    groups.set(dayKey, [...(groups.get(dayKey) ?? []), entry])
+export async function fetchPagePrefix<T>(fetchPage: (page: number, pageSize: number) => Promise<{ items: T[]; totalCount: number }>, need: number): Promise<{ items: T[]; totalCount: number }> {
+  const chunk = Math.min(100, Number.isFinite(need) ? Math.max(1, need) : 100)
+  const items: T[] = []
+  let totalCount = 0
+  for (let page = 1; ; page++) {
+    const result = await fetchPage(page, chunk)
+    items.push(...result.items)
+    totalCount = result.totalCount
+    if (result.items.length === 0 || items.length >= need || items.length >= totalCount) break
   }
-  return [...groups.entries()].map(([dayKey, group]) => ({
-    dayKey,
-    entries: group.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
-  })).sort((a, b) => b.dayKey.localeCompare(a.dayKey))
+  return { items, totalCount }
 }
