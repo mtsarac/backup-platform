@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
 import { FileTreePicker } from './file-tree-picker'
 import { useFileBrowse } from './hooks'
+import { axeViolations } from '@/test/axe'
 
 vi.mock('./hooks', () => ({ useFileBrowse: vi.fn() }))
 
@@ -24,7 +25,7 @@ beforeEach(() => {
 it('picks folders and files from the tree and removes a pick again', async () => {
   const user = userEvent.setup()
   const onSelectedChange = vi.fn()
-  const { rerender } = mount([], onSelectedChange)
+  const { container, rerender } = mount([], onSelectedChange)
   await user.click(screen.getByRole('button', { name: 'Aç: Bilgisayar klasörü' }))
   await user.click(await screen.findByRole('button', { name: 'Aç: srv' }))
   expect(await screen.findByRole('checkbox', { name: /backups/ })).toBeVisible()
@@ -35,8 +36,8 @@ it('picks folders and files from the tree and removes a pick again', async () =>
   rerender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FileTreePicker agentId="agent-a" reference="computer" onReferenceChange={vi.fn()} selectedPaths={['srv/backups']} onSelectedChange={onSelectedChange} /></QueryClientProvider>)
   await user.click(await screen.findByRole('button', { name: 'Kaldır: srv/backups' }))
   expect(onSelectedChange).toHaveBeenLastCalledWith([])
+  expect(await axeViolations(container)).toEqual([])
 })
-
 it('offers no free-text path field', async () => {
   mount([], vi.fn())
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()

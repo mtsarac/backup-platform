@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api/client'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { getAgents } from '@/features/agents/api'
+import { axeViolations } from '@/test/axe'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { setViewport } from '@/test/viewport'
 
@@ -60,6 +61,14 @@ async function reach(target: number) {
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
   await fill(target)
 }
+it('has no axe violations on the source and storage steps', async () => {
+  renderPage()
+  await reach(0)
+  expect(await axeViolations(document.body)).toEqual([])
+  next()
+  await screen.findByRole('combobox', { name: 'Depolama bağlantısı' })
+  expect(await axeViolations(document.body)).toEqual([])
+})
 async function fill(target: number) {
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })
   await screen.findByRole('option', { name: /(?:SQL Agent|SQL Ajanı)/ })

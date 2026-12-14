@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEnrollmentToken, getAgent, getAgentDistribution, getAgents, getEnrollmentTokenStatus } from '@/features/agents/api'
+import { axeViolations } from '@/test/axe'
 import { saveBackupJob, startJobRun } from '@/features/backup-jobs/api'
 import { getBackup } from '@/features/backups/api'
 import { makeRun } from '@/features/backups/test-data'
@@ -73,6 +74,12 @@ describe('first backup flow', () => {
     await user.click(screen.getByRole('button', { name: /Seçimi uygula/ }))
     await screen.findByText('Seçilen kaynak')
   }
+
+  it('has no axe violations on the shared source step', async () => {
+    mount()
+    await screen.findByLabelText('Veritabanı Sunucusu')
+    expect(await axeViolations(document.body)).toEqual([])
+  })
 
   it('starts at the shared source step, lists found databases unticked, and the live summary omits values not chosen', async () => {
     const user = userEvent.setup()
