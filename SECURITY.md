@@ -51,4 +51,4 @@ Secrets are stored through `ISecretStore` on the Database, Vault or AWS Secrets 
 
 ## Audit
 
-Sensitive operations write an audit event with the acting user. Passwords, keys, tokens and backup plaintext are never written to audit details or logs. Audit events can be sealed with an ECDSA signature (`Audit:SigningKeyId`); the signed payload keeps the historical field name `SupportSessionId` so that existing seals stay verifiable.
+Sensitive operations write an audit event with the acting user. Passwords, keys, tokens and backup plaintext are never written to audit details or logs. Audit events can be sealed with an ECDSA signature (`Audit:SigningKeyId`).

@@ -2,8 +2,6 @@ namespace BackupPlatform.ManagedService.Plans;
 
 public sealed class Plan
 {
-    public const string LegacyUnlimitedSystemKey = "legacy_unlimited";
-
     public const int CurrentPolicyConfigurationVersion = 1;
 
     private Plan()

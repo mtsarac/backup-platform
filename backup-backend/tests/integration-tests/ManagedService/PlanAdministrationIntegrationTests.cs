@@ -67,7 +67,7 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
     }
 
     [Fact]
-    public async Task TheCommercialPlansAndTheLegacyPlanAreSeededAsDataWithDecimalSizes()
+    public async Task TheCommercialPlansAreSeededAsDataWithDecimalSizes()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
@@ -79,13 +79,6 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
             .Select(item => (Name: item.GetProperty("name").GetString()!, Bytes: item.GetProperty("storageLimitBytes").GetInt64()))
             .Where(plan => new[] { "1 GB", "5 GB", "10 GB", "20 GB" }.Contains(plan.Name)).OrderBy(plan => plan.Bytes).ToList();
         Assert.Equal([("1 GB", 1_000_000_000L), ("5 GB", 5_000_000_000L), ("10 GB", 10_000_000_000L), ("20 GB", 20_000_000_000L)], seeded);
-
-        var legacy = Assert.Single(items, item => item.GetProperty("isSystem").GetBoolean());
-        Assert.Equal("Legacy Unlimited", legacy.GetProperty("name").GetString());
-        Assert.Equal("legacy_unlimited", legacy.GetProperty("systemKey").GetString());
-        Assert.Equal(JsonValueKind.Null, legacy.GetProperty("storageLimitBytes").ValueKind);
-        Assert.True(legacy.GetProperty("enabled").GetBoolean());
-        Assert.Equal(1, legacy.GetProperty("policyConfigurationVersion").GetInt32());
     }
 
     [Fact]
@@ -181,13 +174,17 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
-        var legacy = (await CallAsync(admin, HttpMethod.Get, "/api/platform/plans?pageSize=100")).Json.GetProperty("items").EnumerateArray()
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("INSERT INTO plans (\"Id\",\"Name\",\"NormalizedName\",\"Enabled\",\"StorageLimitBytes\",\"PolicyConfigurationVersion\",\"IsSystem\",\"SystemKey\",\"CreatedAt\",\"UpdatedAt\") VALUES (gen_random_uuid(),'System','system',TRUE,NULL,1,TRUE,'system',now(),now())");
+        }
+        var system = (await CallAsync(admin, HttpMethod.Get, "/api/platform/plans?pageSize=100")).Json.GetProperty("items").EnumerateArray()
             .Single(item => item.GetProperty("isSystem").GetBoolean()).GetProperty("planId").GetGuid();
-        var rename = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{legacy}", new { name = "Renamed", unlimited = true });
+        var rename = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{system}", new { name = "Renamed", unlimited = true });
         Assert.Equal((HttpStatusCode.Conflict, "system_plan_immutable"), (rename.Status, rename.Error));
-        var disable = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{legacy}/enabled", new { enabled = false });
+        var disable = await CallAsync(admin, HttpMethod.Put, $"/api/platform/plans/{system}/enabled", new { enabled = false });
         Assert.Equal((HttpStatusCode.Conflict, "system_plan_immutable"), (disable.Status, disable.Error));
-        Assert.Empty(await AuditOfTargetAsync(fixture, legacy));
+        Assert.Empty(await AuditOfTargetAsync(fixture, system));
     }
 
     [Fact]
@@ -199,7 +196,7 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
             "INSERT INTO plans (\"Id\",\"Name\",\"NormalizedName\",\"Enabled\",\"StorageLimitBytes\",\"PolicyConfigurationVersion\",\"IsSystem\",\"CreatedAt\",\"UpdatedAt\") VALUES (gen_random_uuid(),'zero','zero-limit',TRUE,0,1,FALSE,now(),now())",
             "INSERT INTO plans (\"Id\",\"Name\",\"NormalizedName\",\"Enabled\",\"StorageLimitBytes\",\"PolicyConfigurationVersion\",\"IsSystem\",\"CreatedAt\",\"UpdatedAt\") VALUES (gen_random_uuid(),'big','too-big',TRUE,1000000000000001,1,FALSE,now(),now())",
             "INSERT INTO plans (\"Id\",\"Name\",\"NormalizedName\",\"Enabled\",\"PolicyConfigurationVersion\",\"IsSystem\",\"SystemKey\",\"CreatedAt\",\"UpdatedAt\") VALUES (gen_random_uuid(),'k','key-on-normal',TRUE,1,FALSE,'legacy',now(),now())",
-            "INSERT INTO plans (\"Id\",\"Name\",\"NormalizedName\",\"Enabled\",\"PolicyConfigurationVersion\",\"IsSystem\",\"SystemKey\",\"CreatedAt\",\"UpdatedAt\") VALUES (gen_random_uuid(),'dup','duplicate-key',TRUE,1,TRUE,'legacy_unlimited',now(),now())"
+            "INSERT INTO plans (\"Id\",\"Name\",\"NormalizedName\",\"Enabled\",\"StorageLimitBytes\",\"PolicyConfigurationVersion\",\"IsSystem\",\"SystemKey\",\"CreatedAt\",\"UpdatedAt\") VALUES (gen_random_uuid(),'dup1','duplicate-key-1',TRUE,1,1,TRUE,'duplicate-key',now(),now()), (gen_random_uuid(),'dup2','duplicate-key-2',TRUE,1,1,TRUE,'duplicate-key',now(),now())"
         })
         {
             var failure = await Assert.ThrowsAnyAsync<Exception>(() => context.Database.ExecuteSqlRawAsync(statement));

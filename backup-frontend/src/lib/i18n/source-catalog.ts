@@ -758,7 +758,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Süresi doldu": {"tr":"Süresi doldu","en":"Expired"},
   "Değiştirildi": {"tr":"Değiştirildi","en":"Replaced"},
   "5 GB": {"tr":"5 GB","en":"5 GB"},
-  "Legacy Unlimited": {"tr":"Eski Sınırsız","en":"Legacy Unlimited"},
   "Platform Operatörü": {"tr":"Platform Operatörü","en":"Platform Operator"},
   "Geçerli bir bitiş tarihi girin.": {"tr":"Geçerli bir bitiş tarihi girin.","en":"Enter a valid end date."},
   "Planı değiştir": {"tr":"Planı değiştir","en":"Change plan"},

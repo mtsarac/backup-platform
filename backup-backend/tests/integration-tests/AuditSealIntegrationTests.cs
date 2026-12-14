@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
@@ -31,13 +30,4 @@ public sealed class AuditSealIntegrationTests(PostgreSqlFixture fixture) : IClas
         Assert.False(AuditSigningInterceptor.Verify(persisted, signature, key.ExportSubjectPublicKeyInfoPem()));
     }
 
-    [Fact]
-    public void Historical_access_identifier_remains_in_canonical_signature_payload()
-    {
-        var id = Guid.NewGuid();
-        var record = AuditEvent.Record(DateTimeOffset.Parse("2026-10-21T10:00:00Z"), UserId.System, AuditActorKind.System,
-            "test.sealed", null, "test", Guid.NewGuid().ToString("D"), legacyAccessId: id);
-        using var payload = JsonDocument.Parse(AuditSigningInterceptor.Canonical(record));
-        Assert.Equal(id, payload.RootElement.GetProperty("SupportSessionId").GetGuid());
-    }
 }

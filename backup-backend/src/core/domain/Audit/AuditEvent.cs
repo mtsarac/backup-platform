@@ -121,7 +121,7 @@ public sealed class AuditEvent
 
     private AuditEvent(
         Guid id, DateTimeOffset at, UserId actorUserId, AuditActorKind actorKind, string action,
-        TenantId? tenantId, string targetType, string targetId, string detailsJson, Guid? legacyAccessId)
+        TenantId? tenantId, string targetType, string targetId, string detailsJson)
     {
         Id = id;
         At = at.ToUniversalTime();
@@ -132,7 +132,6 @@ public sealed class AuditEvent
         TargetType = targetType;
         TargetId = targetId;
         DetailsJson = detailsJson;
-        LegacyAccessId = legacyAccessId;
     }
 
     public Guid Id { get; private set; }
@@ -144,11 +143,10 @@ public sealed class AuditEvent
     public string TargetType { get; private set; }
     public string TargetId { get; private set; }
     public string DetailsJson { get; private set; }
-    public Guid? LegacyAccessId { get; private set; }
 
     public static AuditEvent Record(
         DateTimeOffset at, UserId actor, AuditActorKind actorKind, string action, TenantId? tenantId,
-        string targetType, string targetId, IReadOnlyDictionary<string, object?>? details = null, Guid? legacyAccessId = null)
+        string targetType, string targetId, IReadOnlyDictionary<string, object?>? details = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
@@ -163,8 +161,7 @@ public sealed class AuditEvent
         {
             throw new ArgumentException("Audit details are too large.", nameof(details));
         }
-        if (legacyAccessId == Guid.Empty) throw new ArgumentException("A legacy access id must not be empty.", nameof(legacyAccessId));
-        return new AuditEvent(Guid.NewGuid(), at, actor, actorKind, action, tenantId, targetType, targetId, json, legacyAccessId);
+        return new AuditEvent(Guid.NewGuid(), at, actor, actorKind, action, tenantId, targetType, targetId, json);
     }
 }
 

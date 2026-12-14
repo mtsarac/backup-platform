@@ -37,14 +37,14 @@ internal static class ManagedServiceTestSupport
 
     public static PostgreSqlManagedServiceStore StoreOf(PostgreSqlFixture fixture) => new(OptionsOf(fixture), UsageOf(fixture), TimeProvider.System, new BackupDeletionOptions(TimeSpan.FromDays(90)));
 
-    public static async Task GrantLegacyUnlimitedAsync(PostgreSqlFixture fixture, TenantId tenantId)
+    public static async Task GrantUnlimitedAsync(PostgreSqlFixture fixture, TenantId tenantId)
     {
         await using var context = fixture.CreatePlatformContext();
         var inserted = await context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO tenant_subscriptions ("Id", "TenantId", "PlanId", "Status", "StartsAt", "EndsAt", "StorageLimitOverrideKind",
                                               "StorageLimitOverrideBytes", "AssignedByUserId", "CreatedAt", "UpdatedAt")
-            SELECT md5('legacy-unlimited-subscription:' || {tenantId.Value}::text)::uuid, {tenantId.Value}, p."Id", 1, now(), NULL, 0, NULL, NULL, now(), now()
-            FROM plans p WHERE p."SystemKey" = 'legacy_unlimited'
+            SELECT md5('unlimited-subscription:' || {tenantId.Value}::text)::uuid, {tenantId.Value}, p."Id", 1, now(), NULL, 2, NULL, NULL, now(), now()
+            FROM plans p WHERE p."NormalizedName" = '1 gb'
             ON CONFLICT DO NOTHING
             """);
         Assert.Equal(1, inserted);

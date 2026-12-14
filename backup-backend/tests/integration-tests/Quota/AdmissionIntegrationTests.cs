@@ -144,25 +144,6 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         Assert.Null(status.LimitBytes);
     }
 
-    [Fact]
-    public async Task TheLegacyUnlimitedSystemPlanAdmitsEveryRun()
-    {
-        var agent = await _world.AgentAsync(subscribe: false);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            var legacy = await context.Plans.AsNoTracking().SingleAsync(plan => plan.SystemKey == Plan.LegacyUnlimitedSystemKey);
-            await _world.AssignAsync(agent.TenantId, legacy.Id);
-        }
-        var history = await _world.JobAsync(agent);
-        var store = _world.RunStore();
-        await _world.PublishAsync(store, agent, history, 20 * Gb, Central, T0);
-
-        await StartAsync(store, history, "again", T0.AddMinutes(1));
-
-        Assert.True((await StatusAsync(agent.TenantId)).IsUnlimited);
-        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
-    }
-
 
     [Fact]
     public async Task ALimitedOverrideReplacesThePlanLimitInBothDirections()

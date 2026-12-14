@@ -13,8 +13,6 @@ export type ScopeSelector = Omit<components['schemas']['QuotaScopeSelectorRespon
 
 export type PlanSummary = components['schemas']['QuotaPlanResponse']
 
-export const LEGACY_UNLIMITED_KEY = 'legacy_unlimited'
-
 export type TenantQuota = components['schemas']['TenantQuotaResponse']
 
 export type PlatformTenantQuota = Omit<components['schemas']['PlatformTenantQuotaResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }

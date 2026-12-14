@@ -7,7 +7,7 @@ export function makePlan(overrides: Partial<Plan> = {}): Plan {
   }
 }
 
-export const legacyPlan = makePlan({ planId: 'plan-legacy', name: 'Legacy Unlimited', storageLimitBytes: null, isSystem: true, systemKey: 'legacy_unlimited', tenantCount: 7 })
+export const systemPlan = makePlan({ planId: 'plan-system', name: 'Sistem Planı', storageLimitBytes: null, isSystem: true, systemKey: 'system', tenantCount: 7 })
 
 export function makeSubscription(overrides: Partial<Subscription> = {}): Subscription {
   return {
