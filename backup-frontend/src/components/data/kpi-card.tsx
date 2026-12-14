@@ -1,24 +1,21 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import type { ReactNode } from 'react'
-import { cn } from '@/lib/utils'
-
-type Tone = 'primary' | 'success' | 'warning' | 'error'
+import { Card } from '@/components/ui/card'
 
 interface KpiCardProps {
   label: string
   value: ReactNode
-  tone?: Tone
   hint?: ReactNode
   className?: string
 }
 
-export function KpiCard({ label, value, tone, hint, className }: KpiCardProps) {
+export function KpiCard({ label, value, hint, className }: KpiCardProps) {
   useLanguage()
   return (
-    <div className={cn('border-l-2 border-border py-1 pl-3', tone === 'error' && 'border-error', tone === 'warning' && 'border-warning', className)}>
-      <div className={cn('text-xl font-semibold', tone === 'error' ? 'text-error' : tone === 'warning' ? 'text-warning' : 'text-foreground')}>{value}</div>
-      <div className="text-sm text-muted-foreground">{tx(label)}</div>
+    <Card padding="lg" className={className}>
+      <div className="text-xl font-semibold tabular-nums text-foreground">{value}</div>
+      <div className="mt-1 text-sm text-muted-foreground">{tx(label)}</div>
       {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
-    </div>
+    </Card>
   )
 }
