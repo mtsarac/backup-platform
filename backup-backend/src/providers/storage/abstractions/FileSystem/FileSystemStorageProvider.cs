@@ -36,6 +36,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     private readonly string[] _keyPrefix;
     private readonly Action? _rootGuard;
     private readonly Func<Action>? _beginWriteGuard;
+    private readonly bool _confineWrites;
 
     protected FileSystemStorageProvider(
         StorageProviderId id,
@@ -43,7 +44,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         string rootDirectory,
         IReadOnlyList<string>? keyPrefix = null,
         Action? rootGuard = null,
-        Func<Action>? beginWriteGuard = null)
+        Func<Action>? beginWriteGuard = null,
+        bool confineWrites = false)
     {
         ArgumentNullException.ThrowIfNull(id);
         Id = id;
@@ -53,6 +55,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         _keyPrefix = [.. (keyPrefix ?? []).Select(ValidatePrefixSegment)];
         _rootGuard = rootGuard;
         _beginWriteGuard = beginWriteGuard;
+        _confineWrites = confineWrites;
         Capabilities = FileSystemCapabilities;
     }
 
@@ -90,6 +93,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         cancellationToken.ThrowIfCancellationRequested();
         var published = false;
         string? temporaryPath = null;
+        string? temporaryName = null;
+        ConfinedDirectory? confined = null;
         Action? checkWrite = null;
         var safeToClean = true;
         void CheckWrite()
@@ -100,34 +105,84 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         try
         {
             checkWrite = _beginWriteGuard?.Invoke();
-            var finalPath = ResolveCheckedPath(key);
-            if (options.RecordCheckpointAsync is not null && File.Exists(finalPath) && options.ExpectedChecksum is { } expectedChecksum && options.ExpectedLength is { } expectedLength &&
-                (await VerifyAsync(key, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false)).Status == StorageVerificationStatus.Verified)
-            {
-                CheckWrite();
-                return new(new(Id, key), expectedLength, expectedChecksum, new(File.GetLastWriteTimeUtc(finalPath), TimeSpan.Zero));
-            }
-            EnsureKeyIsFree(finalPath, options.Overwrite);
-
+            var segments = new List<string>(_keyPrefix);
+            segments.AddRange(key.Segments);
+            var finalPath = ResolveCheckedPath([.. segments]);
+            var finalName = segments[^1];
+            confined = _confineWrites ? ConfinedDirectory.Open(_root) : null;
+            if (confined is not null)
+                confined.EnsureDirectory(segments.Take(segments.Count - 1).ToArray());
             var directory = Path.GetDirectoryName(finalPath)!;
-            Directory.CreateDirectory(directory);
-            var temporaryName = options.Checkpoint?.ProviderState ?? TemporaryName(key.FileName);
+            if (confined is null)
+                Directory.CreateDirectory(directory);
+
+            if (options.RecordCheckpointAsync is not null && options.ExpectedChecksum is { } expectedChecksum && options.ExpectedLength is { } expectedLength)
+            {
+                var existing = confined is null
+                    ? File.Exists(finalPath) ? await VerifyAsync(key, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false) : null
+                    : await VerifyConfinedAsync(key, confined, finalName, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false);
+                if (existing?.Status == StorageVerificationStatus.Verified)
+                {
+                    CheckWrite();
+                    var lastWrite = confined is null ? File.GetLastWriteTimeUtc(finalPath) : confined.GetLastWriteTimeUtc(finalName);
+                    return new(new(Id, key), expectedLength, expectedChecksum, new DateTimeOffset(lastWrite, TimeSpan.Zero));
+                }
+            }
+
+            if (confined is null)
+                EnsureKeyIsFree(finalPath, options.Overwrite);
+            else
+                confined.EnsureKeyIsFree(finalName, options.Overwrite is StorageOverwritePolicy.Replace);
+
+            temporaryName = options.Checkpoint?.ProviderState ?? TemporaryName(key.FileName);
             if (!IsTemporaryName(temporaryName) || !temporaryName.StartsWith("." + key.FileName + ".", StringComparison.Ordinal))
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
-            temporaryPath = Path.Combine(directory, temporaryName);
-            if (TryGetAttributes(temporaryPath, out var attributes) && (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
-                throw new StorageException(StorageFailureKind.AccessDenied, "The retained upload is not a regular file.");
+            if (confined is null)
+            {
+                temporaryPath = Path.Combine(directory, temporaryName);
+                if (TryGetAttributes(temporaryPath, out var attributes) && (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+                    throw new StorageException(StorageFailureKind.AccessDenied, "The retained upload is not a regular file.");
+            }
+            else
+            {
+                confined.RequireRegularOrMissing(temporaryName);
+            }
+
             if (options.RecordCheckpointAsync is { } record)
                 await record(new(options.Checkpoint?.VerifiedByteOffset ?? 0, temporaryName), cancellationToken).ConfigureAwait(false);
             options = options with { Checkpoint = new(options.Checkpoint?.VerifiedByteOffset ?? 0, temporaryName) };
 
-            var (length, checksum) = await WriteTemporaryAsync(temporaryPath, content, options, progress, cancellationToken).ConfigureAwait(false);
+            var writeMode = options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure ? FileMode.CreateNew : FileMode.OpenOrCreate;
+            long length;
+            ContentChecksum checksum;
+            if (confined is null)
+            {
+                await using var temporary = new FileStream(temporaryPath!, new FileStreamOptions
+                {
+                    Mode = writeMode,
+                    Access = FileAccess.ReadWrite,
+                    Share = FileShare.None,
+                    Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+                    BufferSize = 0
+                });
+                (length, checksum) = await WriteTemporaryAsync(temporary, content, options, progress, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await using var temporary = confined.OpenFileStream(temporaryName, writeMode, FileAccess.ReadWrite);
+                (length, checksum) = await WriteTemporaryAsync(temporary, content, options, progress, cancellationToken).ConfigureAwait(false);
+            }
+
             CheckWrite();
 
-            Publish(temporaryPath, finalPath, options.Overwrite);
+            if (confined is null)
+                Publish(temporaryPath!, finalPath, options.Overwrite);
+            else
+                confined.Publish(temporaryName, finalName, options.Overwrite is StorageOverwritePolicy.Replace);
             published = true;
             CheckWrite();
-            return new StorageObjectMetadata(new StorageLocation(Id, key), length, checksum, new DateTimeOffset(File.GetLastWriteTimeUtc(finalPath), TimeSpan.Zero));
+            var publishedWrite = confined is null ? File.GetLastWriteTimeUtc(finalPath) : confined.GetLastWriteTimeUtc(finalName);
+            return new StorageObjectMetadata(new StorageLocation(Id, key), length, checksum, new DateTimeOffset(publishedWrite, TimeSpan.Zero));
         }
         catch (StorageException)
         {
@@ -152,10 +207,19 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
         finally
         {
-            if (safeToClean && !published && temporaryPath is not null && options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure)
+            if (safeToClean && !published && temporaryName is not null && options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure)
             {
-                DeleteQuietly(temporaryPath);
+                if (confined is null)
+                {
+                    if (temporaryPath is not null)
+                        DeleteQuietly(temporaryPath);
+                }
+                else
+                {
+                    confined.DeleteQuietly(temporaryName);
+                }
             }
+            confined?.Dispose();
         }
     }
 
@@ -190,11 +254,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             }
 
             var size = info.Length;
-            if (size != expected.SizeBytes)
-            {
-                return new StorageVerificationResult(location, StorageVerificationStatus.SizeMismatch, StorageVerificationMethod.ReadBack, size, null);
-            }
-
             await using var stream = new FileStream(path, new FileStreamOptions
             {
                 Mode = FileMode.Open,
@@ -203,9 +262,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
                 Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
                 BufferSize = 0
             });
-            var actual = await ContentHasher.ComputeSha256Async(stream, null, cancellationToken).ConfigureAwait(false);
-            var status = actual == expected.Checksum ? StorageVerificationStatus.Verified : StorageVerificationStatus.ChecksumMismatch;
-            return new StorageVerificationResult(location, status, StorageVerificationMethod.ReadBack, size, actual);
+            return await VerifyStreamAsync(location, stream, size, expected, cancellationToken).ConfigureAwait(false);
         }
         catch (FileNotFoundException)
         {
@@ -215,6 +272,45 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         {
             throw StorageIoErrors.Map(exception);
         }
+    }
+
+    private async Task<StorageVerificationResult> VerifyConfinedAsync(
+        StorageObjectKey key,
+        ConfinedDirectory confined,
+        string name,
+        StorageVerificationExpectation expected,
+        CancellationToken cancellationToken)
+    {
+        var location = new StorageLocation(Id, key);
+        SafeFileHandle handle;
+        try
+        {
+            handle = confined.OpenFile(name, FileMode.Open, FileAccess.Read);
+        }
+        catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound)
+        {
+            return new StorageVerificationResult(location, StorageVerificationStatus.Missing, StorageVerificationMethod.ReadBack, null, null);
+        }
+
+        await using var stream = new FileStream(handle, FileAccess.Read, 1, isAsync: true);
+        return await VerifyStreamAsync(location, stream, stream.Length, expected, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<StorageVerificationResult> VerifyStreamAsync(
+        StorageLocation location,
+        Stream stream,
+        long size,
+        StorageVerificationExpectation expected,
+        CancellationToken cancellationToken)
+    {
+        if (size != expected.SizeBytes)
+        {
+            return new StorageVerificationResult(location, StorageVerificationStatus.SizeMismatch, StorageVerificationMethod.ReadBack, size, null);
+        }
+
+        var actual = await ContentHasher.ComputeSha256Async(stream, null, cancellationToken).ConfigureAwait(false);
+        var status = actual == expected.Checksum ? StorageVerificationStatus.Verified : StorageVerificationStatus.ChecksumMismatch;
+        return new StorageVerificationResult(location, status, StorageVerificationMethod.ReadBack, size, actual);
     }
 
     public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken)
@@ -549,7 +645,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     }
 
     private static async Task<(long Length, ContentChecksum Checksum)> WriteTemporaryAsync(
-        string temporaryPath,
+        FileStream destination,
         Stream content,
         StoragePutOptions options,
         IProgress<long>? progress,
@@ -557,15 +653,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         long total = 0;
-        await using (var destination = new FileStream(temporaryPath, new FileStreamOptions
-        {
-            Mode = options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure ? FileMode.CreateNew : FileMode.OpenOrCreate,
-            Access = FileAccess.ReadWrite,
-            Share = FileShare.None,
-            Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
-            BufferSize = 0
-        }))
-        {
             var buffer = ArrayPool<byte>.Shared.Rent(BlockSize);
             try
             {
@@ -662,7 +749,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             }
 
             destination.Flush(flushToDisk: true);
-        }
 
         var checksum = ContentChecksum.Sha256(hash.GetHashAndReset());
         if (options.ExpectedChecksum is { } expectedChecksum && expectedChecksum != checksum)

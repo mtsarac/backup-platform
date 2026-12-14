@@ -72,9 +72,12 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
         }
     }
 
-    public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath)
+    public static bool PathAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath) =>
+        ResolveAllowed(roots, fullPath) is not null;
+
+    public static string? ResolveAllowed(IReadOnlyDictionary<string, FileSystemRoot>? roots, string fullPath)
     {
-        if (roots is null) return false;
+        if (roots is null) return null;
         var candidate = RealPath(fullPath);
         foreach (var root in roots.Values)
         {
@@ -82,9 +85,9 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
             var basePath = RealPath(root.RootDirectory);
             if (!IsUnder(candidate, basePath)) continue;
             var excluded = root.ExcludedPaths?.Select(RealPath).ToArray();
-            if (!IsExcluded(excluded, candidate)) return true;
+            if (!IsExcluded(excluded, candidate)) return candidate;
         }
-        return false;
+        return null;
     }
 
     private static bool IsUnder(string candidate, string root) =>
