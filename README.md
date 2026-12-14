@@ -98,8 +98,6 @@ Platform administrators can retire a specific update with `PUT /api/platform/age
 
 ## Operations
 
-Before an upgrade, take and verify a PostgreSQL `pg_dump`, preserve the data-protection keys and certificates with their passwords, and retain the current API and frontend image tags for rollback. Restore the database using the PostgreSQL tools appropriate to the dump format in a controlled maintenance window; image rollback alone does not reverse database migrations. Test the combined restore procedure for your deployment before depending on it.
-
 The API entrypoint applies migrations before starting. Back up agent update packages and any configured storage separately; a database dump does not contain those files.
 
 Central storage (Managed Storage) lives on the API host. Agents upload each central backup to the API over HTTPS; the API stores it under the tenant's own scope, computes its size and SHA-256 and enforces the tenant's package while writing, so customers mount nothing. Set `Backups__Storage__Central__RootDirectory` and `Backups__Storage__Central__AllTenants=true` on the API so every tenant, including a new one, gets its own scope without further setup; `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` still pins a named scope for a tenant. The environment-variable tenant ID omits hyphens because container entrypoint shells can discard names containing them. Agents upload by default (`Agent__Backup__CentralUpload` defaults to `true`).
