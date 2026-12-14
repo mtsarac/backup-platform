@@ -16358,6 +16358,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "fullPath": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

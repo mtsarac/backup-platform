@@ -1,51 +1,107 @@
+import { useQueries } from '@tanstack/react-query'
 import { tx, useLanguage } from '@/lib/i18n'
-import { Link } from 'react-router-dom'
+import { DataTable, type DataTableFacet } from '@/components/data/data-table'
+import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
-import { AccessPill } from '@/features/discovery/access-pill'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { linkClass } from '@/components/ui/form-styles'
 import { Section } from '@/components/ui/section'
-import { databaseAvailability, isStaleList, staleListNote, staleListTitle } from '@/features/discovery/status'
-import { useDiscoveryInstance, useDiscoveryInstances } from '@/features/discovery/hooks'
-import type { DiscoveryDatabase, DiscoveryInstanceDetail, DiscoveryInstanceSummary } from '@/features/discovery/types'
+import { Notice } from '@/components/ui/notice'
+import { AccessPill } from '@/features/discovery/access-pill'
+import { getDiscoveryInstance } from '@/features/discovery/api'
+import { discoveryKeys, useDiscoveryInstances } from '@/features/discovery/hooks'
+import { databaseAvailability, engineLabels, isStaleList, staleListNote, staleListTitle } from '@/features/discovery/status'
+import type { DiscoveryInstanceDetail, DiscoveryInstanceSummary } from '@/features/discovery/types'
+import { compareNumber, compareText } from '@/features/lists/compare'
+import { useClientList } from '@/features/lists/use-client-list'
+import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import { discoveryInstancePath } from '@/lib/routes'
 
-export function AgentDatabases({ agentId }: { agentId: string }) {
+type RowKind = 'available' | 'covered' | 'unavailable' | 'stale' | 'locked'
+interface DatabaseRow { key: string; database: string; server: string; engine: string; access: string; accessReasonCode: string | null; kind: RowKind; reason: string | null }
+
+const listConfig = {
+  search: true,
+  filters: { server: 'text', status: ['available', 'covered', 'unavailable', 'stale', 'locked'] },
+  sort: { first: { database: 'asc', server: 'asc', status: 'asc' }, default: { key: 'server', dir: 'asc' } },
+} as const
+
+const statusRank: Record<RowKind, number> = { unavailable: 0, locked: 1, stale: 2, covered: 3, available: 4 }
+const comparators = {
+  database: (a: DatabaseRow, b: DatabaseRow) => compareText(a.database, b.database),
+  server: (a: DatabaseRow, b: DatabaseRow) => compareText(a.server, b.server) || compareText(a.database, b.database),
+  status: (a: DatabaseRow, b: DatabaseRow) => compareNumber(statusRank[a.kind], statusRank[b.kind]),
+}
+const kindLabel = (kind: RowKind) => kind === 'available' ? tx('Yedeklenebilir') : kind === 'covered' ? tx('Zaten yedekleniyor') : kind === 'stale' ? tx('Son bilinen liste') : tx('Yedeklenemez')
+
+function rowsFor(instance: DiscoveryInstanceSummary, detail: DiscoveryInstanceDetail | undefined): DatabaseRow[] {
+  const base = { server: instance.displayName, engine: instance.engine, access: instance.access, accessReasonCode: instance.accessReasonCode }
+  if (detail === undefined) return []
+  if (isStaleList(detail)) return detail.databases.map(database => ({ ...base, key: `${instance.id}:${database.name}`, database: database.name, kind: 'stale', reason: null }))
+  return detail.databases.map(database => {
+    const { kind, reason } = databaseAvailability(database, detail)
+    return { ...base, key: `${instance.id}:${database.name}`, database: database.name, kind, reason }
+  })
+}
+
+export function AgentDatabases({ agentId, supported }: { agentId: string; supported: boolean }) {
   useLanguage()
-  const instances = useDiscoveryInstances({ agentId })
-  return <Section title={tx("Bu bilgisayarda bulunan veritabanları")}>
-    <QueryState isPending={instances.isPending} error={instances.error}>
-      {instances.data?.items.length === 0 && <p className="text-sm text-muted-foreground">{tx("Bu bilgisayarda henüz veritabanı bulunamadı.")}</p>}
-      <div className="space-y-5">{instances.data?.items.map(item => <InstanceDatabases key={item.id} instance={item} />)}</div>
-    </QueryState>
-  </Section>
-}
-
-function InstanceDatabases({ instance }: { instance: DiscoveryInstanceSummary }) {
   const { tenantId } = useTenant()
-  const listed = instance.access !== 'CredentialsRequired'
-  const detail = useDiscoveryInstance(listed ? instance.id : '')
-  return <div className="space-y-2">
-    <div className="flex flex-wrap items-center gap-2">
-      <Link className={`font-medium ${linkClass}`} to={discoveryInstancePath(tenantId, instance.id)}>{instance.displayName}</Link>
-      <AccessPill status={instance.access} reasonCode={instance.accessReasonCode} />
-    </div>
-    {listed && <QueryState isPending={detail.isPending} error={detail.error}>{detail.data && (detail.data.databases.length === 0
-      ? <p className="text-sm text-muted-foreground">{tx("Bu sunucuda listelenmiş veritabanı yok.")}</p>
-      : <>
-        {isStaleList(detail.data) && <div className="space-y-0.5 text-sm text-muted-foreground"><p className="font-medium">{staleListTitle()}</p><p>{staleListNote()}</p></div>}
-        <ul className={`divide-y divide-border rounded-lg border border-border${isStaleList(detail.data) ? ' opacity-60' : ''}`}>{detail.data.databases.map(db => <DatabaseItem key={db.name} db={db} instance={detail.data} />)}</ul></>)}</QueryState>}
-  </div>
-}
-
-function DatabaseItem({ db, instance }: { db: DiscoveryDatabase; instance: DiscoveryInstanceDetail }) {
-  if (isStaleList(instance)) return <li className="px-3 py-2"><span className="font-medium text-foreground">{db.name}</span></li>
-  const { kind, reason } = databaseAvailability(db, instance)
-  return <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2">
-    <div className="min-w-0"><span className="font-medium text-foreground">{db.name}</span>{reason && <p className="text-sm text-muted-foreground">{reason}</p>}</div>
-    {kind === 'available' ? <StatusBadge level="safe">{tx("Yedeklenebilir")}</StatusBadge>
-      : kind === 'covered' ? <StatusBadge level="info">{tx("Zaten yedekleniyor")}</StatusBadge>
-      : <StatusBadge level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusBadge>}
-  </li>
+  const instances = useDiscoveryInstances({ agentId }, supported)
+  const items = instances.data?.items ?? []
+  const listed = items.filter(item => item.access !== 'CredentialsRequired')
+  const details = useQueries({ queries: listed.map(instance => ({
+    queryKey: discoveryKeys.instance(tenantId, instance.id),
+    queryFn: ({ signal }: { signal: AbortSignal }) => getDiscoveryInstance(tenantId, instance.id, signal),
+  })) })
+  const state = useListState(listConfig)
+  const rows: DatabaseRow[] = [
+    ...listed.flatMap((instance, index) => rowsFor(instance, details[index]?.data)),
+    ...items.filter(item => item.access === 'CredentialsRequired').map(instance => ({
+      key: instance.id, database: tx('Liste alınamadı'), server: instance.displayName, engine: instance.engine,
+      access: instance.access, accessReasonCode: instance.accessReasonCode, kind: 'locked' as const, reason: null,
+    })),
+  ]
+  const servers = [...new Set(rows.map(row => row.server))]
+  const server = servers.find(item => item === state.filters.server)
+  const { status } = state.filters
+  const list = useClientList(rows, state, {
+    searchText: row => `${row.database} ${row.server}`,
+    filters: { server: row => !server || row.server === server, status: row => !status || row.kind === status },
+    comparators, tieBreak: (a, b) => compareText(a.server, b.server) || compareText(a.database, b.database) || compareText(a.key, b.key), pageSize: state.pageSize,
+  })
+  const columns: Column<DatabaseRow>[] = [
+    { key: 'database', header: tx('Veritabanı'), sortable: true, card: 'title', wrap: true, render: row => <div className="min-w-0">
+      <span className="font-medium text-foreground">{row.database}</span>
+      {row.reason && <p className="text-sm text-muted-foreground">{row.reason}</p>}
+    </div> },
+    { key: 'server', header: tx('Sunucu'), sortable: true, wrap: true, render: row => row.server },
+    { key: 'engine', header: tx('Tür'), render: row => engineLabels[row.engine] ?? row.engine },
+    { key: 'status', header: tx('Durum'), card: 'status', sortable: true, render: row => row.kind === 'locked'
+      ? <AccessPill status={row.access as DiscoveryInstanceSummary['access']} reasonCode={row.accessReasonCode} />
+      : <StatusBadge level={row.kind === 'available' ? 'safe' : row.kind === 'covered' ? 'info' : row.kind === 'unavailable' ? 'attention' : 'neutral'}>{kindLabel(row.kind)}</StatusBadge> },
+  ]
+  const facets: DataTableFacet[] = [
+    ...(servers.length > 1 ? [{ key: 'server', label: tx('Sunucu'), value: server ?? '', onChange: (value: string) => state.setFilter('server', value), options: [
+      { value: '', label: tx('Tümü'), count: rows.length },
+      ...servers.map(name => ({ value: name, label: name, count: rows.filter(row => row.server === name).length })),
+    ] }] : []),
+    { key: 'status', label: tx('Durum'), value: status, onChange: value => state.setFilter('status', value), options: [
+      { value: '', label: tx('Tümü'), count: rows.length },
+      ...(['available', 'covered', 'unavailable', 'stale', 'locked'] as const).map(kind => ({ value: kind, label: kindLabel(kind), count: rows.filter(row => row.kind === kind).length })),
+    ] },
+  ]
+  const stale = details.some(result => result.data && isStaleList(result.data))
+  return <Section title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
+    {!supported
+      ? <Notice tone="info">{tx('Bu bilgisayar veritabanı keşfini desteklemiyor.')}</Notice>
+      : <QueryState isPending={instances.isPending} error={instances.error}>
+        {stale && <Notice tone="warning" title={staleListTitle()}>{staleListNote()}</Notice>}
+        <DataTable rows={list.rows} columns={columns} keyExtractor={row => row.key} caption={tx('Bulunan veritabanları')}
+          sort={sortProps(state)} filtering={state.filtering}
+          emptyMessage={tx('Bu bilgisayarda henüz veritabanı bulunamadı.')} noResultsMessage={tx('Aramanızla eşleşen veritabanı yok.')}
+          onClearFilters={state.filtering ? state.clear : undefined}
+          toolbar={rows.length > 0 ? { search: { value: state.search, onChange: state.setSearch, label: tx('Veritabanı ara'), placeholder: tx('Veritabanı adı') }, facets, onClear: state.clear } : undefined}
+          pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Veritabanı sayfaları') }} />
+      </QueryState>}
+  </Section>
 }

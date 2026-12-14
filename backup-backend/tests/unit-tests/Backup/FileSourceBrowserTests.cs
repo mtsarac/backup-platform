@@ -43,7 +43,7 @@ public sealed class FileSourceBrowserTests
     }
 
     [Fact]
-    public void Roots_are_listed_by_reference_and_folder_name_without_absolute_paths()
+    public void Roots_are_listed_by_reference_folder_name_and_absolute_path()
     {
         var root = NewRoot(out var outside);
         try
@@ -52,6 +52,7 @@ public sealed class FileSourceBrowserTests
             Assert.Equal("files", info.Reference);
             Assert.Equal(Path.GetFileName(root), info.DisplayName);
             Assert.True(info.IsAvailable);
+            Assert.Equal(root, info.FullPath);
             Assert.DoesNotContain(root, info.DisplayName);
         }
         finally { Directory.Delete(root, true); Directory.Delete(outside, true); }

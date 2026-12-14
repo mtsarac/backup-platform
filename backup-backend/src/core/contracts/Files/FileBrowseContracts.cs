@@ -66,6 +66,7 @@ public sealed record FileBrowseEntry
     public bool IsDirectory { get; init; }
     public bool IsSymbolicLink { get; init; }
     public long? SizeBytes { get; init; }
+    public string? FullPath { get; init; }
 }
 
 public sealed record FileBrowseCompletion
