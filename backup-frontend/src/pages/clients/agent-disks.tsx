@@ -7,13 +7,10 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { Field } from '@/components/ui/field'
-import { FormDialog } from '@/components/ui/form-dialog'
 import { Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
-import { TextInput } from '@/components/ui/text-input'
-import { FolderPicker } from '@/features/file-browsing/folder-picker'
-import { useCreateLocalDisk, useDeleteLocalDisk, useLocalDisks } from '@/features/local-disks/hooks'
+import { AddDiskDialog } from '@/features/local-disks/add-disk-dialog'
+import { useDeleteLocalDisk, useLocalDisks } from '@/features/local-disks/hooks'
 import type { LocalDisk } from '@/features/local-disks/types'
 import { formatBytes } from '@/lib/format'
 
@@ -60,17 +57,3 @@ export function AgentDisks({ agentId, isWindows }: { agentId: string; isWindows:
   </Section>
 }
 
-function AddDiskDialog({ agentId, isWindows, onClose }: { agentId: string; isWindows: boolean; onClose: () => void }) {
-  useLanguage()
-  const [name, setName] = useState('')
-  const [path, setPath] = useState<string | null>(null)
-  const create = useCreateLocalDisk(agentId)
-  return <FormDialog title={tx('Yerel disk ekle')} description={tx('Yedeklerin yazılacağı klasörü bu bilgisayarda seçin.')}
-    submitLabel={tx('Diski ekle')} pendingLabel={tx('Ekleniyor…')} pending={create.isPending} disabled={!name.trim() || !path}
-    error={create.error} onSubmit={() => create.mutate({ name: name.trim(), path }, { onSuccess: onClose })} onClose={onClose}>
-    <Field label={tx('Disk adı')} required hint={tx('Listede bu adla görünür.')}>
-      {control => <TextInput {...control} required maxLength={200} value={name} onChange={event => setName(event.target.value)} />}
-    </Field>
-    <FolderPicker agentId={agentId} isWindows={isWindows} onPick={setPath} />
-  </FormDialog>
-}

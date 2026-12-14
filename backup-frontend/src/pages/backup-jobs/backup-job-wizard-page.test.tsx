@@ -15,9 +15,16 @@ import { setViewport } from '@/test/viewport'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
-vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online' }]) }))
+vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', platform: 'Windows', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }]) }))
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJobs: vi.fn(), startJobRun: vi.fn() }))
+vi.mock('@/features/file-browsing/file-tree-picker', () => ({
+  FileTreePicker: ({ reference, onReferenceChange, selectedPaths, onSelectedChange }: { reference: string; onReferenceChange: (value: string) => void; selectedPaths: readonly string[]; onSelectedChange: (paths: string[]) => void }) =>
+    <div>
+      <input aria-label="Dosya kaynağı referansı" value={reference} onChange={event => onReferenceChange(event.target.value)} />
+      <textarea aria-label="Seçilen dosya ve klasörler" value={selectedPaths.join('\n')} onChange={event => onSelectedChange(event.target.value.split('\n').filter(Boolean))} />
+    </div>,
+}))
 function StorageWizardStub() {
   const navigate = useNavigate()
   const { returnTo, returnState } = useLocation().state as { returnTo: string; returnState: unknown }
@@ -84,9 +91,9 @@ describe('iş formu', () => {
       fireEvent.change(screen.getByLabelText('Veritabanı parolası'), { target: { value: 'p' } })
     }, { port: 5432, integratedSecurity: false, copyOnly: false, checksumPolicy: 'Preferred' }],
     ['file', () => {
-      fireEvent.click(screen.getByRole('radio', { name: 'Dosya / Klasör' }))
+      fireEvent.click(screen.getByRole('radio', { name: /Dosya ve klasörler/ }))
       fireEvent.change(screen.getByLabelText('Dosya kaynağı referansı'), { target: { value: 'documents' } })
-      fireEvent.change(screen.getByLabelText('Yedeklenecek dosya ve klasörler'), { target: { value: 'reports' } })
+      fireEvent.change(screen.getByLabelText('Seçilen dosya ve klasörler'), { target: { value: 'reports' } })
     }, { port: null, checksumPolicy: 'Required', files: { paths: ['reports'], includes: ['**'], excludes: [], symlinkPolicy: 'Skip' } }],
   ] as const
   it.each(sourceKinds)('creates a %s job with every pinned value sent explicitly', async (_kind, pick, source) => {
@@ -125,13 +132,13 @@ describe('iş formu', () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
     renderPage()
     await reach(0)
-    fireEvent.click(screen.getByRole('radio', { name: 'Dosya / Klasör' }))
+    fireEvent.click(screen.getByRole('radio', { name: /Dosya ve klasörler/ }))
     expect(screen.queryByLabelText('Veritabanı parolası')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Dosya kaynağı referansı'), { target: { value: 'documents' } })
-    fireEvent.change(screen.getByLabelText('Yedeklenecek dosya ve klasörler'), { target: { value: '../outside' } })
+    fireEvent.change(screen.getByLabelText('Seçilen dosya ve klasörler'), { target: { value: '../outside' } })
     next()
-    expect(screen.getByLabelText('Yedeklenecek dosya ve klasörler')).toHaveAttribute('aria-invalid', 'true')
-    fireEvent.change(screen.getByLabelText('Yedeklenecek dosya ve klasörler'), { target: { value: 'reports\nnotes.txt\n' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('1–256 geçerli göreli yol girin.')
+    fireEvent.change(screen.getByLabelText('Seçilen dosya ve klasörler'), { target: { value: 'reports\nnotes.txt' } })
     for (const label of ['Dahil edilecekler', 'Hariç tutulacaklar', 'Sembolik link politikası']) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
     next(3)
     expect(screen.getByText(/documents/)).toBeInTheDocument()
@@ -147,9 +154,9 @@ describe('iş formu', () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
     renderPage()
     await reach(0)
-    fireEvent.click(screen.getByRole('radio', { name: 'Dosya / Klasör' }))
+    fireEvent.click(screen.getByRole('radio', { name: /Dosya ve klasörler/ }))
     fireEvent.change(screen.getByLabelText('Dosya kaynağı referansı'), { target: { value: 'documents' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Microsoft SQL Server' }))
+    fireEvent.click(screen.getByRole('radio', { name: /Veritabanı/ }))
     expect(screen.getByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu')).toHaveValue('sql')
     expect(screen.getByLabelText('Veritabanı')).toHaveValue('ERP')
     next(3)

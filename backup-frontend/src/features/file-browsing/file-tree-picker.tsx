@@ -1,0 +1,103 @@
+import { useState } from 'react'
+import { ChevronRight, File as FileIcon, Folder, Link2, X } from 'lucide-react'
+import { tx, useLanguage } from '@/lib/i18n'
+import { Button } from '@/components/ui/button'
+import { CheckField } from '@/components/ui/check-field'
+import { Notice } from '@/components/ui/notice'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
+import { QueryState } from '@/components/data/query-state'
+import { cn } from '@/lib/utils'
+import { useFileBrowse } from './hooks'
+import type { FileBrowseEntry } from './types'
+
+const rootLabel = (entry: FileBrowseEntry) => entry.name === 'Computer' ? tx('Bilgisayar') : entry.name ?? entry.relativePath ?? ''
+
+export function FileTreePicker({ agentId, reference, onReferenceChange, selectedPaths, onSelectedChange, error }: {
+  agentId: string
+  reference: string
+  onReferenceChange: (reference: string) => void
+  selectedPaths: readonly string[]
+  onSelectedChange: (paths: string[]) => void
+  error?: string
+}) {
+  useLanguage()
+  const roots = useFileBrowse(agentId, { roots: true }, Boolean(agentId))
+  const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
+  const root = rootEntries.find(entry => entry.relativePath === reference)
+  const toggle = (path: string) =>
+    onSelectedChange(selectedPaths.includes(path) ? selectedPaths.filter(item => item !== path) : [...selectedPaths, path])
+  return <div className="space-y-3 md:col-span-2">
+    <SearchablePicker label={tx('Kaynak klasörü')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
+      options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
+      value={reference} onChange={value => { onReferenceChange(value); onSelectedChange([]) }} />
+    {error && <p role="alert" className="text-sm text-error">{error}</p>}
+    {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
+    {roots.data?.status === 'failed' && <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
+    {root && <>
+      <CheckField label={tx('Klasörün tamamı')} checked={selectedPaths.includes('.')} onChange={() => toggle('.')} />
+      <div role="tree" aria-label={tx('Dosya ve klasörler')} className="max-h-96 overflow-y-auto rounded-lg border border-border p-1">
+        <TreeEntry agentId={agentId} reference={reference} relativePath="" name={rootLabel(root)} depth={0} selected={selectedPaths} onToggle={toggle} />
+      </div>
+    </>}
+    {selectedPaths.length > 0 && <div className="space-y-1">
+      <p className="text-sm font-medium text-foreground">{tx('Seçilenler')}</p>
+      {selectedPaths.map(path => <div key={path} className="flex min-h-11 items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1 break-words">{path}</span>
+        <Button type="button" variant="ghost" size="sm" aria-label={tx('Kaldır: {0}', { '0': path })} onClick={() => toggle(path)}>
+          <X aria-hidden="true" />{tx('Kaldır')}
+        </Button>
+      </div>)}
+    </div>}
+  </div>
+}
+
+function TreeEntry({ agentId, reference, relativePath, name, depth, selected, onToggle }: {
+  agentId: string
+  reference: string
+  relativePath: string
+  name: string
+  depth: number
+  selected: readonly string[]
+  onToggle: (path: string) => void
+}) {
+  useLanguage()
+  const [expanded, setExpanded] = useState(false)
+  const listing = useFileBrowse(agentId, { reference, relativePath }, expanded)
+  const path = relativePath || '.'
+  const label = relativePath ? name : tx('{0} klasörü', { '0': name })
+  return <div role="treeitem" aria-expanded={expanded} aria-selected={selected.includes(path)}>
+    <div className="flex min-h-9 items-center gap-1" style={{ paddingLeft: depth * 16 }}>
+      <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={expanded ? tx('Kapat: {0}', { '0': label }) : tx('Aç: {0}', { '0': label })} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        <ChevronRight aria-hidden="true" className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
+      </Button>
+      <CheckField className={cn('min-w-0 flex-1 rounded-md px-2 text-sm font-normal', selected.includes(path) && 'bg-muted font-medium')}
+        label={<span className="flex min-w-0 items-center gap-2"><Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{name}</span></span>}
+        checked={selected.includes(path)} onChange={() => onToggle(path)} />
+    </div>
+    {expanded && <div role="group" className="space-y-0.5">
+      <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>
+        {listing.data?.status === 'failed'
+          ? <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>
+          : (listing.data?.entries ?? []).length === 0
+            ? <p className="py-1 text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Bu klasör boş.')}</p>
+            : <>
+              {(listing.data?.entries ?? []).map(entry => entry.isDirectory && !entry.isSymbolicLink
+                ? <TreeEntry key={entry.relativePath} agentId={agentId} reference={reference} relativePath={entry.relativePath ?? ''} name={entry.name ?? entry.relativePath ?? ''} depth={depth + 1} selected={selected} onToggle={onToggle} />
+                : <FileRow key={entry.relativePath} entry={entry} depth={depth + 1} selected={selected} onToggle={onToggle} />)}
+              {listing.data?.truncated && <p className="text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Liste uzun olduğu için ilk bölüm gösteriliyor.')}</p>}
+            </>}
+      </QueryState>
+    </div>}
+  </div>
+}
+
+function FileRow({ entry, depth, selected, onToggle }: { entry: FileBrowseEntry; depth: number; selected: readonly string[]; onToggle: (path: string) => void }) {
+  useLanguage()
+  const path = entry.relativePath ?? ''
+  const Icon = entry.isSymbolicLink ? Link2 : FileIcon
+  return <div role="treeitem" aria-selected={selected.includes(path)} className="flex min-h-9 items-center gap-1" style={{ paddingLeft: depth * 16 }}>
+    <span className="size-7 shrink-0" aria-hidden="true" />
+    <CheckField className="min-w-0 flex-1 rounded-md px-2 text-sm font-normal" checked={selected.includes(path)} onChange={() => onToggle(path)}
+      label={<span className="flex min-w-0 items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{entry.name ?? path}</span>{entry.isSymbolicLink && <span className="text-muted-foreground">{tx('Bağlantı')}</span>}</span>} />
+  </div>
+}

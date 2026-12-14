@@ -20,6 +20,14 @@ vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
 vi.mock('@/features/backups/api')
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/file-browsing/file-tree-picker', () => ({
+  FileTreePicker: ({ reference, onReferenceChange, selectedPaths, onSelectedChange, error }: { reference: string; onReferenceChange: (value: string) => void; selectedPaths: readonly string[]; onSelectedChange: (paths: string[]) => void; error?: string }) =>
+    <div>
+      <input aria-label="Dosya kaynağı referansı" value={reference} onChange={event => onReferenceChange(event.target.value)} />
+      <textarea aria-label="Seçilen dosya ve klasörler" value={selectedPaths.join('\n')} onChange={event => onSelectedChange(event.target.value.split('\n').filter(Boolean))} />
+      {error && <p role="alert">{error}</p>}
+    </div>,
+}))
 
 const job = savedJob
 const other = { ...job, id: 'job-b', name: 'Satış' } as BackupJob
@@ -38,7 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
-  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online' }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Ofis', connectivity: 'online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)
   vi.mocked(getBackups).mockResolvedValue({ items: [], totalCount: 1, page: 1, pageSize: 1 })
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
@@ -161,7 +169,7 @@ describe('editing a section in place', () => {
   it('edits the paths of a file source and rejects an empty list', async () => {
     mount([withConfiguration({ engine: 'file-system', database: 'docs', files: { paths: ['a'], includes: ['**'], excludes: ['*.tmp'], symlinkPolicy: 'Skip' } })])
     await change('Kaynak')
-    const paths = screen.getByLabelText('Yedeklenecek dosya ve klasörler')
+    const paths = screen.getByLabelText('Seçilen dosya ve klasörler')
     fireEvent.change(paths, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(await screen.findByText('1–256 geçerli göreli yol girin.')).toBeInTheDocument()
