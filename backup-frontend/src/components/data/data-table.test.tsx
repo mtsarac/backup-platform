@@ -68,6 +68,14 @@ describe('DataTable', () => {
     }
   })
 
+  it('puts the table in a focusable, named scroll group', () => {
+    setViewport(true)
+    render(<DataTable {...base} />)
+    const region = screen.getByRole('group', { name: 'Bilgisayarlar' })
+    expect(region).toHaveAttribute('tabindex', '0')
+    expect(region).toHaveClass('min-w-0')
+  })
+
   it('renders cards on a small screen', () => {
     setViewport(false)
     render(<DataTable {...base} />)

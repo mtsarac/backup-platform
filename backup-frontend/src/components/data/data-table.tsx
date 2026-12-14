@@ -263,7 +263,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const body = rows.length === 0
     ? <Card padding="none" className={className}><EmptyState message={noResults ? noResultsMessage ?? tx('Filtrelere uygun kayıt bulunamadı.') : emptyMessage} action={noResults ? undefined : emptyAction} onClearFilters={onClearFilters} /></Card>
     : large
-      ? <Card padding="none" className={cn('overflow-x-auto', className)}><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} /></Card>
+      ? <Card padding="none" className={cn('overflow-x-auto [scrollbar-gutter:stable]', className)}><div role="group" aria-label={caption} tabIndex={0} className="min-w-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} /></div></Card>
       : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
   return (
     <div className="space-y-4">
