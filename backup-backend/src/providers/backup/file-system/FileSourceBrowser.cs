@@ -13,7 +13,7 @@ public sealed class FileSourceBrowser(IReadOnlyDictionary<string, FileSystemRoot
     private static StringComparison NameComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     public IReadOnlyList<FileSourceRootInfo> Roots => roots
-        .Select(pair => new FileSourceRootInfo(pair.Key, DisplayNameOf(pair.Value.RootDirectory), IsUsableRoot(pair.Value.RootDirectory), pair.Value.RootDirectory ?? ""))
+        .Select(pair => new FileSourceRootInfo(pair.Key, DisplayNameOf(pair.Value.RootDirectory), IsUsableRoot(pair.Value.RootDirectory), pair.Value.RootDirectory))
         .ToArray();
 
     public FileSourceListing List(string reference, string relativePath, CancellationToken cancellationToken)
