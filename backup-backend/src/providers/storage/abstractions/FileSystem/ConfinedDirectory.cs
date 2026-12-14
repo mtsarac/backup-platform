@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace BackupPlatform.StorageProviders.Abstractions.FileSystem;
@@ -25,7 +26,6 @@ internal sealed class ConfinedDirectory : IDisposable
 
     private readonly string _root;
     private readonly List<SafeFileHandle> _handles = [];
-    private string _currentPath = "";
 
     private ConfinedDirectory(string root)
     {
@@ -39,10 +39,13 @@ internal sealed class ConfinedDirectory : IDisposable
         {
             if (OperatingSystem.IsWindows())
             {
-                var root = Path.GetPathRoot(directory._root)!;
-                directory._currentPath = root;
-                directory.OpenWindowsDirectory(root, create: false);
-                directory.Walk(directory._root[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries), create: false);
+                var volume = Path.GetPathRoot(directory._root)!;
+                directory._handles.Add(Windows.OpenRoot(volume));
+                var segments = directory._root[volume.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+                for (var index = 0; index < segments.Length; index++)
+                {
+                    directory.WalkWindows(segments[index], create: false, fullAccess: index == segments.Length - 1);
+                }
             }
             else
             {
@@ -109,22 +112,30 @@ internal sealed class ConfinedDirectory : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            var path = Path.Combine(_currentPath, name);
-            if (!File.Exists(path) && !Directory.Exists(path))
+            var status = Windows.OpenEntry(Current, name, out var entry);
+            if (status is Windows.ObjectNameNotFound or Windows.ObjectPathNotFound)
             {
                 return EntryKind.Missing;
             }
 
-            var attributes = File.GetAttributes(path);
-            if ((attributes & FileAttributes.ReparsePoint) != 0)
+            if (status < 0)
             {
-                return EntryKind.Reparse;
+                throw Windows.MapStatus(status);
             }
 
-            return (attributes & FileAttributes.Directory) != 0 ? EntryKind.Directory : EntryKind.File;
+            using (entry)
+            {
+                var attributes = Windows.Attributes(entry);
+                if ((attributes & Windows.ReparsePointAttribute) != 0)
+                {
+                    return EntryKind.Reparse;
+                }
+
+                return (attributes & Windows.DirectoryAttribute) != 0 ? EntryKind.Directory : EntryKind.File;
+            }
         }
 
-        if (Unix.StatX(Current, name, 0x100, 0x1, out var status) != 0)
+        if (Unix.StatX(Current, name, 0x100, 0x1, out var statusInfo) != 0)
         {
             var error = Marshal.GetLastPInvokeError();
             if (error == 2)
@@ -135,7 +146,7 @@ internal sealed class ConfinedDirectory : IDisposable
             throw Unix.MapError(error);
         }
 
-        return (status.Mode & 0xf000) switch
+        return (statusInfo.Mode & 0xf000) switch
         {
             0x8000 => EntryKind.File,
             0x4000 => EntryKind.Directory,
@@ -176,7 +187,18 @@ internal sealed class ConfinedDirectory : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            File.Move(Path.Combine(_currentPath, temporaryName), Path.Combine(_currentPath, finalName), replace);
+            var status = Windows.OpenForDelete(Current, temporaryName, out var source);
+            if (status < 0)
+            {
+                throw Windows.MapStatus(status);
+            }
+
+            using (source)
+            {
+                Windows.RequireRegularFile(source);
+                Windows.Rename(source, Current, finalName, replace);
+            }
+
             return;
         }
 
@@ -221,7 +243,7 @@ internal sealed class ConfinedDirectory : IDisposable
         {
             if (OperatingSystem.IsWindows())
             {
-                File.Delete(Path.Combine(_currentPath, name));
+                Windows.Delete(Current, name);
                 return;
             }
 
@@ -239,7 +261,17 @@ internal sealed class ConfinedDirectory : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            return File.GetLastWriteTimeUtc(Path.Combine(_currentPath, name));
+            var openStatus = Windows.OpenForAttributes(Current, name, out var handle);
+            if (openStatus < 0)
+            {
+                throw Windows.MapStatus(openStatus);
+            }
+
+            using (handle)
+            {
+                Windows.RequireRegularFile(handle);
+                return Windows.LastWriteTime(handle);
+            }
         }
 
         if (Unix.StatX(Current, name, 0x100, 0x40, out var status) != 0)
@@ -266,8 +298,7 @@ internal sealed class ConfinedDirectory : IDisposable
         {
             if (OperatingSystem.IsWindows())
             {
-                _currentPath = Path.Combine(_currentPath, segment);
-                OpenWindowsDirectory(_currentPath, create);
+                WalkWindows(segment, create, fullAccess: true);
             }
             else
             {
@@ -303,55 +334,60 @@ internal sealed class ConfinedDirectory : IDisposable
         _handles.Add(Unix.Wrap(descriptor));
     }
 
-    private void OpenWindowsDirectory(string path, bool create)
+    private void WalkWindows(string segment, bool create, bool fullAccess)
     {
-        if (create && !Directory.Exists(path))
+        var status = Windows.OpenDirectory(Current, segment, create, fullAccess, out var handle);
+        if (status < 0)
         {
-            Directory.CreateDirectory(path);
+            throw Windows.MapStatus(status);
         }
 
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+        try
         {
-            throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
-        }
+            if ((Windows.Attributes(handle) & Windows.ReparsePointAttribute) != 0)
+            {
+                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+            }
 
-        var handle = Windows.CreateFile(path, 0x1, 0x1 | 0x2, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
-        if (handle.IsInvalid)
+            _handles.Add(handle);
+        }
+        catch
         {
-            throw Windows.MapError(Marshal.GetLastPInvokeError());
+            handle.Dispose();
+            throw;
         }
-
-        _handles.Add(handle);
     }
 
     private SafeFileHandle OpenWindowsFile(string name, FileMode mode, FileAccess access)
     {
-        var path = Path.Combine(_currentPath, name);
         var creation = mode switch
         {
-            FileMode.CreateNew => 1u,
-            FileMode.OpenOrCreate => 4u,
-            _ => 3u
+            FileMode.CreateNew => Windows.FileCreate,
+            FileMode.OpenOrCreate => Windows.FileOpenIf,
+            _ => Windows.FileOpen
         };
         var desired = access switch
         {
-            FileAccess.Read => 0x80000000u,
-            FileAccess.Write => 0x40000000u,
-            _ => 0xC0000000u
+            FileAccess.Read => Windows.GenericRead,
+            FileAccess.Write => Windows.GenericWrite,
+            _ => Windows.GenericReadWrite
         };
-        var handle = Windows.CreateFile(path, desired, 0, IntPtr.Zero, creation, 0x80 | 0x00200000, IntPtr.Zero);
-        if (handle.IsInvalid)
+        var status = Windows.Create(Current, name, desired | Windows.FileReadAttributes, creation, Windows.FileNonDirectoryFile | Windows.FileOpenReparsePoint, Windows.ShareNone, out var handle);
+        if (status < 0)
         {
-            throw Windows.MapError(Marshal.GetLastPInvokeError());
+            throw Windows.MapStatus(status);
         }
 
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 || Directory.Exists(path))
+        try
+        {
+            Windows.RequireRegularFile(handle);
+            return handle;
+        }
+        catch
         {
             handle.Dispose();
-            throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+            throw;
         }
-
-        return handle;
     }
 
     private static class Unix
@@ -413,6 +449,173 @@ internal sealed class ConfinedDirectory : IDisposable
 
     private static class Windows
     {
+        internal const uint ReparsePointAttribute = 0x400;
+        internal const uint DirectoryAttribute = 0x10;
+        internal const int ObjectNameNotFound = unchecked((int)0xC0000034);
+        internal const int ObjectPathNotFound = unchecked((int)0xC000003A);
+
+        private const uint ObjCaseInsensitive = 0x40;
+        private const uint ObjDontReparse = 0x1000;
+        internal const uint Synchronize = 0x00100000;
+        internal const uint FileReadAttributes = 0x80;
+        private const uint FileWriteAttributes = 0x100;
+        private const uint FileTraverse = 0x20;
+        private const uint FileListDirectory = 0x1;
+        private const uint FileAddFile = 0x2;
+        private const uint FileAddSubdirectory = 0x4;
+        private const uint FileDeleteChild = 0x40;
+        private const uint TraverseAccess = FileListDirectory | FileTraverse | FileReadAttributes | Synchronize;
+        private const uint DirectoryAccess = TraverseAccess | FileWriteAttributes | FileAddFile | FileAddSubdirectory | FileDeleteChild;
+        internal const uint DeleteAccess = 0x10000;
+        internal const uint GenericRead = 0x80000000;
+        internal const uint GenericWrite = 0x40000000;
+        internal const uint GenericReadWrite = 0xC0000000;
+        internal const uint ShareAll = 0x7;
+        internal const uint ShareNone = 0;
+        internal const uint FileOpen = 1;
+        internal const uint FileCreate = 2;
+        internal const uint FileOpenIf = 3;
+        internal const uint FileDirectoryFile = 0x1;
+        internal const uint FileNonDirectoryFile = 0x40;
+        internal const uint FileOpenReparsePoint = 0x00200000;
+        internal const uint BackupSemantics = 0x02000000;
+        internal const uint OpenExisting = 3;
+
+        private const int FileBasicInfoClass = 0;
+        private const int FileRenameInformation = 10;
+        private const int FileDispositionInfoClass = 4;
+        private const int FileAttributeTagInfoClass = 9;
+
+        private const int ObjectNameCollision = unchecked((int)0xC0000035);
+        private const int AccessDenied = unchecked((int)0xC0000022);
+        private const int SharingViolation = unchecked((int)0xC0000043);
+        private const int ReparsePointEncountered = unchecked((int)0xC000050B);
+        private const int NotADirectory = unchecked((int)0xC0000103);
+        private const int FileIsADirectory = unchecked((int)0xC00000BA);
+
+        internal static SafeFileHandle OpenRoot(string path)
+        {
+            var handle = CreateFile(path, TraverseAccess, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
+            if (handle.IsInvalid)
+            {
+                throw MapError(Marshal.GetLastPInvokeError());
+            }
+
+            return handle;
+        }
+
+        internal static int OpenDirectory(SafeFileHandle parent, string name, bool create, bool fullAccess, out SafeFileHandle handle) =>
+            Create(parent, name, fullAccess ? DirectoryAccess : TraverseAccess, create ? FileOpenIf : FileOpen, FileDirectoryFile | FileOpenReparsePoint, ShareAll, out handle);
+
+        internal static int OpenEntry(SafeFileHandle parent, string name, out SafeFileHandle handle)
+        {
+            var status = Create(parent, name, FileReadAttributes | Synchronize, FileOpen, FileNonDirectoryFile | FileOpenReparsePoint, ShareAll, out handle);
+            if (status != FileIsADirectory)
+            {
+                return status;
+            }
+
+            handle.Dispose();
+            return Create(parent, name, FileReadAttributes | Synchronize, FileOpen, FileDirectoryFile | FileOpenReparsePoint, ShareAll, out handle);
+        }
+
+        internal static int OpenForDelete(SafeFileHandle parent, string name, out SafeFileHandle handle) =>
+            Create(parent, name, DeleteAccess | FileReadAttributes | Synchronize, FileOpen, FileNonDirectoryFile | FileOpenReparsePoint, ShareAll, out handle);
+
+        internal static int OpenForAttributes(SafeFileHandle parent, string name, out SafeFileHandle handle) =>
+            Create(parent, name, FileReadAttributes | Synchronize, FileOpen, FileNonDirectoryFile | FileOpenReparsePoint, ShareAll, out handle);
+
+        internal static uint Attributes(SafeFileHandle handle)
+        {
+            if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfoClass, out FileAttributeTagInfo info, (uint)Marshal.SizeOf<FileAttributeTagInfo>()))
+            {
+                throw MapError(Marshal.GetLastPInvokeError());
+            }
+
+            return info.FileAttributes;
+        }
+
+        internal static void RequireRegularFile(SafeFileHandle handle)
+        {
+            var attributes = Attributes(handle);
+            if ((attributes & ReparsePointAttribute) != 0)
+            {
+                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+            }
+
+            if ((attributes & DirectoryAttribute) != 0)
+            {
+                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location is not a regular file.");
+            }
+        }
+
+        internal static void Rename(SafeFileHandle source, SafeFileHandle destination, string finalName, bool replace)
+        {
+            var name = Encoding.Unicode.GetBytes(finalName);
+            var rootOffset = Marshal.OffsetOf<FileRenameHeader>(nameof(FileRenameHeader.RootDirectory)).ToInt32();
+            var lengthOffset = Marshal.OffsetOf<FileRenameHeader>(nameof(FileRenameHeader.FileNameLength)).ToInt32();
+            var nameOffset = lengthOffset + sizeof(uint);
+            var buffer = Marshal.AllocHGlobal(nameOffset + name.Length);
+            try
+            {
+                Marshal.WriteInt32(buffer, 0, replace ? 1 : 0);
+                Marshal.WriteIntPtr(buffer, rootOffset, destination.DangerousGetHandle());
+                Marshal.WriteInt32(buffer, lengthOffset, name.Length);
+                Marshal.Copy(name, 0, buffer + nameOffset, name.Length);
+                var status = NtSetInformationFile(source, out _, buffer, (uint)(nameOffset + name.Length), FileRenameInformation);
+                if (status < 0)
+                {
+                    throw MapRenameStatus(status);
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        internal static void Delete(SafeFileHandle parent, string name)
+        {
+            var status = OpenForDelete(parent, name, out var handle);
+            if (status is ObjectNameNotFound or ObjectPathNotFound)
+            {
+                return;
+            }
+
+            if (status < 0)
+            {
+                throw MapStatus(status);
+            }
+
+            using (handle)
+            {
+                RequireRegularFile(handle);
+                var buffer = Marshal.AllocHGlobal(1);
+                try
+                {
+                    Marshal.WriteByte(buffer, 0, 1);
+                    if (!SetFileInformationByHandle(handle, FileDispositionInfoClass, buffer, 1))
+                    {
+                        throw MapPublishError(Marshal.GetLastPInvokeError());
+                    }
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+        }
+
+        internal static DateTime LastWriteTime(SafeFileHandle handle)
+        {
+            if (!GetFileInformationByHandleEx(handle, FileBasicInfoClass, out FileBasicInfo info, (uint)Marshal.SizeOf<FileBasicInfo>()))
+            {
+                throw MapError(Marshal.GetLastPInvokeError());
+            }
+
+            return DateTime.FromFileTimeUtc(info.LastWriteTime);
+        }
+
         internal static Exception MapError(int error) => error switch
         {
             2 or 3 => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
@@ -421,7 +624,125 @@ internal sealed class ConfinedDirectory : IDisposable
             _ => new IOException("The storage could not be opened.", new Win32Exception(error))
         };
 
+        internal static Exception MapStatus(int status) => status switch
+        {
+            ObjectNameNotFound or ObjectPathNotFound => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
+            AccessDenied or SharingViolation or ReparsePointEncountered => new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed."),
+            ObjectNameCollision => new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key."),
+            NotADirectory or FileIsADirectory => new StorageException(StorageFailureKind.AccessDenied, "The storage location is not a regular file."),
+            _ => new IOException("The storage could not be opened.", status)
+        };
+
+        internal static Exception MapRenameStatus(int status) => status switch
+        {
+            ObjectNameCollision => new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key."),
+            AccessDenied => new UnauthorizedAccessException("Access to the storage was denied."),
+            ObjectNameNotFound or ObjectPathNotFound => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
+            _ => new IOException("The storage could not publish the object.", status)
+        };
+
+        private static Exception MapPublishError(int error) => error switch
+        {
+            183 => new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key."),
+            5 or 32 => new UnauthorizedAccessException("Access to the storage was denied."),
+            _ => new IOException("The storage could not publish the object.", new Win32Exception(error))
+        };
+
+        internal static int Create(SafeFileHandle parent, string name, uint access, uint disposition, uint options, uint share, out SafeFileHandle handle)
+        {
+            var nameBuffer = Marshal.StringToHGlobalUni(name);
+            var nameInfo = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>());
+            try
+            {
+                Marshal.StructureToPtr(new UnicodeString
+                {
+                    Length = (ushort)(name.Length * 2),
+                    MaximumLength = (ushort)(name.Length * 2 + 2),
+                    Buffer = nameBuffer
+                }, nameInfo, false);
+                var attributes = new ObjectAttributes
+                {
+                    Length = (uint)Marshal.SizeOf<ObjectAttributes>(),
+                    RootDirectory = parent.DangerousGetHandle(),
+                    ObjectName = nameInfo,
+                    Attributes = ObjCaseInsensitive | ObjDontReparse
+                };
+                return NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options, IntPtr.Zero, 0);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(nameInfo);
+                Marshal.FreeHGlobal(nameBuffer);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct UnicodeString
+        {
+            public ushort Length;
+            public ushort MaximumLength;
+            public IntPtr Buffer;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ObjectAttributes
+        {
+            public uint Length;
+            public IntPtr RootDirectory;
+            public IntPtr ObjectName;
+            public uint Attributes;
+            public IntPtr SecurityDescriptor;
+            public IntPtr SecurityQualityOfService;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IoStatusBlock
+        {
+            public IntPtr Status;
+            public IntPtr Information;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FileRenameHeader
+        {
+            public uint ReplaceIfExists;
+            public IntPtr RootDirectory;
+            public uint FileNameLength;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FileAttributeTagInfo
+        {
+            public uint FileAttributes;
+            public uint ReparseTag;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FileBasicInfo
+        {
+            public long CreationTime;
+            public long LastAccessTime;
+            public long LastWriteTime;
+            public long ChangeTime;
+            public uint FileAttributes;
+        }
+
+        [DllImport("ntdll.dll")]
+        private static extern int NtCreateFile(out SafeFileHandle handle, uint desiredAccess, ref ObjectAttributes attributes, out IoStatusBlock ioStatus, IntPtr allocationSize, uint fileAttributes, uint shareAccess, uint createDisposition, uint createOptions, IntPtr eaBuffer, uint eaLength);
+
         [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
-        internal static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+        private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, IntPtr buffer, uint length);
+
+        [DllImport("ntdll.dll")]
+        private static extern int NtSetInformationFile(SafeFileHandle handle, out IoStatusBlock ioStatus, IntPtr buffer, uint length, int informationClass);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, out FileAttributeTagInfo information, uint length);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int informationClass, out FileBasicInfo information, uint length);
     }
 }
