@@ -26,8 +26,8 @@ vi.mock('@/features/backups/hooks', () => ({
     pause: { isPending: false, error: null, mutateAsync: vi.fn(), reset: vi.fn() },
     resume: { isPending: false, error: null, mutateAsync: vi.fn(), reset: vi.fn() },
   }),
-  useBackups: () => ({ data: state.page, isPending: false, isFetching: false, error: null }),
 }))
+vi.mock('@/features/backups/use-history-page', () => ({ useHistoryPage: () => ({ data: { runs: state.page?.items ?? [], restores: [], runsTotal: state.page?.totalCount ?? 0, restoresTotal: 0 }, isPending: false, isFetching: false, error: null, refetch: vi.fn() }) }))
 vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [], isPending: false, error: null }) }))
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [], isPending: false, error: null }) }))
 

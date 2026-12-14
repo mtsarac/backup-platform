@@ -56,11 +56,11 @@ export function DateRangeFilter({ from, to, fromLabel, toLabel, onChange }: { fr
   const [open, setOpen] = useState(false)
   const [openCount, setOpenCount] = useState(0)
   const parts = [parseDay(from), parseDay(to)].filter(Boolean).map((date) => formatDateOnly(date))
-  const triggerText = parts.length ? parts.join(' - ') : tx('Tarih aralığı')
+  const triggerText = `${tx('Tarih aralığı')}${parts.length ? `: ${parts.join(' - ')}` : ''}`
   const clear = () => { if (from) onChange('from', ''); if (to) onChange('to', ''); setOpen(false) }
   return <>
     <Popover open={open} onOpenChange={(next) => { if (next) setOpenCount((count) => count + 1); setOpen(next) }}>
-      <PopoverTrigger render={<Button type="button" variant="outline" size="sm" aria-label={`${tx('Tarih aralığı')}: ${triggerText}`} />} >
+      <PopoverTrigger render={<Button type="button" variant="outline" size="sm" />} >
         {triggerText}
         <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
       </PopoverTrigger>
