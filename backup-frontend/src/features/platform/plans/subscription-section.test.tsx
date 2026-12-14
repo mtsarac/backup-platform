@@ -117,7 +117,7 @@ describe('subscription summary', () => {
     expect(details.getAllByText(/5\.000\.000\.000 bayt/).length).toBeGreaterThan(0)
     expect(details.getByText(/Platform Operatörü/)).toBeVisible()
     expect(details.getByText(/sub-1/)).toBeVisible()
-    expect(details.getByRole('button', { name: 'Kopyala' })).toBeVisible()
+    expect(details.getByRole('button', { name: /kopyala/i })).toBeVisible()
   })
 
   it('reports an override as the limit source', async () => {
@@ -175,10 +175,12 @@ describe('subscription history', () => {
     expect(within(rows[1]!).getByText('Değiştirildi').closest('[data-variant]')).not.toBeNull()
     expect(within(rows[1]!).getByText(formatDateTime(superseded.endsAt!))).toBeVisible()
     expect(within(rows[1]!).queryByText('sub-0')).toBeNull()
-    await userEvent.click(within(rows[1]!).getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const details = within(within(rows[1]!).getByRole('region', { name: 'Teknik ayrıntılar' }))
+    await userEvent.click(within(rows[1]!).getByRole('button', { name: /İşlemler/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const details = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     expect(details.getByText(/1\.000\.000\.000 bayt/)).toBeVisible()
     expect(details.getByText(/sub-0/)).toBeVisible()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Kapat' })[0]!)
     expect(api.getSubscriptionHistory).toHaveBeenCalledWith('tenant-a', { page: 2, pageSize: 10 }, expect.any(AbortSignal))
     expect(screen.getByText('11-20 / 22 kayıt')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))

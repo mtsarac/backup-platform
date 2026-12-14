@@ -1,7 +1,8 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { CheckField } from '@/components/ui/check-field'
 import { Link } from 'react-router-dom'
-import { DataList, type Column } from '@/components/data/data-list'
+import { DataTable } from '@/components/data/data-table'
+import type { Column } from '@/components/data/data-list'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { linkClass } from '@/components/ui/form-styles'
@@ -26,6 +27,6 @@ export function DatabaseTable({ instance, selected = [], onChange }: { instance:
     { key: 'why', header: tx('Neden'), wrap: true, render: db => databaseAvailability(db, instance).reason ?? <span className="text-muted-foreground">-</span> },
     { key: 'jobs', header: tx('Yedekleme işi'), wrap: true, render: db => db.jobs.length === 0 ? <span className="text-muted-foreground">-</span> : <ul className="space-y-0.5">{db.jobs.map(job => <li key={job.id}><Link className={linkClass} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link></li>)}</ul> },
   ]
-  const list = <DataList rows={instance.databases} columns={stale ? columns.filter(column => column.key !== 'backup' && column.key !== 'why') : columns} keyExtractor={db => db.name} caption={tx("Veritabanları")} emptyMessage={tx("Bu sunucuda listelenmiş veritabanı yok.")} />
+  const list = <DataTable rows={instance.databases} columns={stale ? columns.filter(column => column.key !== 'backup' && column.key !== 'why') : columns} keyExtractor={db => db.name} caption={tx("Veritabanları")} emptyMessage={tx("Bu sunucuda listelenmiş veritabanı yok.")} />
   return stale ? <div className="opacity-60">{list}</div> : list
 }

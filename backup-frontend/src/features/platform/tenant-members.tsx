@@ -15,7 +15,6 @@ import { isForbidden } from '@/lib/api/client'
 import { errorMessage, platformOnlyMessage } from '@/lib/api/failure-messages'
 import { useAddMembership, usePlatformMemberships, usePlatformUsers, useRemoveMembership } from './hooks'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { SearchForm } from './search-form'
@@ -86,11 +85,12 @@ export function MembershipsSection({ tenantId, tenantName }: { tenantId: string;
   ]
   return <div className="space-y-6">
     {large && <AddMemberForm tenantId={tenantId} formRef={formRef} />}
-    <ListToolbar state={state} label={tx('Üye filtreleri')} total={data?.totalCount} search={{ label: tx('Üye ara'), placeholder: tx('Ad veya kullanıcı adı') }} />
+
     <Section title={tx("Üyelikler")} description={tx("Üyeliği kaldırmak kullanıcı hesabını silmez.")}>
       {isForbidden(query.error)
         ? <AccessDenied what={platformOnlyMessage()} />
         : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}
+            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Üye ara'), placeholder: tx('Ad veya kullanıcı adı') }, onClear: state.clear }}
             isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
             emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun üye bulunamadı.') : tx("Bu tenant'ın henüz üyesi yok.")}
             emptyAction={large && data?.totalCount === 0 && !state.filtering ? <Button onClick={() => formRef.current?.querySelector('input')?.focus()}>{tx("İlk üyeyi ekle")}</Button> : undefined}

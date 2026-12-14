@@ -3,9 +3,7 @@ import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { Section } from '@/components/ui/section'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { isForbidden } from '@/lib/api/client'
@@ -36,30 +34,24 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
     { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (row) => <StatusBadge domain="subscription" status={row.status} /> },
     { key: 'startsAt', sortable: true, header: tx('Başlangıç'), render: (row) => formatDateTime(row.startsAt, unknown) },
     { key: 'endsAt', header: tx('Bitiş'), render: (row) => row.endsAt ? formatDateTime(row.endsAt, unknown) : tx('Süresiz') },
-    {
-      key: 'technical',
-      header: tx('Teknik ayrıntılar'),
-      selfLabeled: true,
-      wrap: true,
-      render: (row) => {
-        const limit = row.effectiveStorageLimit
-        return <TechnicalDetails items={[
-          { label: tx("Etkin limit"), value: formatGb(limit.unlimited ? null : limit.bytes) },
-          ...(!limit.unlimited && limit.bytes !== null ? [{ label: tx("Etkin limit (bayt)"), value: formatExactBytes(limit.bytes) }] : []),
-          { label: tx("Limit kaynağı"), value: sourceLabel(limit.source) },
-          { label: tx("Override"), value: overrideLabel(row.storageLimitOverride) },
-          { label: tx("Atayan"), value: assignedByLabel(row) },
-          { label: tx("Abonelik kimliği"), value: row.subscriptionId },
-        ]} />
-      },
-    },
   ]
   return <Section title={tx("Abonelik geçmişi")} description={tx("Değiştirilen ve süresi dolan abonelikler korunur.")}>
     <div className="space-y-3">
-      <ListToolbar state={state} label={tx("Abonelik geçmişi filtreleri")} search={{ label: tx("Plan ara"), placeholder: tx("Plan adı") }} total={data?.totalCount} />
       {isForbidden(query.error)
         ? <AccessDenied what={platformOnlyMessage()} />
         : <DataTable
+            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx("Plan ara"), placeholder: tx("Plan adı") }, onClear: state.clear }}
+            details={row => {
+              const limit = row.effectiveStorageLimit
+              return [
+                { label: tx("Etkin limit"), value: formatGb(limit.unlimited ? null : limit.bytes) },
+                ...(!limit.unlimited && limit.bytes !== null ? [{ label: tx("Etkin limit (bayt)"), value: formatExactBytes(limit.bytes) }] : []),
+                { label: tx("Limit kaynağı"), value: sourceLabel(limit.source) },
+                { label: tx("Override"), value: overrideLabel(row.storageLimitOverride) },
+                { label: tx("Atayan"), value: assignedByLabel(row) },
+                { label: tx("Abonelik kimliği"), value: row.subscriptionId },
+              ]
+            }}
             caption={tx("Abonelik geçmişi")}
             rows={data?.items ?? []}
             columns={columns}

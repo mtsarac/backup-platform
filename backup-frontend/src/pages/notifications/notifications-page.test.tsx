@@ -50,8 +50,8 @@ const channelAction = async (user: UserEvent, channelName: string, item: string 
   await user.click(await screen.findByRole('menuitem', { name: item }))
 }
 const pickFilter = async (user: UserEvent, filter: string, option: string) => {
-  await user.click(screen.getByRole('combobox', { name: filter }))
-  await user.click(await screen.findByRole('option', { name: option }))
+  await user.click(screen.getAllByRole('button', { name: new RegExp(`^${filter}`) })[0]!)
+  await user.click(await screen.findByRole('button', { name: option }))
 }
 
 beforeEach(() => {
@@ -89,7 +89,7 @@ describe('URL state', () => {
     mount('/?tab=deliveries&status=failed&kind=webhook&eventType=bogus&deliveries-page=2')
     await screen.findByText(/build-01/)
     expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 2, pageSize: 25, status: 'failed', kind: 'webhook', eventType: undefined }, expect.anything())
-    expect(screen.getByRole('combobox', { name: 'Durum' })).toHaveTextContent('Başarısız')
+    expect(screen.getAllByRole('button', { name: /^Durum/ })[0]).toHaveTextContent('Başarısız')
   })
 
   it('clears delivery filters with one action', async () => {
@@ -332,7 +332,7 @@ describe('delivery history', () => {
     await waitFor(() => expect(api.getDeliveries).toHaveBeenLastCalledWith('tenant-a', { page: 1, pageSize: 25, status: undefined, kind: undefined, eventType: undefined }, expect.anything()))
   })
 
-  it('lists deliveries in a table with status badge, attempts and error code, with technical ids shown in the row', async () => {
+  it('lists deliveries in a table with status badge, attempts and error code, with technical ids in the details panel', async () => {
     const user = userEvent.setup()
     mount('/?tab=deliveries')
     await openTab(user, 'Gönderim geçmişi')
@@ -341,9 +341,11 @@ describe('delivery history', () => {
     expect(delivery.getByText('Ops mailbox')).toBeInTheDocument()
     expect(delivery.getByText('4')).toBeInTheDocument()
     expect(delivery.getByText('smtp_unavailable')).toBeInTheDocument()
-    expect(delivery.getByText('e1')).toBeInTheDocument()
-    expect(delivery.getByText(formatDateTime('2026-10-14T12:00:00Z'))).toBeVisible()
-    expect(delivery.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
+    expect(delivery.queryByText('e1')).toBeNull()
+    expect(delivery.getByTitle(formatDateTime('2026-10-14T10:00:00Z'))).toBeVisible()
+    await user.click(delivery.getByRole('button', { name: /İşlemler/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    expect(within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' })).getByText('e1')).toBeVisible()
   })
 
   it('shows an empty state with a refresh action when there are no deliveries', async () => {
