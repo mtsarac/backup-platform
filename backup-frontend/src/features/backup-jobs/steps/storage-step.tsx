@@ -19,7 +19,7 @@ export function StorageStep({ form, onAddStorage }: { form: JobFormState; onAddS
         <Button type="button" variant="outline" size="sm" disabled={!form.values.agentId} onClick={() => setAddingDisk(true)}>{tx('Yerel disk ekle')}</Button>
         {addableProviders.map(([provider, label]) => <Button key={provider} type="button" variant="outline" size="sm" onClick={() => onAddStorage?.(provider)}>{tx('{0} ekle', { '0': label })}</Button>)}
       </div>
-      <FormGrid><MultiDestinationPicker {...picker} compact={Boolean(form.job)} configuration={configuration} fieldError={Object.entries(errors).find(([field]) => field.startsWith('configuration.destinations'))?.[1]} replicaError={errors['configuration.requiredVerifiedReplicaCount']} replicationError={errors['configuration.sourceSite'] || errors['configuration.enforceThreeTwoOne']} onChange={setConfiguration} /></FormGrid>
+      <FormGrid><MultiDestinationPicker {...picker} searchable compact={Boolean(form.job)} configuration={configuration} fieldError={Object.entries(errors).find(([field]) => field.startsWith('configuration.destinations'))?.[1]} replicaError={errors['configuration.requiredVerifiedReplicaCount']} replicationError={errors['configuration.sourceSite'] || errors['configuration.enforceThreeTwoOne']} onChange={setConfiguration} /></FormGrid>
       {addingDisk && <AddDiskDialog agentId={form.values.agentId} isWindows={form.agent?.platform === 'Windows'} onClose={() => setAddingDisk(false)} onCreated={picker.onRefresh} />}
     </Question>
   </>
