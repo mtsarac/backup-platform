@@ -64,10 +64,10 @@ function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, nam
       <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={expanded ? label : open} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         <ChevronRight aria-hidden="true" className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
       </Button>
-      <button type="button" onClick={() => onSelect(fullPath)} className={cn('flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted', selected === fullPath && 'bg-muted font-medium')}>
+      <Button type="button" variant="ghost" onClick={() => onSelect(fullPath)} className={cn('h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 rounded-md px-2 text-left text-sm font-normal', selected === fullPath && 'bg-muted font-medium')}>
         <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 break-words">{name}</span>
-      </button>
+      </Button>
     </div>
     {expanded && <div role="group" className="space-y-0.5">
       <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>

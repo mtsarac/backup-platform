@@ -19,9 +19,6 @@ import { AgentTechnicalDetails } from '@/features/agents/agent-technical-details
 import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { backupJobQueryKeys } from '@/features/backup-jobs/hooks'
-import { LimitDialog } from '@/features/upload-bandwidth/limit-dialog'
-import { useUploadBandwidth } from '@/features/upload-bandwidth/hooks'
-import { formatBandwidth } from '@/features/upload-bandwidth/units'
 import { formatDateTime } from '@/lib/format'
 import { supportsDiscovery } from '@/features/discovery/status'
 import { useUrlParams, oneOf } from '@/features/lists/url-params'
@@ -121,17 +118,4 @@ function AgentOverview({ agent, tenantId }: { agent: Agent; tenantId: string }) 
     </Section>}
     <AgentTechnicalDetails agent={agent} />
   </>
-}
-
-function BandwidthSection({ agentId, name }: { agentId: string; name: string }) {
-  useLanguage()
-  const large = useLargeScreen()
-  const data = useUploadBandwidth()
-  const [editing, setEditing] = useState(false)
-  const current = data.data?.agents.find(item => item.agentId === agentId)?.bytesPerSecond ?? null
-  return <Section title={tx('Yükleme hız sınırı')} description={tx('Bu bilgisayardan yapılan yüklemeler için üst sınır.')} className="rounded-lg border border-border p-4"
-    actions={large && data.data ? <Button variant="outline" onClick={() => setEditing(true)}>{tx('Sınırı değiştir')}</Button> : undefined}>
-    <p className="text-sm text-foreground">{data.isPending ? tx('Yükleniyor…') : current === null ? tx('Sınırsız') : formatBandwidth(current)}</p>
-    {editing && data.data && <LimitDialog target={{ scope: 'agent', id: agentId }} name={name} current={current} minimum={data.data.minimumBytesPerSecond} maximum={data.data.maximumBytesPerSecond} onClose={() => setEditing(false)} />}
-  </Section>
 }

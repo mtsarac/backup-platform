@@ -201,7 +201,7 @@ describe('Backup computer page', () => {
     vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 100000, maximumBytesPerSecond: 1_250_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 500_000_000, profileId: null }], jobs: [] })
     mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
     expect(await screen.findByText(/Mbit\/sn/)).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Sınırı değiştir' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Düzenle - SQL-01' }))
     expect(await screen.findByRole('dialog')).toHaveAccessibleName(/SQL-01/)
   })
 
