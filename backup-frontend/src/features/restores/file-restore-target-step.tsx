@@ -47,7 +47,7 @@ export function FileRestoreTargetStep({ instancePrefix, originalAgent, original,
         </div>
       </Section>
 
-      <Section title={tx("Aynı adlı dosyalar ne olsun?")} description={<Why lead={false}>{tx("Hedefte aynı adlı bir dosya varsa onun korunup korunmayacağını sizin belirlemeniz gerekir.")}</Why>}>
+      <Section title={tx("Aynı adlı dosyalar ne olsun?")} description={<Why>{tx("Hedefte aynı adlı bir dosya varsa onun korunup korunmayacağını sizin belirlemeniz gerekir.")}</Why>}>
         <div className="space-y-3">
           <CheckField label={tx("Mevcut dosyaların üzerine yazmaya izin ver")} aria-describedby={`${instancePrefix}-overwrite-hint`} checked={overwrite} onChange={(event) => onOverwriteChange(event.target.checked)} />
           <p id={`${instancePrefix}-overwrite-hint`} className="ml-6 text-sm text-muted-foreground">{tx("İşaretlemezseniz hedefteki mevcut dosyaların üzerine yazılmaz. Dosya izinleri, zaman damgaları ve bütünlük korunur.")}</p>

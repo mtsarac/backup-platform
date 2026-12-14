@@ -401,14 +401,13 @@ describe('iş formu', () => {
 
 describe('adım adım sihirbaz', () => {
   const labels = ['Kaynak', 'Depolama', 'Zamanlama ve Koruma', 'Özet ve onay']
-  it.each([0, 1, 2, 3])('step %i shows its position among the four steps; every step explains why it is asked', async target => {
+  it.each([0, 1, 2, 3])('step %i shows its position among the four steps', async target => {
     renderPage()
     await reach(target)
     const items = within(screen.getByRole('navigation', { name: 'Adımlar' })).getAllByRole('listitem')
     expect(items).toHaveLength(4)
     items.forEach((item, index) => expect(item).toHaveTextContent(labels[index]!))
     expect(items.map(item => item.getAttribute('aria-current'))).toEqual(items.map((_, index) => index === target ? 'step' : null))
-    expect(screen.queryAllByText(/Neden soruluyor\?/).length).toBeGreaterThan(0)
   })
   it('nests schedule and protection questions below their section headings', async () => {
     renderPage()

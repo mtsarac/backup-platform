@@ -10,7 +10,7 @@ export function ProtectionStep({ form, headingLevel }: { form: JobFormState; hea
   const { setConfiguration: onChange } = form
   const { configuration } = form.values
   return <>
-    <Question lead={false} compact={Boolean(form.job)} headingLevel={headingLevel} title={tx("Yedekler şifrelensin mi?")} why={tx("Şifreli bir yedek, dosya yanlış ellere geçse bile okunamaz.")}>
+    <Question compact={Boolean(form.job)} headingLevel={headingLevel} title={tx("Yedekler şifrelensin mi?")} why={tx("Şifreli bir yedek, dosya yanlış ellere geçse bile okunamaz.")}>
       <div className="min-w-0 space-y-1">
         <EncryptionSwitch policy={configuration.encryptionPolicy} onChange={encryptionPolicy => onChange({ ...configuration, encryptionPolicy })} />
         {encryptionOn(configuration.encryptionPolicy) && <p className="text-sm text-muted-foreground">{tx('Kurtarma için kendi anahtarınızı ekleyebilirsiniz.')} <Link className="text-primary underline" to={`/tenants/${form.tenantId}/settings/recovery-key`}>{tx('Kurtarma anahtarı')}</Link></p>}

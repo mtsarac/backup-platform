@@ -18,7 +18,8 @@ import { isUncertainError } from '@/lib/idempotency-key'
 import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
 import { formatDateTime } from '@/lib/format'
 
-export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }: { job?: BackupJob; prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string; onSaved?: () => void }) {
+export type CreatedJob = { id: string; name: string }
+export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }: { job?: BackupJob; prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string; onSaved?: (created: readonly CreatedJob[]) => void }) {
   const { tenantId } = useTenant()
   const navigate = useNavigate()
   const save = useSaveBackupJob(job?.id)
@@ -31,6 +32,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   const engines = useRef<EngineMemory>({})
   const saving = useRef(false)
   const uncertain = useRef(new Map<string, BackupJobInput>())
+  const createdJobs = useRef<CreatedJob[]>([])
   const [finished, setFinished] = useState(false)
   const connections = useTenantConnections()
   const providers = useTenantProviders()
@@ -93,9 +95,9 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     if (!finished) return
     void navigate(listPath)
   }, [finished, listPath, navigate])
-  function finish() {
+  function finish(created: readonly CreatedJob[]) {
     setSaved(values)
-    if (onSaved) onSaved()
+    if (onSaved) onSaved(created)
     else setFinished(true)
   }
   function restart(next?: BackupJob) {
@@ -112,7 +114,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), schedule: scheduled ? { ...schedule, overlapPolicy: overlap } : null, retention }
     if (multi) { void createMany(input); return }
     save.mutate(input, {
-      onSuccess: finish,
+      onSuccess: created => finish([{ id: created.id, name }]),
       onError: error => {
         if (error instanceof ApiError && ['storage_connection_disabled', 'storage_connection_unavailable'].includes(error.reason ?? error.code ?? '')) refreshConnections()
       },
@@ -121,10 +123,12 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   }
   async function createMany(input: BackupJobInput) {
     const outcome = { ...results }
+    const created = createdJobs.current
     for (const database of selected.filter(item => outcome[item] !== 'ok')) {
       const request = uncertain.current.get(database) ?? { ...input, name: `${input.name} – ${database}`, configuration: { ...input.configuration, database } }
       try {
-        await save.mutateAsync(request)
+        const savedJob = await save.mutateAsync(request)
+        created.push({ id: savedJob.id, name: request.name })
         uncertain.current.delete(database)
         outcome[database] = 'ok'
       } catch (error) {
@@ -136,7 +140,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     }
     setResults({ ...outcome })
     saving.current = false
-    if (selected.every(item => outcome[item] === 'ok')) finish()
+    if (selected.every(item => outcome[item] === 'ok')) finish(created)
   }
 
   useEffect(() => {

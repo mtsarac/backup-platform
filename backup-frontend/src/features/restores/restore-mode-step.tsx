@@ -45,7 +45,7 @@ export function RestoreModeStep({ instancePrefix, isPg, mode, targetDatabaseName
   const replaceDescriptionId = useId()
   return (
     <div className="space-y-5">
-      <Section title={tx("Nasıl geri yüklensin?")} description={<Why lead={false}>{tx("Yedek ya yeni bir veritabanı olarak açılır ya da var olan bir veritabanının yerine geçer. İkincisi geri alınamaz, bu yüzden ayrıca onay istenir.")}</Why>}>
+      <Section title={tx("Nasıl geri yüklensin?")} description={<Why>{tx("Yedek ya yeni bir veritabanı olarak açılır ya da var olan bir veritabanının yerine geçer. İkincisi geri alınamaz, bu yüzden ayrıca onay istenir.")}</Why>}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Button

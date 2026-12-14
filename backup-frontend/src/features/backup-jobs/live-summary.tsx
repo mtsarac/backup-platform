@@ -11,7 +11,7 @@ export function LiveSummary({ form, position, label }: { form: JobFormState; pos
   const body = <>
     <p className="text-sm text-muted-foreground">{tx("Adım")} {position}: {label}</p>
     <dl className="mt-3 space-y-3 text-sm">
-      {summaryRows(summaryInput(form)).map(({ label: term, value }) => <div key={term}><dt className="text-muted-foreground">{term}</dt><dd className="mt-0.5 break-words text-foreground">{value}</dd></div>)}
+      {summaryRows(summaryInput(form)).filter(row => !row.missing).map(({ label: term, value }) => <div key={term}><dt className="text-muted-foreground">{term}</dt><dd className="mt-0.5 break-words text-foreground">{value}</dd></div>)}
     </dl>
   </>
   return <aside aria-label={tx("Canlı özet")} className="max-lg:order-first lg:sticky lg:top-4 lg:self-start">
