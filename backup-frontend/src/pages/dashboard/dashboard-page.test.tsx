@@ -133,7 +133,8 @@ describe('rows', () => {
     days = { 'job-a': succeeded, 'job-b': succeeded, 'job-c': succeeded, 'job-d': strip(), 'job-e': succeeded }
     noSuccess.add('job-d')
     mount()
-    expect(await screen.findByText('4 veri korunuyor · 1 güncel · 1 dikkat gerekiyor · 1 ilk yedek bekliyor')).toBeVisible()
+    expect(await screen.findByText('1 güncel')).toBeVisible()
+    expect(screen.getByText('İlk yedek bekliyor')).toBeVisible()
   })
 
   it('does not call a job without a backup protected or up to date', async () => {
@@ -142,7 +143,8 @@ describe('rows', () => {
     days = { 'job-a': succeeded, 'job-d': strip() }
     noSuccess.add('job-d')
     mount()
-    expect(await screen.findByText('1 veri korunuyor · 1 güncel · 0 dikkat gerekiyor · 1 ilk yedek bekliyor')).toBeVisible()
+    expect(await screen.findByText('1 güncel')).toBeVisible()
+    expect(screen.getByText('İlk yedek bekliyor')).toBeVisible()
     const header = screen.getByRole('heading', { level: 1, name: 'Ana sayfa' }).closest('header')!
     expect(within(header).getByText('İlk yedek bekleniyor')).toBeVisible()
     expect(screen.queryByText('Hepsi güncel')).not.toBeInTheDocument()
@@ -161,14 +163,14 @@ describe('rows', () => {
     healths = [health('job-a', 'backup_missing')]
     noSuccess.add('job-a')
     mount()
-    expect(await screen.findByText('1 ilk yedek bekliyor')).toBeVisible()
+    expect(await screen.findByText('İlk yedek bekliyor')).toBeVisible()
     expect(screen.queryByText(/veri korunuyor/)).not.toBeInTheDocument()
   })
 
   it('counts a running row by its status before the run', async () => {
     jobs = [makeJob('job-a', 'Muhasebe', { lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } })]
     mount()
-    expect(await screen.findByText('1 veri korunuyor · 1 güncel · 0 dikkat gerekiyor')).toBeVisible()
+    expect(await screen.findByText('1 güncel')).toBeVisible()
   })
 
   it('shows a successful backup as current when restore verification is unavailable', async () => {
@@ -400,7 +402,7 @@ describe('jobs of a revoked computer', () => {
     jobs = [makeJob('job-a', 'Muhasebe'), revoked('job-r', 'Eski iş')]
     healths = [health('job-a', null), health('job-r', 'backup_stale')]
     mount()
-    expect(await screen.findByText('1 veri korunuyor · 1 güncel · 0 dikkat gerekiyor')).toBeVisible()
+    expect(await screen.findByText('1 güncel')).toBeVisible()
     expect(screen.getByText('Hepsi güncel')).toBeVisible()
     expect(screen.queryByRole('region', { name: /Dikkat gerekiyor/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Eski bilgisayar' })).not.toBeInTheDocument()

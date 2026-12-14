@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Circle, Plus } from 'lucide-react'
 import { DataTable } from '@/components/data/data-table'
+import { KpiCard } from '@/components/data/kpi-card'
 import type { Column } from '@/components/data/data-list'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { QueryState } from '@/components/data/query-state'
@@ -192,7 +193,7 @@ export function DashboardPage() {
   return <>
     <PageHeader title={tx('Ana sayfa')}
       meta={!p.isPending && !p.error && <StatusBadge variant={variantOf[badge.level]}>{badge.text}</StatusBadge>}
-      description={!p.isPending && !empty && [counts.total > 0 || counts.first === 0 ? tx('{0} veri korunuyor · {1} güncel · {2} dikkat gerekiyor', { '0': counts.total, '1': counts.current, '2': counts.attention }) : null, counts.first > 0 ? tx('{0} ilk yedek bekliyor', { '0': counts.first }) : null].filter(Boolean).join(' · ')}
+      
       actions={<>
         <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/backup-runs?status=Succeeded`}>{tx('Geri yükle')}</Link>
         <Link className={buttonVariants({ className: mutating })} to={`${base}/backup-jobs/new`}><Plus aria-hidden="true" className="size-4" />{tx('Yedekleme işi oluştur')}</Link>
@@ -200,6 +201,11 @@ export function DashboardPage() {
     <QueryState isPending={p.isPending} error={p.error} onRetry={p.refetch}>
       <div className="space-y-6">
         {band && <AttentionBand band={band} base={base} />}
+        {!empty && <div className="grid gap-4 sm:grid-cols-3">
+          <KpiCard label={tx('Korunan veriler')} value={counts.total} hint={tx('{0} güncel', { '0': counts.current })} />
+          <KpiCard label={tx('Dikkat gerekiyor')} value={counts.attention} />
+          <KpiCard label={tx('İlk yedek bekliyor')} value={counts.first} />
+        </div>}
         {empty && <Steps p={p} base={base} />}
         <ProtectedData rows={p.rows} revokedRows={p.revokedRows} agents={p.agents} base={base} />
         <div className="grid gap-6 md:grid-cols-2">
