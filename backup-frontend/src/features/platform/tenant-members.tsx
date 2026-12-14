@@ -3,8 +3,7 @@ import { useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
-import { MoreHorizontal } from 'lucide-react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -20,7 +19,6 @@ import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { SearchForm } from './search-form'
 import type { PlatformMembership } from './types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { actionName } from '@/lib/accessible-name'
 
 
 function AddMemberForm({ tenantId, formRef, scope }: { tenantId: string; formRef: RefObject<HTMLDivElement | null>; scope: 'platform' | 'tenant' }) {
@@ -82,14 +80,6 @@ export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }:
   const columns: Column<PlatformMembership>[] = [
     { key: 'displayName', sortable: true, header: tx('Ad'), wrap: true, render: (member) => <span className="font-medium">{member.displayName}</span> },
     { key: 'username', sortable: true, header: tx('Kullanıcı adı'), wrap: true, render: (member) => member.loginIdentifier ?? '-' },
-    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (member: PlatformMembership) => <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), member.displayName)} />}>
-        <MoreHorizontal aria-hidden="true" className="size-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuItem variant="destructive" onClick={() => { remove.reset(); setSelected(member) }}>{tx('Kaldır')}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu> }] : []),
   ]
   return <div className="space-y-6">
     {large && <AddMemberForm tenantId={tenantId} formRef={formRef} scope={scope} />}
@@ -97,6 +87,10 @@ export function MembershipsSection({ tenantId, tenantName, scope = 'platform' }:
       {isForbidden(query.error)
         ? <AccessDenied what={scope === 'platform' ? platformOnlyMessage() : tx('Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.')} />
         : <DataTable caption={tx('Üyelikler')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(member) => member.userId}
+            rowActionsLabel={(member) => member.displayName}
+            rowActions={(member) => (
+              <DropdownMenuItem variant="destructive" onClick={() => { remove.reset(); setSelected(member) }}>{tx('Kaldır')}</DropdownMenuItem>
+            )}
             toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Üye ara'), placeholder: tx('Ad veya kullanıcı adı') }, onClear: state.clear }}
             isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
             emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun üye bulunamadı.') : tx("Bu tenant'ın henüz üyesi yok.")}
