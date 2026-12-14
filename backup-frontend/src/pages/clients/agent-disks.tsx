@@ -56,7 +56,7 @@ export function AgentDisks({ agentId, isWindows }: { agentId: string; isWindows:
         reversible: tx('Evet. Klasördeki dosyalar silinmez; diski yeniden ekleyebilirsiniz.'),
       }}
       confirmLabel={tx('Diski kaldır')} destructive pending={remove.isPending} error={remove.error}
-      onConfirm={() => remove.mutate(removing!.id, { onSuccess: () => setRemoving(null) })} />
+      onConfirm={() => { if (removing) remove.mutate(removing.id, { onSuccess: () => setRemoving(null) }) }} />
   </Section>
 }
 
