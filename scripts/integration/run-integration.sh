@@ -172,7 +172,7 @@ for c in (out or [target.stem]):
             backup-backend/src/agent/platform-linux/Identity/*)
                 add_filters "FullyQualifiedName~Agent" ;;
             backup-backend/src/core/infrastructure/Scheduling/*)
-                add_filters "FullyQualifiedName~Scheduling" "FullyQualifiedName~QuartzFixedDelayMigrationTests" ;;
+                add_filters "FullyQualifiedName~Scheduling" ;;
             backup-backend/src/core/encryption/*|backup-backend/src/tools/*)
                 add_filters "FullyQualifiedName~TenantWrapKey" "FullyQualifiedName~RecoveryKey" "FullyQualifiedName~EncryptedDownload" "FullyQualifiedName~PlatformEncryptionStatus" ;;
             backup-backend/*)
