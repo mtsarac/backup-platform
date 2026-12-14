@@ -5,70 +5,19 @@ public static class PasswordPolicy
     public const int MinimumLength = 8;
     public const int MaximumLength = 1024;
 
-    private static readonly HashSet<string> BlockedPasswords = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Lazy<HashSet<string>> BlockedPasswords = new(() =>
     {
-        "password1234",
-        "password",
-        "12345678",
-        "123456789",
-        "qwerty12",
-        "qwertyui",
-        "11111111",
-        "iloveyou",
-        "admin123",
-        "letmein1",
-        "welcome1",
-        "password12345",
-        "123456789012",
-        "1234567890123",
-        "qwertyuiop12",
-        "qwertyuiopas",
-        "admin1234567",
-        "administrator",
-        "welcome12345",
-        "letmein12345",
-        "backupplatform",
-        "correcthorsebatterystaple",
-        "changeme1234",
-        "iloveyou1234",
-        "monkey123456",
-        "dragon123456",
-        "trustnoone12",
-        "master123456",
-        "sunshine1234",
-        "princess1234",
-        "football1234",
-        "baseball1234",
-        "charlie12345",
-        "shadow123456",
-        "superman1234",
-        "jordan123456",
-        "harley123456",
-        "mustang12345",
-        "killer123456",
-        "chelsea12345",
-        "liverpool123",
-        "arsenal12345",
-        "barcelona123",
-        "realmadrid12",
-        "starwars1234",
-        "pokemon12345",
-        "whatever1234",
-        "freedom12345",
-        "fuckyou12345",
-        "secret123456",
-        "system123456",
-        "root12345678",
-        "default12345",
-        "testing12345",
-        "database1234",
-        "computer1234",
-        "internet1234",
-        "security1234",
-        "network12345",
-        "support12345",
-        "company12345"
-    };
+        using var stream = typeof(PasswordPolicy).Assembly.GetManifestResourceStream("BackupPlatform.Identity.common-passwords.txt")
+            ?? throw new InvalidOperationException("The common password list is missing.");
+        using var reader = new StreamReader(stream);
+        var passwords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.ReadLine() is { } line)
+        {
+            if (!string.IsNullOrWhiteSpace(line)) passwords.Add(line.Trim());
+        }
+
+        return passwords;
+    });
 
     public static bool Validate(string? password, out string? failureReason)
     {
@@ -90,7 +39,7 @@ public static class PasswordPolicy
             return false;
         }
 
-        if (BlockedPasswords.Contains(password.Trim()))
+        if (BlockedPasswords.Value.Contains(password.Trim()))
         {
             failureReason = "password_common_or_breached";
             return false;

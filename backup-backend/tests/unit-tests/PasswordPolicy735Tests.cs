@@ -21,6 +21,12 @@ public sealed class PasswordPolicy735Tests
     [InlineData("12345678", false, "password_common_or_breached")]
     [InlineData("qwerty12", false, "password_common_or_breached")]
     [InlineData("password1234", false, "password_common_or_breached")]
+    [InlineData("trustno1", false, "password_common_or_breached")]
+    [InlineData("qwerty123", false, "password_common_or_breached")]
+    [InlineData("abc12345", false, "password_common_or_breached")]
+    [InlineData("passw0rd", false, "password_common_or_breached")]
+    [InlineData("1q2w3e4r", false, "password_common_or_breached")]
+    [InlineData("zaq12wsx", false, "password_common_or_breached")]
     public void OwnPasswordRulesMinEightAndCommonBlocked(string password, bool expectedValid, string? expectedReason)
     {
         var valid = PasswordPolicy.Validate(password, out var reason);
