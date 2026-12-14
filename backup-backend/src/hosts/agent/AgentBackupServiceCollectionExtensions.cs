@@ -148,8 +148,8 @@ public static class AgentBackupServiceCollectionExtensions
         services.AddSingleton(new LocalVolumes(defaultLocal, volumes, path =>
         {
             var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.PathAllowed(fileSources, full)
-                ? pathStores.GetOrAdd(full, key => new LocalStorageProvider(new LocalStorageOptions(key)))
+            return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowed(fileSources, full) is { } resolved
+                ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key), confineWrites: true))
                 : null;
         }));
 

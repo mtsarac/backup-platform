@@ -1,0 +1,112 @@
+using System.Diagnostics;
+using BackupPlatform.BackupProviders.FileSystem;
+using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Abstractions.FileSystem;
+
+namespace BackupPlatform.UnitTests.Backup;
+
+public sealed class LocalStorageConfinementTests
+{
+    private sealed class GuardedProvider(string root, Func<Action> beginWriteGuard)
+        : FileSystemStorageProvider(StorageProviderId.Local, StorageTopology.AgentDirect, root, beginWriteGuard: beginWriteGuard, confineWrites: true);
+
+    private static (string Parent, string Root, string Outside) Directories()
+    {
+        var parent = Path.Combine(Path.GetTempPath(), "confinement-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(parent, "allowed");
+        var outside = Path.Combine(parent, "outside");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(outside);
+        return (parent, root, outside);
+    }
+
+    private static async Task<Exception?> WriteAsync(IStorageProvider provider, string key)
+    {
+        try
+        {
+            await using var content = new MemoryStream("payload"u8.ToArray());
+            await provider.PutAsync(new StorageObjectKey(key), content, new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
+            return null;
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
+    }
+
+    [LinuxFact]
+    public async Task A_root_replaced_by_a_symlink_after_approval_is_refused_at_write_time()
+    {
+        var (parent, root, outside) = Directories();
+        try
+        {
+            var roots = new Dictionary<string, FileSystemRoot> { ["files"] = new FileSystemRoot(root) };
+            var approved = FileSourceBrowser.ResolveAllowed(roots, root);
+            Assert.NotNull(approved);
+
+            var provider = new GuardedProvider(approved!, () =>
+            {
+                Directory.Delete(root);
+                Directory.CreateSymbolicLink(root, outside);
+                return () => { };
+            });
+
+            var error = await WriteAsync(provider, "sub/object.bin");
+
+            var storage = Assert.IsType<StorageException>(error);
+            Assert.Equal(StorageFailureKind.AccessDenied, storage.Kind);
+            Assert.False(File.Exists(Path.Combine(outside, "sub", "object.bin")));
+        }
+        finally
+        {
+            Directory.Delete(parent, recursive: true);
+        }
+    }
+
+    [WindowsFact]
+    public async Task A_root_replaced_by_a_junction_after_approval_is_refused_at_write_time()
+    {
+        var (parent, root, outside) = Directories();
+        try
+        {
+            var approved = FileSourceBrowser.ResolveAllowed(new Dictionary<string, FileSystemRoot> { ["files"] = new FileSystemRoot(root) }, root);
+            Assert.NotNull(approved);
+            var provider = new GuardedProvider(approved!, () =>
+            {
+                Directory.Delete(root);
+                using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{root}\" \"{outside}\"")
+                {
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                })!;
+                process.WaitForExit();
+                Assert.Equal(0, process.ExitCode);
+                return () => { };
+            });
+
+            var error = await WriteAsync(provider, "sub/object.bin");
+
+            var storage = Assert.IsType<StorageException>(error);
+            Assert.Equal(StorageFailureKind.AccessDenied, storage.Kind);
+            Assert.False(File.Exists(Path.Combine(outside, "sub", "object.bin")));
+        }
+        finally
+        {
+            if (Directory.Exists(root) && File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
+                Directory.Delete(root);
+            Directory.Delete(parent, recursive: true);
+        }
+    }
+}
+
+public sealed class WindowsFactAttribute : FactAttribute
+{
+    public WindowsFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Requires Windows reparse points.";
+        }
+    }
+}
