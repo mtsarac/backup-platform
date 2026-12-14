@@ -100,37 +100,38 @@ describe('wizard with discovered databases', () => {
   })
   it('keeps manual entry reachable from the start, with its own computer question and validation', async () => {
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
-    await screen.findByRole('option', { name: /(?:SQL Agent|SQL Ajanı)/ })
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
     next()
     expect(screen.getByLabelText('İş adı')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveAttribute('aria-invalid', 'true')
-    fireEvent.change(screen.getByLabelText('Yedekleme bilgisayarı'), { target: { value: 'agent-a' } })
+    expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
     expect(screen.getByLabelText('Veritabanı')).toBeEnabled()
     expect(screen.queryByRole('button', { name: /Seçimi uygula/ })).not.toBeInTheDocument()
   })
 })
 
 describe('discovery-first source step', () => {
-  it('shows a link-prefilled source as a read-only summary and never asks for the computer', async () => {
+  it('shows a link-prefilled source as a summary with its computer chosen', async () => {
     mount('/tenants/tenant-a/backup-jobs/new?discoveryInstance=inst-1&database=ERP&database=CRM')
     expect(await screen.findByRole('heading', { name: 'Seçilen kaynak' })).toBeInTheDocument()
     const summary = screen.getByRole('heading', { name: 'Seçilen kaynak' }).closest('div')!.parentElement!
     await waitFor(() => expect(summary).toHaveTextContent('SQL Agent'))
     expect(summary).toHaveTextContent('SQL Server (default) · SQL Server · localhost:1433')
     expect(summary).toHaveTextContent('ERP, CRM')
-    expect(screen.queryByLabelText('Yedekleme bilgisayarı')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
     expect(screen.queryByLabelText('Veritabanı')).not.toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Veritabanı/ })).toBeChecked()
   })
   it('carries computer, instance and database from a pick made in the wizard, and Değiştir goes back to the choice', async () => {
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
     fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
     fireEvent.click(await screen.findByLabelText('ERP seç'))
     fireEvent.click(screen.getByRole('button', { name: 'Seçimi uygula (1)' }))
     expect(await screen.findByRole('heading', { name: 'Seçilen kaynak' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Yedekleme bilgisayarı')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
     fireEvent.click(screen.getByRole('button', { name: 'Değiştir' }))
     expect(await screen.findByLabelText('Veritabanı Sunucusu')).toHaveValue('')
     expect(screen.queryByRole('heading', { name: 'Seçilen kaynak' })).not.toBeInTheDocument()
@@ -145,6 +146,7 @@ describe('discovery-first source step', () => {
   })
   it('will not move on without a source and says so', async () => {
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
     next()
     expect(screen.getByRole('alert')).toHaveTextContent('Otomatik keşiften bir veritabanı seçin veya kaynağı elle yapılandırın.')
@@ -152,6 +154,7 @@ describe('discovery-first source step', () => {
   })
   it('takes each validation message away as soon as its field is fixed', async () => {
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     const name = await screen.findByLabelText('İş adı')
     next()
     expect(await screen.findAllByRole('alert')).toHaveLength(2)
@@ -170,6 +173,7 @@ describe('discovery-first source step', () => {
   it('points to the discovery page when the computer has no usable server', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [] })
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByText('Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Bulunan veritabanları sayfasına gidin' })).toHaveAttribute('href', '/tenants/tenant-a/agents/databases')
     expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
@@ -179,6 +183,7 @@ describe('discovery-first source step', () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [named] })
     vi.mocked(getDiscoveryInstance).mockResolvedValue(makeDetail({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)' }))
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
     fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
     fireEvent.click(await screen.findByLabelText('ERP seç'))
@@ -194,6 +199,7 @@ describe('discovery-first source step', () => {
   it('shows a discovered but unusable instance with its reason instead of hiding it', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)', access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     const select = await screen.findByLabelText('Veritabanı Sunucusu')
     const option = screen.getByRole('option', { name: /SQL Server \(MSSQLSERVER25\)/ })
     expect(option).toBeDisabled()
@@ -204,6 +210,7 @@ describe('discovery-first source step', () => {
   it('has no axe violations when a discovered instance is not usable', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [makeInstance({ instanceName: 'MSSQLSERVER25', port: null, displayName: 'SQL Server (MSSQLSERVER25)', access: 'CredentialsRequired', accessReasonCode: 'credentials_required' })] })
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     await screen.findByLabelText('Veritabanı Sunucusu')
     const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(result.violations).toEqual([])
@@ -216,6 +223,7 @@ describe('discovery-first source step', () => {
   it('reports a link whose instance cannot be loaded and still offers the choice', async () => {
     vi.mocked(getDiscoveryInstance).mockRejectedValue(new ApiError(404, { error: 'not_found' }))
     mount('/tenants/tenant-a/backup-jobs/new?discoveryInstance=gone&database=ERP')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByText('Keşfedilen veritabanları yüklenemedi')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
   })

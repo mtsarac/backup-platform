@@ -68,9 +68,10 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
   if (step === 'schedule-protection') return { ...validateStep('schedule', values), ...validateStep('protection', values) }
   const errors: StepErrors = {}
   if (step === 'source') {
+    if (!values.sourceKind) { errors.sourceKind = tx('Yedeklenecek türü seçin.'); return errors }
     if (!values.name.trim()) errors.name = tx('İş adını girin.')
-    if (values.sourceMode === 'discovery' && !values.selected.length) { errors.source = tx('Otomatik keşiften bir veritabanı seçin veya kaynağı elle yapılandırın.'); return errors }
     if (!values.agentId) errors.agentId = tx('Bir yedekleme bilgisayarı seçin.')
+    if (values.sourceMode === 'discovery' && !values.selected.length) { errors.source = tx('Otomatik keşiften bir veritabanı seçin veya kaynağı elle yapılandırın.'); return errors }
     const { host, database, port } = values.configuration
     if (values.configuration.engine === 'file-system') {
       if (!/^[A-Za-z0-9_.-]{1,128}$/.test(database)) errors['configuration.database'] = tx('Geçerli bir dosya kaynağı referansı girin.')

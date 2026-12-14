@@ -7,7 +7,6 @@ import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { schedulePresetLabel } from '@/features/backup-jobs/job-wizard-model'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import { useBackup } from '@/features/backups/hooks'
 import { isActiveRun } from '@/features/backups/presentation'
@@ -17,8 +16,6 @@ import { useRestore } from '@/features/restores/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { restorePath } from '@/lib/routes'
-import type { FirstBackupItem, FirstBackupSettings } from './first-backup-model'
-import { useDestinationLabel } from './use-destination-label'
 
 type Phase = 'preparing' | 'backing-up' | 'verifying' | 'done'
 
@@ -31,35 +28,20 @@ function runPhase(run: Pick<BackupRun, 'status'> & { attempts: BackupRun['attemp
   return stage === 'BackingUp' || stage === 'Backup' || stage === 'Uploading' || stage === 'Finalizing' ? 'backing-up' : 'preparing'
 }
 
-export function ReadyStep({ settings, pending, failures, onStart, base }: { settings: FirstBackupSettings; pending: boolean; failures: unknown[]; onStart: () => void; base: string }) {
+export function ProgressStep({ items, runIds, base }: { items: readonly { key: string; name: string }[]; runIds: Record<string, string>; base: string }) {
   useLanguage()
-  const when = settings.scheduled ? tx('İlk yedek zamanlanan saatte alınacak ({0}).', { '0': schedulePresetLabel(settings.cronExpression) ?? tx('Özel zamanlama') }) : tx('Yedekleme elle çalıştırılır; ilk yedeği siz başlatırsınız.')
-  return <section aria-labelledby="first-backup-ready" className="space-y-4">
-    <h2 id="first-backup-ready" className="text-lg font-semibold text-foreground">{tx('Yedekleme oluşturuldu')}</h2>
-    <p className="text-foreground">{when}</p>
-    {failures.map((error, index) => <ErrorNotice key={index} title={tx('İlk yedek başlatılamadı')} error={error} />)}
-    <div className="flex flex-wrap items-center gap-3">
-      <Button type="button" size="lg" disabled={pending} onClick={onStart}>{pending ? tx('Başlatılıyor…') : tx('Şimdi başlat')}</Button>
-      <Link className="text-primary hover:underline" to={base}>{tx('Ana sayfaya git')}</Link>
-    </div>
-  </section>
-}
-
-export function ProgressStep({ items, names, runIds, settings, base }: { items: readonly FirstBackupItem[]; names: (item: FirstBackupItem) => string; runIds: Record<string, string>; settings: FirstBackupSettings; base: string }) {
-  useLanguage()
-  const where = useDestinationLabel(settings)
   const [finished, setFinished] = useState<ReadonlySet<string>>(new Set())
   const allDone = items.every(item => finished.has(item.key))
   return <section aria-labelledby="first-backup-progress" className="space-y-4">
     <h2 id="first-backup-progress" className="text-lg font-semibold text-foreground">{tx('İlk yedek')}</h2>
     <ul className="space-y-4">{items.map(item => <li key={item.key}>
-      <ItemProgress runId={runIds[item.key]!} name={names(item)} where={where} onFinished={() => setFinished(previous => new Set(previous).add(item.key))} />
+      <ItemProgress runId={runIds[item.key]!} name={item.name} onFinished={() => setFinished(previous => new Set(previous).add(item.key))} />
     </li>)}</ul>
     <Link className="inline-block text-primary hover:underline" to={base}>{allDone ? tx('Ana sayfaya git') : tx('Arka planda devam etsin')}</Link>
   </section>
 }
 
-function ItemProgress({ runId, name, where, onFinished }: { runId: string; name: string; where: string; onFinished: () => void }) {
+function ItemProgress({ runId, name, onFinished }: { runId: string; name: string; onFinished: () => void }) {
   useLanguage()
   const { tenantId } = useTenant()
   const query = useBackup(runId)
@@ -84,10 +66,9 @@ function ItemProgress({ runId, name, where, onFinished }: { runId: string; name:
     <p role="status" className="sr-only">{tx('{0}: {1}', { '0': name, '1': phaseLabel(phase) })}</p>
     {phase === 'done' && <div className="space-y-4">
       <p className="font-medium text-foreground">{tx('İlk yedeğiniz alındı ve doğrulandı')}</p>
-      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         {artifact && <div><dt className="text-muted-foreground">{tx('Boyut')}</dt><dd>{formatBytes(artifact.sizeBytes)}</dd></div>}
         <div><dt className="text-muted-foreground">{tx('Zaman')}</dt><dd>{formatDateTime(run.completedAt)}</dd></div>
-        <div><dt className="text-muted-foreground">{tx('Depolama')}</dt><dd>{where}</dd></div>
       </dl>
       {artifact && <TrialRestore tenantId={tenantId} artifact={artifact} />}
     </div>}

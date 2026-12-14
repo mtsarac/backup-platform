@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card'
 import { Disclosure } from '@/components/ui/disclosure'
 import { actionName } from '@/lib/accessible-name'
 
+import { SearchablePicker } from '@/components/ui/searchable-picker'
 interface Props {
   configuration: BackupConfiguration
   connections: readonly ConnectionView[]
@@ -24,6 +25,7 @@ interface Props {
   replicationError?: string
   existingTarget: boolean
   compact?: boolean
+  searchable?: boolean
   onChange: (configuration: BackupConfiguration) => void
   onRefresh: () => void
 }
@@ -38,7 +40,7 @@ function defaultOptionLabel(defaultConnection: ConnectionView | undefined, provi
     : [tx('Varsayılan'), providerName, tx('Bağlantı yok'), reason ?? tx('Kullanılabilir')].join(' · ')
 }
 
-export function MultiDestinationPicker({ configuration, connections, providers, pending, error, fieldError, replicaError, replicationError, existingTarget, compact = false, onChange, onRefresh }: Props) {
+export function MultiDestinationPicker({ configuration, connections, providers, pending, error, fieldError, replicaError, replicationError, existingTarget, compact = false, searchable = false, onChange, onRefresh }: Props) {
   useLanguage()
   const destinations = configuration.destinations
   const primary = primaryDestination(configuration)
@@ -67,6 +69,12 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
     const descriptor = providers.find(item => item.providerType === connection?.providerType)
     if (connection && descriptor?.executionLocation && !connectionUnavailableReason(connection, descriptor)) {
       replacePrimaryTarget({ storageProvider: connection.providerType, storageConnectionId: connection.id, storageExecutionLocation: descriptor.executionLocation })
+    }
+  }
+  function chooseProvider(providerType: string) {
+    const descriptor = providers.find(item => item.providerType === providerType)
+    if (descriptor?.availability === 'Available' && descriptor.executionLocation && descriptor.topology) {
+      replacePrimaryTarget({ storageProvider: descriptor.providerType, storageConnectionId: null, storageExecutionLocation: descriptor.executionLocation })
     }
   }
 
@@ -156,28 +164,40 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
         <p className="text-xs text-muted-foreground">{tx("Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.")}</p>
       </div> : <>
       <div className="space-y-1">
-        <label htmlFor="primary-storage-provider" className="block text-sm font-medium text-foreground">{tx("Storage Provider")}</label>
-        <Select id="primary-storage-provider" value={primary.storageProvider} disabled={pending || Boolean(error)} onChange={event => {
-          const descriptor = providers.find(item => item.providerType === event.target.value)
-          if (descriptor?.availability === 'Available' && descriptor.executionLocation && descriptor.topology) {
-            replacePrimaryTarget({ storageProvider: descriptor.providerType, storageConnectionId: null, storageExecutionLocation: descriptor.executionLocation })
-          }
-        }}>
-          {!provider && <option value={primary.storageProvider} disabled>{primary.storageProvider}{' '}{tx("· Sağlayıcı bulunamadı")}</option>}
-          {providers.map(item => <option key={item.providerType} value={item.providerType} disabled={item.availability !== 'Available' || !item.executionLocation || !item.topology}>{tx(item.displayName)}{item.availability !== 'Available' ? tx(' · Yakında / kullanılamıyor') : ''}</option>)}
-        </Select>
+        {searchable ? <SearchablePicker label={tx("Depolama sağlayıcısı")} value={primary.storageProvider} disabled={pending || Boolean(error)} onChange={chooseProvider}
+          options={[
+            ...(!provider ? [{ value: primary.storageProvider, label: tx(primary.storageProvider), description: tx('· Sağlayıcı bulunamadı') }] : []),
+            ...providers.map(item => ({ value: item.providerType, label: tx(item.displayName), description: item.availability !== 'Available' ? tx(' · Yakında / kullanılamıyor') : undefined })),
+          ]} /> : <>
+          <label htmlFor="primary-storage-provider" className="block text-sm font-medium text-foreground">{tx("Storage Provider")}</label>
+          <Select id="primary-storage-provider" value={primary.storageProvider} disabled={pending || Boolean(error)} onChange={event => chooseProvider(event.target.value)}>
+            {!provider && <option value={primary.storageProvider} disabled>{primary.storageProvider}{' '}{tx("· Sağlayıcı bulunamadı")}</option>}
+            {providers.map(item => <option key={item.providerType} value={item.providerType} disabled={item.availability !== 'Available' || !item.executionLocation || !item.topology}>{tx(item.displayName)}{item.availability !== 'Available' ? tx(' · Yakında / kullanılamıyor') : ''}</option>)}
+          </Select>
+        </>}
       </div>
       <div className="space-y-1">
-        <label htmlFor="primary-storage-connection" className="block text-sm font-medium text-foreground">{tx("Depolama bağlantısı")}</label>
-        <Select id="primary-storage-connection" value={selectedConnectionId ?? ''} disabled={pending || Boolean(error)} aria-invalid={Boolean(fieldError)} aria-describedby="storage-connection-help primary-storage-connection-error" onChange={event => chooseConnection(event.target.value)}>
-          <option value="" disabled={Boolean(defaultReason)}>{defaultOptionLabel(defaultTarget, tx(provider?.displayName ?? primary.storageProvider), defaultReason)}</option>
-          {selectedMissing && <option value={primary.storageConnectionId!} disabled>{tx("Mevcut bağlantı ·")}{' '}{primary.storageConnectionId}{' '}{tx("· Bağlantı bulunamadı")}</option>}
-          {connections.filter(connection => connection.providerType === primary.storageProvider && !connection.isDefault).map(connection => {
-            const descriptor = providers.find(item => item.providerType === connection.providerType)
-            const unavailable = connectionUnavailableReason(connection, descriptor)
-            return <option key={connection.id} value={connection.id} disabled={Boolean(unavailable)}>{[connectionDisplayName(connection), tx(connection.providerDisplayName), pickerOwnership(connection.ownership), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')}</option>
-          })}
-        </Select>
+        {searchable ? <SearchablePicker label={tx("Depolama bağlantısı")} value={selectedConnectionId ?? ''} disabled={pending || Boolean(error)} onChange={chooseConnection}
+          options={[
+            { value: '', label: defaultTarget ? connectionDisplayName(defaultTarget) : tx('Varsayılan'), description: [tx(provider?.displayName ?? primary.storageProvider), defaultReason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') },
+            ...(selectedMissing ? [{ value: primary.storageConnectionId!, label: primary.storageConnectionId!, description: tx('Bağlantı bulunamadı') }] : []),
+            ...connections.filter(connection => connection.providerType === primary.storageProvider && !connection.isDefault).map(connection => {
+              const descriptor = providers.find(item => item.providerType === connection.providerType)
+              const unavailable = connectionUnavailableReason(connection, descriptor)
+              return { value: connection.id, label: connectionDisplayName(connection), description: [tx(connection.providerDisplayName), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') }
+            }),
+          ]} /> : <>
+          <label htmlFor="primary-storage-connection" className="block text-sm font-medium text-foreground">{tx("Depolama bağlantısı")}</label>
+          <Select id="primary-storage-connection" value={selectedConnectionId ?? ''} disabled={pending || Boolean(error)} aria-invalid={Boolean(fieldError)} aria-describedby="storage-connection-help primary-storage-connection-error" onChange={event => chooseConnection(event.target.value)}>
+            <option value="" disabled={Boolean(defaultReason)}>{defaultOptionLabel(defaultTarget, tx(provider?.displayName ?? primary.storageProvider), defaultReason)}</option>
+            {selectedMissing && <option value={primary.storageConnectionId!} disabled>{tx("Mevcut bağlantı ·")}{' '}{primary.storageConnectionId}{' '}{tx("· Bağlantı bulunamadı")}</option>}
+            {connections.filter(connection => connection.providerType === primary.storageProvider && !connection.isDefault).map(connection => {
+              const descriptor = providers.find(item => item.providerType === connection.providerType)
+              const unavailable = connectionUnavailableReason(connection, descriptor)
+              return <option key={connection.id} value={connection.id} disabled={Boolean(unavailable)}>{[connectionDisplayName(connection), tx(connection.providerDisplayName), pickerOwnership(connection.ownership), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ')}</option>
+            })}
+          </Select>
+        </>}
         {fieldError && <p id="primary-storage-connection-error" role="alert" className="text-sm text-error">{fieldError}</p>}
         <p id="storage-connection-help" className="text-xs text-muted-foreground">{tx("Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.")}</p>
       </div>

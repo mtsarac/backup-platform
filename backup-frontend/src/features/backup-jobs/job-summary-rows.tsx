@@ -16,13 +16,13 @@ export function summaryInput(form: JobFormState): SummaryInput {
   return { values, agentLabel, connections: form.picker.connections }
 }
 
-export function summaryRows({ values, agentLabel, connections }: SummaryInput): { label: string; step: EditSection; value: ReactNode }[] {
+export function summaryRows({ values, agentLabel, connections }: SummaryInput): { label: string; step: EditSection; value: ReactNode; missing?: boolean }[] {
   const { name, enabled, configuration: c, scheduled, schedule, retention } = values
   const retentionText = retention.enabled ? keepForLabel(retention.keepForSeconds) : tx('Hiç silinmesin')
   return [
-    { label: tx('İş adı'), step: 'source', value: enabled ? name || '-' : tx("{0} (devre dışı)", { "0": name || '-' }) },
-    { label: tx('Bilgisayar'), step: 'source', value: agentLabel },
-    { label: tx('Kaynak'), step: 'source', value: c.engine === 'file-system'
+    { label: tx('İş adı'), step: 'source', missing: !name, value: enabled ? name || '-' : tx("{0} (devre dışı)", { "0": name || '-' }) },
+    { label: tx('Bilgisayar'), step: 'source', missing: !values.agentId, value: agentLabel },
+    { label: tx('Kaynak'), step: 'source', missing: !c.database, value: c.engine === 'file-system'
       ? <>{tx('Dosya / Klasör')} · {c.database}<span className="block whitespace-pre-line">{(c.files?.paths ?? []).map(path => path === '.' ? tx('Klasörün tamamı') : path).join('\n')}</span></>
       : `${c.engine === 'mssql' ? 'Microsoft SQL Server' : 'PostgreSQL'} · ${c.database || '-'} (${c.host || '-'})` },
     { label: tx('Depolama'), step: 'storage', value: <>

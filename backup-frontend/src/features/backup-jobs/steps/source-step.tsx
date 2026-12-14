@@ -1,16 +1,17 @@
+import { useEffect, useRef, useState } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { FormGrid, Question } from '@/features/backup-jobs/job-form-fields'
 import { fieldKit, type FieldErrors } from '@/features/backup-jobs/job-field-kit'
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
 import { DatabaseLoginFields } from '@/features/backup-jobs/database-login-fields'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { ErrorNotice } from '@/components/ui/notice'
+import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { DiscoverySourcePicker } from '@/features/backup-jobs/discovery-source-picker'
 import { engineLabels, instanceEndpoint } from '@/features/discovery/status'
-import { FilePathList } from '@/features/backup-jobs/file-path-list'
-import { FileSourcePicker } from '@/features/file-browsing/file-source-picker'
+import { FileTreePicker } from '@/features/file-browsing/file-tree-picker'
 import { FILE_BROWSE_CAPABILITY } from '@/features/file-browsing/types'
 import { defaultFiles, type Engine } from '@/features/backup-jobs/job-form-values'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
@@ -19,33 +20,29 @@ import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
 interface GroupProps { configuration: BackupConfiguration; errors: FieldErrors; onChange: (configuration: BackupConfiguration) => void; agentId?: string; browseSupported?: boolean }
-const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL'], ['file-system', 'Dosya / Klasör']]
+const engines: readonly (readonly [Engine, string])[] = [['mssql', 'Microsoft SQL Server'], ['postgres', 'PostgreSQL']]
 
 function EngineGroup({ engine, onEngine }: { engine: Engine; onEngine: (engine: Engine) => void }) {
   useLanguage()
   return <div role="group" aria-label={tx('Kaynak türü')} className="mb-4 flex flex-wrap gap-4">
-    {engines.map(([value, label]) => <RadioField key={value} className="font-medium text-foreground" name="engine" value={value} checked={engine === value} onChange={() => onEngine(value)} label={value === 'file-system' ? tx('Dosya / Klasör') : label} />)}
+    {engines.map(([value, label]) => <RadioField key={value} className="font-medium text-foreground" name="engine" value={value} checked={engine === value} onChange={() => onEngine(value)} label={label} />)}
   </div>
 }
 
 export function FileSourceGroup({ configuration, errors, onChange, agentId, browseSupported }: GroupProps) {
   useLanguage()
-  const { text } = fieldKit(errors)
   const files = configuration.files ?? defaultFiles
   const snapshotsOn = isFeatureEnabled('windowsVss') || isFeatureEnabled('linuxSnapshots')
   const pathError = (field: string) => Object.entries(errors).find(([key]) => key === field || key.startsWith(`${field}[`) || key.startsWith(`${field}.`))?.[1]
-  if (agentId && browseSupported) return <FormGrid>
-    <FileSourcePicker agentId={agentId} reference={configuration.database} error={pathError('configuration.database') ?? errors['configuration.database']}
+  const hint = <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+  if (!agentId || !browseSupported) return <FormGrid><Notice tone="info" title={tx('Dosya taraması bu bilgisayarda kullanılamıyor')}>{tx('Dosya ve klasör seçmek için bu bilgisayarın dosya taramasını desteklemesi gerekir. Bilgisayarın yeteneklerini Bilgisayarlar sayfasından kontrol edin.')}</Notice>{hint}</FormGrid>
+  return <FormGrid>
+    <FileTreePicker agentId={agentId} reference={configuration.database} error={pathError('configuration.database') ?? errors['configuration.database']}
       onReferenceChange={database => onChange({ ...configuration, database })}
       selectedPaths={files.paths}
       onSelectedChange={paths => onChange({ ...configuration, files: { ...files, paths } })} />
-    <p className="text-sm text-muted-foreground md:col-span-2">{tx('Klasör ve dosyaları işaretleyerek seçin; seçim bu bilgisayardan alınır. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
+    {hint}
     {pathError('configuration.files.paths') ?? errors['configuration.files'] ? <p role="alert" className="text-sm text-error md:col-span-2">{pathError('configuration.files.paths') ?? errors['configuration.files']}</p> : null}
-  </FormGrid>
-  return <FormGrid>
-    {text('configuration.database', tx('Dosya kaynağı referansı'), configuration.database, database => onChange({ ...configuration, database }), false, true)}
-    <p className="text-sm text-muted-foreground md:col-span-2">{tx('Referans Agent FileSources ayarındaki ada karşılık gelir; fiziksel kök yol sunucudan seçilemez. . tüm kaynağı seçer. İzinler ve SHA-256 manifesti arşivde korunur. Canlı dosya değişiklikleri yedeği durdurur.')}{snapshotsOn && ' ' + tx('Noktasal görünüm için yapılandırılmış snapshot kaynağı kullanın.')}</p>
-    <FilePathList id="configuration.files.paths" label={tx('Yedeklenecek dosya ve klasörler')} paths={files.paths} error={pathError('configuration.files.paths') ?? errors['configuration.files']} onChange={paths => onChange({ ...configuration, files: { ...files, paths } })} />
   </FormGrid>
 }
 
@@ -106,9 +103,9 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
     <Card className="space-y-3 border-primary/40">
       <div>
         <h3 className="font-medium text-foreground">{tx("Otomatik keşiften seç")} <span className="text-sm font-normal text-muted-foreground">{tx("(önerilen)")}</span></h3>
-        <p className="text-sm text-muted-foreground">{tx("Bilgisayar, veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
+        <p className="text-sm text-muted-foreground">{tx("Veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
       </div>
-      <DiscoverySourcePicker agents={agents.data ?? []} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
+      <DiscoverySourcePicker agents={(agents.data ?? []).filter(item => item.agentId === values.agentId)} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
     </Card>
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" onClick={manual}>{tx("Elle yapılandır")}</Button>
@@ -121,30 +118,61 @@ export function SourceStep({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, agents, set, setConfiguration } = form
   const { configuration } = values
-  const { text, select } = fieldKit(errors)
+  const { text } = fieldKit(errors)
   const isFiles = configuration.engine === 'file-system'
-  const manual = values.sourceMode === 'manual'
+  const manual = isFiles || values.sourceMode === 'manual'
   const picked = Boolean(form.discovered) && values.selected.length > 0
   const sourceError = sourceErrorKeys.map(key => errors[key]).find(Boolean)
   const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
+  const kindChosen = values.sourceKind !== null
+  const sourceVisible = kindChosen && Boolean(values.agentId)
+  const sourceTitle = isFiles ? tx('Hangi dosya ve klasörleri yedekleyeceğiz?') : tx('Hangi veritabanını yedekleyeceğiz?')
+  const detailsHeading = useRef<HTMLHeadingElement>(null)
+  const sourceHeading = useRef<HTMLHeadingElement>(null)
+  const shown = useRef({ details: kindChosen, source: sourceVisible })
+  const [announcement, setAnnouncement] = useState('')
+  useEffect(() => {
+    const next = { details: kindChosen, source: sourceVisible }
+    if (next.source && !shown.current.source) { sourceHeading.current?.focus(); setAnnouncement(sourceTitle) }
+    else if (next.details && !shown.current.details) { detailsHeading.current?.focus(); setAnnouncement(tx('Yedekleme işi ve bilgisayar')) }
+    shown.current = next
+  }, [kindChosen, sourceVisible, sourceTitle])
+  useEffect(() => {
+    if (!kindChosen || values.agentId) return
+    const usable = (agents.data ?? []).filter(item => item.operationalStatus === 'Online')
+    if (usable.length === 1) set({ agentId: usable[0]!.agentId })
+  }, [kindChosen, values.agentId, agents.data, set])
   return <>
-    <Question title={manual ? tx("Yedekleme işi ve bilgisayar") : tx("Yedekleme işi")} why={manual ? tx("İşi listelerde bu adla tanırsınız; yedeği, kaynağa ulaşabilen yedekleme bilgisayarındaki program alır.") : tx("İşi listelerde bu adla tanırsınız.")}>
+    <p role="status" className="sr-only">{announcement}</p>
+    <Question title={tx('Neyi yedekleyeceğiz?')} why={tx('Seçiminiz sonraki adımları belirler: veritabanı yedeği veya dosya ve klasör yedeği.')}>
+      <div role="radiogroup" aria-label={tx('Yedek türü')} className="grid gap-3 sm:grid-cols-2">
+        <RadioField name="backup-kind" value="database" checked={values.sourceKind === 'database'} onChange={() => form.chooseSourceKind('database')} className="items-start rounded-lg border border-border p-4 font-medium text-foreground" label={<span className="space-y-1"><span className="block">{tx('Veritabanı')}</span><span className="block text-sm font-normal text-muted-foreground">{tx('SQL Server veya PostgreSQL veritabanı')}</span></span>} />
+        <RadioField name="backup-kind" value="files" checked={values.sourceKind === 'files'} onChange={() => form.chooseSourceKind('files')} className="items-start rounded-lg border border-border p-4 font-medium text-foreground" label={<span className="space-y-1"><span className="block">{tx('Dosya ve klasörler')}</span><span className="block text-sm font-normal text-muted-foreground">{tx('Bilgisayardaki klasör ve dosyaları ağaçtan seçin')}</span></span>} />
+      </div>
+      {errors.sourceKind && <p role="alert" className="mt-3 text-sm text-error">{errors.sourceKind}</p>}
+    </Question>
+    {kindChosen && <Question headingRef={detailsHeading} title={tx('Yedekleme işi ve bilgisayar')} why={tx('İşi listelerde bu adla tanırsınız; yedeği, kaynağa ulaşabilen yedekleme bilgisayarındaki program alır.')}>
       <FormGrid>
         {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
-        {manual && <div className="min-w-0 space-y-1">
-          {select('agentId', tx('Yedekleme bilgisayarı'), values.agentId, [['', tx('Yedekleme bilgisayarı seçin')], ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [[values.agentId, `${tx('Adsız bilgisayar')} · ${values.agentId}`] as const] : []), ...(agents.data ?? []).map(item => [item.agentId, `${item.hostName ?? tx('Adsız bilgisayar')} · ${statusLabel('agent', item.operationalStatus)}`] as const)], agentId => set({ agentId }), true)}
+        <div className="min-w-0 space-y-1">
+          <SearchablePicker label={tx('Yedekleme bilgisayarı')} placeholder={tx('Yedekleme bilgisayarı seçin')} value={values.agentId} onChange={agentId => form.chooseAgent(agentId)} error={errors.agentId}
+            options={[
+              ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [{ value: values.agentId, label: tx('Adsız bilgisayar'), description: values.agentId }] : []),
+              ...(agents.data ?? []).map(item => ({ value: item.agentId, label: item.hostName ?? tx('Adsız bilgisayar'), description: statusLabel('agent', item.operationalStatus) })),
+            ]} />
           {agents.isPending && <p role="status" className="text-sm text-muted-foreground">{tx("Bilgisayar listesi yükleniyor…")}</p>}{agents.error && <p role="alert" className="text-sm text-error">{errorMessage(agents.error)}</p>}
-        </div>}
+        </div>
       </FormGrid>
-    </Question>
-    {manual ? <Question lead={false} title={isFiles ? tx('Hangi dosya ve klasörleri yedekleyeceğiz?') : tx('Hangi veritabanını yedekleyeceğiz?')} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
-      <Button type="button" variant="ghost" size="sm" className="mb-4" onClick={() => set({ sourceMode: 'discovery' })}>{tx("Otomatik keşiften seç")}</Button>
-      <EngineGroup engine={configuration.engine} onEngine={form.changeEngine} />
-      {isFiles ? <FileSourceGroup key={configuration.engine} {...group} /> : <DatabaseSourceGroup key={configuration.engine} {...group} />}
-    </Question>
-    : <Question lead={false} title={tx('Hangi veritabanını yedekleyeceğiz?')} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
-      {picked ? <DiscoveredSource form={form} /> : <DiscoverySourceChoice form={form} />}
-      {sourceError && <p role="alert" className="mt-3 text-sm text-error">{sourceError}</p>}
+    </Question>}
+    {sourceVisible && <Question headingRef={sourceHeading} title={sourceTitle} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
+      {manual ? <>
+        {!isFiles && <Button type="button" variant="ghost" size="sm" className="mb-4" onClick={() => set({ sourceMode: 'discovery' })}>{tx("Otomatik keşiften seç")}</Button>}
+        {!isFiles && <EngineGroup engine={configuration.engine} onEngine={form.changeEngine} />}
+        {isFiles ? <FileSourceGroup key={configuration.engine} {...group} /> : <DatabaseSourceGroup key={configuration.engine} {...group} />}
+      </> : <>
+        {picked ? <DiscoveredSource form={form} /> : <DiscoverySourceChoice form={form} />}
+        {sourceError && <p role="alert" className="mt-3 text-sm text-error">{sourceError}</p>}
+      </>}
     </Question>}
   </>
 }

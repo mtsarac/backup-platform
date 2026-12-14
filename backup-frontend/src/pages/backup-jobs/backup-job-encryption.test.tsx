@@ -42,10 +42,10 @@ beforeEach(() => {
   vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
 })
 async function reachOptionsStep() {
+  fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })
-  await screen.findByRole('option', { name: /(?:SQL Agent|SQL Ajanı)/ })
-  fireEvent.change(screen.getByLabelText('Yedekleme bilgisayarı'), { target: { value: 'agent-a' } })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
   fireEvent.change(screen.getByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu'), { target: { value: 'sql' } })
   fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
   next(2)

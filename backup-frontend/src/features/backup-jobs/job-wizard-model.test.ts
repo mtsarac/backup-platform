@@ -29,15 +29,15 @@ describe('job steps', () => {
 })
 
 describe('step validation', () => {
-  const values = { ...initialValues(), sourceMode: 'manual' as const }
+  const values = { ...initialValues(), sourceMode: 'manual' as const, sourceKind: 'database' as const }
   it('asks for name and computer on the first step only', () => {
     expect(Object.keys(validateStep('source', values))).toEqual(expect.arrayContaining(['name', 'agentId', 'configuration.host', 'configuration.database']))
     expect(validateStep('storage', values)).toEqual({})
     expect(validateStep('protection', values)).toEqual({})
   })
   it('asks a new job to pick a discovered source or go manual before anything else of the source', () => {
-    const discovery = initialValues()
-    expect(Object.keys(validateStep('source', discovery))).toEqual(['name', 'source'])
+    const discovery = { ...initialValues(), sourceKind: 'database' as const }
+    expect(Object.keys(validateStep('source', discovery))).toEqual(['name', 'agentId', 'source'])
     expect(validateStep('source', { ...discovery, name: 'n', selected: ['ERP'] })['source']!).toBeUndefined()
   })
   it('reports the first invalid step of a whole job', () => {
@@ -72,7 +72,7 @@ describe('engine switching', () => {
 })
 
 describe('editing an existing job', () => {
-  const values = initialValues()
+  const values = { ...initialValues(), sourceKind: 'database' as const }
   it('checks only what a section form shows, so hidden saved values never block a save', () => {
     expect(validateEdit('schedule', { ...values, retry: { ...values.retry, maxAttempts: 0 } })).toEqual({})
     expect(validateEdit('protection', values)).toEqual({})

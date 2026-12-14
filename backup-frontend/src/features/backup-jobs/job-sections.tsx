@@ -17,6 +17,7 @@ import { StorageStep } from '@/features/backup-jobs/steps/storage-step'
 import { StorageBlockedNotice } from '@/features/backup-jobs/steps/summary-step'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import { useJobForm, type JobFormState } from '@/features/backup-jobs/use-job-form'
+import { FILE_BROWSE_CAPABILITY } from '@/features/file-browsing/types'
 
 function sectionTitle(section: EditSection) {
   switch (section) {
@@ -32,7 +33,7 @@ function SourceFields({ form }: { form: JobFormState }) {
   const { values, errors, set, setConfiguration, agent, job } = form
   const { configuration } = values
   const { text, number } = fieldKit(errors)
-  const group = { configuration, errors, onChange: setConfiguration }
+  const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: agent?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
   return <div className="space-y-4">
     <FormGrid>{text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}</FormGrid>
     <Facts>
