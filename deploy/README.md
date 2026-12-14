@@ -34,7 +34,7 @@ Expect `recovery-public.pem` plus `recovery-share-1-of-5.bpshare` through `recov
 ```bash
 DC="docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod"
 $DC cp api:/app/recovery-kit ./recovery-kit
-$DC exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
+$DC exec api sh -c 'rm -f /app/recovery-kit/recovery-share-*.bpshare'
 ```
 
 The API reads `recovery-public.pem` from that volume, and the Traefik compose file uses the same volume. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
