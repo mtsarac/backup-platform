@@ -21,7 +21,7 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
             ?? throw new StorageException(StorageFailureKind.AccessDenied, "The agent identity is unavailable.");
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint.BaseUri, $"api/agent/tasks/{attemptId:D}/storage/abort-access"));
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, upload.DestinationId.ToString("D"));
         TaskStorageAccessResponse access;
         try

@@ -70,7 +70,7 @@ public sealed class HttpBackupTaskClientTests
         Assert.All(requests, request =>
         {
             Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal(AgentProtocol.Current.Version.ToString(), request.Headers[AgentProtocolHeader.Name]);
+            Assert.Equal(AgentProtocol.Current.ToString(), request.Headers[AgentProtocolHeader.Name]);
             using var body = JsonDocument.Parse(request.Body!);
             Assert.Equal(token, body.RootElement.GetProperty("leaseToken").GetGuid());
             Assert.False(body.RootElement.TryGetProperty("agentId", out _));

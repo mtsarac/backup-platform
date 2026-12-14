@@ -322,7 +322,7 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
     }
 
     [Fact]
-    public async Task CompatibleProtocolIsAcceptedAndIncompatibleMajorIsRejectedWithTheServerWindow()
+    public async Task TheDeclaredProtocolMustEqualTheServerProtocol()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
@@ -331,26 +331,25 @@ public sealed class AgentEnrollmentIntegrationTests(PostgreSqlFixture fixture) :
         Assert.Equal(HttpStatusCode.BadRequest, incompatible.StatusCode);
         var error = AgentWorld.ReadJson(incompatible);
         Assert.Equal("protocol_incompatible", error.GetProperty("error").GetString());
-        Assert.Equal("1.0", error.GetProperty("supportedProtocol").GetProperty("maximumSupported").GetString());
+        Assert.Equal("1.0", error.GetProperty("supportedProtocol").GetProperty("current").GetString());
         using var compatible = await world.PostEnrollAsync(AgentWorld.EnrollmentRequest(token, protocolVersion: "1.0"));
         Assert.Equal(HttpStatusCode.Created, compatible.StatusCode);
     }
 
     [Fact]
-    public async Task ABackendWithAWiderWindowAcceptsOlderMinorVersionsOfItsMajor()
+    public async Task OnlyTheBackendProtocolVersionIsAccepted()
     {
-        var options = new AgentSecurityOptions
-        {
-            Protocol = new ProtocolNegotiationContract(new ProtocolVersion(1, 3),
-                new ProtocolVersionRange(new ProtocolVersion(1, 0), new ProtocolVersion(1, 3)))
-        };
+        var options = new AgentSecurityOptions { Protocol = new ProtocolVersion(1, 3) };
         await using var world = await AgentWorld.CreateAsync(fixture, options);
         var setup = await world.CreateTenantAsync();
+        var (_, exactToken) = await world.CreateTokenAsync(setup);
         var (_, minorToken) = await world.CreateTokenAsync(setup);
         var (_, majorToken) = await world.CreateTokenAsync(setup);
+        using var exact = await world.PostEnrollAsync(AgentWorld.EnrollmentRequest(exactToken, protocolVersion: "1.3"));
         using var minor = await world.PostEnrollAsync(AgentWorld.EnrollmentRequest(minorToken, protocolVersion: "1.2"));
         using var major = await world.PostEnrollAsync(AgentWorld.EnrollmentRequest(majorToken, protocolVersion: "2.0"));
-        Assert.Equal(HttpStatusCode.Created, minor.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, exact.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, minor.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, major.StatusCode);
     }
 

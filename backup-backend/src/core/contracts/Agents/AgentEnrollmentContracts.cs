@@ -37,8 +37,6 @@ public sealed record IssuedAgentCredential
 public sealed record AgentServerProtocol
 {
     public string Current { get; init; } = string.Empty;
-    public string MinimumSupported { get; init; } = string.Empty;
-    public string MaximumSupported { get; init; } = string.Empty;
 }
 
 public sealed record AgentEnrollmentResponse

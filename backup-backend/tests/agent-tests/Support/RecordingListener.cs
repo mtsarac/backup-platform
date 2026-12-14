@@ -18,27 +18,16 @@ internal sealed class RecordingListener : IAgentPushChannelListener
 
     public AgentBackendFailure? ClosedFailure { get; private set; }
 
-    public AgentProtocolNotice? Notice { get; private set; }
-
     public TaskCompletionSource ReconnectingSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TaskCompletionSource ReconnectedSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TaskCompletionSource ClosedSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public TaskCompletionSource NoticeSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
     public void OnPollHint(AgentPollHint hint)
     {
         Interlocked.Increment(ref _hints);
         _events.Enqueue($"hint:{hint.Reason}");
-    }
-
-    public void OnProtocolNotice(AgentProtocolNotice notice)
-    {
-        Notice = notice;
-        _events.Enqueue("notice");
-        NoticeSignal.TrySetResult();
     }
 
     public void OnReconnecting(AgentBackendFailure? reason)

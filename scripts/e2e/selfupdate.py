@@ -15,7 +15,7 @@ import api, lib
 from lib import scenario
 
 lab = importlib.import_module("lab-selfupdate")
-KEY_ID, RID, OLD, NEW, RETIRED = "e2e", "linux-x64", "0.0.0", "0.0.1", "1.0.10"
+KEY_ID, RID, OLD, NEW = "e2e", "linux-x64", "0.0.0", "0.0.1"
 SERVER = api.BASE
 ROOT, STATE, ETC, UNIT = "/opt/backup-platform-agent", "/var/lib/backup-platform-agent", "/etc/backup-platform-agent", "backup-platform-agent"
 STORE = "/app/agent-updates"
@@ -54,9 +54,9 @@ def package(directory):
 def sign(version, pkg, key, key_id=KEY_ID, rid=RID):
     """A manifest exactly as the platform defines it: ECDSA P-256/SHA-256 over the canonical payload string, signature as fixed-size r||s."""
     now = int(time.time()); url = f"{SERVER}/api/agent/updates/packages/{rid}/{version}"; sha = hashlib.sha256(pkg).hexdigest()
-    canonical = f"{rid}:{version}:{OLD}:{sha}:{len(pkg)}:{url}:{now}".encode()
+    canonical = f"{rid}:{version}:{sha}:{len(pkg)}:{url}:{now}".encode()
     r, s = utils.decode_dss_signature(key.sign(canonical, ec.ECDSA(hashes.SHA256())))
-    return {"payload": {"version": version, "platform": rid, "minimumSupportedVersion": OLD, "packageSha256": sha, "packageSize": len(pkg), "downloadUrl": url,
+    return {"payload": {"version": version, "platform": rid, "packageSha256": sha, "packageSize": len(pkg), "downloadUrl": url,
                         "publishedAt": datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()},
             "keyId": key_id, "signatureBase64": base64.b64encode(r.to_bytes(32, "big") + s.to_bytes(32, "big")).decode()}
 
@@ -161,13 +161,7 @@ def self_update(t):
         helper = f"{ROOT}/releases/{NEW}/backup-direct-download"
         check(vm(f"sudo test -x {helper} && echo yes") == "yes", "the updated release's backup-direct-download is not executable: " + vm(f"sudo ls -l {helper} {ROOT}/releases/{OLD}/backup-direct-download"))
 
-        r = publish(admin, sign(RETIRED, pkg, key), pkg); check(r.status_code == 201, f"publish of the {RETIRED} release: {r.status_code} {r.text[:200]}")
-        vm(f"sudo systemctl restart {UNIT}")
-        wait_agent(t, name, NEW, timeout=120)
-        time.sleep(20)
-        state = vm(f"readlink {ROOT}/current; ls -A {ROOT}/releases; test ! -e {ROOT}/.pending && echo no-pending")
-        check(state.splitlines() == [f"releases/{NEW}", OLD, NEW, "no-pending"], f"the agent acted on the {RETIRED} release: {state!r}")
-        return {"agent": name, "before": before["agentVersion"], "after": after["agentVersion"], "online": after["connectivity"], "rejected": "Agent update deferred (invalid_signature)", "releases": [OLD, NEW], "ignoredRetiredSeries": RETIRED}
+        return {"agent": name, "before": before["agentVersion"], "after": after["agentVersion"], "online": after["connectivity"], "rejected": "Agent update deferred (invalid_signature)", "releases": [OLD, NEW]}
     finally:
         uninstall(t, name)
         shutil.rmtree(tmp, ignore_errors=True)

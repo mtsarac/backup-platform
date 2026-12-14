@@ -44,14 +44,13 @@ public sealed class AgentProtocolGate(AgentSecurityOptions options)
     public AgentProtocolDecision Evaluate(ProtocolVersion version)
     {
         ArgumentNullException.ThrowIfNull(version);
-        var window = options.Protocol.SupportedVersions;
-        if (window.Contains(version))
+        if (version == options.Protocol)
         {
             return new AgentProtocolDecision(AgentProtocolOutcome.Compatible, version);
         }
         return new AgentProtocolDecision(
-            version.CompareTo(window.Minimum) < 0 ? AgentProtocolOutcome.AgentTooOld : AgentProtocolOutcome.AgentTooNew, version);
+            version.CompareTo(options.Protocol) < 0 ? AgentProtocolOutcome.AgentTooOld : AgentProtocolOutcome.AgentTooNew, version);
     }
 
-    public bool IsSupported(int major, int minor) => options.Protocol.SupportedVersions.Contains(new ProtocolVersion(major, minor));
+    public bool IsSupported(int major, int minor) => options.Protocol == new ProtocolVersion(major, minor);
 }

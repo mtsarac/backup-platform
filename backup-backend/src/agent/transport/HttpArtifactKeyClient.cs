@@ -25,7 +25,7 @@ public sealed class HttpArtifactKeyClient(HttpClient http, AgentBackendEndpoint 
             ?? throw new ArtifactKeyUnavailableException("The agent identity is unavailable.");
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint.BaseUri, $"api/agent/restore-tasks/{attemptId:D}/artifact-key"));
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, leaseToken.ToString("D"));
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.RestoreHeader, restoreOperationId.ToString("D"));
         try

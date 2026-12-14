@@ -20,7 +20,6 @@ internal sealed class TestHubClient : IAsyncDisposable
 {
     private readonly ConcurrentQueue<AgentServerHello> _hellos = new();
     private readonly ConcurrentQueue<AgentPollHint> _hints = new();
-    private readonly ConcurrentQueue<AgentProtocolNotice> _notices = new();
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private TestHubClient(HubConnection connection)
@@ -28,7 +27,6 @@ internal sealed class TestHubClient : IAsyncDisposable
         Connection = connection;
         connection.On<AgentServerHello>(AgentPushChannelContract.ServerHelloMethod, message => _hellos.Enqueue(message));
         connection.On<AgentPollHint>(AgentPushChannelContract.PollHintMethod, message => _hints.Enqueue(message));
-        connection.On<AgentProtocolNotice>(AgentPushChannelContract.ProtocolNoticeMethod, message => _notices.Enqueue(message));
         connection.Closed += _ =>
         {
             _closed.TrySetResult();
@@ -39,7 +37,6 @@ internal sealed class TestHubClient : IAsyncDisposable
     public HubConnection Connection { get; }
     public IReadOnlyCollection<AgentServerHello> Hellos => _hellos;
     public IReadOnlyCollection<AgentPollHint> Hints => _hints;
-    public IReadOnlyCollection<AgentProtocolNotice> Notices => _notices;
     public Task Closed => _closed.Task;
 
     public static TestHubClient Create(
@@ -126,7 +123,6 @@ public sealed class AgentPushChannelIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal("1.0", hello.Protocol.Current);
         Assert.Equal(30, hello.HeartbeatIntervalSeconds);
         Assert.True(Registry(world).IsConnected(agent.AgentId));
-        Assert.Empty(client.Notices);
 
         var row = await world.ConnectivityOfAsync(agent.AgentId);
         Assert.NotNull(row!.LastConnectedAt);
@@ -333,30 +329,6 @@ public sealed class AgentPushChannelIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Empty(Registry(world).Registry.ConnectedAgents);
         await using var good = TestHubClient.For(world, agent);
         await good.StartAndAwaitHelloAsync();
-    }
-
-    [Fact]
-    public async Task AnAgentOnAnOlderSupportedMinorIsToldAnUpgradeIsAvailable()
-    {
-        var options = new AgentSecurityOptions
-        {
-            Protocol = new ProtocolNegotiationContract(new ProtocolVersion(1, 2),
-                new ProtocolVersionRange(new ProtocolVersion(1, 0), new ProtocolVersion(1, 2)))
-        };
-        await using var world = await AgentWorld.CreateAsync(fixture, options, kestrel: true);
-        var setup = await world.CreateTenantAsync();
-        var oldAgent = await world.EnrollAsync(setup, protocolVersion: "1.0");
-        var currentAgent = await world.EnrollAsync(setup, protocolVersion: "1.2");
-        await using var older = TestHubClient.For(world, oldAgent, "1.0");
-        await using var current = TestHubClient.For(world, currentAgent, "1.2");
-        await older.StartAsync();
-        await current.StartAsync();
-        await Eventually.AssertAsync(() => older.Notices.Count > 0 && current.Hellos.Count > 0);
-        var notice = Assert.Single(older.Notices);
-        Assert.Equal("upgrade_available", notice.Kind);
-        Assert.Equal("upgrade_agent", notice.Action);
-        Assert.Equal("1.2", notice.Protocol.Current);
-        Assert.Empty(current.Notices);
     }
 
     [Fact]

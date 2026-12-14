@@ -41,7 +41,7 @@ public sealed class HttpAgentDiscoveryClientTests
         var recorded = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, recorded.Method);
         Assert.Equal("/root/api/agent/discovery/scans", recorded.Uri.AbsolutePath);
-        Assert.Equal(AgentProtocol.Current.Version.ToString(), recorded.Headers[AgentProtocolHeader.Name]);
+        Assert.Equal(AgentProtocol.Current.ToString(), recorded.Headers[AgentProtocolHeader.Name]);
         Assert.StartsWith("BackupAgent ", recorded.Headers["Authorization"], StringComparison.Ordinal);
     }
 
@@ -98,7 +98,7 @@ public sealed class HttpAgentDiscoveryClientTests
         var recorded = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Put, recorded.Method);
         Assert.Equal($"/root/api/agent/discovery/scans/{ScanId}", recorded.Uri.AbsolutePath);
-        Assert.Equal(AgentProtocol.Current.Version.ToString(), recorded.Headers[AgentProtocolHeader.Name]);
+        Assert.Equal(AgentProtocol.Current.ToString(), recorded.Headers[AgentProtocolHeader.Name]);
         using var body = JsonDocument.Parse(recorded.Body!);
         Assert.Equal("Partial", body.RootElement.GetProperty("outcome").GetString());
         Assert.Equal("docker_not_found", body.RootElement.GetProperty("sources")[0].GetProperty("reasonCode").GetString());

@@ -17,7 +17,6 @@ public sealed class AgentUpdateService
     {
         if (manifest?.Payload is not { } payload || platform is not ("linux-x64" or "linux-arm64" or "win-x64")
             || payload.Platform != platform || !CanonicalVersion(payload.Version, out var target)
-            || !CanonicalVersion(payload.MinimumSupportedVersion, out var minimum) || minimum > target
             || payload.PackageSize is <= 0 or > MaximumPackageBytes || payload.PackageSha256?.Length != 64
             || !payload.PackageSha256.All(char.IsAsciiHexDigit) || string.IsNullOrWhiteSpace(manifest.KeyId))
             throw AgentUpdateFailure.Reject(AgentUpdateFailure.InvalidManifest);

@@ -547,33 +547,6 @@ public sealed class ConnectivityServiceTests
     }
 
     [Fact]
-    public async Task Protocol_notice_from_the_server_stops_the_channel_and_pauses_attempts()
-    {
-        await using var h = new ConnectivityHarness(random: 0);
-        await h.StartAndDrainAsync();
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
-
-        h.Channel.Listener!.OnProtocolNotice(new AgentProtocolNotice
-        {
-            Kind = AgentPushChannelContract.NoticeServerUpgradeRequired,
-            Action = AgentErrorActions.WaitForServerUpgrade,
-        });
-        await h.AdvanceAsync(TimeSpan.FromSeconds(50));
-
-        Assert.Equal(AgentChannelState.ProtocolIncompatible, h.Snapshot.State);
-        Assert.Single(h.Channel.ConnectTimes);
-        Assert.True(h.Channel.StopCount >= 1);
-        Assert.Contains(AgentErrorActions.WaitForServerUpgrade, h.Logs.AllText, StringComparison.Ordinal);
-        Assert.Single(h.Client.Heartbeats);
-
-        await h.AdvanceAsync(TimeSpan.FromSeconds(20));
-
-        Assert.Equal(2, h.Channel.ConnectTimes.Count);
-        Assert.Equal(AgentChannelState.Connected, h.Snapshot.State);
-    }
-
-
-    [Fact]
     public async Task Heartbeat_runs_on_its_own_period_whatever_the_channel_does()
     {
         await using var h = new ConnectivityHarness(random: 0.5);

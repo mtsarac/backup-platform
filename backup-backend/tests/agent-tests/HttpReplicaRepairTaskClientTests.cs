@@ -45,7 +45,7 @@ public sealed class HttpReplicaRepairTaskClientTests
             Assert.StartsWith($"/root/api/agent/replica-repairs/{operation:D}/", request.Uri.AbsolutePath, StringComparison.Ordinal);
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal($"BackupAgent {TestIdentity.CredentialId:N}.{TestIdentity.Secret}", request.Headers["Authorization"]);
-            Assert.Equal(AgentProtocol.Current.Version.ToString(), request.Headers[AgentProtocolHeader.Name]);
+            Assert.Equal(AgentProtocol.Current.ToString(), request.Headers[AgentProtocolHeader.Name]);
             using var body = JsonDocument.Parse(request.Body!);
             Assert.Equal(token, body.RootElement.GetProperty("leaseToken").GetGuid());
             Assert.DoesNotContain(TestIdentity.Secret, request.Body!, StringComparison.Ordinal);

@@ -32,7 +32,7 @@ public sealed class HttpAgentCapabilityClientTests
         var recorded = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Put, recorded.Method);
         Assert.Equal("/root/api/agent/capabilities", recorded.Uri.AbsolutePath);
-        Assert.Equal(AgentProtocol.Current.Version.ToString(), recorded.Headers[AgentProtocolHeader.Name]);
+        Assert.Equal(AgentProtocol.Current.ToString(), recorded.Headers[AgentProtocolHeader.Name]);
         Assert.StartsWith("BackupAgent ", recorded.Headers["Authorization"], StringComparison.Ordinal);
         using var body = JsonDocument.Parse(recorded.Body!);
         Assert.Equal("c1-abc", body.RootElement.GetProperty("revision").GetString());

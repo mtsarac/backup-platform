@@ -22,7 +22,7 @@ public enum AgentEnrollmentStatus
 public sealed record AgentEnrolled(AgentId AgentId, TenantId TenantId, Guid TokenId, NewAgentCredential Credential, DateTimeOffset At);
 
 public sealed record AgentEnrollmentResult(
-    AgentEnrollmentStatus Status, AgentEnrolled? Enrolled, string? InvalidField, ProtocolNegotiationContract? ServerProtocol);
+    AgentEnrollmentStatus Status, AgentEnrolled? Enrolled, string? InvalidField, AgentServerProtocol? ServerProtocol);
 
 public sealed class AgentEnrollmentService(IAgentEnrollmentStore store, TimeProvider timeProvider, AgentSecurityOptions options)
 {
@@ -48,9 +48,9 @@ public sealed class AgentEnrollmentService(IAgentEnrollmentStore store, TimeProv
         {
             return Failure(AgentEnrollmentStatus.InvalidRequest, invalidField);
         }
-        if (!options.Protocol.SupportedVersions.Contains(protocol))
+        if (protocol != options.Protocol)
         {
-            return new AgentEnrollmentResult(AgentEnrollmentStatus.ProtocolIncompatible, null, null, options.Protocol);
+            return new AgentEnrollmentResult(AgentEnrollmentStatus.ProtocolIncompatible, null, null, new AgentServerProtocol { Current = options.Protocol.ToString() });
         }
         var policy = await store.GetPolicyAsync(token.TenantId, cancellationToken).ConfigureAwait(false);
         if (policy is not { IsEnabled: true })

@@ -91,7 +91,7 @@ public sealed partial class DownloadTaskWorker(
         {
             LeaseToken = task.LeaseToken,
             SoftwareVersion = software.Version,
-            ProtocolVersion = AgentProtocol.Current.Version.ToString(),
+            ProtocolVersion = AgentProtocol.Current.ToString(),
             Platform = software.Platform
         }, lifetime.Token), lifetime.Token).ConfigureAwait(false);
         if (!started.IsSuccess || !lease.Renew(started.Value.LeaseExpiresAt)) return;

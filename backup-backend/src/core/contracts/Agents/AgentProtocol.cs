@@ -4,7 +4,5 @@ namespace BackupPlatform.Contracts.Agents;
 
 public static class AgentProtocol
 {
-    public static ProtocolNegotiationContract Current { get; } = new(
-        new ProtocolVersion(1, 0),
-        new ProtocolVersionRange(new ProtocolVersion(1, 0), new ProtocolVersion(1, 0)));
+    public static ProtocolVersion Current { get; } = new(1, 0);
 }

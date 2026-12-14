@@ -145,7 +145,7 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
             _pushDownSince = _time.GetTimestamp();
         }
         Update(static s => s);
-        LogStarted(_identity.AgentId, _backendHost, AgentProtocol.Current.Version.ToString(),
+        LogStarted(_identity.AgentId, _backendHost, AgentProtocol.Current.ToString(),
             _options.HeartbeatInterval, _options.PollInterval, _options.PushFallbackDelay);
 
         using var loops = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -328,7 +328,7 @@ public sealed partial class AgentConnectivityService : IAgentConnectivityStatus
         Update(static s => s);
         SignalWake();
         LogRestricted(_identity?.AgentId ?? Guid.Empty, kind, action ?? "none", reason, delay, _backendHost,
-            AgentProtocol.Current.Version.ToString());
+            AgentProtocol.Current.ToString());
     }
 
     private void ClearRestriction(long attemptSequence)

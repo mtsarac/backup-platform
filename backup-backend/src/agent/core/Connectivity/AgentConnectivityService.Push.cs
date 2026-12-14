@@ -104,7 +104,7 @@ public sealed partial class AgentConnectivityService
         }
         else
         {
-            LogPushConnected(agentId, _backendHost, AgentProtocol.Current.Version.ToString());
+            LogPushConnected(agentId, _backendHost, AgentProtocol.Current.ToString());
         }
     }
 
@@ -147,18 +147,6 @@ public sealed partial class AgentConnectivityService
                 owner._hintRequested = true;
             }
             owner.SignalWake();
-        }
-
-        public void OnProtocolNotice(AgentProtocolNotice notice)
-        {
-            if (!IsCurrent)
-            {
-                return;
-            }
-            owner.LogProtocolNotice(owner.Identity.AgentId, notice.Kind, notice.Action, notice.Protocol.MinimumSupported, notice.Protocol.MaximumSupported);
-            owner.SetRestriction(AgentChannelState.ProtocolIncompatible, notice.Action, "server sent a protocol notice");
-            EndedByNotice = true;
-            _ended.TrySetResult();
         }
 
         public void OnReconnecting(AgentBackendFailure? reason)

@@ -38,7 +38,7 @@ public sealed class HttpDeleteReplicaTaskClientTests
         Assert.All(handler.Requests, request =>
         {
             Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal(AgentProtocol.Current.Version.ToString(), request.Headers[AgentProtocolHeader.Name]);
+            Assert.Equal(AgentProtocol.Current.ToString(), request.Headers[AgentProtocolHeader.Name]);
             using var body = JsonDocument.Parse(request.Body!);
             Assert.Equal(operation, body.RootElement.GetProperty("operationId").GetGuid());
             Assert.Equal(token, body.RootElement.GetProperty("leaseToken").GetGuid());

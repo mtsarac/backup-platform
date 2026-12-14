@@ -32,7 +32,7 @@ public sealed class ScopedDirectStorageTests
         Assert.Equal(HttpMethod.Post, access.Method);
         Assert.Equal("/" + path, access.Uri.AbsolutePath);
         Assert.Equal(lease.ToString("D"), access.Headers[TaskStorageProtocol.LeaseHeader]);
-        Assert.Equal(AgentProtocol.Current.Version.ToString(), access.Headers[AgentProtocolHeader.Name]);
+        Assert.Equal(AgentProtocol.Current.ToString(), access.Headers[AgentProtocolHeader.Name]);
         Assert.Equal($"BackupAgent {TestIdentity.CredentialId:N}.{TestIdentity.Secret}", access.Headers["Authorization"]);
         Assert.False(access.Headers.ContainsKey(TaskStorageProtocol.DestinationHeader));
         Assert.False(access.Headers.ContainsKey(TaskStorageProtocol.RestoreHeader));

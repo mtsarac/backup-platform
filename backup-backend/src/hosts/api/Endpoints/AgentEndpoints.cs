@@ -110,7 +110,7 @@ public static class AgentEndpoints
                 {
                     Error = "protocol_incompatible",
                     Message = "The agent protocol version is not supported by this backend.",
-                    SupportedProtocol = ToWire(result.ServerProtocol!)
+                    SupportedProtocol = result.ServerProtocol
                 }, statusCode: StatusCodes.Status400BadRequest);
             case AgentEnrollmentStatus.EnrollmentDisabled:
                 return Error(StatusCodes.Status403Forbidden, "enrollment_disabled", null);
@@ -304,11 +304,9 @@ public static class AgentEndpoints
         ExpiresAt = expiresAt
     };
 
-    private static AgentServerProtocol ToWire(ProtocolNegotiationContract protocol) => new()
+    private static AgentServerProtocol ToWire(ProtocolVersion protocol) => new()
     {
-        Current = protocol.Version.ToString(),
-        MinimumSupported = protocol.SupportedVersions.Minimum.ToString(),
-        MaximumSupported = protocol.SupportedVersions.Maximum.ToString()
+        Current = protocol.ToString()
     };
 
     private static IResult Error(int status, string error, string? message) =>

@@ -46,17 +46,15 @@ public sealed class AgentEnrollmentServiceTests
     }
 
     [Fact]
-    public async Task AWiderMinorWindowAcceptsMinorVersionsInsideItButNotAnotherMajor()
+    public async Task OnlyTheServerProtocolVersionIsAccepted()
     {
-        var options = new AgentSecurityOptions
-        {
-            Protocol = new ProtocolNegotiationContract(new ProtocolVersion(1, 2),
-                new ProtocolVersionRange(new ProtocolVersion(1, 0), new ProtocolVersion(1, 2)))
-        };
+        var options = new AgentSecurityOptions { Protocol = new ProtocolVersion(1, 2) };
         var world = World.Create(enabled: true, options);
         Assert.Equal(AgentEnrollmentStatus.Enrolled, (await world.Service.EnrollAsync(world.Request(protocolVersion: "1.2"), CancellationToken.None)).Status);
-        var second = World.Create(enabled: true, options);
-        Assert.Equal(AgentEnrollmentStatus.ProtocolIncompatible, (await second.Service.EnrollAsync(second.Request(protocolVersion: "2.0"), CancellationToken.None)).Status);
+        var older = World.Create(enabled: true, options);
+        Assert.Equal(AgentEnrollmentStatus.ProtocolIncompatible, (await older.Service.EnrollAsync(older.Request(protocolVersion: "1.1"), CancellationToken.None)).Status);
+        var newer = World.Create(enabled: true, options);
+        Assert.Equal(AgentEnrollmentStatus.ProtocolIncompatible, (await newer.Service.EnrollAsync(newer.Request(protocolVersion: "2.0"), CancellationToken.None)).Status);
     }
 
     [Fact]

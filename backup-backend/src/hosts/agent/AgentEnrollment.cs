@@ -89,11 +89,11 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
                 InstallationId = installationIdValue,
                 HostName = name ?? Environment.MachineName,
                 AgentVersion = software.Version,
-                ProtocolVersion = AgentProtocol.Current.Version.ToString(),
+                ProtocolVersion = AgentProtocol.Current.ToString(),
                 Platform = software.Platform
             }, options: JsonSerializerOptions.Web)
         };
-        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -132,7 +132,7 @@ internal sealed class AgentEnrollment(HttpClient http, IAgentCredentialStore sto
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(identity.ServerUri, "api/agent/me"));
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {

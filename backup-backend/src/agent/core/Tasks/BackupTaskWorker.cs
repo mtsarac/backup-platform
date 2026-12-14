@@ -147,7 +147,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
         {
             LeaseToken = task.LeaseToken,
             SoftwareVersion = _software.Version,
-            ProtocolVersion = AgentProtocol.Current.Version.ToString(),
+            ProtocolVersion = AgentProtocol.Current.ToString(),
             Platform = _software.Platform
         }, lifetime.Token), lifetime.Token).ConfigureAwait(false);
         if (!started.IsSuccess || !lease.Renew(started.Value.LeaseExpiresAt))

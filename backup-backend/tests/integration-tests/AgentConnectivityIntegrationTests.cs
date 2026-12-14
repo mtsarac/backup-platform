@@ -214,7 +214,7 @@ public sealed class AgentConnectivityIntegrationTests(PostgreSqlFixture fixture)
         }
         var upgraded = new AgentSecurityOptions
         {
-            Protocol = new ProtocolNegotiationContract(new ProtocolVersion(2, 0), new ProtocolVersionRange(new ProtocolVersion(2, 0), new ProtocolVersion(2, 0)))
+            Protocol = new ProtocolVersion(2, 0)
         };
         await using var second = await AgentWorld.CreateAsync(fixture, upgraded, clock: new MutableClock(clock.GetUtcNow().AddSeconds(10)));
         var admin = await second.SignInAsync(setup.Account);

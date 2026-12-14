@@ -71,12 +71,7 @@ public static class AgentPushChannelContract
 {
     public const string HubPath = "/hubs/agent";
     public const string ServerHelloMethod = "ServerHello";
-    public const string ProtocolNoticeMethod = "ProtocolNotice";
     public const string PollHintMethod = "PollHint";
-
-    public const string NoticeUpgradeRequired = "upgrade_required";
-    public const string NoticeServerUpgradeRequired = "server_upgrade_required";
-    public const string NoticeUpgradeAvailable = "upgrade_available";
 }
 
 public sealed record AgentServerHello
@@ -85,13 +80,6 @@ public sealed record AgentServerHello
     public DateTimeOffset ServerTime { get; init; }
     public AgentServerProtocol Protocol { get; init; } = new();
     public int HeartbeatIntervalSeconds { get; init; }
-}
-
-public sealed record AgentProtocolNotice
-{
-    public string Kind { get; init; } = string.Empty;
-    public string Action { get; init; } = string.Empty;
-    public AgentServerProtocol Protocol { get; init; } = new();
 }
 
 public sealed record AgentPollHint

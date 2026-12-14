@@ -13,7 +13,7 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
 {
     private static readonly TimeSpan DefaultServerHelloTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DisposeGracePeriod = TimeSpan.FromSeconds(5);
-    private static readonly string ProtocolHeaderValue = AgentProtocol.Current.Version.ToString();
+    private static readonly string ProtocolHeaderValue = AgentProtocol.Current.ToString();
 
     private readonly AgentBackendEndpoint _endpoint;
     private readonly AgentBackoff _backoff;
@@ -290,13 +290,6 @@ public sealed class SignalRAgentPushChannel : IAgentPushChannel
             _connection = builder.Build();
 
             _connection.On<AgentServerHello>(AgentPushChannelContract.ServerHelloMethod, OnServerHello);
-            _connection.On<AgentProtocolNotice>(AgentPushChannelContract.ProtocolNoticeMethod, notice =>
-            {
-                if (!_stopping)
-                {
-                    Listener.OnProtocolNotice(notice);
-                }
-            });
             _connection.On<AgentPollHint>(AgentPushChannelContract.PollHintMethod, hint =>
             {
                 if (!_stopping)

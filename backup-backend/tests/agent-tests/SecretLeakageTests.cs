@@ -125,7 +125,7 @@ public sealed class SecretLeakageTests
     public async Task Protocol_mismatch_leaks_nothing()
     {
         var handler = HandlerReturning(_ => FakeHttpHandler.Json(HttpStatusCode.BadRequest,
-            """{"error":"protocol_incompatible","action":"upgrade_agent","supportedProtocol":{"current":"2.0","minimumSupported":"2.0","maximumSupported":"2.0"}}"""));
+            """{"error":"protocol_incompatible","action":"upgrade_agent","supportedProtocol":{"current":"2.0"}}"""));
         await using var rig = new Rig(ClosedLoopback(), handler, LogLevel.Debug);
 
         rig.Start();

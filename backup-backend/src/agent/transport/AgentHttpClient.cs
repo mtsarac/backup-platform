@@ -35,7 +35,7 @@ internal sealed class AgentHttpClient(HttpClient http, AgentBackendEndpoint endp
         ArgumentNullException.ThrowIfNull(identity);
         using var request = new HttpRequestMessage(method, new Uri(endpoint.BaseUri, path)) { Content = content };
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
-        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.Version.ToString());
+        request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         try
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
