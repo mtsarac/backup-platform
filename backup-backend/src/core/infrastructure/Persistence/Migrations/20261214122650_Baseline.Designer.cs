@@ -13,15 +13,15 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackupPlatform.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PlatformDbContext))]
-    [Migration("20261212030322_AccountDeletionRequested")]
-    partial class AccountDeletionRequested
+    [Migration("20261214122650_Baseline")]
+    partial class Baseline
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -404,10 +404,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
-                    b.Property<Guid?>("LegacyAccessId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("SupportSessionId");
-
                     b.Property<string>("SealKeyId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -432,10 +428,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("At", "Id");
-
-                    b.HasIndex("LegacyAccessId", "At")
-                        .HasDatabaseName("ix_audit_events_support_session")
-                        .HasFilter("\"SupportSessionId\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "At");
 

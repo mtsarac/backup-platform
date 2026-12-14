@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Domain.Audit;
-using BackupPlatform.Infrastructure.Persistence.Migrations;
 using BackupPlatform.ManagedService.Administration;
 using Microsoft.EntityFrameworkCore;
 using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
@@ -24,21 +23,10 @@ public sealed class StandardPackagesIntegrationTests(PostgreSqlFixture fixture) 
     }
 
     [Fact]
-    public async Task TheFiveStandardPackagesExistAfterAFreshDeploymentAndAnUpgradeRestoresTheirExactLimits()
+    public async Task TheFiveStandardPackagesExistAfterAFreshDeployment()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
-        Assert.Equal(Standard, await StandardPlansAsync(admin));
-
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            var fiveId = await context.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM plans WHERE \"NormalizedName\" = '5 gb'").SingleAsync();
-            await context.Database.ExecuteSqlRawAsync("UPDATE plans SET \"Name\" = 'retired ' || \"Name\", \"NormalizedName\" = 'retired ' || \"NormalizedName\" WHERE \"NormalizedName\" IN ('2 gb', '50 gb'); UPDATE plans SET \"StorageLimitBytes\" = 5 WHERE \"NormalizedName\" = '5 gb'");
-            Assert.Equal(3, (await StandardPlansAsync(admin)).Count);
-            await context.Database.ExecuteSqlRawAsync(StandardStoragePlans.SeedSql);
-            await context.Database.ExecuteSqlRawAsync(StandardStoragePlans.SeedSql);
-            Assert.Equal(fiveId, await context.Database.SqlQueryRaw<Guid>("SELECT \"Id\" AS \"Value\" FROM plans WHERE \"NormalizedName\" = '5 gb'").SingleAsync());
-        }
         Assert.Equal(Standard, await StandardPlansAsync(admin));
     }
 
