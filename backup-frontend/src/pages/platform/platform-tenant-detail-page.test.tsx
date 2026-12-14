@@ -75,6 +75,22 @@ describe('platform tenant detail', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
+  it('keeps member rows at the fixed 32 px box with a compact row-action trigger', async () => {
+    setViewport(true)
+    mount('people')
+    await screen.findByText('Ayşe Yılmaz')
+    const rows = screen.getAllByRole('row').filter((row) => within(row).queryByText('Ayşe Yılmaz') || within(row).queryByText('Can Demir'))
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row).toHaveClass('h-8')
+      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-8', 'py-0')
+      const trigger = within(row).getByRole('button', { name: /İşlemler/ })
+      expect(trigger.className).toContain('size-6!')
+      expect(trigger.className).toContain('min-h-0!')
+      expect(trigger.className).toContain('min-w-0!')
+    }
+  })
+
   it('has no accessibility violations on the summary and computers tabs and renders recent audit without warning badges', async () => {
     const summaryView = mount('summary')
     await screen.findByText('Üyelik rolü değiştirildi')
