@@ -183,6 +183,47 @@ describe('backup history list', () => {
     expect(state.runFilters.at(-1)).toMatchObject({ page: 1, pageSize: 20 })
     expect(state.restoreFilters.at(-1)).toMatchObject({ page: 1, pageSize: 20 })
   })
+
+  it('sorts the merged list exactly by job name on page 2 beyond the date-ordered prefix', async () => {
+    state.runs = Array.from({ length: 4 }, (_, i) => makeRun({ id: `run-${i}`, status: 'Succeeded', jobName: `Zulu işi ${i}`, createdAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:00:00Z`, startedAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:01:00Z`, completedAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:03:00Z` }))
+    const names = [...Array.from({ length: 22 }, (_, i) => `Restore ${String(i + 1).padStart(2, '0')}`), 'Golf DB', 'Alpha DB']
+    state.restores = names.map((databaseName, i) => makeRestore({ id: `restore-${i}`, databaseName, createdAt: new Date(Date.UTC(2026, 9, 6, 23 - i)).toISOString(), startedAt: `2026-10-06T${String(21 - i).padStart(2, '0')}:01:00Z`, completedAt: `2026-10-06T${String(21 - i).padStart(2, '0')}:03:00Z` }))
+    render(<MemoryRouter initialEntries={['/backup-runs?page=2&pageSize=10&sort=jobName&dir=asc']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Restore 09' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore 18' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Alpha DB' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore 19' })).not.toBeInTheDocument()
+  })
+
+  it('sorts the merged list exactly by status on page 2 beyond the date-ordered prefix', async () => {
+    state.runs = Array.from({ length: 4 }, (_, i) => makeRun({ id: `run-${i}`, status: 'Succeeded', jobName: `Çalışma ${i + 1}`, createdAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:00:00Z`, startedAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:01:00Z`, completedAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:03:00Z` }))
+    state.restores = [...Array.from({ length: 23 }, (_, i) => makeRestore({ id: `restore-${i}`, databaseName: `Geri DB ${i}`, createdAt: new Date(Date.UTC(2026, 9, 6, 23 - i)).toISOString() })), makeRestore({ id: 'restore-failed', databaseName: 'Hata DB', status: 'Failed', createdAt: '2026-10-05T00:00:00Z' })]
+    render(<MemoryRouter initialEntries={['/backup-runs?page=2&pageSize=10&sort=status&dir=asc']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Geri DB 5' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Geri DB 14' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hata DB' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Çalışma 1' })).not.toBeInTheDocument()
+  })
+
+  it('sorts the merged list exactly by size descending on page 2 beyond the date-ordered prefix', async () => {
+    state.runs = Array.from({ length: 24 }, (_, i) => { const run = succeededRun(); run.id = `run-${i}`; run.jobName = `Boyut işi ${i}`; run.attempts[0]!.artifacts[0]!.sizeBytes = (i + 1) * 10 * 1_000_000; return run })
+    state.restores = [makeRestore({ id: 'restore-1' }), makeRestore({ id: 'restore-2', databaseName: 'İkinci DB' })]
+    render(<MemoryRouter initialEntries={['/backup-runs?page=2&pageSize=10&sort=size&dir=desc']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Boyut işi 13' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Boyut işi 4' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Boyut işi 23' })).not.toBeInTheDocument()
+  })
+
+  it('sorts the merged list exactly by duration on page 2 beyond the date-ordered prefix', async () => {
+    state.runs = Array.from({ length: 2 }, (_, i) => makeRun({ id: `run-${i}`, status: 'Succeeded', jobName: `Uzun iş ${i}`, createdAt: `2026-10-06T${String(22 - i).padStart(2, '0')}:00:00Z`, startedAt: '2026-10-06T00:00:00Z', completedAt: '2026-10-06T08:20:00Z' }))
+    const minutes = [...Array.from({ length: 20 }, (_, i) => 240 - i * 10), 40, 30, 20, 10]
+    state.restores = minutes.map((minute, i) => makeRestore({ id: `restore-${i}`, databaseName: `Süre ${minute} DB`, createdAt: new Date(Date.UTC(2026, 9, 6, 23 - i)).toISOString(), startedAt: '2026-10-06T06:00:00Z', completedAt: new Date(Date.UTC(2026, 9, 6, 6, 0) + minute * 60000).toISOString() }))
+    render(<MemoryRouter initialEntries={['/backup-runs?page=2&pageSize=10&sort=duration&dir=asc']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Süre 110 DB' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Süre 200 DB' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Süre 10 DB' })).not.toBeInTheDocument()
+  })
+
 })
 
 describe('fetchPagePrefix', () => {
