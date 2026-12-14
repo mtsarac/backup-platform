@@ -45,6 +45,9 @@ updates:
     groups:
       frontend-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@tanstack/react-table"
+        update-types: ["version-update:semver-major"]
     labels: [dependencies, frontend]
 
   - package-ecosystem: github-actions
