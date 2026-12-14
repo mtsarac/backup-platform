@@ -76,7 +76,7 @@ internal sealed class ConfinedDirectory : IDisposable
             return OpenWindowsFile(name, mode, access);
         }
 
-        var flags = (access == FileAccess.Read ? 0 : access == FileAccess.Write ? WriteFlag : ReadWriteFlag) | NoFollowMask | 0x80000;
+        var flags = (access == FileAccess.Read ? 0 : access == FileAccess.Write ? WriteFlag : ReadWriteFlag) | NoFollow | 0x80000;
         if (mode is FileMode.CreateNew)
         {
             flags |= CreateFlag | ExclusiveFlag;
@@ -235,11 +235,11 @@ internal sealed class ConfinedDirectory : IDisposable
         }
     }
 
-    public DateTimeOffset GetLastWriteTimeUtc(string name)
+    public DateTime GetLastWriteTimeUtc(string name)
     {
         if (OperatingSystem.IsWindows())
         {
-            return new DateTimeOffset(File.GetLastWriteTimeUtc(Path.Combine(_currentPath, name)), TimeSpan.Zero);
+            return File.GetLastWriteTimeUtc(Path.Combine(_currentPath, name));
         }
 
         if (Unix.StatX(Current, name, 0x100, 0x40, out var status) != 0)
@@ -247,7 +247,7 @@ internal sealed class ConfinedDirectory : IDisposable
             throw Unix.MapError(Marshal.GetLastPInvokeError());
         }
 
-        return DateTimeOffset.FromUnixTimeSeconds(status.MtimeSeconds).AddTicks(status.MtimeNanoseconds / 100);
+        return DateTimeOffset.FromUnixTimeSeconds(status.MtimeSeconds).AddTicks(status.MtimeNanoseconds / 100).UtcDateTime;
     }
 
     public void Dispose()
