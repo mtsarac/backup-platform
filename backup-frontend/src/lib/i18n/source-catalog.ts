@@ -3751,4 +3751,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kapat: {0}": {"tr":"Kapat: {0}","en":"Close: {0}"},
   "Kapat: {0} klasörü": {"tr":"Kapat: {0} klasörü","en":"Close: {0} folder"},
   "Aç: {0}": {"tr":"Aç: {0}","en":"Open: {0}"},
+  "Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.": {"tr": "Bu çalışma alanının üyelerini görüntüleme yetkiniz yok.", "en": "You do not have permission to view this workspace's members."},
 }

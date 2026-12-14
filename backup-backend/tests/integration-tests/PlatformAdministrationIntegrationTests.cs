@@ -142,6 +142,42 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task AUserAdminCanManageOwnTenantMembersButNotAnotherTenants()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var other = await world.CreateTenantAsync();
+        var candidate = await world.SeedUserAsync();
+        var members = $"/api/tenants/{setup.Tenant.Id.Value}/members";
+
+        var list = await CallAsync(setup.Admin, HttpMethod.Get, members);
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        Assert.Contains(list.Json.GetProperty("items").EnumerateArray(), row => row.GetProperty("userId").GetGuid() == setup.Account.UserId.Value);
+
+        var candidates = await CallAsync(setup.Admin, HttpMethod.Get, members + "/candidates");
+        Assert.Equal(HttpStatusCode.OK, candidates.Status);
+        var candidateIds = candidates.Json.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("userId").GetGuid()).ToList();
+        Assert.Contains(candidate.UserId.Value, candidateIds);
+        Assert.DoesNotContain(other.Account.UserId.Value, candidateIds);
+
+        var added = await CallAsync(setup.Admin, HttpMethod.Post, members, new { userId = candidate.UserId.Value });
+        Assert.Equal(HttpStatusCode.Created, added.Status);
+        var afterAdd = await CallAsync(setup.Admin, HttpMethod.Get, members);
+        Assert.Contains(afterAdd.Json.GetProperty("items").EnumerateArray(), row => row.GetProperty("userId").GetGuid() == candidate.UserId.Value);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await CallAsync(setup.Admin, HttpMethod.Delete, $"{members}/{candidate.UserId.Value}")).Status);
+        var afterRemove = await CallAsync(setup.Admin, HttpMethod.Get, members);
+        Assert.DoesNotContain(afterRemove.Json.GetProperty("items").EnumerateArray(), row => row.GetProperty("userId").GetGuid() == candidate.UserId.Value);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Get, $"/api/tenants/{other.Tenant.Id.Value}/members")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Post, $"/api/tenants/{other.Tenant.Id.Value}/members", new { userId = candidate.UserId.Value })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(setup.Admin, HttpMethod.Delete, $"/api/tenants/{other.Tenant.Id.Value}/members/{other.Account.UserId.Value}")).Status);
+
+        var platformAdmin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(platformAdmin, HttpMethod.Get, members)).Status);
+    }
+
+    [Fact]
     public async Task AnonymousCallersAreUnauthorizedOnPlatformRoutes()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);

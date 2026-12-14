@@ -65,7 +65,7 @@ export function GeneralSettingsPage() {
 export function MembersSettingsPage() {
   useLanguage()
   const { tenantId, tenant } = useTenant()
-  return <MembershipsSection tenantId={tenantId} tenantName={tenant.name} />
+  return <MembershipsSection tenantId={tenantId} tenantName={tenant.name} scope="tenant" />
 }
 
 export function RetentionSettingsPage() {
