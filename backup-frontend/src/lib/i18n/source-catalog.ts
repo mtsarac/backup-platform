@@ -2246,7 +2246,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Agent seçilen yedekleme motorunu desteklemiyor. Agent yeteneklerini kontrol edin veya Agent’ı güncelleyin.": {"tr":"Yedekleme bilgisayarı seçilen yedekleme motorunu desteklemiyor. Yeteneklerini kontrol edin veya programını güncelleyin.","en":"The backup computer does not support the selected backup engine. Check its capabilities or update the backup computer."},
   "İş merkezi depolamaya yazıyor ancak İşin Agent'ı HTTPS ile yükleme desteği bildirmedi. Agent'ı güncelleyin ve yapılandırmasında merkezi yüklemeyi açın. Yeni backup başlatılamadı.": {"tr":"İş merkezi depolamaya yazıyor ancak yedekleme bilgisayarı HTTPS ile yükleme desteği bildirmedi. Programı güncelleyin ve yapılandırmasında merkezi yüklemeyi açın. Yeni yedekleme başlatılamadı.","en":"The job writes to central storage but its backup computer did not report HTTPS upload support. Update the program and turn on central upload in its configuration. No new backup was started."},
   "Tarih": {"tr":"Tarih","en":"Date"},
-  "Tarih seç": {"tr":"Tarih seç","en":"Select date"},
+  "Tarih aralığı": {"tr":"Tarih aralığı","en":"Date range"},
   "Önceki ay": {"tr":"Önceki ay","en":"Previous month"},
   "Sonraki ay": {"tr":"Sonraki ay","en":"Next month"},
   "Tarihi temizle": {"tr":"Tarihi temizle","en":"Clear date"},

@@ -98,7 +98,7 @@ describe('run history filters and pagination', () => {
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25, status: 'Failed', jobId: 'job-id', agentId: 'agent-id', from: dateFilterInstant('2026-10-01'), to: dateFilterInstant('2026-10-06', true) })
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(screen.getByRole('button', { name: /^Oluşturulma başlangıcı/ })).toHaveTextContent('Tarih seç')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
   })
 
   it('shows time, job, computer, kind, result, size and duration, with the job opening the run and no raw ids', () => {
@@ -177,7 +177,7 @@ describe('run history URL state', () => {
     mountAt('/?jobId=job-id&agentId=agent-id&trigger=Retry&from=2026-10-01&to=2026-10-06&page=2')
     expect(state.filters.at(-1)).toEqual({ page: 2, pageSize: 25, jobId: 'job-id', agentId: 'agent-id', from: dateFilterInstant('2026-10-01'), to: dateFilterInstant('2026-10-06', true) })
     expect(screen.getAllByRole('button', { name: /^İş/ })[0]).toHaveTextContent('Günlük SQL yedeği')
-    expect(screen.getByRole('button', { name: /^Oluşturulma başlangıcı/ })).toHaveTextContent('1 Eki 2026')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('1 Eki 2026 - 6 Eki 2026')
   })
 
   it('ignores a status, trigger or date that is not a real value instead of sending it to the server', () => {
@@ -193,16 +193,14 @@ describe('run history URL state', () => {
   ])('ignores invalid URL day %s in both date filters', (day) => {
     mountAt(`/?from=${encodeURIComponent(day)}&to=${encodeURIComponent(day)}`)
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25 })
-    expect(screen.getByRole('button', { name: /^Oluşturulma başlangıcı/ })).toHaveTextContent('Tarih seç')
-    expect(screen.getByRole('button', { name: /^Oluşturulma sonu/ })).toHaveTextContent('Tarih seç')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
   })
 
   it.each(['2024-02-29', '2000-02-29'])('uses valid leap day %s from the URL without changing the calendar day', (day) => {
     mountAt(`/?from=${day}&to=${day}`)
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25, from: dateFilterInstant(day), to: dateFilterInstant(day, true) })
-    expect(screen.getByRole('button', { name: /^Oluşturulma başlangıcı/ })).toHaveTextContent(day.slice(0, 4) === '2000' ? '29 Şub 2000' : '29 Şub 2024')
-    expect(screen.getByRole('button', { name: /^Oluşturulma sonu/ })).toHaveTextContent(day.slice(0, 4) === '2000' ? '29 Şub 2000' : '29 Şub 2024')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent(day.slice(0, 4) === '2000' ? '29 Şub 2000 - 29 Şub 2000' : '29 Şub 2024 - 29 Şub 2024')
   })
 
   it('writes every filter and page change to the URL; changing a filter drops the page and clearing empties the URL', async () => {
