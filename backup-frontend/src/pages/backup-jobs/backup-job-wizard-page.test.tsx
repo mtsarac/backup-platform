@@ -67,12 +67,19 @@ async function reach(target: number) {
 }
 async function startManual(agentId?: string) {
   fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-  if (agentId) fireEvent.change(await screen.findByLabelText('Yedekleme bilgisayarı'), { target: { value: agentId } })
+  if (agentId) {
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' }))
+    fireEvent.click(await screen.findByRole('option', { name: /SQL Agent/ }))
+  }
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
 }
 async function revealName() {
   fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
   return screen.findByLabelText('İş adı')
+}
+async function pickComputer(label: RegExp) {
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' }))
+  fireEvent.click(await screen.findByRole('option', { name: label }))
 }
 it('has no axe violations on the source and storage steps', async () => {
   renderPage()
@@ -84,8 +91,7 @@ it('has no axe violations on the source and storage steps', async () => {
 })
 async function fill(target: number) {
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })
-  await screen.findByRole('option', { name: /(?:SQL Agent|SQL Ajanı)/ })
-  fireEvent.change(screen.getByLabelText('Yedekleme bilgisayarı'), { target: { value: 'agent-a' } })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
   fireEvent.change(screen.getByLabelText("SQL Server ana bilgisayarı / veritabanı sunucusu"), { target: { value: 'sql' } })
   fireEvent.change(screen.getByLabelText("Veritabanı"), { target: { value: 'ERP' } })
   next(target)
@@ -142,7 +148,9 @@ describe('iş formu', () => {
     }])
     renderPage()
     await startManual('agent-a')
-    expect(await screen.findByRole('option', { name: 'SQL Agent · Protokol sürümü uyumsuz' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }))
+    expect(await screen.findByRole('option', { name: /SQL Agent.*Protokol sürümü uyumsuz/ })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' }), { key: 'Escape' })
     await fill(3)
     expect(screen.getByText('SQL Agent · Protokol sürümü uyumsuz')).toBeInTheDocument()
     act(() => changeLanguage('en'))
@@ -250,7 +258,7 @@ describe('iş formu', () => {
     next()
     expect(screen.getByLabelText('İş adı')).toHaveAttribute('aria-invalid', 'true')
     expect(document.getElementById('name-error')).toHaveTextContent(/.+/)
-    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a')
+    expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
     expect(document.getElementById('configuration.host-error')).toHaveTextContent(/.+/)
     expect(document.getElementById('configuration.database-error')).toHaveTextContent(/.+/)
     expect(screen.queryByLabelText('Depolama bağlantısı')).not.toBeInTheDocument()
@@ -648,7 +656,7 @@ describe('adım adım sihirbaz', () => {
     expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByLabelText('İş adı')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a'))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent'))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).toHaveFocus())
     expect(screen.getByText('Hangi veritabanını yedekleyeceğiz?', { selector: 'p.sr-only' })).toBeInTheDocument()
   })
@@ -659,7 +667,7 @@ describe('adım adım sihirbaz', () => {
     ] as never)
     renderPage()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    expect(await screen.findByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a')
+    expect(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('Online')
   })
   it('leaves the computer empty and the source closed when several computers are usable', async () => {
     vi.mocked(getAgents).mockResolvedValueOnce([
@@ -668,27 +676,26 @@ describe('adım adım sihirbaz', () => {
     ] as never)
     renderPage()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    expect(await screen.findByLabelText('Yedekleme bilgisayarı')).toHaveValue('')
+    expect(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('')
     expect(screen.queryByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).not.toBeInTheDocument()
   })
   it('resets the later cards when the backup type or the computer changes', async () => {
     vi.mocked(getAgents).mockResolvedValueOnce([
-      { agentId: 'agent-a', hostName: 'A', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
-      { agentId: 'agent-b', hostName: 'B', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
+      { agentId: 'agent-a', hostName: 'Computer A', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
+      { agentId: 'agent-b', hostName: 'Computer B', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
     ] as never)
     renderPage()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    const computer = await screen.findByLabelText('Yedekleme bilgisayarı')
-    fireEvent.change(computer, { target: { value: 'agent-b' } })
+    await pickComputer(/Computer B/)
     fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
     fireEvent.change(await screen.findByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu'), { target: { value: 'sql' } })
     fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
-    fireEvent.change(computer, { target: { value: 'agent-a' } })
+    await pickComputer(/Computer A/)
     expect(screen.getByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu')).toHaveValue('')
     expect(screen.getByLabelText('Veritabanı')).toHaveValue('')
     expect(screen.getByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /Dosya ve klasörler/ }))
-    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('')
     expect(screen.queryByRole('heading', { name: 'Hangi dosya ve klasörleri yedekleyeceğiz?' })).not.toBeInTheDocument()
   })
   it('has no axe violations as the source step reveals', async () => {
@@ -709,6 +716,20 @@ describe('adım adım sihirbaz', () => {
     } finally {
       act(() => changeLanguage('tr'))
     }
+  })
+  it('picks the backup computer with the shared searchable picker', async () => {
+    vi.mocked(getAgents).mockResolvedValueOnce([
+      { agentId: 'agent-a', hostName: 'Agent A', operationalStatus: 'Online', capabilities: [] },
+      { agentId: 'agent-b', hostName: 'Agent B', operationalStatus: 'Online', capabilities: [] },
+    ] as never)
+    renderPage()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    const field = await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' })
+    expect(field).toHaveValue('')
+    fireEvent.click(field)
+    fireEvent.click(await screen.findByRole('option', { name: /Agent B/ }))
+    expect(field).toHaveValue('Agent B')
+    expect(await screen.findByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).toBeInTheDocument()
   })
 
 })

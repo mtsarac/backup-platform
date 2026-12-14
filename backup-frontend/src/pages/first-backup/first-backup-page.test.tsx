@@ -104,13 +104,19 @@ describe('first backup flow', () => {
     mount()
     await user.click(await screen.findByRole('radio', { name: /Dosya ve klasörler/ }))
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
-    fireEvent.change(screen.getByLabelText('Yedekleme bilgisayarı'), { target: { value: 'agent-a' } })
     fireEvent.change(screen.getByLabelText('Dosya kaynağı referansı'), { target: { value: 'documents' } })
     fireEvent.change(screen.getByLabelText('Seçilen dosya ve klasörler'), { target: { value: 'reports/2026' } })
     expect(screen.queryByLabelText('Yedeklenecek dosya ve klasörler')).not.toBeInTheDocument()
     next()
     expect(await screen.findByRole('heading', { name: 'Yedek nereye yazılsın?' })).toBeVisible()
   })
+  it('uses the shared searchable picker for the backup computer', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByRole('combobox', { name: 'Yedekleme bilgisayarı' })).toHaveValue('SQL Agent')
+  })
+
 
   it('offers a local disk from the computer, Google Drive, SFTP and S3 as destination actions', async () => {
     const user = userEvent.setup()

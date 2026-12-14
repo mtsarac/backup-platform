@@ -12,9 +12,9 @@ export interface PickerOption {
   description?: string
 }
 
-export function SearchablePicker({ label, options, value, onChange, selectedLabel, placeholder, disabled, onSearchChange }: {
+export function SearchablePicker({ label, options, value, onChange, selectedLabel, placeholder, disabled, onSearchChange, error }: {
   label: string; options: readonly PickerOption[]; value: string; onChange: (value: string) => void
-  selectedLabel?: string; placeholder?: string; disabled?: boolean; onSearchChange?: (query: string) => void
+  selectedLabel?: string; placeholder?: string; disabled?: boolean; onSearchChange?: (query: string) => void; error?: string
 }) {
   useLanguage()
   const id = useId()
@@ -51,7 +51,7 @@ export function SearchablePicker({ label, options, value, onChange, selectedLabe
     <label id={`${id}-label`} htmlFor={id}>{tx(label)}</label>
     <div className="relative">
       <input ref={input} id={id} role="combobox" aria-expanded={listed} aria-controls={listed ? `${id}-list` : undefined} aria-autocomplete="list" autoComplete="off"
-        aria-activedescendant={activeId}
+        aria-activedescendant={activeId} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
         className={cn(filterControlClass, value && 'pr-11')} disabled={disabled} placeholder={placeholder && tx(placeholder)}
         value={query ?? chosen}
         onFocus={event => event.currentTarget.select()}
@@ -61,6 +61,7 @@ export function SearchablePicker({ label, options, value, onChange, selectedLabe
       {value && !disabled && <button type="button" aria-label={tx("Seçimi temizle")} className="absolute inset-y-0 right-0 flex min-w-8 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
         onClick={() => { onChange(''); close(); input.current?.focus() }}><X aria-hidden="true" className="size-4" /></button>}
     </div>
+    {error && <p id={`${id}-error`} role="alert" className="text-sm text-error">{error}</p>}
     <Popover open={expanded} onOpenChange={next => { if (!next) close() }}>
       <PopoverContent anchor={input} align="start" sideOffset={4} collisionPadding={8} initialFocus={false} finalFocus={false} aria-label={tx(label)}
         className="max-h-64 w-(--anchor-width) max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1">

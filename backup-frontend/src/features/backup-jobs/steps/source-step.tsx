@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { FormGrid, Question } from '@/features/backup-jobs/job-form-fields'
 import { fieldKit, type FieldErrors } from '@/features/backup-jobs/job-field-kit'
 import type { BackupConfiguration } from '@/features/backup-jobs/types'
@@ -117,7 +118,7 @@ export function SourceStep({ form }: { form: JobFormState }) {
   useLanguage()
   const { values, errors, agents, set, setConfiguration } = form
   const { configuration } = values
-  const { text, select } = fieldKit(errors)
+  const { text } = fieldKit(errors)
   const isFiles = configuration.engine === 'file-system'
   const manual = isFiles || values.sourceMode === 'manual'
   const picked = Boolean(form.discovered) && values.selected.length > 0
@@ -154,7 +155,11 @@ export function SourceStep({ form }: { form: JobFormState }) {
       <FormGrid>
         {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
         <div className="min-w-0 space-y-1">
-          {select('agentId', tx('Yedekleme bilgisayarı'), values.agentId, [['', tx('Yedekleme bilgisayarı seçin')], ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [[values.agentId, `${tx('Adsız bilgisayar')} · ${values.agentId}`] as const] : []), ...(agents.data ?? []).map(item => [item.agentId, `${item.hostName ?? tx('Adsız bilgisayar')} · ${statusLabel('agent', item.operationalStatus)}`] as const)], agentId => form.chooseAgent(agentId), true)}
+          <SearchablePicker label={tx('Yedekleme bilgisayarı')} placeholder={tx('Yedekleme bilgisayarı seçin')} value={values.agentId} onChange={agentId => form.chooseAgent(agentId)} error={errors.agentId}
+            options={[
+              ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [{ value: values.agentId, label: tx('Adsız bilgisayar'), description: values.agentId }] : []),
+              ...(agents.data ?? []).map(item => ({ value: item.agentId, label: item.hostName ?? tx('Adsız bilgisayar'), description: statusLabel('agent', item.operationalStatus) })),
+            ]} />
           {agents.isPending && <p role="status" className="text-sm text-muted-foreground">{tx("Bilgisayar listesi yükleniyor…")}</p>}{agents.error && <p role="alert" className="text-sm text-error">{errorMessage(agents.error)}</p>}
         </div>
       </FormGrid>
