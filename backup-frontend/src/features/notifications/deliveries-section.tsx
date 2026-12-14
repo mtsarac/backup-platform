@@ -2,12 +2,8 @@ import { tx, useLanguage } from '@/lib/i18n'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
 import { Section } from '@/components/ui/section'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { DetailList } from './detail-list'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { useNotificationDeliveries } from './hooks'
@@ -48,18 +44,6 @@ export function DeliveriesSection() {
     { key: 'status', header: tx('Durum'), sortable: true, card: 'status', render: delivery => <StatusBadge domain="delivery" status={delivery.status} /> },
     { key: 'attempts', header: tx('Deneme'), sortable: true, render: delivery => delivery.attempts },
     { key: 'errorCode', header: tx('Hata kodu'), wrap: true, render: delivery => delivery.errorCode ?? '-' },
-    {
-      key: 'details', header: tx('Ayrıntılar'), card: 'hidden', wrap: true,
-      render: delivery => <DetailList items={[
-        { label: tx('Gönderim kimliği'), value: delivery.id },
-        { label: tx('Olay kimliği'), value: delivery.eventId },
-        { label: tx('Olay türü'), value: delivery.eventType },
-        { label: tx('Aşama'), value: phaseLabels[delivery.phase] ?? delivery.phase },
-        { label: tx('Önem düzeyi'), value: severityLabels[delivery.severity] ?? delivery.severity },
-        ...(delivery.nextAttemptAt ? [{ label: tx('Sonraki deneme'), value: formatDateTime(delivery.nextAttemptAt) }] : []),
-        ...(delivery.sentAt ? [{ label: tx('Gönderilme zamanı'), value: formatDateTime(delivery.sentAt) }] : []),
-      ]} />,
-    },
   ]
   const all = tx('Tümü')
   const filters: { name: FilterName; label: string; names: Record<string, string> }[] = [
@@ -70,15 +54,27 @@ export function DeliveriesSection() {
 
   return <Section title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>
     <div className="space-y-4">
-      <ListToolbar state={state} label={tx("Gönderim filtreleri")} search={{ label: tx("Gönderim ara"), placeholder: tx("Kanal, hedef veya olay") }} total={data?.totalCount}>
-        {filters.map(({ name, label, names }) => <Field key={name} label={label}>{control =>
-          <Select value={state.filters[name]} onValueChange={value => state.setFilter(name, value ?? '')}>
-            <SelectTrigger {...control}><SelectValue>{(value: string) => names[value]}</SelectValue></SelectTrigger>
-            <SelectContent>{Object.entries(names).map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent>
-          </Select>}
-        </Field>)}
-      </ListToolbar>
       <DataTable
+        toolbar={{
+          search: { value: state.search, onChange: state.setSearch, label: tx("Gönderim ara"), placeholder: tx("Kanal, hedef veya olay") },
+          facets: filters.map(({ name, label, names }) => ({
+            key: name,
+            label,
+            value: state.filters[name],
+            options: Object.entries(names).map(([value, text]) => ({ value, label: text })),
+            onChange: (value: string) => state.setFilter(name, value),
+          })),
+          onClear: state.clear,
+        }}
+        details={delivery => [
+          { label: tx('Gönderim kimliği'), value: delivery.id },
+          { label: tx('Olay kimliği'), value: delivery.eventId },
+          { label: tx('Olay türü'), value: delivery.eventType },
+          { label: tx('Aşama'), value: phaseLabels[delivery.phase] ?? delivery.phase },
+          { label: tx('Önem düzeyi'), value: severityLabels[delivery.severity] ?? delivery.severity },
+          ...(delivery.nextAttemptAt ? [{ label: tx('Sonraki deneme'), value: formatDateTime(delivery.nextAttemptAt) }] : []),
+          ...(delivery.sentAt ? [{ label: tx('Gönderilme zamanı'), value: formatDateTime(delivery.sentAt) }] : []),
+        ]}
         rows={data?.items ?? []}
         columns={columns}
         keyExtractor={delivery => delivery.id}

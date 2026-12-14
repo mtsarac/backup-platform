@@ -53,6 +53,29 @@ describe('DataTable', () => {
     expect(cell).toHaveClass('sticky', 'right-0', 'bg-card', 'text-right')
   })
 
+  it('keeps every desktop row at a fixed 32 px box, including rows with a disabled action', () => {
+    setViewport(true)
+    const cols: Column<Pc>[] = [
+      ...columns,
+      { key: 'actions', card: 'actions', header: 'İşlemler', render: () => <button type="button" disabled>Sil</button> },
+    ]
+    render(<DataTable {...base} columns={cols} rows={[...rows, { id: '3', name: 'Üçüncü' }]} />)
+    const body = screen.getAllByRole('row').slice(1)
+    expect(body).toHaveLength(3)
+    for (const row of body) {
+      expect(row).toHaveClass('h-8')
+      for (const cell of within(row).getAllByRole('cell')) expect(cell).toHaveClass('h-8', 'py-0')
+    }
+  })
+
+  it('puts the table in a focusable, named scroll group', () => {
+    setViewport(true)
+    render(<DataTable {...base} />)
+    const region = screen.getByRole('group', { name: 'Bilgisayarlar' })
+    expect(region).toHaveAttribute('tabindex', '0')
+    expect(region).toHaveClass('min-w-0')
+  })
+
   it('renders cards on a small screen', () => {
     setViewport(false)
     render(<DataTable {...base} />)

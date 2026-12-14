@@ -10,7 +10,6 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 import { QueryState } from '@/components/data/query-state'
 import { ErrorNotice } from '@/components/ui/notice'
 import { linkClass } from '@/components/ui/form-styles'
-import { ListToolbar } from '@/features/lists/list-toolbar'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -63,8 +62,8 @@ export function StorageLayout() {
     </>}
     {failures.length === 0 && failed.data && (failed.data.totalCount > 0 || failedState.filtering) && <Section title={tx('Silinemeyen yedek dosyaları')}>
       <div className="space-y-4">
-        <ListToolbar state={failedState} label={tx('Yedek dosyası filtreleri')} total={failed.data.totalCount} search={{ label: tx('Yedek dosyası ara'), placeholder: tx('İş, veritabanı veya dosya adı') }} />
         <DataTable caption={tx('Silinemeyen yedek dosyaları')} rows={failed.data.items} columns={failedColumns(base)} keyExtractor={artifact => artifact.id} sort={sortProps(failedState)}
+          toolbar={{ search: { value: failedState.search, onChange: failedState.setSearch, label: tx('Yedek dosyası ara'), placeholder: tx('İş, veritabanı veya dosya adı') }, onClear: failedState.clear }}
           emptyMessage={failed.data.totalCount > 0 ? pastLastPageMessage() : tx('Aramanızla eşleşen yedek dosyası yok.')} onClearFilters={failedState.filtering ? failedState.clear : undefined}
           pagination={{ page: failedState.page, pageSize: failedState.pageSize, totalCount: failed.data.totalCount, onPageChange: failedState.setPage, disabled: failed.isFetching }} />
       </div>

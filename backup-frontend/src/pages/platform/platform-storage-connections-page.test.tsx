@@ -72,10 +72,11 @@ describe('platform storage targets list', () => {
     expect(row.getByText('Başarılı')).toBeInTheDocument()
     expect(row.getByText('123 MB')).toBeVisible()
     for (const technical of ['managed', 'conn-central', /3 (?:Replica|Kopya)/]) expect(row.queryByText(technical)).not.toBeInTheDocument()
-    await userEvent.click(row.getByRole('button', { name: 'Teknik ayrıntılar' }))
-    const technicalDialog = within(row.getByRole('region', { name: 'Teknik ayrıntılar' }))
+    await userEvent.click(row.getByRole('button', { name: /Satır işlemleri/ }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
+    const technicalDialog = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
     for (const technical of ['managed', 'conn-central', /3 (?:Replica|Kopya)/]) expect(technicalDialog.getByText(technical)).toBeVisible()
-    expect(technicalDialog.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
+    expect(technicalDialog.getAllByRole('button', { name: /kopyala/i })[0]).toBeInTheDocument()
   })
 
   it('becomes cards on a phone without action buttons and no sideways table', async () => {

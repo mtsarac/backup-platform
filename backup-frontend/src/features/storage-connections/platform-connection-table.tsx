@@ -7,7 +7,6 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { RelativeTime } from '@/components/data/relative-time'
 import { Badge } from '@/components/ui/badge'
-import { TechnicalDetails } from '@/components/ui/technical-details'
 import { platformPaths } from '@/features/platform/paths'
 import { linkClass } from '@/components/ui/form-styles'
 import { ConnectionActions } from './connection-actions'
@@ -33,14 +32,14 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
     { key: 'size', header: tx('Saklanan veri'), render: (row) => <span title={row.storedBytes.toLocaleString(currentLocale())}>{formatBytes(row.storedBytes)}</span> },
     { key: 'createdAt', header: tx('Oluşturulma'), sortable: true, render: (row) => <RelativeTime value={row.createdAt} /> },
     { key: 'secret', card: 'hidden', header: tx('Kimlik bilgisi'), wrap: true, render: (row) => <SecretStatus connection={row} /> },
-    { key: 'technical', header: tx('Teknik ayrıntılar'), selfLabeled: true, wrap: true, render: (row) => <TechnicalDetails items={[
+    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (row: ConnectionView) =>
+      <ConnectionActions menu connection={row} descriptor={providers.find((provider) => provider.providerType === row.providerType)} ops={ops} /> }] : []),
+  ]
+  return <DataTable caption={tx("Depolama hedefleri")} rows={rows} columns={columns} sort={sort} toolbar={toolbar} keyExtractor={(row) => row.id} emptyMessage={emptyMessage} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} emptyAction={emptyAction} pagination={pagination}
+    details={row => [
       { label: tx("Bağlantı kimliği"), value: row.id },
       { label: tx("Kota kapsamı"), value: row.quotaScope },
       { label: tx("Replica"), value: `${row.replicaCount.toLocaleString(currentLocale())} ${tx("Replica")}` },
       { label: tx("Tam boyut (bayt)"), value: row.storedBytes.toLocaleString(currentLocale()) },
-    ]} /> },
-    ...(large ? [{ key: 'actions', card: 'actions' as const, header: tx('İşlemler'), render: (row: ConnectionView) =>
-      <ConnectionActions menu connection={row} descriptor={providers.find((provider) => provider.providerType === row.providerType)} ops={ops} /> }] : []),
-  ]
-  return <DataTable caption={tx("Depolama hedefleri")} rows={rows} columns={columns} sort={sort} toolbar={toolbar} keyExtractor={(row) => row.id} emptyMessage={emptyMessage} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} emptyAction={emptyAction} pagination={pagination} />
+    ]} />
 }
