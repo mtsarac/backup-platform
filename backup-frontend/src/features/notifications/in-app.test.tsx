@@ -141,11 +141,12 @@ describe('in-app notifications', () => {
     expect(screen.getByText(/Paylaşım iptal edildi/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'ProductionDb' }))
     const sheet = await screen.findByRole('dialog', { name: 'Paylaşım oluşturuldu' })
+    expect(screen.queryByRole('dialog', { name: 'Bildirimler' })).not.toBeInTheDocument()
     expect(within(sheet).getByRole('link', { name: 'Paylaşımlara git' })).toHaveAttribute('href', '/tenants/tenant-a/backup-shares')
     expect(within(sheet).getByText('ProductionDb')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Paylaşım oluşturuldu' })).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'ProductionDb' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /Bildirimler/ })).toHaveFocus()
     unmount()
 
     const platformClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -216,10 +217,12 @@ describe('in-app notifications', () => {
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/j/read', { method: 'POST' }))
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Yedekleme başarısız' })).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Bildirimler/ }))
     await user.click(screen.getByRole('button', { name: 'Depo' }))
     const connectionSheet = await screen.findByRole('dialog', { name: 'Depolama kapasitesi kritik' })
     expect(within(connectionSheet).getByRole('link', { name: 'Depolama bağlantısına git' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/conn-1')
     await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /Bildirimler/ }))
     await user.click(await screen.findByRole('button', { name: 'host-1' }))
     const agentSheet = await screen.findByRole('dialog', { name: 'Yedekleme bilgisayarı çevrimdışı' })
     expect(within(agentSheet).getByRole('link', { name: 'Bilgisayara git' })).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-1')
@@ -292,7 +295,7 @@ describe('in-app notifications', () => {
       ['backup_deletion_warning', 'tenant', 'tenant-a', '/tenants/tenant-a/backup-runs'],
       ['test', 'channel', 'chan-1', '/tenants/tenant-a/settings'],
       ['recipient_verification', 'channel', 'chan-2', '/tenants/tenant-a/settings'],
-      ['security_password_changed', 'user_security', 'user-a', '/account/security'],
+      ['security_password_changed', 'user_security', 'user-a', '/tenants/tenant-a/settings/security'],
     ]
     for (const [type, subjectKind, subjectId, href] of cases) {
       records = [{ ...first, id: `id-${type}`, type, subjectName: `Konu ${type}`, tenantId: 'tenant-a', subjectKind, subjectId, severity: 'warning', facts: {} }]
@@ -313,6 +316,7 @@ describe('in-app notifications', () => {
     mount()
     await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
     expect(await screen.findByText('Henüz bildiriminiz yok.')).toBeInTheDocument()
+    expect(screen.getByText('Henüz bildiriminiz yok.').parentElement!.querySelector('svg')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Tümünü okundu işaretle' })).not.toBeInTheDocument()
     unmountAll()
 
