@@ -179,12 +179,12 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
       <div className="space-y-1">
         {searchable ? <SearchablePicker label={tx("Depolama bağlantısı")} value={selectedConnectionId ?? ''} disabled={pending || Boolean(error)} onChange={chooseConnection}
           options={[
-            { value: '', label: defaultOptionLabel(defaultTarget, tx(provider?.displayName ?? primary.storageProvider), defaultReason), description: defaultReason ?? undefined },
-            ...(selectedMissing ? [{ value: primary.storageConnectionId!, label: `${tx("Mevcut bağlantı ·")} ${primary.storageConnectionId} ${tx("· Bağlantı bulunamadı")}` }] : []),
+            { value: '', label: defaultTarget ? connectionDisplayName(defaultTarget) : tx('Varsayılan'), description: [tx(provider?.displayName ?? primary.storageProvider), defaultReason ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') },
+            ...(selectedMissing ? [{ value: primary.storageConnectionId!, label: primary.storageConnectionId!, description: tx('Bağlantı bulunamadı') }] : []),
             ...connections.filter(connection => connection.providerType === primary.storageProvider && !connection.isDefault).map(connection => {
               const descriptor = providers.find(item => item.providerType === connection.providerType)
               const unavailable = connectionUnavailableReason(connection, descriptor)
-              return { value: connection.id, label: [connectionDisplayName(connection), tx(connection.providerDisplayName), pickerOwnership(connection.ownership)].filter(Boolean).join(' · '), description: unavailable ?? tx('Kullanılabilir') }
+              return { value: connection.id, label: connectionDisplayName(connection), description: [tx(connection.providerDisplayName), unavailable ?? tx('Kullanılabilir')].filter(Boolean).join(' · ') }
             }),
           ]} /> : <>
           <label htmlFor="primary-storage-connection" className="block text-sm font-medium text-foreground">{tx("Depolama bağlantısı")}</label>

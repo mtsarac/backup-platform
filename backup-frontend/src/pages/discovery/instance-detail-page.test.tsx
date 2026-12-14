@@ -155,7 +155,7 @@ describe('instance detail page', () => {
     fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Finance' } })
     expect(await screen.findByRole('heading', { name: 'Seçilen kaynak' })).toBeInTheDocument()
     expect(screen.getByText('ERP, CRM')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Yedekleme bilgisayarı')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a')
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
     expect(saveBackupJob).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))

@@ -69,6 +69,7 @@ describe('first backup flow', () => {
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
 
   async function pickDatabases(user: UserEvent, names = [/Muhasebe/]) {
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
     for (const name of names) await user.click(await screen.findByRole('checkbox', { name }))
     await user.click(screen.getByRole('button', { name: /Seçimi uygula/ }))
@@ -77,6 +78,7 @@ describe('first backup flow', () => {
 
   it('has no axe violations on the shared source step', async () => {
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     await screen.findByLabelText('Veritabanı Sunucusu')
     expect(await axeViolations(document.body)).toEqual([])
   })
@@ -84,12 +86,13 @@ describe('first backup flow', () => {
   it('starts at the shared source step, lists found databases unticked, and the live summary omits values not chosen', async () => {
     const user = userEvent.setup()
     mount()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
     expect(await screen.findByRole('checkbox', { name: /Muhasebe/ })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: /CRM/ })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: /master/ })).toBeDisabled()
     const live = within(screen.getByRole('complementary', { name: 'Canlı özet' }))
-    expect(live.queryByText('Bilgisayar')).not.toBeInTheDocument()
+    expect(live.getByText('Bilgisayar')).toBeVisible()
     expect(live.queryByText('Kaynak')).not.toBeInTheDocument()
     await pickDatabases(user)
     expect(live.getByText('Bilgisayar')).toBeVisible()
@@ -112,8 +115,8 @@ describe('first backup flow', () => {
   it('offers a local disk from the computer, Google Drive, SFTP and S3 as destination actions', async () => {
     const user = userEvent.setup()
     mount()
-    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
     await pickDatabases(user)
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
     next()
     await screen.findByRole('heading', { name: 'Yedek nereye yazılsın?' })
     for (const name of ['Yerel disk ekle', 'Google Drive ekle', 'SFTP ekle', 'S3 ekle']) expect(screen.getByRole('button', { name })).toBeVisible()

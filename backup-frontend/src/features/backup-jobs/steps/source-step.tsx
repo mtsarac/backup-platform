@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { RadioField } from '@/components/ui/radio-field'
 import { FormGrid, Question } from '@/features/backup-jobs/job-form-fields'
@@ -101,9 +102,9 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
     <Card className="space-y-3 border-primary/40">
       <div>
         <h3 className="font-medium text-foreground">{tx("Otomatik keşiften seç")} <span className="text-sm font-normal text-muted-foreground">{tx("(önerilen)")}</span></h3>
-        <p className="text-sm text-muted-foreground">{tx("Bilgisayar, veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
+        <p className="text-sm text-muted-foreground">{tx("Veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
       </div>
-      <DiscoverySourcePicker agents={agents.data ?? []} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
+      <DiscoverySourcePicker agents={(agents.data ?? []).filter(item => item.agentId === values.agentId)} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
     </Card>
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" onClick={manual}>{tx("Elle yapılandır")}</Button>
@@ -122,34 +123,51 @@ export function SourceStep({ form }: { form: JobFormState }) {
   const picked = Boolean(form.discovered) && values.selected.length > 0
   const sourceError = sourceErrorKeys.map(key => errors[key]).find(Boolean)
   const group = { configuration, errors, onChange: setConfiguration, agentId: values.agentId, browseSupported: (agents.data ?? []).find(item => item.agentId === values.agentId)?.capabilities?.some(item => item.identifier === FILE_BROWSE_CAPABILITY && item.support === 'Supported') ?? false }
-  function choose(kind: 'database' | 'files') {
-    if (kind === 'files') { if (!isFiles) form.changeEngine('file-system'); set({ sourceMode: 'manual' }) }
-    else if (isFiles) form.changeEngine('mssql')
-  }
+  const kindChosen = values.sourceKind !== null
+  const sourceVisible = kindChosen && Boolean(values.agentId)
+  const sourceTitle = isFiles ? tx('Hangi dosya ve klasörleri yedekleyeceğiz?') : tx('Hangi veritabanını yedekleyeceğiz?')
+  const detailsHeading = useRef<HTMLHeadingElement>(null)
+  const sourceHeading = useRef<HTMLHeadingElement>(null)
+  const shown = useRef({ details: kindChosen, source: sourceVisible })
+  const [announcement, setAnnouncement] = useState('')
+  useEffect(() => {
+    const next = { details: kindChosen, source: sourceVisible }
+    if (next.source && !shown.current.source) { sourceHeading.current?.focus(); setAnnouncement(sourceTitle) }
+    else if (next.details && !shown.current.details) { detailsHeading.current?.focus(); setAnnouncement(tx('Yedekleme işi ve bilgisayar')) }
+    shown.current = next
+  }, [kindChosen, sourceVisible, sourceTitle])
+  useEffect(() => {
+    if (!kindChosen || values.agentId) return
+    const usable = (agents.data ?? []).filter(item => item.operationalStatus === 'Online')
+    if (usable.length === 1) set({ agentId: usable[0]!.agentId })
+  }, [kindChosen, values.agentId, agents.data, set])
   return <>
-    {!picked && <Question title={tx('Neyi yedekleyeceğiz?')} why={tx('Seçiminiz sonraki adımları belirler: veritabanı yedeği veya dosya ve klasör yedeği.')}>
+    <p role="status" className="sr-only">{announcement}</p>
+    <Question title={tx('Neyi yedekleyeceğiz?')} why={tx('Seçiminiz sonraki adımları belirler: veritabanı yedeği veya dosya ve klasör yedeği.')}>
       <div role="radiogroup" aria-label={tx('Yedek türü')} className="grid gap-3 sm:grid-cols-2">
-        <RadioField name="backup-kind" value="database" checked={!isFiles} onChange={() => choose('database')} className="items-start rounded-lg border border-border p-4 font-medium text-foreground" label={<span className="space-y-1"><span className="block">{tx('Veritabanı')}</span><span className="block text-sm font-normal text-muted-foreground">{tx('SQL Server veya PostgreSQL veritabanı')}</span></span>} />
-        <RadioField name="backup-kind" value="files" checked={isFiles} onChange={() => choose('files')} className="items-start rounded-lg border border-border p-4 font-medium text-foreground" label={<span className="space-y-1"><span className="block">{tx('Dosya ve klasörler')}</span><span className="block text-sm font-normal text-muted-foreground">{tx('Bilgisayardaki klasör ve dosyaları ağaçtan seçin')}</span></span>} />
+        <RadioField name="backup-kind" value="database" checked={values.sourceKind === 'database'} onChange={() => form.chooseSourceKind('database')} className="items-start rounded-lg border border-border p-4 font-medium text-foreground" label={<span className="space-y-1"><span className="block">{tx('Veritabanı')}</span><span className="block text-sm font-normal text-muted-foreground">{tx('SQL Server veya PostgreSQL veritabanı')}</span></span>} />
+        <RadioField name="backup-kind" value="files" checked={values.sourceKind === 'files'} onChange={() => form.chooseSourceKind('files')} className="items-start rounded-lg border border-border p-4 font-medium text-foreground" label={<span className="space-y-1"><span className="block">{tx('Dosya ve klasörler')}</span><span className="block text-sm font-normal text-muted-foreground">{tx('Bilgisayardaki klasör ve dosyaları ağaçtan seçin')}</span></span>} />
       </div>
-    </Question>}
-    <Question title={manual ? tx("Yedekleme işi ve bilgisayar") : tx("Yedekleme işi")} why={manual ? tx("İşi listelerde bu adla tanırsınız; yedeği, kaynağa ulaşabilen yedekleme bilgisayarındaki program alır.") : tx("İşi listelerde bu adla tanırsınız.")}>
+      {errors.sourceKind && <p role="alert" className="mt-3 text-sm text-error">{errors.sourceKind}</p>}
+    </Question>
+    {kindChosen && <Question headingRef={detailsHeading} title={tx('Yedekleme işi ve bilgisayar')} why={tx('İşi listelerde bu adla tanırsınız; yedeği, kaynağa ulaşabilen yedekleme bilgisayarındaki program alır.')}>
       <FormGrid>
         {text('name', tx('İş adı'), values.name, name => set({ name }), false, true)}
-        {manual && <div className="min-w-0 space-y-1">
-          {select('agentId', tx('Yedekleme bilgisayarı'), values.agentId, [['', tx('Yedekleme bilgisayarı seçin')], ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [[values.agentId, `${tx('Adsız bilgisayar')} · ${values.agentId}`] as const] : []), ...(agents.data ?? []).map(item => [item.agentId, `${item.hostName ?? tx('Adsız bilgisayar')} · ${statusLabel('agent', item.operationalStatus)}`] as const)], agentId => set({ agentId }), true)}
+        <div className="min-w-0 space-y-1">
+          {select('agentId', tx('Yedekleme bilgisayarı'), values.agentId, [['', tx('Yedekleme bilgisayarı seçin')], ...(values.agentId && !agents.data?.some(item => item.agentId === values.agentId) ? [[values.agentId, `${tx('Adsız bilgisayar')} · ${values.agentId}`] as const] : []), ...(agents.data ?? []).map(item => [item.agentId, `${item.hostName ?? tx('Adsız bilgisayar')} · ${statusLabel('agent', item.operationalStatus)}`] as const)], agentId => form.chooseAgent(agentId), true)}
           {agents.isPending && <p role="status" className="text-sm text-muted-foreground">{tx("Bilgisayar listesi yükleniyor…")}</p>}{agents.error && <p role="alert" className="text-sm text-error">{errorMessage(agents.error)}</p>}
-        </div>}
+        </div>
       </FormGrid>
-    </Question>
-    {manual ? <Question title={isFiles ? tx('Hangi dosya ve klasörleri yedekleyeceğiz?') : tx('Hangi veritabanını yedekleyeceğiz?')} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
-      {!isFiles && <Button type="button" variant="ghost" size="sm" className="mb-4" onClick={() => set({ sourceMode: 'discovery' })}>{tx("Otomatik keşiften seç")}</Button>}
-      {!isFiles && <EngineGroup engine={configuration.engine} onEngine={form.changeEngine} />}
-      {isFiles ? <FileSourceGroup key={configuration.engine} {...group} /> : <DatabaseSourceGroup key={configuration.engine} {...group} />}
-    </Question>
-    : <Question title={tx('Hangi veritabanını yedekleyeceğiz?')} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
-      {picked ? <DiscoveredSource form={form} /> : <DiscoverySourceChoice form={form} />}
-      {sourceError && <p role="alert" className="mt-3 text-sm text-error">{sourceError}</p>}
+    </Question>}
+    {sourceVisible && <Question headingRef={sourceHeading} title={sourceTitle} why={tx('Yedeğin neyi kapsayacağını ve oraya nasıl ulaşılacağını bilmemiz gerekir.')}>
+      {manual ? <>
+        {!isFiles && <Button type="button" variant="ghost" size="sm" className="mb-4" onClick={() => set({ sourceMode: 'discovery' })}>{tx("Otomatik keşiften seç")}</Button>}
+        {!isFiles && <EngineGroup engine={configuration.engine} onEngine={form.changeEngine} />}
+        {isFiles ? <FileSourceGroup key={configuration.engine} {...group} /> : <DatabaseSourceGroup key={configuration.engine} {...group} />}
+      </> : <>
+        {picked ? <DiscoveredSource form={form} /> : <DiscoverySourceChoice form={form} />}
+        {sourceError && <p role="alert" className="mt-3 text-sm text-error">{sourceError}</p>}
+      </>}
     </Question>}
   </>
 }

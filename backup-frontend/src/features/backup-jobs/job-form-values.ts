@@ -8,6 +8,7 @@ export interface JobValues {
   scheduled: boolean; schedule: Schedule; overlap: 'Skip' | 'Queue'; retry: RetryPolicy; retention: RetentionPolicy
   selected: string[]
   sourceMode: 'discovery' | 'manual'
+  sourceKind: 'database' | 'files' | null
 }
 export interface JobDraft { values: JobValues; discovered: DiscoveryInstanceDetail | null; step: JobStep }
 export interface JobPrefill { instance: DiscoveryInstanceDetail; databases: string[] }
@@ -27,6 +28,7 @@ export function initialValues(job?: BackupJob, prefill?: JobPrefill): JobValues 
     configuration: saved ?? (prefill?.databases.length ? discoveredConfiguration(initialConfiguration, prefill.instance, prefill.databases) : initialConfiguration),
     scheduled: job ? Boolean(job.schedule) : true, schedule: job?.schedule ?? initialSchedule, overlap: job?.overlapPolicy ?? 'Skip',
     retry: job?.retryPolicy ?? initialRetry, retention: job?.retention ?? initialRetention, selected: prefill?.databases ?? [], sourceMode: job ? 'manual' : 'discovery',
+    sourceKind: job ? job.configuration.engine === 'file-system' ? 'files' : 'database' : prefill ? 'database' : null,
   }
 }
 

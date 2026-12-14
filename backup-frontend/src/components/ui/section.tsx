@@ -1,9 +1,9 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useId, type ReactNode } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import { cn } from '@/lib/utils'
 
-export function Section({ title, description, actions, children, flush, className, tone = 'default', headingLevel = 2 }: {
-  title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string; tone?: 'default' | 'danger'; headingLevel?: 2 | 3
+export function Section({ title, description, actions, children, flush, className, tone = 'default', headingLevel = 2, headingRef }: {
+  title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string; tone?: 'default' | 'danger'; headingLevel?: 2 | 3; headingRef?: Ref<HTMLHeadingElement>
 }) {
   useLanguage()
   const id = useId()
@@ -11,7 +11,7 @@ export function Section({ title, description, actions, children, flush, classNam
   return <section aria-labelledby={title ? id : undefined} className={cn('min-w-0', tone === 'danger' && 'rounded-lg border border-destructive/30 p-4', className)}>
     {(title || actions) && <div className={cn('flex flex-wrap items-start justify-between gap-6', !flush && 'border-b border-border pb-2')}>
       <div className="min-w-0 space-y-1">
-        {title && <Heading id={id} className="text-lg font-semibold text-foreground">{title}</Heading>}
+        {title && <Heading ref={headingRef} tabIndex={headingRef ? -1 : undefined} id={id} className="text-lg font-semibold text-foreground">{title}</Heading>}
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

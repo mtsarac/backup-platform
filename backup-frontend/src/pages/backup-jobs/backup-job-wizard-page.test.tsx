@@ -58,8 +58,21 @@ async function submit() {
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
 const goTo = (row: string) => fireEvent.click(screen.getByRole('button', { name: `Değiştir: ${row}` }))
 async function reach(target: number) {
-  fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+  const database = await screen.findByRole('radio', { name: /^Veritabanı/ })
+  if (!(database as HTMLInputElement).checked) fireEvent.click(database)
+  await screen.findByLabelText('İş adı')
+  const manual = screen.queryByRole('button', { name: 'Elle yapılandır' })
+  if (manual) fireEvent.click(manual)
   await fill(target)
+}
+async function startManual(agentId?: string) {
+  fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+  if (agentId) fireEvent.change(await screen.findByLabelText('Yedekleme bilgisayarı'), { target: { value: agentId } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+}
+async function revealName() {
+  fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+  return screen.findByLabelText('İş adı')
 }
 it('has no axe violations on the source and storage steps', async () => {
   renderPage()
@@ -128,7 +141,7 @@ describe('iş formu', () => {
       agentVersion: '1', protocolVersion: '0', capabilityRevision: null, osDescription: null, runtimeVersion: null, enrolledAt: null, capabilitiesRevision: null, capabilitiesReportedAt: null, capabilities: [],
     }])
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    await startManual('agent-a')
     expect(await screen.findByRole('option', { name: 'SQL Agent · Protokol sürümü uyumsuz' })).toBeInTheDocument()
     await fill(3)
     expect(screen.getByText('SQL Agent · Protokol sürümü uyumsuz')).toBeInTheDocument()
@@ -233,12 +246,11 @@ describe('iş formu', () => {
   })
   it('adım doğrulaması eksik zorunlu alanlarda İleri düğmesini engeller', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    await startManual()
     next()
     expect(screen.getByLabelText('İş adı')).toHaveAttribute('aria-invalid', 'true')
     expect(document.getElementById('name-error')).toHaveTextContent(/.+/)
-    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveAttribute('aria-invalid', 'true')
-    expect(document.getElementById('agentId-error')).toHaveTextContent(/.+/)
+    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a')
     expect(document.getElementById('configuration.host-error')).toHaveTextContent(/.+/)
     expect(document.getElementById('configuration.database-error')).toHaveTextContent(/.+/)
     expect(screen.queryByLabelText('Depolama bağlantısı')).not.toBeInTheDocument()
@@ -267,9 +279,9 @@ describe('iş formu', () => {
     await reach(1)
     const select = screen.getByLabelText('Depolama bağlantısı')
     await waitFor(() => expect(select).toBeEnabled())
-    expect(select).toHaveValue('Yerel disk · Kullanılabilir')
+    expect(select).toHaveValue('Yerel disk')
     fireEvent.click(select)
-    expect(await screen.findByRole('option', { name: 'Yerel disk · Kullanılabilir' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /Yerel disk.*Kullanılabilir/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Yerel disk · Yerel yedekleme bilgisayarı diski · Kullanılabilir' })).not.toBeInTheDocument()
     fireEvent.keyDown(select, { key: 'Escape' })
     next(2)
@@ -291,7 +303,7 @@ describe('iş formu', () => {
     expect(await screen.findByText(/Yeni iş veya yeni hedef/)).toHaveTextContent('varsayılan seçimi bu engeli aşmaz')
     const connection = screen.getByLabelText('Depolama bağlantısı')
     fireEvent.click(connection)
-    expect(await screen.findByRole('option', { name: /Yerel disk · Devre dışı/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /Yerel disk.*Devre dışı/ })).toBeInTheDocument()
     fireEvent.keyDown(connection, { key: 'Escape' })
     next(2)
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled()
@@ -323,19 +335,20 @@ describe('iş formu', () => {
     await waitFor(() => expect(select).toBeEnabled())
     fireEvent.click(select)
     const list = document.getElementById(`${select.id}-list`)!
-    expect(await within(list).findByRole('option', { name: 'Yerel disk · Kullanılabilir' })).toBeInTheDocument()
+    expect(await within(list).findByRole('option', { name: /Yerel disk.*Kullanılabilir/ })).toBeInTheDocument()
     expect(within(list).queryByRole('option', { name: 'Yerel disk · Yerel yedekleme bilgisayarı diski · Kullanılabilir' })).not.toBeInTheDocument()
     for (const name of [/Kilitli.*Platform kilidi/, /Kapalı.*Devre dışı/]) expect(within(list).getByRole('option', { name })).toBeInTheDocument()
-    expect(within(list).queryByRole('option', { name: /Planlanan|Bilinmeyen|Uyumsuz sahiplik|Managed/ })).not.toBeInTheDocument()
+    expect(within(list).queryByRole('option', { name: /Planlanan|Bilinmeyen|Uyumsuz sahiplik/ })).not.toBeInTheDocument()
     fireEvent.click(within(list).getByRole('option', { name: /Kilitli/ }))
-    expect(select).toHaveValue('Yerel disk · Kullanılabilir')
+    expect(select).toHaveValue('Yerel disk')
     await choose('Depolama sağlayıcısı', /Merkezi/)
     fireEvent.click(select)
     const centralList = document.getElementById(`${select.id}-list`)!
-    expect(await within(centralList).findByRole('option', { name: /Merkezi depolama · Platform yönetimli · Kullanılabilir/ })).toBeInTheDocument()
-    expect(within(centralList).queryByRole('option', { name: /Merkezi depolama · Merkezi yönetilen depolama/ })).not.toBeInTheDocument()
+    expect(await within(centralList).findByRole('option', { name: /Merkezi depolama.*Kullanılabilir/ })).toBeInTheDocument()
+    const centralOption = within(centralList).getByRole('option', { name: /Merkezi depolama/ })
+    expect(centralOption.querySelector('span.block')?.textContent).toBe('Merkezi depolama')
     expect(within(centralList).getAllByRole('option', { name: /Merkezi depolama/ })).toHaveLength(1)
-    expect(within(centralList).getByRole('option', { name: /Uyumsuz sahiplik.*Desteklenmeyen/ })).toBeInTheDocument()
+    expect(within(centralList).getByRole('option', { name: /Uyumsuz sahiplik/ })).toBeInTheDocument()
     expect(within(centralList).queryByRole('option', { name: /Kilitli|Kapalı/ })).not.toBeInTheDocument()
   })
   it('seçilen gerçek kimliği, sağlayıcıyı ve uyumlu yürütme konumunu gönderir', async () => {
@@ -411,7 +424,8 @@ describe('iş formu', () => {
     vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection({ tenantId: 'tenant-b', id: 'b-local', name: 'B Local' })] })
     vi.mocked(getTenantProviders).mockResolvedValue({ items: [catalog[0]!] })
     rerender(page(cache))
-    expect(screen.getByLabelText('İş adı')).toHaveValue('')
+    expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
     await reach(1)
     await waitFor(() => expect(screen.getByLabelText('Depolama bağlantısı')).toBeEnabled())
     expect((screen.getByLabelText('Depolama bağlantısı') as HTMLInputElement).value).toContain('B Local')
@@ -454,35 +468,38 @@ describe('adım adım sihirbaz', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('1 ile 2 arasında bir tam sayı girin.')
     expect(saveBackupJob).not.toHaveBeenCalled()
   })
-  it('starts a new job from discovery: the name, then a ranked choice, with no computer or typed source yet', async () => {
+  it('starts a new job from discovery: only the backup type first, then the name and computer, then the ranked choice', async () => {
     renderPage()
-    expect(screen.getByLabelText('İş adı')).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByLabelText('İş adı')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: /Otomatik keşiften seç/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('Yedekleme bilgisayarı')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Veritabanı')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Depolama bağlantısı')).not.toBeInTheDocument()
   })
   it('points to the manual path when no computer can discover, and asks for a source before moving on', async () => {
     renderPage()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByText(/Otomatik keşfi destekleyen bilgisayar yok/)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP' } })
+    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
     next()
     expect(screen.getByRole('alert')).toHaveTextContent(/Otomatik keşiften bir veritabanı seçin veya kaynağı elle yapılandırın/)
     expect(screen.queryByLabelText('Depolama bağlantısı')).not.toBeInTheDocument()
   })
   it('asks for the name, the computer and the source together on the manual path, and can go back to discovery', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    await startManual()
     expect(screen.getByLabelText('Yedekleme bilgisayarı')).toBeInTheDocument()
     expect(screen.getByLabelText('Veritabanı')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Otomatik keşiften seç' }))
-    expect(screen.queryByLabelText('Yedekleme bilgisayarı')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'PostgreSQL' })).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
   })
   it('offers no port, certificate or job switch, but the transport and SQL sign-in choices, on the manual source', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    await startManual()
     for (const engine of ['Microsoft SQL Server', 'PostgreSQL']) {
       fireEvent.click(screen.getByRole('radio', { name: engine }))
       for (const label of [/Bağlantı noktası/, /sertifika/i, 'İş etkin']) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
@@ -625,6 +642,75 @@ describe('adım adım sihirbaz', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Bilgisayar' }))
     expect(screen.getByLabelText('Yedekleme bilgisayarı')).toBeInTheDocument()
   })
+  it('reveals the source step one card at a time and moves focus with each reveal', async () => {
+    renderPage()
+    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByLabelText('İş adı')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).toHaveFocus())
+    expect(screen.getByText('Hangi veritabanını yedekleyeceğiz?', { selector: 'p.sr-only' })).toBeInTheDocument()
+  })
+  it('preselects the only usable computer even when other computers are listed', async () => {
+    vi.mocked(getAgents).mockResolvedValueOnce([
+      { agentId: 'agent-a', hostName: 'Online', operationalStatus: 'Online', capabilities: [] },
+      { agentId: 'agent-b', hostName: 'Offline', operationalStatus: 'Offline', capabilities: [] },
+    ] as never)
+    renderPage()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByLabelText('Yedekleme bilgisayarı')).toHaveValue('agent-a')
+  })
+  it('leaves the computer empty and the source closed when several computers are usable', async () => {
+    vi.mocked(getAgents).mockResolvedValueOnce([
+      { agentId: 'agent-a', hostName: 'A', operationalStatus: 'Online', capabilities: [] },
+      { agentId: 'agent-b', hostName: 'B', operationalStatus: 'Online', capabilities: [] },
+    ] as never)
+    renderPage()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    expect(await screen.findByLabelText('Yedekleme bilgisayarı')).toHaveValue('')
+    expect(screen.queryByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).not.toBeInTheDocument()
+  })
+  it('resets the later cards when the backup type or the computer changes', async () => {
+    vi.mocked(getAgents).mockResolvedValueOnce([
+      { agentId: 'agent-a', hostName: 'A', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
+      { agentId: 'agent-b', hostName: 'B', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
+    ] as never)
+    renderPage()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
+    const computer = await screen.findByLabelText('Yedekleme bilgisayarı')
+    fireEvent.change(computer, { target: { value: 'agent-b' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
+    fireEvent.change(await screen.findByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu'), { target: { value: 'sql' } })
+    fireEvent.change(screen.getByLabelText('Veritabanı'), { target: { value: 'ERP' } })
+    fireEvent.change(computer, { target: { value: 'agent-a' } })
+    expect(screen.getByLabelText('SQL Server ana bilgisayarı / veritabanı sunucusu')).toHaveValue('')
+    expect(screen.getByLabelText('Veritabanı')).toHaveValue('')
+    expect(screen.getByRole('heading', { name: 'Hangi veritabanını yedekleyeceğiz?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /Dosya ve klasörler/ }))
+    expect(screen.getByLabelText('Yedekleme bilgisayarı')).toHaveValue('')
+    expect(screen.queryByRole('heading', { name: 'Hangi dosya ve klasörleri yedekleyeceğiz?' })).not.toBeInTheDocument()
+  })
+  it('has no axe violations as the source step reveals', async () => {
+    renderPage()
+    expect(await axeViolations(document.body)).toEqual([])
+    fireEvent.click(screen.getByRole('radio', { name: /^Veritabanı/ }))
+    await screen.findByLabelText('İş adı')
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+  it('reveals the same cards in English', async () => {
+    act(() => changeLanguage('en'))
+    try {
+      renderPage()
+      expect(screen.getByRole('heading', { name: 'What are we backing up?' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: /^Database/ }))
+      expect(await screen.findByRole('heading', { name: 'Backup job and computer' })).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Which database should we back up?' })).toBeInTheDocument())
+    } finally {
+      act(() => changeLanguage('tr'))
+    }
+  })
+
 })
 describe('kaydedilmemiş değişiklik uyarısı', () => {
   const unload = () => {
@@ -640,7 +726,7 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
   })
   it('warns the browser once data was entered in the wizard, and asks before cancelling', async () => {
     renderPage()
-    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'Half done' } })
+    fireEvent.change(await revealName(), { target: { value: 'Half done' } })
     expect(unload()).toBe(true)
     fireEvent.click(screen.getByRole('link', { name: 'Vazgeç' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Kaydedilmemiş değişiklikler atılsın mı?' })
@@ -654,7 +740,7 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
   })
   it.each(['/tenants/tenant-a/backup-jobs/new'])('guards internal links from %s, retaining values on stay and resuming the requested destination on discard', async route => {
     renderPage(route)
-    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Keep this value' } })
+    fireEvent.change(await revealName(), { target: { value: 'Keep this value' } })
     fireEvent.click(screen.getByRole('link', { name: 'Computers' }))
     let dialog = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Vazgeç' }))
@@ -673,7 +759,7 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const router = makeRouter(route, ['/tenants/tenant-a/agents', route])
     render(<QueryClientProvider client={cache}><RouterProvider router={router} /></QueryClientProvider>)
-    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'Keep on back' } })
+    fireEvent.change(await revealName(), { target: { value: 'Keep on back' } })
     await act(async () => { await router.navigate(-1) })
     let dialog = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Vazgeç' }))
@@ -687,11 +773,11 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
     expect(await screen.findByText('Computer list')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/tenants/tenant-a/agents')
     await act(async () => { await router.navigate(1) })
-    expect(await screen.findByLabelText('İş adı')).not.toHaveValue('Keep on back')
+    expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
   })
   it.each(['/tenants/tenant-a/backup-jobs/new'])('allows clean internal navigation from %s without confirmation', async route => {
     renderPage(route)
-    await screen.findByLabelText('İş adı')
+    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Computers' }))
     expect(await screen.findByText('Computer list')).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -715,8 +801,8 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
     await submit()
     expect(await screen.findByText('Job listesi')).toBeInTheDocument()
     await act(async () => { await router.navigate(-1) })
-    await screen.findByLabelText('İş adı')
     expect(unload()).toBe(false)
+    await revealName()
     fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'Unsaved after returning' } })
     expect(unload()).toBe(true)
     fireEvent.click(screen.getByRole('link', { name: 'Computers' }))

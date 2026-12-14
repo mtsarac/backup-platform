@@ -42,6 +42,7 @@ beforeEach(() => {
   vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
 })
 async function reachOptionsStep() {
+  fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Elle yapılandır' }))
   fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'ERP backup' } })
   await screen.findByRole('option', { name: /(?:SQL Agent|SQL Ajanı)/ })

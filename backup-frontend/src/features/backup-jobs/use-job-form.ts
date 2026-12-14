@@ -70,6 +70,25 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     set({ configuration: next.configuration, selected: [] })
     setResults({})
   }
+  function chooseSourceKind(kind: 'database' | 'files') {
+    if (values.sourceKind === kind) return
+    const engine = kind === 'files' ? 'file-system' : 'mssql'
+    if (engine !== configuration.engine) {
+      const next = switchEngine(configuration, engines.current, engine)
+      engines.current = next.memory
+      set({ configuration: next.configuration })
+    }
+    setDiscovered(null)
+    if (kind === 'files') set({ sourceMode: 'manual' })
+    set({ sourceKind: kind, agentId: '', selected: [] })
+    setResults({})
+  }
+  function chooseAgent(agentId: string) {
+    if (agentId === values.agentId) return
+    setDiscovered(null)
+    set({ agentId, selected: [], configuration: resetSource(configuration) })
+    setResults({})
+  }
   function applyDiscovery(instance: DiscoveryInstanceDetail, databases: string[]) {
     setDiscovered(instance)
     set({ agentId: instance.agentId, configuration: discoveredConfiguration(configuration, instance, databases), selected: databases })
@@ -149,7 +168,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   }, [clientErrors])
 
   return {
-    job, tenantId, listPath, saved, values, restart, set, setConfiguration, changeEngine, applyDiscovery, clearDiscovery, discovered, prefillInstanceId: prefill?.instance.id,
+    job, tenantId, listPath, saved, values, restart, set, setConfiguration, changeEngine, chooseSourceKind, chooseAgent, applyDiscovery, clearDiscovery, discovered, prefillInstanceId: prefill?.instance.id,
     agents, agent: agents.data?.find(item => item.agentId === values.agentId),
     picker: { connections: connectionItems, providers: providerItems, pending: pickerPending, error: pickerError, existingTarget, onRefresh: refreshConnections },
     cannotSave, results, failedCount: Object.values(results).filter(value => value !== 'ok').length,
