@@ -238,7 +238,7 @@ internal sealed class AgentWorld : IAsyncDisposable
         await context.SaveChangesAsync();
     }
 
-    public Task EntitleAsync(Tenant tenant) => ManagedService.ManagedServiceTestSupport.GrantLegacyUnlimitedAsync(Database, tenant.Id);
+    public Task EntitleAsync(Tenant tenant) => ManagedService.ManagedServiceTestSupport.GrantUnlimitedAsync(Database, tenant.Id);
 
     public async Task<BrowserSession> SignInAsync(Account account, System.Net.CookieContainer? cookies = null)
     {

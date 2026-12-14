@@ -236,12 +236,6 @@ describe('platform tenant detail', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('?tab=summary')
   })
 
-  it('sends an old storage-computers link to the storage section', async () => {
-    mount('storage-computers')
-    expect(await screen.findByRole('tab', { name: 'Depolama', selected: true })).toBeInTheDocument()
-    await waitFor(() => expect(connectionApi.getPlatformTenantConnections).toHaveBeenCalled())
-  })
-
   it('manages the plan only on the subscription tab and the quota only on the storage tab', async () => {
     mount()
     expect(await screen.findByRole('heading', { name: 'Acme A.Ş.' })).toBeInTheDocument()
@@ -398,7 +392,7 @@ describe('platform tenant detail', () => {
       makeConnection({ permissions: { ...noPermissions, canSetQuotaScope: true, canToggle: true } }),
     ] })
     vi.mocked(connectionApi.createPlatformConnection).mockResolvedValue(makeManaged())
-    mount('storage-computers')
+    mount('storage')
     expect(await screen.findByRole('heading', { name: 'Depolama bağlantıları' })).toBeInTheDocument()
     expect(connectionApi.getPlatformTenantConnections).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal))
     const managedHeading = (await screen.findAllByText('Merkezi depolama')).find(el => el.tagName === 'SPAN')!
@@ -425,7 +419,7 @@ describe('platform tenant detail', () => {
 
   it('shows the authorization state for the connections section on 403', async () => {
     vi.mocked(connectionApi.getPlatformTenantConnections).mockRejectedValue(new ApiError(403))
-    mount('storage-computers')
+    mount('storage')
     expect(await screen.findByRole('heading', { name: 'Depolama bağlantıları' })).toBeInTheDocument()
     expect(await screen.findByText('Bu alan için yetkiniz yok')).toBeInTheDocument()
   })

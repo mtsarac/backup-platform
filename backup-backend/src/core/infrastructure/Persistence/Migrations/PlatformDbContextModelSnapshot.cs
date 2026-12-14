@@ -401,10 +401,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
-                    b.Property<Guid?>("LegacyAccessId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("SupportSessionId");
-
                     b.Property<string>("SealKeyId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -429,10 +425,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("At", "Id");
-
-                    b.HasIndex("LegacyAccessId", "At")
-                        .HasDatabaseName("ix_audit_events_support_session")
-                        .HasFilter("\"SupportSessionId\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "At");
 

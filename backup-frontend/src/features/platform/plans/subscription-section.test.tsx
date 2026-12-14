@@ -8,7 +8,7 @@ import { changeLanguage } from '@/lib/i18n/runtime'
 import { setViewport } from '@/test/viewport'
 import * as api from '../api'
 import { paged, renderPlatform } from '../test-utils'
-import { legacyPlan, makePlan, makeSubscription } from './test-fixtures'
+import { systemPlan, makePlan, makeSubscription } from './test-fixtures'
 import { SubscriptionSection } from './subscription-section'
 import type { Subscription } from './types'
 
@@ -52,7 +52,7 @@ async function pickPlan(dialog: HTMLElement, name: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(api.getPlans).mockResolvedValue(paged([five, fifty, legacyPlan]))
+  vi.mocked(api.getPlans).mockResolvedValue(paged([five, fifty, systemPlan]))
   serve(active)
 })
 
@@ -131,10 +131,10 @@ describe('subscription summary', () => {
   })
 
   it('shows unlimited and system-assigned migration subscriptions', async () => {
-    serve(makeSubscription({ planName: 'Legacy Unlimited', planStorageLimitBytes: null, effectiveStorageLimit: { unlimited: true, bytes: null, source: 'plan' }, assignedByUserId: null, assignedByDisplayName: null }))
+    serve(makeSubscription({ planName: 'Sistem Planı', planStorageLimitBytes: null, effectiveStorageLimit: { unlimited: true, bytes: null, source: 'plan' }, assignedByUserId: null, assignedByDisplayName: null }))
     mount()
     const region = await section()
-    expect(await region.findByText('Legacy Unlimited')).toBeVisible()
+    expect(await region.findByText('Sistem Planı')).toBeVisible()
     await userEvent.click(region.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
     expect(within(region.getByRole('region', { name: 'Teknik ayrıntılar' })).getByText(/Sistem \(geçiş\)/)).toBeVisible()
   })
@@ -236,10 +236,10 @@ describe('assign and change plan', () => {
     fireEvent.change(picker, { target: { value: 'Kurum' } })
     await waitFor(() => expect(api.getPlans).toHaveBeenLastCalledWith({ enabled: 'true', search: 'Kurum', page: 1, pageSize: 100 }, expect.any(AbortSignal)))
     expect(await screen.findByRole('option', { name: /Kurumsal 50/ })).toHaveTextContent('50 GB')
-    expect(screen.queryByRole('option', { name: /Legacy Unlimited/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Sistem Planı/ })).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Sistem planlarını göster' }))
     fireEvent.click(picker)
-    expect(await screen.findByRole('option', { name: /Legacy Unlimited/ })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: /Sistem Planı/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('option', { name: /Kurumsal 50/ }))
     expect(picker).toHaveValue('Kurumsal 50')
     vi.mocked(api.assignSubscriptionPlan).mockResolvedValue({ outcome: 'assigned', subscription: makeSubscription({ planId: 'plan-50', planName: 'Kurumsal 50' }), previousSubscriptionId: null })
@@ -264,7 +264,7 @@ describe('assign and change plan', () => {
     expect(corporate).toHaveTextContent('çalışma alanı')
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Sistem planlarını göster' }))
     fireEvent.click(picker)
-    const legacy = await screen.findByRole('option', { name: /Legacy Unlimited/ })
+    const legacy = await screen.findByRole('option', { name: /Sistem Planı/ })
     expect(legacy).toHaveTextContent('Sistem planı')
     expect(legacy).toHaveTextContent('Sınırsız')
   })

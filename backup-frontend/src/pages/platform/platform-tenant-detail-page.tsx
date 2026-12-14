@@ -45,7 +45,6 @@ const tabs = [
   { value: 'computers', get label() { return tx("Yedekleme bilgisayarları") } },
   { value: 'security', get label() { return tx("Güvenlik") } },
 ] as const
-const legacyStorageTab = 'storage-computers'
 const tenantMembershipMessage = () => tx('Tenant kurtarma anahtarını yalnızca bu çalışma alanının üyeleri görüntüleyebilir ve yönetebilir; platform yöneticisi yetkisi bunu kapsamaz.')
 type TabValue = (typeof tabs)[number]['value']
 
@@ -126,7 +125,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
   const large = useLargeScreen()
   const { get, update } = useUrlParams()
   const requested = get('tab')
-  const tab: TabValue = tabs.find((item) => item.value === (requested === legacyStorageTab ? 'storage' : requested))?.value ?? 'summary'
+  const tab: TabValue = tabs.find((item) => item.value === requested)?.value ?? 'summary'
   return <div className="space-y-6">
     <Tabs label={tx("Tenant bölümleri")} idPrefix="tenant" value={tab} items={tabs} onChange={(value) => update({ tab: value })} />
     <div role="tabpanel" id={`tenant-panel-${tab}`} aria-labelledby={`tenant-tab-${tab}`} className="space-y-6">

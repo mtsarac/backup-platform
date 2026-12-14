@@ -8,8 +8,7 @@ INSERT INTO plans ("Id", "Name", "NormalizedName", "Enabled", "StorageLimitBytes
 VALUES ('61ff8c7d-5cf1-5b91-8be8-a9e25d5f53ea', '1 GB', '1 gb', TRUE, 1000000000, NULL, 1, FALSE, NULL, now(), now()),
        ('a6a9a7d1-293a-5ec9-a30f-603428c86559', '5 GB', '5 gb', TRUE, 5000000000, NULL, 1, FALSE, NULL, now(), now()),
        ('16aeeb9a-192d-518f-861c-fd3e417ca8ec', '10 GB', '10 gb', TRUE, 10000000000, NULL, 1, FALSE, NULL, now(), now()),
-       ('bd58c99e-3efa-5c02-920c-b54e1230f3e6', '20 GB', '20 gb', TRUE, 20000000000, NULL, 1, FALSE, NULL, now(), now()),
-       ('f31c79cf-c393-53c2-969d-90bcf0f63ef7', 'Legacy Unlimited', 'legacy unlimited', TRUE, NULL, NULL, 1, TRUE, 'legacy_unlimited', now(), now());
+       ('bd58c99e-3efa-5c02-920c-b54e1230f3e6', '20 GB', '20 gb', TRUE, 20000000000, NULL, 1, FALSE, NULL, now(), now());
 
 CREATE FUNCTION public.backup_attempt_terminal_guard() RETURNS trigger
     LANGUAGE plpgsql
