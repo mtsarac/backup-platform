@@ -169,6 +169,14 @@ describe('Backup computers list', () => {
     expect(screen.getByRole('link', { name: 'Computer 01' })).toBeInTheDocument()
   })
 
+  it('shows the job count and protection summary per computer', async () => {
+    vi.mocked(jobsApi.getBackupJobs).mockResolvedValue([{ id: 'job-1', name: 'Muhasebe', agentId: 'agent-a', enabled: true, agentRevoked: false, schedule: { enabled: true }, lastRun: null, createdAt: '2026-10-01T00:00:00Z', nextOccurrenceAt: null, configuration: { engine: 'mssql', database: 'ERP', host: 'db', port: 1433 } }] as never)
+    vi.mocked(backupsApi.getBackups).mockResolvedValue({ items: [{ id: 'run-1', completedAt: '2026-10-05T00:00:00Z' }], totalCount: 1, page: 1, pageSize: 1 } as never)
+    mount(<ClientsPage />)
+    const row = (await screen.findByRole('link', { name: 'SQL-01' })).closest('tr')!
+    expect(within(row).getByText('Korunuyor')).toBeInTheDocument()
+  })
+
   it('has no detectable accessibility violations on the computers list', async () => {
     const { container } = mount(<ClientsPage />)
     await screen.findByRole('link', { name: 'SQL-01' })
@@ -188,6 +196,14 @@ it('opens a section from the URL and loads only the active tab', async () => {
 
 describe('Backup computer page', () => {
   const openTab = async (name: string) => userEvent.click(await screen.findByRole('tab', { name }))
+
+  it('shows and edits the computer upload limit', async () => {
+    vi.mocked(uploadApi.getUploadBandwidth).mockResolvedValue({ minimumBytesPerSecond: 100000, maximumBytesPerSecond: 1_250_000_000, tenant: { bytesPerSecond: null, profileId: null }, agents: [{ agentId: 'agent-a', bytesPerSecond: 500_000_000, profileId: null }], jobs: [] })
+    mount(<ClientDetailPage />, '/tenants/tenant-a/agents/agent-a')
+    expect(await screen.findByText(/Mbit\/sn/)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Sınırı değiştir' }))
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName(/SQL-01/)
+  })
 
   it('has no detectable accessibility violations on the computer tabs', async () => {
     vi.mocked(fileBrowseApi.createFileBrowse).mockResolvedValue({ status: 'completed', entries: [] } as never)

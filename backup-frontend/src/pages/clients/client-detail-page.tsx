@@ -98,7 +98,7 @@ function AgentOverview({ agent, tenantId }: { agent: Agent; tenantId: string }) 
   } })
   return <>
     {agent.status === 'Active' && agent.connectivity === 'offline' && <Notice tone="warning">{tx('Bu bilgisayar çevrimdışı; yedeklemeler bilgisayar yeniden bağlanana kadar çalışmaz. Bilgisayarın açık olduğunu ve yedekleme programının çalıştığını kontrol edin.')}</Notice>}
-    <Section title={tx('Bilgisayar bilgileri')}>
+    <Section title={tx('Bilgisayar bilgileri')} className="rounded-lg border border-border p-4">
       <Facts columns={3}>
         <Fact label={tx('Platform')}>{agent.platform ?? '-'}</Fact>
         <Fact label={tx('Yedekleme programı sürümü')}>{agent.agentVersion ?? '-'}</Fact>
@@ -129,7 +129,7 @@ function BandwidthSection({ agentId, name }: { agentId: string; name: string }) 
   const data = useUploadBandwidth()
   const [editing, setEditing] = useState(false)
   const current = data.data?.agents.find(item => item.agentId === agentId)?.bytesPerSecond ?? null
-  return <Section title={tx('Yükleme hız sınırı')} description={tx('Bu bilgisayardan yapılan yüklemeler için üst sınır.')}
+  return <Section title={tx('Yükleme hız sınırı')} description={tx('Bu bilgisayardan yapılan yüklemeler için üst sınır.')} className="rounded-lg border border-border p-4"
     actions={large && data.data ? <Button variant="outline" onClick={() => setEditing(true)}>{tx('Sınırı değiştir')}</Button> : undefined}>
     <p className="text-sm text-foreground">{data.isPending ? tx('Yükleniyor…') : current === null ? tx('Sınırsız') : formatBandwidth(current)}</p>
     {editing && data.data && <LimitDialog target={{ scope: 'agent', id: agentId }} name={name} current={current} minimum={data.data.minimumBytesPerSecond} maximum={data.data.maximumBytesPerSecond} onClose={() => setEditing(false)} />}

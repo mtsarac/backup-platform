@@ -3749,4 +3749,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Korunuyor": {"tr":"Korunuyor","en":"Protected"},
   "İş yok": {"tr":"İş yok","en":"No jobs"},
   "İş sayısı": {"tr":"İş sayısı","en":"Job count"},
+  "Klasörler": {"tr":"Klasörler","en":"Folders"},
+  "Kapat: {0}": {"tr":"Kapat: {0}","en":"Close: {0}"},
+  "Kapat: {0} klasörü": {"tr":"Kapat: {0} klasörü","en":"Close: {0} folder"},
+  "Aç: {0}": {"tr":"Aç: {0}","en":"Open: {0}"},
 }

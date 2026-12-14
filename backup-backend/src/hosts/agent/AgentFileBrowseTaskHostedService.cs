@@ -20,7 +20,7 @@ internal sealed class AgentFileBrowseHandler(BackupPlatform.BackupProviders.File
                 FileBrowseEntry[] entries = browser.Roots.Where(root => root.IsAvailable)
                     .Select(root => new FileBrowseEntry
                     {
-                        Name = root.DisplayName, RelativePath = root.Reference, IsDirectory = true
+                        Name = root.DisplayName, RelativePath = root.Reference, IsDirectory = true, FullPath = root.FullPath
                     }).ToArray();
                 return Task.FromResult(new FileBrowseCompletion { Succeeded = true, Entries = entries });
             }

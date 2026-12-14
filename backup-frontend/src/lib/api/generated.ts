@@ -13582,6 +13582,7 @@ export interface components {
             isSymbolicLink?: boolean;
             /** Format: int64 */
             sizeBytes?: null | number;
+            fullPath?: null | string;
         };
         FileBrowseStatus: {
             /** Format: uuid */

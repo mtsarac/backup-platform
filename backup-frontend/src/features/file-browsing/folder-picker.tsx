@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { Folder } from 'lucide-react'
+import { ChevronRight, Folder } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
-import { Select } from '@/components/ui/text-input'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { QueryState } from '@/components/data/query-state'
-import { joinAbsolutePath, rootAbsolutePath } from './folder-path'
+import { cn } from '@/lib/utils'
+import { joinAbsolutePath } from './folder-path'
 import { useFileBrowse } from './hooks'
+import type { FileBrowseEntry } from './types'
 
+const rootLabel = (entry: FileBrowseEntry) => entry.name === 'Computer' ? tx('Bilgisayar') : entry.name ?? entry.relativePath ?? ''
 
 export function FolderPicker({ agentId, isWindows, onPick }: {
   agentId: string
@@ -17,52 +19,65 @@ export function FolderPicker({ agentId, isWindows, onPick }: {
 }) {
   useLanguage()
   const [reference, setReference] = useState('')
-  const [currentPath, setCurrentPath] = useState('')
+  const [selected, setSelected] = useState<string | null>(null)
   const roots = useFileBrowse(agentId, { roots: true }, Boolean(agentId))
-  const listing = useFileBrowse(agentId, { reference, relativePath: currentPath }, Boolean(agentId) && Boolean(reference))
   const rootEntries = roots.data?.status === 'completed' ? roots.data.entries ?? [] : []
-  const rootName = rootEntries.find(item => item.relativePath === reference)?.name ?? reference
-  const rootAbsolute = rootAbsolutePath(reference, isWindows)
-  const absolute = rootAbsolute === null ? null : joinAbsolutePath(rootAbsolute, currentPath, isWindows)
-  const segments = currentPath ? currentPath.split('/') : []
-  const folders = (listing.data?.entries ?? []).filter(item => item.isDirectory && !item.isSymbolicLink)
+  const root = rootEntries.find(entry => entry.relativePath === reference)
+  const rootPath = root?.fullPath ?? ''
   return <div className="space-y-3">
-    <Field id="disk-folder-root" label={tx('Klasörün bulunduğu kaynak')}>
-      {control => <Select {...control} value={reference} disabled={roots.isPending} onChange={event => { setReference(event.target.value); setCurrentPath('') }}>
-        <option value="">{tx('Kaynak seçin')}</option>
-        {rootEntries.map(root => <option key={root.relativePath} value={root.relativePath ?? ''}>{root.name}</option>)}
-      </Select>}
-    </Field>
+    <SearchablePicker label={tx('Klasörün bulunduğu kaynak')} placeholder={tx('Kaynak seçin')} disabled={roots.isPending}
+      options={rootEntries.map(entry => ({ value: entry.relativePath ?? '', label: rootLabel(entry) }))}
+      value={reference} onChange={value => { setReference(value); setSelected(null) }} />
     {roots.isPending && <p role="status" className="text-sm text-muted-foreground">{tx('Kaynaklar yükleniyor…')}</p>}
     {roots.data?.status === 'failed' && <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>}
-    {reference && rootAbsolute === null && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
-    {reference && <>
-      <nav aria-label={tx('Konum')} className="flex flex-wrap items-center gap-1 text-sm">
-        <Button type="button" variant="ghost" size="sm" onClick={() => setCurrentPath('')}>{rootName}</Button>
-        {segments.map((segment, index) => {
-          const prefix = segments.slice(0, index + 1).join('/')
-          return <span key={prefix} className="flex items-center gap-1">
-            <span aria-hidden="true" className="text-muted-foreground">/</span>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setCurrentPath(prefix)}>{segment}</Button>
-          </span>
-        })}
-      </nav>
+    {root && !rootPath && <Notice tone="warning">{tx('Bu kaynağın tam yolu bilinmiyor; disk için bu klasör seçilemez.')}</Notice>}
+    {root && rootPath && <div role="tree" aria-label={tx('Klasörler')} className="max-h-80 overflow-y-auto rounded-lg border border-border p-1">
+      <TreeFolder agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={root.relativePath ?? ''} relativePath="" name={rootLabel(root)} depth={0} selected={selected} onSelect={setSelected} />
+    </div>}
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="button" variant="outline" disabled={!selected} onClick={() => onPick(selected)}>{tx('Bu klasörü seç')}</Button>
+      {selected && <code className="min-w-0 break-words text-sm text-muted-foreground">{selected}</code>}
+    </div>
+  </div>
+}
+
+function TreeFolder({ agentId, isWindows, rootPath, reference, relativePath, name, depth, selected, onSelect }: {
+  agentId: string
+  isWindows: boolean
+  rootPath: string
+  reference: string
+  relativePath: string
+  name: string
+  depth: number
+  selected: string | null
+  onSelect: (path: string) => void
+}) {
+  useLanguage()
+  const [expanded, setExpanded] = useState(false)
+  const listing = useFileBrowse(agentId, { reference, relativePath }, expanded)
+  const fullPath = joinAbsolutePath(rootPath, relativePath, isWindows)
+  const folders = (listing.data?.entries ?? []).filter(entry => entry.isDirectory && !entry.isSymbolicLink)
+  const label = relativePath ? tx('Kapat: {0}', { '0': name }) : tx('Kapat: {0} klasörü', { '0': name })
+  const open = relativePath ? tx('Aç: {0}', { '0': name }) : tx('Aç: {0} klasörü', { '0': name })
+  return <div role="treeitem" aria-expanded={expanded} aria-selected={selected === fullPath}>
+    <div className="flex min-h-9 items-center gap-1" style={{ paddingLeft: depth * 16 }}>
+      <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={expanded ? label : open} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        <ChevronRight aria-hidden="true" className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
+      </Button>
+      <button type="button" onClick={() => onSelect(fullPath)} className={cn('flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted', selected === fullPath && 'bg-muted font-medium')}>
+        <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 break-words">{name}</span>
+      </button>
+    </div>
+    {expanded && <div role="group" className="space-y-0.5">
       <QueryState isPending={listing.isPending} error={listing.error} onRetry={() => void listing.refetch()}>
         {listing.data?.status === 'failed'
           ? <Notice tone="warning">{tx('Klasörler listelenemedi. Bilgisayarın çevrimiçi olduğundan emin olun.')}</Notice>
-          : <div className="space-y-1">
-              {folders.length === 0 && <p className="text-sm text-muted-foreground">{tx('Bu klasörde alt klasör yok.')}</p>}
-              {folders.map(folder => <div key={folder.relativePath} className="flex min-h-11 items-center gap-2">
-                <Folder aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span className="min-w-0 flex-1 break-words text-sm">{folder.name}</span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setCurrentPath(folder.relativePath ?? '')}>{tx('Aç')}</Button>
-              </div>)}
-            </div>}
+          : folders.length === 0
+            ? <p className="py-1 text-sm text-muted-foreground" style={{ paddingLeft: (depth + 1) * 16 }}>{tx('Bu klasörde alt klasör yok.')}</p>
+            : folders.map(folder => <TreeFolder key={folder.relativePath} agentId={agentId} isWindows={isWindows} rootPath={rootPath} reference={reference}
+                relativePath={folder.relativePath ?? ''} name={folder.name ?? folder.relativePath ?? ''} depth={depth + 1} selected={selected} onSelect={onSelect} />)}
       </QueryState>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" disabled={absolute === null} onClick={() => onPick(absolute)}>{tx('Bu klasörü seç')}</Button>
-        {absolute && <code className="min-w-0 break-words text-sm text-muted-foreground">{absolute}</code>}
-      </div>
-    </>}
+    </div>}
   </div>
 }
