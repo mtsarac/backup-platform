@@ -124,13 +124,12 @@ describe('run detail controls and attention', () => {
     renderDetail()
     expect(screen.getByText('Veritabanı').closest('div')).toHaveTextContent('Uygulama')
     expect(screen.getByText('Yedekleme bilgisayarı').closest('div')).toHaveTextContent('SQL ajanı')
-    expect(screen.getByText('Başlangıç', { selector: 'dt' }).closest('div')?.querySelector('time')).toHaveAttribute('dateTime', run.startedAt)
+    expect(screen.getByText('Başlangıç', { selector: 'dt' }).closest('div')).toHaveTextContent(formatDateTime(run.startedAt))
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    const output = within(screen.getByRole('region', { name: '1. deneme çıktıları' }))
-    expect(output.getByText(formatBytes(4096))).toBeInTheDocument()
-    expect(output.queryByText('Uygulama')).not.toBeInTheDocument()
-    expect(output.queryByText('SQL ajanı')).not.toBeInTheDocument()
-    expect(output.queryByText('Yedekleme bilgileri')).not.toBeInTheDocument()
+    expect(screen.getByText(formatBytes(4096))).toBeInTheDocument()
+    expect(screen.queryByText('Uygulama')).not.toBeInTheDocument()
+    expect(screen.queryByText('SQL ajanı')).not.toBeInTheDocument()
+    expect(screen.queryByText('Yedekleme bilgileri')).not.toBeInTheDocument()
   })
 
   it('keeps the retry deadline with the recovery notice instead of repeating it in technical details', () => {
@@ -252,18 +251,18 @@ describe('run detail controls and attention', () => {
     state.query.data = run
     const view = renderDetail()
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    expect(screen.getByText('1. deneme · Elle yeniden deneme')).toBeInTheDocument()
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
-    expect(screen.getByText('Yedek oluşturuluyor')).toBeInTheDocument()
+    expect(screen.getByText('1. deneme')).toBeInTheDocument()
+    expect(screen.getByText('%0')).toBeInTheDocument()
     expect(screen.queryByText('attempt-id')).not.toBeInTheDocument()
     expect(screen.queryByText('run-id')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByText('Elle yeniden deneme')).toBeInTheDocument()
     run.attempts[0]!.progressPercent = null
     run.attempts[0]!.trigger = 'AutomaticRetry'
     view.rerender(<MemoryRouter><BackupDetailPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    expect(screen.getByText('1. deneme · Otomatik yeniden deneme')).toBeInTheDocument()
-    expect(screen.getByText('İlerleme: Yüzde bildirilmedi')).toBeInTheDocument()
-    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow')
+    expect(screen.getByText('Yüzde bildirilmedi')).toBeInTheDocument()
   })
 
   it.each(runStatuses)('visibly distinguishes %s with eligible controls', async (status) => {
@@ -300,10 +299,11 @@ describe('run detail controls and attention', () => {
     expect(screen.queryByText('Elle başlatıldı')).not.toBeInTheDocument()
     await userEvent.click(within(region).getByRole('button', { name: 'Teknik ayrıntılar' }))
     const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
-    for (const label of ['Yedekleme denemesi kimliği', 'Tetikleyici', 'Planlanan zaman', 'Deneme sayısı', 'Veritabanı motoru']) expect(details.getByText(`${label}:`)).toBeInTheDocument()
+    for (const label of ['Yedekleme denemesi kimliği', 'Planlanan zaman', 'Deneme sayısı', 'Veritabanı motoru']) expect(details.getByText(`${label}:`)).toBeInTheDocument()
+    expect(details.getAllByText('Tetikleyici:').length).toBeGreaterThan(0)
     expect(details.getByText('run-id')).toBeInTheDocument()
     expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
-    expect(details.getByText('Elle başlatıldı')).toBeInTheDocument()
+    expect(details.getAllByText('Elle başlatıldı').length).toBeGreaterThan(0)
     expect(screen.queryByRole('tab', { name: 'Zamanlama ve politika' })).not.toBeInTheDocument()
   })
 

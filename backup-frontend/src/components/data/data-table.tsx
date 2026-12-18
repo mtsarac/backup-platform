@@ -151,7 +151,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map(header => (
               <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)} className={headClass(source(header.column.id))}>
-                {source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : source(header.column.id).header}
+                {source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : <span className="block truncate">{source(header.column.id).header}</span>}
               </TableHead>
             ))}
           </TableRow>

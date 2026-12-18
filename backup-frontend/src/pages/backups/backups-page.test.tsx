@@ -121,7 +121,7 @@ describe('run history filters and pagination', () => {
     expect(row.getByText('Yedekleme')).toBeInTheDocument()
     expect(row.getByText('SQL ajanı')).toBeInTheDocument()
     expect(screen.getAllByRole('row')[1]!.querySelector('time')?.textContent).toMatch(/\d{1,2} Eki 2026 \d{2}:\d{2}/)
-    expect(screen.getAllByRole('row')[1]!.querySelector('time')?.getAttribute('title')).toMatch(/önce|sonra/)
+    expect(screen.getAllByRole('row')[1]!.querySelector('time')?.getAttribute('title')).toBeNull()
     expect(screen.queryByText('job-id')).not.toBeInTheDocument()
     expect(screen.queryByText('agent-id')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()

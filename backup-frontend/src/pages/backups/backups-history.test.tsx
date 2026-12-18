@@ -87,7 +87,7 @@ beforeEach(() => {
 afterEach(() => changeLanguage('tr'))
 
 describe('backup history list', () => {
-  it('shows one flat newest-first list with the absolute date and time in the row, relative time as tooltip', async () => {
+  it('shows one flat newest-first list with one absolute date and time format in the rows', async () => {
     const { container } = render(<MemoryRouter><BackupsPage /></MemoryRouter>)
     await screen.findByRole('button', { name: 'UygulamaDB' })
     for (const name of ['Tarih', 'Başlık', 'Bilgisayar', 'Tür', 'Durum', 'Boyut', 'Süre']) {
@@ -103,7 +103,7 @@ describe('backup history list', () => {
     expect(rows[0]).toHaveTextContent('3 dk 0 sn')
     const time = rows[0]!.querySelector('time')
     expect(time?.textContent).toMatch(/\d{1,2} Eki 2026 \d{2}:\d{2}/)
-    expect(time?.getAttribute('title')).toMatch(/önce|sonra|ay|s[au]at/i)
+    expect(time?.getAttribute('title')).toBeNull()
     expect(rows[1]!.querySelector('time')?.textContent).toMatch(/\d{1,2} Eki 2026 \d{2}:\d{2}/)
     expect(rows[1]).toHaveTextContent('Günlük SQL yedeği')
     expect(rows[1]).toHaveTextContent('Yedekleme')

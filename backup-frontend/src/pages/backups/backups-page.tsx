@@ -2,7 +2,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
-import { formatBytes, formatDateTime, formatDuration, formatRelativeTime } from '@/lib/format'
+import { formatBytes, formatDateTime, formatDuration } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -66,7 +66,7 @@ export function BackupsPage() {
   const listError = history.error
   const listPending = history.isPending
   const columns: Column<HistoryEntry>[] = [
-    { key: 'createdAt', sortable: true, header: tx('Tarih'), wrap: true, render: (entry) => <time dateTime={entry.at} title={formatRelativeTime(entry.at)}>{formatDateTime(entry.at)}</time> },
+    { key: 'createdAt', sortable: true, header: tx('Tarih'), wrap: true, render: (entry) => <time dateTime={entry.at}>{formatDateTime(entry.at)}</time> },
     { key: 'jobName', sortable: true, card: 'title', header: tx('Başlık'), wrap: true, render: (entry) => <Button type="button" variant="link" size="sm" className="h-auto justify-start whitespace-normal text-left" onClick={() => navigate(entry.kind === 'backup' ? `/tenants/${tenantId}/backup-runs/${entry.id}${search}` : `/tenants/${tenantId}/restores/${entry.id}`)}>{entry.title}</Button> },
     { key: 'computer', header: tx('Bilgisayar'), wrap: true, render: (entry) => entry.computer },
     { key: 'kind', header: tx('Tür'), render: (entry) => <Badge>{entry.kind === 'backup' ? tx('Yedekleme') : tx('Geri yükleme')}</Badge> },

@@ -1568,7 +1568,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Son ilerleme": {"tr":"Son ilerleme","en":"Latest progress"},
   "Otomatik yeniden denemeye uygun (politika sınırları içinde).": {"tr":"Otomatik yeniden denemeye uygun (politika sınırları içinde).","en":"Eligible for automatic retry (within policy limits)."},
   "Otomatik yeniden denemeye uygun değil; elle yeniden deneme ayrı bir işlemdir.": {"tr":"Otomatik yeniden denemeye uygun değil; elle yeniden deneme ayrı bir işlemdir.","en":"Not eligible for automatic retry; a manual retry is a separate operation."},
-  "{0}. deneme çıktıları": {"tr":"{0}. deneme çıktıları","en":"Attempt {0} outputs"},
   "Planlanan zaman": {"tr":"Planlanan zaman","en":"Scheduled time"},
   "Planlama gecikmesi": {"tr":"Planlama gecikmesi","en":"Scheduling delay"},
   "Yeniden deneme durumu": {"tr":"Yeniden deneme durumu","en":"Retry status"},
@@ -3785,4 +3784,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Dosya işlemleri": {"tr":"Dosya işlemleri","en":"File operations"},
   "Çoğaltma bilgisi yok.": {"tr":"Çoğaltma bilgisi yok.","en":"No replication information."},
   "Geri yükleme testi için yedek dosyası yok.": {"tr":"Geri yükleme testi için yedek dosyası yok.","en":"There is no backup file to test a restore with."},
+  "Deneme sayfaları": {"tr":"Deneme sayfaları","en":"Attempt pages"},
+  "Deneme, durum veya aşama": {"tr":"Deneme, durum veya aşama","en":"Attempt, status or stage"},
+  "Hedef veya durum": {"tr":"Hedef veya durum","en":"Destination or status"},
+  "Hedef kaydı bulunamadı.": {"tr":"Hedef kaydı bulunamadı.","en":"No destination record found."},
 }
