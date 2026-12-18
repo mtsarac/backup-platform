@@ -100,7 +100,7 @@ export function AgentDatabases({ agentId, supported }: { agentId: string; suppor
           sort={sortProps(state)} filtering={state.filtering}
           emptyMessage={tx('Bu bilgisayarda henüz veritabanı bulunamadı.')} noResultsMessage={tx('Aramanızla eşleşen veritabanı yok.')}
           onClearFilters={state.filtering ? state.clear : undefined}
-          toolbar={rows.length > 0 ? { search: { value: state.search, onChange: state.setSearch, label: tx('Veritabanı ara'), placeholder: tx('Veritabanı adı') }, facets, onClear: state.clear } : undefined}
+          toolbar={rows.length > 0 || state.filtering ? { search: { value: state.search, onChange: state.setSearch, label: tx('Veritabanı ara'), placeholder: tx('Veritabanı adı') }, facets, onClear: state.clear } : undefined}
           pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Veritabanı sayfaları') }} />
       </QueryState>}
   </Section>

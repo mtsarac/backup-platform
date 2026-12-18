@@ -25,8 +25,7 @@ function pageItems(page: number, lastPage: number): (number | 'gap')[] {
 export function Pagination({ page, pageSize, totalCount, onPageChange, pageSizeOptions, onPageSizeChange, disabled = false, label = tx('Sayfalama') }: PaginationProps) {
   useLanguage()
   const lastPage = pageCount(totalCount, pageSize)
-  if (totalCount === 0) return null
-  const from = (page - 1) * pageSize + 1
+  const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
   const to = Math.min(page * pageSize, totalCount)
   const size = onPageSizeChange && pageSizeOptions && <div className="flex items-center gap-2">
     <span className="text-muted-foreground">{tx('Sayfa boyutu')}</span>

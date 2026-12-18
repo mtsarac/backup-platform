@@ -78,7 +78,7 @@ export function PlatformQuotaPoliciesPage() {
     <Notice tone="info" title={tx("Sonlu paketlerde kapsam ve uygulama modu limiti gevşetmez")}>{tx("Sonlu paketi olan çalışma alanlarında tüm depolama hedefleri sayılır ve limit her zaman engelleyicidir. Bu politika ayarları yalnızca sınırsız paketlerin kullanım hesabını belirler.")}</Notice>
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <>
       <DataTable caption={tx("Kota politikaları")} rows={list.rows} columns={columns} sort={sortProps(state)} keyExtractor={(policy) => policy.policyId}
-        toolbar={policies.length > 0 ? toolbar : undefined} rowActions={rowActions} rowActionsLabel={(policy) => policy.name} details={details}
+        toolbar={policies.length > 0 || state.filtering ? toolbar : undefined} rowActions={rowActions} rowActionsLabel={(policy) => policy.name} details={details}
         isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
         emptyMessage={policies.length === 0 ? tx("Tanımlı kota politikası bulunamadı.") : tx("Aramayla eşleşen kayıt yok.")}
         emptyAction={large && empty ? newPolicy : undefined}

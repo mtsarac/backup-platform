@@ -135,9 +135,11 @@ describe('DataTable', () => {
     expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
   })
 
-  it('renders no pager when there are no records', () => {
+  it('keeps the pager, with both page buttons disabled, when there are no records', () => {
     render(<DataTable {...base} rows={[]} pagination={{ page: 1, pageSize: 2, totalCount: 0, onPageChange: vi.fn() }} />)
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Önceki' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
   })
 })
 
@@ -247,5 +249,106 @@ describe('DataTable rows', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
     await userEvent.click(await screen.findByRole('option', { name: '50' }))
     expect(onPageSizeChange).toHaveBeenCalledWith(50)
+  })
+})
+
+describe('DataTable toolbar resilience', () => {
+  const many: Column<Pc>[] = [
+    { key: 'name', header: 'Ad', render: pc => pc.name },
+    { key: 'city', header: 'Şehir', render: () => 'Ankara' },
+    { key: 'team', header: 'Takım', render: () => 'Depo' },
+  ]
+
+  it('keeps the column chooser and restores a column after hiding down to one', async () => {
+    setViewport(true)
+    render(<DataTable {...base} columns={many} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Şehir' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Takım' }))
+    expect(screen.getByRole('button', { name: 'Sütunlar' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Şehir' }))
+    expect(screen.getByRole('columnheader', { name: 'Şehir' })).toBeInTheDocument()
+  })
+
+  it('keeps every toolbar control and the pager at zero results', async () => {
+    setViewport(true)
+    const clear = vi.fn()
+    render(<DataTable {...base} columns={many} rows={[]} filtering onClearFilters={clear} toolbar={{
+      search: { value: 'abc', onChange: vi.fn(), label: 'Ara' },
+      facets: [{ key: 'status', label: 'Durum', value: 'online', onChange: vi.fn(), options: [{ value: '', label: 'Tümü' }, { value: 'online', label: 'Çevrimiçi' }] }],
+      extra: <button type="button">Aralık</button>,
+      onClear: clear,
+    }} pagination={{ page: 1, pageSize: 25, totalCount: 0, onPageChange: vi.fn(), pageSizeOptions: [10, 25], onPageSizeChange: vi.fn() }} />)
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Durum/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Aralık' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sütunlar' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(clear).toHaveBeenCalled()
+  })
+
+  it('clears a chosen facet and keeps every control', async () => {
+    setViewport(true)
+    function FilterHost() {
+      const [value, setValue] = useState('online')
+      return <DataTable {...base} columns={many} rows={[]} filtering toolbar={{
+        facets: [{ key: 'status', label: 'Durum', value, onChange: setValue, options: [{ value: '', label: 'Tümü' }, { value: 'online', label: 'Çevrimiçi' }] }],
+        onClear: () => setValue(''),
+      }} />
+    }
+    render(<FilterHost />)
+    await userEvent.click(screen.getByRole('button', { name: /Durum: Çevrimiçi/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Tümü' }))
+    expect(screen.getByRole('button', { name: 'Durum' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sütunlar' })).toBeInTheDocument()
+  })
+
+  it('changes the page size and back without losing the active filters', async () => {
+    setViewport(true)
+    function PagedHost() {
+      const [size, setSize] = useState(25)
+      return <DataTable {...base} toolbar={{
+        search: { value: 'abc', onChange: vi.fn(), label: 'Ara' },
+        facets: [{ key: 'status', label: 'Durum', value: 'online', onChange: vi.fn(), options: [{ value: '', label: 'Tümü' }, { value: 'online', label: 'Çevrimiçi' }] }],
+        onClear: vi.fn(),
+      }} pagination={{ page: 1, pageSize: size, totalCount: 40, onPageChange: vi.fn(), pageSizeOptions: [10, 25, 50], onPageSizeChange: setSize }} />
+    }
+    render(<PagedHost />)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '50' }))
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toHaveValue('abc')
+    expect(screen.getByRole('button', { name: /Durum: Çevrimiçi/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(await screen.findByRole('option', { name: '25' }))
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toHaveValue('abc')
+    expect(screen.getByRole('button', { name: /Durum: Çevrimiçi/ })).toBeInTheDocument()
+  })
+
+  it('keeps the pager and toolbar usable from several pages down to zero results', () => {
+    setViewport(true)
+    const toolbar = { active: true, onClear: vi.fn(), facets: [{ key: 'status', label: 'Durum', value: 'online', onChange: vi.fn(), options: [{ value: '', label: 'Tümü' }, { value: 'online', label: 'Çevrimiçi' }] }] }
+    const pagination = { onPageChange: vi.fn(), pageSizeOptions: [10, 25, 50], onPageSizeChange: vi.fn() }
+    const { rerender } = render(<DataTable {...base} toolbar={toolbar} pagination={{ ...pagination, page: 3, pageSize: 2, totalCount: 6 }} />)
+    expect(screen.getByRole('navigation')).toBeInTheDocument()
+    rerender(<DataTable {...base} toolbar={toolbar} pagination={{ ...pagination, page: 1, pageSize: 2, totalCount: 2 }} />)
+    expect(screen.getByRole('button', { name: 'Sonraki' })).toBeDisabled()
+    rerender(<DataTable {...base} rows={[]} toolbar={toolbar} pagination={{ ...pagination, page: 1, pageSize: 2, totalCount: 0 }} />)
+    expect(screen.getByRole('navigation')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Durum/ })).toBeInTheDocument()
+  })
+
+  it('stays read-only at a phone width', () => {
+    setViewport(false)
+    render(<DataTable {...base} toolbar={{
+      search: { value: '', onChange: vi.fn(), label: 'Ara' },
+      facets: [{ key: 'status', label: 'Durum', value: '', onChange: vi.fn(), options: [{ value: '', label: 'Tümü' }] }],
+      onClear: vi.fn(),
+    }} />)
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sütunlar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Durum/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Bilgisayarlar' })).toBeInTheDocument()
   })
 })

@@ -267,7 +267,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
   return (
     <div className="space-y-4">
-      {large && (toolbar || (columnVisibility && rows.length > 0)) && <Toolbar toolbar={toolbar ? { ...toolbar, onClear: rows.length > 0 ? toolbar.onClear : undefined } : {}} columns={allColumns} hidden={hidden} onToggle={key => setHidden(current => ({ ...current, [key]: !current[key] }))} />}
+      {large && (toolbar || columnVisibility) && <Toolbar toolbar={toolbar ? { ...toolbar, onClear: rows.length > 0 ? toolbar.onClear : undefined } : {}} columns={columns} hidden={hidden} onToggle={key => setHidden(current => ({ ...current, [key]: !current[key] }))} />}
       {selection && selected.length > 0 && <Card as="div" tone="subtle" padding="none" role="region" aria-label={tx('Seçilenler')} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
         <span className="font-medium text-foreground">{tx('{0} seçildi', { '0': selected.length })}</span>
         {selection.actions}

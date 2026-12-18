@@ -73,7 +73,7 @@ export function PlatformTenantsPage() {
           toolbar={toolbar}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={emptyMessage} emptyAction={empty ? newTenant : undefined} onClearFilters={state.filtering ? state.clear : undefined}
-          pagination={data?.totalCount ? { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching } : undefined} />}
+          pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }} />}
     {creating && <CreateTenantDialog onClose={() => setCreating(false)} onCreated={setCreated} />}
   </div>
 }
