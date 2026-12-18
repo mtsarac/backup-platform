@@ -187,10 +187,10 @@ describe('discovery page', () => {
       expect(rescanDiscoveryAgent).toHaveBeenCalledTimes(1)
     })
     it.each([
-      ['queued', { scanState: 'Requested' as const }],
-      ['just finished', { lastScanAt: new Date().toISOString() }],
+      ['queued', () => ({ scanState: 'Requested' as const })],
+      ['just finished', () => ({ lastScanAt: new Date().toISOString() })],
     ])('does not request another scan on reload while the previous one is %s', async (_, status) => {
-      vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus(status)] })
+      vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus(status())] })
       mount(added)
       await waitFor(() => expect(getDiscoveryAgents).toHaveBeenCalled())
       await screen.findByRole('region', { name: 'SQL Agent' })
