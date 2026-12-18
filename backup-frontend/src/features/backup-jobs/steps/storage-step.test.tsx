@@ -47,7 +47,7 @@ function mount(form: JobFormState) {
 beforeEach(() => vi.resetAllMocks())
 
 describe('StorageStep destination dialogs', () => {
-  it('adds a local disk created for the selected computer and selects it', async () => {
+  it('replaces the primary destination with a local disk created for the selected computer', async () => {
     const { form, setConfiguration, onRefresh } = makeForm()
     mount(form)
     await userEvent.click(screen.getByRole('button', { name: 'Yerel disk ekle' }))
@@ -55,8 +55,8 @@ describe('StorageStep destination dialogs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'diski oluştur' }))
     expect(onRefresh).toHaveBeenCalled()
     const configuration = setConfiguration.mock.calls.at(-1)?.[0]
-    expect(configuration.destinations.at(-1)).toMatchObject({ storageProvider: 'local', storageConnectionId: 'disk-new', storageExecutionLocation: 'Agent', isPrimary: true })
-    expect(configuration.destinations[0].isPrimary).toBe(false)
+    expect(configuration.destinations).toHaveLength(1)
+    expect(configuration.destinations[0]).toMatchObject({ storageProvider: 'local', storageConnectionId: 'disk-new', storageExecutionLocation: 'Agent', isPrimary: true })
   })
 
   it('opens the connection form in place and closes it once the connection is added', async () => {
@@ -67,7 +67,8 @@ describe('StorageStep destination dialogs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'bağlantıyı oluştur' }))
     expect(screen.queryByTestId('connection-dialog')).not.toBeInTheDocument()
     const configuration = setConfiguration.mock.calls.at(-1)?.[0]
-    expect(configuration.destinations.at(-1)).toMatchObject({ storageProvider: 'sftp', storageConnectionId: 'conn-new', storageExecutionLocation: 'Backend', isPrimary: true })
+    expect(configuration.destinations).toHaveLength(1)
+    expect(configuration.destinations[0]).toMatchObject({ storageProvider: 'sftp', storageConnectionId: 'conn-new', storageExecutionLocation: 'Backend', isPrimary: true })
   })
 
   it('keeps the add buttons disabled for a local disk until a computer is selected', () => {
