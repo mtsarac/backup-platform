@@ -1,6 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { StableText } from '@/components/ui/stable-text'
 
 interface PaginationProps {
   page: number
@@ -27,8 +28,8 @@ export function Pagination({ page, pageSize, totalCount, onPageChange, pageSizeO
   const lastPage = pageCount(totalCount, pageSize)
   const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
   const to = Math.min(page * pageSize, totalCount)
-  const size = onPageSizeChange && pageSizeOptions && <div className="flex items-center gap-2">
-    <span className="text-muted-foreground">{tx('Sayfa boyutu')}</span>
+  const size = onPageSizeChange && pageSizeOptions && <div className="flex w-40 items-center gap-2">
+    <StableText text={tx('Sayfa boyutu')} className="text-muted-foreground" />
     <Select value={String(pageSize)} onValueChange={value => { if (value) onPageSizeChange(Number(value)) }}>
       <SelectTrigger className="w-20" aria-label={tx('Sayfa boyutu')}><SelectValue>{(value: string) => value}</SelectValue></SelectTrigger>
       <SelectContent>{pageSizeOptions.map(option => <SelectItem key={option} value={String(option)}>{option}</SelectItem>)}</SelectContent>

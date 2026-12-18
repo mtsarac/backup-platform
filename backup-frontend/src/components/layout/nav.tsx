@@ -18,7 +18,7 @@ function Brand({ icon: Icon, title, caption, compact }: { icon: ComponentType<{ 
   useLanguage()
   return <div className="flex items-center gap-3">
     <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Icon aria-hidden="true" className="size-4" /></span>
-    {!compact && <span className="min-w-0 leading-tight"><span className="block font-semibold text-foreground">{title}</span><span className="block text-xs text-muted-foreground">{caption}</span></span>}
+    {!compact && <span className="min-w-0 leading-tight"><span className="block truncate font-semibold text-foreground">{title}</span><span className="block truncate text-xs text-muted-foreground">{caption}</span></span>}
   </div>
 }
 
@@ -37,7 +37,7 @@ function SidebarContent({ brand, label, groups, footer, onClose, collapsed = fal
           const active = isActive(item, pathname)
           return <li key={item.to}>
             <Link to={item.to} onClick={onClose} aria-current={active ? 'page' : undefined} title={collapsed ? tx(item.label) : undefined}
-              className={cn('flex min-h-control items-center gap-3 rounded-lg text-body transition-colors', collapsed ? 'justify-center px-0' : 'px-3', active ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground' : 'text-foreground hover:bg-sidebar-accent')}>
+              className={cn('flex w-full min-h-control items-center gap-3 rounded-lg text-body transition-colors', collapsed ? 'justify-center px-0' : 'px-3', active ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground' : 'text-foreground hover:bg-sidebar-accent')}>
               <item.icon className={cn('size-4 shrink-0', active ? 'text-sidebar-accent-foreground' : 'text-muted-foreground')} /><span className={collapsed ? 'sr-only' : 'min-w-0 truncate'}>{tx(item.label)}</span>
             </Link>
           </li>
