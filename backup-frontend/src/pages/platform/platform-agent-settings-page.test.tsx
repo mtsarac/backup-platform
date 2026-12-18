@@ -82,4 +82,23 @@ describe('PlatformAgentSettingsPage', () => {
     renderPlatform(<PlatformAgentSettingsPage />, { user: tenantOwner })
     expect(await screen.findByRole('alert')).toHaveTextContent('Bu alan yalnızca platform yöneticileri içindir.')
   })
+
+  it('shows the saved values after a reload', async () => {
+    const saved = { ...sampleSettings, serverUrl: 'https://saved.example.com', enrollmentTokenLifetimeMinutes: 60 }
+    vi.mocked(api.updateAgentSettings).mockResolvedValue(saved)
+    vi.mocked(api.getAgentSettings).mockResolvedValueOnce(sampleSettings).mockResolvedValue(saved)
+    const user = userEvent.setup()
+    const { unmount } = renderPlatform(<PlatformAgentSettingsPage />)
+    const serverInput = await screen.findByLabelText('Sunucu HTTPS adresi')
+    await user.clear(serverInput)
+    await user.type(serverInput, 'https://saved.example.com')
+    await user.clear(screen.getByLabelText('Kayıt anahtarının geçerlilik süresi (dakika)'))
+    await user.type(screen.getByLabelText('Kayıt anahtarının geçerlilik süresi (dakika)'), '60')
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await screen.findByText('Yedekleme bilgisayarı ayarları kaydedildi.')
+    unmount()
+    renderPlatform(<PlatformAgentSettingsPage />)
+    expect(await screen.findByDisplayValue('https://saved.example.com')).toBeVisible()
+    expect(screen.getByDisplayValue('60')).toBeVisible()
+  })
 })

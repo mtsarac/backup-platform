@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { CheckField } from '@/components/ui/check-field'
 import { Field } from '@/components/ui/field'
@@ -54,10 +54,12 @@ function SecretControl({ label, transport, onSet, onClear }: {
     <h3 className="text-sm font-semibold text-foreground">{tx("Kimlik bilgileri")}</h3>
     <p className="text-sm text-muted-foreground">{transport.hasSecret ? tx("{0}: kayıtlı. Kayıtlı değer geri okunamaz.", { "0": label }) : tx("{0}: ayarlanmadı.", { "0": label })}</p>
     <form onSubmit={submit} className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1 basis-48"><SecretField label={tx("Yeni {0}", { "0": label })} value={secret.value} onChange={secret.set} /></div>
-        <Button type="submit" variant="outline" disabled={!secret.value || onSet.isPending}>{onSet.isPending ? tx('Kaydediliyor…') : tx('Ayarla')}</Button>
-        {transport.hasSecret && <Button type="button" variant="outline" disabled={onClear.isPending} onClick={() => { onSet.reset(); onClear.reset(); setConfirmClear(true) }}>{tx("Temizle")}</Button>}
+      <div className="grid items-end gap-4 sm:grid-cols-2">
+        <SecretField label={tx("Yeni {0}", { "0": label })} value={secret.value} onChange={secret.set} />
+        <div className="flex flex-wrap items-end gap-2">
+          <Button type="submit" variant="outline" disabled={!secret.value || onSet.isPending}>{onSet.isPending ? tx('Kaydediliyor…') : tx('Ayarla')}</Button>
+          {transport.hasSecret && <Button type="button" variant="outline" disabled={onClear.isPending} onClick={() => { onSet.reset(); onClear.reset(); setConfirmClear(true) }}>{tx("Temizle")}</Button>}
+        </div>
       </div>
       {Boolean(error) && <ErrorNotice error={error} />}
     </form>
@@ -75,6 +77,7 @@ const blank = (text: string) => text.trim() || null
 
 export function EmailTransportCard({ transport }: { transport: EmailTransport }) {
   useLanguage()
+  const formId = useId()
   const save = useUpdateEmailTransport()
   const setSecret = useSetEmailSecret()
   const clearSecret = useClearEmailSecret()
@@ -94,10 +97,10 @@ export function EmailTransportCard({ transport }: { transport: EmailTransport })
   }
 
   const status = verdict(transport, tx('E-posta'))
-  return <Section title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
+  return <Section title={tx("E-posta (SMTP)")} description={tx("Tenant e-posta bildirimleri bu SMTP sunucusu üzerinden gönderilir.")} headerClassName="flex-nowrap" actions={<span className="flex items-center gap-2 whitespace-nowrap"><StatusBadge level={status.level}>{status.label}</StatusBadge><Button type="submit" form={formId} disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button></span>}>
     <div className="space-y-6">
     <p className="text-sm text-foreground">{status.sentence}</p>
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("E-posta aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={tx("Gönderen adresi")}>{(control) => <TextInput {...control} value={fromAddress} onChange={(event) => setFromAddress(event.target.value)} />}</Field>
@@ -115,7 +118,6 @@ export function EmailTransportCard({ transport }: { transport: EmailTransport })
       {!valid && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için sunucu, geçerli bir bağlantı noktası ve gönderen adresi gerekir. Sunucu bilgileri “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("E-posta aktarımı kaydedildi.")}</Notice>}
-      <Button type="submit" disabled={save.isPending || !valid}>{save.isPending ? tx('Kaydediliyor…') : tx('E-posta ayarlarını kaydet')}</Button>
     </form>
     <SecretControl label={tx("SMTP parolası")} transport={transport} onSet={setSecret} onClear={clearSecret} />
     </div>
@@ -124,6 +126,7 @@ export function EmailTransportCard({ transport }: { transport: EmailTransport })
 
 export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
   useLanguage()
+  const formId = useId()
   const save = useUpdateSmsTransport()
   const setSecret = useSetSmsSecret()
   const clearSecret = useClearSmsSecret()
@@ -144,11 +147,11 @@ export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
   }
 
   const status = verdict(transport, tx('SMS'))
-  return <Section title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} actions={<StatusBadge level={status.level}>{status.label}</StatusBadge>}>
+  return <Section title={tx("SMS ağ geçidi")} description={tx("Tenant SMS bildirimlerinin platform genelindeki gönderim ayarları.")} headerClassName="flex-nowrap" actions={<span className="flex items-center gap-2 whitespace-nowrap"><StatusBadge level={status.level}>{status.label}</StatusBadge><Button type="submit" form={formId} disabled={save.isPending || !endpoint.trim()}>{save.isPending ? tx('Kaydediliyor…') : tx('Kaydet')}</Button></span>}>
     <div className="space-y-6">
     <p className="text-sm text-foreground">{status.sentence}</p>
     <Notice tone="warning" title={tx("UYGULANDI - DOĞRULANMADI")}>{tx("Yalnızca genel bir HTTP JSON bağdaştırıcısı uygulandı; hiçbir gerçek SMS sağlayıcısına karşı doğrulanmadı. Canlıya almadan önce kendi sağlayıcınızla deneyin.")}</Notice>
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form id={formId} onSubmit={submit} noValidate className="space-y-4">
       <CheckField label={tx("SMS aktarımı etkin")} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
       <Field label={tx("Gönderen")}>{(control) => <TextInput {...control} value={sender} onChange={(event) => setSender(event.target.value)} />}</Field>
       <TechnicalDetails items={secretItems(transport)}>
@@ -163,7 +166,6 @@ export function SmsTransportCard({ transport }: { transport: SmsTransport }) {
       {!endpoint.trim() && <p className="text-sm text-muted-foreground">{tx("Kaydetmek için uç nokta gerekir. Uç nokta “Teknik ayrıntılar” altındadır.")}</p>}
       {save.isError && <ErrorNotice error={save.error} />}
       {save.isSuccess && <Notice tone="success">{tx("SMS aktarımı kaydedildi.")}</Notice>}
-      <Button type="submit" disabled={save.isPending || !endpoint.trim()}>{save.isPending ? tx('Kaydediliyor…') : tx('SMS ayarlarını kaydet')}</Button>
     </form>
     {authentication !== 'none' && <SecretControl label={authentication === 'bearer' ? tx('Bearer token') : authentication === 'basic' ? tx('Parola') : tx('Header değeri')} transport={transport} onSet={setSecret} onClear={clearSecret} />}
     </div>

@@ -49,6 +49,7 @@ import {
   DeliveriesPage,
   PlatformDemoRequestsPage,
   PlatformSharesPage,
+  PlatformSettingsLayout,
 } from './lazy-route-pages'
 
 
@@ -109,7 +110,10 @@ export const platformRoutes = <>
   <Route path="audit" element={<PlatformAuditPage />} />
   <Route path="shares" element={<PlatformSharesPage />} />
   <Route path="demo-requests" element={<PlatformDemoRequestsPage />} />
-  <Route path="notification-transports" element={<PlatformNotificationTransportsPage />} />
-  <Route path="agent-settings" element={<PlatformAgentSettingsPage />} />
+  <Route path="settings" element={<Navigate to="/platform/notification-transports" replace />} />
+  <Route element={<PlatformSettingsLayout />}>
+    <Route path="notification-transports" element={<PlatformNotificationTransportsPage />} />
+    <Route path="agent-settings" element={<PlatformAgentSettingsPage />} />
+  </Route>
   <Route path="*" element={<NotFound />} />
 </>

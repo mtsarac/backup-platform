@@ -35,7 +35,7 @@ describe('Platform sidebar', () => {
       ['Denetim kaydı', '/platform/audit'],
       ['Paylaşılan yedekler', '/platform/shares'],
     ])
-    expect(links('Ayarlar')).toEqual([['Bildirim altyapısı', '/platform/notification-transports'], ['Yedekleme bilgisayarı ayarları', '/platform/agent-settings']])
+    expect(links('Ayarlar')).toEqual([['Platform ayarları', '/platform/settings']])
     expect(within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' })).toHaveAttribute('href', '/')
   })
 
@@ -48,7 +48,7 @@ describe('Platform sidebar', () => {
     expect(links('Customers').map(([label]) => label)).toEqual(['Workspaces', 'Users', 'Plans', 'Demo requests'])
     expect(links('Infrastructure').map(([label]) => label)).toEqual(['Backup computers', 'Storage', 'Quota policies'])
     expect(links('Security and support').map(([label]) => label)).toEqual(['Audit log', 'Shared backups'])
-    expect(links('Settings').map(([label]) => label)).toEqual(['Notification infrastructure', 'Backup computer settings'])
+    expect(links('Settings').map(([label]) => label)).toEqual(['Platform settings'])
     expect(labels().join(' ')).not.toMatch(/agent\b/i)
   })
 
@@ -56,7 +56,7 @@ describe('Platform sidebar', () => {
     renderPlatform(<PlatformSidebar />)
     const routes = createRoutesFromChildren(platformRoutes)
     const targets = within(nav()).getAllByRole('link').map((link) => link.getAttribute('href')!).filter((href) => href.startsWith('/platform'))
-    expect(targets).toHaveLength(12)
+    expect(targets).toHaveLength(11)
     const removedRoute = `/${['break', 'glass'].join('-')}`
     expect(matchRoutes(routes, removedRoute)?.at(-1)?.route.path).toBe('*')
     expect(matchRoutes(routes, `${removedRoute}/request-a`)?.at(-1)?.route.path).toBe('*')

@@ -1,5 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { ArrowLeft, Bell, Inbox, Building2, CreditCard, HardDrive, LayoutDashboard, Monitor, MonitorCog, ScrollText, Share2, ShieldCheck, Sliders, Users } from 'lucide-react'
+import { ArrowLeft, Inbox, Building2, CreditCard, HardDrive, LayoutDashboard, Monitor, MonitorCog, ScrollText, Share2, ShieldCheck, Sliders, Users } from 'lucide-react'
 import { platformPaths } from '@/features/platform/paths'
 import { useAuth } from '@/features/auth/use-auth'
 import { Badge } from '@/components/ui/badge'
@@ -27,10 +27,7 @@ export function PlatformSidebar({ mobileOpen, onMobileClose, collapsed = false }
       { label: tx("Denetim kaydı"), to: platformPaths.audit(), icon: ScrollText },
       { label: tx("Paylaşılan yedekler"), to: platformPaths.shares, icon: Share2 },
     ] },
-    { heading: tx("Ayarlar"), items: [
-      { label: tx("Bildirim altyapısı"), to: platformPaths.notificationTransports, icon: Bell },
-      { label: tx("Yedekleme bilgisayarı ayarları"), to: platformPaths.agentSettings, icon: MonitorCog },
-    ] },
+    { heading: tx("Ayarlar"), items: [{ label: tx("Platform ayarları"), to: platformPaths.settings, icon: MonitorCog }] },
     { items: [{ label: tx("Çalışma alanı arayüzüne dön"), to: workspaceHome, icon: ArrowLeft, end: true }] },
   ]
   return <SidebarFrame mobileOpen={mobileOpen} onMobileClose={onMobileClose} collapsed={collapsed} dialogLabel={tx("Platform menüsü")} label={tx("Platform gezinme menüsü")} brand={{ icon: ShieldCheck, title: tx("Platform yönetimi"), caption: tx("Tüm müşteriler") }} groups={groups} footer={<div className="space-y-2">{!collapsed && <div className="px-3"><Badge tone="warning">{tx("PlatformAdmin")}</Badge></div>}<AccountLink collapsed={collapsed} /></div>} />
