@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
-import { changeLanguage } from '@/lib/i18n/runtime'
+import { changeLanguage, currentLocale } from '@/lib/i18n/runtime'
 import { setViewport } from '@/test/viewport'
 import * as api from '../api'
 import { paged, renderPlatform } from '../test-utils'
@@ -48,6 +48,22 @@ async function pickPlan(dialog: HTMLElement, name: string) {
   fireEvent.change(picker, { target: { value: name } })
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(name) }))
   return picker
+}
+async function pickOverride(dialog: HTMLElement, name: RegExp) {
+  await userEvent.click(within(dialog).getByRole('combobox', { name: /(?:override|özel depolama limiti)/i }))
+  fireEvent.click(await screen.findByRole('option', { name }))
+}
+async function pickEndDay(dialog: HTMLElement, iso: string) {
+  await userEvent.click(within(dialog).getByLabelText(/Bitiş tarihi/))
+  const region = within(await screen.findByRole('region', { name: 'Tarih' }))
+  const [year, month, day] = iso.split('-').map(Number)
+  const label = new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'full' }).format(new Date(year!, month! - 1, day!))
+  for (let i = 0; i < 60; i++) {
+    const button = region.queryByRole('button', { name: label })
+    if (button) { await userEvent.click(button); return }
+    await userEvent.click(region.getByRole('button', { name: /Sonraki ay/ }))
+  }
+  throw new Error(`day not found: ${label}`)
 }
 
 beforeEach(() => {
@@ -292,12 +308,12 @@ describe('assign and change plan', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Plan ata' }))
     const dialog = await dialogByName()
     await pickPlan(dialog, '5 GB')
-    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: /(?:override|özel depolama limiti)/i }), 'limited')
+    await pickOverride(dialog, /Sınırlı|Limited/)
     await userEvent.type(within(dialog).getByLabelText(/(?:Override|Özel limit) boyutu/), '1,5')
-    fireEvent.change(within(dialog).getByLabelText(/Bitiş tarihi/), { target: { value: '2030-01-02T10:30' } })
+    await pickEndDay(dialog, '2030-01-02')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Plan ata' }))
     await waitFor(() => expect(api.assignSubscriptionPlan).toHaveBeenCalledWith('tenant-a', {
-      planId: 'plan-5', storageLimitOverride: { kind: 'limited', bytes: 1_500_000_000 }, endsAt: new Date('2030-01-02T10:30').toISOString(),
+      planId: 'plan-5', storageLimitOverride: { kind: 'limited', bytes: 1_500_000_000 }, endsAt: new Date(2030, 0, 2, 23, 59, 59).toISOString(),
     }))
   })
 
@@ -308,13 +324,12 @@ describe('assign and change plan', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Plan ata' }))
     const dialog = await dialogByName()
     await pickPlan(dialog, '5 GB')
-    const override = within(dialog).getByRole('combobox', { name: /(?:override|özel depolama limiti)/i })
-    await userEvent.selectOptions(override, 'limited')
+    await pickOverride(dialog, /Sınırlı|Limited/)
     await userEvent.type(within(dialog).getByLabelText(/(?:Override|Özel limit) boyutu/), 'abc')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Plan ata' }))
     expect(await within(dialog).findByText(/en fazla 3 ondalık/)).toBeInTheDocument()
     expect(api.assignSubscriptionPlan).not.toHaveBeenCalled()
-    await userEvent.selectOptions(override, 'unlimited')
+    await pickOverride(dialog, /Sınırsız|Unlimited/)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Plan ata' }))
     await waitFor(() => expect(api.assignSubscriptionPlan).toHaveBeenCalledWith('tenant-a', { planId: 'plan-5', storageLimitOverride: { kind: 'unlimited' } }))
   })
@@ -479,7 +494,7 @@ describe('suspend, resume and override', () => {
   it('validates a limited override locally before sending', async () => {
     mount()
     const dialog = await openOverride()
-    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: /(?:override|özel depolama limiti)/i }), 'limited')
+    await pickOverride(dialog, /Sınırlı|Limited/)
     await userEvent.type(within(dialog).getByLabelText(/(?:Override|Özel limit) boyutu/), 'abc')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
     expect(await within(dialog).findByText(/en fazla 3 ondalık/)).toBeInTheDocument()
@@ -491,7 +506,7 @@ describe('suspend, resume and override', () => {
     vi.mocked(api.setStorageLimitOverride).mockResolvedValue(active)
     mount()
     const dialog = await openOverride()
-    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: /(?:override|özel depolama limiti)/i }), kind)
+    await pickOverride(dialog, kind === 'unlimited' ? /Sınırsız|Unlimited/ : /Yok|None/)
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(api.setStorageLimitOverride).toHaveBeenCalledWith('tenant-a', body))
   })

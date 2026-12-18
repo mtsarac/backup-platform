@@ -2,7 +2,8 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { CheckField } from '@/components/ui/check-field'
-import { TextInput } from '@/components/ui/text-input'
+import { DatePicker } from '@/components/ui/date-picker'
+import { parseDay } from '@/components/ui/calendar-day'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { ErrorNotice } from '@/components/ui/notice'
 import { SearchablePicker } from '@/components/ui/searchable-picker'
@@ -21,7 +22,6 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
   const [override, setOverride] = useState<OverrideDraft>({ kind: 'none', gb: '' })
   const [overrideError, setOverrideError] = useState('')
   const [endsAt, setEndsAt] = useState('')
-  const [endsAtError, setEndsAtError] = useState('')
   const assign = useAssignSubscriptionPlan(tenantId)
   const options = plans.data?.items.filter((plan) => (showSystem || !plan.isSystem) && plan.planId !== replacing?.planId) ?? []
   function submit() {
@@ -32,11 +32,9 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
     setOverrideError('')
     if (resolved.value.kind !== 'none') input.storageLimitOverride = resolved.value
     if (endsAt) {
-      const date = new Date(endsAt)
-      if (Number.isNaN(date.getTime())) { setEndsAtError(tx('Geçerli bir bitiş tarihi girin.')); return }
-      input.endsAt = date.toISOString()
+      const day = parseDay(endsAt)
+      if (day) input.endsAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59).toISOString()
     }
-    setEndsAtError('')
     assign.mutate(input, { onSuccess: onClose })
   }
   return <FormDialog title={replacing ? tx('Planı değiştir') : tx('Plan ata')} submitLabel={replacing ? tx('Planı değiştir') : tx('Plan ata')} pendingLabel={tx("Kaydediliyor…")}
@@ -49,8 +47,8 @@ export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: s
     {plans.data && plans.data.totalCount > plans.data.items.length && <p className="text-sm text-muted-foreground">{tx("İlk {0} plan gösteriliyor; diğerleri için adı yazarak arayın.", { "0": plans.data.items.length })}</p>}
     <CheckField label={tx("Sistem planlarını göster")} checked={showSystem} onChange={(event) => { setShowSystem(event.target.checked); setChosen(null) }} />
     <OverrideFields draft={override} onChange={setOverride} error={overrideError} />
-    <Field label={tx("Bitiş tarihi (isteğe bağlı)")} hint={tx("Boş bırakırsanız abonelik süresiz olur.")} error={endsAtError}>
-      {(control) => <TextInput {...control} type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />}
+    <Field label={tx("Bitiş tarihi (isteğe bağlı)")} hint={tx("Boş bırakırsanız abonelik süresiz olur.")}>
+      {(control) => <DatePicker id={control.id} describedBy={control['aria-describedby']} value={endsAt} onChange={setEndsAt} />}
     </Field>
   </FormDialog>
 }

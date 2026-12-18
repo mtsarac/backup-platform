@@ -20,6 +20,10 @@ beforeEach(() => {
   vi.mocked(api.getTenants).mockResolvedValue(paged([acme, globex]))
 })
 
+async function openRowMenu(row: HTMLElement, item: string) {
+  await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
+}
 describe('platform tenants list', () => {
   it('shows a loading state before rows', async () => {
     vi.mocked(api.getTenants).mockReturnValue(new Promise(() => undefined))
@@ -33,9 +37,11 @@ describe('platform tenants list', () => {
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     expect(within(row).getByText('4')).toBeInTheDocument()
     expect(within(row).getByText('Kayıt açık')).toBeInTheDocument()
-    expect(within(row).getByRole('link', { name: 'Yönet' })).toHaveAttribute('href', '/tenants/tenant-a')
+    await openRowMenu(row, 'Yönet')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-a'))
     expect(within(screen.getByRole('link', { name: 'Globex' }).closest('tr')!).getByText('Kayıt kapalı')).toBeInTheDocument()
-    expect(within(screen.getByRole('link', { name: 'Globex' }).closest('tr')!).getByRole('link', { name: 'Yönet' })).toHaveAttribute('href', '/tenants/tenant-b')
+    await openRowMenu(screen.getByRole('link', { name: 'Globex' }).closest('tr')!, 'Yönet')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-b'))
     expect(api.getTenants).toHaveBeenCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
   })
 
@@ -51,7 +57,7 @@ describe('platform tenants list', () => {
     expect(card.getByText('2')).toBeInTheDocument()
     expect(card.getByText('Kayıt açık')).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(card.getByRole('link', { name: 'Yönet' })).toBeInTheDocument()
+    expect(card.queryByRole('link', { name: 'Yönet' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Yeni çalışma alanı' })).not.toBeInTheDocument()
   })
 
@@ -184,7 +190,7 @@ describe('platform tenants list', () => {
     })
     renderPlatform(<PlatformTenantsPage />)
     const globexRow = (await screen.findByRole('link', { name: 'Globex' })).closest('tr')!
-    await userEvent.click(within(globexRow).getByRole('button', { name: 'Plan ata' }))
+    await openRowMenu(globexRow, 'Plan ata')
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
     fireEvent.click(await screen.findByRole('option', { name: /Kurumsal 10/ }))
@@ -200,7 +206,7 @@ describe('platform tenants list', () => {
     vi.mocked(api.getPlans).mockResolvedValue(paged([makePlan({ planId: 'plan-five', name: 'Beş GB' }), makePlan({ planId: 'plan-ten', name: 'Kurumsal 10' })]))
     renderPlatform(<PlatformTenantsPage />)
     const acmeRow = (await screen.findByRole('link', { name: 'Acme A.Ş.' })).closest('tr')!
-    await userEvent.click(within(acmeRow).getByRole('button', { name: 'Planı değiştir' }))
+    await openRowMenu(acmeRow, 'Planı değiştir')
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('Beş GB')
     fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
@@ -210,9 +216,11 @@ describe('platform tenants list', () => {
 
   it('offers no plan action to a non-platform-admin', async () => {
     renderPlatform(<PlatformTenantsPage />, { user: tenantOwner })
-    await screen.findByRole('link', { name: 'Acme A.Ş.' })
-    expect(screen.queryByRole('button', { name: 'Plan ata' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Planı değiştir' })).not.toBeInTheDocument()
+    const row = (await screen.findByRole('link', { name: 'Acme A.Ş.' })).closest('tr')!
+    await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+    expect(await screen.findByRole('menuitem', { name: 'Yönet' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Plan ata' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Planı değiştir' })).not.toBeInTheDocument()
   })
 })
 

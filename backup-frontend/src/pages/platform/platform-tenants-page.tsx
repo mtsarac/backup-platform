@@ -1,11 +1,12 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { Column } from '@/components/data/data-list'
 import { DataTable } from '@/components/data/data-table'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
@@ -53,6 +54,7 @@ export function PlatformTenantsPage() {
   const [planTenant, setPlanTenant] = useState<PlatformTenant | null>(null)
   const { user } = useAuth()
   const canAssignPlan = large && user?.role === 'PlatformAdmin'
+  const navigate = useNavigate()
   const data = query.data
   const columns: Column<PlatformTenant>[] = [
     { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
@@ -60,7 +62,6 @@ export function PlatformTenantsPage() {
     { key: 'agentCount', sortable: true, header: tx('Yedekleme bilgisayarları'), render: (tenant) => tenant.agentCount },
     { key: 'plan', header: tx('Plan'), render: (tenant) => tenant.planName ? <span className="font-medium">{tenant.planName}</span> : <StatusBadge variant="neutral">{tx('Plan yok')}</StatusBadge> },
     { key: 'enrollmentEnabled', sortable: true, card: 'status', header: tx('Bilgisayar kaydı'), render: (tenant) => <StatusBadge variant={tenant.enrollmentEnabled ? 'success' : 'neutral'}>{tenant.enrollmentEnabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge> },
-    { key: 'actions', card: 'actions', header: tx('İşlemler'), render: (tenant) => <div className="flex items-center justify-end gap-3">{canAssignPlan && <Button variant="link" size="sm" className="px-0" onClick={() => setPlanTenant(tenant)}>{tenant.planId ? tx('Planı değiştir') : tx('Plan ata')}</Button>}<Link className={`${linkClass} inline-flex min-h-6 items-center font-medium`} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx('Yönet')}</Link></div> },
   ]
   const empty = data?.totalCount === 0 && !state.filtering
   const newTenant = large ? <Button onClick={() => { setCreated(''); setCreating(true) }}><Plus aria-hidden="true" />{tx("Yeni tenant")}</Button> : null
@@ -75,6 +76,11 @@ export function PlatformTenantsPage() {
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
       : <DataTable caption={tx('Çalışma alanları')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(tenant) => tenant.tenantId}
+          rowActions={(tenant) => <>
+            {canAssignPlan && <DropdownMenuItem onClick={() => setPlanTenant(tenant)}>{tenant.planId ? tx('Planı değiştir') : tx('Plan ata')}</DropdownMenuItem>}
+            <DropdownMenuItem onClick={() => navigate(`/tenants/${encodeURIComponent(tenant.tenantId)}`)}>{tx('Yönet')}</DropdownMenuItem>
+          </>}
+          rowActionsLabel={(tenant) => tenant.name}
           toolbar={toolbar}
           isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
           emptyMessage={emptyMessage} emptyAction={empty ? newTenant : undefined} onClearFilters={state.filtering ? state.clear : undefined}
