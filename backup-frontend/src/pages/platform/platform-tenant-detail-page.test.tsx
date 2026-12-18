@@ -159,7 +159,7 @@ describe('platform tenant detail', () => {
     ] })
     vi.mocked(encryptionApi.removeTenantRecoveryKey).mockResolvedValue(undefined)
     const { container } = mount('security')
-    await userEvent.click(await screen.findByText('Kurtarma anahtarını ekleyin veya değiştirin'))
+    await userEvent.click(await screen.findByText('Gelişmiş'))
     const field = await screen.findByRole('textbox', { name: 'Genel anahtar (PEM)' })
     expect(screen.getByText('Etkin anahtar önce döndürülmelidir.')).toBeInTheDocument()
     const keysTable = await screen.findByRole('table', { name: 'Şifreleme anahtarları' })
@@ -205,7 +205,7 @@ describe('platform tenant detail', () => {
     expect(await screen.findByText('Kurtarma anahtarı eklenmiş')).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'İşlemler' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Anahtarı döndür|Emekli et|İşlemler|Anahtarı kaldır|Anahtarı değiştir|Anahtarı kaydet/ })).not.toBeInTheDocument()
-    expect(screen.queryByText('Kurtarma anahtarını ekleyin veya değiştirin')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gelişmiş')).not.toBeInTheDocument()
     expect(await axeViolations(container)).toEqual([])
   })
 

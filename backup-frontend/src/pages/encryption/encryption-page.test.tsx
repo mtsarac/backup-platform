@@ -37,14 +37,14 @@ describe('tenant encryption page', () => {
     mount()
     expect(await screen.findByText('Kendi kurtarma anahtarınız yok.')).toBeInTheDocument()
     expect(screen.queryByText(/Platform kurtarma anahtarı yapılandırılmamış/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(screen.getByText('Gelişmiş'))
     expect(screen.getByRole('button', { name: 'Anahtarı kaydet' })).toBeDisabled()
   })
 
   it('registers a recovery public key, trims it and clears the field', async () => {
     vi.mocked(api.setTenantRecoveryKey).mockResolvedValue(makeTenantEncryption({ tenantRecovery: { keyId: 'e'.repeat(32), keyVersion: 1, createdAt: '2026-10-19T10:00:00Z' } }))
     mount()
-    fireEvent.click(await screen.findByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(await screen.findByText('Gelişmiş'))
     const pem = await screen.findByLabelText('Genel anahtar (PEM)')
     fireEvent.change(pem, { target: { value: '  -----BEGIN PUBLIC KEY-----\nabc\n-----END PUBLIC KEY-----\n ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }))
@@ -56,7 +56,7 @@ describe('tenant encryption page', () => {
 
   it.each(['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY', 'OPENSSH PRIVATE KEY', 'ENCRYPTED PRIVATE KEY'])('rejects %s before the API and wipes it', async (kind) => {
     mount()
-    fireEvent.click(await screen.findByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(await screen.findByText('Gelişmiş'))
     const field = await screen.findByLabelText('Genel anahtar (PEM)')
     fireEvent.change(field, { target: { value: `-----BEGIN ${kind}-----\nsecret` } })
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }))
@@ -69,7 +69,7 @@ describe('tenant encryption page', () => {
   it('loads a public key file and rejects a private key file without sending it', async () => {
     vi.mocked(api.setTenantRecoveryKey).mockResolvedValue(makeTenantEncryption())
     mount()
-    fireEvent.click(await screen.findByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(await screen.findByText('Gelişmiş'))
     const upload = await screen.findByLabelText('Genel anahtar dosyası')
     fireEvent.change(upload, { target: { files: [new File(['-----BEGIN RSA PRIVATE KEY-----\nsecret'], 'private.pem')] } })
     expect(await screen.findByText(/Özel anahtar kabul edilmez/)).toBeInTheDocument()
@@ -84,7 +84,7 @@ describe('tenant encryption page', () => {
 
   it('does not send input that is not a public PEM key', async () => {
     mount()
-    fireEvent.click(await screen.findByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(await screen.findByText('Gelişmiş'))
     const field = await screen.findByLabelText('Genel anahtar (PEM)')
     fireEvent.change(field, { target: { value: 'not a public key' } })
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }))
@@ -112,7 +112,7 @@ describe('tenant encryption page', () => {
 describe('tenant encryption page on shared patterns', () => {
   it('has no axe violations with the recovery key form open', async () => {
     const { container } = mount()
-    fireEvent.click(await screen.findByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(await screen.findByText('Gelişmiş'))
     await screen.findByLabelText('Genel anahtar (PEM)')
     expect(await axeViolations(container)).toEqual([])
   })
