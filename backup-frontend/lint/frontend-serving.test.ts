@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { iconVersion, versionIconLinks } from '../scripts/icon-version'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8')
@@ -61,7 +63,7 @@ describe('frontend serving contract', () => {
     expect(indexHtml).toContain('<link rel="canonical" href="https://__PUBLIC_HOST__/" />')
     expect(indexHtml).toContain('type="application/ld+json"')
     expect(indexHtml).toContain('"@type": "SoftwareApplication"')
-    expect(indexHtml).toContain('rel="icon" type="image/x-icon" href="/favicon.ico"')
+    expect(indexHtml).toContain('rel="icon" type="image/x-icon" href="/favicon.ico?v=%ICON_VERSION%"')
     expect(indexHtml).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png"')
     expect(indexHtml).toContain('rel="manifest" href="/site.webmanifest"')
   })
@@ -128,5 +130,38 @@ describe('frontend serving contract', () => {
   it('has no stale CSP sha256 hash', () => {
     expect(securityHeaders).not.toContain('sha256-')
     expect(securityHeaders).toContain("script-src 'self'")
+  })
+
+  it('versions both icon links with the icon build version', () => {
+    expect(indexHtml).toContain('href="/favicon.ico?v=%ICON_VERSION%"')
+    expect(indexHtml).toContain('href="/favicon.svg?v=%ICON_VERSION%"')
+    const version = iconVersion(path.join(root, 'public'))
+    expect(version).toMatch(/^[0-9a-f]{12}$/)
+    const rendered = versionIconLinks(indexHtml, version)
+    expect(rendered).not.toContain('%ICON_VERSION%')
+    expect(rendered).toContain(`href="/favicon.ico?v=${version}"`)
+    expect(rendered).toContain(`href="/favicon.svg?v=${version}"`)
+  })
+
+  it('changes the icon version when an icon changes', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'icon-version-'))
+    try {
+      writeFileSync(path.join(dir, 'favicon.ico'), 'ico')
+      writeFileSync(path.join(dir, 'favicon.svg'), 'svg')
+      const before = iconVersion(dir)
+      writeFileSync(path.join(dir, 'favicon.svg'), 'changed')
+      expect(iconVersion(dir)).not.toBe(before)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('caches the favicons and returns a plain 404 for a missing one', () => {
+    for (const icon of ['favicon.ico', 'favicon.svg']) {
+      const block = staticCache.match(new RegExp(`location = /${icon.replace('.', '\\.')} \\{[^}]*\\}`))?.[0]
+      expect(block).toBeDefined()
+      expect(block).toContain('Cache-Control "public, max-age=86400"')
+      expect(block).toContain('try_files $uri =404;')
+    }
   })
 })

@@ -8,7 +8,7 @@
     "generate:api": "bun install --cwd codegen --frozen-lockfile && bun codegen/node_modules/.bin/openapi-typescript ../backup-backend/openapi/BackupPlatform.Api.json -o src/lib/api/generated.ts && bun scripts/generate-api-contract.ts",
     "generate:contract": "bun scripts/generate-api-contract.ts",
     "typecheck": "tsc -b",
-    "build": "tsc -b && vite build && bun scripts/check-bundle-size.mjs",
+    "build": "tsc -b && vite build && bun scripts/check-icon-versions.ts && bun scripts/check-bundle-size.mjs",
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview"
