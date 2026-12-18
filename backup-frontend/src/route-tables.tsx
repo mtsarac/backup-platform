@@ -110,6 +110,7 @@ export const platformRoutes = <>
   <Route path="audit" element={<PlatformAuditPage />} />
   <Route path="shares" element={<PlatformSharesPage />} />
   <Route path="demo-requests" element={<PlatformDemoRequestsPage />} />
+  <Route path="settings" element={<Navigate to="/platform/notification-transports" replace />} />
   <Route element={<PlatformSettingsLayout />}>
     <Route path="notification-transports" element={<PlatformNotificationTransportsPage />} />
     <Route path="agent-settings" element={<PlatformAgentSettingsPage />} />

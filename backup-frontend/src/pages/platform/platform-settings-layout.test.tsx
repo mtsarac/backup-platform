@@ -23,14 +23,14 @@ describe('Platform settings layout', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Platform ayarları' })).toBeInTheDocument()
     expect(within(nav).getByText('Ayarlar')).toBeInTheDocument()
     expect(within(nav).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Bildirim altyapısı', '/platform/notification-transports'],
-      ['Yedekleme bilgisayarı ayarları', '/platform/agent-settings'],
+      ['Bildirimler', '/platform/notification-transports'],
+      ['Bilgisayar ayarları', '/platform/agent-settings'],
     ])
   })
 
   it('opens the section a direct link points at and marks it current', () => {
     const nav = mount('/platform/notification-transports')
-    expect(within(nav).getByRole('link', { current: 'page' })).toHaveTextContent('Bildirim altyapısı')
+    expect(within(nav).getByRole('link', { current: 'page' })).toHaveTextContent('Bildirimler')
     expect(screen.getByText('transports section')).toBeInTheDocument()
   })
 

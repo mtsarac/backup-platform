@@ -12,8 +12,8 @@ export function PlatformSettingsLayout() {
     groups={[{
       label: tx('Ayarlar'),
       items: [
-        { to: platformPaths.notificationTransports, label: tx('Bildirim altyapısı'), icon: Bell },
-        { to: platformPaths.agentSettings, label: tx('Yedekleme bilgisayarı ayarları'), icon: MonitorCog },
+        { to: platformPaths.notificationTransports, label: tx('Bildirimler'), icon: Bell },
+        { to: platformPaths.agentSettings, label: tx('Bilgisayar ayarları'), icon: MonitorCog },
       ],
     }]}
   />
