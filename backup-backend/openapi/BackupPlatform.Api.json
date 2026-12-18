@@ -18425,7 +18425,9 @@
           "name",
           "memberCount",
           "agentCount",
-          "enrollmentEnabled"
+          "enrollmentEnabled",
+          "planId",
+          "planName"
         ],
         "type": "object",
         "properties": {
@@ -18446,6 +18448,19 @@
           },
           "enrollmentEnabled": {
             "type": "boolean"
+          },
+          "planId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "planName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

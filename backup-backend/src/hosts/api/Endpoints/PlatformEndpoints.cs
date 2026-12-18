@@ -43,7 +43,7 @@ public sealed record AgentCountsResponse(int Total, int Online, int Offline, int
 
 public sealed record PlatformSummaryResponse(long Tenants, long Users, AgentCountsResponse Agents, long EnabledBackupJobs, long FailedRunsLast24Hours);
 
-public sealed record PlatformTenantResponse(Guid TenantId, string Name, int MemberCount, int AgentCount, bool EnrollmentEnabled);
+public sealed record PlatformTenantResponse(Guid TenantId, string Name, int MemberCount, int AgentCount, bool EnrollmentEnabled, Guid? PlanId, string? PlanName);
 
 public sealed record PlatformTenantEnrollmentResponse(bool Enabled, DateTimeOffset? ChangedAt);
 
@@ -405,7 +405,7 @@ public static class PlatformEndpoints
         new(result.Items.Select(map).ToList(), result.TotalCount, result.Page, result.PageSize);
 
     private static PlatformTenantResponse ToResponse(PlatformTenantItem tenant) =>
-        new(tenant.TenantId.Value, tenant.Name, tenant.MemberCount, tenant.AgentCount, tenant.EnrollmentEnabled);
+        new(tenant.TenantId.Value, tenant.Name, tenant.MemberCount, tenant.AgentCount, tenant.EnrollmentEnabled, tenant.PlanId, tenant.PlanName);
 
     private static PlatformUserResponse ToResponse(PlatformUserItem user) => new(
         user.UserId.Value, user.DisplayName, user.Username, user.Email, user.Role, user.MembershipCount, user.IsDisabled, user.IsManuallyDisabled,

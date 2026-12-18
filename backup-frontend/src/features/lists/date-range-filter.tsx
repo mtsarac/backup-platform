@@ -1,55 +1,12 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CalendarMonth } from '@/components/ui/calendar-month'
+import { dayValue, parseDay } from '@/components/ui/calendar-day'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { currentLocale, tx, useLanguage } from '@/lib/i18n'
-import { formatDay, formatDateOnly } from '@/lib/format'
-import { dayParam, isInvertedRange } from './url-params'
-
-function parseDay(value: string): Date | null {
-  if (!dayParam(value)) return null
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(year!, month! - 1, day!)
-}
-
-function dayValue(date: Date): string {
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-function CalendarMonth({ label, value, min, max, onDay }: { label: string; value: string; min?: string; max?: string; onDay: (date: Date) => void }) {
-  useLanguage()
-  const locale = currentLocale()
-  const selected = parseDay(value)
-  const [month, setMonth] = useState(() => selected ?? new Date())
-  const year = month.getFullYear()
-  const monthIndex = month.getMonth()
-  const first = new Date(year, monthIndex, 1)
-  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
-  const leadBlanks = (first.getDay() + 6) % 7
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date(2024, 0, 1 + i)))
-  const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(first)
-  return <section aria-label={label} className="w-72 space-y-2">
-    <p className="text-sm font-medium">{label}</p>
-    <div className="flex items-center justify-between">
-      <Button type="button" variant="ghost" size="icon" aria-label={`${label} ${tx('Önceki ay')}`} onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}><ChevronLeft aria-hidden="true" className="size-4" /></Button>
-      <p className="text-sm">{monthLabel}</p>
-      <Button type="button" variant="ghost" size="icon" aria-label={`${label} ${tx('Sonraki ay')}`} onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}><ChevronRight aria-hidden="true" className="size-4" /></Button>
-    </div>
-    <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground" aria-hidden="true">
-      {weekdays.map((day, index) => <span key={index}>{day}</span>)}
-    </div>
-    <div className="grid grid-cols-7 gap-1">
-      {Array.from({ length: leadBlanks }, (_, i) => <span key={`blank-${i}`} />)}
-      {Array.from({ length: daysInMonth }, (_, i) => {
-        const date = new Date(year, monthIndex, i + 1)
-        const iso = dayValue(date)
-        const isSelected = value === iso
-        return <Button key={iso} type="button" size="sm" variant={isSelected ? 'default' : 'ghost'} aria-label={formatDay(date)} aria-pressed={isSelected || undefined} disabled={(min !== undefined && iso < min) || (max !== undefined && iso > max)} onClick={() => onDay(date)}>{i + 1}</Button>
-      })}
-    </div>
-  </section>
-}
+import { tx, useLanguage } from '@/lib/i18n'
+import { formatDateOnly } from '@/lib/format'
+import { isInvertedRange } from './url-params'
 
 export function DateRangeFilter({ from, to, fromLabel, toLabel, onChange }: { from: string; to: string; fromLabel: string; toLabel: string; onChange: (changes: Record<string, string>) => void }) {
   useLanguage()

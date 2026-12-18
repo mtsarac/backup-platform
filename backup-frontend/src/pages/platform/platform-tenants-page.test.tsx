@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as api from '@/features/platform/api'
-import { paged, renderPlatform } from '@/features/platform/test-utils'
+import { paged, renderPlatform, tenantOwner } from '@/features/platform/test-utils'
+import { makePlan, makeSubscription } from '@/features/platform/plans/test-fixtures'
 import type { PlatformTenant } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { PlatformTenantsPage } from './platform-tenants-page'
@@ -11,14 +12,18 @@ import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
 
-const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 4, agentCount: 2, enrollmentEnabled: true }
-const globex: PlatformTenant = { tenantId: 'tenant-b', name: 'Globex', memberCount: 1, agentCount: 0, enrollmentEnabled: false }
+const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 4, agentCount: 2, enrollmentEnabled: true, planId: 'plan-five', planName: 'Beş GB' }
+const globex: PlatformTenant = { tenantId: 'tenant-b', name: 'Globex', memberCount: 1, agentCount: 0, enrollmentEnabled: false, planId: null, planName: null }
 
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenants).mockResolvedValue(paged([acme, globex]))
 })
 
+async function openRowMenu(row: HTMLElement, item: string) {
+  await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }))
+}
 describe('platform tenants list', () => {
   it('shows a loading state before rows', async () => {
     vi.mocked(api.getTenants).mockReturnValue(new Promise(() => undefined))
@@ -32,9 +37,11 @@ describe('platform tenants list', () => {
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     expect(within(row).getByText('4')).toBeInTheDocument()
     expect(within(row).getByText('Kayıt açık')).toBeInTheDocument()
-    expect(within(row).getByRole('link', { name: 'Yönet' })).toHaveAttribute('href', '/tenants/tenant-a')
+    await openRowMenu(row, 'Yönet')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-a'))
     expect(within(screen.getByRole('link', { name: 'Globex' }).closest('tr')!).getByText('Kayıt kapalı')).toBeInTheDocument()
-    expect(within(screen.getByRole('link', { name: 'Globex' }).closest('tr')!).getByRole('link', { name: 'Yönet' })).toHaveAttribute('href', '/tenants/tenant-b')
+    await openRowMenu(screen.getByRole('link', { name: 'Globex' }).closest('tr')!, 'Yönet')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-b'))
     expect(api.getTenants).toHaveBeenCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
   })
 
@@ -50,7 +57,7 @@ describe('platform tenants list', () => {
     expect(card.getByText('2')).toBeInTheDocument()
     expect(card.getByText('Kayıt açık')).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(card.getByRole('link', { name: 'Yönet' })).toBeInTheDocument()
+    expect(card.queryByRole('link', { name: 'Yönet' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Yeni çalışma alanı' })).not.toBeInTheDocument()
   })
 
@@ -123,10 +130,10 @@ describe('platform tenants list', () => {
   })
 
   it('creates a tenant, refreshes the list and clears the form', async () => {
-    vi.mocked(api.createTenant).mockResolvedValue({ tenantId: 'tenant-c', name: 'Initech', memberCount: 0, agentCount: 0, enrollmentEnabled: false })
+    vi.mocked(api.createTenant).mockResolvedValue({ tenantId: 'tenant-c', name: 'Initech', memberCount: 0, agentCount: 0, enrollmentEnabled: false, planId: null, planName: null })
     renderPlatform(<PlatformTenantsPage />)
     await screen.findByRole('link', { name: 'Acme A.Ş.' })
-    vi.mocked(api.getTenants).mockResolvedValue(paged([acme, globex, { tenantId: 'tenant-c', name: 'Initech', memberCount: 0, agentCount: 0, enrollmentEnabled: false }]))
+    vi.mocked(api.getTenants).mockResolvedValue(paged([acme, globex, { tenantId: 'tenant-c', name: 'Initech', memberCount: 0, agentCount: 0, enrollmentEnabled: false, planId: null, planName: null }]))
     await userEvent.click(screen.getByRole('button', { name: "Yeni çalışma alanı" }))
     await userEvent.type(screen.getByLabelText("Çalışma alanı adı"), '  Initech ')
     await userEvent.click(screen.getByRole('button', { name: "Çalışma alanı oluştur" }))
@@ -157,6 +164,63 @@ describe('platform tenants list', () => {
     await userEvent.type(screen.getByLabelText("Çalışma alanı adı"), 'Acme A.Ş.')
     await userEvent.click(screen.getByRole('button', { name: "Çalışma alanı oluştur" }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Bu adla bir çalışma alanı zaten var')
+  })
+
+  it('shows each workspace plan and an explicit no-plan state', async () => {
+    renderPlatform(<PlatformTenantsPage />)
+    const acmeRow = (await screen.findByRole('link', { name: 'Acme A.Ş.' })).closest('tr')!
+    expect(within(acmeRow).getByText('Beş GB')).toBeInTheDocument()
+    const globexRow = screen.getByRole('link', { name: 'Globex' }).closest('tr')!
+    expect(within(globexRow).getByText('Plan yok')).toBeInTheDocument()
+  })
+
+  it('reads every row plan from the one paginated workspace response, not a request per row', async () => {
+    renderPlatform(<PlatformTenantsPage />)
+    await screen.findByRole('link', { name: 'Acme A.Ş.' })
+    expect(api.getTenants).toHaveBeenCalledTimes(1)
+    expect(api.getTenants).toHaveBeenCalledWith({ page: 1, pageSize: 25 }, expect.any(AbortSignal))
+    expect(api.getTenantSubscription).not.toHaveBeenCalled()
+    expect(api.getPlans).not.toHaveBeenCalled()
+  })
+
+  it('assigns a plan from a row and refreshes that row after the dialog closes', async () => {
+    vi.mocked(api.getPlans).mockResolvedValue(paged([makePlan({ planId: 'plan-ten', name: 'Kurumsal 10' })]))
+    vi.mocked(api.assignSubscriptionPlan).mockResolvedValue({
+      outcome: 'assigned', subscription: makeSubscription({ tenantId: 'tenant-b', planId: 'plan-ten', planName: 'Kurumsal 10' }), previousSubscriptionId: null,
+    })
+    renderPlatform(<PlatformTenantsPage />)
+    const globexRow = (await screen.findByRole('link', { name: 'Globex' })).closest('tr')!
+    await openRowMenu(globexRow, 'Plan ata')
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
+    fireEvent.click(await screen.findByRole('option', { name: /Kurumsal 10/ }))
+    vi.mocked(api.getTenants).mockResolvedValue(paged([acme, { ...globex, planId: 'plan-ten', planName: 'Kurumsal 10' }]))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Plan ata' }))
+    await waitFor(() => expect(api.assignSubscriptionPlan).toHaveBeenCalledWith('tenant-b', { planId: 'plan-ten' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const updated = (await screen.findByRole('link', { name: 'Globex' })).closest('tr')!
+    expect(await within(updated).findByText('Kurumsal 10')).toBeInTheDocument()
+  })
+
+  it('changes a plan from a row and keeps the current plan out of the picker', async () => {
+    vi.mocked(api.getPlans).mockResolvedValue(paged([makePlan({ planId: 'plan-five', name: 'Beş GB' }), makePlan({ planId: 'plan-ten', name: 'Kurumsal 10' })]))
+    renderPlatform(<PlatformTenantsPage />)
+    const acmeRow = (await screen.findByRole('link', { name: 'Acme A.Ş.' })).closest('tr')!
+    await openRowMenu(acmeRow, 'Planı değiştir')
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Beş GB')
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Plan' }))
+    expect(await screen.findByRole('option', { name: /Kurumsal 10/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Beş GB/ })).not.toBeInTheDocument()
+  })
+
+  it('offers no plan action to a non-platform-admin', async () => {
+    renderPlatform(<PlatformTenantsPage />, { user: tenantOwner })
+    const row = (await screen.findByRole('link', { name: 'Acme A.Ş.' })).closest('tr')!
+    await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+    expect(await screen.findByRole('menuitem', { name: 'Yönet' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Plan ata' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Planı değiştir' })).not.toBeInTheDocument()
   })
 })
 

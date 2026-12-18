@@ -298,7 +298,7 @@ describe('platform tenant detail', () => {
   })
 
   it('renames the tenant', async () => {
-    vi.mocked(api.renameTenant).mockResolvedValue({ tenantId: 'tenant-a', name: 'Acme Corp', memberCount: 2, agentCount: 4, enrollmentEnabled: true })
+    vi.mocked(api.renameTenant).mockResolvedValue({ tenantId: 'tenant-a', name: 'Acme Corp', memberCount: 2, agentCount: 4, enrollmentEnabled: true, planId: null, planName: null })
     mount()
     const input = await screen.findByLabelText('Ad')
     await userEvent.clear(input)
