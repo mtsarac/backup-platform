@@ -73,7 +73,7 @@ describe('first backup flow', () => {
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
 
   async function pickServer() {
-    fireEvent.click(await screen.findByRole('combobox', { name: 'Veritabanı Sunucusu' }))
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' }))
     fireEvent.click(await screen.findByRole('option', { name: /SQL Server \(default\)/ }))
   }
 
@@ -88,7 +88,7 @@ describe('first backup flow', () => {
   it('has no axe violations on the shared source step', async () => {
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    await screen.findByLabelText('Veritabanı Sunucusu')
+    await screen.findByLabelText('Veritabanı sunucusu')
     expect(await axeViolations(document.body)).toEqual([])
   })
 
