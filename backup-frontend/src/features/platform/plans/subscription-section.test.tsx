@@ -9,6 +9,7 @@ import { setViewport } from '@/test/viewport'
 import * as api from '../api'
 import { paged, renderPlatform } from '../test-utils'
 import { systemPlan, makePlan, makeSubscription } from './test-fixtures'
+import { axeViolations } from '@/test/axe'
 import { SubscriptionSection } from './subscription-section'
 import type { Subscription } from './types'
 
@@ -221,6 +222,28 @@ describe('subscription history list', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'kurumsal', sort: 'plan', page: 2 }))
   })
 
+  it('filters by status through the server and clears it back', async () => {
+    vi.mocked(api.getSubscriptionHistory).mockResolvedValue(paged([active], { totalCount: 1, pageSize: 10 }))
+    const user = userEvent.setup()
+    mount()
+    await screen.findByRole('table', { name: 'Abonelik geçmişi' })
+    const facet = () => screen.getAllByRole('button', { name: /Durum/ }).find(button => button.getAttribute('aria-haspopup') === 'dialog')!
+    await user.click(facet())
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Etkin' }))
+    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10, status: 'Active' }))
+    await user.click(facet())
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Tüm durumlar' }))
+    await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10 }))
+  })
+
+  it('has no axe violations with the history table', async () => {
+    setViewport(true)
+    serve(active)
+    const { container } = mount()
+    await screen.findByRole('table', { name: 'Abonelik geçmişi' })
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   it('sorts via SortMenu on mobile screens', async () => {
     setViewport(false)
     vi.mocked(api.getSubscriptionHistory).mockResolvedValue(paged([active], { totalCount: 22, pageSize: 10 }))
@@ -236,7 +259,7 @@ describe('subscription history list', () => {
     vi.mocked(api.getSubscriptionHistory).mockResolvedValue(paged([], { pageSize: 10 }))
     const user = userEvent.setup()
     mount('/platform/tenants/tenant-a?subscription-search=zzz')
-    await screen.findByText('Aramayla eşleşen kayıt yok.')
+    await screen.findByText('Filtrelere uygun kayıt bulunamadı.')
     await user.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     await waitFor(() => expect(lastQuery()).toEqual({ page: 1, pageSize: 10 }))
   })

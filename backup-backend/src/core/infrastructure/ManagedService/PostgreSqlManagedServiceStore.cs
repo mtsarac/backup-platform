@@ -210,17 +210,17 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .Date("startsAt", row => row.Subscription.StartsAt)
             .Text("plan", row => row.Plan.Name)
             .Ordinal("status", EffectiveStatus(now), SubscriptionStatus.Suspended, SubscriptionStatus.Superseded, SubscriptionStatus.Active, SubscriptionStatus.Expired);
-        var rows = await Rows(context, tenantId)
+        IQueryable<Row> queryable = Rows(context, tenantId)
             .ApplySearch(query, row => row.Plan.Name)
-            .ApplySort(sorts, query, "startsAt", row => row.Subscription.Id)
-            .ToListAsync(cancellationToken);
+            .ApplySort(sorts, query, "startsAt", row => row.Subscription.Id);
         if (status is not null)
         {
-            var effective = EffectiveStatus(now).Compile();
-            rows = rows.Where(row => effective(row) == status).ToList();
+            var effective = EffectiveStatus(now);
+            var predicate = Expression.Lambda<Func<Row, bool>>(Expression.Equal(effective.Body, Expression.Constant(status.Value)), effective.Parameters);
+            queryable = queryable.Where(predicate);
         }
-        var page = rows.Skip(query.Skip).Take(query.PageSize).ToList();
-        return new PagedResult<SubscriptionRecord>(await ToRecordsAsync(context, page, cancellationToken), rows.Count, query.Page, query.PageSize);
+        var page = await queryable.ToPagedResultAsync(query, cancellationToken);
+        return new PagedResult<SubscriptionRecord>(await ToRecordsAsync(context, [.. page.Items], cancellationToken), page.TotalCount, page.Page, page.PageSize);
     }
 
     public async Task<ManagedServiceChange<SubscriptionAssignment>> AssignPlanAsync(

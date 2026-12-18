@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 const LARGE_SCREEN = '(min-width: 1024px)'
 const WIDE_SCREEN = '(min-width: 1280px)'
@@ -9,11 +9,11 @@ function subscribe(query: string, onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
+
 export function useMediaQuery(query: string) {
-  return useSyncExternalStore(
-    typeof window.matchMedia === 'function' ? onChange => subscribe(query, onChange) : () => () => undefined,
-    () => typeof window.matchMedia !== 'function' || window.matchMedia(query).matches,
-  )
+  const subscribeTo = useCallback((onChange: () => void) => subscribe(query, onChange), [query])
+  const getSnapshot = useCallback(() => typeof window.matchMedia !== 'function' || window.matchMedia(query).matches, [query])
+  return useSyncExternalStore(typeof window.matchMedia === 'function' ? subscribeTo : () => () => undefined, getSnapshot)
 }
 
 export function useLargeScreen() {

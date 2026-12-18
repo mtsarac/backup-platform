@@ -137,6 +137,15 @@ public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fi
     }
 
     [Fact]
+    public async Task InvalidStatus_Answers400NamingStatus()
+    {
+        var (world, admin, path, _, _) = await SeedAsync();
+        await using var _ = world;
+
+        await GetAsync(admin, path, "status=Nope", HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Paging_IsStableWhenTheSortKeyTies()
     {
         var (world, admin, path, _, _) = await SeedAsync();

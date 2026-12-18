@@ -61,7 +61,7 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
             isPending={query.isPending}
             error={query.error}
             onRetry={() => void query.refetch()}
-            emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramayla eşleşen kayıt yok.") : tx("Abonelik geçmişi yok.")}
+            emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Filtrelere uygun kayıt bulunamadı.") : tx("Abonelik geçmişi yok.")}
             onClearFilters={state.filtering ? state.clear : undefined}
             pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching, label: tx("Abonelik geçmişi sayfaları") }}
           />}

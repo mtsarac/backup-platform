@@ -64,7 +64,7 @@ export function ConnectionList() {
   const columns: Column<ConnectionView>[] = [
     { key: 'name', header: tx('Ad'), card: 'title', sortable: true, render: connection => <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <ProviderIcon providerType={connection.providerType} />
-      <Link to={connectionPath(tenantId, connection.id)} className={`${linkClass} ${rowLinkClass} min-w-0 truncate`}>{connectionDisplayName(connection)}</Link>
+      <Link to={connectionPath(tenantId, connection.id)} title={connectionDisplayName(connection)} className={`${linkClass} ${rowLinkClass} min-w-0 truncate`}>{connectionDisplayName(connection)}</Link>
       {showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}
       {connection.administrativelyDisabled && <span className="basis-full text-sm text-muted-foreground">{tx(platformLockState)}</span>}
     </span> },
