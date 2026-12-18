@@ -69,7 +69,7 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
     <div className={last ? undefined : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'}>
       <div className="min-w-0 space-y-5">
         {step === 'source' && <SourceStep form={form} />}
-        {step === 'storage' && <StorageStep form={form} onAddStorage={setAddingStorage} />}
+        {step === 'storage' && <StorageStep form={form} />}
         {step === 'schedule-protection' && <>
           <div className="space-y-5"><ScheduleStep form={form} headingLevel={3} /></div>
           <div className="space-y-5 border-t border-border pt-5"><ProtectionStep form={form} headingLevel={3} /></div>
