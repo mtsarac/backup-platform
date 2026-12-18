@@ -1,10 +1,11 @@
-import { screen, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { render as baseRender } from '@/test/render'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
+import { LocationProbe } from '@/features/platform/location-probe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { setViewport } from '@/test/viewport'
@@ -114,42 +115,29 @@ describe('backup history list', () => {
     expect(result.violations).toEqual([])
   })
 
-  it('opens backup details in the shared sheet with facts, artifact block and restore action', async () => {
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+  it('opens a backup row on the backup detail route', async () => {
+    render(<MemoryRouter><BackupsPage /><LocationProbe /></MemoryRouter>)
     await userEvent.click(await screen.findByRole('button', { name: 'Günlük SQL yedeği' }))
-    const dialog = await screen.findByRole('dialog', { name: /Günlük SQL yedeği/ })
-    expect(within(dialog).getByText(/artifact block artifact-1/)).toBeInTheDocument()
-    expect(dialog.className).toContain('w-[40rem]')
-    expect(dialog.querySelector('[data-variant]')?.className).toContain('whitespace-nowrap')
-    expect(within(dialog).getByText('SQL ajanı')).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: 'Geri yükle' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new/restore')
-    expect(within(dialog).getByRole('link', { name: /aç/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new')
+    expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-a/backup-runs/run-new')
   })
 
-  it('keeps listing and restoring an existing backup when no plan is assigned', async () => {
+  it('keeps listing an existing backup when no plan is assigned', async () => {
     vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
     render(<MemoryRouter><BackupsPage /></MemoryRouter>)
     expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
-    await userEvent.click(await screen.findByRole('button', { name: 'Günlük SQL yedeği' }))
-    const dialog = await screen.findByRole('dialog', { name: /Günlük SQL yedeği/ })
-    expect(within(dialog).getByRole('link', { name: 'Geri yükle' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new/restore')
+    expect(await screen.findByRole('button', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
   })
 
-  it('shows the failure reason in the sheet for a failed backup', async () => {
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+  it('opens a failed backup row on its detail route', async () => {
+    render(<MemoryRouter><BackupsPage /><LocationProbe /></MemoryRouter>)
     await userEvent.click(await screen.findByRole('button', { name: 'Haftalık iş' }))
-    const dialog = await screen.findByRole('dialog', { name: /Haftalık iş/ })
-    expect(dialog).toHaveTextContent(/bilgisayarı bağlantısı kaybedildi/)
-    expect(within(dialog).queryByRole('link', { name: 'Geri yükle' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-a/backup-runs/run-old')
   })
 
-  it('opens restore details in the sheet with target facts and a link to the restore detail', async () => {
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+  it('opens a restore row on the restore detail route', async () => {
+    render(<MemoryRouter><BackupsPage /><LocationProbe /></MemoryRouter>)
     await userEvent.click(await screen.findByRole('button', { name: 'UygulamaDB' }))
-    const dialog = await screen.findByRole('dialog', { name: /UygulamaDB/ })
-    expect(dialog).toHaveTextContent(/Yeni (Database|veritabanı)/)
-    expect(within(dialog).getByText('SQL ajanı')).toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: /aç/ })).toHaveAttribute('href', '/tenants/tenant-a/restores/restore-1')
+    expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-a/restores/restore-1')
   })
 
   it('filters by kind from the URL', async () => {
@@ -193,13 +181,12 @@ describe('backup history list', () => {
     expect(screen.getAllByRole('columnheader', { name: 'Status' })).toHaveLength(1)
   })
 
-  it('on a phone shows entries as cards and the sheet without the restore action', async () => {
+  it('on a phone shows entries as cards that open the detail route', async () => {
     setViewport(false)
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+    render(<MemoryRouter><BackupsPage /><LocationProbe /></MemoryRouter>)
     expect(await screen.findAllByRole('listitem')).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: 'Günlük SQL yedeği' }))
-    const dialog = await screen.findByRole('dialog', { name: /Günlük SQL yedeği/ })
-    expect(within(dialog).queryByRole('link', { name: 'Geri yükle' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/tenants/tenant-a/backup-runs/run-new')
   })
 
   it('pages the merged list correctly: page 2 of the interleaved runs and restores, fetching the prefix from page 1 of both endpoints', async () => {

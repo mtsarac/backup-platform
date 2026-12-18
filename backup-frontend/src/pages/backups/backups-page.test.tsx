@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { searchFor } from '@/test/search'
 import { pickDay } from '@/test/pick-day'
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
@@ -15,6 +15,7 @@ import { makeRun } from '@/features/backups/test-data'
 import { dateFilterInstant } from '@/features/backups/presentation'
 import type { BackupRunFilters, BackupRunPage } from '@/features/backups/types'
 import { BackupsPage } from './backups-page'
+import { BackupDetailPage } from './backup-detail-page'
 import { getTenantStorageQuota } from '@/features/storage/api'
 import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
@@ -33,7 +34,7 @@ vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOrigi
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backups/use-history-page', () => ({ useHistoryPage: (args: { runFilters: BackupRunFilters; page: number; pageSize: number; includeBackups: boolean; includeRestores: boolean }) => { state.filters.push(args.runFilters); const base = state.page?.items ?? []; const total = state.page?.totalCount ?? 0; const prefix = args.includeBackups && args.includeRestores && args.page > 1 ? Math.min(args.page * args.pageSize, total) : 0; const runs = prefix > base.length && base.length ? Array.from({ length: prefix }, (_, i) => ({ ...base[i % base.length]!, id: `${base[i % base.length]!.id}-${i}` })) : base; return { data: { runs, restores: [], runsTotal: total, restoresTotal: 0 }, isPending: false, isFetching: false, error: null, refetch: vi.fn() } } }))
 vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [{ id: 'job-id', name: 'Günlük SQL yedeği' }, { id: 'old-job', name: 'Eski iş', archivedAt: '2026-10-01T00:00:00Z' }], isPending: false, error: null }) }))
-vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => { const { id } = useParams(); return <p>detail {id}</p> } }))
+vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => { const { id } = useParams(); const { search } = useLocation(); return <div><p>detail {id}</p><Link to={`/backup-runs${search}`}>Geçmişe dön</Link></div> } }))
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [{ agentId: 'agent-id', hostName: 'SQL ajanı' }], isPending: false, error: null }) }))
 vi.mock('@/features/storage/api')
 
@@ -322,19 +323,21 @@ describe('run history search, sorting and paging', () => {
   })
 })
 
-describe('history side panel', () => {
-  const mountRun = (url: string) => render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/backup-runs" element={<BackupsPage />} /><Route path="/backup-runs/:id" element={<BackupsPage />} /></Routes></MemoryRouter>)
+describe('history detail navigation', () => {
+  const mountRun = (url: string) => render(<MemoryRouter initialEntries={[url]}><Routes><Route path="/backup-runs" element={<BackupsPage />} /><Route path="/backup-runs/:id" element={<BackupDetailPage />} /><Route path="/tenants/:tenantId/backup-runs/:id" element={<BackupDetailPage />} /></Routes></MemoryRouter>)
 
-  it('opens the selected attempt beside the list and marks the open row', () => {
+  it('opens the detail on its own URL without the list', () => {
     mountRun('/backup-runs/run-id?status=Succeeded')
-    expect(screen.getByRole('region', { name: 'Yedekleme denemesi' })).toHaveTextContent('detail run-id')
-    expect(screen.getByRole('button', { name: 'Günlük SQL yedeği' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('detail run-id')).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: 'Tarih' })).not.toBeInTheDocument()
   })
 
-  it('shows no panel without a selected attempt', () => {
-    mountRun('/backup-runs')
-    expect(screen.queryByRole('region', { name: 'Yedekleme denemesi' })).not.toBeInTheDocument()
+  it('keeps the filters through list, detail and Back', async () => {
+    mountRun('/backup-runs?status=Succeeded&page=2')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Günlük SQL yedeği' })[0]!)
+    expect(screen.getByText(/detail run-id/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Geçmişe dön' }))
+    expect(state.filters.at(-1)).toMatchObject({ status: 'Succeeded', page: 2 })
   })
 
   it('lists an archived job in the job filter with a removed suffix', async () => {
@@ -347,9 +350,10 @@ describe('history side panel', () => {
 describe('plan access', () => {
   it('shows the no-plan notice but still lists and opens existing backups', async () => {
     vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
-    render(<MemoryRouter initialEntries={['/backup-runs/run-id']}><Routes><Route path="/backup-runs/:id" element={<BackupsPage />} /></Routes></MemoryRouter>)
+    render(<MemoryRouter initialEntries={['/backup-runs']}><Routes><Route path="/backup-runs" element={<BackupsPage />} /><Route path="/tenants/:tenantId/backup-runs/:id" element={<BackupDetailPage />} /></Routes></MemoryRouter>)
     expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Yedekleme denemesi' })).toHaveTextContent('detail run-id')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Günlük SQL yedeği' })[0]!)
+    expect(screen.getByText('detail run-id')).toBeInTheDocument()
   })
 
   it('shows a failed quota request as an error, never as no plan', async () => {

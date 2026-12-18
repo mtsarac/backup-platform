@@ -1,8 +1,5 @@
 import { tx, useLanguage } from '@/lib/i18n'
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { BackupDetailPage } from '@/pages/backups/backup-detail-page'
-import { HistoryDetailSheet } from '@/pages/backups/history-detail-sheet'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { DataTable, type DataTableFacet } from '@/components/data/data-table'
 import type { Column } from '@/components/data/data-list'
 import { formatBytes, formatDateTime, formatDuration, formatRelativeTime } from '@/lib/format'
@@ -39,8 +36,8 @@ export function BackupsPage() {
   const { tenantId } = useTenant()
   const access = usePlanAccess()
   const state = useListState(listConfig)
-  const { id } = useParams()
-  const [selected, setSelected] = useState<HistoryEntry | null>(null)
+  const navigate = useNavigate()
+  const { search } = useLocation()
   const { from: fromDay, to: toDay, status, kind, jobId, agentId } = state.filters
   const fromInstant = dateFilterInstant(fromDay)
   const toInstant = dateFilterInstant(toDay, true)
@@ -70,7 +67,7 @@ export function BackupsPage() {
   const listPending = history.isPending
   const columns: Column<HistoryEntry>[] = [
     { key: 'createdAt', sortable: true, header: tx('Tarih'), wrap: true, render: (entry) => <time dateTime={entry.at} title={formatRelativeTime(entry.at)}>{formatDateTime(entry.at)}</time> },
-    { key: 'jobName', sortable: true, card: 'title', header: tx('Başlık'), wrap: true, render: (entry) => <Button type="button" variant="link" size="sm" className="h-auto justify-start whitespace-normal text-left" aria-current={entry.kind === 'backup' && entry.id === id ? 'page' : undefined} onClick={() => setSelected(entry)}>{entry.title}</Button> },
+    { key: 'jobName', sortable: true, card: 'title', header: tx('Başlık'), wrap: true, render: (entry) => <Button type="button" variant="link" size="sm" className="h-auto justify-start whitespace-normal text-left" onClick={() => navigate(entry.kind === 'backup' ? `/tenants/${tenantId}/backup-runs/${entry.id}${search}` : `/tenants/${tenantId}/restores/${entry.id}`)}>{entry.title}</Button> },
     { key: 'computer', header: tx('Bilgisayar'), wrap: true, render: (entry) => entry.computer },
     { key: 'kind', header: tx('Tür'), render: (entry) => <Badge>{entry.kind === 'backup' ? tx('Yedekleme') : tx('Geri yükleme')}</Badge> },
     { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (entry) => <div className="flex flex-col items-start gap-1"><StatusBadge status={entry.status} />{entry.kind === 'backup' && entry.run && <><SizeAnomalyBadge run={entry.run} /><SizeAnomalyComparison run={entry.run} /></>}</div> },
@@ -99,15 +96,9 @@ export function BackupsPage() {
   return (
     <div className="space-y-6">
       <PlanAccessNotice access={access} />
-      <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
-      <div className={`min-w-0 space-y-6 ${id ? 'hidden md:block' : ''}`}>
       {filterError && <ErrorNotice title={tx("Filtre seçenekleri yüklenemedi")} error={filterError} />}
       {invalidDateRange && <div className="flex flex-wrap gap-2">{dateRange}</div>}
-      {!invalidDateRange && <section aria-label={tx('Yedeklemeler')} className="space-y-3"><h2 className="sr-only">{tx('Yedeklemeler')}</h2><DataTable rows={entries} columns={id ? columns.filter((column) => column.key === 'jobName' || column.key === 'status') : columns} sort={sortProps(state)} toolbar={toolbar} keyExtractor={(entry) => entry.key} caption={tx('Yedeklemeler')} isPending={listPending} error={listError} onRetry={retry} emptyMessage={emptyMessage} emptyAction={!filtering ? <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link> : undefined} onClearFilters={filtering && totalCount === 0 ? state.clear : undefined} pagination={pagination} /></section>}
-      </div>
-      {id && <section aria-label={tx('Yedekleme denemesi')} className="min-w-0"><BackupDetailPage /></section>}
-      </div>
-      <HistoryDetailSheet entry={selected} onClose={() => setSelected(null)} />
+      {!invalidDateRange && <section aria-label={tx('Yedeklemeler')} className="space-y-3"><h2 className="sr-only">{tx('Yedeklemeler')}</h2><DataTable rows={entries} columns={columns} sort={sortProps(state)} toolbar={toolbar} keyExtractor={(entry) => entry.key} caption={tx('Yedeklemeler')} isPending={listPending} error={listError} onRetry={retry} emptyMessage={emptyMessage} emptyAction={!filtering ? <Link className={buttonVariants()} to={`/tenants/${tenantId}/backup-jobs`}>{tx("Yedekleme işlerine git")}</Link> : undefined} onClearFilters={filtering && totalCount === 0 ? state.clear : undefined} pagination={pagination} /></section>}
     </div>
   )
 }

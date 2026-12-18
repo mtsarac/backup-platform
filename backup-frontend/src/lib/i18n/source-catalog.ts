@@ -2,8 +2,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Şirket": { tr: "Şirket", en: "Company" },
   "Başlık": {"tr":"Başlık","en":"Title"},
   "Tüm türler": {"tr":"Tüm türler","en":"All types"},
-  "Ayrıntıyı aç": {"tr":"Ayrıntıyı aç","en":"Open detail"},
-  "Hedef durumu": {"tr":"Hedef durumu","en":"Target state"},
   "Yedekleme": {"tr":"Yedekleme","en":"Backup"},
   "Demo talepleri": { tr: "Demo talepleri", en: "Demo requests" },
   "Yeni demo talebi": { tr: "Yeni demo talebi", en: "New demo request" },
@@ -3784,4 +3782,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "İndirdiğiniz PEM dosyasını yeniden seçin.": {"tr":"İndirdiğiniz PEM dosyasını yeniden seçin.","en":"Select the downloaded PEM file again."},
   "Gelişmiş": {"tr":"Gelişmiş","en":"Advanced"},
   "Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.": {"tr":"Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.","en":"If you created the key pair with another tool, you can upload the public key here. Never upload your private key."},
+  "Dosya işlemleri": {"tr":"Dosya işlemleri","en":"File operations"},
+  "Çoğaltma bilgisi yok.": {"tr":"Çoğaltma bilgisi yok.","en":"No replication information."},
+  "Geri yükleme testi için yedek dosyası yok.": {"tr":"Geri yükleme testi için yedek dosyası yok.","en":"There is no backup file to test a restore with."},
 }
