@@ -13772,6 +13772,8 @@ export interface components {
             occurredAt: string;
             /** Format: date-time */
             readAt: null | string;
+            /** Format: date-time */
+            recognizedAt: null | string;
             /** Format: uuid */
             tenantId?: null | string;
             subjectKind?: null | string;
