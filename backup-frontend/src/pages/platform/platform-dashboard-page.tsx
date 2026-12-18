@@ -13,6 +13,7 @@ import type { PlatformSummary } from '@/features/platform/types'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
+const statusLineClass = 'flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-semibold text-foreground'
 interface Attention { key: string; text: string; to: string }
 
 function attentionItems(data: PlatformSummary): Attention[] {
@@ -34,13 +35,13 @@ export function PlatformDashboardPage() {
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
       {data && <>
         {encryption && (encryption.platformRecovery.configured
-          ? <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          ? <p className={statusLineClass}>
               <StatusBadge level="safe">{tx("Platform kurtarma anahtarı hazır")}</StatusBadge>
               {encryption.platformRecovery.keyId && <span>{tx("Platform kurtarma anahtarı kimliği")}: <code className="font-mono">{encryption.platformRecovery.keyId}</code></span>}
             </p>
           : <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>)}
         <DashboardAttention data={data} />
-        <div className="grid items-start gap-4 grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 grid-cols-2 xl:grid-cols-4">
           <KpiCard icon={Building2} to={platformPaths.tenants} label={tx("Çalışma alanları")} value={data.tenants} />
           <KpiCard icon={Users} to={platformPaths.users} label={tx("Kullanıcılar")} value={data.users} />
           <KpiCard icon={Monitor} to={platformPaths.agents()} label={tx("Yedekleme bilgisayarları")} value={data.agents.total} hint={tx("{0} çevrimiçi · {1} iptal edilmiş", { "0": data.agents.online, "1": data.agents.revoked })} />
@@ -57,9 +58,9 @@ function DashboardAttention({ data }: { data: PlatformSummary }) {
   useLanguage()
   const items = attentionItems(data)
   return <section>
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div role="status" className={statusLineClass}>
       <StatusBadge level={items.length > 0 ? 'attention' : 'safe'} />
-      <h2 className="text-base font-semibold text-foreground">{items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx("Dikkat gerektiren bir durum yok.")}</h2>
+      <h2>{items.length > 0 ? tx("{0} konu ilgi bekliyor", { "0": items.length }) : tx("Dikkat gerektiren bir durum yok.")}</h2>
     </div>
     {items.length > 0 && <ul aria-label={tx("Dikkat gerektirenler")} className="mt-4 divide-y divide-border rounded-lg border border-border bg-card">
       {items.map((item) => <li key={item.key}>

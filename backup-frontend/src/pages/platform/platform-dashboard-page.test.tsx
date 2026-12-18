@@ -76,6 +76,17 @@ describe('platform dashboard status', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dikkat'))
     expect(await axeViolations(container)).toEqual([])
   })
+
+  it('gives both status lines the same badge and text treatment', async () => {
+    renderPlatform(<PlatformDashboardPage />)
+    const recovery = (await screen.findByText('Platform kurtarma anahtarı hazır')).closest('p') as HTMLElement
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Güvende'))
+    const attention = screen.getByRole('status')
+    expect(recovery.className).toBe(attention.className)
+    expect(recovery.querySelector('[data-variant]')).not.toBeNull()
+    expect(attention.querySelector('[data-variant]')).not.toBeNull()
+    expect(screen.getByText(/Platform kurtarma anahtarı kimliği/).className).toBe(within(attention).getByRole('heading', { level: 2 }).className)
+  })
 })
 
 describe('stat cards', () => {
@@ -91,6 +102,14 @@ describe('stat cards', () => {
     expect(card).not.toHaveClass('h-full')
     card.focus()
     expect(card).toHaveFocus()
+  })
+
+  it('keeps every card in the row stretched, with a hint or without one', async () => {
+    renderPlatform(<PlatformDashboardPage />)
+    const grid = (await screen.findByRole('link', { name: /Çalışma alanları/ })).parentElement as HTMLElement
+    expect(grid).toHaveClass('grid')
+    expect(grid.className).not.toMatch(/\bitems-start\b/)
+    expect(Array.from(grid.children)).toHaveLength(4)
   })
 
   it('puts label and icon on top, the large value under them and the agents hint last', async () => {
