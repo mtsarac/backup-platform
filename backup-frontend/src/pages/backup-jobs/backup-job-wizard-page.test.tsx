@@ -601,7 +601,7 @@ describe('adım adım sihirbaz', () => {
     await reach(2)
     fireEvent.click(screen.getByRole('button', { name: 'Saat aralığıyla' }))
     expect(screen.getByLabelText('Başlangıç saati')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Aralık'), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Her 6 saat' }))
     expect(screen.getByText(/Sonraki çalışma: .* \(.+\)/)).toBeInTheDocument()
   })
   it('keeps the wizard on the schedule step when selected days has no day', async () => {

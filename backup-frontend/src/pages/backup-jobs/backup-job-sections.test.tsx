@@ -111,7 +111,7 @@ describe('editing a section in place', () => {
     mount()
     await change('Zamanlama')
     fireEvent.click(screen.getByRole('button', { name: 'Saat aralığıyla' }))
-    fireEvent.change(screen.getByLabelText('Aralık'), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Her 6 saat' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(sentBody().schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })

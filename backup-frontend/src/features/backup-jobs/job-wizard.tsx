@@ -66,7 +66,7 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
   }}>
     {showStepper && <Stepper steps={jobSteps.map(item => stepLabel(item))} current={index} />}
     <h2 ref={headingRef} tabIndex={-1} className="sr-only">{tx("Adım")}{' '}{index + 1} / {jobSteps.length}: {stepLabel(step)}</h2>
-    <div className={last ? undefined : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]'}>
+    <div className={last ? undefined : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'}>
       <div className="min-w-0 space-y-5">
         {step === 'source' && <SourceStep form={form} />}
         {step === 'storage' && <StorageStep form={form} onAddStorage={setAddingStorage} />}

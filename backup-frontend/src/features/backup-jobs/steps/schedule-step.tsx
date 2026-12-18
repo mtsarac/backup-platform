@@ -30,6 +30,14 @@ function TimeField({ label, value, onChange, disabled }: { label: string; value:
   </Field>
 }
 
+function Segments<T extends string | number>({ label, value, options, disabled, onChange }: {
+  label: string; value: T; options: readonly (readonly [T, string])[]; disabled?: boolean; onChange: (value: T) => void
+}) {
+  return <div role="group" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-lg border border-border p-0.5">
+    {options.map(([option, text]) => <Button key={option} type="button" size="sm" className="rounded-md" variant={value === option ? 'default' : 'ghost'} aria-pressed={value === option} disabled={disabled} onClick={() => onChange(option)}>{text}</Button>)}
+  </div>
+}
+
 export function ScheduleQuestion({ form, headingLevel }: Props) {
   useLanguage()
   const { values, saved, set, errors } = form
@@ -58,13 +66,13 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   return <Card as="section" aria-labelledby={titleId} padding="lg">
     <Heading id={titleId} className="flex items-center gap-2 text-lg font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</Heading>
     <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-    <div role="group" aria-label={tx('Zamanlama türü')} className="mt-4 inline-flex flex-wrap gap-0.5 rounded-lg border border-border p-0.5">
-      {([['daily', 'Her gün'], ['days', 'Seçili günler'], ['hourly', 'Saat aralığıyla']] as const).map(([kind, label]) => <Button key={kind} type="button" size="sm" className="rounded-md" variant={model.kind === kind ? 'default' : 'ghost'} aria-pressed={model.kind === kind} disabled={!scheduled} onClick={() => {
+    <div className="mt-4">
+      <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!scheduled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')]]} onChange={kind => {
         const at = time || '02:00'
         if (kind === 'daily') update({ kind: 'daily', time: at })
         else if (kind === 'days') update({ kind: 'days', time: at, days: model.kind === 'days' ? model.days : [...weekDays] })
-        else update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
-      }}>{tx(label)}</Button>)}
+        else if (kind === 'hourly') update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
+      }} />
     </div>
     <div className="mt-5 space-y-5">
       {model.kind === 'days' && <div className="space-y-2">
@@ -76,11 +84,12 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
         </div>
         {errors.scheduleDays && <p role="alert" className="text-sm text-destructive">{errors.scheduleDays}</p>}
       </div>}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TimeField label={model.kind === 'hourly' ? tx('Başlangıç saati') : tx('Saat')} value={time} disabled={!scheduled || model.kind === 'custom'} onChange={value => { if (model.kind !== 'custom') update({ ...model, time: value }) }} />
-        {model.kind === 'hourly' && <Field label={tx('Aralık')}>{control => <Select {...control} disabled={!scheduled} value={String(model.intervalHours)} onChange={event => update({ ...model, intervalHours: Number(event.target.value) })}>
-          {hourlyIntervals.map(hours => <option key={hours} value={hours}>{hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })}</option>)}
-        </Select>}</Field>}
+      <div className="space-y-4">
+        <div className="max-w-xs"><TimeField label={model.kind === 'hourly' ? tx('Başlangıç saati') : tx('Saat')} value={time} disabled={!scheduled || model.kind === 'custom'} onChange={value => { if (model.kind !== 'custom') update({ ...model, time: value }) }} /></div>
+        {model.kind === 'hourly' && <div className="space-y-2">
+          <p className="text-sm font-medium text-foreground">{tx('Aralık')}</p>
+          <Segments<number> label={tx('Aralık')} value={model.intervalHours} disabled={!scheduled} options={hourlyIntervals.map(hours => [hours, hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })] as const)} onChange={hours => update({ ...model, intervalHours: hours })} />
+        </div>}
       </div>
       {scheduled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, schedule.timeZone), '1': schedule.timeZone })}</p>}
       {scheduled && model.kind === 'custom' && !next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma kaydedilmiş zamanlamadan okunur.')}</p>}
