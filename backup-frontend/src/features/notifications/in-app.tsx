@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { StableText } from '@/components/ui/stable-text'
 import { ErrorNotice } from '@/components/ui/notice'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -128,7 +129,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
   return <>
     <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button variant="outline" size="sm" aria-label={tx('Bildirimler {0} okunmamış', { '0': unread > 99 ? `99+ (${unread})` : unread })} />}>
-      <Bell aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{tx('Bildirimler')}</span>{' '}
+      <Bell aria-hidden="true" className="size-4" /><StableText text={tx('Bildirimler')} className="max-sm:sr-only" />{' '}
       {unread > 0 && <Badge tone="accent" className="tabular-nums">{unread > 99 ? '99+' : unread}</Badge>}
     </PopoverTrigger>
     <PopoverContent align="end" sideOffset={8} collisionPadding={8} aria-label={tx('Bildirimler')} className="flex max-h-[min(80dvh,34rem)] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0">

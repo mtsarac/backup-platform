@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Columns3, EllipsisVert
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { StableText } from '@/components/ui/stable-text'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CheckField } from '@/components/ui/check-field'
@@ -106,8 +107,8 @@ function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState })
   const active = sort.key === column.key
   const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
   const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
-  return <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-0" onClick={() => sort.onChange(column.key, next)}>
-    {column.header}<Icon aria-hidden="true" className={cn('size-3.5', !active && 'opacity-50')} />
+  return <Button type="button" variant="ghost" size="sm" className="-ml-2 min-h-0 w-full min-w-0 justify-start" onClick={() => sort.onChange(column.key, next)}>
+    <span className="truncate">{column.header}</span><Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
   </Button>
 }
 
@@ -118,12 +119,12 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return cn('h-8', column.numeric && 'text-right', column.card === 'actions' && 'sticky right-0 bg-card text-right')
+  return cn('h-8', column.card === 'actions' && 'w-12 sticky right-0 bg-card text-right', column.key === '__select' && 'w-10', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {
   if (column.card === 'actions') return 'h-8 px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
-  return cn('h-8 px-3 py-0 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap')
+  return cn('h-8 overflow-hidden text-ellipsis px-3 py-0 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
 function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {
@@ -144,7 +145,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick
   })
   const source = (id: string) => columns.find(column => column.key === id) as Column<T>
   return (
-    <Table aria-label={caption}>
+    <Table aria-label={caption} className="table-fixed">
       <TableHeader>
         {table.getHeaderGroups().map(group => (
           <TableRow key={group.id} className="hover:bg-transparent">
@@ -190,10 +191,10 @@ function FacetFilter({ facet }: { facet: DataTableFacet }) {
   const [open, setOpen] = useState(false)
   const active = facet.options.find(option => option.value === facet.value)
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className={cn(facet.value && 'border-dashed')} />}>
-      {facet.label}{facet.value && active ? `: ${active.label}` : ''}
+    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className={cn('w-40 justify-between', facet.value && 'border-dashed')} />}>
+      <span className="min-w-0 truncate">{facet.label}{facet.value && active ? `: ${active.label}` : ''}</span>
       {active?.count !== undefined && <Badge tone="neutral" className="tabular-nums" aria-hidden="true">{active.count}</Badge>}
-      <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="start" className="w-56 space-y-1">
       {facet.options.map(option => <Button key={option.value} type="button" variant={option.value === facet.value ? 'secondary' : 'ghost'} size="sm" className="w-full justify-between" aria-pressed={option.value === facet.value} onClick={() => { facet.onChange(option.value); setOpen(false) }}>
@@ -208,8 +209,8 @@ function ColumnChooser<T>({ columns, hidden, onToggle }: { columns: readonly Col
   const hideable = columns.filter(column => column.card !== 'actions' && !column.key.startsWith('__'))
   if (hideable.length < 2) return null
   return <Popover>
-    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" />}>
-      <Columns3 aria-hidden="true" className="size-4" />{tx('Sütunlar')}
+    <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="w-28 justify-center" />}>
+      <Columns3 aria-hidden="true" className="size-4 shrink-0" /><StableText text={tx('Sütunlar')} />
     </PopoverTrigger>
     <PopoverContent align="end" className="space-y-1">
       {hideable.map(column => <CheckField key={column.key} label={typeof column.header === 'string' ? column.header : column.key} checked={!hidden[column.key]} onChange={() => onToggle(column.key)} />)}

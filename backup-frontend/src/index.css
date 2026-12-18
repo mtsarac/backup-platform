@@ -156,6 +156,13 @@ table, [data-dense] {
   color: var(--error);
 }
 
+[data-slot="stable-text"]::before {
+  content: attr(data-alt);
+  grid-area: 1 / 1;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
 /* The top bar is sticky: keep keyboard focus and anchors from scrolling underneath it. */
 html {
   scroll-padding-top: 8rem;

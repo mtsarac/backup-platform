@@ -6,6 +6,7 @@ import { ThemeToggle } from './theme-toggle'
 import { LanguageSwitcher } from './language-switcher'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { StableText } from '@/components/ui/stable-text'
 import { accountRoleLabel } from '@/features/auth/role-label'
 import { useAuth } from '@/features/auth/use-auth'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -38,7 +39,7 @@ export function TopBar({ onMenuToggle, collapsed, onCollapseToggle }: { onMenuTo
   return <ShellBar onMenuToggle={onMenuToggle} collapsed={collapsed} onCollapseToggle={onCollapseToggle}
     context={<span className="min-w-0 truncate text-sm font-medium text-foreground">{tenant?.name}</span>}
     badges={<>
-      {user?.role === 'PlatformAdmin' && <Link className="min-h-control text-sm text-primary underline-offset-4 hover:underline" to="/platform">{tx('Platform yönetimi')}</Link>}
-      {user?.role === 'PlatformAdmin' && <Badge tone="warning">{accountRoleLabel(user.role)}</Badge>}
+      {user?.role === 'PlatformAdmin' && <Link className="inline-flex min-h-control items-center justify-center text-sm text-primary underline-offset-4 hover:underline" to="/platform"><StableText text={tx('Platform yönetimi')} /></Link>}
+      {user?.role === 'PlatformAdmin' && <Badge tone="warning" className="w-40 justify-center">{accountRoleLabel(user.role)}</Badge>}
     </>} />
 }

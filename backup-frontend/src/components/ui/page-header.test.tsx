@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { MemoryRouter, Route, Routes, Link } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
-import { render, screen, waitFor } from '@/test/render'
+import { render, screen, waitFor, within } from '@/test/render'
 import { PageHeader } from './page-header'
 
 describe('PageHeader', () => {
@@ -41,7 +41,7 @@ describe('PageHeader', () => {
     render(<MemoryRouter><PageHeader title="Bilgisayarlar" crumbs={[{ label: 'Panel', to: '/' }, { label: 'Bilgisayarlar' }]} meta={<span>Sağlıklı</span>} actions={<button>Ekle</button>} /></MemoryRouter>)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/')
-    expect(screen.getByText('Bilgisayarlar', { selector: '[aria-current="page"]' })).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Sayfa yolu' })).getByText('Bilgisayarlar').closest('[aria-current="page"]')).toBeInTheDocument()
     expect(screen.getByText('Sağlıklı').parentElement).toHaveAttribute('data-slot', 'page-meta')
     expect(screen.getByRole('button', { name: 'Ekle' })).toBeInTheDocument()
   })

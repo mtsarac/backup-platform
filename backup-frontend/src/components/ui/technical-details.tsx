@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { DisclosureChevron, disclosureTriggerClass } from '@/components/ui/disclosure'
 import { tx, useLanguage } from '@/lib/i18n'
+import { StableText } from '@/components/ui/stable-text'
 import { CopyButton } from '@/components/ui/copy-button'
 
 export interface TechnicalItem {
@@ -22,7 +23,7 @@ export function TechnicalDetails({ items, defaultOpen = false, children }: Techn
   if (items.length === 0 && !children) return null
   return <div className="text-sm">
     <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)} className={cn(disclosureTriggerClass, open && 'text-foreground')}>
-      <DisclosureChevron className={open ? 'rotate-90' : undefined} />{tx('Teknik ayrıntılar')}
+      <DisclosureChevron className={open ? 'rotate-90' : undefined} /><StableText text={tx('Teknik ayrıntılar')} />
     </button>
     {open && <div id={panel} role="region" aria-label={tx('Teknik ayrıntılar')} className="mt-1 space-y-3">
       {items.length > 0 && <div className="flex items-start gap-2 rounded-md border border-border bg-muted p-2">

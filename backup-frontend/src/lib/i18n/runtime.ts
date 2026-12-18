@@ -27,6 +27,28 @@ export function changeLanguage(next: SupportedLanguage) {
   listeners.forEach(listener => listener())
 }
 
+const roots = new Map<string, string>()
+function rootOf(text: string): string {
+  let root = roots.get(text) ?? text
+  while (root !== (roots.get(root) ?? root)) root = roots.get(root) ?? root
+  roots.set(text, root)
+  return root
+}
+for (const entry of Object.values(sourceCatalog)) {
+  if (!entry.tr || !entry.en) continue
+  for (const text of [entry.tr, entry.en]) if (!roots.has(text)) roots.set(text, text)
+  roots.set(rootOf(entry.tr), rootOf(entry.en))
+}
+const longest = new Map<string, string>()
+for (const text of roots.keys()) {
+  const root = rootOf(text)
+  if ((longest.get(root)?.length ?? 0) < text.length) longest.set(root, text)
+}
+export function widestTranslation(text: string): string | undefined {
+  const alternative = longest.get(rootOf(text))
+  return alternative === text ? undefined : alternative
+}
+
 export function tx(source: string, params?: Record<string, unknown>): string
 export function tx<T>(source: T, params?: Record<string, unknown>): T | string
 export function tx(source: unknown, params?: Record<string, unknown>) {

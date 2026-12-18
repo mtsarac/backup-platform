@@ -48,9 +48,9 @@ export function SettingsLayout() {
             {group.items.map(item => {
               const Icon = item.icon
               return <li key={item.to}>
-                <NavLink to={item.to} className={({ isActive }) => cn('flex min-h-control items-center gap-3 rounded-lg px-3 py-1.5 text-body', isActive ? 'bg-accent font-medium text-accent-foreground' : 'text-foreground hover:bg-accent')}>
+                <NavLink to={item.to} className={({ isActive }) => cn('flex w-full min-h-control items-center gap-3 rounded-lg px-3 py-1.5 text-body', isActive ? 'bg-accent font-medium text-accent-foreground' : 'text-foreground hover:bg-accent')}>
                   <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  {item.label}
+                  <span className="min-w-0 truncate">{item.label}</span>
                 </NavLink>
               </li>
             })}
