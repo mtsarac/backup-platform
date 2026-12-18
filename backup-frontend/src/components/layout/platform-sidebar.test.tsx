@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { Route, createRoutesFromChildren, matchRoutes } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { Route, createRoutesFromChildren, matchRoutes, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ThemeProvider } from '@/components/theme-provider'
-import { renderPlatform } from '@/features/platform/test-utils'
+import { platformAdmin, renderPlatform } from '@/features/platform/test-utils'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { platformRoutes } from '@/route-tables'
 import { PlatformShell } from './platform-shell'
@@ -75,5 +76,35 @@ describe('Platform sidebar', () => {
     const drawer = screen.getByRole('dialog', { name: 'Platform menüsü' })
     expect(within(drawer).getByRole('link', { name: 'Denetim kaydı' })).toHaveAttribute('href', '/platform/audit')
     expect(within(drawer).getByRole('button', { name: 'Menüyü kapat' })).toBeInTheDocument()
+  })
+})
+
+function BackButton() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => navigate(-1)}>Geri</button>
+}
+
+describe('Workspace switch', () => {
+  it('targets the first workspace home and keeps its label on one line', () => {
+    renderPlatform(<PlatformSidebar />, { tenants: [{ tenantId: 'tenant-a', name: 'Acme' } as never] })
+    const link = within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' })
+    expect(link).toHaveAttribute('href', '/tenants/tenant-a')
+    expect(within(link).getByText('Çalışma alanı arayüzüne dön')).toHaveClass('truncate')
+  })
+
+  it('returns to the workspace home and back to platform administration', async () => {
+    const user = userEvent.setup()
+    const tenants = [{ tenantId: 'tenant-a', name: 'Acme' } as never]
+    renderPlatform(null, {
+      path: '/platform', user: platformAdmin, tenants,
+      routes: <>
+        <Route path="/platform" element={<><h1>Platform özeti</h1><PlatformSidebar /></>} />
+        <Route path="/tenants/:tenantId" element={<><h1>Çalışma alanı ana sayfası</h1><BackButton /></>} />
+      </>,
+    })
+    await user.click(within(nav()).getByRole('link', { name: 'Çalışma alanı arayüzüne dön' }))
+    expect(screen.getByRole('heading', { name: 'Çalışma alanı ana sayfası' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Geri' }))
+    expect(await screen.findByRole('heading', { name: 'Platform özeti' })).toBeInTheDocument()
   })
 })
