@@ -103,6 +103,24 @@ describe('first backup flow', () => {
     expect(live.getByText('Kaynak')).toBeVisible()
   })
 
+  it('counts and highlights the same step across the whole first-backup route, going forward and back', async () => {
+    const user = userEvent.setup()
+    mount()
+    await pickDatabases(user)
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
+    const stepper = () => within(screen.getByRole('navigation', { name: 'Adımlar' })).getAllByRole('listitem')
+    expect(stepper()).toHaveLength(4)
+    expect(screen.getByRole('heading', { name: 'Adım 1 / 4: Kaynak' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Kaynak')
+    next()
+    await screen.findByRole('heading', { name: 'Yedek nereye yazılsın?' })
+    expect(screen.getByRole('heading', { name: 'Adım 2 / 4: Depolama' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Depolama')
+    fireEvent.click(screen.getByRole('button', { name: 'Geri' }))
+    expect(await screen.findByRole('heading', { name: 'Adım 1 / 4: Kaynak' })).toBeInTheDocument()
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Kaynak')
+  })
+
   it('picks files and folders from the tree, never from typed paths', async () => {
     const user = userEvent.setup()
     mount()
@@ -214,7 +232,7 @@ describe('first backup flow', () => {
       expect(await screen.findByRole('heading', { name: 'Yedekleme bilgisayarı ekle' })).toBeVisible()
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(screen.getByRole('combobox', { name: 'İşletim sistemi' })).toHaveValue('Windows')
-      expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Bilgisayar')
+      expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Kaynak')
       expect(screen.getByRole('button', { name: 'Kurulum komutunu oluştur' })).toBeDisabled()
       expect(createEnrollmentToken).not.toHaveBeenCalled()
       await issueCommand('Ofis')
