@@ -32,7 +32,7 @@ describe('DatabaseTable', () => {
   it('filters by availability', async () => {
     setViewport(true)
     render(<DatabaseTable instance={makeDetail({ databases: [makeDatabase({ name: 'ERP' }), makeDatabase({ name: 'master', isSystem: true })] })} />)
-    await userEvent.click(screen.getAllByRole('button', { name: /Yedeklenebilir mi/ })[0]!)
+    await userEvent.click(screen.getAllByRole('button', { name: /^Durum$/ })[0]!)
     await userEvent.click(await screen.findByRole('button', { name: 'Yedeklenemez' }))
     await waitFor(() => expect(rowNames()).toHaveLength(1))
     expect(rowNames()[0]).toContain('master')

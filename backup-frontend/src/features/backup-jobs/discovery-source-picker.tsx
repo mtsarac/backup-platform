@@ -1,11 +1,10 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { Link } from 'react-router-dom'
-import { Select } from '@/components/ui/text-input'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { QueryState } from '@/components/data/query-state'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
 import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -58,8 +57,8 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
   if (supported.length === 0) return <Notice tone="info">{tx("Otomatik keşfi destekleyen bilgisayar yok. Kaynağı elle yapılandırın.")}</Notice>
   return <div className="space-y-3">
     {supported.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {supported[0]!.hostName ?? tx('Adsız bilgisayar')}</p>}
-    {supported.length > 1 && <Field id="discovery-agent" label={tx("Keşif Agent'ı")}>{control => <Select {...control} value={agentId} onChange={event => { setPickedAgent(event.target.value); setPickedInstance(''); setPicked([]); setCredentialFor('') }}>
-      <option value="">{tx("Agent seçin")}</option>{supported.map(agent => <option key={agent.agentId} value={agent.agentId}>{agent.hostName ?? tx('Adsız Agent')}</option>)}</Select>}</Field>}
+    {supported.length > 1 && <SearchablePicker label={tx("Keşif Agent'ı")} value={agentId} placeholder={tx("Agent seçin")} options={supported.map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx('Adsız Agent') }))}
+      onChange={value => { setPickedAgent(value); setPickedInstance(''); setPicked([]); setCredentialFor('') }} />}
     {agentId && <>
       {statuses.error ? <ErrorNotice error={statuses.error} onRetry={() => void statuses.refetch()} />
         : scanning ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />{tx("Veritabanları aranıyor…")}</p>
@@ -72,19 +71,16 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
     </>}
     {agentId && <QueryState isPending={instances.isPending} error={instances.error}>
       {discovered.length === 0 ? <Notice tone="info">{tx("Bu bilgisayarda kullanılabilir veritabanı sunucusu yok.")}{' '}<Link className={linkClass} to={discoveredDatabasesPath(tenantId)}>{tx("Bulunan veritabanları sayfasına gidin")}</Link></Notice>
-        : <Field id="discovery-instance" label={tx("Instance")}>{control => <Select {...control} value={instanceId} onChange={event => {
-          const id = event.target.value
-          setPickedInstance(id)
-          setPicked([])
-          const chosen = discovered.find(item => item.id === id)
-          setCredentialFor(chosen && chosen.access !== 'Authenticated' ? id : '')
-        }}>
-          <option value="">{tx("Instance seçin")}</option>{discovered.map(item => <option key={item.id} value={item.id}>{item.displayName} · {engineLabels[item.engine]} · {instanceEndpoint(item)}{canCreateJob(item) ? '' : ' · ' + (instanceUnusableReason(item) ?? '')}</option>)}</Select>}</Field>}
-      {unusable.length > 0 ? <Notice tone="info">{unusable.map(item => item.displayName + ': ' + (instanceUnusableReason(item) ?? '')).join(' · ')}{' '}<Link className={linkClass} to={discoveredDatabasesPath(tenantId)}>{tx("Bulunan veritabanları sayfasına gidin")}</Link></Notice> : null}
+        : <SearchablePicker label={tx("Instance")} value={instanceId} placeholder={tx("Instance seçin")} options={discovered.map(item => ({ value: item.id, label: item.displayName, description: [engineLabels[item.engine], instanceEndpoint(item), canCreateJob(item) ? null : instanceUnusableReason(item)].filter(Boolean).join(' · ') }))}
+          onChange={id => { setPickedInstance(id); setPicked([]); const chosen = discovered.find(item => item.id === id); setCredentialFor(chosen && chosen.access !== 'Authenticated' ? id : '') }} />}
+      {unusable.length > 0 && <ul className="space-y-1 text-sm text-muted-foreground">{unusable.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0">{item.displayName}: {instanceUnusableReason(item) ?? ''}</span>
+        {item.access !== 'Authenticated' && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => { setPickedInstance(item.id); setCredentialFor(item.id) }}>{tx("Bağlantı bilgilerini gir")}</Button>}
+      </li>)}</ul>}
     </QueryState>}
     {instanceId && <QueryState isPending={detail.isPending} error={detail.error}>
       {instance && <>
-        {instance.access !== 'Authenticated' && <Notice tone="warning">{tx("Veritabanlarını listelemek için giriş bilgilerini girin.")}{' '}<Button type="button" variant="outline" size="sm" onClick={() => setCredentialFor(instance.id)}>{tx("Giriş bilgilerini gir")}</Button></Notice>}
+        {instance.access !== 'Authenticated' && <Notice tone="warning">{tx("Veritabanlarını listelemek için bağlantı bilgilerini girin.")}{' '}<Button type="button" variant="outline" size="sm" onClick={() => setCredentialFor(instance.id)}>{tx("Bağlantı bilgilerini gir")}</Button></Notice>}
         <DatabaseTable instance={instance} selected={picked} onChange={setPicked} onCredentialsNeeded={name => { setPicked(current => current.includes(name) ? current : [...current, name]); setCredentialFor(instance.id) }} />
         <Button type="button" disabled={names.length === 0} onClick={() => onApply(instance, names)}>{tx("Seçimi uygula")}{names.length > 0 ? ` (${names.length})` : ''}</Button>
         {credentialFor === instance.id && <DiscoveryCredentialDialog key={instance.id} instance={instance} onClose={() => setCredentialFor('')} />}

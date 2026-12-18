@@ -25,19 +25,22 @@ export function DatabaseTable({ instance, selected = [], onChange, onCredentials
   const stale = isStaleList(instance)
   const kind = (db: DiscoveryDatabase) => databaseAvailability(db, instance).kind
   const columns: Column<DiscoveryDatabase>[] = [
-    { key: 'name', card: 'title', header: tx('Veritabanı'), wrap: true, sortable: true, render: db => stale && onCredentialsNeeded
-      ? <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onCredentialsNeeded(db.name)}>{db.name}</Button>
-      : onChange ? <CheckField label={db.name} aria-label={tx("{0} seç", { "0": db.name })} checked={selected.includes(db.name)} disabled={!databaseSelectable(db, instance)} onChange={event => toggle(db.name, event.target.checked)} /> : db.name },
-    { key: 'backup', card: 'status', header: tx('Yedeklenebilir mi?'), sortable: true, render: db => {
+    { key: 'name', card: 'title', header: tx('Veritabanı'), wrap: true, sortable: true, render: db => {
+      const reason = databaseAvailability(db, instance).reason
+      const name = stale && onCredentialsNeeded
+        ? <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onCredentialsNeeded(db.name)}>{db.name}</Button>
+        : onChange ? <CheckField label={db.name} aria-label={tx("{0} seç", { "0": db.name })} checked={selected.includes(db.name)} disabled={!databaseSelectable(db, instance)} onChange={event => toggle(db.name, event.target.checked)} /> : db.name
+      return <div className="space-y-0.5"><div>{name}</div>{reason && <p className="text-xs text-muted-foreground">{reason}</p>}</div>
+    } },
+    { key: 'backup', card: 'status', header: tx('Durum'), sortable: true, render: db => {
       const { kind } = databaseAvailability(db, instance)
       if (kind === 'available') return <StatusBadge level="safe">{tx("Yedeklenebilir")}</StatusBadge>
       if (kind === 'covered') return <StatusBadge level="info">{tx("Zaten yedekleniyor")}</StatusBadge>
       return <StatusBadge level={db.isSystem ? 'neutral' : 'attention'}>{tx("Yedeklenemez")}</StatusBadge>
     } },
-    { key: 'why', header: tx('Neden'), wrap: true, render: db => databaseAvailability(db, instance).reason ?? <span className="text-muted-foreground">-</span> },
     { key: 'jobs', header: tx('Yedekleme işi'), wrap: true, sortable: true, render: db => db.jobs.length === 0 ? <span className="text-muted-foreground">-</span> : <ul className="space-y-0.5">{db.jobs.map(job => <li key={job.id}><Link className={linkClass} to={`/tenants/${tenantId}/backup-jobs/${encodeURIComponent(job.id)}`}>{job.name}</Link></li>)}</ul> },
   ]
-  const shown = stale ? columns.filter(column => column.key !== 'backup' && column.key !== 'why') : columns
+  const shown = stale ? columns.filter(column => column.key !== 'backup') : columns
   const text = (db: DiscoveryDatabase) => `${db.name} ${databaseAvailability(db, instance).reason ?? ''} ${db.jobs.map(job => job.name).join(' ')}`
   const needle = search.trim().toLocaleLowerCase()
   const matching = instance.databases.filter(db => (!needle || text(db).toLocaleLowerCase().includes(needle)) && (!availability || kind(db) === availability))
@@ -51,7 +54,7 @@ export function DatabaseTable({ instance, selected = [], onChange, onCredentials
     sort={{ key: sort.key, direction: sort.direction, first: { name: 'asc', backup: 'asc', jobs: 'desc' }, onChange: (key, direction) => { setSort({ key, direction }); setPage(1) } }}
     toolbar={{
       search: { value: search, onChange: value => { setSearch(value); setPage(1) }, label: tx('Veritabanı ara'), placeholder: tx('Ad, neden veya iş') },
-      facets: [{ key: 'availability', label: tx('Yedeklenebilir mi?'), value: availability, options: [{ value: '', label: tx('Tümü') }, { value: 'available', label: tx('Yedeklenebilir') }, { value: 'covered', label: tx('Zaten yedekleniyor') }, { value: 'unavailable', label: tx('Yedeklenemez') }], onChange: value => { setAvailability(value); setPage(1) } }],
+      facets: [{ key: 'availability', label: tx('Durum'), value: availability, options: [{ value: '', label: tx('Tümü') }, { value: 'available', label: tx('Yedeklenebilir') }, { value: 'covered', label: tx('Zaten yedekleniyor') }, { value: 'unavailable', label: tx('Yedeklenemez') }], onChange: value => { setAvailability(value); setPage(1) } }],
       onClear: clear,
     }}
     pagination={{ page: current, pageSize: PAGE_SIZE, totalCount: sorted.length, onPageChange: setPage, label: tx('Veritabanları sayfaları') }} />

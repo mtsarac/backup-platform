@@ -28,8 +28,8 @@ export function StatusBadge({ className, ...props }: Props) {
   const variant = props.variant ?? (level !== undefined ? levelVariant[level] : levelVariant[meta!.level])
   const label = props.children ?? meta?.label ?? levelLabel(level ?? meta!.level)
   const { icon: Icon, className: tone } = variants[variant]
-  return <span data-variant={variant} className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-sm font-medium', tone, className)}>
+  return <span data-variant={variant} className={cn('inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-sm font-medium', tone, className)}>
     <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-    <span className="min-w-0 break-words">{label}</span>
+    <span className="min-w-0">{label}</span>
   </span>
 }

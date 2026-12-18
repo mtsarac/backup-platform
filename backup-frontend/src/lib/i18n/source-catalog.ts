@@ -1023,7 +1023,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Ad, neden veya iş": {"tr":"Ad, neden veya iş","en":"Name, reason or job"},
   "Veritabanları sayfaları": {"tr":"Veritabanları sayfaları","en":"Database pages"},
   "Filtrelere uygun veritabanı bulunamadı.": {"tr":"Filtrelere uygun veritabanı bulunamadı.","en":"No database matches the filters."},
-  "Giriş bilgilerini gir": {"tr":"Giriş bilgilerini gir","en":"Enter sign-in details"},
+  "Bağlantı bilgilerini gir": {"tr":"Bağlantı bilgilerini gir","en":"Enter connection details"},
+  "Veritabanlarını listelemek için bağlantı bilgilerini girin.": {"tr":"Veritabanlarını listelemek için bağlantı bilgilerini girin.","en":"Enter connection details to list the databases."},
   "Üye ekle": {"tr":"Üye ekle","en":"Add member"},
 
   "Kullanıcı ara": {"tr":"Kullanıcı ara","en":"Search users"},

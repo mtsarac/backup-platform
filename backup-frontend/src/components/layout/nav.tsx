@@ -51,7 +51,9 @@ function SidebarContent({ brand, label, groups, footer, onClose, collapsed = fal
 export function SidebarFrame({ mobileOpen, onMobileClose, dialogLabel, collapsed = false, ...content }: { mobileOpen?: boolean; onMobileClose?: () => void; dialogLabel: string; collapsed?: boolean; brand: { icon: ComponentType<{ className?: string }>; title: string; caption: string }; label: string; groups: readonly NavGroup[]; footer?: ReactNode }) {
   useLanguage()
   return <>
-    <aside id="app-sidebar" className={cn('fixed inset-y-0 left-0 z-20 hidden flex-col border-r border-sidebar-border bg-sidebar text-foreground lg:flex', collapsed ? 'w-16' : 'w-68')}><SidebarContent {...content} collapsed={collapsed} /></aside>
+    <aside id="app-sidebar" className={cn('hidden shrink-0 border-r border-sidebar-border bg-sidebar text-foreground lg:block', collapsed ? 'w-16' : 'w-68')}>
+      <div className={cn('sticky top-0 flex h-svh flex-col', collapsed ? 'w-16' : 'w-68')}><SidebarContent {...content} collapsed={collapsed} /></div>
+    </aside>
     <Dialog.Root open={!!mobileOpen} onOpenChange={open => { if (!open) onMobileClose?.() }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
