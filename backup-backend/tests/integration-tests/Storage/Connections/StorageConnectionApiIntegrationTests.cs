@@ -328,6 +328,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(StorageTestCodes.Ok, result.GetProperty("code").GetString());
 
             Assert.Empty(Directory.GetFiles(configured.CentralRoot, "*.probe", SearchOption.AllDirectories));
+            Assert.DoesNotContain(configured.CentralRoot, result.GetRawText(), StringComparison.Ordinal);
         }
     }
 

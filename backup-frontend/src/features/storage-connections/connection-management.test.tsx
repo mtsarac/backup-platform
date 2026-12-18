@@ -66,11 +66,31 @@ describe('Storage connections list and detail', () => {
     expect(local.getByText('3 saat önce')).toBeInTheDocument()
     expect(local.getByText("Çalışma alanı yönetimli")).toBeInTheDocument()
     expect(row('Merkezi depolama').getByText('Platform yönetimli')).toBeInTheDocument()
-    expect(row('Merkezi depolama').getByText('Test platform tarafından yapılır')).toBeInTheDocument()
-    expect(row('Merkezi depolama').queryByText('Test edilmedi')).not.toBeInTheDocument()
+    expect(row('Merkezi depolama').getByText('Test edilmedi')).toBeInTheDocument()
+    expect(row('Merkezi depolama').queryByText('Test platform tarafından yapılır')).not.toBeInTheDocument()
     expect(row('Merkezi depolama').queryByText('Henüz test edilmedi')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Teknik ayrıntılar' })).not.toBeInTheDocument()
     expect(screen.queryByText('6,2 GB')).not.toBeInTheDocument()
+  })
+
+  it('shows untested, success, failure and recovery distinctly with real times and no paths', async () => {
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString()
+    serve([
+      makeManaged({ id: 'c-untested', name: 'Merkezi depolama', lastTest: null }),
+      makeManaged({ id: 'c-ok', name: 'Merkezi depolama 2', lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: at(120) } }),
+      makeManaged({ id: 'c-failed', name: 'Merkezi depolama 3', lastTest: { status: 'Failed', code: 'invalid_configuration', message: '/srv/backup/secret-root is not writable', testedAt: at(60) } }),
+      makeManaged({ id: 'c-recovered', name: 'Merkezi depolama 4', lastTest: { status: 'Succeeded', code: 'ok', message: '', testedAt: at(10) } }),
+    ])
+    mount()
+    await waitForRow('Merkezi depolama')
+    expect(row('Merkezi depolama').getByText('Test edilmedi')).toBeInTheDocument()
+    expect(row('Merkezi depolama 2').getByText('Sağlıklı')).toBeInTheDocument()
+    expect(row('Merkezi depolama 2').getByText('2 saat önce')).toBeInTheDocument()
+    expect(row('Merkezi depolama 3').getByText('Bağlantı sorunu')).toBeInTheDocument()
+    expect(row('Merkezi depolama 3').getByText('1 saat önce')).toBeInTheDocument()
+    expect(row('Merkezi depolama 4').getByText('Sağlıklı')).toBeInTheDocument()
+    expect(row('Merkezi depolama 4').getByText('10 dakika önce')).toBeInTheDocument()
+    expect(screen.queryByText(/\/srv\/backup/)).not.toBeInTheDocument()
   })
 
   it('retains untested information when another health state takes precedence', async () => {

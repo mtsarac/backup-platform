@@ -65,6 +65,7 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Push/InAppNotificationFanout.cs",
         "hosts/api/Security/LoginThrottle.cs",
         "hosts/api/Storage/StorageCapacityPeriodicProbeWorker.cs",
+        "hosts/api/Storage/StorageConnectionTestWorker.cs",
     ];
 
     private static readonly string[] CompanionAllowed =

@@ -102,6 +102,8 @@ The API entrypoint applies migrations before starting. Back up agent update pack
 
 Central storage (Managed Storage) lives on the API host. Agents upload each central backup to the API over HTTPS; the API stores it under the tenant's own scope, computes its size and SHA-256 and enforces the tenant's package while writing, so customers mount nothing. Set `Backups__Storage__Central__RootDirectory` and `Backups__Storage__Central__AllTenants=true` on the API so every tenant, including a new one, gets its own scope without further setup; `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` still pins a named scope for a tenant. The environment-variable tenant ID omits hyphens because container entrypoint shells can discard names containing them. Agents upload by default (`Agent__Backup__CentralUpload` defaults to `true`).
 
+The API tests each central storage connection on setup and then every six hours; a failed test retries after five minutes. Tune it with `Storage__ConnectionTest__Interval`, `Storage__ConnectionTest__RetryDelay` and `Storage__ConnectionTest__Timeout`.
+
 Sharing the central filesystem with agents through a mount is an option only for a trusted internal network the platform operator runs itself (`Features__mountedCentral=true` on the API, `Agent__Backup__CentralUpload=false` and `Agent__Backup__CentralStorage__*` on those agents). Its limits and the mount guard are described in [CENTRAL-STORAGE-MOUNT.md](backup-backend/CENTRAL-STORAGE-MOUNT.md).
 
 ## Roles, tenancy and security

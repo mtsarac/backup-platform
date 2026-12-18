@@ -1332,7 +1332,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Depolama sunucusuna ağ üzerinden ulaşılamıyor.": {"tr":"Depolama sunucusuna ağ üzerinden ulaşılamıyor.","en":"The storage server cannot be reached over the network."},
   "Test edilmedi": {"tr":"Test edilmedi","en":"Not tested"},
   "Bağlantı sorunu": {"tr":"Bağlantı sorunu","en":"Connection issue"},
-  "Test platform tarafından yapılır": {"tr":"Test platform tarafından yapılır","en":"Tested by the platform"},
   "Test yedekleme bilgisayarında yapılır": {"tr":"Test yedekleme bilgisayarında yapılır","en":"Tested on the backup computer"},
   "Agent doğrudan yazar": {"tr":"Yedekleme bilgisayarı doğrudan yazar","en":"Backup computer writes directly"},
   "Backend üzerinden aktarılır": {"tr":"Arka uç üzerinden aktarılır","en":"Transferred through the backend"},
