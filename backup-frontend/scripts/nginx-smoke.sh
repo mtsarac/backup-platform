@@ -3,12 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 IMAGE=$(sed -n 's/^FROM \(nginx:alpine@sha256:[0-9a-f]*\).*/\1/p' Dockerfile)
 tmp=$(mktemp -d); net="nginx-smoke-$$"
-cleanup() { docker rm -f "$net-api" "$net-web" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+cleanup() { docker rm -f "$net-api" "$net-web" "$net-web-traefik" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
 trap cleanup EXIT
 mkdir -p "$tmp/certs" "$tmp/html"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tmp/certs/key.pem" -out "$tmp/certs/cert.pem" -days 1 -subj /CN=localhost 2>/dev/null
 echo ok > "$tmp/html/index.html"
 head -c 4096 /dev/zero | tr '\0' 'a' > "$tmp/html/app.js"
+cp public/favicon.ico public/favicon.svg "$tmp/html/"
 cat > "$tmp/api.conf" <<'C'
 server { listen 5000; client_max_body_size 0; location / { add_header X-Seen-Xff "$http_x_forwarded_for" always; add_header X-Seen-Cert "$http_x_client_cert" always; return 200 "api $request_uri"; } }
 C
@@ -17,14 +18,31 @@ docker run -d --name "$net-api" --network "$net" --network-alias api -v "$tmp/ap
 docker run -d --name "$net-web" --network "$net" -p 127.0.0.1:0:443 \
   -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v "$PWD/snippets:/etc/nginx/snippets:ro" \
   -v "$tmp/certs:/etc/nginx/certs:ro" -v "$tmp/html:/usr/share/nginx/html:ro" "$IMAGE" >/dev/null
+docker run -d --name "$net-web-traefik" --network "$net" -p 127.0.0.1:0:80 \
+  -v "$PWD/nginx.traefik.conf:/etc/nginx/conf.d/default.conf:ro" -v "$PWD/snippets:/etc/nginx/snippets:ro" \
+  -v "$tmp/html:/usr/share/nginx/html:ro" "$IMAGE" >/dev/null
 port=$(docker port "$net-web" 443/tcp | head -1 | sed 's/.*://')
+traefik_port=$(docker port "$net-web-traefik" 80/tcp | head -1 | sed 's/.*://')
 for _ in $(seq 30); do curl -ksf "https://127.0.0.1:$port/" >/dev/null && break; sleep 0.5; done
+for _ in $(seq 30); do curl -sf "http://127.0.0.1:$traefik_port/" >/dev/null && break; sleep 0.5; done
 
 fail=0
 check() { if ! grep -qi "$2" <<<"$1"; then echo "FAIL: missing $2"; fail=1; fi; }
 spa=$(curl -ksi "https://127.0.0.1:$port/")
 for h in "content-security-policy:.*frame-ancestors 'none'" "strict-transport-security:" "x-content-type-options: nosniff" "x-frame-options: DENY" "referrer-policy: no-referrer"; do check "$spa" "$h"; done
 check "$(curl -ks -D - -o /dev/null -H 'Accept-Encoding: gzip' "https://127.0.0.1:$port/app.js")" "content-encoding: gzip"
+for base in "https://127.0.0.1:$port" "http://127.0.0.1:$traefik_port"; do
+  for icon in favicon.ico favicon.svg; do
+    check "$(curl -ks -D - -o /dev/null "$base/$icon")" "cache-control: public, max-age=86400"
+  done
+done
+mv "$tmp/html/favicon.ico" "$tmp/html/favicon.ico.hidden"
+for base in "https://127.0.0.1:$port" "http://127.0.0.1:$traefik_port"; do
+  code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "$base/favicon.ico")
+  [ "$code" = "404" ] || { echo "FAIL: missing favicon at $base returned $code, expected 404"; fail=1; }
+  ! grep -qx ok "$tmp/body" || { echo "FAIL: missing favicon at $base returned the SPA shell"; fail=1; }
+done
+mv "$tmp/html/favicon.ico.hidden" "$tmp/html/favicon.ico"
 for path in / /login /LOGIN /privacy /forgot-password /reset-password /verify-email /account /account/security /sessions /tenants/tenant-a/settings /tenants/tenant-a/backup-jobs/new /platform /platform/tenants /platform/storage/connections; do
   code=$(curl -ks -o "$tmp/body" -w '%{http_code}' "https://127.0.0.1:$port$path")
   [ "$code" = "200" ] || { echo "FAIL: $path returned $code, expected 200"; fail=1; }
