@@ -305,6 +305,10 @@ describe('run history search, sorting and paging', () => {
     state.page = { items: [], totalCount: 0, page: 1, pageSize: 25 }
     mountAt('/?search=yok&sort=duration&dir=asc')
     expect(screen.getByText('Bu filtrelere uygun yedekleme denemesi bulunamadı.')).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sütunlar' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(state.filters.at(-1)).toEqual({ page: 1, pageSize: 25, sort: 'duration', dir: 'asc' })
     expect(location()).toHaveTextContent(/^\/\?sort=duration&dir=asc$/)

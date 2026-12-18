@@ -278,4 +278,17 @@ describe('platform users', () => {
     renderPlatform(<PlatformUsersPage />)
     expect(await screen.findByText('Bu alan için yetkiniz yok')).toBeInTheDocument()
   })
+
+  it('keeps the toolbar and pager when a search matches no user', async () => {
+    vi.mocked(api.getUsers).mockImplementation(async query => query.search ? paged([]) : paged([admin, member]))
+    renderPlatform(<PlatformUsersPage />)
+    await screen.findByText('Ayşe Yılmaz')
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Kullanıcı ara' }), 'zzz')
+    expect(await screen.findByText('Aramaya uygun kullanıcı bulunamadı.')).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Kullanıcı ara' })).toHaveValue('zzz')
+    expect(screen.getByRole('button', { name: 'Sütunlar' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Sayfa boyutu' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(await screen.findByText('Ayşe Yılmaz')).toBeInTheDocument()
+  })
 })
