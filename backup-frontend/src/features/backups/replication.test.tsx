@@ -86,12 +86,12 @@ describe('replication compliance rendering', () => {
 
   it('lists each destination, naming the failed one with its reason next to the verified ones', () => {
     render(<ReplicationSection replication={healthOf('Degraded', 2)} />)
-    const list = within(screen.getByRole('list', { name: 'Hedef sonuçları' }))
-    expect(list.getAllByRole('listitem')).toHaveLength(3)
-    expect(list.getAllByText('Doğrulandı')).toHaveLength(2)
-    expect(list.getByText('Başarısız')).toBeInTheDocument()
-    expect(list.getByText(failureMessage('StorageUnavailable'), { exact: false })).toBeInTheDocument()
-    expect(list.queryByText(/Yedek depolamaya yazılamadı\./)).not.toBeInTheDocument()
+    const table = within(screen.getByRole('table', { name: 'Hedef sonuçları' }))
+    expect(table.getAllByRole('row')).toHaveLength(4)
+    expect(table.getAllByText('Doğrulandı')).toHaveLength(2)
+    expect(table.getByText('Başarısız')).toBeInTheDocument()
+    expect(table.getByText(failureMessage('StorageUnavailable'), { exact: false })).toBeInTheDocument()
+    expect(table.queryByText(/Yedek depolamaya yazılamadı\./)).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Yedek kullanılabilir ve ilke karşılanıyor')
   })
 

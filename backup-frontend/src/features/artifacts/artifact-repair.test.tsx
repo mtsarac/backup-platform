@@ -173,7 +173,7 @@ describe('Manual replica repair frontend flow', () => {
     openDetails()
     const replication = within(screen.getByRole('region', { name: 'Çoğaltma' }))
     expect(replication.getByText('1 / 2 doğrulanmış kopya gerekli · 2 hedef')).toBeVisible()
-    expect(within(replication.getByRole('list', { name: 'Hedef sonuçları' })).getByText('Doğrulandı')).toBeVisible()
+    expect(within(replication.getByRole('table', { name: 'Hedef sonuçları' })).getByText('Doğrulandı')).toBeVisible()
     expect(replication.getByRole('button', { name: 'Onar' })).toBeEnabled()
     const replicas = within(screen.getByRole('region', { name: 'Kopyalar' }))
     expect(replicas.getByText('Evet · dosya korunuyor')).toBeVisible()
@@ -298,7 +298,7 @@ describe('Manual replica repair frontend flow', () => {
     renderPage()
     openDetails()
 
-    expect(screen.getByText(/Otomatik yeniden deneme bekleniyor \(Deneme 2 \/ 5\)/i)).toBeInTheDocument()
+    expect(screen.getByText((_, element) => element?.tagName === 'P' && /Otomatik yeniden deneme bekleniyor \(Deneme 2 \/ 5\)/i.test(element.textContent ?? ''))).toBeInTheDocument()
     expect(screen.getAllByText(failureMessage('StorageUnavailable'), { exact: false }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('button', { name: /^onar$/i })).toBeInTheDocument()
   })
@@ -333,7 +333,7 @@ describe('Manual replica repair frontend flow', () => {
     renderPage()
     openDetails()
 
-    expect(screen.getByText(/Yeniden deneme sınırına ulaşıldı \(5 \/ 5\)/i)).toBeInTheDocument()
+    expect(screen.getByText((_, element) => element?.tagName === 'P' && /Yeniden deneme sınırına ulaşıldı \(5 \/ 5\)/i.test(element.textContent ?? ''))).toBeInTheDocument()
     expect(screen.getAllByText(failureMessage('StorageUnavailable'), { exact: false }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText(/Son hata:|Last error:/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^onar$/i })).toBeInTheDocument()

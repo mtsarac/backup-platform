@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
-import { TechnicalDetails } from '@/components/ui/technical-details'
+import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
 import { ArtifactEncryptionSection } from '@/features/artifact-encryption/artifact-encryption-section'
 import { formatDateTime } from '@/lib/format'
 import { ArtifactMetadata, ArtifactReplicas } from './artifact-details'
 import { deletionInProgress, deletionReason } from './format'
 import type { BackupArtifact } from './types'
 
-export function ArtifactTechnical({ artifact, replication }: { artifact: BackupArtifact; replication?: ReactNode }) {
+export function ArtifactTechnical({ artifact, replication, extraItems = [] }: { artifact: BackupArtifact; replication?: ReactNode; extraItems?: readonly TechnicalItem[] }) {
   useLanguage()
-  return <TechnicalDetails defaultOpen={deletionInProgress(artifact)} items={[
+  return <TechnicalDetails defaultOpen={deletionInProgress(artifact)} items={[...extraItems,
     { label: tx('Yedek dosyası kimliği'), value: artifact.id },
     { label: tx('Yedek dosyası sağlama toplamı'), value: artifact.artifactChecksum },
     { label: tx('Kaynak sağlama toplamı'), value: artifact.sourceChecksum },

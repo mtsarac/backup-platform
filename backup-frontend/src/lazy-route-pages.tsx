@@ -9,6 +9,7 @@ export const BackupJobsPage = lazy(() => import('./pages/backup-jobs/backup-jobs
 export const BackupJobDetailPage = lazy(() => import('./pages/backup-jobs/backup-job-detail-page').then((m) => ({ default: m.BackupJobDetailPage })))
 export const BackupJobWizardPage = lazy(() => import('./pages/backup-jobs/backup-job-wizard-page').then((m) => ({ default: m.BackupJobWizardPage })))
 export const BackupsPage = lazy(() => import('./pages/backups/backups-page').then((m) => ({ default: m.BackupsPage })))
+export const BackupDetailPage = lazy(() => import('./pages/backups/backup-detail-page').then((m) => ({ default: m.BackupDetailPage })))
 export const FirstBackupPage = lazy(() => import('./pages/first-backup/first-backup-page').then((m) => ({ default: m.FirstBackupPage })))
 export const DiscoveryPage = lazy(() => import('./pages/discovery/discovery-page').then((m) => ({ default: m.DiscoveryPage })))
 export const InstanceDetailPage = lazy(() => import('./pages/discovery/instance-detail-page').then((m) => ({ default: m.InstanceDetailPage })))

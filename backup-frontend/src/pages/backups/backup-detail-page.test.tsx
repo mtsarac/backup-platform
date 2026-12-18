@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
+import axe from 'axe-core'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -94,6 +95,7 @@ describe('run detail controls and attention', () => {
     run.attempts[0]!.artifacts = [{ id: 'artifact-a', state: artifactState, backupType: 'Full', replicas: [{ verificationState: 'Verified', usable: true, status: 'Available' }] } as unknown as BackupArtifact]
     state.query.data = run
     renderDetail()
+    fireEvent.click(screen.getByRole('tab', { name: 'Dosya işlemleri' }))
     expect(screen.getByTestId('artifact-detail')).toHaveTextContent('artifact-a')
     const link = screen.queryByRole('link', { name: 'Geri yükle' })
     if (restorable) expect(link).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-id/restore')
@@ -117,18 +119,17 @@ describe('run detail controls and attention', () => {
 
   it('keeps identity and start time in the summary and links attempt outputs to their artifact owner', () => {
     const run = makeRun()
-    run.attempts[0]!.artifacts = [{ id: 'artifact-a', sizeBytes: 4096 } as BackupArtifact]
+    run.attempts[0]!.artifacts = [{ id: 'artifact-a', sizeBytes: 4096, replicas: [] } as unknown as BackupArtifact]
     state.query.data = run
     renderDetail()
     expect(screen.getByText('Veritabanı').closest('div')).toHaveTextContent('Uygulama')
     expect(screen.getByText('Yedekleme bilgisayarı').closest('div')).toHaveTextContent('SQL ajanı')
-    expect(screen.getByText('Başlangıç', { selector: 'dt' }).closest('div')?.querySelector('time')).toHaveAttribute('dateTime', run.startedAt)
+    expect(screen.getByText('Başlangıç', { selector: 'dt' }).closest('div')).toHaveTextContent(formatDateTime(run.startedAt))
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    const output = within(screen.getByRole('region', { name: '1. deneme çıktıları' }))
-    expect(output.getByText(formatBytes(4096))).toBeInTheDocument()
-    expect(output.queryByText('Uygulama')).not.toBeInTheDocument()
-    expect(output.queryByText('SQL ajanı')).not.toBeInTheDocument()
-    expect(output.queryByText('Yedekleme bilgileri')).not.toBeInTheDocument()
+    expect(screen.getByText(formatBytes(4096))).toBeInTheDocument()
+    expect(screen.queryByText('Uygulama')).not.toBeInTheDocument()
+    expect(screen.queryByText('SQL ajanı')).not.toBeInTheDocument()
+    expect(screen.queryByText('Yedekleme bilgileri')).not.toBeInTheDocument()
   })
 
   it('keeps the retry deadline with the recovery notice instead of repeating it in technical details', () => {
@@ -137,6 +138,7 @@ describe('run detail controls and attention', () => {
     state.query.data = run
     renderDetail()
     expect(screen.getByText(/Otomatik yeniden deneme bekleniyor/)).toHaveTextContent(formatDateTime(run.retry.nextAttemptAt))
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
     const details = screen.getByRole('region', { name: 'Yedekleme denemesi ayrıntıları' })
     expect(within(details).queryByText('Sonraki deneme')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument()
@@ -148,7 +150,7 @@ describe('run detail controls and attention', () => {
     expect(screen.queryByText('Boyut anomalisi')).not.toBeInTheDocument()
     expect(screen.getByText(/Geçmiş ortalama: 5 GB/)).toHaveTextContent('-%50')
     expect(screen.getByText('Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.')).toBeInTheDocument()
-    expect(screen.getByText('Başarılı')).toBeInTheDocument()
+    expect(screen.getAllByText('Başarılı').length).toBeGreaterThan(0)
     expect(screen.queryByText('Çalıştırma başarısız oldu')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument()
   })
@@ -249,18 +251,18 @@ describe('run detail controls and attention', () => {
     state.query.data = run
     const view = renderDetail()
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    expect(screen.getByText('1. deneme · Elle yeniden deneme')).toBeInTheDocument()
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
-    expect(screen.getByText('Yedek oluşturuluyor')).toBeInTheDocument()
+    expect(screen.getByText('1. deneme')).toBeInTheDocument()
+    expect(screen.getByText('%0')).toBeInTheDocument()
     expect(screen.queryByText('attempt-id')).not.toBeInTheDocument()
     expect(screen.queryByText('run-id')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getByText('Elle yeniden deneme')).toBeInTheDocument()
     run.attempts[0]!.progressPercent = null
     run.attempts[0]!.trigger = 'AutomaticRetry'
     view.rerender(<MemoryRouter><BackupDetailPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('tab', { name: /^Denemeler/ }))
-    expect(screen.getByText('1. deneme · Otomatik yeniden deneme')).toBeInTheDocument()
-    expect(screen.getByText('İlerleme: Yüzde bildirilmedi')).toBeInTheDocument()
-    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow')
+    expect(screen.getByText('Yüzde bildirilmedi')).toBeInTheDocument()
   })
 
   it.each(runStatuses)('visibly distinguishes %s with eligible controls', async (status) => {
@@ -291,15 +293,17 @@ describe('run detail controls and attention', () => {
   it('keeps trigger, planned time, attempt counts, engine and the run id under collapsed copyable technical details', async () => {
     state.query.data = makeRun({ scheduledFor: '2026-10-06T09:59:00Z' })
     renderDetail()
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
     const region = screen.getByRole('region', { name: 'Yedekleme denemesi ayrıntıları' })
     expect(screen.queryByText('run-id')).not.toBeInTheDocument()
     expect(screen.queryByText('Elle başlatıldı')).not.toBeInTheDocument()
     await userEvent.click(within(region).getByRole('button', { name: 'Teknik ayrıntılar' }))
     const details = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
-    for (const label of ['Yedekleme denemesi kimliği', 'Tetikleyici', 'Planlanan zaman', 'Deneme sayısı', 'Veritabanı motoru']) expect(details.getByText(`${label}:`)).toBeInTheDocument()
+    for (const label of ['Yedekleme denemesi kimliği', 'Planlanan zaman', 'Deneme sayısı', 'Veritabanı motoru']) expect(details.getByText(`${label}:`)).toBeInTheDocument()
+    expect(details.getAllByText('Tetikleyici:').length).toBeGreaterThan(0)
     expect(details.getByText('run-id')).toBeInTheDocument()
     expect(details.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
-    expect(details.getByText('Elle başlatıldı')).toBeInTheDocument()
+    expect(details.getAllByText('Elle başlatıldı').length).toBeGreaterThan(0)
     expect(screen.queryByRole('tab', { name: 'Zamanlama ve politika' })).not.toBeInTheDocument()
   })
 
@@ -326,6 +330,42 @@ describe('run detail controls and attention', () => {
     await waitFor(() => expect(state.resume.mutateAsync).toHaveBeenCalledTimes(1))
     expect(state.cancel.mutateAsync).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'İptal et' })).toBeEnabled()
+  })
+
+  it('has the six detail tabs and exactly one technical details section', () => {
+    state.query.data = makeRun({ status: 'Succeeded' })
+    renderDetail()
+    for (const name of ['Özet', 'Denemeler', 'Çoğaltma', 'Dosya işlemleri', 'Geri yükleme testi', 'Teknik ayrıntılar']) expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Teknik ayrıntılar' }))
+    expect(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })).toHaveLength(1)
+  })
+
+  it('shows result, integrity, verified copies and restore test as separate facts', () => {
+    const run = makeRun({ status: 'Succeeded' })
+    run.attempts[0]!.artifacts = [{ id: 'artifact-a', sizeBytes: 4096, replicas: [], state: 'Available', replication: { requiredVerifiedReplicas: 2, verifiedReplicas: 1, destinationCount: 2, status: 'InsufficientReplicas', policySatisfied: false, destinations: [] } } as unknown as BackupArtifact]
+    state.query.data = run
+    renderDetail()
+    const labels = screen.getAllByRole('term').map((term) => term.textContent)
+    for (const label of ['Yedek sonucu', 'Bütünlük', 'Doğrulanmış kopyalar', 'Geri yükleme testi']) expect(labels).toContain(label)
+    expect(screen.getByText('1 / 2 doğrulanmış kopya')).toBeInTheDocument()
+  })
+
+  it('shows the loading and failed states', () => {
+    state.query.data = undefined
+    state.query.isPending = true
+    const view = renderDetail()
+    expect(screen.getByRole('status', { name: 'Yükleniyor' })).toBeInTheDocument()
+    state.query.isPending = false
+    state.query.error = new Error('down')
+    view.rerender(<MemoryRouter initialEntries={['/tenants/tenant-a/backup-runs/run-id']}><Routes><Route path="/tenants/:tenantId/backup-runs/:id" element={<BackupDetailPage />} /></Routes></MemoryRouter>)
+    expect(screen.getByText('Veriler alınamadı')).toBeInTheDocument()
+    state.query.error = null
+  })
+
+  it('has no accessibility violations', async () => {
+    const { container } = renderDetail()
+    const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
+    expect(result.violations).toEqual([])
   })
 })
 
