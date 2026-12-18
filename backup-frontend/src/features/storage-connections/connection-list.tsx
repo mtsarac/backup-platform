@@ -62,16 +62,16 @@ export function ConnectionList() {
     defaultSort: { key: 'name', dir: 'asc' },
   })
   const columns: Column<ConnectionView>[] = [
-    { key: 'name', header: tx('Ad'), card: 'title', wrap: true, sortable: true, render: connection => <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    { key: 'name', header: tx('Ad'), card: 'title', sortable: true, render: connection => <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <ProviderIcon providerType={connection.providerType} />
-      <Link to={connectionPath(tenantId, connection.id)} className={`${linkClass} ${rowLinkClass} break-words`}>{connectionDisplayName(connection)}</Link>
+      <Link to={connectionPath(tenantId, connection.id)} className={`${linkClass} ${rowLinkClass} min-w-0 truncate`}>{connectionDisplayName(connection)}</Link>
       {showsDefaultBadge(connection) && <Badge tone="accent">{tx("Varsayılan")}</Badge>}
       {connection.administrativelyDisabled && <span className="basis-full text-sm text-muted-foreground">{tx(platformLockState)}</span>}
     </span> },
     { key: 'health', header: tx('Durum'), card: 'status', wrap: true, sortable: true, render: connection => <HealthBadge connection={connection} /> },
-    { key: 'capacity', header: tx('Boş alan'), wrap: true, render: connection => <CapacityCell connection={connection} /> },
-    { key: 'lastTest', header: tx('Son test'), sortable: true, render: connection => <LastTestCell connection={connection} /> },
-    { key: 'provider', header: tx('Sağlayıcı'), wrap: true, sortable: true, render: connection => <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{tx(connection.providerDisplayName)}<StatusBadge domain="ownership" status={connection.ownership} /></span> },
+    { key: 'capacity', hideBelowWide: true, header: tx('Boş alan'), wrap: true, render: connection => <CapacityCell connection={connection} /> },
+    { key: 'lastTest', hideBelowWide: true, header: tx('Son test'), sortable: true, render: connection => <LastTestCell connection={connection} /> },
+    { key: 'provider', header: tx('Sağlayıcı'), sortable: true, render: connection => <span className="flex items-center gap-x-2 whitespace-nowrap">{tx(connection.providerDisplayName)}<StatusBadge domain="ownership" status={connection.ownership} /></span> },
     ...(large ? [{ key: 'actions', header: tx('İşlemler'), card: 'actions' as const, render: (connection: ConnectionView) => <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="icon" variant="ghost" aria-label={actionName(tx('İşlemler'), connectionDisplayName(connection))} />}>
         <MoreHorizontal aria-hidden="true" className="size-4" />

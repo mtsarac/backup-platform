@@ -17,6 +17,7 @@ import type { Subscription } from './types'
 
 const listConfig = {
   search: true,
+  filters: { status: ['Active', 'Suspended', 'Expired', 'Superseded'] },
   sort: { first: { startsAt: 'desc', plan: 'asc', status: 'asc' }, default: { key: 'startsAt', dir: 'desc' } },
   pageSize: 10,
   pageKey: 'subscription-page',
@@ -40,7 +41,7 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
       {isForbidden(query.error)
         ? <AccessDenied what={platformOnlyMessage()} />
         : <DataTable
-            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx("Plan ara"), placeholder: tx("Plan adı") }, onClear: state.clear }}
+            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx("Plan ara"), placeholder: tx("Plan adı") }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, options: [{ value: '', label: tx('Tüm durumlar') }, { value: 'Active', label: tx('Etkin') }, { value: 'Suspended', label: tx('Askıda') }, { value: 'Expired', label: tx('Süresi doldu') }, { value: 'Superseded', label: tx('Değiştirildi') }], onChange: (value: string) => state.setFilter('status', value) }], onClear: state.clear }}
             details={row => {
               const limit = row.effectiveStorageLimit
               return [

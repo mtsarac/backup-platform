@@ -23,6 +23,7 @@ export interface Column<T> {
   readonly card?: CardRole
   readonly sortable?: boolean
   readonly numeric?: boolean
+  readonly hideBelowWide?: boolean
 }
 
 export type SortDirection = 'asc' | 'desc'

@@ -3702,6 +3702,13 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SubscriptionStatus"
+            }
+          },
+          {
             "name": "Page",
             "in": "query",
             "schema": {

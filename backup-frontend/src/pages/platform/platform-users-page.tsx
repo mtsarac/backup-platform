@@ -116,9 +116,9 @@ export function PlatformUsersPage() {
     { key: 'displayName', sortable: true, card: 'title', header: tx('Ad'), render: (user) => <span className="font-medium">{user.displayName}</span> },
     { key: 'role', sortable: true, header: tx('Platform rolü'), render: (user) => <Badge tone={user.role === 'PlatformAdmin' ? 'accent' : 'neutral'}>{tx(user.role)}</Badge> },
     { key: 'isDisabled', sortable: true, card: 'status', header: tx('Durum'), render: (user) => <StatusBadge domain="general" status={user.isDisabled ? 'Disabled' : 'Active'} /> },
-    { key: 'username', sortable: true, header: tx('Kullanıcı adı'), render: (user) => user.username },
-    { key: 'membershipCount', sortable: true, header: tx('Çalışma alanı üyelikleri'), render: (user) => user.membershipCount },
-    { key: 'email', sortable: true, header: tx('E-posta'), render: (user) => user.email ?? <span className="text-muted-foreground">{tx('E-posta belirtilmemiş')}</span> },
+    { key: 'username', sortable: true, hideBelowWide: true, header: tx('Kullanıcı adı'), render: (user) => user.username },
+    { key: 'membershipCount', sortable: true, hideBelowWide: true, header: tx('Çalışma alanı üyelikleri'), render: (user) => user.membershipCount },
+    { key: 'email', sortable: true, hideBelowWide: true, header: tx('E-posta'), render: (user) => user.email ?? <span className="text-muted-foreground">{tx('E-posta belirtilmemiş')}</span> },
   ]
   const rowActions = (user: PlatformUser) => <>
     <DropdownMenuItem onClick={() => { setSaved(null); setEditing(user) }}>{tx('Düzenle')}</DropdownMenuItem>

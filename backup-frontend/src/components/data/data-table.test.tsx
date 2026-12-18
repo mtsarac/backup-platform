@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { DataTable } from './data-table'
 import type { Column, SortState } from './data-list'
 
@@ -186,6 +186,24 @@ describe('DataTable toolbar and filters', () => {
     expect(onPageSize).toHaveBeenCalledWith(25)
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(clear).toHaveBeenCalled()
+  })
+
+  it('hides a low-priority column by default below 1280 but keeps it in the column chooser', async () => {
+    setViewportWidth(1024)
+    const many: Column<Pc>[] = [
+      { key: 'name', header: 'Ad', render: pc => pc.name },
+      { key: 'city', header: 'Şehir', hideBelowWide: true, render: () => 'Ankara' },
+    ]
+    const first = render(<DataTable {...base} columns={many} />)
+    expect(screen.queryByRole('columnheader', { name: 'Şehir' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    expect(screen.getByRole('checkbox', { name: 'Şehir' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Şehir' }))
+    expect(screen.getByRole('columnheader', { name: 'Şehir' })).toBeInTheDocument()
+    first.unmount()
+    setViewportWidth(1440)
+    render(<DataTable {...base} columns={many} />)
+    expect(screen.getByRole('columnheader', { name: 'Şehir' })).toBeInTheDocument()
   })
 
   it('shows the clear action for a filter held outside the toolbar facets', async () => {

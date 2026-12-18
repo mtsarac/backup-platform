@@ -46,9 +46,9 @@ public sealed class ManagedServiceAdministrationService(IManagedServiceStore sto
         return exists ? new TenantSubscriptionState(tenantId, current is null ? null : ToView(current, timeProvider.GetUtcNow())) : null;
     }
 
-    public async Task<PagedResult<SubscriptionView>?> ListSubscriptionsAsync(TenantId tenantId, ListQuery query, CancellationToken cancellationToken)
+    public async Task<PagedResult<SubscriptionView>?> ListSubscriptionsAsync(TenantId tenantId, ListQuery query, SubscriptionStatus? status, CancellationToken cancellationToken)
     {
-        var result = await store.ListSubscriptionsAsync(tenantId, query, timeProvider.GetUtcNow(), cancellationToken);
+        var result = await store.ListSubscriptionsAsync(tenantId, query, timeProvider.GetUtcNow(), status, cancellationToken);
         if (result is null)
         {
             return null;
