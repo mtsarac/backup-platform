@@ -1,6 +1,5 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
 import { Check, LoaderCircle, Minus, X } from 'lucide-react'
-import { dayLabel, type StripDay } from '@/features/dashboard/protection'
+import { dayLabel, dayWord, type StripDay } from '@/features/dashboard/protection'
 import { tx } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -12,29 +11,29 @@ const cells: Record<string, { icon?: typeof Check; className: string }> = {
   NoJob: { className: 'border-dashed' },
 }
 
+const legend = ['Succeeded', 'Failed', 'Running', 'NoBackup', 'NoJob'] as const
+
+function Mark({ status }: { status: string }) {
+  const cell = cells[status] ?? cells.NoBackup!
+  const Icon = cell.icon
+  return <span className={cn('flex size-3.5 items-center justify-center rounded-sm border border-border', cell.className)}>
+    {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
+  </span>
+}
+
 export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: string }) {
-  const [active, setActive] = useState(days.length - 1)
-  const items = useRef<(HTMLDivElement | null)[]>([])
-  const move = (event: KeyboardEvent) => {
-    const next = { ArrowRight: active + 1, ArrowLeft: active - 1, Home: 0, End: days.length - 1 }[event.key]
-    if (next === undefined) return
-    event.preventDefault()
-    const index = Math.min(days.length - 1, Math.max(0, next))
-    setActive(index)
-    items.current[index]?.focus()
-  }
   return <div className="space-y-1">
-    <div role="list" aria-label={tx('Son 14 gün · {0}', { '0': jobName })} onKeyDown={move} className="flex max-w-full flex-wrap gap-0.5 sm:gap-1">
-      {days.map((day, index) => {
-        const cell = (cells[day.status] ?? cells.NoBackup)!
+    <ul aria-label={tx('Son 14 gün · {0}', { '0': jobName })} className="flex max-w-full flex-wrap gap-0.5 sm:gap-1">
+      {days.map(day => {
+        const cell = cells[day.status] ?? cells.NoBackup!
         const Icon = cell.icon
-        return <div key={day.date} role="listitem" ref={element => { items.current[index] = element }} tabIndex={index === active ? 0 : -1} aria-label={dayLabel(day)} title={dayLabel(day)}
-          onFocus={() => setActive(index)} onClick={() => setActive(index)}
-          className={cn('flex size-5 items-center justify-center rounded-sm border border-border pointer-coarse:size-11', cell.className)}>
-          {Icon && <Icon aria-hidden="true" className="size-3" />}
-        </div>
+        return <li key={day.date} aria-label={dayLabel(day)} className={cn('flex size-5 items-center justify-center rounded-sm border border-border pointer-coarse:size-11', cell.className)}>
+          {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
+        </li>
       })}
-    </div>
-    <p aria-hidden="true" className="text-xs text-muted-foreground">{days[active] && dayLabel(days[active])}</p>
+    </ul>
+    <ul aria-label={tx('Gösterim')} className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {legend.map(status => <li key={status} className="flex items-center gap-1"><Mark status={status} />{dayWord(status)}</li>)}
+    </ul>
   </div>
 }
