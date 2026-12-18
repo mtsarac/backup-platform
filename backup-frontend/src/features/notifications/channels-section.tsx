@@ -14,6 +14,7 @@ import { useClearChannelSecret, useDeleteChannel, useNotificationChannels, useSe
 import { authenticationLabels, kindLabels } from './labels'
 import type { NotificationChannel } from './types'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
+import { useClientTable } from '@/features/lists/use-client-table'
 type Dialog = 'edit' | 'clearSecret' | 'delete'
 
 const usesSecret = (channel: NotificationChannel) => channel.kind === 'webhook' && channel.authentication !== 'none'
@@ -56,20 +57,29 @@ export function ChannelsSection() {
   const tested = items.find(channel => channel.id === test.variables)
   const addButton = large ? <Button onClick={() => setAdding(true)}>{tx("Kanal ekle")}</Button> : undefined
 
+  const [enabledFilter, setEnabledFilter] = useState('')
+  const filteredItems = enabledFilter ? items.filter(channel => enabledFilter === 'enabled' ? channel.enabled : !channel.enabled) : items
+  const table = useClientTable<NotificationChannel, 'name' | 'status' | 'lastDelivery'>({
+    rows: filteredItems,
+    searchText: channel => `${channel.name} ${channel.targetDisplay} ${kindLabels[channel.kind]}`,
+    sortValue: (channel, key) => key === 'name' ? channel.name : key === 'status' ? (channel.enabled ? 'Active' : 'Disabled') : channel.lastDelivery?.at ?? '',
+    first: { name: 'asc', status: 'asc', lastDelivery: 'desc' },
+    defaultSort: { key: 'name', dir: 'asc' },
+  })
   const columns: Column<NotificationChannel>[] = [
     {
-      key: 'name', header: tx('Kanal'), card: 'title',
+      key: 'name', header: tx('Kanal'), card: 'title', sortable: true,
       render: channel => <><span className="block font-medium">{channel.name}</span><span className="block truncate text-sm text-muted-foreground" title={channel.targetDisplay}>{kindLabels[channel.kind]} · {channel.targetDisplay}</span></>,
     },
     {
-      key: 'status', header: tx('Durum'), card: 'status',
+      key: 'status', header: tx('Durum'), card: 'status', sortable: true,
       render: channel => <span className="flex flex-wrap gap-1">
         <StatusBadge status={channel.enabled ? 'Active' : 'Disabled'} />
         {channel.kind === 'email' && <StatusBadge variant={channel.recipientVerified ? 'success' : 'warning'}>{channel.recipientVerified ? tx('Adres onaylandı') : tx('Adres onayı bekleniyor')}</StatusBadge>}
       </span>,
     },
     {
-      key: 'lastDelivery', header: tx('Son gönderim'),
+      key: 'lastDelivery', header: tx('Son gönderim'), sortable: true,
       render: channel => channel.lastDelivery
         ? <span className="flex flex-wrap items-center gap-2"><StatusBadge domain="delivery" status={channel.lastDelivery.status} /><time dateTime={channel.lastDelivery.at} title={formatDateTime(channel.lastDelivery.at)}>{formatRelativeTime(channel.lastDelivery.at)}</time></span>
         : tx('Henüz gönderim yok'),
@@ -81,8 +91,12 @@ export function ChannelsSection() {
       {toggle.error && <ErrorNotice error={toggle.error} />}
       {test.error && <ErrorNotice error={test.error} />}
       {test.isSuccess && tested && <Notice tone="success">{unconfirmed(tested) ? tx('Onay isteği adrese gönderilmek üzere kuyruğa alındı; sonucu Gönderim geçmişi sekmesinde görün.') : tx('Test bildirimi kuyruğa alındı; sonucu Gönderim geçmişi sekmesinde görün.')}</Notice>}
-      <DataTable rows={items} columns={columns} keyExtractor={channel => channel.id} caption={tx('Kanallar')}
-        toolbar={{ extra: addButton }}
+      <DataTable rows={table.items} columns={columns} keyExtractor={channel => channel.id} caption={tx('Kanallar')}
+        sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'status' | 'lastDelivery', dir) }}
+        toolbar={{ extra: addButton, search: { value: table.search, onChange: table.setSearch, label: tx('Kanal ara'), placeholder: tx('Kanal veya hedef') }, facets: [{ key: 'enabled', label: tx('Durum'), value: enabledFilter, options: [{ value: '', label: tx('Tümü') }, { value: 'enabled', label: tx('Etkin') }, { value: 'disabled', label: tx('Devre dışı') }], onChange: value => { setEnabledFilter(value); table.setPage(1) } }], onClear: () => { table.setSearch(''); setEnabledFilter('') } }}
+        filtering={table.filtering || enabledFilter !== ''}
+        onClearFilters={table.filtering || enabledFilter !== '' ? () => { table.setSearch(''); setEnabledFilter('') } : undefined}
+        pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
         rowActionsLabel={channel => channel.name}
         rowActions={channel => <>
           <DropdownMenuItem onClick={() => setTarget({ channel, dialog: 'edit' })}>{tx('Düzenle')}</DropdownMenuItem>

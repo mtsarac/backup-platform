@@ -164,6 +164,30 @@ describe('DataTable toolbar and filters', () => {
     expect(clear).toHaveBeenCalled()
   })
 
+  it('keeps search, facet, sorting and paging together and every choice reversible', async () => {
+    const onSearch = vi.fn()
+    const onFacet = vi.fn()
+    const onSort = vi.fn()
+    const onPage = vi.fn()
+    const onPageSize = vi.fn()
+    const clear = vi.fn()
+    render(<DataTable {...base}
+      sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: onSort }}
+      toolbar={{ search: { value: 'ofis', onChange: onSearch, label: 'Ara' }, facets: [{ key: 'status', label: 'Durum', value: 'online', onChange: onFacet, options: [{ value: '', label: 'Tümü' }, { value: 'online', label: 'Çevrimiçi' }] }], onClear: clear }}
+      pagination={{ page: 2, pageSize: 10, totalCount: 30, onPageChange: onPage, pageSizeOptions: [10, 25], onPageSizeChange: onPageSize }} />)
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toHaveValue('ofis')
+    expect(screen.getByRole('button', { name: /Durum: Çevrimiçi/ })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Ad' })).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getByRole('button', { name: '2. sayfa' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(onPage).toHaveBeenCalledWith(3)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(screen.getByRole('option', { name: '25' }))
+    expect(onPageSize).toHaveBeenCalledWith(25)
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(clear).toHaveBeenCalled()
+  })
+
   it('shows the clear action for a filter held outside the toolbar facets', async () => {
     const clear = vi.fn()
     render(<DataTable {...base} toolbar={{ active: true, onClear: clear }} />)

@@ -59,7 +59,7 @@ public interface IPlatformAdministrationStore
     Task<TenantDeletionStatus?> GetTenantDeletionAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> ForceFinishTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
 
-    Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, CancellationToken cancellationToken);
+    Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, UserRole? role, bool? disabled, CancellationToken cancellationToken);
     Task<PagedResult<PlatformUserItem>> ListMembershipCandidatesAsync(ListQuery query, CancellationToken cancellationToken);
     Task<PlatformChange<PlatformUserItem>> CreateUserAsync(
         UserId userId, string displayName, string username, string? email, string passwordHash, UserRole role, IReadOnlyList<TenantId> tenantIds, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);

@@ -16,6 +16,7 @@ import { useCreateShare, useShares } from '@/features/shares/hooks'
 import { canExtendShare, canManageShare, SHARE_DURATION_HOURS, type BackupShareView } from '@/features/shares/types'
 import { ShareDurationSelect } from '@/features/shares/share-duration-select'
 import { ShareActionDialogs } from '@/features/shares/share-dialogs'
+import { useClientTable } from '@/features/lists/use-client-table'
 import { ShareDownload } from '@/features/shares/share-download'
 import type { BackupArtifact } from './types'
 
@@ -40,11 +41,20 @@ export function ArtifactSharesSection({
   const [extendTarget, setExtendTarget] = useState<BackupShareView | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<BackupShareView | null>(null)
 
+  const [statusFilter, setStatusFilter] = useState('')
+  const filteredShares = statusFilter ? shares.filter(share => share.status === statusFilter) : shares
+  const table = useClientTable<BackupShareView, 'creator' | 'expiresAt' | 'status' | 'reason'>({
+    rows: filteredShares,
+    searchText: share => `${share.createdByDisplayName ?? ''} ${share.createdByUserId} ${share.reason ?? ''} ${share.status}`,
+    sortValue: (share, key) => key === 'creator' ? share.createdByDisplayName || share.createdByUserId : key === 'expiresAt' ? share.expiresAtUtc : key === 'status' ? share.status : share.reason ?? '',
+    first: { creator: 'asc', expiresAt: 'desc', status: 'asc', reason: 'asc' },
+    defaultSort: { key: 'expiresAt', dir: 'desc' },
+  })
   const columns: Column<BackupShareView>[] = [
-    { key: 'creator', header: tx('Oluşturan'), card: 'title', render: (share) => <><span className="font-medium text-foreground">{share.createdByDisplayName || share.createdByUserId}</span><span className="block text-sm text-muted-foreground"><span>{accountRoleLabel(share.createdByRole)}</span> · <span>{formatDateTime(share.createdAtUtc)}</span></span></> },
-    { key: 'expiresAt', header: tx('Bitiş'), render: (share) => formatDateTime(share.expiresAtUtc) },
-    { key: 'status', header: tx('Durum'), card: 'status', render: (share) => <StatusBadge domain="share" status={share.status} /> },
-    { key: 'reason', header: tx('Gerekçe'), wrap: true, render: (share) => share.reason || '-' },
+    { key: 'creator', header: tx('Oluşturan'), card: 'title', sortable: true, render: (share) => <><span className="font-medium text-foreground">{share.createdByDisplayName || share.createdByUserId}</span><span className="block text-sm text-muted-foreground"><span>{accountRoleLabel(share.createdByRole)}</span> · <span>{formatDateTime(share.createdAtUtc)}</span></span></> },
+    { key: 'expiresAt', header: tx('Bitiş'), sortable: true, render: (share) => formatDateTime(share.expiresAtUtc) },
+    { key: 'status', header: tx('Durum'), card: 'status', sortable: true, render: (share) => <StatusBadge domain="share" status={share.status} /> },
+    { key: 'reason', header: tx('Gerekçe'), wrap: true, sortable: true, render: (share) => share.reason || '-' },
     { key: 'actions', header: tx('İşlemler'), card: 'actions', render: (share) => {
       const manage = !readOnly && canManageShare(share, user?.role)
       const download = canManageShare(share, user?.role) && user?.role === 'PlatformAdmin' && share.status === 'Active'
@@ -79,7 +89,7 @@ export function ArtifactSharesSection({
     )
   }
   return (
-    <div ref={sectionRef} tabIndex={-1} className="focus:outline-none">
+    <div ref={sectionRef} tabIndex={-1} className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
     <Section
       title={tx('Paylaşımlar')}
       actions={readOnly ? undefined :
@@ -104,10 +114,15 @@ export function ArtifactSharesSection({
         )}
 
         <DataTable
-          rows={shares}
+          rows={table.items}
           columns={columns}
           keyExtractor={(share) => share.id}
           caption={tx('Paylaşımlar')}
+          sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'creator' | 'expiresAt' | 'status' | 'reason', dir) }}
+          toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Paylaşım ara'), placeholder: tx('Oluşturan, gerekçe veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: statusFilter, options: [{ value: '', label: tx('Tümü') }, ...[...new Set(shares.map(share => share.status))].map(value => ({ value, label: value }))], onChange: value => { setStatusFilter(value); table.setPage(1) } }], onClear: () => { table.setSearch(''); setStatusFilter('') } }}
+          filtering={table.filtering || statusFilter !== ''}
+          onClearFilters={table.filtering || statusFilter !== '' ? () => { table.setSearch(''); setStatusFilter('') } : undefined}
+          pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Paylaşım sayfaları') }}
           isPending={isPending}
           emptyMessage={tx('Bu yedek dosyası için henüz paylaşım bulunmuyor.')}
         />

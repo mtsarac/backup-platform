@@ -31,6 +31,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
 import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
+import { useClientTable } from '@/features/lists/use-client-table'
 import { actionName } from '@/lib/accessible-name'
 
 type Protection = ReturnType<typeof useProtection>
@@ -111,8 +112,15 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
   const needle = search.toLocaleLowerCase()
   const filtered = rows.filter(row => matchesStatus(row)
     && `${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`.toLocaleLowerCase().includes(needle))
+  const table = useClientTable<ProtectionRow, 'name' | 'status'>({
+    rows: filtered,
+    searchText: () => '',
+    sortValue: (row, key) => key === 'name' ? row.job.name : row.baseStatus,
+    first: { name: 'asc', status: 'asc' },
+    defaultSort: { key: 'name', dir: 'asc' },
+  })
   const columns: Column<ProtectionRow>[] = [
-    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div className="flex min-w-60 items-center gap-1">
+    { key: 'name', header: tx('İş'), card: 'title', wrap: true, sortable: true, render: ({ job }) => <div className="flex min-w-60 items-center gap-1">
       {large && <Button type="button" variant="ghost" size="icon" className="size-6! min-h-0! min-w-0! shrink-0" aria-expanded={expanded === job.id}
         aria-label={expanded === job.id ? tx('{0} ayrıntısını kapat', { '0': job.name }) : tx('{0} ayrıntısını aç', { '0': job.name })}
         onClick={() => setExpanded(current => current === job.id ? null : job.id)}>
@@ -121,20 +129,22 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
       <Link className={`break-words ${linkClass}`} to={`${base}/backup-jobs/${job.id}`}>{job.name}</Link>
     </div> },
     { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => <ProtectionStrip days={row.days} jobName={row.job.name} /> },
-    { key: 'status', header: tx('Durum'), card: 'status', wrap: true, render: row => <div title={row.note ?? undefined}>
+    { key: 'status', header: tx('Durum'), card: 'status', wrap: true, sortable: true, render: row => <div title={row.note ?? undefined}>
       <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
     </div> },
   ]
   return <Section title={tx('Korunan veriler')}>
     <DataTable
-      rows={filtered}
+      rows={table.items}
       columns={columns}
+      sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'status', dir) }}
+      pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Yedekleme işi sayfaları') }}
       keyExtractor={row => row.job.id}
       caption={tx('Yedekleme işleri')}
       emptyMessage={tx('Korunan verileriniz burada görünecek.')}
       noResultsMessage={tx('Filtrelere uygun iş bulunamadı.')}
       filtering={filtering}
-      onClearFilters={clearFilters}
+      onClearFilters={filtering ? clearFilters : undefined}
       toolbar={{
         search: { value: search, onChange: value => update('q', value), label: tx('İşlerde ara'), placeholder: tx('İş, veritabanı veya bilgisayar') },
         facets: [{ key: 'status', label: tx('Durum'), value: status, options: [
@@ -168,15 +178,25 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
 }
 
 function RevokedJobs({ rows, base }: { rows: ProtectionRow[]; base: string }) {
+  const table = useClientTable<ProtectionRow, 'name' | 'status'>({
+    rows,
+    searchText: row => `${row.job.name} ${row.job.agentName ?? ''} ${row.job.configuration.database}`,
+    sortValue: (row, key) => key === 'name' ? row.job.name : row.baseStatus,
+    first: { name: 'asc', status: 'asc' },
+    defaultSort: { key: 'name', dir: 'asc' },
+  })
   const columns: Column<ProtectionRow>[] = [
-    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div>
+    { key: 'name', header: tx('İş'), card: 'title', wrap: true, sortable: true, render: ({ job }) => <div>
       <Link className={`break-words ${linkClass}`} to={`${base}/backup-jobs/${job.id}`}>{job.name}</Link>
       <p className="text-sm text-muted-foreground">{job.agentName ?? tx('Adsız bilgisayar')} · {job.configuration.database}</p>
     </div> },
-    { key: 'status', header: tx('Durum'), card: 'status', render: () => <StatusBadge variant={variantOf[jobStatusLevel.revoked]}>{jobStatusLabel('revoked')}</StatusBadge> },
+    { key: 'status', header: tx('Durum'), card: 'status', sortable: true, render: () => <StatusBadge variant={variantOf[jobStatusLevel.revoked]}>{jobStatusLabel('revoked')}</StatusBadge> },
   ]
   return <Section title={tx('Bilgisayarı iptal edilmiş işler')} headingLevel={3}>
-    <DataTable rows={rows} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage="" />
+    <DataTable rows={table.items} columns={columns} keyExtractor={row => row.job.id} caption={tx('Bilgisayarı iptal edilmiş işler')} emptyMessage=""
+      sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'status', dir) }}
+      toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('İş ara'), placeholder: tx('İş, bilgisayar veya veritabanı') }, onClear: () => table.setSearch('') }}
+      pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('İptal edilmiş iş sayfaları') }} />
   </Section>
 }
 

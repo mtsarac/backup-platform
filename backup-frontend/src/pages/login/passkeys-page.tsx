@@ -20,6 +20,7 @@ import { createCredential, getAssertion } from '@/features/auth/webauthn'
 import { RecoveryCodesDialog } from '@/features/auth/recovery-codes-dialog'
 import { Key, Plus } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { useClientTable } from '@/features/lists/use-client-table'
 
 export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
@@ -106,10 +107,17 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
+  const table = useClientTable<Passkey, 'name' | 'createdAt' | 'lastUsedAt'>({
+    rows: passkeys.data ?? [],
+    searchText: passkey => passkey.name,
+    sortValue: (passkey, key) => key === 'name' ? passkey.name : key === 'createdAt' ? passkey.createdAt : passkey.lastUsedAt ?? '',
+    first: { name: 'asc', createdAt: 'desc', lastUsedAt: 'desc' },
+    defaultSort: { key: 'createdAt', dir: 'desc' },
+  })
   const columns: Column<Passkey>[] = [
-    { key: 'name', card: 'title', header: tx('Ad'), render: passkey => <span className="flex items-center gap-2 font-semibold text-foreground"><Key aria-hidden="true" className="size-4 text-muted-foreground" />{passkey.name}</span> },
-    { key: 'createdAt', header: tx('Kayıt tarihi'), render: passkey => formatDateTime(passkey.createdAt) },
-    { key: 'lastUsedAt', header: tx('Son kullanım'), render: passkey => passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : '-' },
+    { key: 'name', card: 'title', header: tx('Ad'), sortable: true, render: passkey => <span className="flex items-center gap-2 font-semibold text-foreground"><Key aria-hidden="true" className="size-4 text-muted-foreground" />{passkey.name}</span> },
+    { key: 'createdAt', header: tx('Kayıt tarihi'), sortable: true, render: passkey => formatDateTime(passkey.createdAt) },
+    { key: 'lastUsedAt', header: tx('Son kullanım'), sortable: true, render: passkey => passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : '-' },
   ]
   return (
     <div className="space-y-6">
@@ -224,7 +232,10 @@ export function PasskeysPage({ embedded = false }: { embedded?: boolean }) {
         </Card>
       )}
 
-      <DataTable caption={tx('Geçiş anahtarları')} rows={passkeys.data ?? []} columns={columns} keyExtractor={passkey => passkey.id}
+      <DataTable caption={tx('Geçiş anahtarları')} rows={table.items} columns={columns} keyExtractor={passkey => passkey.id}
+        sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'createdAt' | 'lastUsedAt', dir) }}
+        toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Geçiş anahtarı ara'), placeholder: tx('Ad') }, onClear: () => table.setSearch('') }}
+        pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
         isPending={passkeys.isPending} error={passkeys.error} onRetry={() => void passkeys.refetch()}
         emptyMessage={tx('Henüz geçiş anahtarı eklenmedi.')}
         rowActions={passkey => <DropdownMenuItem onClick={() => { setDeleteTarget(passkey); setDeleteError(null); setDeletePassword('') }}>{tx('Kaldır')}</DropdownMenuItem>}

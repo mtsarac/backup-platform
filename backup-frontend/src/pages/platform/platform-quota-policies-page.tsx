@@ -24,6 +24,7 @@ import { platformOnlyMessage } from '@/lib/api/failure-messages'
 
 const listConfig = {
   search: true,
+  filters: { enabled: ['true', 'false'] },
   sort: { first: { name: 'asc', status: 'asc', enforcement: 'asc', created: 'desc' }, default: { key: 'created', dir: 'desc' } },
 } as const
 const comparators = {
@@ -43,6 +44,7 @@ export function PlatformQuotaPoliciesPage() {
   const state = useListState(listConfig)
   const list = useClientList(policies, state, {
     searchText: policy => `${policy.name} ${policy.key}`,
+    filters: { enabled: (policy, value) => String(policy.enabled) === value },
     comparators, tieBreak: (a, b) => compareText(a.name, b.name) || compareText(a.policyId, b.policyId), pageSize: state.pageSize,
   })
   const columns: Column<QuotaPolicy>[] = [
@@ -65,6 +67,7 @@ export function PlatformQuotaPoliciesPage() {
   ]
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Politika ara'), placeholder: tx('Politika adı veya anahtarı') },
+    facets: [{ key: 'enabled', label: tx('Durum'), value: state.filters.enabled, options: [{ value: '', label: tx('Tümü') }, { value: 'true', label: tx('Etkin') }, { value: 'false', label: tx('Devre dışı') }], onChange: (value: string) => state.setFilter('enabled', value) }],
     onClear: state.filtering ? state.clear : undefined,
   }
   const empty = !query.isPending && !query.error && policies.length === 0 && !state.filtering

@@ -91,6 +91,7 @@ function TenantPicker({ value, selectedLabel, onChange, error }: { value: string
 
 const userListConfig = {
   search: true,
+  filters: { role: ['PlatformAdmin', 'UserAdmin'], disabled: ['true', 'false'] },
   sort: {
     first: { displayName: 'asc', username: 'asc', email: 'asc', role: 'asc', membershipCount: 'asc', isDisabled: 'asc' },
     default: { key: 'displayName', dir: 'asc' },
@@ -146,6 +147,10 @@ export function PlatformUsersPage() {
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun kullanıcı bulunamadı.') : tx('Henüz kullanıcı yok.')
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Kullanıcı ara'), placeholder: tx('Ad veya kullanıcı adı') },
+    facets: [
+      { key: 'role', label: tx('Platform rolü'), value: state.filters.role, options: [{ value: '', label: tx('Tümü') }, { value: 'PlatformAdmin', label: tx('PlatformAdmin') }, { value: 'UserAdmin', label: tx('UserAdmin') }], onChange: (value: string) => state.setFilter('role', value) },
+      { key: 'disabled', label: tx('Durum'), value: state.filters.disabled, options: [{ value: '', label: tx('Tümü') }, { value: 'false', label: tx('Etkin') }, { value: 'true', label: tx('Devre dışı') }], onChange: (value: string) => state.setFilter('disabled', value) },
+    ],
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">
