@@ -4,6 +4,12 @@ import type { BackupConfiguration, BackupDestination } from '@/features/backup-j
 import { connectionDisplayName, storageProviderLabel } from './labels'
 import type { ConnectionView, ProviderDescriptor } from './types'
 
+export function addedDestinations(destinations: readonly BackupDestination[], provider: ProviderDescriptor | undefined, providerType: string, connectionId: string | null, makePrimary = false): BackupDestination[] | null {
+  if (!provider?.executionLocation) return null
+  if (destinations.some(item => item.storageProvider === providerType && (item.storageConnectionId ?? null) === connectionId)) return null
+  const kept = makePrimary ? destinations.map(item => ({ ...item, isPrimary: false })) : [...destinations]
+  return [...kept, { storageProvider: providerType, storageConnectionId: connectionId, storageExecutionLocation: provider.executionLocation, isPrimary: makePrimary || kept.length === 0 }]
+}
 export function connectionUnavailableReason(connection: ConnectionView | undefined, provider: ProviderDescriptor | undefined): string | null {
   if (!connection) return tx('Bağlantı bulunamadı')
   if (connection.administrativelyDisabled) return tx('Platform kilidi')

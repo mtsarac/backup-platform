@@ -174,6 +174,33 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         Assert.Equal("false", (await db.StorageConnections.SingleAsync(row => row.Id == connection.Id)).Configuration["reauthorizationRequired"]);
     }
 
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("used")]
+    [InlineData("unknown")]
+    public async Task CallbackRejectsExpiredUsedOrUnknownState(string stateKind)
+    {
+        var connection = await SeedAsync();
+        using var handler = new TokenHandler();
+        using var http = new HttpClient(handler);
+        var oauth = OAuth(http, new MemorySecrets());
+        var authorization = await oauth.CreateAuthorizationUrlAsync(connection.TenantId, connection.Id, Guid.NewGuid(), default);
+        var state = System.Web.HttpUtility.ParseQueryString(new Uri(authorization).Query)["state"]!;
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            if (stateKind == "expired")
+                await db.GoogleDriveOAuthStates.Where(row => row.State == state).ExecuteUpdateAsync(set => set.SetProperty(row => row.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            else if (stateKind == "used")
+                await db.GoogleDriveOAuthStates.Where(row => row.State == state).ExecuteUpdateAsync(set => set.SetProperty(row => row.Used, true));
+        }
+
+        var result = await oauth.ProcessCallbackAsync("code", stateKind == "unknown" ? "unknown-state" : state, null, default);
+
+        Assert.False(result.Success);
+        Assert.Equal("Invalid, expired, or previously used authorization state.", result.ErrorMessage);
+        Assert.Equal(0, handler.AuthorizationExchanges);
+    }
+
     [Fact]
     public async Task CallbackCannotReconnectAnAdministrativelyDisabledConnection()
     {

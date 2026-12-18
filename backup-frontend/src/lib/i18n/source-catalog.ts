@@ -3813,4 +3813,11 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Zamanlama etkin": {"tr":"Zamanlama etkin","en":"Schedule enabled"},
   "Kapalıyken iş yalnızca elle çalıştırılır.": {"tr":"Kapalıyken iş yalnızca elle çalıştırılır.","en":"While off, the job runs only by hand."},
   "En az bir gün seçin.": {"tr":"En az bir gün seçin.","en":"Select at least one day."},
+  "Google ile yeniden bağlan": {"tr":"Google ile yeniden bağlan","en":"Reconnect with Google"},
+  "Bağlantıyı ekle": {"tr":"Bağlantıyı ekle","en":"Add connection"},
+  "Depolama hedefi ekle": {"tr":"Depolama hedefi ekle","en":"Add storage destination"},
+  "Bağlantı burada oluşturulur ve sihirbaza seçili olarak döner.": {"tr":"Bağlantı burada oluşturulur ve sihirbaza seçili olarak döner.","en":"The connection is created here and returns selected to the wizard."},
+  "Bu depolama sağlayıcısı şu anda kullanılamıyor.": {"tr":"Bu depolama sağlayıcısı şu anda kullanılamıyor.","en":"This storage provider is currently unavailable."},
+  "Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.": {"tr":"Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.","en":"Backups are stored in a folder in your Google account. Pressing the button saves the connection and opens the Google window. Do not enter your Google password here."},
+  "Geçerli bir giriş yöntemi seçin.": {"tr":"Geçerli bir giriş yöntemi seçin.","en":"Choose a valid sign-in method."},
 }

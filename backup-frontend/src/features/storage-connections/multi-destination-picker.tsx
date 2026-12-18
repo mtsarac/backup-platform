@@ -5,7 +5,7 @@ import { Select, TextInput } from '@/components/ui/text-input'
 import { ownershipLabel } from '@/features/storage/labels'
 import { errorMessage } from '@/lib/api/failure-messages'
 import type { ConnectionView, ProviderDescriptor } from './types'
-import { connectionUnavailableReason, primaryDestination, resolveDestinationConnection } from './job-connection-picker-utils'
+import { addedDestinations, connectionUnavailableReason, primaryDestination, resolveDestinationConnection } from './job-connection-picker-utils'
 import { connectionDisplayName, executionLocationLabel } from './labels'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -110,22 +110,8 @@ export function MultiDestinationPicker({ configuration, connections, providers, 
   }
 
   function handleAddDestination(providerType: string, connectionId: string | null) {
-    const providerDesc = providers.find(p => p.providerType === providerType)
-    if (!providerDesc || !providerDesc.executionLocation) return
-
-    const exists = destinations.some(d =>
-      d.storageProvider === providerType && (d.storageConnectionId ?? null) === (connectionId ?? null)
-    )
-    if (exists) return
-
-    const newDest: BackupDestination = {
-      storageProvider: providerType,
-      storageConnectionId: connectionId,
-      storageExecutionLocation: providerDesc.executionLocation,
-      isPrimary: destinations.length === 0
-    }
-
-    updateDestinations([...destinations, newDest])
+    const next = addedDestinations(destinations, providers.find(item => item.providerType === providerType), providerType, connectionId)
+    if (next) updateDestinations(next)
   }
 
   return (

@@ -1,6 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { CheckField } from '@/components/ui/check-field'
-import { Select, TextInput } from '@/components/ui/text-input'
+import { TextInput } from '@/components/ui/text-input'
+import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { useId } from 'react'
 import { SecretField as SecretInput } from '@/components/ui/secret-field'
 import { editableConfigFields, type FieldValues } from './descriptor-values'
@@ -30,11 +31,9 @@ export function ConfigFieldInputs({ fields, values, onChange, invalidName, provi
     }
     if (providerType === 'sftp' && field.name === 'authenticationType') {
       return <div key={field.name} className={`space-y-1 text-sm ${width}`}>
-        <label htmlFor={id} className="block font-medium text-foreground">{configLabel(field, providerType)}</label>
-        <Select id={id} value={String(values[field.name] ?? 'password')} aria-invalid={invalid} onChange={(event) => onChange(field.name, event.target.value)}>
-          <option value="password">{tx("Parola")}</option>
-          <option value="private-key">{tx("Özel anahtar")}</option>
-        </Select>
+        <SearchablePicker label={configLabel(field, providerType)} value={String(values[field.name] ?? 'password')} error={invalid ? tx('Geçerli bir giriş yöntemi seçin.') : undefined}
+          options={[{ value: 'password', label: tx("Parola") }, { value: 'private-key', label: tx("Özel anahtar") }]}
+          onChange={(value) => onChange(field.name, value)} />
       </div>
     }
     return <div key={field.name} className={`space-y-1 text-sm ${width}`}>
