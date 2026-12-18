@@ -31,22 +31,23 @@ describe('shared layout stays the same when the language changes', () => {
     })
   })
 
-  it('gives every tab an equal track with a truncating label', () => {
+  it('keeps every tab at its natural width with a stable, truncating label', () => {
     render(<MemoryRouter initialEntries={['/hub']}><RouteTabs label="Bölümler" items={[{ to: '/hub', label: 'Birinci', end: true }, { to: '/hub/two', label: 'İkinci' }]} /></MemoryRouter>)
     bothLanguages(() => {
       for (const link of within(screen.getByRole('navigation')).getAllByRole('link')) {
-        expect(link.parentElement).toHaveClass('flex-1', 'min-w-0')
-        expect(link.querySelector('.truncate')).not.toBeNull()
+        expect(link.parentElement).toHaveClass('shrink-0')
+        expect(link.parentElement).not.toHaveClass('flex-1')
+        expect(link.querySelector('[data-slot="stable-text"]')).not.toBeNull()
       }
     })
   })
 
-  it('gives every button tab an equal track with a truncating label', () => {
+  it('keeps every button tab at its natural width with a stable, truncating label', () => {
     render(<Tabs idPrefix="t" label="Bölümler" value="one" onChange={vi.fn()} items={[{ value: 'one', label: 'Birinci' }, { value: 'two', label: 'İkinci' }]} />)
     bothLanguages(() => {
       for (const tab of screen.getAllByRole('tab')) {
-        expect(tab).toHaveClass('flex-1', 'min-w-0')
-        expect(tab.querySelector('.truncate')).not.toBeNull()
+        expect(tab).not.toHaveClass('flex-1')
+        expect(tab.querySelector('[data-slot="stable-text"]')).not.toBeNull()
       }
     })
   })
