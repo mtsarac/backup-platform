@@ -60,3 +60,6 @@ export function switchEngine(configuration: BackupConfiguration, memory: EngineM
 
 export const resetSource = (configuration: BackupConfiguration): BackupConfiguration =>
   ({ ...configuration, ...engineDefaults[configuration.engine], encrypt: true, trustServerCertificate: false })
+
+export const draftValues = (values: JobValues): JobValues =>
+  values.configuration.databaseLogin ? { ...values, configuration: { ...values.configuration, databaseLogin: null } } : values

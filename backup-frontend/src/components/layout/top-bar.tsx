@@ -16,13 +16,13 @@ export function ShellBar({ onMenuToggle, context, badges, collapsed, onCollapseT
   const { user } = useAuth()
   useLanguage()
   return <>
-    <header className="sticky top-0 z-10 flex min-h-14 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background px-4 py-2 sm:px-6">
+    <header className="sticky top-0 z-10 flex min-h-14 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background px-4 py-2 sm:px-6 lg:flex-nowrap">
       <div className="flex min-w-0 items-center gap-3 max-sm:w-full">
         <Button variant="outline" size="icon" className="lg:hidden" onClick={onMenuToggle} aria-label={tx("Menüyü aç")}><Menu aria-hidden="true" /></Button>
         {onCollapseToggle && <Button variant="outline" size="icon" className="max-lg:hidden" onClick={onCollapseToggle} aria-label={collapsed ? tx("Menüyü genişlet") : tx("Menüyü daralt")} aria-expanded={!collapsed} aria-controls="app-sidebar">{collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}</Button>}
         {context}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
         <span className="hidden items-center gap-2 sm:inline-flex">{badges}</span>
         <ThemeToggle />
         {user && <InAppNotifications key={user.userId} userId={user.userId} />}
@@ -39,7 +39,7 @@ export function TopBar({ onMenuToggle, collapsed, onCollapseToggle }: { onMenuTo
   return <ShellBar onMenuToggle={onMenuToggle} collapsed={collapsed} onCollapseToggle={onCollapseToggle}
     context={<span className="min-w-0 truncate text-sm font-medium text-foreground">{tenant?.name}</span>}
     badges={<>
-      {user?.role === 'PlatformAdmin' && <Link className="inline-flex min-h-control items-center justify-center text-sm text-primary underline-offset-4 hover:underline" to="/platform"><StableText text={tx('Platform yönetimi')} /></Link>}
-      {user?.role === 'PlatformAdmin' && <Badge tone="warning" className="w-40 justify-center">{accountRoleLabel(user.role)}</Badge>}
+      {user?.role === 'PlatformAdmin' && <Link className="inline-flex min-h-control items-center justify-center whitespace-nowrap text-sm text-primary underline-offset-4 hover:underline" to="/platform"><StableText text={tx('Platform yönetimi')} /></Link>}
+      {user?.role === 'PlatformAdmin' && <Badge tone="warning" className="hidden w-40 justify-center xl:inline-flex">{accountRoleLabel(user.role)}</Badge>}
     </>} />
 }

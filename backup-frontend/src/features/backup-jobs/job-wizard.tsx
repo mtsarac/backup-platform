@@ -6,7 +6,7 @@ import { ErrorNotice } from '@/components/ui/notice'
 import { Stepper } from '@/components/ui/stepper'
 import { WizardFooter } from '@/components/ui/wizard-footer'
 import { DiscardChangesLink } from '@/features/backup-jobs/discard-changes-link'
-import type { JobDraft, JobPrefill } from '@/features/backup-jobs/job-form-values'
+import { draftValues, type JobDraft, type JobPrefill } from '@/features/backup-jobs/job-form-values'
 import { jobSteps, stepLabel, validateJob, validateStep, wizardStepOf, type JobStep } from '@/features/backup-jobs/job-wizard-model'
 import { SourceStep } from '@/features/backup-jobs/steps/source-step'
 import { StorageStep } from '@/features/backup-jobs/steps/storage-step'
@@ -46,7 +46,7 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
   const [addingStorage, setAddingStorage] = useState<string | null>(null)
   useEffect(() => {
     if (addingStorage === null) return
-    const returnState: { draft: JobDraft } = { draft: { values, discovered: form.discovered, step } }
+    const returnState: { draft: JobDraft } = { draft: { values: draftValues(values), discovered: form.discovered, step } }
     void navigate(`/tenants/${form.tenantId}/storage/connections/new${addingStorage ? `?provider=${addingStorage}` : ''}`, { state: { returnTo: `/tenants/${form.tenantId}/backup-jobs/new`, returnState } })
   }, [addingStorage]) // oxlint-disable-line react-hooks/exhaustive-deps -- runs once per click, with the values of that render
   function advance() {
@@ -66,7 +66,7 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
   }}>
     {showStepper && <Stepper steps={jobSteps.map(item => stepLabel(item))} current={index} />}
     <h2 ref={headingRef} tabIndex={-1} className="sr-only">{tx("Adım")}{' '}{index + 1} / {jobSteps.length}: {stepLabel(step)}</h2>
-    <div className={last ? undefined : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]'}>
+    <div className={last ? undefined : 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'}>
       <div className="min-w-0 space-y-5">
         {step === 'source' && <SourceStep form={form} />}
         {step === 'storage' && <StorageStep form={form} onAddStorage={setAddingStorage} />}

@@ -72,9 +72,14 @@ const succeeded = (id: string) => makeRun({ id, status: 'Succeeded', completedAt
 describe('first backup flow', () => {
   const next = () => fireEvent.click(screen.getByRole('button', { name: 'İleri' }))
 
+  async function pickServer() {
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Veritabanı sunucusu' }))
+    fireEvent.click(await screen.findByRole('option', { name: /SQL Server \(default\)/ }))
+  }
+
   async function pickDatabases(user: UserEvent, names = [/Muhasebe/]) {
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
+    await pickServer()
     for (const name of names) await user.click(await screen.findByRole('checkbox', { name }))
     await user.click(screen.getByRole('button', { name: /Seçimi uygula/ }))
     await screen.findByText('Seçilen kaynak')
@@ -83,7 +88,7 @@ describe('first backup flow', () => {
   it('has no axe violations on the shared source step', async () => {
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    await screen.findByLabelText('Veritabanı Sunucusu')
+    await screen.findByLabelText('Veritabanı sunucusu')
     expect(await axeViolations(document.body)).toEqual([])
   })
 
@@ -91,7 +96,7 @@ describe('first backup flow', () => {
     const user = userEvent.setup()
     mount()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    fireEvent.change(await screen.findByLabelText('Veritabanı Sunucusu'), { target: { value: 'inst-1' } })
+    await pickServer()
     expect(await screen.findByRole('checkbox', { name: /Muhasebe/ })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: /CRM/ })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: /master/ })).toBeDisabled()

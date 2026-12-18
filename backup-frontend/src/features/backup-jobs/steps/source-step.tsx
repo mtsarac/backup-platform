@@ -100,13 +100,13 @@ function DiscoverySourceChoice({ form }: { form: JobFormState }) {
   if (agents.isPending) return <p role="status" className="text-sm text-muted-foreground">{tx("Bilgisayar listesi yükleniyor…")}</p>
   if (agents.error) return <ErrorNotice title={tx("Bilgisayar listesi alınamadı")} error={agents.error} onRetry={() => void agents.refetch()} />
   return <div className="space-y-4">
-    <Card className="space-y-3 border-primary/40">
+    <div className="space-y-3">
       <div>
         <h3 className="font-medium text-foreground">{tx("Otomatik keşiften seç")} <span className="text-sm font-normal text-muted-foreground">{tx("(önerilen)")}</span></h3>
         <p className="text-sm text-muted-foreground">{tx("Veritabanı sunucusu ve veritabanı, bulunanlar arasından seçilir; bağlantı bilgileri kendiliğinden gelir.")}</p>
       </div>
       <DiscoverySourcePicker agents={(agents.data ?? []).filter(item => item.agentId === values.agentId)} agentId={values.agentId} instanceId={form.prefillInstanceId} onApply={form.applyDiscovery} />
-    </Card>
+    </div>
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" onClick={manual}>{tx("Elle yapılandır")}</Button>
       <p className="min-w-0 flex-1 text-sm text-muted-foreground">{tx("Dosya / klasör yedekleri veya listede olmayan bir veritabanı için kaynağı kendiniz girersiniz.")}</p>
