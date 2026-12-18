@@ -8,6 +8,7 @@ using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.ManagedService.Subscriptions;
+using BackupPlatform.ManagedService.Plans;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Notifications;
 using BackupPlatform.Infrastructure.Persistence;
@@ -46,10 +47,27 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         .Value("agentCount", row => row.AgentCount)
         .Ordinal("enrollmentEnabled", row => row.EnrollmentEnabled, true, false);
 
-    public async Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, CancellationToken cancellationToken)
+    public async Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var page = await TenantRows(context, context.Tenants.AsNoTracking())
+        var tenants = context.Tenants.AsNoTracking();
+        var openSubscriptions = OpenSubscriptions(context);
+        if (filter.PlanId is { } planId)
+        {
+            var wanted = new PlanId(planId);
+            tenants = tenants.Where(tenant => openSubscriptions.Any(subscription => subscription.TenantId == tenant.Id && subscription.PlanId == wanted));
+        }
+        else if (filter.Unassigned == true)
+        {
+            tenants = tenants.Where(tenant => !openSubscriptions.Any(subscription => subscription.TenantId == tenant.Id));
+        }
+        if (filter.EnrollmentEnabled is { } enrollmentEnabled)
+        {
+            tenants = enrollmentEnabled
+                ? tenants.Where(tenant => !context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && !policy.IsEnabled))
+                : tenants.Where(tenant => context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && !policy.IsEnabled));
+        }
+        var page = await TenantRows(context, tenants)
             .ApplySearch(query, row => row.Name)
             .ApplySort(TenantSorts, query, "name", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);
@@ -535,6 +553,8 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     private static string Id(TenantId id) => id.Value.ToString("D");
 
     private static string Id(UserId id) => id.Value.ToString("D");
+    private static IQueryable<TenantSubscription> OpenSubscriptions(PlatformDbContext context) =>
+        context.TenantSubscriptions.Where(subscription => subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Suspended);
 
     private static IQueryable<TenantRow> TenantRows(PlatformDbContext context, IQueryable<Tenant> tenants) =>
         tenants.Select(tenant => new TenantRow
@@ -543,12 +563,12 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             MemberCount = context.TenantMemberships.Count(membership => membership.TenantId == tenant.Id),
             AgentCount = context.Agents.Count(agent => agent.TenantId == tenant.Id),
             EnrollmentEnabled = !context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && !policy.IsEnabled),
-            PlanId = context.TenantSubscriptions
-                .Where(subscription => subscription.TenantId == tenant.Id && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Suspended))
+            PlanId = OpenSubscriptions(context)
+                .Where(subscription => subscription.TenantId == tenant.Id)
                 .Select(subscription => (Guid?)subscription.PlanId.Value)
                 .FirstOrDefault(),
-            PlanName = context.TenantSubscriptions
-                .Where(subscription => subscription.TenantId == tenant.Id && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Suspended))
+            PlanName = OpenSubscriptions(context)
+                .Where(subscription => subscription.TenantId == tenant.Id)
                 .Join(context.Plans, subscription => subscription.PlanId, plan => plan.Id, (_, plan) => plan.Name)
                 .FirstOrDefault()
         });

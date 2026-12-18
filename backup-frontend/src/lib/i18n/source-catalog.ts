@@ -3820,4 +3820,11 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.": {"tr":"Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.","en":"Backups are stored in a folder in your Google account. Pressing the button saves the connection and opens the Google window. Do not enter your Google password here."},
   "Geçerli bir giriş yöntemi seçin.": {"tr":"Geçerli bir giriş yöntemi seçin.","en":"Choose a valid sign-in method."},
   "Boş bırakırsanız bu sağlayıcının varsayılan bağlantısı kullanılır.": {"tr":"Boş bırakırsanız bu sağlayıcının varsayılan bağlantısı kullanılır.","en":"Leave it empty to use this provider's default connection."},
+  "“{0}” çalışma alanları": {"tr":"“{0}” çalışma alanları","en":"“{0}” workspaces"},
+  "Bu plana abone olan çalışma alanları.": {"tr":"Bu plana abone olan çalışma alanları.","en":"Workspaces subscribed to this plan."},
+  "Bu planda çalışma alanı yok.": {"tr":"Bu planda çalışma alanı yok.","en":"No workspaces in this plan."},
+  "Aramaya uygun çalışma alanı bulunamadı.": {"tr":"Aramaya uygun çalışma alanı bulunamadı.","en":"No workspaces match the search."},
+  "Plan atanmamış çalışma alanları": {"tr":"Plan atanmamış çalışma alanları","en":"Workspaces without a plan"},
+  "Bir plana atanmamış çalışma alanları.": {"tr":"Bir plana atanmamış çalışma alanları.","en":"Workspaces not assigned to a plan."},
+  "Plan atanmamış çalışma alanı yok.": {"tr":"Plan atanmamış çalışma alanı yok.","en":"No workspaces without a plan."},
 }

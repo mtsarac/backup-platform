@@ -3184,6 +3184,9 @@ export interface paths {
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
+                    planId?: string;
+                    unassigned?: boolean;
+                    enrollmentEnabled?: boolean;
                 };
                 header?: never;
                 path?: never;

@@ -14,6 +14,7 @@ import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { usePlans, useSetPlanEnabled } from '@/features/platform/plans/hooks'
 import { CreatePlanDialog, EditPlanDialog } from '@/features/platform/plans/plan-form-dialog'
+import { PlanWorkspacesDialog } from '@/features/platform/plans/plan-workspaces-dialog'
 import { formatGb } from '@/features/platform/plans/storage'
 import type { Plan } from '@/features/platform/plans/types'
 import { formatDateTime } from '@/lib/format'
@@ -47,6 +48,7 @@ export function PlatformPlansPage() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Plan | null>(null)
   const [toggling, setToggling] = useState<Plan | null>(null)
+  const [workspacesPlan, setWorkspacesPlan] = useState<Plan | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [bulk, setBulk] = useState<boolean | null>(null)
   const data = query.data
@@ -102,13 +104,17 @@ export function PlatformPlansPage() {
       </> }}
       details={planDetails}
       rowActionsLabel={(plan) => plan.name}
-      rowActions={(plan) => plan.isSystem ? <DropdownMenuItem disabled>{tx("Sistem planı; salt okunur.")}</DropdownMenuItem> : <>
-        <DropdownMenuItem onClick={() => setEditing(plan)}>{tx("Düzenle")}</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => { setEnabled.reset(); setToggling(plan) }}>{plan.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</DropdownMenuItem>
+      rowActions={(plan) => <>
+        <DropdownMenuItem onClick={() => setWorkspacesPlan(plan)}>{tx("Çalışma alanları")}</DropdownMenuItem>
+        {plan.isSystem ? <DropdownMenuItem disabled>{tx("Sistem planı; salt okunur.")}</DropdownMenuItem> : <>
+          <DropdownMenuItem onClick={() => setEditing(plan)}>{tx("Düzenle")}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { setEnabled.reset(); setToggling(plan) }}>{plan.enabled ? tx('Devre dışı bırak') : tx('Etkinleştir')}</DropdownMenuItem>
+        </>}
       </>}
     />}
     {creating && <CreatePlanDialog onClose={() => setCreating(false)} />}
     {editing && <EditPlanDialog plan={editing} onClose={() => setEditing(null)} />}
+    {workspacesPlan && <PlanWorkspacesDialog plan={workspacesPlan} onClose={() => setWorkspacesPlan(null)} />}
     <ConfirmDialog open={Boolean(toggling)} onClose={() => setToggling(null)} pending={setEnabled.isPending}
       title={toggling?.enabled ? tx('Plan devre dışı bırakılsın mı?') : tx('Plan etkinleştirilsin mi?')}
       consequence={{

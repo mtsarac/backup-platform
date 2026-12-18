@@ -40,6 +40,9 @@ export interface PlatformAgentFilters extends PageParams {
 
 export interface SearchParams extends PageParams {
   search?: string
+  planId?: string
+  unassigned?: boolean
+  enrollmentEnabled?: boolean
 }
 
 export interface ListQueryParams extends SearchParams {

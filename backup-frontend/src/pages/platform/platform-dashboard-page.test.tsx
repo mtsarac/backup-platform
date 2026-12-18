@@ -3,8 +3,8 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { PlatformDashboardPage } from './platform-dashboard-page'
 import * as api from '@/features/platform/api'
 import * as storageApi from '@/features/platform/storage/api'
-import { usagePage, renderPlatform } from '@/features/platform/test-utils'
-import type { PlatformSummary } from '@/features/platform/types'
+import { usagePage, renderPlatform, paged } from '@/features/platform/test-utils'
+import type { PlatformSummary, PlatformTenant } from '@/features/platform/types'
 import { axeViolations } from '@/test/axe'
 
 vi.mock('@/features/platform/api')
@@ -14,12 +14,14 @@ const healthy: PlatformSummary = {
   tenants: 3, users: 7, enabledBackupJobs: 0, failedRunsLast24Hours: 0,
   agents: { total: 10, online: 8, offline: 0, unknown: 0, disabled: 0, revoked: 2 },
 }
+const unassigned: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 4, agentCount: 2, enrollmentEnabled: true, planId: null, planName: null }
 
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getSummary).mockResolvedValue(healthy)
   vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { configured: true, keyId: 'k1' } })
   vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
+  vi.mocked(api.getTenants).mockResolvedValue(paged<PlatformTenant>([]))
 })
 
 describe('platform recovery key notice', () => {
@@ -129,5 +131,21 @@ describe('stat cards', () => {
     renderPlatform(<PlatformDashboardPage />)
     expect(await screen.findByText('Etkin yedekleme işleri')).toBeVisible()
     expect(screen.queryByRole('link', { name: /Etkin yedekleme işleri/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('unassigned workspaces', () => {
+  it('lists workspaces without a plan through the shared paged table', async () => {
+    vi.mocked(api.getTenants).mockResolvedValue(paged([unassigned], { totalCount: 60 }))
+    renderPlatform(<PlatformDashboardPage />)
+    const section = await screen.findByRole('region', { name: 'Plan atanmamış çalışma alanları' })
+    expect(await within(section).findByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
+    expect(api.getTenants).toHaveBeenCalledWith({ unassigned: true, page: 1, pageSize: 25 }, expect.any(AbortSignal))
+    expect(within(section).getByText('1-25 / 60 kayıt')).toBeInTheDocument()
+  })
+
+  it('shows an empty state when every workspace has a plan', async () => {
+    renderPlatform(<PlatformDashboardPage />)
+    expect(await screen.findByText('Plan atanmamış çalışma alanı yok.')).toBeInTheDocument()
   })
 })

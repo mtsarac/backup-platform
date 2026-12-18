@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import * as api from '@/features/platform/api'
 import { systemPlan, makePlan } from '@/features/platform/plans/test-fixtures'
 import { paged, renderPlatform } from '@/features/platform/test-utils'
+import type { PlatformTenant } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/client'
 import { setViewport } from '@/test/viewport'
 import { actionName } from '@/lib/accessible-name'
@@ -14,6 +15,7 @@ vi.mock('@/features/platform/api')
 
 const five = makePlan()
 const custom = makePlan({ planId: 'plan-25', name: 'Özel 2,5', storageLimitBytes: 2_500_000_000, enabled: false, tenantCount: 0, quotaPolicyReference: 'ref-1' })
+const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 4, agentCount: 2, enrollmentEnabled: true, planId: five.planId, planName: five.name }
 
 function mount(path = '/platform/plans') {
   return renderPlatform(<PlatformPlansPage />, { path, route: '/platform/plans' })
@@ -145,6 +147,30 @@ describe('platform plans list', () => {
     expect(screen.getAllByRole('button', { name: /^Durum/ })[0]).toHaveTextContent('Durum')
     expect(api.getPlans).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, sort: 'storageLimitBytes', dir: 'asc' }, expect.any(AbortSignal))
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
+  })
+
+  it('opens one plan workspace table that searches, sorts and pages through the server', async () => {
+    vi.mocked(api.getTenants).mockResolvedValue(paged([acme], { totalCount: 60 }))
+    mount()
+    await screen.findByText('Sistem Planı')
+    await pick('5 GB', 'Çalışma alanları')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: '“5 GB” çalışma alanları' })).toBeInTheDocument()
+    expect(await within(dialog).findByText('Acme A.Ş.')).toBeInTheDocument()
+    expect(api.getTenants).toHaveBeenCalledWith({ planId: five.planId, page: 1, pageSize: 25 }, expect.any(AbortSignal))
+    expect(within(dialog).getByText('1-25 / 60 kayıt')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: /Yedekleme bilgisayarları/ }))
+    await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ planId: five.planId, page: 1, pageSize: 25, sort: 'agentCount', dir: 'asc' }, expect.any(AbortSignal)))
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'acme')
+    await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ planId: five.planId, search: 'acme', page: 1, pageSize: 25, sort: 'agentCount', dir: 'asc' }, expect.any(AbortSignal)))
+  })
+
+  it('shows an empty state when a plan has no workspaces', async () => {
+    vi.mocked(api.getTenants).mockResolvedValue(paged<PlatformTenant>([]))
+    mount()
+    await screen.findByText('Sistem Planı')
+    await pick('5 GB', 'Çalışma alanları')
+    expect(await screen.findByText('Bu planda çalışma alanı yok.')).toBeInTheDocument()
   })
 })
 
