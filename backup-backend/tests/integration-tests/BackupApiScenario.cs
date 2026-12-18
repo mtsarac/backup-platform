@@ -56,7 +56,7 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         agentId,
         configuration = new BackupExecutionConfiguration
         {
-            Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend,
+            Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Local(location: "Backend")],
             EncryptionPolicy = "Off"
         },
         retryPolicy,
@@ -68,6 +68,7 @@ internal sealed class BackupApiScenario : IAsyncDisposable
 
     public async Task<Guid> CreateJobAsync(object? retryPolicy = null, string? overlapPolicy = null, EnrolledAgent? agent = null)
     {
+        await BackupStoreHarness.EnsureConnectionAsync(World.Database, Setup.Tenant.Id, "local");
         using var response = await CreateJobRawAsync(JobBody((agent ?? Agent).AgentId, retryPolicy, overlapPolicy));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return AgentWorld.ReadJson(response).GetProperty("id").GetGuid();

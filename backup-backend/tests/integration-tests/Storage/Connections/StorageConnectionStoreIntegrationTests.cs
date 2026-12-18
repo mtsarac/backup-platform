@@ -19,7 +19,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
 
 
     [Fact]
-    public async Task TheFirstListMaterializesExactlyTheTwoSystemDefaultsAndLaterListsChangeNothing()
+    public async Task TheFirstListMaterializesOnlyTheCentralSystemDefaultAndLaterListsChangeNothing()
     {
         var tenantId = await _world.TenantAsync();
 
@@ -27,13 +27,25 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var second = await _world.Store().ListAsync(tenantId, default);
 
         Assert.NotNull(first);
-        Assert.Equal(["Local", "Managed Storage"], first.Select(record => record.Connection.Name).Order().ToArray());
-        var local = first.Single(record => record.Connection.ProviderType == "local").Connection;
-        var central = first.Single(record => record.Connection.ProviderType == "central").Connection;
-        Assert.Equal((StorageOwnership.TenantManaged, "tenant", true, true), (local.Ownership, local.QuotaScope, local.IsDefault, local.Enabled));
+        var central = Assert.Single(first).Connection;
+        Assert.Equal("Managed Storage", central.Name);
         Assert.Equal((StorageOwnership.PlatformManaged, "managed", true, true), (central.Ownership, central.QuotaScope, central.IsDefault, central.Enabled));
         Assert.Equal(first.Select(record => record.Connection.Id).Order(), second!.Select(record => record.Connection.Id).Order());
-        Assert.Equal(2, (await _world.RowsAsync(tenantId)).Count);
+        Assert.Single(await _world.RowsAsync(tenantId));
+        Assert.DoesNotContain(await _world.RowsAsync(tenantId), row => row.ProviderType == "local");
+    }
+
+    [Fact]
+    public async Task AnExistingLocalConnectionSurvivesTheCentralDefaultProvisioning()
+    {
+        var tenantId = await _world.TenantAsync();
+        var local = await _world.AddAsync(tenantId, "Old local", StorageProviderTypes.Local, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant);
+
+        var list = await _world.Store().ListAsync(tenantId, default);
+
+        Assert.Equal(2, list!.Count);
+        Assert.Equal(local.Id, list.Single(record => record.Connection.ProviderType == StorageProviderTypes.Local).Connection.Id);
+        Assert.Single(list, record => record.Connection.ProviderType == StorageProviderTypes.Central);
     }
 
     [Fact]
@@ -46,30 +58,28 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
-    public async Task EightCallersRacingToProvisionTheSameTenantCreateEachDefaultExactlyOnce()
+    public async Task EightCallersRacingToProvisionTheSameTenantCreateTheCentralDefaultExactlyOnce()
     {
         var tenantId = await _world.TenantAsync();
 
         var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => _world.Store().ListAsync(tenantId, default))));
 
         var rows = await _world.RowsAsync(tenantId);
-        Assert.Equal(2, rows.Count);
-        Assert.Single(rows, row => row.ProviderType == "local");
-        Assert.Single(rows, row => row.ProviderType == "central");
-        Assert.All(results, list => Assert.Equal(rows.Select(row => row.Id).Order(), list!.Select(record => record.Connection.Id).Order()));
+        var row = Assert.Single(rows);
+        Assert.Equal("central", row.ProviderType);
+        Assert.All(results, list => Assert.Equal([row.Id], list!.Select(record => record.Connection.Id).ToArray()));
     }
 
     [Fact]
-    public async Task AManuallyNamedLocalConnectionOfAnotherProviderDoesNotBreakTheLocalDefaultItGetsASystemSuffix()
+    public async Task AConnectionNamedLikeTheOldLocalDefaultIsKeptAsTheTenantsOwnAndNoLocalDefaultIsAdded()
     {
         var tenantId = await _world.TenantAsync();
         var mine = await _world.AddAsync(tenantId, "local", "sftp");
 
         var list = await _world.Store().ListAsync(tenantId, default);
 
-        Assert.Equal(3, list!.Count);
-        var local = list.Single(record => record.Connection.ProviderType == "local").Connection;
-        Assert.Equal(("Local (system)", true), (local.Name, local.IsDefault));
+        Assert.Equal(2, list!.Count);
+        Assert.DoesNotContain(list, record => record.Connection.ProviderType == "local");
         Assert.Equal("local", (await _world.RowAsync(mine.Id)).Name);
         Assert.False((await _world.RowAsync(mine.Id)).IsDefault);
         Assert.Equal("Managed Storage", list.Single(record => record.Connection.ProviderType == "central").Connection.Name);
@@ -85,7 +95,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.NotNull(list);
         var centrals = list.Where(record => record.Connection.ProviderType == "central").ToList();
         Assert.Equal(own.Id, Assert.Single(centrals).Connection.Id);
-        Assert.Equal(2, list.Count);
+        Assert.Single(list);
     }
 
 
@@ -94,7 +104,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     {
         var owner = await _world.TenantAsync();
         var stranger = await _world.TenantAsync();
-        var (local, _) = await _world.DefaultsAsync(owner);
+        var local = await _world.LocalAsync(owner);
         var mutationRan = false;
 
         var found = await _world.Store().FindAsync(local.Id, stranger, default);
@@ -109,8 +119,8 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(StorageConnectionOutcome.NotFound, mutated.Outcome);
         Assert.False(mutationRan);
         Assert.Equal(StorageConnectionOutcome.NotFound, deleted.Outcome);
-        Assert.Equal("Local", (await _world.RowAsync(local.Id)).Name);
-        Assert.Empty(await _world.AuditOfTenantAsync(owner));
+        Assert.Equal("Local disk", (await _world.RowAsync(local.Id)).Name);
+        Assert.All(await _world.AuditOfTenantAsync(owner), audit => Assert.Equal(StorageConnectionAuditActions.Created, audit.Action));
         Assert.NotNull(await _world.Store().FindAsync(local.Id, owner, default));
         Assert.NotNull(await _world.Store().FindAsync(local.Id, null, default));
     }
@@ -183,7 +193,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var agent = await _world.Quota.AgentAsync();
         var job = await _world.Quota.JobAsync(agent);
         var (_, artifactId) = await _world.Quota.PublishCopiesAsync(agent, job, 1000, ReplicaSpec.Central);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
 
         var whileAvailable = await _world.Store().DeleteAsync(central.Id, agent.TenantId, await _world.PlatformActorAsync(), ConnectionWorld.Now, default);
         var token = Guid.NewGuid();
@@ -313,7 +323,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var job = await _world.Quota.JobAsync(agent);
         await _world.Quota.PublishCopiesAsync(agent, job, 2 * QuotaWorld.Gb, ReplicaSpec.Central);
         await _world.Quota.AssertUsedAsync(agent.TenantId, 2 * QuotaWorld.Gb);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
         var service = _world.Service();
         var actor = (await _world.PlatformActorAsync()).UserId;
 
@@ -341,7 +351,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var job = await _world.Quota.JobAsync(agent);
         await _world.Quota.PublishCopiesAsync(agent, job, QuotaWorld.Gb, ReplicaSpec.Central);
         var before = await _world.Quota.StoredUsageAsync(agent.TenantId);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
 
         var result = await _world.Service().UpdateAsync(StorageScope.Platform, central.Id, new UpdateStorageConnectionCommand(null, "managed", null), (await _world.PlatformActorAsync()).UserId, default);
 

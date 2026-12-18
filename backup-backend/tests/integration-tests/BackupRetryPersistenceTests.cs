@@ -1014,6 +1014,7 @@ public sealed class BackupRetryPersistenceTests(PostgreSqlFixture fixture) : ICl
                 context.Tenants.Add(new Tenant(tenantId, $"Retry tenant {tenantId.Value:N}"));
                 await context.SaveChangesAsync();
             }
+            await BackupStoreHarness.EnsureConnectionAsync(database, tenantId, "local");
             var agentId = await AddAgentAsync(tenantId);
             var job = (await Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), tenantId, "Database", agentId, Configuration(), Now, policy ?? Policy, overlap), default))!;
             return new World(tenantId, agentId, job.Id);

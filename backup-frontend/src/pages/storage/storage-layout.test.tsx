@@ -61,6 +61,13 @@ describe('Depolama', () => {
       localStorage.removeItem('bp_language')
     }
   })
+  it('shows only the central connection without the local disk or the empty state', async () => {
+    vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeManaged()] })
+    mount()
+    expect(await screen.findByRole('link', { name: 'Merkezi depolama' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Yerel disk' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Henüz depolama bağlantısı yok/)).not.toBeInTheDocument()
+  })
   it('hides the meter without a quota and links failed deletions to their attempts', async () => {
     vi.mocked(storageApi.getTenantStorageQuota).mockResolvedValue({ ...quota, limitBytes: null })
     vi.mocked(connectionApi.getTenantConnections).mockResolvedValue({ items: [makeConnection()] })

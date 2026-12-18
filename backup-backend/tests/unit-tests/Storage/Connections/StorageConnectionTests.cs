@@ -498,20 +498,18 @@ public sealed class StorageConnectionTests
 
 
     [Fact]
-    public void DefaultConnectionsAreLocalTenantManagedAndCentralPlatformManaged()
+    public void TheOnlyDefaultConnectionIsCentralAndPlatformManaged()
     {
-        Assert.Equal(("local", "Local", StorageOwnership.TenantManaged, "tenant"),
-            (StorageConnectionDefaults.Local.ProviderType, StorageConnectionDefaults.Local.Name, StorageConnectionDefaults.Local.Ownership, StorageConnectionDefaults.Local.QuotaScope));
         Assert.Equal(("central", "Managed Storage", StorageOwnership.PlatformManaged, "managed"),
             (StorageConnectionDefaults.Central.ProviderType, StorageConnectionDefaults.Central.Name, StorageConnectionDefaults.Central.Ownership, StorageConnectionDefaults.Central.QuotaScope));
-        Assert.Equal([StorageConnectionDefaults.Local, StorageConnectionDefaults.Central], StorageConnectionDefaults.All);
+        Assert.Equal([StorageConnectionDefaults.Central], StorageConnectionDefaults.All);
     }
 
     [Fact]
     public void DefaultsAreFoundByProviderTypeAndOtherProvidersHaveNone()
     {
         Assert.Same(StorageConnectionDefaults.Central, StorageConnectionDefaults.For("central"));
-        Assert.Same(StorageConnectionDefaults.Local, StorageConnectionDefaults.For("local"));
+        Assert.Null(StorageConnectionDefaults.For("local"));
         Assert.Null(StorageConnectionDefaults.For("sftp"));
     }
 

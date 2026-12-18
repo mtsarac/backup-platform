@@ -741,6 +741,9 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
     {
         var id = Guid.NewGuid();
         await using var db = world.Database.CreatePlatformContext();
+        if (isDefault)
+            await db.StorageConnections.Where(row => row.TenantId == setup.Tenant.Id && row.ProviderType == provider && row.IsDefault)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.IsDefault, false));
         db.StorageConnections.Add(new StorageConnection(id, setup.Tenant.Id, "Capacity " + id, provider,
             StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, configuration, isDefault, world.Clock.GetUtcNow()));
         await db.SaveChangesAsync();

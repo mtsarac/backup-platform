@@ -24,7 +24,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
 
     private async Task<BackupJob> AddDestinationAsync(StoreAgent agent, BackupJob job)
     {
-        var (_, central) = await _connections.DefaultsAsync(agent.TenantId);
+        var central = await _connections.CentralAsync(agent.TenantId);
         var sftp = await _connections.AddAsync(agent.TenantId, "quota-sftp", "sftp");
         var configuration = job.Configuration with
         {

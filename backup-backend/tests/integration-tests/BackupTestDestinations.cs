@@ -4,8 +4,8 @@ namespace BackupPlatform.IntegrationTests;
 
 internal static class BackupTestDestinations
 {
-    public static BackupDestinationContract Local(bool primary = true, string location = "Agent") =>
-        new() { StorageProvider = "local", StorageExecutionLocation = location, IsPrimary = primary };
+    public static BackupDestinationContract Local(bool primary = true, string location = "Agent", Guid? connectionId = null) =>
+        new() { StorageProvider = "local", StorageConnectionId = connectionId, StorageExecutionLocation = location, IsPrimary = primary };
 
     public static BackupDestinationContract Central(Guid? connectionId = null, bool primary = true) =>
         new() { StorageProvider = "central", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = primary };

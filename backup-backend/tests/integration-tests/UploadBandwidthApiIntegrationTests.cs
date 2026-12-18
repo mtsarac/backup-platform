@@ -351,6 +351,7 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
             var source = await database.DatabaseAsync();
             await database.ExecuteAsync(source, "CREATE TABLE payload AS SELECT md5(g::text) AS value FROM generate_series(1, 32768) g");
             await using var scenario = await BackupApiScenario.CreateAsync(fixture, clock: new MutableClock(DateTimeOffset.Parse("2026-06-15T08:59:59Z")));
+            var local = await BackupStoreHarness.EnsureConnectionAsync(fixture, scenario.Setup.Tenant.Id, "local");
             await using (var capabilities = fixture.CreatePlatformContext())
             {
                 capabilities.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), new TenantId(scenario.Agent.TenantId),
@@ -365,7 +366,7 @@ public sealed class UploadBandwidthApiIntegrationTests(PostgreSqlFixture fixture
                     Engine = database.Backup.Engine.Value, Database = source, Host = database.Settings.Endpoint.Host,
                     Port = database.Settings.Endpoint.Port, IntegratedSecurity = false, Encrypt = false, CompressionPolicy = "Disabled",
                     DatabaseLogin = new(database.Credential.UserName, database.Credential.Password.Reveal()),
-                    Destinations = BackupTestDestinations.LocalAgent,
+                    Destinations = [BackupTestDestinations.Local(connectionId: local.Id)],
                     EncryptionPolicy = "Off"
                 }
             });

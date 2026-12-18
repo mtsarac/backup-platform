@@ -22,7 +22,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests
     {
         var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
         var agent = await World.AgentAsync(100 * QuotaWorld.Gb, policy.Key);
-        var (local, central) = await _connections.DefaultsAsync(agent.TenantId);
+        var local = await _connections.LocalAsync(agent.TenantId);
+        var central = await _connections.CentralAsync(agent.TenantId);
         var sftp = await _connections.AddAsync(agent.TenantId, "sftp-1", "sftp");
         var configuration = BackupStoreHarness.Configuration() with
         {
@@ -88,7 +89,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests
     {
         var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
         var agent = await World.AgentAsync(100 * QuotaWorld.Gb, policy.Key);
-        var (local, central) = await _connections.DefaultsAsync(agent.TenantId);
+        var local = await _connections.LocalAsync(agent.TenantId);
+        var central = await _connections.CentralAsync(agent.TenantId);
         var configuration = BackupStoreHarness.Configuration() with
         {
             Destinations = [new BackupDestination("local", local.Id, true), new BackupDestination("central", central.Id)]

@@ -41,13 +41,14 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
         var bytes = Enumerable.Range(0, 1024).Select(index => (byte)(index % 251)).ToArray();
         var provider = agentLocal ? "local" : "central";
         var checksum = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var local = agentLocal ? await BackupStoreHarness.EnsureConnectionAsync(backup.World.Database, backup.Backup.Setup.Tenant.Id, "local") : null;
         using var jobResponse = await backup.Backup.CreateJobRawAsync(new
         {
             name = "Download central backup", agentId = backup.Agent.AgentId,
             configuration = new BackupPlatform.Contracts.Backups.BackupExecutionConfiguration
             {
                 Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [agentLocal ? BackupTestDestinations.Local() : BackupTestDestinations.Central()],
+                Destinations = [local is null ? BackupTestDestinations.Central() : BackupTestDestinations.Local(connectionId: local.Id)],
                 EncryptionPolicy = "Off"
             }
         });

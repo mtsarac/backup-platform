@@ -6,6 +6,7 @@ using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using BackupPlatform.Domain.Storage;
 using Npgsql;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 
@@ -23,6 +24,21 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
     public const int Unbounded = 100_000;
 
     public PostgreSqlFixture Database { get; } = database;
+
+    public static async Task<StorageConnection> EnsureConnectionAsync(PostgreSqlFixture database, TenantId tenantId, string provider)
+    {
+        await using var context = database.CreatePlatformContext();
+        var existing = await context.StorageConnections.Where(row => row.TenantId == tenantId && row.ProviderType == provider)
+            .OrderByDescending(row => row.IsDefault).ThenBy(row => row.CreatedAt).ThenBy(row => row.Id).FirstOrDefaultAsync();
+        if (existing is not null) return existing;
+        var isCentral = provider == StorageProviderTypes.Central;
+        var connection = new StorageConnection(Guid.NewGuid(), tenantId, isCentral ? "Managed Storage" : "Local disk", provider,
+            isCentral ? StorageOwnership.PlatformManaged : StorageOwnership.TenantManaged,
+            isCentral ? StorageQuotaScopes.Managed : StorageQuotaScopes.Tenant, new Dictionary<string, string>(), isDefault: true, T0);
+        context.StorageConnections.Add(connection);
+        await context.SaveChangesAsync();
+        return connection;
+    }
 
     private const int MaxStoreConnections = 16;
 
@@ -51,12 +67,13 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         }
     }
 
-    public async Task<TenantId> AddTenantAsync()
+    public async Task<TenantId> AddTenantAsync(bool withLocalDefault = true)
     {
         var tenantId = TenantId.New();
         await using var context = Database.CreatePlatformContext();
         context.Tenants.Add(new Tenant(tenantId, $"Backup tenant {tenantId.Value:N}"));
         await context.SaveChangesAsync();
+        if (withLocalDefault) await EnsureConnectionAsync(Database, tenantId, "local");
         return tenantId;
     }
 
@@ -85,7 +102,9 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
 
     public async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, BackupRetryPolicy? retry = null)
     {
-        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, Configuration(), T0, retry, overlap);
+        var connection = await EnsureConnectionAsync(Database, agent.TenantId, "local");
+        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId,
+            Configuration("local", BackupStorageExecutionLocation.Backend, connection.Id), T0, retry, overlap);
         return (await Store().CreateJobAsync(job, default))!;
     }
 

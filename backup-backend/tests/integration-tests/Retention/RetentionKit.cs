@@ -22,7 +22,8 @@ internal static class RetentionKit
     public static async Task<BackupJob> AddJobAsync(BackupStoreHarness harness, StoreAgent agent, BackupRetentionPolicy? retention = null,
         BackupStorageExecutionLocation executionLocation = BackupStorageExecutionLocation.Backend, string storagePrefix = "")
     {
-        var configuration = BackupStoreHarness.Configuration("local", executionLocation) with { StoragePrefix = storagePrefix };
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(harness.Database, agent.TenantId, "local");
+        var configuration = BackupStoreHarness.Configuration("local", executionLocation, connection.Id) with { StoragePrefix = storagePrefix };
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, configuration, BackupStoreHarness.T0,
             retryPolicy: null, BackupOverlapPolicy.Queue, schedule: null, retention);
         return (await harness.Store().CreateJobAsync(job, default))!;

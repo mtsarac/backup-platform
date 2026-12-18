@@ -34,12 +34,12 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
     {
         var (agent, replicaId) = await TenantWithACentralReplicaAsync();
         var stranger = await _world.TenantAsync();
-        var (_, foreignCentral) = await _world.DefaultsAsync(stranger);
+        var foreignCentral = await _world.CentralAsync(stranger);
 
         var rejected = await Assert.ThrowsAsync<PostgresException>(() => ReassignAsync(replicaId, foreignCentral.Id));
 
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, rejected.SqlState);
-        var (_, own) = await _world.DefaultsAsync(agent.TenantId);
+        var own = await _world.CentralAsync(agent.TenantId);
         Assert.Equal(own.Id, await StoredConnectionOfAsync(replicaId));
     }
 
@@ -47,7 +47,8 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
     public async Task AReplicaCannotBePointedAtAConnectionOfADifferentProviderTypeEvenInItsOwnTenant()
     {
         var (agent, replicaId) = await TenantWithACentralReplicaAsync();
-        var (local, central) = await _world.DefaultsAsync(agent.TenantId);
+        var local = await _world.LocalAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
 
         var rejected = await Assert.ThrowsAsync<PostgresException>(() => ReassignAsync(replicaId, local.Id));
 

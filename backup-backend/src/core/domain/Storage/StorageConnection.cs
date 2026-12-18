@@ -58,10 +58,9 @@ public sealed record DefaultStorageConnection(string ProviderType, string Name, 
 
 public static class StorageConnectionDefaults
 {
-    public static readonly DefaultStorageConnection Local = new(StorageProviderTypes.Local, "Local", StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant);
     public static readonly DefaultStorageConnection Central = new(StorageProviderTypes.Central, "Managed Storage", StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed);
 
-    public static IReadOnlyList<DefaultStorageConnection> All { get; } = [Local, Central];
+    public static IReadOnlyList<DefaultStorageConnection> All { get; } = [Central];
 
     public static DefaultStorageConnection? For(string providerType) => All.FirstOrDefault(item => item.ProviderType == providerType);
 }

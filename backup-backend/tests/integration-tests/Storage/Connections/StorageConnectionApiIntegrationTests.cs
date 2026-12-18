@@ -116,7 +116,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
 
 
     [Fact]
-    public async Task ListAutoProvisionsBothDefaultsWithTheExpectedPermissionsPerRole()
+    public async Task ListAutoProvisionsTheCentralDefaultWithTheExpectedPermissionsPerRole()
     {
         await using var env = await ApiWorld.CreateAsync(fixture);
         var admin = env.Admin;
@@ -125,23 +125,16 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         using var adminList = await admin.GetAsync(env.TenantRoot + "/storage-connections");
         Assert.Equal(HttpStatusCode.OK, adminList.StatusCode);
         var adminItems = AgentWorld.ReadJson(adminList).GetProperty("items").EnumerateArray().ToList();
-        var local = adminItems.Single(item => item.GetProperty("providerType").GetString() == "local");
-        var central = adminItems.Single(item => item.GetProperty("providerType").GetString() == "central");
-        Assert.True(local.GetProperty("permissions").GetProperty("canEdit").GetBoolean());
-        Assert.True(local.GetProperty("permissions").GetProperty("canToggle").GetBoolean());
-        Assert.True(local.GetProperty("permissions").GetProperty("canDelete").GetBoolean());
+        var central = Assert.Single(adminItems);
+        Assert.Equal("central", central.GetProperty("providerType").GetString());
         Assert.False(central.GetProperty("permissions").GetProperty("canEdit").GetBoolean());
         Assert.False(central.GetProperty("permissions").GetProperty("canToggle").GetBoolean());
         Assert.False(central.GetProperty("permissions").GetProperty("canDelete").GetBoolean());
 
         using var platformList = await platform.GetAsync($"/api/platform/tenants/{env.Tenant.Id.Value}/storage-connections");
         var platformItems = AgentWorld.ReadJson(platformList).GetProperty("items").EnumerateArray().ToList();
-        var pLocal = platformItems.Single(item => item.GetProperty("providerType").GetString() == "local");
-        var pCentral = platformItems.Single(item => item.GetProperty("providerType").GetString() == "central");
-        Assert.False(pLocal.GetProperty("permissions").GetProperty("canEdit").GetBoolean());
-        Assert.True(pLocal.GetProperty("permissions").GetProperty("canToggle").GetBoolean());
-        Assert.True(pLocal.GetProperty("permissions").GetProperty("canSetQuotaScope").GetBoolean());
-        Assert.False(pLocal.GetProperty("permissions").GetProperty("canDelete").GetBoolean());
+        var pCentral = Assert.Single(platformItems);
+        Assert.Equal("central", pCentral.GetProperty("providerType").GetString());
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canEdit").GetBoolean());
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canToggle").GetBoolean());
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canSetQuotaScope").GetBoolean());
@@ -185,7 +178,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         var stranger = await ApiWorld.CreateAsync(fixture);
         await using var _ = stranger;
         using var strangerList = await stranger.Admin.GetAsync(stranger.TenantRoot + "/storage-connections");
-        var strangerLocalId = AgentWorld.ReadJson(strangerList).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("providerType").GetString() == "local").GetProperty("id").GetGuid();
+        var strangerLocalId = AgentWorld.ReadJson(strangerList).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("providerType").GetString() == "central").GetProperty("id").GetGuid();
 
         using var get = await env.Admin.GetAsync(env.TenantRoot + $"/storage-connections/{strangerLocalId}");
         using var update = await env.Admin.SendAsync(HttpMethod.Put, env.TenantRoot + $"/storage-connections/{strangerLocalId}", new { name = "Hijack" });
@@ -201,6 +194,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
     {
         await using var env = await ApiWorld.CreateAsync(fixture);
         var platform = await env.PlatformAdminAsync();
+        await BackupStoreHarness.EnsureConnectionAsync(env.World.Database, env.Tenant.Id, "local");
         using var list = await platform.GetAsync($"/api/platform/tenants/{env.Tenant.Id.Value}/storage-connections");
         var localId = AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("providerType").GetString() == "local").GetProperty("id").GetGuid();
 
@@ -232,6 +226,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(HttpStatusCode.OK, ownTenants.StatusCode);
         Assert.Empty(AgentWorld.ReadJson(ownTenants).EnumerateArray());
 
+        await BackupStoreHarness.EnsureConnectionAsync(env.World.Database, env.Tenant.Id, "local");
         using var tenantList = await platform.GetAsync(env.TenantRoot + "/storage-connections");
         Assert.Equal(HttpStatusCode.OK, tenantList.StatusCode);
         var local = AgentWorld.ReadJson(tenantList).GetProperty("items").EnumerateArray().Single(item => item.GetProperty("providerType").GetString() == "local");
@@ -340,6 +335,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
     public async Task LocalConnectionTestReturnsNotTestableAgentSideStorage()
     {
         await using var env = await ApiWorld.CreateAsync(fixture);
+        await BackupStoreHarness.EnsureConnectionAsync(env.World.Database, env.Tenant.Id, "local");
         using var list = await env.Admin.GetAsync(env.TenantRoot + "/storage-connections");
         var localId = AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("providerType").GetString() == "local").GetProperty("id").GetGuid();
 
@@ -358,6 +354,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         await using var env = await ApiWorld.CreateAsync(fixture);
         var platform = await env.PlatformAdminAsync();
         var tenantId = env.Tenant.Id.Value;
+        await BackupStoreHarness.EnsureConnectionAsync(env.World.Database, env.Tenant.Id, "local");
 
         using var _ = await env.Admin.GetAsync(env.TenantRoot + "/storage-connections");
 
@@ -383,7 +380,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var jobId = await scenario.CreateJobAsync();
-        var (local, _) = await new ConnectionWorld(fixture).DefaultsAsync(scenario.Setup.Tenant.Id);
+        var local = await new ConnectionWorld(fixture).LocalAsync(scenario.Setup.Tenant.Id);
 
         var platform = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
 

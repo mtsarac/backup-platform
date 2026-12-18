@@ -67,13 +67,22 @@ internal sealed class ConnectionWorld(PostgreSqlFixture database)
 
     public async Task<StorageActor> PlatformActorAsync() => new(await Quota.ActorAsync(), AuditActorKind.PlatformAdmin);
 
-    public Task<TenantId> TenantAsync() => Quota.Harness.AddTenantAsync();
+    public Task<TenantId> TenantAsync() => Quota.Harness.AddTenantAsync(withLocalDefault: false);
 
-    public async Task<(StorageConnection Local, StorageConnection Central)> DefaultsAsync(TenantId tenantId)
+    public async Task<StorageConnection> CentralAsync(TenantId tenantId)
     {
         var list = await Store().ListAsync(tenantId, default) ?? throw new InvalidOperationException("The tenant does not exist.");
-        return (list.Single(record => record.Connection.ProviderType == StorageProviderTypes.Local && record.Connection.IsDefault).Connection,
-            list.Single(record => record.Connection.ProviderType == StorageProviderTypes.Central && record.Connection.IsDefault).Connection);
+        return list.Single(record => record.Connection.ProviderType == StorageProviderTypes.Central && record.Connection.IsDefault).Connection;
+    }
+
+    public async Task<StorageConnection> LocalAsync(TenantId tenantId)
+    {
+        await CentralAsync(tenantId);
+        await using var context = Database.CreatePlatformContext();
+        var existing = await context.StorageConnections.AsNoTracking()
+            .Where(row => row.TenantId == tenantId && row.ProviderType == StorageProviderTypes.Local)
+            .OrderByDescending(row => row.IsDefault).ThenBy(row => row.CreatedAt).ThenBy(row => row.Id).FirstOrDefaultAsync();
+        return existing ?? await AddAsync(tenantId, "Local disk", StorageProviderTypes.Local);
     }
 
     public static StorageConnection NewConnection(

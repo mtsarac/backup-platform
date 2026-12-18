@@ -353,9 +353,13 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Assert.All(shares, share => Assert.Equal(Limit / 6, share));
     }
 
-    private async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupStorageExecutionLocation location) =>
-        (await _kit.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId,
-            BackupStoreHarness.Configuration(location == BackupStorageExecutionLocation.Agent ? "local" : "central", location), T0), default))!;
+    private async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupStorageExecutionLocation location)
+    {
+        var provider = location == BackupStorageExecutionLocation.Agent ? "local" : "central";
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, provider);
+        return (await _kit.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId,
+            BackupStoreHarness.Configuration(provider, location, connection.Id), T0), default))!;
+    }
 
     [Fact]
     public async Task A_run_with_an_agent_written_destination_that_a_limit_applies_to_waits_for_an_agent_that_can_pace()

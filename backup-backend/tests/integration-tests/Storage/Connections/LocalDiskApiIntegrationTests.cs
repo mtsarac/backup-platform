@@ -26,6 +26,11 @@ public sealed class LocalDiskApiIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal("Data disk", created.GetProperty("name").GetString());
         Assert.Equal("/srv/data", created.GetProperty("path").GetString());
         Assert.Equal(agent.AgentId, created.GetProperty("agentId").GetGuid());
+        var free = created.GetProperty("freeBytes");
+        if (free.ValueKind == System.Text.Json.JsonValueKind.Null)
+            Assert.Equal("CapacityUnavailable", created.GetProperty("capacityStatus").GetString());
+        else
+            Assert.True(free.GetInt64() >= 0);
 
         using var list = await setup.Admin.GetAsync(baseUrl);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
