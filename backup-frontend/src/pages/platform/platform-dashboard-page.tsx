@@ -12,6 +12,8 @@ import { DashboardStorage } from '@/features/platform/storage/dashboard-storage'
 import type { PlatformSummary } from '@/features/platform/types'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
+import { Section } from '@/components/ui/section'
+import { WorkspacesTable } from '@/features/platform/workspaces-table'
 
 const statusLineClass = 'flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-semibold text-foreground'
 interface Attention { key: string; text: string; to: string }
@@ -48,6 +50,10 @@ export function PlatformDashboardPage() {
           <KpiCard icon={CalendarClock} label={tx("Etkin yedekleme işleri")} value={data.enabledBackupJobs} />
         </div>
         <DashboardQuotaAttention />
+        <Section title={tx("Plan atanmamış çalışma alanları")} description={tx("Bir plana atanmamış çalışma alanları.")}>
+          <WorkspacesTable unassigned assignable paramPrefix="unassigned-" caption={tx("Plan atanmamış çalışma alanları")}
+            searchLabel={tx('Çalışma alanı ara')} emptyMessage={tx('Plan atanmamış çalışma alanı yok.')} />
+        </Section>
         <DashboardStorage />
       </>}
     </QueryState>

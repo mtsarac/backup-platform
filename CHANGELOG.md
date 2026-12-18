@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 - storage: central storage is tested on setup and periodically, with retry
+- platform: list each plan's workspaces and the workspaces without a plan on the overview
 
 ### Fixed
 - backup: name a server without TLS instead of invalid configuration

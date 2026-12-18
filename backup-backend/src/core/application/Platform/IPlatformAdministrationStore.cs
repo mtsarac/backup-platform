@@ -9,6 +9,7 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, long TotalCount, int
 
 public sealed record PlatformTenantItem(TenantId TenantId, string Name, int MemberCount, int AgentCount, bool EnrollmentEnabled, Guid? PlanId, string? PlanName);
 
+public sealed record PlatformTenantFilter(Guid? PlanId = null, bool? Unassigned = null, bool? EnrollmentEnabled = null);
 public sealed record PlatformTenantDetail(
     TenantId TenantId, string Name, int MemberCount, int EnabledBackupJobs, bool EnrollmentEnabled, DateTimeOffset? EnrollmentChangedAt);
 
@@ -49,7 +50,7 @@ public interface IPlatformAdministrationStore
 {
     Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
-    Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, CancellationToken cancellationToken);
+    Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken);
     Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken);
     Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(TenantId tenantId, string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);

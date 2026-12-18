@@ -116,8 +116,16 @@ public static class PlatformEndpoints
     }
 
     private static async Task<IResult> ListTenantsAsync(
-        [AsParameters] ListParams list, IPlatformAdministrationStore store, CancellationToken cancellationToken) =>
-        Results.Ok(Page(await store.ListTenantsAsync(list.ToQuery(), cancellationToken), ToResponse));
+        [AsParameters] ListParams list, Guid? planId, bool? unassigned, bool? enrollmentEnabled,
+        IPlatformAdministrationStore store, CancellationToken cancellationToken)
+    {
+        if (planId is not null && unassigned == true)
+        {
+            return Results.BadRequest(new { error = "invalid_request", field = "planId", code = "invalid_value" });
+        }
+        var filter = new PlatformTenantFilter(planId, unassigned, enrollmentEnabled);
+        return Results.Ok(Page(await store.ListTenantsAsync(list.ToQuery(), filter, cancellationToken), ToResponse));
+    }
 
     private static async Task<IResult> CreateTenantAsync(
         PlatformTenantRequest? request, ICurrentUser currentUser, PlatformAdministrationService service, CancellationToken cancellationToken)

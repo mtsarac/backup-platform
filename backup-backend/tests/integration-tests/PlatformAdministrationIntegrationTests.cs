@@ -230,11 +230,24 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
         Assert.Equal(JsonValueKind.Null, list[withoutPlan.Id.Value].GetProperty("planId").ValueKind);
         Assert.Equal(JsonValueKind.Null, list[withoutPlan.Id.Value].GetProperty("planName").ValueKind);
 
+        var planWorkspaces = (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants?planId={five.Id}&pageSize=100")).Json;
+        Assert.Equal([withPlan.Id.Value], planWorkspaces.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("tenantId").GetGuid()).ToArray());
+        var unassignedWorkspaces = (await CallAsync(admin, HttpMethod.Get, "/api/platform/tenants?unassigned=true&pageSize=100")).Json;
+        Assert.Contains(unassignedWorkspaces.GetProperty("items").EnumerateArray(), row => row.GetProperty("tenantId").GetGuid() == withoutPlan.Id.Value);
+        Assert.DoesNotContain(unassignedWorkspaces.GetProperty("items").EnumerateArray(), row => row.GetProperty("tenantId").GetGuid() == withPlan.Id.Value);
+        var conflicting = await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants?planId={five.Id}&unassigned=true");
+        Assert.Equal(HttpStatusCode.BadRequest, conflicting.Status);
+        Assert.Equal("planId", conflicting.Json.GetProperty("field").GetString());
+
         world.Clock.Advance(TimeSpan.FromSeconds(5));
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/tenants/{withPlan.Id.Value}/subscription", new { planId = ten.Id })).Status);
         var changed = (await CallAsync(admin, HttpMethod.Get, "/api/platform/tenants?pageSize=100")).Json.GetProperty("items").EnumerateArray()
             .Single(row => row.GetProperty("tenantId").GetGuid() == withPlan.Id.Value);
         Assert.Equal((ten.Id, ten.Name), (changed.GetProperty("planId").GetGuid(), changed.GetProperty("planName").GetString()));
+        var fiveAfterChange = (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants?planId={five.Id}&pageSize=100")).Json;
+        Assert.DoesNotContain(fiveAfterChange.GetProperty("items").EnumerateArray(), row => row.GetProperty("tenantId").GetGuid() == withPlan.Id.Value);
+        var tenAfterChange = (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants?planId={ten.Id}&pageSize=100")).Json;
+        Assert.Equal([withPlan.Id.Value], tenAfterChange.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("tenantId").GetGuid()).ToArray());
         var history = (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{withPlan.Id.Value}/subscriptions")).Json;
         Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
     }

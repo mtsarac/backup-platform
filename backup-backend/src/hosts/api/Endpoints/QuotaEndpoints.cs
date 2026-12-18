@@ -130,7 +130,7 @@ public static class QuotaEndpoints
     }
 
     private static async Task<IResult> ListStorageUsageAsync(
-        string? quotaState, string? subscriptionStatus, [AsParameters] ListParams list, IStorageUsageService usage,
+        string? quotaState, string? subscriptionStatus, bool? needsAttention, [AsParameters] ListParams list, IStorageUsageService usage,
         CentralStorageCapacityClient centralCapacity, TimeProvider time, CancellationToken cancellationToken)
     {
         if (!TryEnum<QuotaState>(quotaState, out var state))
@@ -141,7 +141,7 @@ public static class QuotaEndpoints
         {
             return Results.BadRequest(new { error = "invalid_request", field = "subscriptionStatus", code = "invalid_value" });
         }
-        var result = await usage.ListStorageUsageAsync(new StorageUsageFilter(state, status), list.ToQuery(), time.GetUtcNow(), cancellationToken);
+        var result = await usage.ListStorageUsageAsync(new StorageUsageFilter(state, status, needsAttention == true), list.ToQuery(), time.GetUtcNow(), cancellationToken);
         var probed = centralCapacity.ProbeVolume();
         var central = probed.TotalBytes is > 0
             ? probed with

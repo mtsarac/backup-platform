@@ -28,7 +28,7 @@ export function Pagination({ page, pageSize, totalCount, onPageChange, pageSizeO
   const lastPage = pageCount(totalCount, pageSize)
   const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
   const to = Math.min(page * pageSize, totalCount)
-  const size = onPageSizeChange && pageSizeOptions && <div className="flex w-40 items-center gap-2">
+  const size = onPageSizeChange && pageSizeOptions && <div className="flex shrink-0 items-center gap-2">
     <StableText text={tx('Sayfa boyutu')} className="text-muted-foreground" />
     <Select value={String(pageSize)} onValueChange={value => { if (value) onPageSizeChange(Number(value)) }}>
       <SelectTrigger className="w-20" aria-label={tx('Sayfa boyutu')}><SelectValue>{(value: string) => value}</SelectValue></SelectTrigger>

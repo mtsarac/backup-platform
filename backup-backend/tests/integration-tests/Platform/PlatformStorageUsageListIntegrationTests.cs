@@ -190,6 +190,7 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         var suspended = await GetAsync(admin, tag, "subscriptionStatus=Suspended&quotaState=Normal");
         var none = await GetAsync(admin, tag, "subscriptionStatus=NoSubscription&quotaState=Normal");
         var narrowed = await GetAsync(admin, $"hh%20{tag}", "quotaState=Normal");
+        var attention = await GetAsync(admin, tag, "needsAttention=true&pageSize=100");
 
         var normalLabels = Labels(normal, tag);
         Assert.Equal(["ii", "jj"], normalLabels[..2]);
@@ -199,6 +200,8 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         Assert.Equal([ids["ii"]], suspended.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
         Assert.Equal(0, none.GetProperty("totalCount").GetInt64());
         Assert.Equal([ids["hh"]], narrowed.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
+        Assert.Equal(["bb", "ee", "ff", "gg", "kk"], Labels(attention, tag).Order());
+        Assert.Equal(5, attention.GetProperty("totalCount").GetInt64());
     }
 
     [Fact]

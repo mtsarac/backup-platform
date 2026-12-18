@@ -3184,6 +3184,9 @@ export interface paths {
                     Search?: string;
                     Sort?: string;
                     Dir?: string;
+                    planId?: string;
+                    unassigned?: boolean;
+                    enrollmentEnabled?: boolean;
                 };
                 header?: never;
                 path?: never;
@@ -4850,6 +4853,7 @@ export interface paths {
                 query?: {
                     quotaState?: string;
                     subscriptionStatus?: string;
+                    needsAttention?: boolean;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;

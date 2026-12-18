@@ -112,6 +112,7 @@ public sealed class PostgreSqlStorageUsageService(
         var rows = Standings(context, context.Tenants.AsNoTracking().ApplySearch(query, tenant => tenant.Name), now);
         if (filter.SubscriptionStatus is { } status) rows = rows.Where(row => row.Status == status);
         if (filter.State is { } state) rows = rows.Where(row => row.State == state);
+        if (filter.NeedsAttention) rows = rows.Where(row => row.State == QuotaState.Warning || row.State == QuotaState.Critical || row.State == QuotaState.OverQuota);
         var slice = await rows.ApplySort(StandingSorts, query, "tenant", row => row.TenantId).ToPagedResultAsync(query, cancellationToken);
         var policies = await context.QuotaPolicies.AsNoTracking().Where(policy => policy.Enabled).ToListAsync(cancellationToken);
         var standings = await ResolveStandingsAsync(context, [.. slice.Items.Select(row => new TenantName(row.TenantId, row.Name))], policies, now, cancellationToken);

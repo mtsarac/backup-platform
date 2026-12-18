@@ -23,7 +23,7 @@ public sealed record UsageReconciliation(
     TenantId TenantId, bool Drifted, long? PreviousUsedBytes, long? PreviousReservedBytes, int? PreviousPolicyVersion,
     long UsedBytes, long ReservedBytes, QuotaPolicyId PolicyId, int PolicyVersion, int ReservationsReleased);
 
-public sealed record StorageUsageFilter(QuotaState? State, EntitlementStatus? SubscriptionStatus);
+public sealed record StorageUsageFilter(QuotaState? State, EntitlementStatus? SubscriptionStatus, bool NeedsAttention = false);
 
 public sealed record TenantStorageUsageListItem(
     TenantId TenantId, string TenantName, TenantQuotaStatus Quota, bool HasUsage, bool UsageCurrent, DateTimeOffset? CalculatedAt);

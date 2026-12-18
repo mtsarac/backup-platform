@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as storageApi from '@/features/platform/storage/api'
 import { usagePage, renderPlatform } from '@/features/platform/test-utils'
@@ -18,57 +18,50 @@ function row(name: string, state: QuotaState, used: number, limit = 10_000_000_0
   }
 }
 
-const byState: Partial<Record<QuotaState, StorageUsageRow[]>> = {
-  OverQuota: [row('Over Co', 'OverQuota', 10_500_000_000)],
-  Critical: [row('Critical Co', 'Critical', 9_100_000_000)],
-  Warning: [row('Warning Co', 'Warning', 7_000_000_000, 10_000_000_000, 1_000_000_000), row('Warning Two', 'Warning', 8_200_000_000)],
-}
+const rows = [
+  row('Over Co', 'OverQuota', 10_500_000_000),
+  row('Critical Co', 'Critical', 9_100_000_000),
+  row('Warning Co', 'Warning', 7_000_000_000, 10_000_000_000, 1_000_000_000),
+]
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => usagePage(byState[filters.quotaState as QuotaState]! ?? []))
+  vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage(rows, { totalCount: 60 }))
 })
 afterEach(() => changeLanguage('tr'))
 
 describe('platform quota attention overview', () => {
-  it('asks the server for each near or over limit state and lists the tenants most urgent first with usage, limit and percent', async () => {
+  it('reads the attention rows from one shared table with search, filter, sort and paging', async () => {
     renderPlatform(<DashboardQuotaAttention />)
-
-    const rows = await screen.findAllByRole('row')
-    const names = rows.slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent)
-    expect(names).toEqual(['Over Co', 'Critical Co', 'Warning Co', 'Warning Two'])
-    expect(vi.mocked(storageApi.getStorageUsage).mock.calls.map(([filters]) => filters.quotaState).sort()).toEqual(['Critical', 'OverQuota', 'Warning'])
-    expect(screen.getByText('%100')).toBeInTheDocument()
-    expect(screen.getByText('%91')).toBeInTheDocument()
-    expect(screen.getByText('%80')).toBeInTheDocument()
-    expect(screen.getByText('1 tenant limiti aştı, 1 kritik, 2 uyarı düzeyinde.')).toBeInTheDocument()
-  })
-
-  it('pages through every state without omitting tenants beyond the first page', async () => {
-    const warningRows = Array.from({ length: 6 }, (_, index) => row(`Warning ${index + 1}`, 'Warning', 8_000_000_000))
-    vi.mocked(storageApi.getStorageUsage).mockImplementation(async (filters) => {
-      const items = filters.quotaState === 'Warning' ? warningRows : []
-      const page = filters.page ?? 1
-      return usagePage(items.slice((page - 1) * 5, page * 5), { page, pageSize: 5, totalCount: items.length })
-    })
-    renderPlatform(<DashboardQuotaAttention />)
-    expect(await screen.findByText('Warning 5')).toBeInTheDocument()
-    expect(screen.queryByText('Warning 6')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
-    expect(await screen.findByText('Warning 6')).toBeInTheDocument()
+    const section = await screen.findByRole('region', { name: 'Limite yakın ve limiti aşan çalışma alanları' })
+    const table = await within(section).findByRole('table', { name: 'Kota durumu' })
+    expect(await within(table).findByText('Over Co')).toBeInTheDocument()
+    expect(within(table).getByText('Critical Co')).toBeInTheDocument()
+    expect(within(table).getByText('Warning Co')).toBeInTheDocument()
+    expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ needsAttention: true, page: 1, pageSize: 5 }, expect.any(AbortSignal))
+    expect(within(section).getByText('1-5 / 60 kayıt')).toBeInTheDocument()
+    await userEvent.click(within(table).getByRole('button', { name: /^Kota durumu/ }))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ needsAttention: true, page: 1, pageSize: 5, sort: 'state', dir: 'asc' }, expect.any(AbortSignal)))
+    await userEvent.click(within(section).getByRole('button', { name: /^Kota durumu: Tümü/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Kota doldu' }))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith({ needsAttention: true, page: 1, pageSize: 5, sort: 'state', dir: 'asc', quotaState: 'OverQuota' }, expect.any(AbortSignal)))
+    await userEvent.type(within(section).getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'over')
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ needsAttention: true, search: 'over', page: 1, pageSize: 5 }), expect.any(AbortSignal)))
+    await userEvent.click(within(section).getByRole('button', { name: 'Sonraki' }))
+    await waitFor(() => expect(storageApi.getStorageUsage).toHaveBeenCalledWith(expect.objectContaining({ needsAttention: true, search: 'over', page: 2, pageSize: 5 }), expect.any(AbortSignal)))
   })
 
   it('says so in plain words when nobody is near a limit', async () => {
     vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
     renderPlatform(<DashboardQuotaAttention />)
-    expect(await screen.findByText('Limite yaklaşan veya limiti aşan tenant yok.')).toBeInTheDocument()
+    expect(await screen.findByText('Limite yaklaşan veya limiti aşan çalışma alanı yok.')).toBeInTheDocument()
   })
 
   it('is available in English', async () => {
     changeLanguage('en')
     renderPlatform(<DashboardQuotaAttention />)
-    expect(await screen.findByText('Tenants near or over their limit')).toBeInTheDocument()
-    expect(await screen.findByText('1 over the limit, 1 critical, 2 warning.')).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Usage' })).toBeInTheDocument()
+    expect(await screen.findByText('Workspaces near or over their limit')).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Quota status' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Quota status: All/ })).toBeInTheDocument()
   })
 })
