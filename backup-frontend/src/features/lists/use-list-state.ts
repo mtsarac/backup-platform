@@ -31,6 +31,7 @@ export interface ListState<K extends string = string, F extends Record<string, F
   customized: boolean
   setSearch: (value: string) => void
   setFilter: (name: keyof F & string, value: string) => void
+  setFilters: (changes: Record<string, string>) => void
   setSort: (key: K, dir: SortDirection) => void
   toggleSort: (key: K) => void
   setPage: (page: number, options?: { replace?: boolean }) => void
@@ -74,6 +75,7 @@ export function useListState<const F extends Record<string, FilterSpec> = Record
     customized: Boolean(search || Object.values(filters).some(Boolean) || !isDefault(sort.key, sort.dir) || page > 1),
     setSearch: value => update({ [`${prefix}search`]: value }, { replace: true }),
     setFilter: (name, value) => update({ [name]: value }),
+    setFilters: changes => update(changes),
     toggleSort: key => setSort(key, key === sort.key ? (sort.dir === 'asc' ? 'desc' : 'asc') : config.sort.first[key]),
     setPage: (next, options) => update({ [pageKey]: next === 1 ? '' : next }, options),
     setPageSize: size => update({ [pageKey]: '', [config.pageSizeParam ?? `${prefix}pageSize`]: size === (config.pageSize ?? LIST_PAGE_SIZE) ? '' : size }),

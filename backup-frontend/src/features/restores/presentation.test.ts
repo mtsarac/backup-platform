@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { databaseStateLabel, precheckLabel, precheckWarningText, targetStateDescription } from './presentation'
+import { databaseStateLabel, precheckLabel, precheckWarningText, restoreInDateRange, targetStateDescription } from './presentation'
 
 describe('restore presentation', () => {
   it('names a reported database state and keeps unknown ones unknown', () => {
@@ -26,5 +26,18 @@ describe('restore presentation', () => {
     const roles = precheckWarningText({ reasonCode: 'role-definitions-not-in-archive', message: 'Cluster role definitions are not included.' })
     expect(roles).toContain('Rol tanımları yedeğe dahil değildir')
     expect(precheckWarningText({ reasonCode: 'brand-new-code', message: 'Engine text' })).toBe('Bu kontrol bir uyarı bildirdi; teknik ayrıntıları inceleyin.')
+  })
+
+  it('keeps a restore at either inclusive edge of the day range and drops the neighbouring days', () => {
+    const from = '2026-10-05T21:00:00.000Z'
+    const to = '2026-10-06T20:59:59.999Z'
+    const inRange = (createdAt: string) => restoreInDateRange({ createdAt }, from, to)
+    expect(inRange('2026-10-05T21:00:00+00:00')).toBe(true)
+    expect(inRange('2026-10-05T20:59:59.999Z')).toBe(false)
+    expect(inRange('2026-10-06T23:59:59.999+03:00')).toBe(true)
+    expect(inRange('2026-10-06T21:00:00Z')).toBe(false)
+    expect(restoreInDateRange({ createdAt: '2026-10-06T12:00:00Z' }, from, '')).toBe(true)
+    expect(restoreInDateRange({ createdAt: '2026-10-06T12:00:00Z' }, '', to)).toBe(true)
+    expect(restoreInDateRange({ createdAt: '2026-10-07T12:00:00Z' }, '', to)).toBe(false)
   })
 })

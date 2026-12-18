@@ -146,6 +146,21 @@ describe('backup history list', () => {
     expect(state.restoreFilters.at(-1)).toMatchObject({ purpose: 'All', agentId: undefined })
   })
 
+  it('keeps restores at both inclusive edges of the Istanbul day range in the merged list', async () => {
+    state.runs = []
+    state.restores = [
+      makeRestore({ id: 'edge-start', databaseName: 'Başlangıç DB', createdAt: '2026-10-05T21:00:00+00:00' }),
+      makeRestore({ id: 'before-start', databaseName: 'Önceki gün DB', createdAt: '2026-10-05T20:59:59.999Z' }),
+      makeRestore({ id: 'edge-end', databaseName: 'Bitiş DB', createdAt: '2026-10-06T23:59:59.999+03:00' }),
+      makeRestore({ id: 'next-day', databaseName: 'Sonraki gün DB', createdAt: '2026-10-06T21:00:00Z' }),
+    ]
+    render(<MemoryRouter initialEntries={['/backup-runs?from=2026-10-06&to=2026-10-06']}><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: 'Başlangıç DB' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Bitiş DB' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Önceki gün DB' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sonraki gün DB' })).not.toBeInTheDocument()
+  })
+
   it('does not send a backup-only status to the restores query and hides restore entries for it', async () => {
     render(<MemoryRouter initialEntries={['/backup-runs?status=Paused']}><BackupsPage /></MemoryRouter>)
     expect(await screen.findByRole('button', { name: 'Günlük SQL yedeği' })).toBeInTheDocument()
