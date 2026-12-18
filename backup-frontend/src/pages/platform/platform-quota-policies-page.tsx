@@ -12,7 +12,6 @@ import { useLargeScreen } from '@/hooks/use-large-screen'
 import { isForbidden } from '@/lib/api/client'
 import { PageHeader } from '@/components/ui/page-header'
 import { Notice } from '@/components/ui/notice'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { compareDate, compareNumber, compareText } from '@/features/lists/compare'
 import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -71,7 +70,7 @@ export function PlatformQuotaPoliciesPage() {
   const empty = !query.isPending && !query.error && policies.length === 0 && !state.filtering
   const newPolicy = <Button onClick={() => setIsCreating(true)}><Plus aria-hidden="true" className="size-4" />{tx("Yeni politika")}</Button>
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Kota politikaları")} description={tx("Tenant'ların depolama hesaplama yöntemlerini, eşiklerini ve engelleme kurallarını yönetin.")} actions={<>
+    <PageHeader title={tx("Kota politikaları")} description={tx("Tenant'ların depolama hesaplama yöntemlerini, eşiklerini ve engelleme kurallarını yönetin.")} actions={<>
       <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}><RefreshCw aria-hidden="true" className={`size-4 ${query.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} />{tx("Yenile")}</Button>
       {large && !empty && newPolicy}
     </>} />

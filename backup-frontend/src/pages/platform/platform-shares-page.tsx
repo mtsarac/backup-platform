@@ -3,7 +3,6 @@ import { AccessDenied } from '@/components/auth/access-denied'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { TenantPicker } from '@/features/platform/tenant-picker'
 import { useUrlParams } from '@/features/lists/url-params'
 import { CreatePlatformShareDialog } from '@/features/shares/create-platform-share-dialog'
@@ -26,7 +25,6 @@ export function PlatformSharesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        crumbs={[platformCrumb, { label: tx('Paylaşılan yedekler') }]}
         title={tx('Paylaşılan yedekler')}
         actions={
           large && <Button onClick={() => setCreateOpen(true)}>

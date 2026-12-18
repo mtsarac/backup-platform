@@ -7,7 +7,6 @@ import { AccessDenied } from '@/components/auth/access-denied'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { linkClass } from '@/components/ui/form-styles'
 import { PageHeader } from '@/components/ui/page-header'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { usePlatformAgents } from '@/features/platform/hooks'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -49,7 +48,7 @@ export function PlatformAgentsPage() {
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Yedekleme bilgisayarları")} description={tx("Tüm çalışma alanlarındaki yedekleme bilgisayarları ve çevrimiçi olup olmadıkları. Bu görünüm salt okunurdur.")} />
+    <PageHeader title={tx("Yedekleme bilgisayarları")} description={tx("Tüm çalışma alanlarındaki yedekleme bilgisayarları ve çevrimiçi olup olmadıkları. Bu görünüm salt okunurdur.")} />
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
       : <DataTable caption={tx('Yedekleme bilgisayarları')} rows={data?.items ?? []} columns={columns} sort={sortProps(state)} keyExtractor={(agent) => `${agent.tenantId}:${agent.agentId}`}

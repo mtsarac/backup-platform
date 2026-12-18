@@ -57,4 +57,25 @@ describe('PageHeader', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Bilgisayarlar' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'İki' })).toBeInTheDocument()
   })
+
+  it('never links the last crumb, even when it has a target', () => {
+    render(<MemoryRouter><PageHeader title="Sunucu" crumbs={[{ label: 'Panel', to: '/' }, { label: 'Sunucu', to: '/servers/1' }]} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('href', '/')
+    const current = screen.getByText('Sunucu', { selector: '[aria-current="page"]' })
+    expect(current.closest('a')).toBeNull()
+  })
+
+  it('reaches the crumb links with the keyboard before the page actions', async () => {
+    const user = userEvent.setup()
+    render(<MemoryRouter><PageHeader title="Sunucu" crumbs={[{ label: 'Panel', to: '/' }, { label: 'Sunucu' }]} actions={<button>Düzenle</button>} /></MemoryRouter>)
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'Panel' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Düzenle' })).toHaveFocus()
+  })
+
+  it('keeps every full crumb label available when the row is truncated', () => {
+    render(<MemoryRouter><PageHeader title="ERP veritabanı" crumbs={[{ label: 'Çalışma alanı', to: '/' }, { label: 'Yedekleme işleri', to: '/jobs' }, { label: 'ERP veritabanı' }]} /></MemoryRouter>)
+    for (const label of ['Çalışma alanı', 'Yedekleme işleri', 'ERP veritabanı']) expect(screen.getByTitle(label)).toBeInTheDocument()
+  })
 })
