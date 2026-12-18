@@ -163,7 +163,7 @@ internal static class StorageTargetGate
         PlatformDbContext context, TenantId tenantId, string replicaProvider, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var resolved = await StorageConnectionProvisioner.ResolveDefaultAsync(context, tenantId, replicaProvider, now, cancellationToken);
-        if (resolved is null && StorageProviderTypes.IsValid(replicaProvider))
+        if (resolved is null && StorageProviderTypes.IsValid(replicaProvider) && replicaProvider != StorageProviderTypes.Local)
         {
             await StorageConnectionProvisioner.EnsureDefaultAsync(
                 context, tenantId, new DefaultStorageConnection(replicaProvider, replicaProvider, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant), now, cancellationToken, enabled: false);

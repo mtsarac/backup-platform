@@ -49,7 +49,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         var agent = await _world.Quota.AgentAsync(limitBytes: null);
         var job = await _world.Quota.JobAsync(agent);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
         await _world.SetEnabledAsync(central.Id, agent.TenantId, false);
 
         var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-denied", ConnectionWorld.Now, default);
@@ -71,7 +71,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         var agent = await _world.Quota.AgentAsync();
         var job = await _world.Quota.JobAsync(agent, location: BackupStorageExecutionLocation.Agent);
-        var (local, _) = await _world.DefaultsAsync(agent.TenantId);
+        var local = await _world.LocalAsync(agent.TenantId);
         await _world.SetEnabledAsync(local.Id, agent.TenantId, false);
 
         var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-local-denied", ConnectionWorld.Now, default);
@@ -81,12 +81,32 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     }
 
     [Fact]
+    public async Task ALocalDestinationWithoutAConnectionIsDeniedAndCreatesNoLocalRow()
+    {
+        var agent = await _world.Quota.AgentAsync();
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.StorageConnections.RemoveRange(context.StorageConnections.Where(row => row.TenantId == agent.TenantId && row.ProviderType == "local"));
+            await context.SaveChangesAsync();
+        }
+        var configuration = BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Agent);
+        var job = (await _world.Quota.RunStore().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Local without a disk",
+            agent.AgentId, configuration, ConnectionWorld.Now, null, BackupOverlapPolicy.Queue), default))!;
+
+        var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-local-missing", ConnectionWorld.Now, default);
+
+        Assert.Equal(BackupStartOutcome.AdmissionDenied, started.Outcome);
+        Assert.Equal(BackupAdmissionDenialCodes.StorageConnectionUnavailable, started.DenialCode);
+        Assert.DoesNotContain(await _world.RowsAsync(agent.TenantId), row => row.ProviderType == "local");
+    }
+
+    [Fact]
     public async Task AScheduledEvaluationOfAJobTargetingADisabledConnectionRecordsAnAdmissionDeniedOccurrence()
     {
         var agent = await _world.Quota.AgentAsync();
         var job = await _schedule.AddJobAsync(agent);
-        var (local, _) = await _world.DefaultsAsync(agent.TenantId);
-        await _world.SetEnabledAsync(local.Id, agent.TenantId, false);
+        var target = (await _world.Quota.RunStore().GetJobAsync(agent.TenantId, job.Id, default))!.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId!.Value;
+        await _world.SetEnabledAsync(target, agent.TenantId, false);
         await _schedule.SeenAsync(agent, H(1, 19));
         var admission = new CountingAdmission(_world.Quota.Admission());
         var scheduleStore = _world.Quota.ScheduleStore(admission);
@@ -110,7 +130,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var agent = await _world.Quota.AgentAsync(limitBytes: null);
         var job = await _world.Quota.JobAsync(agent);
         var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-pre-disable", ConnectionWorld.Now, default);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
 
         await _world.SetEnabledAsync(central.Id, agent.TenantId, false);
 
@@ -133,7 +153,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var agent = await _world.Quota.AgentAsync(100 * Gb);
         var job = await _world.Quota.JobAsync(agent);
         var (_, artifactId) = await _world.Quota.PublishCopiesAsync(agent, job, 2 * Gb, ReplicaSpec.Central);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
 
         await _world.SetEnabledAsync(central.Id, agent.TenantId, false);
 
@@ -148,7 +168,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         await using var download = await DownloadApiScenario.CreateAsync(fixture);
         var scenario = download.Backup;
-        var (_, central) = await _world.DefaultsAsync(new TenantId(scenario.TenantId));
+        var central = await _world.CentralAsync(new TenantId(scenario.TenantId));
 
         var platform = await scenario.Backup.World.SignInAsync(await scenario.Backup.World.SeedUserAsync(platformAdmin: true));
         using var disabled = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{central.Id}/disable");
@@ -187,7 +207,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     File.WriteAllText(path, "backup bytes");
                 });
-            var (local, _) = await _world.DefaultsAsync(scenario.Setup.Tenant.Id);
+            var local = await _world.LocalAsync(scenario.Setup.Tenant.Id);
             var platform = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
             using var locked = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{local.Id}/disable");
             Assert.Equal(HttpStatusCode.OK, locked.StatusCode);
@@ -217,7 +237,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         var agent = await _world.Quota.AgentAsync();
         var stranger = await _world.TenantAsync();
-        var (_, foreignCentral) = await _world.DefaultsAsync(stranger);
+        var foreignCentral = await _world.CentralAsync(stranger);
         var configuration = BackupStoreHarness.Configuration("central", BackupStorageExecutionLocation.Backend, foreignCentral.Id);
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Alien", agent.AgentId, configuration, ConnectionWorld.Now, null, BackupOverlapPolicy.Queue);
 
@@ -230,7 +250,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     public async Task CreatingAJobTargetingAConnectionOfAnotherProviderTypeIsRejected()
     {
         var agent = await _world.Quota.AgentAsync();
-        var (local, _) = await _world.DefaultsAsync(agent.TenantId);
+        var local = await _world.LocalAsync(agent.TenantId);
         var configuration = BackupStoreHarness.Configuration("central", BackupStorageExecutionLocation.Backend, local.Id);
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Mismatch", agent.AgentId, configuration, ConnectionWorld.Now, null, BackupOverlapPolicy.Queue);
 
@@ -245,13 +265,13 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var agent = await _world.Quota.AgentAsync();
         var job = await _world.Quota.JobAsync(agent);
         var stranger = await _world.TenantAsync();
-        var (_, foreignCentral) = await _world.DefaultsAsync(stranger);
+        var foreignCentral = await _world.CentralAsync(stranger);
 
         var rejection = await Assert.ThrowsAsync<InvalidBackupJobException>(() => _world.Quota.RunStore().UpdateJobAsync(agent.TenantId, job.Id,
             new BackupJobUpdate(job.Name, job.AgentId, BackupStoreHarness.Configuration("central", BackupStorageExecutionLocation.Backend, foreignCentral.Id), null, null), default));
 
         Assert.Equal("configuration.destinations[0].storageConnectionId", rejection.Field);
-        Assert.Null((await _world.Quota.RunStore().GetJobAsync(agent.TenantId, job.Id, default))!.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
+        Assert.Equal(job.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId, (await _world.Quota.RunStore().GetJobAsync(agent.TenantId, job.Id, default))!.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
     }
 
     [Fact]
@@ -278,7 +298,7 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
     {
         var agent = await _world.Quota.AgentAsync(limitBytes: null);
         var job = await _world.Quota.JobAsync(agent);
-        var (_, central) = await _world.DefaultsAsync(agent.TenantId);
+        var central = await _world.CentralAsync(agent.TenantId);
         var started = await _world.Quota.RunStore().StartRunAsync(agent.TenantId, job.Id, "run-snapshot", ConnectionWorld.Now, default);
 
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);

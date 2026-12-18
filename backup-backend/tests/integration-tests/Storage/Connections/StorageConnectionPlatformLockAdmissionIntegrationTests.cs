@@ -23,7 +23,8 @@ public sealed class StorageConnectionPlatformLockAdmissionIntegrationTests(Postg
     public async Task PlatformLockedTargetRejectsNewManualRunsWithoutCreatingRunsOrReservations(string providerType, string location)
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        var (local, central) = await _world.DefaultsAsync(scenario.Setup.Tenant.Id);
+        var local = await _world.LocalAsync(scenario.Setup.Tenant.Id);
+        var central = await _world.CentralAsync(scenario.Setup.Tenant.Id);
         var target = providerType == "local" ? local : central;
         var jobId = await CreateTargetedJobAsync(scenario, target.Id, providerType, location);
         var platform = await PlatformAsync(scenario.World);
@@ -51,7 +52,7 @@ public sealed class StorageConnectionPlatformLockAdmissionIntegrationTests(Postg
     public async Task PlatformLockedTargetRejectsScheduledRunsBeforeQuotaAdmissionAndRecordsDenial()
     {
         var agent = await _world.Quota.AgentAsync();
-        var (local, _) = await _world.DefaultsAsync(agent.TenantId);
+        var local = await _world.LocalAsync(agent.TenantId);
         var configuration = BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Agent, local.Id);
         var schedule = BackupSchedule.Create(true, "0 * * * *", "UTC", TimeSpan.FromMinutes(30), ConnectionWorld.Now);
         var job = (await _world.Quota.RunStore().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Locked scheduled target",
@@ -81,7 +82,7 @@ public sealed class StorageConnectionPlatformLockAdmissionIntegrationTests(Postg
     public async Task PreviouslyAdmittedRunsAndRetriesStillPublishToAPlatformLockedConnection(string retry, int attempts)
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        var (local, _) = await _world.DefaultsAsync(scenario.Setup.Tenant.Id);
+        var local = await _world.LocalAsync(scenario.Setup.Tenant.Id);
         var jobId = await CreateTargetedJobAsync(scenario, local.Id, "local", "Agent");
         var runId = await scenario.StartRunAsync(jobId);
         await LockAsync(await PlatformAsync(scenario.World), local.Id);
@@ -117,7 +118,8 @@ public sealed class StorageConnectionPlatformLockAdmissionIntegrationTests(Postg
     {
         await using var scenario = await RestoreApiScenario.CreateAsync(fixture);
         var accepted = await scenario.AcceptBackupAsync(agentLocal: agentLocal);
-        var (local, central) = await _world.DefaultsAsync(new TenantId(scenario.TenantId));
+        var local = await _world.LocalAsync(new TenantId(scenario.TenantId));
+        var central = await _world.CentralAsync(new TenantId(scenario.TenantId));
         var target = agentLocal ? local : central;
         var replica = Assert.Single(await _world.ReplicasAsync(accepted.ArtifactId));
         Assert.Equal(target.Id, replica.StorageConnectionId);

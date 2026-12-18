@@ -154,7 +154,8 @@ public sealed class StorageConnectionPlatformLockIntegrationTests(PostgreSqlFixt
     {
         await using var env = await ApiWorld.CreateAsync(fixture);
         var platform = await env.PlatformAdminAsync();
-        var (local, central) = await _world.DefaultsAsync(env.Tenant.Id);
+        var local = await _world.LocalAsync(env.Tenant.Id);
+        var central = await _world.CentralAsync(env.Tenant.Id);
         var connection = providerType == "local" ? local : central;
         var path = $"/api/platform/storage-connections/{connection.Id}";
         AssertState(await ToggleAsync(platform, path, "disable"), true, true, false);
@@ -172,8 +173,8 @@ public sealed class StorageConnectionPlatformLockIntegrationTests(PostgreSqlFixt
 
     private static async Task<Guid> LocalIdAsync(ApiWorld env)
     {
-        var list = await GetAsync(env.Admin, env.TenantRoot + "/storage-connections");
-        return list.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("providerType").GetString() == "local").GetProperty("id").GetGuid();
+        var local = await BackupStoreHarness.EnsureConnectionAsync(env.World.Database, env.Tenant.Id, "local");
+        return local.Id;
     }
 
     private static async Task<JsonElement> GetAsync(BrowserSession session, string path)

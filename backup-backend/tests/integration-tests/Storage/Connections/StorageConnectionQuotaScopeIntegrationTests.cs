@@ -156,7 +156,7 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
     public async Task ARunTargetingASecondConnectionPublishesItsReplicaThereAndOnlyAPolicyThatSelectsThatScopeCountsIt()
     {
         var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.QuotaScope, "premium"), null);
-        await _world.DefaultsAsync(agent.TenantId);
+        await _world.CentralAsync(agent.TenantId);
         var premium = await _world.AddAsync(agent.TenantId, "Premium target", "central", StorageOwnership.PlatformManaged, "premium");
         var defaultJob = await _world.Quota.JobAsync(agent);
         var premiumConfiguration = BackupStoreHarness.Configuration("central", BackupStorageExecutionLocation.Backend, premium.Id);
@@ -165,10 +165,8 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
         var (defaultRun, defaultArtifact) = await _world.Quota.PublishCopiesAsync(agent, defaultJob, 3 * Gb, ReplicaSpec.Central);
         var (premiumRun, premiumArtifact) = await _world.Quota.PublishCopiesAsync(agent, premiumJob, Gb, ReplicaSpec.Central);
 
-        var (_, defaultCentral) = await _world.DefaultsAsync(agent.TenantId);
-        Assert.Equal(defaultCentral.Id, Assert.Single(await _world.ReplicasAsync(defaultArtifact)).StorageConnectionId);
+        Assert.Equal(defaultRun.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId, Assert.Single(await _world.ReplicasAsync(defaultArtifact)).StorageConnectionId);
         Assert.Equal(premium.Id, Assert.Single(await _world.ReplicasAsync(premiumArtifact)).StorageConnectionId);
-        Assert.Equal(defaultCentral.Id, defaultRun.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
         Assert.Equal(premium.Id, premiumRun.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId);
         await _world.Quota.AssertUsedAsync(agent.TenantId, Gb);
         await _world.Quota.AssertOracleAsync(agent.TenantId, 4 * Gb, 4 * Gb);
@@ -176,7 +174,7 @@ public sealed class StorageConnectionQuotaScopeIntegrationTests(PostgreSqlFixtur
 
         await CountByAsync(agent, QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.StorageConnection, premium.Id.ToString("D")));
         await _world.Quota.AssertUsedAsync(agent.TenantId, Gb);
-        await CountByAsync(agent, QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.StorageConnection, defaultCentral.Id.ToString("D")));
+        await CountByAsync(agent, QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.StorageConnection, defaultRun.Configuration.Destinations.Single(d => d.IsPrimary).StorageConnectionId!.Value.ToString("D")));
         await _world.Quota.AssertUsedAsync(agent.TenantId, 3 * Gb);
         await CountByAsync(agent, QuotaAccountingMode.LogicalArtifactBytes, RuleOf(QuotaScopeKind.ProviderType, "central"));
         await _world.Quota.AssertUsedAsync(agent.TenantId, 4 * Gb);

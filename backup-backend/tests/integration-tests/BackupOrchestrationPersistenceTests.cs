@@ -429,6 +429,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             }
             await context.SaveChangesAsync();
         }
+        await BackupStoreHarness.EnsureConnectionAsync(database ?? fixture, tenantId, "local");
         var job = (await Store(database).CreateJobAsync(new BackupJob(Guid.NewGuid(), tenantId, "Database", agentId, Configuration(), Now, overlapPolicy: BackupOverlapPolicy.Queue), default))!;
         return new Seed(tenantId, agentId, job.Id);
     }

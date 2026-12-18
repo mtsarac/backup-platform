@@ -225,9 +225,12 @@ internal sealed class AgentWorld : IAsyncDisposable
     public async Task<Tenant> AddTenantAsync()
     {
         var tenant = new Tenant(TenantId.New(), $"Tenant {Guid.NewGuid():N}");
-        await using var context = Database.CreatePlatformContext();
-        context.Tenants.Add(tenant);
-        await context.SaveChangesAsync();
+        await using (var context = Database.CreatePlatformContext())
+        {
+            context.Tenants.Add(tenant);
+            await context.SaveChangesAsync();
+        }
+        await BackupStoreHarness.EnsureConnectionAsync(Database, tenant.Id, "local");
         return tenant;
     }
 

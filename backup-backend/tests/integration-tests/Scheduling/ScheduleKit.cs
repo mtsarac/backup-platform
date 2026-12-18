@@ -34,7 +34,9 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
         bool seconds = false)
     {
         var schedule = BackupSchedule.Create(scheduleEnabled, cron, zone, grace ?? TimeSpan.FromMinutes(30), from ?? BackupStoreHarness.T0, seconds);
-        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Scheduled", agent.AgentId, BackupStoreHarness.Configuration(), BackupStoreHarness.T0, retry, overlap, schedule);
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(Database, agent.TenantId, "local");
+        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Scheduled", agent.AgentId,
+            BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Backend, connection.Id), BackupStoreHarness.T0, retry, overlap, schedule);
         return (await Runs.Store().CreateJobAsync(job, default))!;
     }
 

@@ -65,6 +65,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
         owner ??= Agent;
         var provider = agentLocal || backendLocal ? "local" : "central";
         var location = agentLocal ? "Agent" : "Backend";
+        var connection = agentLocal || backendLocal ? await BackupStoreHarness.EnsureConnectionAsync(World.Database, Backup.Setup.Tenant.Id, "local") : null;
         var body = new
         {
             name = jobName,
@@ -73,7 +74,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
             {
                 Engine = engine, Database = database, Host = "sql-server", IntegratedSecurity = engine == "mssql",
                 DatabaseLogin = engine == "mssql" ? null : new("test-user", "test-password"),
-                CopyOnly = engine == "mssql", Destinations = [agentLocal || backendLocal ? BackupTestDestinations.Local(location: location) : BackupTestDestinations.Central()],
+                CopyOnly = engine == "mssql", Destinations = [connection is null ? BackupTestDestinations.Central() : BackupTestDestinations.Local(location: location, connectionId: connection.Id)],
                 EncryptionPolicy = "Off"
             }
         };

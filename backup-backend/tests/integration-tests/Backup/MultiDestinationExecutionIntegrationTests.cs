@@ -33,7 +33,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
     {
         var policy = await World.CreatePolicyAsync(mode ?? QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
         var agent = await World.AgentAsync(null, policy.Key);
-        var (_, central) = await _connections.DefaultsAsync(agent.TenantId);
+        var central = await _connections.CentralAsync(agent.TenantId);
         var sftp = await _connections.AddAsync(agent.TenantId, "sftp-1", "sftp");
         var drive = await _connections.AddAsync(agent.TenantId, "drive-1", "google-drive");
         var configuration = BackupStoreHarness.Configuration() with

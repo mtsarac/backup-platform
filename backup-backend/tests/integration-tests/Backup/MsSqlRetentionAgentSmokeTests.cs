@@ -230,13 +230,14 @@ public sealed class MsSqlRetentionAgentSmokeTests(PostgreSqlFixture database, IT
                 var tenant = await world.CreateTenantAsync();
                 await world.EntitleAsync(tenant.Tenant);
                 var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
+                var local = await BackupStoreHarness.EnsureConnectionAsync(database, tenant.Tenant.Id, "local");
                 using var created = await tenant.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{tenant.Tenant.Id.Value}/backup-jobs", new
                 {
                     name = "Retention smoke",
                     agentId = agent.AgentId,
                     configuration = MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName) with
                     {
-                        Destinations = [BackupTestDestinations.Local(location: agentLocal ? "Agent" : "Backend")]
+                        Destinations = [BackupTestDestinations.Local(location: agentLocal ? "Agent" : "Backend", connectionId: local.Id)]
                     },
                     retention = new { enabled = retentionEnabled, keepForSeconds, deleteGracePeriodSeconds = graceSeconds }
                 });
