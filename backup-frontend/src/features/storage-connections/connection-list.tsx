@@ -37,7 +37,7 @@ function MeasuredCapacity({ connection }: { connection: ConnectionView }) {
 
 function LastTestCell({ connection }: { connection: ConnectionView }) {
   useLanguage()
-  if (['untested', 'platform-tested'].includes(connectionHealth(connection).key)) return '-'
+  if (connectionHealth(connection).key === 'untested') return '-'
   return connection.lastTest ? <RelativeTime value={connection.lastTest.testedAt} /> : tx('Henüz test edilmedi')
 }
 

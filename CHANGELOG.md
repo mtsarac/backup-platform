@@ -6,6 +6,9 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- storage: central storage is tested on setup and periodically, with retry
+
 ### Fixed
 - backup: name a server without TLS instead of invalid configuration
 

@@ -37,7 +37,9 @@ public sealed record StorageScope(TenantId? TenantId, bool CanManage, AuditActor
 
     public static StorageScope Platform { get; } = new(null, true, AuditActorKind.PlatformAdmin);
 
-    public AuditActorKind ActorKind => IsPlatform ? AuditActorKind.PlatformAdmin : (TenantActorKind ?? AuditActorKind.UserAdmin);
+    public static StorageScope Automated { get; } = new(TenantId: null, CanManage: true, TenantActorKind: AuditActorKind.System);
+
+    public AuditActorKind ActorKind => TenantActorKind ?? (IsPlatform ? AuditActorKind.PlatformAdmin : AuditActorKind.UserAdmin);
 }
 
 public sealed record StorageActor(UserId UserId, AuditActorKind Kind);

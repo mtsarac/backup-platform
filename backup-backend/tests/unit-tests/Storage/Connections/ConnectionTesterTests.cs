@@ -120,6 +120,47 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
     [Fact]
+    public async Task ASuccessfulProbeLeavesASeededUnrelatedFileUntouched()
+    {
+        var provider = RealProvider();
+        var seeded = Path.Combine(_root, "tenant-backup-1.bin");
+        await File.WriteAllTextAsync(seeded, "not the probe's data");
+
+        var result = await Run(provider);
+
+        Assert.Equal(StorageTestStatus.Succeeded, result.Status);
+        Assert.Equal("not the probe's data", await File.ReadAllTextAsync(seeded));
+        Assert.Equal([seeded], Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task AFailedProbeRemovesOnlyItsOwnObjectAndKeepsASeededUnrelatedFile()
+    {
+        var provider = new ScriptedProvider([StorageCapabilityIds.Delete]) { VerifyStatus = StorageVerificationStatus.ChecksumMismatch };
+        provider.Present.Add("tenant-backup-1.bin");
+
+        var result = await Run(provider);
+
+        Assert.Equal(StorageTestStatus.Failed, result.Status);
+        Assert.Equal(StorageTestCodes.IntegrityMismatch, result.Code);
+        Assert.Equal(["tenant-backup-1.bin"], provider.Present);
+    }
+
+    [Fact]
+    public async Task ACapacityQueryCapabilityAloneNeverMakesTheProbeSucceed()
+    {
+        var provider = new ScriptedProvider([StorageCapabilityIds.Delete, StorageCapabilityIds.CapacityQuery])
+        {
+            OnPut = _ => throw new StorageException(StorageFailureKind.Io, "write failed")
+        };
+
+        var result = await Run(provider);
+
+        Assert.Equal(StorageTestStatus.Failed, result.Status);
+        Assert.Equal(StorageTestCodes.IoError, result.Code);
+    }
+
+    [Fact]
     public async Task TheTesterAsksTheResolverForTheConnectionsTenantAndTheCentralStorage()
     {
         var resolver = new FixedResolver(RealProvider());

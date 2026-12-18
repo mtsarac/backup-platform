@@ -66,13 +66,13 @@ export function connectionDisplayName(connection: Pick<ConnectionView, 'name' | 
 
 export const showsDefaultBadge = (connection: Pick<ConnectionView, 'providerType' | 'isDefault'>) => connection.isDefault && connection.providerType === 'local'
 
-export type Health = { key: 'disabled' | 'reauthorize' | 'failed' | 'untested' | 'platform-tested' | 'agent-side' | 'healthy'; label: string; level: StatusLevel }
+export type Health = { key: 'disabled' | 'reauthorize' | 'failed' | 'untested' | 'agent-side' | 'healthy'; label: string; level: StatusLevel }
 
-export function connectionHealth(connection: Pick<ConnectionView, 'effectiveEnabled' | 'lastTest' | 'providerType' | 'hasSecret' | 'configuration' | 'ownership' | 'permissions'>): Health {
+export function connectionHealth(connection: Pick<ConnectionView, 'effectiveEnabled' | 'lastTest' | 'providerType' | 'hasSecret' | 'configuration'>): Health {
   if (!connection.effectiveEnabled) return { key: 'disabled', label: tx('Devre dışı'), level: 'attention' }
   if (connection.configuration?.reauthorizationRequired === 'true' || (connection.providerType === 'google-drive' && !connection.hasSecret)) return { key: 'reauthorize', label: connection.configuration?.reauthorizationRequired === 'true' ? tx('Yeniden yetkilendirme gerekli') : tx('Yetkilendirme gerekiyor'), level: 'attention' }
   const test = connection.lastTest
-  if (!test) return connection.ownership === 'PlatformManaged' && !connection.permissions.canTest ? { key: 'platform-tested', label: tx('Test platform tarafından yapılır'), level: 'neutral' } : { key: 'untested', label: tx('Test edilmedi'), level: 'neutral' }
+  if (!test) return { key: 'untested', label: tx('Test edilmedi'), level: 'neutral' }
   if (test.status === 'Failed') return { key: 'failed', label: tx('Bağlantı sorunu'), level: 'urgent' }
   if (test.status === 'NotTestable') return { key: 'agent-side', label: tx('Test yedekleme bilgisayarında yapılır'), level: 'neutral' }
   return { key: 'healthy', label: tx('Sağlıklı'), level: 'safe' }

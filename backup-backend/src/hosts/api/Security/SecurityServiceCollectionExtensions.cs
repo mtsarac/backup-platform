@@ -323,6 +323,15 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>());
         services.AddSingleton<BackupPlatform.Application.Storage.IStorageCapacityProbeTrigger>(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>());
+        services.TryAddSingleton(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:ConnectionTest");
+            var options = configuration.Get<BackupPlatform.Storage.StorageConnectionTestOptions>() ?? new BackupPlatform.Storage.StorageConnectionTestOptions();
+            options.ThrowIfInvalid();
+            return options;
+        });
+        services.AddSingleton<BackupPlatform.Api.Storage.StorageConnectionTestWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.StorageConnectionTestWorker>());
     }
 
     private static void AddQuota(IServiceCollection services)

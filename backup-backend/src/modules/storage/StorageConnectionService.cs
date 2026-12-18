@@ -443,6 +443,19 @@ public sealed class StorageConnectionService(
         return new(StorageConnectionOutcome.Changed, new StorageTestOutcome(view, view.LastTest!, watch.Elapsed.TotalMilliseconds));
     }
 
+    public async Task RecordFailedTestAsync(StorageScope scope, Guid id, StorageTestResult test, UserId actorId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        await Store(scope).MutateAsync(id, scope.TenantId, (connection, now) =>
+        {
+            connection.RecordTest(test.Status, test.Code, now);
+            var details = Details(connection);
+            details["status"] = test.Status.ToString();
+            details["code"] = test.Code;
+            return new StorageMutationResult(true, [new StorageAuditEntry(StorageConnectionAuditActions.Tested, details)]);
+        }, new StorageActor(actorId, scope.ActorKind), time.GetUtcNow(), cancellationToken);
+    }
+
     private async Task<StorageTestResult> RunTesterAsync(StorageConnection connection, StorageProviderDescriptor? descriptor, CancellationToken cancellationToken)
     {
         if (descriptor is not { IsAvailable: true } || !_testers.TryGetValue(connection.ProviderType, out var tester))
