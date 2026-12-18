@@ -35,6 +35,14 @@ describe('step validation', () => {
     expect(validateStep('storage', values)).toEqual({})
     expect(validateStep('protection', values)).toEqual({})
   })
+  it('starts a new job on every day at 02:00', () => {
+    expect(initialValues().schedule.cronExpression).toBe('0 2 * * *')
+  })
+  it('blocks selected days with no day chosen, in the wizard and in the detail form', () => {
+    const empty = { ...values, scheduleDraft: { kind: 'days' as const, days: [], time: '02:00' } }
+    expect(validateStep('schedule', empty).scheduleDays).toBeTruthy()
+    expect(validateEdit('schedule', empty).scheduleDays).toBeTruthy()
+  })
   it('asks a new job to pick a discovered source or go manual before anything else of the source', () => {
     const discovery = { ...initialValues(), sourceKind: 'database' as const }
     expect(Object.keys(validateStep('source', discovery))).toEqual(['name', 'agentId', 'source'])

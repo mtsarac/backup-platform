@@ -25,6 +25,11 @@ export function formatDateTime(value: string | number | Date | null | undefined,
   return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) : fallback
 }
 
+export function formatDateTimeInZone(value: string | number | Date | null | undefined, timeZone: string, fallback = MISSING): string {
+  const date = toDate(value)
+  return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone, hourCycle: 'h23' }).format(date) : fallback
+}
+
 export function formatDay(value: string | number | Date | null | undefined): string {
   const date = toDate(value)
   return date ? new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'full' }).format(date) : MISSING

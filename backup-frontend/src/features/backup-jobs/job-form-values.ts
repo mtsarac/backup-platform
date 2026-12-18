@@ -2,10 +2,11 @@ import { discoveredConfiguration } from '@/features/discovery/job-prefill'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import type { JobStep } from '@/features/backup-jobs/job-wizard-model'
 import type { BackupConfiguration, BackupJob, FileBackupPolicy, RetentionPolicy, RetryPolicy, Schedule } from '@/features/backup-jobs/types'
+import type { ScheduleModel } from '@/features/backup-jobs/schedule-model'
 
 export interface JobValues {
   name: string; agentId: string; enabled: boolean; configuration: BackupConfiguration
-  scheduled: boolean; schedule: Schedule; overlap: 'Skip' | 'Queue'; retry: RetryPolicy; retention: RetentionPolicy
+  scheduled: boolean; schedule: Schedule; scheduleDraft: ScheduleModel | null; overlap: 'Skip' | 'Queue'; retry: RetryPolicy; retention: RetentionPolicy
   selected: string[]
   sourceMode: 'discovery' | 'manual'
   sourceKind: 'database' | 'files' | null
@@ -26,7 +27,7 @@ export function initialValues(job?: BackupJob, prefill?: JobPrefill): JobValues 
   return {
     name: job?.name ?? '', agentId: job?.agentId ?? prefill?.instance.agentId ?? '', enabled: job?.enabled ?? true,
     configuration: saved ?? (prefill?.databases.length ? discoveredConfiguration(initialConfiguration, prefill.instance, prefill.databases) : initialConfiguration),
-    scheduled: job ? Boolean(job.schedule) : true, schedule: job?.schedule ?? initialSchedule, overlap: job?.overlapPolicy ?? 'Skip',
+    scheduled: job ? Boolean(job.schedule) : true, schedule: job?.schedule ?? initialSchedule, scheduleDraft: null, overlap: job?.overlapPolicy ?? 'Skip',
     retry: job?.retryPolicy ?? initialRetry, retention: job?.retention ?? initialRetention, selected: prefill?.databases ?? [], sourceMode: job ? 'manual' : 'discovery',
     sourceKind: job ? job.configuration.engine === 'file-system' ? 'files' : 'database' : prefill ? 'database' : null,
   }
