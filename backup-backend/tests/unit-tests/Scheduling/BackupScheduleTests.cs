@@ -138,6 +138,18 @@ public sealed class BackupScheduleTests
         Assert.Equal(Utc(2026, 1, 15, 8), Schedule("0 3 * * *", "America/New_York").NextOccurrenceAfter(Utc(2026, 1, 15)));
     }
 
+    [Theory]
+    [InlineData("0 2 * * *", "Europe/Istanbul", "2026-12-16T12:00:00Z", "2026-12-16T23:00:00Z")]
+    [InlineData("30 14 * * 1,3,5", "Europe/Istanbul", "2026-12-16T12:00:00Z", "2026-12-18T11:30:00Z")]
+    [InlineData("0 2,8,14,20 * * *", "Europe/Istanbul", "2026-12-16T12:00:00Z", "2026-12-16T17:00:00Z")]
+    [InlineData("0 9 * * *", "America/New_York", "2026-12-16T12:00:00Z", "2026-12-16T14:00:00Z")]
+    [InlineData("0 2 * * *", "UTC", "2026-12-16T12:00:00Z", "2026-12-17T02:00:00Z")]
+    public void NextOccurrenceAgreesWithTheScheduleCardPreview(string cron, string zone, string now, string expected)
+    {
+        var schedule = Schedule(cron, zone, from: Utc(2025, 1, 1));
+        Assert.Equal(DateTimeOffset.Parse(expected), schedule.NextOccurrenceAfter(DateTimeOffset.Parse(now)));
+    }
+
     [Fact]
     public void TheSameCronInTwoZonesIsTwoDifferentInstants()
     {

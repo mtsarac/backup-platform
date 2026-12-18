@@ -59,7 +59,7 @@ describe('editing a section in place', () => {
     await change('Zamanlama')
     expect(screen.getAllByRole('form')).toHaveLength(1)
     expect(screen.getByRole('form', { name: 'Zamanlama' })).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Hazır zamanlamalar'), { target: { value: '0 8 * * *' } })
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
     expect(screen.getByText('Her gün 02:00')).toBeInTheDocument()
@@ -70,13 +70,13 @@ describe('editing a section in place', () => {
     mount()
     await change('Zamanlama')
     expect(screen.getByRole('heading', { level: 2, name: 'Zamanlama' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 3, name: 'Yedek ne zaman alınsın?' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Yedek zamanlaması' })).toBeInTheDocument()
   })
 
   it('saves with one PUT and returns to reading', async () => {
     mount()
     await change('Zamanlama')
-    fireEvent.change(screen.getByLabelText('Hazır zamanlamalar'), { target: { value: '0 8 * * *' } })
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
     expect(vi.mocked(saveBackupJob).mock.calls[0]![0]!).toBe('tenant-a')
@@ -87,10 +87,50 @@ describe('editing a section in place', () => {
   it('sends the job\'s own time zone, not the browser\'s, when the schedule changes', async () => {
     mount()
     await change('Zamanlama')
-    fireEvent.change(screen.getByLabelText('Hazır zamanlamalar'), { target: { value: '0 8,20 * * *' } })
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
+    expect(sentBody().schedule).toMatchObject({ cronExpression: '0 8 * * *', timeZone: 'Europe/Berlin' })
+  })
+
+  it('shows the next saved run in the schedule\'s own zone', async () => {
+    mount([withConfiguration({}, { schedule: { ...job.schedule!, nextOccurrenceAt: '2026-12-16T23:00:00Z' } })])
+    await change('Zamanlama')
+    expect(screen.getByText(/17 Ara 2026 00:00 \(Europe\/Berlin\)/)).toBeInTheDocument()
+  })
+
+  it('keeps a non-Istanbul custom cron and its zone when saved untouched', async () => {
+    mount([withConfiguration({}, { schedule: { ...job.schedule!, cronExpression: '0 8,20 * * *' } })])
+    await change('Zamanlama')
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().schedule).toMatchObject({ cronExpression: '0 8,20 * * *', timeZone: 'Europe/Berlin' })
+  })
+
+  it('saves an hourly interval, then removes the schedule with the switch', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.click(screen.getByRole('button', { name: 'Saat aralığıyla' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Her 6 saat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
+    expect(sentBody().schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })
+    await change('Zamanlama')
+    fireEvent.click(screen.getByRole('switch', { name: 'Zamanlama etkin' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
+    expect(sentBody().schedule).toBeNull()
+  })
+
+  it('shows the inline error and blocks the save when selected days has no day', async () => {
+    mount()
+    await change('Zamanlama')
+    fireEvent.click(screen.getByRole('button', { name: 'Seçili günler' }))
+    for (const chip of within(screen.getByRole('group', { name: 'Günler' })).getAllByRole('button')) fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
+    expect(screen.queryByText(/Sonraki çalışma/)).not.toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('En az bir gün seçin.')
+    expect(saveBackupJob).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -240,16 +280,14 @@ describe('retention and encryption', () => {
 
 describe('values outside the presets', () => {
   it('names a custom retention and schedule as current, without raw seconds or cron text, and lets a preset replace them', async () => {
-    const custom = withConfiguration({}, { retention: { ...job.retention!, keepForSeconds: 45 * 86400 }, schedule: { ...job.schedule!, cronExpression: '15 3 * * 1' } })
+    const custom = withConfiguration({}, { retention: { ...job.retention!, keepForSeconds: 45 * 86400 }, schedule: { ...job.schedule!, cronExpression: '0 8,20 * * *' } })
     mount([custom])
-    expect(screen.queryByText(/15 3 \* \* 1|3888000/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/0 8,20|3888000/)).not.toBeInTheDocument()
     await change('Zamanlama')
-    const schedule = screen.getByLabelText('Hazır zamanlamalar')
-    expect(within(schedule).getByRole('option', { name: 'Özel zamanlama (mevcut)' })).toBeInTheDocument()
-    expect(schedule).toHaveValue('custom')
-    fireEvent.change(schedule, { target: { value: '0 8 * * *' } })
-    expect(schedule).toHaveValue('0 8 * * *')
-    expect(screen.queryByRole('option', { name: 'Özel zamanlama (mevcut)' })).toBeInTheDocument()
+    const types = within(screen.getByRole('group', { name: 'Zamanlama türü' }))
+    for (const button of types.getAllByRole('button')) expect(button).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(types.getByRole('button', { name: 'Her gün' }))
+    expect(types.getByRole('button', { name: 'Her gün' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
     await change('Saklama ve şifreleme')
     const retention = screen.getByLabelText('Saklama süresi')
@@ -284,7 +322,7 @@ describe('leaving with unsaved changes', () => {
   it('asks before another section opens, and keeps editing when told to stay', async () => {
     mount()
     await change('Zamanlama')
-    fireEvent.change(screen.getByLabelText('Hazır zamanlamalar'), { target: { value: '0 8 * * *' } })
+    fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Değiştir: Hedef' }))
     const dialog = within(await screen.findByRole('alertdialog', { name: 'Değişiklikler kaydedilmedi' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Vazgeç' }))

@@ -1,4 +1,3 @@
-import { tx } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -16,7 +15,6 @@ import type { BackupConfiguration, BackupJob, BackupJobInput } from '@/features/
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError } from '@/lib/idempotency-key'
 import { errorMessage, failureMessage } from '@/lib/api/failure-messages'
-import { formatDateTime } from '@/lib/format'
 
 export type CreatedJob = { id: string; name: string }
 export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }: { job?: BackupJob; prefill?: JobPrefill; draft?: JobDraft; storageConnectionId?: string; onSaved?: (created: readonly CreatedJob[]) => void }) {
@@ -52,7 +50,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   const saveError = multi ? null : save.error
   const serverErrors: FieldErrors = saveError instanceof ApiError ? { ...Object.fromEntries(Object.entries(saveError.fields).map(([field, code]) => [field.replace(/^schedule\./, ''), failureMessage(code)])), ...(saveError.field ? { [saveError.field.replace(/^schedule\./, '')]: errorMessage(saveError) } : {}) } : {}
   const stillInvalid = Object.keys(clientErrors).length ? validateJob(values).errors : {}
-  const nextOccurrence = job && (job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt)
 
   function refreshConnections() {
     void connections.refetch()
@@ -175,7 +172,6 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     save, saveError, serverErrors, clientErrors, setClientErrors, errors: { ...serverErrors, ...Object.fromEntries(Object.entries(clientErrors).filter(([field]) => field in stillInvalid)) } as FieldErrors,
     errorSteps: [...new Set(Object.keys(serverErrors).map(stepOfField).filter(step => step !== undefined))],
     dirty: JSON.stringify(values) !== JSON.stringify(saved), submit,
-    nextRun: job ? nextOccurrence ? formatDateTime(nextOccurrence) : tx('Planlanmamış') : undefined,
   }
 }
 export type JobFormState = ReturnType<typeof useJobForm>

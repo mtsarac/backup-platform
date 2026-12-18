@@ -4,6 +4,7 @@ import { loginErrors } from '@/features/backup-jobs/database-login-validation'
 import { validFilePaths } from './file-path-validation'
 import type { JobValues } from './job-form-values'
 import { formatSeconds } from '@/lib/format'
+import { readSchedule } from './schedule-model'
 
 export const jobSteps = ['source', 'storage', 'schedule-protection', 'review'] as const
 export type JobStep = (typeof jobSteps)[number]
@@ -28,7 +29,12 @@ export const retentionPresets = [7, 14, 30, 90].map(days => [days * day, days] a
 
 export function schedulePresetLabel(cronExpression: string) {
   const label = schedulePresets.find(([, cron]) => cron === cronExpression)?.[0]
-  return label && tx(label)
+  if (label) return tx(label)
+  const model = readSchedule(cronExpression)
+  if (model.kind === 'daily') return `${tx('Her gün')} ${model.time}`
+  if (model.kind === 'days') return `${tx('Seçili günler')} ${model.time}`
+  if (model.kind === 'hourly') return model.intervalHours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': model.intervalHours })
+  return undefined
 }
 
 export function keepForLabel(seconds: number) {
@@ -58,8 +64,9 @@ export function stepOfField(field: string): EditSection | undefined {
 }
 
 export function validateEdit(section: EditSection, values: JobValues): StepErrors {
-  if (section === 'schedule' || section === 'protection') return {}
+  if (section === 'protection') return {}
   const errors = validateStep(section, values)
+  if (section === 'schedule') return errors.scheduleDays ? { scheduleDays: errors.scheduleDays } : {}
   return section === 'storage' ? errors : Object.fromEntries(Object.entries(errors).filter(([key]) => key !== 'agentId' && key !== 'source'))
 }
 
@@ -101,6 +108,8 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
     }
   } else if (step === 'schedule') {
     const { scheduled, schedule, retry } = values
+    const model = values.scheduleDraft ?? readSchedule(schedule.cronExpression)
+    if (scheduled && model.kind === 'days' && model.days.length === 0) errors.scheduleDays = tx('En az bir gün seçin.')
     if (scheduled && !schedule.cronExpression.trim()) errors.cronExpression = tx('Cron ifadesini girin veya hazır bir zamanlama seçin.')
     if (!Number.isInteger(retry.maxAttempts) || retry.maxAttempts < 1) errors['retryPolicy.maxAttempts'] = tx('Toplam deneme sayısı en az 1 olan bir tam sayı olmalı.')
     if (scheduled && (!Number.isFinite(schedule.missedRunGraceSeconds) || schedule.missedRunGraceSeconds < 0)) errors.missedRunGraceSeconds = tx('Tolerans sıfır veya daha büyük olmalı.')
