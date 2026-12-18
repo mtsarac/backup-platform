@@ -10,6 +10,8 @@ import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { useCreateTenant, usePlatformTenants } from '@/features/platform/hooks'
+import { useAuth } from '@/features/auth/use-auth'
+import { AssignPlanDialog } from '@/features/platform/plans/assign-plan-dialog'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -48,13 +50,17 @@ export function PlatformTenantsPage() {
   const query = usePlatformTenants(toServerQuery(state))
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState('')
+  const [planTenant, setPlanTenant] = useState<PlatformTenant | null>(null)
+  const { user } = useAuth()
+  const canAssignPlan = large && user?.role === 'PlatformAdmin'
   const data = query.data
   const columns: Column<PlatformTenant>[] = [
     { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
     { key: 'memberCount', sortable: true, header: tx('Kişiler'), render: (tenant) => tenant.memberCount },
     { key: 'agentCount', sortable: true, header: tx('Yedekleme bilgisayarları'), render: (tenant) => tenant.agentCount },
+    { key: 'plan', header: tx('Plan'), render: (tenant) => tenant.planName ? <span className="font-medium">{tenant.planName}</span> : <StatusBadge variant="neutral">{tx('Plan yok')}</StatusBadge> },
     { key: 'enrollmentEnabled', sortable: true, card: 'status', header: tx('Bilgisayar kaydı'), render: (tenant) => <StatusBadge variant={tenant.enrollmentEnabled ? 'success' : 'neutral'}>{tenant.enrollmentEnabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge> },
-    { key: 'actions', card: 'actions', header: tx('İşlemler'), render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-medium`} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx('Yönet')}</Link> },
+    { key: 'actions', card: 'actions', header: tx('İşlemler'), render: (tenant) => <div className="flex items-center justify-end gap-3">{canAssignPlan && <Button variant="link" size="sm" className="px-0" onClick={() => setPlanTenant(tenant)}>{tenant.planId ? tx('Planı değiştir') : tx('Plan ata')}</Button>}<Link className={`${linkClass} inline-flex min-h-6 items-center font-medium`} to={`/tenants/${encodeURIComponent(tenant.tenantId)}`}>{tx('Yönet')}</Link></div> },
   ]
   const empty = data?.totalCount === 0 && !state.filtering
   const newTenant = large ? <Button onClick={() => { setCreated(''); setCreating(true) }}><Plus aria-hidden="true" />{tx("Yeni tenant")}</Button> : null
@@ -74,5 +80,8 @@ export function PlatformTenantsPage() {
           emptyMessage={emptyMessage} emptyAction={empty ? newTenant : undefined} onClearFilters={state.filtering ? state.clear : undefined}
           pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }} />}
     {creating && <CreateTenantDialog onClose={() => setCreating(false)} onCreated={setCreated} />}
+    {planTenant && canAssignPlan && <AssignPlanDialog tenantId={planTenant.tenantId}
+      replacing={planTenant.planId && planTenant.planName ? { planId: planTenant.planId, planName: planTenant.planName } : null}
+      onClose={() => setPlanTenant(null)} />}
   </div>
 }

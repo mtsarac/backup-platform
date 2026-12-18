@@ -64,6 +64,7 @@ function refreshSubscriptionViews(client: Client, tenantId: string) {
     client.invalidateQueries({ queryKey: platformKeys.subscription(tenantId) }),
     client.invalidateQueries({ queryKey: platformKeys.subscriptionHistory(tenantId) }),
     client.invalidateQueries({ queryKey: platformKeys.plans }),
+    client.invalidateQueries({ queryKey: platformKeys.tenants }),
     client.invalidateQueries({ queryKey: platformKeys.audit }),
     invalidateStorageViews(client, tenantId),
   ])

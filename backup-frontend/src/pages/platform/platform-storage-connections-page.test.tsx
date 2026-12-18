@@ -19,7 +19,7 @@ vi.mock('@/features/storage-connections/api')
 const platformFull = { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
 const managed = makeManaged({ id: 'conn-central', tenantName: 'Acme A.Ş.', permissions: { ...platformFull }, lastTest: { status: 'Succeeded', code: null, message: 'Yazma ve doğrulama başarılı.', testedAt: '2026-10-06T10:00:00Z' } })
 const tenantManaged = makeConnection({ id: 'conn-local', tenantName: 'Beta Ltd.', tenantId: 'tenant-b', permissions: { ...noPermissions, canSetQuotaScope: true, canToggle: true } })
-const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 2, agentCount: 1, enrollmentEnabled: true }
+const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 2, agentCount: 1, enrollmentEnabled: true, planId: null, planName: null }
 
 function mount(path = '/platform/storage-connections') {
   return renderPlatform(<PlatformStorageConnectionsPage />, { path, route: '/platform/storage-connections' })

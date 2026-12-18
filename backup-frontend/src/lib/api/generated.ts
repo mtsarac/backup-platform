@@ -14252,6 +14252,9 @@ export interface components {
             /** Format: int32 */
             agentCount: number;
             enrollmentEnabled: boolean;
+            /** Format: uuid */
+            planId: null | string;
+            planName: null | string;
         };
         PlatformUserRequest: {
             username?: null | string;

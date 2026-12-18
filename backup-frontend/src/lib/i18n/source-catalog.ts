@@ -768,6 +768,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Plan ata": {"tr":"Plan ata","en":"Assign plan"},
   "Mevcut abonelik “{0}” planından değiştirilir ve geçmişte “Değiştirildi” olarak kalır. Override yeni plana taşınmaz.": {"tr":"Mevcut “{0}” planı aboneliği değiştirilir ve geçmişte “Değiştirildi” olarak saklanır. Özel limit yeni plana taşınmaz.","en":"The current subscription to the “{0}” plan will be replaced and kept in the history as “Replaced”. The override will not carry over to the new plan."},
   "Plan": {"tr":"Plan","en":"Plan"},
+  "Plan yok": {"tr":"Plan yok","en":"No plan"},
   "Planlar alınamadı": {"tr":"Planlar alınamadı","en":"Failed to retrieve plans"},
   "Plan seçin": {"tr":"Plan seçin","en":"Select a plan"},
   "İlk": {"tr":"İlk","en":"First"},

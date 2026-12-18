@@ -7,6 +7,7 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Domain.Notifications;
+using BackupPlatform.ManagedService.Subscriptions;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.Notifications;
 using BackupPlatform.Infrastructure.Persistence;
@@ -35,6 +36,8 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         public required int MemberCount { get; init; }
         public required int AgentCount { get; init; }
         public required bool EnrollmentEnabled { get; init; }
+        public Guid? PlanId { get; init; }
+        public string? PlanName { get; init; }
     }
 
     private static readonly SortMap<TenantRow> TenantSorts = SortMap<TenantRow>.Create()
@@ -157,7 +160,7 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (IsNameConflict(exception)) { return new(PlatformChangeOutcome.TenantNameTaken); }
         await transaction.CommitAsync(cancellationToken);
-        return new(PlatformChangeOutcome.Changed, new PlatformTenantItem(tenant.Id, tenant.Name, 0, 0, false));
+        return new(PlatformChangeOutcome.Changed, new PlatformTenantItem(tenant.Id, tenant.Name, 0, 0, false, null, null));
     }
 
     public async Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(
@@ -539,10 +542,18 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
             Id = tenant.Id, Name = tenant.Name,
             MemberCount = context.TenantMemberships.Count(membership => membership.TenantId == tenant.Id),
             AgentCount = context.Agents.Count(agent => agent.TenantId == tenant.Id),
-            EnrollmentEnabled = !context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && !policy.IsEnabled)
+            EnrollmentEnabled = !context.TenantAgentEnrollmentPolicies.Any(policy => policy.TenantId == tenant.Id && !policy.IsEnabled),
+            PlanId = context.TenantSubscriptions
+                .Where(subscription => subscription.TenantId == tenant.Id && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Suspended))
+                .Select(subscription => (Guid?)subscription.PlanId.Value)
+                .FirstOrDefault(),
+            PlanName = context.TenantSubscriptions
+                .Where(subscription => subscription.TenantId == tenant.Id && (subscription.Status == SubscriptionStatus.Active || subscription.Status == SubscriptionStatus.Suspended))
+                .Join(context.Plans, subscription => subscription.PlanId, plan => plan.Id, (_, plan) => plan.Name)
+                .FirstOrDefault()
         });
 
-    private static PlatformTenantItem ToItem(TenantRow row) => new(row.Id, row.Name, row.MemberCount, row.AgentCount, row.EnrollmentEnabled);
+    private static PlatformTenantItem ToItem(TenantRow row) => new(row.Id, row.Name, row.MemberCount, row.AgentCount, row.EnrollmentEnabled, row.PlanId, row.PlanName);
 
     private sealed class MembershipRow
     {

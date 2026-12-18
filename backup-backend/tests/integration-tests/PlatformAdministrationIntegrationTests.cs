@@ -214,6 +214,41 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
     }
 
     [Fact]
+    public async Task TenantListCarriesEachWorkspacesOpenPlanAndAPlanChangeKeepsTheHistory()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var withPlan = await world.AddTenantAsync();
+        var withoutPlan = await world.AddTenantAsync();
+        var five = await CreatePlanAsync(admin, "Five");
+        var ten = await CreatePlanAsync(admin, "Ten");
+
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/tenants/{withPlan.Id.Value}/subscription", new { planId = five.Id })).Status);
+        var list = (await CallAsync(admin, HttpMethod.Get, "/api/platform/tenants?pageSize=100")).Json.GetProperty("items").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("tenantId").GetGuid());
+        Assert.Equal((five.Id, five.Name), (list[withPlan.Id.Value].GetProperty("planId").GetGuid(), list[withPlan.Id.Value].GetProperty("planName").GetString()));
+        Assert.Equal(JsonValueKind.Null, list[withoutPlan.Id.Value].GetProperty("planId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, list[withoutPlan.Id.Value].GetProperty("planName").ValueKind);
+
+        world.Clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/platform/tenants/{withPlan.Id.Value}/subscription", new { planId = ten.Id })).Status);
+        var changed = (await CallAsync(admin, HttpMethod.Get, "/api/platform/tenants?pageSize=100")).Json.GetProperty("items").EnumerateArray()
+            .Single(row => row.GetProperty("tenantId").GetGuid() == withPlan.Id.Value);
+        Assert.Equal((ten.Id, ten.Name), (changed.GetProperty("planId").GetGuid(), changed.GetProperty("planName").GetString()));
+        var history = (await CallAsync(admin, HttpMethod.Get, $"/api/platform/tenants/{withPlan.Id.Value}/subscriptions")).Json;
+        Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
+    }
+
+    private static async Task<Plan> CreatePlanAsync(BrowserSession admin, string name)
+    {
+        var reply = await CallAsync(admin, HttpMethod.Post, "/api/platform/plans", new { name = $"{name} {Guid.NewGuid():N}", enabled = true, storageLimitBytes = 5_000_000_000L });
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        return new(reply.Json.GetProperty("planId").GetGuid(), reply.Json.GetProperty("name").GetString()!);
+    }
+
+    private sealed record Plan(Guid Id, string Name);
+
+    [Fact]
     public async Task TenantCreationAndRenameAreValidatedAndAuditedWithThePlatformAdminAsActor()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);

@@ -11,7 +11,7 @@ import { catalog, makeManaged } from '@/features/storage-connections/test-fixtur
 
 vi.mock('@/features/platform/api')
 vi.mock('@/features/storage-connections/api')
-const tenant = { tenantId: 'tenant-acme', name: 'Acme', memberCount: 1, agentCount: 1, enrollmentEnabled: true }
+const tenant = { tenantId: 'tenant-acme', name: 'Acme', memberCount: 1, agentCount: 1, enrollmentEnabled: true, planId: null, planName: null }
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenants).mockResolvedValue(paged([tenant]))

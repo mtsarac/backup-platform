@@ -12,7 +12,7 @@ import { OverrideFields } from './override-fields'
 import { formatGb } from './storage'
 import type { AssignSubscriptionInput, Plan, Subscription } from './types'
 
-export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: string; replacing: Subscription | null; onClose: () => void }) {
+export function AssignPlanDialog({ tenantId, replacing, onClose }: { tenantId: string; replacing: Pick<Subscription, 'planId' | 'planName'> | null; onClose: () => void }) {
   useLanguage()
   const [search, setSearch] = useState('')
   const plans = usePlans({ enabled: 'true', ...(search ? { search } : {}), page: 1, pageSize: 100 })
