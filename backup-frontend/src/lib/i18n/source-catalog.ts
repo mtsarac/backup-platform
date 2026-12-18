@@ -1176,7 +1176,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bağlantı yok": {"tr":"Bağlantı yok","en":"No connection"},
   "Mevcut bağlantı ·": {"tr":"Mevcut bağlantı ·","en":"Current connection ·"},
   "· Bağlantı bulunamadı": {"tr":"· Bağlantı bulunamadı","en":"· Connection not found"},
-  "Varsayılan seçimi bu sağlayıcının tenant varsayılanına gider. Açık seçim bağlantı kimliğini korur. Son uygunluk kontrolünü sunucu yapar.": {"tr":"Varsayılan seçimi, bu sağlayıcı için çalışma alanının varsayılan bağlantısını kullanır. Belirli bir bağlantı seçildiğinde bağlantı kimliği korunur. Son uygunluk kontrolünü sunucu yapar.","en":"Selecting the default uses the workspace’s default connection for this provider. Selecting a specific connection preserves its ID. The server performs the final eligibility check."},
   "Depolama bağlantıları yükleniyor…": {"tr":"Depolama bağlantıları yükleniyor…","en":"Loading storage connections…"},
   "Bağlantıları yeniden yükle": {"tr":"Bağlantıları yeniden yükle","en":"Reload connections"},
   "Mevcut hedef kimliği korunarak iş kaydedilebilir, ancak hedef kullanılabilir olana kadar yeni backup'lar (manuel ve zamanlanmış) başlatılamaz. Mevcut backup'lar etkilenmez.": {"tr":"Mevcut hedef kimliği korunarak iş kaydedilebilir, ancak hedef kullanılabilir olana kadar yeni yedeklemeler (elle başlatılan ve zamanlanmış) başlatılamaz. Mevcut yedeklemeler etkilenmez.","en":"The job can be saved with the existing destination ID, but new backups (manual and scheduled) cannot start until the destination is available. Existing backups are not affected."},
@@ -3820,4 +3819,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu depolama sağlayıcısı şu anda kullanılamıyor.": {"tr":"Bu depolama sağlayıcısı şu anda kullanılamıyor.","en":"This storage provider is currently unavailable."},
   "Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.": {"tr":"Yedekler Google hesabınızdaki bir klasörde saklanır. Düğmeye bastığınızda bağlantı kaydedilir ve Google penceresi açılır. Google parolanızı burada girmeyin.","en":"Backups are stored in a folder in your Google account. Pressing the button saves the connection and opens the Google window. Do not enter your Google password here."},
   "Geçerli bir giriş yöntemi seçin.": {"tr":"Geçerli bir giriş yöntemi seçin.","en":"Choose a valid sign-in method."},
+  "Boş bırakırsanız bu sağlayıcının varsayılan bağlantısı kullanılır.": {"tr":"Boş bırakırsanız bu sağlayıcının varsayılan bağlantısı kullanılır.","en":"Leave it empty to use this provider's default connection."},
 }
