@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Columns3, EllipsisVertical } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -58,6 +58,7 @@ export interface DataTableToolbar {
   search?: DataTableSearch
   facets?: readonly DataTableFacet[]
   extra?: ReactNode
+  trailing?: ReactNode
   active?: boolean
   onClear?: () => void
 }
@@ -91,7 +92,12 @@ export interface DataTableProps<T> {
   rowActions?: (row: T) => ReactNode
   rowActionsLabel?: (row: T) => string
   details?: (row: T) => readonly TechnicalItem[] | undefined
+  expansion?: DataTableExpansion<T>
   className?: string
+}
+export interface DataTableExpansion<T> {
+  isExpanded: (row: T) => boolean
+  render: (row: T) => ReactNode
 }
 
 const SKELETON_ROWS = 5
@@ -120,7 +126,7 @@ function cellClass<T>(column: Column<T>) {
   return cn('h-8 px-3 py-0 align-middle [&_a]:min-h-0', column.numeric && 'text-right tabular-nums', column.wrap ? 'min-w-40 max-w-80 [overflow-wrap:anywhere]' : 'whitespace-nowrap')
 }
 
-function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'>) {
+function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {
   const latest = useRef(columns)
   latest.current = columns
   const keys = columns.map(column => column.key).join()
@@ -151,15 +157,23 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort }: Pick<DataTableP
         ))}
       </TableHeader>
       <TableBody>
-        {table.getRowModel().rows.map(row => (
-          <TableRow key={row.id} className="h-8">
-            {row.getVisibleCells().map(cell => (
-              <TableCell key={cell.id} className={cellClass(source(cell.column.id))}>
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+        {table.getRowModel().rows.map(row => {
+          const expanded = expansion?.isExpanded(row.original) ?? false
+          return <Fragment key={row.id}>
+            <TableRow className="h-8">
+              {row.getVisibleCells().map(cell => (
+                <TableCell key={cell.id} className={cellClass(source(cell.column.id))}>
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+            {expanded && <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={row.getVisibleCells().length} className="bg-muted/40 p-3 align-top whitespace-normal">
+                {expansion!.render(row.original)}
               </TableCell>
-            ))}
-          </TableRow>
-        ))}
+            </TableRow>}
+          </Fragment>
+        })}
       </TableBody>
     </Table>
   )
@@ -211,10 +225,11 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
     {toolbar.extra}
     {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
     <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>
+    {toolbar.trailing}
   </div>
 }
 
-export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, className }: DataTableProps<T>) {
+export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, expansion, className }: DataTableProps<T>) {
   useLanguage()
   const large = useLargeScreen()
   const [hidden, setHidden] = useState<Record<string, boolean>>({})
@@ -263,7 +278,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const body = rows.length === 0
     ? <Card padding="none" className={className}><EmptyState message={noResults ? noResultsMessage ?? tx('Filtrelere uygun kayıt bulunamadı.') : emptyMessage} action={noResults ? undefined : emptyAction} onClearFilters={onClearFilters} /></Card>
     : large
-      ? <Card padding="none" className={cn('overflow-x-auto [scrollbar-gutter:stable]', className)}><div role="group" aria-label={caption} tabIndex={0} className="min-w-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} /></div></Card>
+      ? <Card padding="none" className={cn('overflow-x-auto [scrollbar-gutter:stable]', className)}><div role="group" aria-label={caption} tabIndex={0} className="min-w-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} expansion={expansion} /></div></Card>
       : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
   return (
     <div className="space-y-4">

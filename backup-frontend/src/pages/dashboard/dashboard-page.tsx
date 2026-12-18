@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, Check, Circle, Clock, Plus, ShieldCheck } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Check, CheckCircle2, ChevronRight, Circle, Database, Plus, ShieldCheck } from 'lucide-react'
 import { DataTable } from '@/components/data/data-table'
 import { KpiCard } from '@/components/data/kpi-card'
 import type { Column } from '@/components/data/data-list'
-import { useLargeScreen } from '@/hooks/use-large-screen'
 import { QueryState } from '@/components/data/query-state'
-import { RelativeTime } from '@/components/data/relative-time'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { Button } from '@/components/ui/button'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Card } from '@/components/ui/card'
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -16,10 +16,12 @@ import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
 import { Section } from '@/components/ui/section'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useRunBackupJob } from '@/features/backup-jobs/hooks'
 import { jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
-import { type Badge, type Band, countRows, formatDay, headerBadge, lastSucceededDay, pickBand, type ProtectionRow } from '@/features/dashboard/protection'
-import type { BackupRun } from '@/features/backups/types'
+import { type Badge, type Band, countRows, headerBadge, pickBand, type ProtectionRow } from '@/features/dashboard/protection'
+import { getBackups } from '@/features/backups/api'
+import { backupQueryKeys } from '@/features/backups/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
@@ -27,7 +29,7 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
-import { ProtectionStrip } from './protection-strip'
+import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
 import { actionName } from '@/lib/accessible-name'
 
@@ -43,7 +45,7 @@ const badgeView: Record<Badge, () => { level: 'urgent' | 'neutral' | 'safe'; tex
   current: () => ({ level: 'safe', text: tx('Hepsi güncel') }),
 }
 
-function runNote(run: BackupRun): string {
+function runNote(run: { reasonCode?: string | null; status: string }): string {
   if (run.reasonCode) return failureMessage(run.reasonCode)
   if (run.status === 'RetryPending') return tx('Yeniden deneme bekleniyor.')
   if (run.status === 'CancellationRequested') return tx('Yedekleme bilgisayarı iptali henüz tamamlamadı.')
@@ -60,10 +62,10 @@ function AttentionBand({ band, base }: { band: Band; base: string }) {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 font-medium text-foreground">{band.text}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {action === 'runNow' && <Button className={mutating} disabled={run.isPending || run.blocked} onClick={() => { setError(null); void run.run(row.job.id).then(result => { if (result) setStarted(result.id) }).catch(setError) }}>{tx('Şimdi yedekle')}</Button>}
-        {action === 'checkComputer' && <Link className={buttonVariants({ className: mutating })} to={`${base}/agents/${row.job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
-        {action === 'manageStorage' && <Link className={buttonVariants({ className: mutating })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
-        {action === 'retryRestore' && row.lastSuccessId && <Link className={buttonVariants({ className: mutating })} to={`${base}/backup-runs/${row.lastSuccessId}/restore`}>{tx('Yeniden dene')}</Link>}
+        {action === 'runNow' && <Button variant="outline" className={mutating} disabled={run.isPending || run.blocked} onClick={() => { setError(null); void run.run(row.job.id).then(result => { if (result) setStarted(result.id) }).catch(setError) }}>{tx('Şimdi yedekle')}</Button>}
+        {action === 'checkComputer' && <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/agents/${row.job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
+        {action === 'manageStorage' && <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
+        {action === 'retryRestore' && row.lastSuccessId && <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/backup-runs/${row.lastSuccessId}/restore`}>{tx('Yeniden dene')}</Link>}
         <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/backup-jobs/${row.job.id}`}>{tx('Ayrıntıyı gör')}</Link>
       </div>
     </div>
@@ -72,28 +74,97 @@ function AttentionBand({ band, base }: { band: Band; base: string }) {
   </Card>
 }
 
-function protectionColumns(base: string, large: boolean): Column<ProtectionRow>[] {
+const EXPANDED_RUNS = 5
+
+function JobRuns({ jobId, jobName, base }: { jobId: string; jobName: string; base: string }) {
+  const { tenantId } = useTenant()
+  const filters = { jobId, page: 1, pageSize: EXPANDED_RUNS }
+  const runs = useQuery({ queryKey: backupQueryKeys.list(tenantId, filters), queryFn: ({ signal }) => getBackups(tenantId, filters, signal) })
+  if (runs.isPending) return <p role="status" className="text-sm text-muted-foreground">{tx('Yedeklemeler yükleniyor…')}</p>
+  if (runs.error) return <ErrorNotice title={tx('{0} yedeklemeleri alınamadı', { '0': jobName })} error={runs.error} onRetry={() => void runs.refetch()} />
+  if (!runs.data?.items.length) return <p className="text-sm text-muted-foreground">{tx('Bu iş için henüz yedekleme kaydı yok.')}</p>
+  return <div className="space-y-2">
+    <h3 className="text-sm font-medium text-foreground">{tx('Son yedeklemeler')}</h3>
+    <ul aria-label={tx('{0} son yedeklemeleri', { '0': jobName })} className="divide-y divide-border">
+      {runs.data.items.map(run => <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
+        <StatusBadge status={run.status} />
+        <Link className={linkClass} to={`${base}/backup-runs/${run.id}`}>{formatDateTime(run.startedAt ?? run.createdAt)}</Link>
+        {run.reasonCode && <span className="text-muted-foreground">{runNote(run)}</span>}
+      </li>)}
+    </ul>
+  </div>
+}
+
+function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Protection['agents']; base: string }) {
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const large = useLargeScreen()
+  const [params, setParams] = useSearchParams()
+  const search = params.get('q') ?? ''
+  const status = params.get('status') ?? ''
+  const update = (key: string, value: string) => { const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next, { replace: true }) }
+  const clearFilters = () => { const next = new URLSearchParams(params); next.delete('q'); next.delete('status'); setParams(next, { replace: true }) }
+  const filtering = search !== '' || status !== ''
+  const matchesStatus = (row: ProtectionRow) => status === '' ? true
+    : status === 'attention' ? row.baseStatus === 'attention'
+    : status === 'first' ? !row.hasSucceeded
+    : row.baseStatus === 'current'
+  const needle = search.toLocaleLowerCase()
+  const filtered = rows.filter(row => matchesStatus(row)
+    && `${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`.toLocaleLowerCase().includes(needle))
   const columns: Column<ProtectionRow>[] = [
-    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div>
+    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div className="flex min-w-60 items-center gap-1">
+      {large && <Button type="button" variant="ghost" size="icon" className="size-6! min-h-0! min-w-0! shrink-0" aria-expanded={expanded === job.id}
+        aria-label={expanded === job.id ? tx('{0} ayrıntısını kapat', { '0': job.name }) : tx('{0} ayrıntısını aç', { '0': job.name })}
+        onClick={() => setExpanded(current => current === job.id ? null : job.id)}>
+        <ChevronRight aria-hidden="true" className={`size-4 transition-transform${expanded === job.id ? ' rotate-90' : ''}`} />
+      </Button>}
       <Link className={`break-words ${linkClass}`} to={`${base}/backup-jobs/${job.id}`}>{job.name}</Link>
-      <p className="text-sm text-muted-foreground">{job.configuration.database}</p>
     </div> },
-    { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => {
-      const day = lastSucceededDay(row.days)
-      return <div className="space-y-1">
-        <ProtectionStrip days={row.days} jobName={row.job.name} />
-        <p className="text-sm text-muted-foreground">{tx('Son başarılı')}: {day ? formatDay(day) : row.hasSucceeded ? tx('14 günden önce') : '-'}</p>
-      </div>
-    } },
-    { key: 'status', header: tx('Durum'), card: 'status', render: row => <div className="space-y-0.5">
-      <StatusBadge variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
-      {row.note && <p className="text-sm text-muted-foreground">{row.note}</p>}
+    { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => <ProtectionStrip days={row.days} jobName={row.job.name} /> },
+    { key: 'status', header: tx('Durum'), card: 'status', wrap: true, render: row => <div title={row.note ?? undefined}>
+      <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
     </div> },
   ]
-  if (!large) return columns
-  return [...columns, { key: 'restore', header: tx('İşlemler'), card: 'actions', render: ({ job, lastSuccessId }) => lastSuccessId
-    ? <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/backup-runs/${lastSuccessId}/restore`} aria-label={actionName(tx("Geri yükle"), job.name)}>{tx('Geri yükle')}</Link>
-    : <div className="flex items-center gap-2"><Button className={mutating} variant="outline" disabled aria-label={actionName(tx("Geri yükle"), job.name)}>{tx('Geri yükle')}</Button><span className="text-sm text-muted-foreground">{tx('henüz yedek yok')}</span></div> }]
+  return <Section title={tx('Korunan veriler')}>
+    <DataTable
+      rows={filtered}
+      columns={columns}
+      keyExtractor={row => row.job.id}
+      caption={tx('Yedekleme işleri')}
+      emptyMessage={tx('Korunan verileriniz burada görünecek.')}
+      noResultsMessage={tx('Filtrelere uygun iş bulunamadı.')}
+      filtering={filtering}
+      onClearFilters={clearFilters}
+      toolbar={{
+        search: { value: search, onChange: value => update('q', value), label: tx('İşlerde ara'), placeholder: tx('İş, veritabanı veya bilgisayar') },
+        facets: [{ key: 'status', label: tx('Durum'), value: status, options: [
+          { value: '', label: tx('Tümü') },
+          { value: 'attention', label: tx('Dikkat gerekiyor') },
+          { value: 'first', label: tx('İlk yedek bekliyor') },
+          { value: 'current', label: tx('Güncel') },
+        ], onChange: value => update('status', value) }],
+        onClear: clearFilters,
+        trailing: <ProtectionLegend />,
+      }}
+      rowActions={row => <>
+        {row.lastSuccessId
+          ? <DropdownMenuItem render={<Link to={`${base}/backup-runs/${row.lastSuccessId}/restore`} aria-label={actionName(tx('Geri yükle'), row.job.name)} />}>{tx('Geri yükle')}</DropdownMenuItem>
+          : <DropdownMenuItem disabled><span>{tx('Geri yükle')}</span><span className="text-xs text-muted-foreground">{tx('henüz yedek yok')}</span></DropdownMenuItem>}
+        <DropdownMenuItem render={<Link to={`${base}/backup-jobs/${row.job.id}`} />}>{tx('Ayrıntıyı gör')}</DropdownMenuItem>
+      </>}
+      rowActionsLabel={row => row.job.name}
+      expansion={{
+        isExpanded: row => expanded === row.job.id,
+        render: row => <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span>{row.job.agentName ?? tx('Adsız bilgisayar')}</span>
+            <StatusBadge status={agents.find(agent => agent.agentId === row.job.agentId)?.connectivity ?? 'unknown'} />
+          </div>
+          <JobRuns jobId={row.job.id} jobName={row.job.name} base={base} />
+        </div>,
+      }}
+    />
+  </Section>
 }
 
 function RevokedJobs({ rows, base }: { rows: ProtectionRow[]; base: string }) {
@@ -109,28 +180,6 @@ function RevokedJobs({ rows, base }: { rows: ProtectionRow[]; base: string }) {
   </Section>
 }
 
-function ProtectedData({ rows, revokedRows, agents, base }: { rows: ProtectionRow[]; revokedRows: ProtectionRow[]; agents: Protection['agents']; base: string }) {
-  const large = useLargeScreen()
-  const columns = protectionColumns(base, large)
-  const groups = new Map<string, ProtectionRow[]>()
-  for (const row of rows) groups.set(row.job.agentId, [...groups.get(row.job.agentId) ?? [], row])
-  return <Section title={tx('Korunan veriler')}>
-    <div className="space-y-6">
-      {rows.length === 0
-        ? <DataTable rows={[]} columns={columns} keyExtractor={row => row.job.id} caption={tx('Korunan veriler')} emptyMessage={tx('Korunan verileriniz burada görünecek.')} />
-        : [...groups].map(([agentId, items]) => {
-          const connectivity = agents.find(agent => agent.agentId === agentId)?.connectivity ?? 'unknown'
-          const name = items[0]!.job.agentName ?? agentId
-          const sorted = items.toSorted((a, b) => Number(b.baseStatus === 'attention') - Number(a.baseStatus === 'attention') || a.score - b.score || a.job.name.localeCompare(b.job.name))
-          return <Section key={agentId} title={name} headingLevel={3} actions={<StatusBadge status={connectivity} />}>
-            <DataTable rows={sorted} columns={columns} keyExtractor={row => row.job.id} caption={tx('Korunan veriler · {0}', { '0': name })} emptyMessage="" />
-          </Section>
-        })}
-      {revokedRows.length > 0 && <RevokedJobs rows={revokedRows} base={base} />}
-    </div>
-  </Section>
-}
-
 function Steps({ p, base }: { p: Protection; base: string }) {
   const steps = [
     { done: p.agents.length > 0, label: tx('Yedekleme bilgisayarı ekleyin'), to: `${base}/first-backup` },
@@ -143,7 +192,7 @@ function Steps({ p, base }: { p: Protection; base: string }) {
     <Card as="ol" padding="none" className="divide-y divide-border">{steps.map((step, index) => <li key={step.label} aria-current={index === current ? 'step' : undefined} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <span className="flex items-center gap-2">{step.done ? <Check aria-hidden="true" className="size-4 text-success" /> : <Circle aria-hidden="true" className="size-4 text-muted-foreground" />}
         <span className={step.done ? 'text-muted-foreground' : 'font-medium text-foreground'}>{step.label}</span>{step.done && <span className="sr-only">{tx('Tamamlandı')}</span>}</span>
-      {index === current && <Link className={buttonVariants({ className: mutating })} to={step.to}>{tx('Başla')}</Link>}
+      {index === current && <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={step.to}>{tx('Başla')}</Link>}
     </li>)}</Card>
   </Section>
 }
@@ -152,11 +201,13 @@ function StorageCard({ p, base }: { p: Protection; base: string }) {
   const quota = p.quota
   const limited = quota && !quota.unlimited && quota.limitBytes != null && quota.limitBytes > 0
   const percent = limited ? (quota.usedBytes / quota.limitBytes!) * 100 : null
-  return <Section title={tx('Depolama')} actions={<Link className={linkClass} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
-    <p className="text-lg font-semibold tabular-nums text-foreground">{formatBytes(p.dashboard?.artifacts.sizeBytes ?? 0)}</p>
+  const used = formatBytes(quota?.usedBytes ?? p.dashboard?.artifacts.sizeBytes ?? 0)
+  const capacity = limited ? formatBytes(quota.limitBytes!) : tx('Sınırsız')
+  return <Section title={tx('Depolama')} actions={<Link className={`${linkClass} leading-7`} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
+    <p className="text-lg font-semibold tabular-nums text-foreground">{used} / {capacity}</p>
+    {quota?.plan && <p className="text-sm text-muted-foreground">{tx('Plan')}: {quota.plan.name}</p>}
     {limited && <div className="mt-2 space-y-1">
       <ProgressBar label={tx('Kota kullanımı')} value={percent} valueText={`${Math.round(percent!)}%`} tone={quota.state === 'Normal' ? 'primary' : 'warning'} />
-      <p className="text-sm text-muted-foreground">{tx('Kota: {0}', { '0': formatBytes(quota.limitBytes!) })}</p>
     </div>}
   </Section>
 }
@@ -168,19 +219,8 @@ function NextCard({ p, base }: { p: Protection; base: string }) {
   const last = p.lastSuccess
   return <Section title={tx('Sıradaki ve son yedek')}><dl className="space-y-2 text-sm">
     <div><dt className="text-muted-foreground">{tx('Sıradaki')}</dt><dd>{upcoming ? <><Link className={linkClass} to={`${base}/backup-jobs/${upcoming.id}`}>{upcoming.name}</Link> · {formatDateTime(upcoming.schedule!.nextOccurrenceAt)}</> : tx('Etkin zamanlama yok.')}</dd></div>
-    <div><dt className="text-muted-foreground">{tx('Son başarılı yedek')}</dt><dd>{last ? <><Link className={linkClass} to={`${base}/backup-runs/${last.id}`}>{last.jobName}</Link> · <RelativeTime value={last.completedAt ?? last.createdAt} /></> : '-'}</dd></div>
+    <div><dt className="text-muted-foreground">{tx('Son başarılı yedek')}</dt><dd>{last ? <><Link className={linkClass} to={`${base}/backup-runs/${last.id}`}>{last.jobName}</Link> · {formatDateTime(last.completedAt ?? last.createdAt)}</> : '-'}</dd></div>
   </dl></Section>
-}
-
-function ActivityCard({ runs, base }: { runs: BackupRun[]; base: string }) {
-  const columns: Column<BackupRun>[] = [
-    { key: 'job', header: tx('İş'), card: 'title', wrap: true, render: run => <Link className={linkClass} to={`${base}/backup-runs/${run.id}`}>{run.jobName}</Link> },
-    { key: 'status', header: tx('Durum'), card: 'status', render: run => <StatusBadge status={run.status} /> },
-    { key: 'when', header: tx('Zaman'), wrap: true, render: run => <><RelativeTime value={run.startedAt ?? run.createdAt} />{run.reasonCode || run.status === 'RetryPending' || run.status === 'CancellationRequested' ? <> · {runNote(run)}</> : null}</> },
-  ]
-  return <Section title={tx('Son etkinlik')} actions={<Link className={linkClass} to={`${base}/backup-runs`}>{tx('Tüm geçmiş')}</Link>}>
-    <DataTable rows={runs.slice(0, 4)} columns={columns} keyExtractor={run => run.id} caption={tx('Son etkinlik')} emptyMessage={tx('Henüz yedekleme kaydı yok.')} />
-  </Section>
 }
 
 export function DashboardPage() {
@@ -193,30 +233,37 @@ export function DashboardPage() {
   const badge = badgeView[headerBadge(p.rows)]()
   const band = pickBand(p.rows)
   const empty = p.rows.length === 0
+  const recentSucceeded = p.dashboard?.runs.succeededLast24Hours ?? 0
+  const recentFailed = p.dashboard?.runs.failedLast24Hours ?? 0
+  const offline = p.agents.filter(agent => agent.connectivity === 'offline').length
+  const healthLine = !p.isPending && !p.error && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+    <StatusBadge variant={variantOf[badge.level]}>{badge.text}</StatusBadge>
+    <span>{tx('{0} iş · {1} bilgisayar', { '0': p.rows.length, '1': p.agents.length })}</span>
+    {p.dashboard && <span>· {tx('Son 24 saatte {0} başarılı, {1} başarısız', { '0': recentSucceeded, '1': recentFailed })}</span>}
+  </div>
   return <>
-    <PageHeader title={tx('Ana sayfa')}
-      meta={!p.isPending && !p.error && <StatusBadge variant={variantOf[badge.level]}>{badge.text}</StatusBadge>}
-      
-      actions={<>
-        <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/backup-runs?status=Succeeded`}>{tx('Geri yükle')}</Link>
-        <Link className={buttonVariants({ className: mutating })} to={`${base}/backup-jobs/new`}><Plus aria-hidden="true" className="size-4" />{tx('Yedekleme işi oluştur')}</Link>
-      </>} />
+    <PageHeader title={tx('Ana sayfa')} meta={healthLine}
+      actions={<Link className={buttonVariants({ className: mutating })} to={`${base}/backup-jobs/new`}><Plus aria-hidden="true" className="size-4" />{tx('Yeni yedekleme işi')}</Link>} />
     <PlanAccessNotice access={access} />
     <QueryState isPending={p.isPending} error={p.error} onRetry={p.refetch}>
       <div className="space-y-6">
         {band && <AttentionBand band={band} base={base} />}
-        {!empty && <div className="grid items-start gap-4 sm:grid-cols-3">
-          <KpiCard icon={ShieldCheck} to={`${base}/backup-jobs?status=current`} label={tx('Korunan veriler')} value={counts.total} hint={tx('{0} güncel', { '0': counts.current })} />
-          <KpiCard icon={AlertTriangle} to={`${base}/backup-jobs?status=attention`} label={tx('Dikkat gerekiyor')} value={counts.attention} />
-          <KpiCard icon={Clock} to={`${base}/backup-jobs?status=first`} label={tx('İlk yedek bekliyor')} value={counts.first} />
+        {!empty && <div className="grid gap-4 sm:grid-cols-3">
+          <KpiCard icon={ShieldCheck} label={tx('Korunan bilgisayar')} value={p.agents.length} hint={offline > 0 ? tx('{0} çevrimdışı', { '0': offline }) : tx('Tümü çevrimiçi')} />
+          <KpiCard icon={Database} label={tx('Etkin yedekleme işi')} value={p.rows.length} hint={tx('{0} dikkat gerektiriyor', { '0': counts.attention })} />
+          <KpiCard icon={CheckCircle2} label={tx('Son 24 saatte başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
         </div>}
-        {empty && <Steps p={p} base={base} />}
-        <ProtectedData rows={p.rows} revokedRows={p.revokedRows} agents={p.agents} base={base} />
-        <div className="grid gap-6 md:grid-cols-2">
-          {!empty && <NextCard p={p} base={base} />}
-          <StorageCard p={p} base={base} />
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="space-y-6">
+            {empty && <Steps p={p} base={base} />}
+            <JobsTable rows={p.rows} agents={p.agents} base={base} />
+            {p.revokedRows.length > 0 && <RevokedJobs rows={p.revokedRows} base={base} />}
+          </div>
+          <div className="space-y-6">
+            {!empty && <NextCard p={p} base={base} />}
+            <StorageCard p={p} base={base} />
+          </div>
         </div>
-        {!empty && <ActivityCard runs={p.dashboard?.recentRuns ?? []} base={base} />}
       </div>
     </QueryState>
   </>
