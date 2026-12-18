@@ -38,7 +38,7 @@ function SidebarContent({ brand, label, groups, footer, onClose, collapsed = fal
           return <li key={item.to}>
             <Link to={item.to} onClick={onClose} aria-current={active ? 'page' : undefined} title={collapsed ? tx(item.label) : undefined}
               className={cn('flex min-h-control items-center gap-3 rounded-lg text-body transition-colors', collapsed ? 'justify-center px-0' : 'px-3', active ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground' : 'text-foreground hover:bg-sidebar-accent')}>
-              <item.icon className={cn('size-4 shrink-0', active ? 'text-sidebar-accent-foreground' : 'text-muted-foreground')} /><span className={collapsed ? 'sr-only' : 'min-w-0 break-words'}>{tx(item.label)}</span>
+              <item.icon className={cn('size-4 shrink-0', active ? 'text-sidebar-accent-foreground' : 'text-muted-foreground')} /><span className={collapsed ? 'sr-only' : 'min-w-0 truncate'}>{tx(item.label)}</span>
             </Link>
           </li>
         })}</ul>
