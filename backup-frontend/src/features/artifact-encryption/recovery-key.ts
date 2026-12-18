@@ -14,14 +14,14 @@ function subtle(): SubtleCrypto {
   return value
 }
 
-function binary(bytes: ArrayBuffer): string {
+function binaryString(bytes: ArrayBuffer): string {
   let text = ''
   for (const byte of new Uint8Array(bytes)) text += String.fromCharCode(byte)
   return text
 }
 
 const toPem = (label: 'PUBLIC KEY' | 'PRIVATE KEY', der: ArrayBuffer) =>
-  `-----BEGIN ${label}-----\n${(btoa(binary(der)).match(/.{1,64}/g) ?? []).join('\n')}\n-----END ${label}-----\n`
+  `-----BEGIN ${label}-----\n${(btoa(binaryString(der)).match(/.{1,64}/g) ?? []).join('\n')}\n-----END ${label}-----\n`
 
 function pemDer(pem: string, label: 'PUBLIC KEY' | 'PRIVATE KEY'): Uint8Array<ArrayBuffer> {
   const match = pem.match(new RegExp(`-----BEGIN ${label}-----([\\s\\S]*?)-----END ${label}-----`))
@@ -64,12 +64,17 @@ type SaveFilePicker = (options: { suggestedName: string; types: { description: s
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>
 }>
 
-export async function downloadPrivateKey(privatePem: string, fileName = RECOVERY_PRIVATE_KEY_FILE): Promise<boolean> {
+function saveFilePicker(): SaveFilePicker | undefined {
+  const candidate: unknown = Reflect.get(globalThis, 'showSaveFilePicker')
+  return typeof candidate === 'function' ? candidate as SaveFilePicker : undefined
+}
+
+export async function downloadPrivateKey(privatePem: string): Promise<boolean> {
   const blob = new Blob([privatePem], { type: 'application/x-pem-file' })
-  const picker = (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker
+  const picker = saveFilePicker()
   if (picker) {
     try {
-      const handle = await picker({ suggestedName: fileName, types: [{ description: 'PEM', accept: { 'application/x-pem-file': ['.pem'] } }] })
+      const handle = await picker({ suggestedName: RECOVERY_PRIVATE_KEY_FILE, types: [{ description: 'PEM', accept: { 'application/x-pem-file': ['.pem'] } }] })
       const writable = await handle.createWritable()
       await writable.write(blob)
       await writable.close()
@@ -83,7 +88,7 @@ export async function downloadPrivateKey(privatePem: string, fileName = RECOVERY
   try {
     const link = document.createElement('a')
     link.href = url
-    link.download = fileName
+    link.download = RECOVERY_PRIVATE_KEY_FILE
     link.click()
   } finally {
     URL.revokeObjectURL(url)

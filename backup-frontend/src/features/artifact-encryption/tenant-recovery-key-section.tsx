@@ -14,6 +14,7 @@ import { useTenantRecoveryKeyActions } from './hooks'
 import type { TenantEncryption } from './types'
 import { formatDateTime } from '@/lib/format'
 import { TechnicalDetails } from '@/components/ui/technical-details'
+import { KeyId } from './presentation'
 import { RECOVERY_PRIVATE_KEY_FILE, RecoveryKeyCryptoUnavailableError, downloadPrivateKey, generateRecoveryKeyPair, keyIdFromPrivatePem, type RecoveryKeyPair } from './recovery-key'
 
 function publicKeyError(value: string) {
@@ -21,8 +22,6 @@ function publicKeyError(value: string) {
   if (!/^-----BEGIN PUBLIC KEY-----\s+[A-Za-z0-9+/=\s]+-----END PUBLIC KEY-----$/.test(value.trim())) return tx('Yalnızca PEM biçiminde bir genel anahtar yükleyin veya yapıştırın.')
   return ''
 }
-
-const keyIdLabel = (value: string) => `${value.slice(0, 12)}…`
 
 type TestState = 'idle' | 'checking' | 'match' | 'mismatch' | 'error'
 
@@ -72,7 +71,8 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
   async function testDownloadedKey(file: File) {
     setTestState('checking')
     try {
-      setTestState(await keyIdFromPrivatePem(await file.text()) === tenantRecovery?.keyId ? 'match' : 'mismatch')
+      const keyId = await keyIdFromPrivatePem(await file.text())
+      setTestState(keyId === tenantRecovery?.keyId ? 'match' : 'mismatch')
     } catch {
       setTestState('error')
     }
@@ -142,7 +142,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
           {downloaded && generated && <>
             <Notice tone="info">{tx("Özel anahtar indirildi: {file}. Dosyayı güvenli bir yerde saklayın; kaybederseniz yedeklerinizi geri getiremezsiniz.", { file: RECOVERY_PRIVATE_KEY_FILE })}</Notice>
             <Facts columns={2}>
-              <Fact label={tx('Genel anahtar kimliği')}>{keyIdLabel(generated.keyId)}</Fact>
+              <Fact label={tx('Genel anahtar kimliği')}><KeyId value={generated.keyId} /></Fact>
               <Fact label={tx('Sunucuya gönderilecek')}>{tx('Yalnızca genel anahtar')}</Fact>
             </Facts>
             <label className="flex items-start gap-3 text-sm text-foreground">
