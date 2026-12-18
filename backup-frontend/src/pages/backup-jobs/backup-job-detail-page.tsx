@@ -20,6 +20,8 @@ import { JobSections } from '@/features/backup-jobs/job-sections'
 import { editSections, type EditSection } from '@/features/backup-jobs/job-wizard-model'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import { useBackup, useBackups } from '@/features/backups/hooks'
+import { usePlanAccess } from '@/features/subscription/plan-access'
+import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
 import { isActiveRun } from '@/features/backups/presentation'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { ApiError } from '@/lib/api/client'
@@ -47,6 +49,7 @@ function JobDetail({ job }: { job: BackupJob }) {
   const active = Boolean(job.lastRun && isActiveRun(job.lastRun.status))
   const lastRun = useBackup(active ? job.lastRun!.id : '')
   const run = useRunBackupJob()
+  const access = usePlanAccess()
   const toggle = useToggleBackupJob()
   const archive = useMutation({ mutationFn: () => archiveBackupJob(tenantId, job.id), onSuccess: async () => {
     await Promise.all(['backup-jobs', 'dashboard', 'backup-runs'].map(key => client.invalidateQueries({ queryKey: ['tenant', tenantId, key], refetchType: 'none' })))
@@ -80,13 +83,14 @@ function JobDetail({ job }: { job: BackupJob }) {
       {status && <p className="font-medium"><StatusBadge level={jobStatusLevel[status]}>{jobStatusLabel(status, lastRun.data?.attempts.at(-1)?.progressPercent)}</StatusBadge></p>}
       {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
     </div>
+    <PlanAccessNotice access={access} />
     {(health.isError || timeline.isError || agents.isError || successes.isError) && <ErrorNotice title={tx('Sağlık bilgisi alınamadı.')} error={health.error ?? timeline.error ?? agents.error ?? successes.error} />}
     {actionError !== null && (overlap
       ? <Notice title={tx('Zaten sürüyor')} action={<Link className={linkClass} to={`${base}/backup-runs/${overlap}`}>{tx('Süren denemeyi aç')}</Link>}>{tx('Başka bir yedekleme denemesi sürdüğü için yenisi başlatılmadı.')}</Notice>
       : <ErrorNotice title={tx('İşlem tamamlanamadı')} error={actionError} />)}
     {startedRun && !(job.lastRun?.id === startedRun && !active) && <Notice tone="success" title={tx('Yedekleme denemesi başlatıldı')}><Link className={linkClass} to={`${base}/backup-runs/${startedRun}`}>{tx('Denemeyi aç')}</Link></Notice>}
     <div className="flex flex-wrap gap-2">
-      {large && <Button disabled={run.isPending || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id).then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>}
+      {large && <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id).then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>}
       {large && job.schedule && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
       {offline && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/agents/${job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
       {!offline && reasons.includes('capacity_critical') && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}

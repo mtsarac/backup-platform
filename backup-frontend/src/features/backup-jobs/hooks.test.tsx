@@ -7,14 +7,23 @@ import { saveBackupJob, startJobRun } from './api'
 import { pendingKeys } from '@/lib/idempotency-key'
 import type { BackupRun } from '@/features/backups/types'
 import { makeRun } from '@/features/backups/test-data'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
 vi.mock('./api', () => ({ startJobRun: vi.fn(), getBackupJob: vi.fn(), getBackupJobs: vi.fn(), getOccurrences: vi.fn(), saveBackupJob: vi.fn(), setJobEnabled: vi.fn() }))
+vi.mock('@/features/storage/api')
+let cache: QueryClient
 function wrapper({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+  return <QueryClientProvider client={cache}>{children}</QueryClientProvider>
 }
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
+  cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  cache.setQueryData(['tenant', 'tenant-a', 'storage-quota'], makeTenantQuota())
+})
 describe('manuel çalıştırma', () => {
   it('eşzamanlı ikinci tıklamayı engeller', async () => {
     let resolve!: (value: BackupRun) => void
@@ -39,6 +48,13 @@ describe('manuel çalıştırma', () => {
     expect(calls[0]![2]!).toBe(calls[1]![2]!)
     await act(async () => { await result.current.run('job-a') })
     expect(vi.mocked(startJobRun).mock.calls[2]![2]!).not.toBe(calls[0]![2]!)
+  })
+  it('plan yokken çalıştırma isteği göndermez', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+    cache.setQueryData(['tenant', 'tenant-a', 'storage-quota'], noPlanQuota())
+    const { result } = renderHook(useRunBackupJob, { wrapper })
+    await act(async () => { await expect(result.current.run('job-a')).resolves.toBeUndefined() })
+    expect(startJobRun).not.toHaveBeenCalled()
   })
 })
 describe('job oluşturma', () => {

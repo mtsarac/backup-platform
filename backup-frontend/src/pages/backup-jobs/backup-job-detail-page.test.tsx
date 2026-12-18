@@ -19,6 +19,8 @@ import { ApiError } from '@/lib/api/client'
 import type { Agent } from '@/features/agents/types'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import type { BackupJobHealth } from '@/features/backup-jobs/health'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
 const job = savedJob
 const other = { ...job, id: 'job-b', name: 'Satış', configuration: { ...job.configuration, database: 'CRM' } } as BackupJob
@@ -40,6 +42,7 @@ vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
 vi.mock('@/features/backups/api')
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn().mockResolvedValue([]) }))
 
 const agent = (connectivity: Agent['connectivity']) => [{ agentId: 'agent-a', connectivity }] as Agent[]
@@ -51,9 +54,14 @@ function mount(url: string | { pathname: string; state?: unknown } = '/tenants/t
   ], { initialEntries: [url] })
   return render(<QueryClientProvider client={cache}><RouterProvider router={router} /></QueryClientProvider>)
 }
+async function startButton() {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeEnabled())
+  return screen.getByRole('button', { name: 'Şimdi yedekle' })
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackupJobs).mockResolvedValue([job, other])
   vi.mocked(getBackupJobHealth).mockResolvedValue(healthyJobHealth)
   vi.mocked(getHealthTimeline).mockResolvedValue({ timeZone: 'UTC', jobs: [] })
@@ -125,7 +133,7 @@ it('gives the reason and the matching action when the computer is offline', asyn
 
 it('starts a backup with "Şimdi yedekle" and links to the new attempt; a double click starts one', async () => {
   mount()
-  const button = await screen.findByRole('button', { name: 'Şimdi yedekle' })
+  const button = await startButton()
   fireEvent.click(button, { detail: 1 })
   expect(await screen.findByRole('link', { name: 'Denemeyi aç' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-a')
   fireEvent.click(button, { detail: 2 })
@@ -139,7 +147,7 @@ it.each([
 ])('explains a refused start (%s) in Turkish as a plain inline message without the code', async (code, text) => {
   vi.mocked(startJobRun).mockRejectedValue(new ApiError(409, { error: 'admission_denied', code }))
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Şimdi yedekle' }), { detail: 1 })
+  fireEvent.click(await startButton(), { detail: 1 })
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent(text)
   expect(within(alert).queryByText(code)).toBeNull()
@@ -149,7 +157,7 @@ it.each([
 it('points to the running attempt when another one already runs', async () => {
   vi.mocked(startJobRun).mockRejectedValue(new ApiError(409, { error: 'run_already_active', activeRunId: 'run-x' }))
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Şimdi yedekle' }), { detail: 1 })
+  fireEvent.click(await startButton(), { detail: 1 })
   expect(await screen.findByRole('link', { name: 'Süren denemeyi aç' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-x')
 })
 
@@ -259,7 +267,7 @@ it('shows the success of a manual job whose last run succeeded', async () => {
 it('removes the "started" notice once the started run has finished', async () => {
   const succeededRun = { id: 'run-a', status: 'Succeeded', createdAt: '', startedAt: null, completedAt: null, reasonCode: null }
   mount()
-  const button = await screen.findByRole('button', { name: 'Şimdi yedekle' })
+  const button = await startButton()
   vi.mocked(getBackupJobs).mockResolvedValue([{ ...job, lastRun: succeededRun } as BackupJob, other])
   fireEvent.click(button, { detail: 1 })
   await waitFor(() => expect(startJobRun).toHaveBeenCalledTimes(1))
@@ -270,7 +278,7 @@ it('removes the "started" notice once the started run has finished', async () =>
 it('answers a second start while one runs with a calm notice, not a failure', async () => {
   vi.mocked(startJobRun).mockRejectedValue(new ApiError(409, { error: 'run_already_active', activeRunId: 'run-x' }))
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Şimdi yedekle' }), { detail: 1 })
+  fireEvent.click(await startButton(), { detail: 1 })
   const link = await screen.findByRole('link', { name: 'Süren denemeyi aç' })
   const notice = link.closest('[role=status]') as HTMLElement
   expect(notice).toHaveTextContent('Zaten sürüyor')
@@ -289,11 +297,29 @@ it('follows a started run to its end without a reload', async () => {
     mount()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Güncel'))
     vi.mocked(getBackupJobs).mockResolvedValue([runningJob, other])
-    fireEvent.click(screen.getByRole('button', { name: 'Şimdi yedekle' }), { detail: 1 })
+    fireEvent.click(await startButton(), { detail: 1 })
     await waitFor(() => expect(document.body).toHaveTextContent('Çalışıyor'))
     vi.mocked(getBackupJobs).mockResolvedValue([finished, other])
     await act(async () => { await vi.advanceTimersByTimeAsync(6_000) })
     await waitFor(() => expect(document.body).not.toHaveTextContent('Çalışıyor'))
     expect(document.body).toHaveTextContent('Güncel')
   } finally { vi.useRealTimers() }
+})
+
+it('shows the no-plan notice and never starts a run from the job detail', async () => {
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+  mount()
+  expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
+  const button = await screen.findByRole('button', { name: 'Şimdi yedekle' })
+  expect(button).toBeDisabled()
+  fireEvent.click(button, { detail: 1 })
+  expect(startJobRun).not.toHaveBeenCalled()
+})
+
+it('shows a failed quota request as an error, never as no plan', async () => {
+  vi.mocked(getTenantStorageQuota).mockRejectedValue(new Error('down'))
+  mount()
+  await waitFor(() => expect(screen.getByText('Plan bilgisi alınamadı')).toBeVisible())
+  expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeDisabled()
 })

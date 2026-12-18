@@ -9,6 +9,8 @@ import type { BackupRun, BackupRunPage } from '@/features/backups/types'
 import { BackupDetailPage } from '@/pages/backups/backup-detail-page'
 import { BackupsPage } from '@/pages/backups/backups-page'
 import { failureMessage } from '@/lib/api/failure-messages'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 import { ReplicationBadge, ReplicationSection, ReplicationSummary } from './replication'
 
 const state = vi.hoisted(() => ({
@@ -17,6 +19,7 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('@tanstack/react-query', async importOriginal => ({ ...await importOriginal<typeof import('@tanstack/react-query')>(), useQueryClient: () => ({ refetchQueries: vi.fn() }) }))
 vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/client')>(), apiRequest: vi.fn().mockResolvedValue([]) }))
+vi.mock('@/features/storage/api')
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backups/hooks', () => ({
   useBackup: () => ({ data: state.run, isPending: false, error: null }),
@@ -45,6 +48,7 @@ function renderDetail() {
 }
 
 beforeEach(() => {
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   state.run = undefined
   state.page = undefined
 })
@@ -119,7 +123,7 @@ describe('replication compliance rendering', () => {
 
   it('the run list leaves the replication verdict to the run page', () => {
     state.page = { items: [makeRun({ status: 'Succeeded', replication: healthOf('InsufficientReplicas', 1) })], totalCount: 1, page: 1, pageSize: 25 }
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><BackupsPage /></MemoryRouter></QueryClientProvider>)
     expect(screen.getAllByText('Başarılı').length).toBeGreaterThan(0)
     expect(screen.queryByText("Doğrulanmış kopya sayısı yetersiz")).not.toBeInTheDocument()
   })

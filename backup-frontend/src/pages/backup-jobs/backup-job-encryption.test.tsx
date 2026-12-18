@@ -10,11 +10,14 @@ import type { BackupJob } from '@/features/backup-jobs/types'
 import { ApiError } from '@/lib/api/client'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
 vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online' }]) }))
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJobs: vi.fn(), startJobRun: vi.fn(), getHealthTimeline: vi.fn().mockResolvedValue({ jobs: [] }) }))
 vi.mock('@/features/backups/api', () => ({ getBackups: vi.fn().mockResolvedValue({ items: [], totalCount: 1, page: 1, pageSize: 1 }), getBackup: vi.fn() }))
 vi.mock('@/features/dashboard/api', () => ({ getHealthSummary: vi.fn().mockResolvedValue({ totalJobs: 0, state: null, jobs: [] }) }))
@@ -37,6 +40,7 @@ function renderWizard(route = '/tenants/tenant-a/backup-jobs/new') {
 const next = (times = 1) => { for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name: 'İleri' })) }
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
   vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))

@@ -4,6 +4,7 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { ApiError } from '@/lib/api/client'
 import { isUncertainError, pendingKeys } from '@/lib/idempotency-key'
 import { getBackupJob, getBackupJobs, getOccurrences, saveBackupJob, setJobEnabled, startJobRun } from './api'
+import { usePlanAccess } from '@/features/subscription/plan-access'
 import { isActiveRun } from '@/features/backups/presentation'
 import type { BackupJob, BackupJobInput } from './types'
 
@@ -73,9 +74,12 @@ export function useToggleBackupJob() {
 export function useRunBackupJob() {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
+  const access = usePlanAccess()
+  const blocked = access.status !== 'ready'
   const actions = useRef(new Map<string, { key: string; pending: boolean }>())
   const mutation = useMutation({ mutationFn: ({ id, key }: { id: string; key: string }) => startJobRun(tenantId, id, key), retry: false, onSuccess: invalidate })
   const run = async (id: string) => {
+    if (blocked) return undefined
     const actionId = `${tenantId}/${id}`
     const previous = actions.current.get(actionId)
     if (previous?.pending) return undefined
@@ -91,5 +95,5 @@ export function useRunBackupJob() {
       throw error
     } finally { action.pending = false }
   }
-  return { ...mutation, run }
+  return { ...mutation, run, blocked }
 }

@@ -6,6 +6,7 @@ import { QueryState } from '@/components/data/query-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { useDiscoveryInstance } from '@/features/discovery/hooks'
 import { selectableNames } from '@/features/discovery/job-prefill'
+import { PlanGate } from '@/features/subscription/plan-access-notice'
 import type { JobDraft } from '@/features/backup-jobs/job-form-values'
 import { JobWizard } from '@/features/backup-jobs/job-wizard'
 
@@ -25,6 +26,6 @@ export function BackupJobWizardPage() {
   </>
   return <div className="space-y-6">
     <PageHeader crumbs={[{ label: tx('Yedekleme işleri'), to: `/tenants/${tenantId}/backup-jobs` }, { label: tx('Yeni iş') }]} title={tx('Yeni yedekleme işi')} description={tx("Kaynak, depolama, zamanlama ve koruma ayarlarını adım adım belirleyin.")} />
-    {body}
+    <PlanGate>{body}</PlanGate>
   </div>
 }

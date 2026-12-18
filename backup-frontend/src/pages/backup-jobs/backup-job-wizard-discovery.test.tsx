@@ -9,6 +9,8 @@ import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances } from 
 import { makeDetail, makeInstance, makeStatus } from '@/features/discovery/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 import { ApiError } from '@/lib/api/client'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
 
@@ -16,6 +18,7 @@ const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
 vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported' }] }]) }))
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/discovery/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJob: vi.fn(), getBackupJobHealth: vi.fn(), getBackupJobs: vi.fn(), getOccurrences: vi.fn(), startJobRun: vi.fn(), setJobEnabled: vi.fn() }))
 
@@ -32,6 +35,7 @@ async function toSummary() {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
   vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus()] })

@@ -13,11 +13,14 @@ import { getAgents } from '@/features/agents/api'
 import { axeViolations } from '@/test/axe'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { setViewport } from '@/test/viewport'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
 vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', platform: 'Windows', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }]) }))
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJobs: vi.fn(), startJobRun: vi.fn() }))
 vi.mock('@/features/file-browsing/file-tree-picker', () => ({
   FileTreePicker: ({ reference, onReferenceChange, selectedPaths, onSelectedChange }: { reference: string; onReferenceChange: (value: string) => void; selectedPaths: readonly string[]; onSelectedChange: (paths: string[]) => void }) =>
@@ -100,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   access.tenantId = 'tenant-a'
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
 })
 describe('iş formu', () => {
@@ -433,7 +437,7 @@ describe('iş formu', () => {
     vi.mocked(getTenantProviders).mockResolvedValue({ items: [catalog[0]!] })
     rerender(page(cache))
     expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
-    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
+    expect(await screen.findByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
     await reach(1)
     await waitFor(() => expect(screen.getByLabelText('Depolama bağlantısı')).toBeEnabled())
     expect((screen.getByLabelText('Depolama bağlantısı') as HTMLInputElement).value).toContain('B Local')
@@ -478,7 +482,7 @@ describe('adım adım sihirbaz', () => {
   })
   it('starts a new job from discovery: only the backup type first, then the name and computer, then the ranked choice', async () => {
     renderPage()
-    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
+    expect(await screen.findByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
     expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByLabelText('İş adı')).toBeInTheDocument()
@@ -652,7 +656,7 @@ describe('adım adım sihirbaz', () => {
   })
   it('reveals the source step one card at a time and moves focus with each reveal', async () => {
     renderPage()
-    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
+    expect(await screen.findByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
     expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /^Veritabanı/ }))
     expect(await screen.findByLabelText('İş adı')).toBeInTheDocument()
@@ -709,7 +713,7 @@ describe('adım adım sihirbaz', () => {
     act(() => changeLanguage('en'))
     try {
       renderPage()
-      expect(screen.getByRole('heading', { name: 'What are we backing up?' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'What are we backing up?' })).toBeInTheDocument()
       fireEvent.click(screen.getByRole('radio', { name: /^Database/ }))
       expect(await screen.findByRole('heading', { name: 'Backup job and computer' })).toBeInTheDocument()
       await waitFor(() => expect(screen.getByRole('heading', { name: 'Which database should we back up?' })).toBeInTheDocument())
@@ -742,7 +746,7 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
   it('does not warn before anything was entered and leaves without asking', async () => {
     renderPage()
     expect(unload()).toBe(false)
-    fireEvent.click(screen.getByRole('link', { name: 'Vazgeç' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Vazgeç' }))
     expect(await screen.findByText('Job listesi')).toBeInTheDocument()
   })
   it('warns the browser once data was entered in the wizard, and asks before cancelling', async () => {
@@ -798,7 +802,7 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
   })
   it.each(['/tenants/tenant-a/backup-jobs/new'])('allows clean internal navigation from %s without confirmation', async route => {
     renderPage(route)
-    expect(screen.getByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
+    expect(await screen.findByRole('radiogroup', { name: 'Yedek türü' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Computers' }))
     expect(await screen.findByText('Computer list')).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -828,5 +832,28 @@ describe('kaydedilmemiş değişiklik uyarısı', () => {
     expect(unload()).toBe(true)
     fireEvent.click(screen.getByRole('link', { name: 'Computers' }))
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+  })
+})
+
+describe('plan access', () => {
+  it('shows the no-plan notice instead of the form on a direct visit', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+    renderPage()
+    expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
+    expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
+  })
+
+  it('shows a loading notice while the quota is pending', async () => {
+    vi.mocked(getTenantStorageQuota).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(await screen.findByText('Plan bilgisi yükleniyor')).toBeVisible()
+    expect(screen.queryByLabelText('İş adı')).not.toBeInTheDocument()
+  })
+
+  it('shows a failed quota request as an error, never as no plan', async () => {
+    vi.mocked(getTenantStorageQuota).mockRejectedValue(new Error('down'))
+    renderPage()
+    expect(await screen.findByText('Plan bilgisi alınamadı')).toBeVisible()
+    expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
   })
 })

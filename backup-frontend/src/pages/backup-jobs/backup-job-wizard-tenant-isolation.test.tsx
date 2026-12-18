@@ -11,10 +11,13 @@ import { getTenantConnections, getTenantProviders } from '@/features/storage-con
 import { storageConnectionKeys } from '@/features/storage-connections/hooks'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import type { ConnectionView } from '@/features/storage-connections/types'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
 
 vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online' }]) }))
 vi.mock('@/features/storage-connections/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/backup-jobs/api', () => ({ getBackupJob: vi.fn(), getBackupJobHealth: vi.fn(), getOccurrences: vi.fn(), saveBackupJob: vi.fn() }))
 
 async function reachStorage(name: string) {
@@ -42,7 +45,7 @@ function mount(cache: QueryClient) {
   return render(<QueryClientProvider client={cache}><AuthContext.Provider value={{ user: { userId: 'user', displayName: 'User', role: 'UserAdmin', isPlatformAdmin: false }, tenants, isAuthenticated: true, isLoading: false, error: null, sessionExpired: false, login: vi.fn(), completeSecondFactor: vi.fn(), logout: vi.fn(), clearAuth: vi.fn(), refresh: vi.fn() }}><RouterProvider router={router} /></AuthContext.Provider></QueryClientProvider>)
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota()) })
 describe('job connection picker tenant lifecycle', () => {
   it.each(['Switch tenant', 'Direct navigation'])('with %s cancels old requests, removes connection/provider/job caches and remounts the form', async action => {
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })

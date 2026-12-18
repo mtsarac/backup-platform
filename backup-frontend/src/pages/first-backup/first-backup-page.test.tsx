@@ -14,6 +14,8 @@ import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescan
 import { makeDatabase, makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 import { useLocation } from 'react-router-dom'
 import { FirstBackupPage } from './first-backup-page'
 
@@ -23,6 +25,7 @@ vi.mock('@/features/agents/api')
 vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/backups/api')
 vi.mock('@/features/restores/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/discovery/api')
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/file-browsing/file-tree-picker', () => ({
@@ -44,12 +47,13 @@ function mount(seed?: (client: QueryClient) => void) {
     <Route path="/tenants/:tenantId/agents/databases" element={<LocationState />} />
   </>), { initialEntries: ['/tenants/tenant-a/first-backup'] })
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
-  return router
+  return { router, client }
 }
 const detail = makeDetail({ databases: [makeDatabase({ name: 'Muhasebe' }), makeDatabase({ name: 'CRM' }), makeDatabase({ name: 'master', isSystem: true })] })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, connectivity: 'online', capabilities: [...supportedAgent.capabilities, { identifier: 'file-system.browse', support: 'Supported' }] }] as never)
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })
@@ -293,4 +297,39 @@ describe('first backup flow', () => {
     })
   })
 
+})
+
+describe('plan access', () => {
+  it('shows the no-plan notice instead of the wizard on a direct visit and starts nothing', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+    mount()
+    expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
+    expect(screen.queryByRole('radio', { name: /^Veritabanı/ })).not.toBeInTheDocument()
+    expect(saveBackupJob).not.toHaveBeenCalled()
+    expect(startJobRun).not.toHaveBeenCalled()
+  })
+
+  it('shows a loading notice, not the wizard, while the quota is pending', async () => {
+    vi.mocked(getTenantStorageQuota).mockReturnValue(new Promise(() => {}))
+    mount()
+    expect(await screen.findByText('Plan bilgisi yükleniyor')).toBeVisible()
+    expect(screen.queryByRole('radio', { name: /^Veritabanı/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a failed quota request as an error, never as no plan', async () => {
+    vi.mocked(getTenantStorageQuota).mockRejectedValue(new Error('down'))
+    mount()
+    expect(await screen.findByText('Plan bilgisi alınamadı')).toBeVisible()
+    expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /^Veritabanı/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the wizard right after a plan is assigned, without a reload', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+    const { client } = mount()
+    await screen.findByText('Bu çalışma alanına plan atanmadı')
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
+    await act(async () => { await client.invalidateQueries({ queryKey: ['tenant', 'tenant-a', 'storage-quota'] }) })
+    expect(await screen.findByRole('radio', { name: /^Veritabanı/ })).toBeInTheDocument()
+  })
 })
