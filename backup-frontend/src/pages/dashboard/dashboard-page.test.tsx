@@ -21,6 +21,7 @@ import { getTenantStorageQuota } from '@/features/storage/api'
 import type { Agent } from '@/features/agents/types'
 import type { TenantQuota } from '@/features/storage/types'
 import { DashboardPage } from './dashboard-page'
+import { assignedPlan } from '@/features/storage/test-data'
 import { makeDashboard, makeHealthSummary } from '@/features/dashboard/test-data'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a', tenant: { name: 'Tenant A' } }) }))
@@ -42,7 +43,7 @@ const agent = (connectivity: Agent['connectivity'], agentId = 'agent-a') => ({ a
 const day = (index: number, status: string, attemptCount = status === 'Succeeded' ? 1 : 0) => ({ date: `2026-11-${String(index + 1).padStart(2, '0')}`, status, attemptCount })
 const strip = (...overrides: [number, string, number?][]) => Array.from({ length: 14 }, (_, index) => { const hit = overrides.find(([at]) => at === index); return hit ? day(index, hit[1]!, hit[2]!) : day(index, 'NoBackup') })
 const succeeded = strip([13, 'Succeeded'])
-const quota = (patch: Partial<TenantQuota> = {}) => ({ limitBytes: null, unlimited: true, usedBytes: 0, reservedBytes: 0, remainingBytes: null, state: 'Unlimited', ...patch }) as TenantQuota
+const quota = (patch: Partial<TenantQuota> = {}) => ({ limitBytes: null, unlimited: true, usedBytes: 0, reservedBytes: 0, remainingBytes: null, state: 'Unlimited', plan: assignedPlan, ...patch }) as TenantQuota
 const page = (items: BackupRun[], totalCount = items.length) => ({ items, totalCount, page: 1, pageSize: 1 })
 
 let jobs: BackupJob[]
@@ -52,7 +53,7 @@ let noSuccess: Set<string>
 
 function mount() {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={cache}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>)
+  return { ...render(<QueryClientProvider client={cache}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>), cache }
 }
 const row = async (name: string) => within(await screen.findByRole('region', { name: 'Ofis' })).getByRole('link', { name }).closest('tr')!
 
@@ -522,5 +523,42 @@ describe('shared patterns and mobile', () => {
     const result = await axe.run(view.container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     changeLanguage('tr')
     expect(result.violations.map(v => v.id)).toEqual([])
+  })
+})
+
+describe('plan access', () => {
+  const failing = () => {
+    jobs = [makeJob('job-a', 'Muhasebe')]
+    healths = [health('job-a', 'backup_stale')]
+  }
+
+  it('shows the no-plan notice and never starts a run from the band', async () => {
+    failing()
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(quota({ plan: null }))
+    mount()
+    expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
+    const button = await screen.findByRole('button', { name: 'Şimdi yedekle' })
+    expect(button).toBeDisabled()
+    await userEvent.click(button)
+    expect(startJobRun).not.toHaveBeenCalled()
+  })
+
+  it('shows a failed quota request as an error, never as no plan', async () => {
+    failing()
+    vi.mocked(getTenantStorageQuota).mockRejectedValue(new Error('down'))
+    mount()
+    await waitFor(() => expect(screen.getByText('Plan bilgisi alınamadı')).toBeVisible())
+    expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Şimdi yedekle' })).toBeDisabled()
+  })
+
+  it('enables the run again right after a plan is assigned, without a reload', async () => {
+    failing()
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(quota({ plan: null }))
+    const view = mount()
+    expect(await screen.findByRole('button', { name: 'Şimdi yedekle' })).toBeDisabled()
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(quota())
+    await act(async () => { await view.cache.invalidateQueries({ queryKey: ['tenant', 'tenant-a', 'storage-quota'] }) })
+    expect(await screen.findByRole('button', { name: 'Şimdi yedekle' })).toBeEnabled()
   })
 })

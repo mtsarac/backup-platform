@@ -25,6 +25,8 @@ import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { restoreStatuses } from '@/features/restores/presentation'
 import { statusLabel } from '@/lib/status'
+import { usePlanAccess } from '@/features/subscription/plan-access'
+import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
 
 const listConfig = {
   search: true,
@@ -35,6 +37,7 @@ const listConfig = {
 export function BackupsPage() {
   useLanguage()
   const { tenantId } = useTenant()
+  const access = usePlanAccess()
   const state = useListState(listConfig)
   const { id } = useParams()
   const [selected, setSelected] = useState<HistoryEntry | null>(null)
@@ -95,6 +98,7 @@ export function BackupsPage() {
 
   return (
     <div className="space-y-6">
+      <PlanAccessNotice access={access} />
       <div className={id ? 'grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : undefined}>
       <div className={`min-w-0 space-y-6 ${id ? 'hidden md:block' : ''}`}>
       {filterError && <ErrorNotice title={tx("Filtre seçenekleri yüklenemedi")} error={filterError} />}

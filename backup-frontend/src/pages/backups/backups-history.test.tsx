@@ -13,6 +13,8 @@ import type { BackupRun, BackupRunFilters } from '@/features/backups/types'
 import type { RestoreFilters, RestoreView } from '@/features/restores/types'
 import { changeLanguage } from '@/lib/i18n/runtime'
 import { fetchPagePrefix } from '@/features/backups/history'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 import { BackupsPage } from './backups-page'
 
 const render = (ui: ReactElement) => baseRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
@@ -29,6 +31,7 @@ vi.mock('@/features/backups/api', () => ({ getBackups: async (_tenant: string, f
 vi.mock('@/features/restores/api', () => ({ getRestores: async (_tenant: string, filters: RestoreFilters) => { state.restoreFilters.push(filters); const page = filters.page ?? 1, size = filters.pageSize ?? 25; return { items: state.restores.slice((page - 1) * size, page * size), totalCount: state.restores.length, page, pageSize: size } } }))
 vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [{ id: 'job-id', name: 'Günlük SQL yedeği' }], isPending: false, error: null }) }))
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [{ agentId: 'agent-id', hostName: 'SQL ajanı' }], isPending: false, error: null }) }))
+vi.mock('@/features/storage/api')
 vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => <p>detail page</p> }))
 vi.mock('@/pages/artifacts/artifact-detail-page', () => ({ ArtifactDetail: ({ id }: { id: string }) => <p>artifact block {id} destinations verification download share</p> }))
 vi.mock('@/features/restores/source-backup', () => ({
@@ -68,6 +71,7 @@ function succeededRun() {
 }
 
 beforeEach(() => {
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   setFeatureFlags({ sizeAnomaly: true })
   setViewport(true)
   state.runFilters = []
@@ -120,6 +124,15 @@ describe('backup history list', () => {
     expect(within(dialog).getByText('SQL ajanı')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Geri yükle' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new/restore')
     expect(within(dialog).getByRole('link', { name: /aç/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new')
+  })
+
+  it('keeps listing and restoring an existing backup when no plan is assigned', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
+    await userEvent.click(await screen.findByRole('button', { name: 'Günlük SQL yedeği' }))
+    const dialog = await screen.findByRole('dialog', { name: /Günlük SQL yedeği/ })
+    expect(within(dialog).getByRole('link', { name: 'Geri yükle' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-new/restore')
   })
 
   it('shows the failure reason in the sheet for a failed backup', async () => {

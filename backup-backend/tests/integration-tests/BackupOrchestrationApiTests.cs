@@ -44,6 +44,26 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task StartingARunWithoutAPlanIsRejectedByTheApiAndStartsNothing()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(setup));
+        var root = $"/api/tenants/{setup.Tenant.Id.Value}";
+        using var create = await setup.Admin.SendAsync(HttpMethod.Post, root + "/backup-jobs", Job(agent.AgentId));
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var jobId = AgentWorld.ReadJson(create).GetProperty("id").GetGuid();
+
+        using var run = await StartAsync(setup.Admin, root, jobId, "no-plan");
+
+        Assert.Equal(HttpStatusCode.Conflict, run.StatusCode);
+        var error = AgentWorld.ReadJson(run);
+        Assert.Equal(("admission_denied", "subscription_required"), (error.GetProperty("error").GetString(), error.GetProperty("code").GetString()));
+        using var list = await setup.Admin.GetAsync(root + $"/backup-jobs/{jobId}/runs");
+        Assert.Empty(AgentWorld.ReadJson(list).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task ManualStartIsIdempotentAndPendingCancellationPreventsClaim()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);

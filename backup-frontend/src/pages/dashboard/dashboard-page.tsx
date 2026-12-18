@@ -21,6 +21,8 @@ import { jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-statu
 import { type Badge, type Band, countRows, formatDay, headerBadge, lastSucceededDay, pickBand, type ProtectionRow } from '@/features/dashboard/protection'
 import type { BackupRun } from '@/features/backups/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
+import { usePlanAccess } from '@/features/subscription/plan-access'
+import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
 import { failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
@@ -58,7 +60,7 @@ function AttentionBand({ band, base }: { band: Band; base: string }) {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 font-medium text-foreground">{band.text}</p>
       <div className="flex flex-wrap items-center gap-2">
-        {action === 'runNow' && <Button className={mutating} disabled={run.isPending} onClick={() => { setError(null); void run.run(row.job.id).then(result => { if (result) setStarted(result.id) }).catch(setError) }}>{tx('Şimdi yedekle')}</Button>}
+        {action === 'runNow' && <Button className={mutating} disabled={run.isPending || run.blocked} onClick={() => { setError(null); void run.run(row.job.id).then(result => { if (result) setStarted(result.id) }).catch(setError) }}>{tx('Şimdi yedekle')}</Button>}
         {action === 'checkComputer' && <Link className={buttonVariants({ className: mutating })} to={`${base}/agents/${row.job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
         {action === 'manageStorage' && <Link className={buttonVariants({ className: mutating })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
         {action === 'retryRestore' && row.lastSuccessId && <Link className={buttonVariants({ className: mutating })} to={`${base}/backup-runs/${row.lastSuccessId}/restore`}>{tx('Yeniden dene')}</Link>}
@@ -186,6 +188,7 @@ export function DashboardPage() {
   const { tenantId } = useTenant()
   const base = `/tenants/${tenantId}`
   const p = useProtection(tenantId)
+  const access = usePlanAccess()
   const counts = countRows(p.rows)
   const badge = badgeView[headerBadge(p.rows)]()
   const band = pickBand(p.rows)
@@ -198,6 +201,7 @@ export function DashboardPage() {
         <Link className={buttonVariants({ variant: 'outline', className: mutating })} to={`${base}/backup-runs?status=Succeeded`}>{tx('Geri yükle')}</Link>
         <Link className={buttonVariants({ className: mutating })} to={`${base}/backup-jobs/new`}><Plus aria-hidden="true" className="size-4" />{tx('Yedekleme işi oluştur')}</Link>
       </>} />
+    <PlanAccessNotice access={access} />
     <QueryState isPending={p.isPending} error={p.error} onRetry={p.refetch}>
       <div className="space-y-6">
         {band && <AttentionBand band={band} base={base} />}

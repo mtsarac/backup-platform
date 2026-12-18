@@ -11,6 +11,8 @@ import { makeDatabase, makeDetail, makeStatus, supportedAgent } from '@/features
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection, makeManaged } from '@/features/storage-connections/test-fixtures'
 import { ApiError } from '@/lib/api/client'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 import { BackupJobWizardPage } from '@/pages/backup-jobs/backup-job-wizard-page'
 import { InstanceDetailPage } from './instance-detail-page'
 import { axeViolations } from '@/test/axe'
@@ -21,6 +23,7 @@ vi.mock('@/features/discovery/api')
 vi.mock('@/features/agents/api')
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/backup-jobs/api')
+vi.mock('@/features/storage/api')
 
 function mount() {
   const router = createMemoryRouter(createRoutesFromElements(<>
@@ -31,6 +34,7 @@ function mount() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, connectivity: 'online' }] as never)
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [makeStatus()] })
   vi.mocked(getDiscoveryInstance).mockResolvedValue(makeDetail())
   vi.mocked(saveDiscoveryCredential).mockResolvedValue(makeDetail())

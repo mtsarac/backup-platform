@@ -14,10 +14,13 @@ import type { BackupRunFilters } from '@/features/backups/types'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { BackupsPage } from './backups-page'
 import { pickDay } from '@/test/pick-day'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota } from '@/features/storage/test-data'
 
 vi.mock('@/features/backups/api')
 vi.mock('@/features/backup-jobs/api')
 vi.mock('@/features/agents/api')
+vi.mock('@/features/storage/api')
 vi.mock('@/features/restores/api', () => ({ getRestores: vi.fn(() => Promise.resolve({ items: [], totalCount: 0, page: 1, pageSize: 25 })) }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 
@@ -42,6 +45,7 @@ function NavButtons() {
 
 beforeEach(() => {
   total = 31
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getBackups).mockImplementation((_tenant, filters) => answer(filters ?? {}))
   vi.mocked(getBackupJobs).mockResolvedValue([])
   vi.mocked(getAgents).mockResolvedValue([])

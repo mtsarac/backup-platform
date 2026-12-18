@@ -11,6 +11,7 @@ import type { CreatedJob } from '@/features/backup-jobs/use-job-form'
 import { awaitingCapabilities, CAPABILITY_POLL_MS } from '@/features/first-backup/first-backup-model'
 import { ComputerStep } from '@/features/first-backup/computer-step'
 import { ProgressStep } from '@/features/first-backup/progress-step'
+import { PlanGate } from '@/features/subscription/plan-access-notice'
 import { useTenant } from '@/features/tenancy/use-tenant'
 
 export function FirstBackupPage() {
@@ -24,14 +25,16 @@ export function FirstBackupPage() {
   const current = needComputer ? 0 : created ? 5 : wizardStep + 1
   return <div className="space-y-6">
     <PageHeader crumbs={[{ label: tx('Ana sayfa'), to: base }, { label: tx('İlk yedek') }]} title={tx('İlk yedeğinizi alın')} description={tx('Bilgisayarınızı seçin, yedeklenecek veriyi işaretleyin ve başlayın.')} />
-    <Stepper steps={[tx('Bilgisayar'), tx('Kaynak'), tx('Depolama'), tx('Zamanlama ve Koruma'), tx('Özet'), tx('İlk yedek')]} current={current} />
-    <QueryState isPending={agents.isPending} error={agents.error}>
-      {needComputer
-        ? <ComputerStep tenantId={tenantId} onOnline={() => { void agents.refetch() }} />
-        : created
-          ? <FirstBackupRun jobs={created} base={base} />
-          : <JobWizard key={`${tenantId}:first-backup`} firstBackup showStepper={false} stepIndex={wizardStep} onStepIndexChange={setWizardStep} onSaved={jobs => setCreated(jobs)} />}
-    </QueryState>
+    <PlanGate>
+      <Stepper steps={[tx('Bilgisayar'), tx('Kaynak'), tx('Depolama'), tx('Zamanlama ve Koruma'), tx('Özet'), tx('İlk yedek')]} current={current} />
+      <QueryState isPending={agents.isPending} error={agents.error}>
+        {needComputer
+          ? <ComputerStep tenantId={tenantId} onOnline={() => { void agents.refetch() }} />
+          : created
+            ? <FirstBackupRun jobs={created} base={base} />
+            : <JobWizard key={`${tenantId}:first-backup`} firstBackup showStepper={false} stepIndex={wizardStep} onStepIndexChange={setWizardStep} onSaved={jobs => setCreated(jobs)} />}
+      </QueryState>
+    </PlanGate>
   </div>
 }
 

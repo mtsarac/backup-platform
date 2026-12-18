@@ -1,7 +1,9 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
-import { render } from '@/test/render'
+import { render as baseRender } from '@/test/render'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
 import { searchFor } from '@/test/search'
 import { pickDay } from '@/test/pick-day'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
@@ -13,11 +15,14 @@ import { makeRun } from '@/features/backups/test-data'
 import { dateFilterInstant } from '@/features/backups/presentation'
 import type { BackupRunFilters, BackupRunPage } from '@/features/backups/types'
 import { BackupsPage } from './backups-page'
+import { getTenantStorageQuota } from '@/features/storage/api'
+import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
 const pick = async (name: string, option: string) => {
   await userEvent.click(screen.getAllByRole('button', { name: new RegExp(`^${name}`) })[0]!)
   await userEvent.click(await screen.findByRole('button', { name: option }))
 }
+const render = (ui: ReactElement) => baseRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 
 
 const state = vi.hoisted(() => ({
@@ -30,8 +35,10 @@ vi.mock('@/features/backups/use-history-page', () => ({ useHistoryPage: (args: {
 vi.mock('@/features/backup-jobs/hooks', () => ({ useBackupJobs: () => ({ data: [{ id: 'job-id', name: 'Günlük SQL yedeği' }, { id: 'old-job', name: 'Eski iş', archivedAt: '2026-10-01T00:00:00Z' }], isPending: false, error: null }) }))
 vi.mock('./backup-detail-page', () => ({ BackupDetailPage: () => { const { id } = useParams(); return <p>detail {id}</p> } }))
 vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [{ agentId: 'agent-id', hostName: 'SQL ajanı' }], isPending: false, error: null }) }))
+vi.mock('@/features/storage/api')
 
 beforeEach(() => {
+  vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   setFeatureFlags({ sizeAnomaly: true })
   state.filters = []
   state.page = { items: [makeRun()], totalCount: 60, page: 1, pageSize: 25 }
@@ -334,5 +341,21 @@ describe('history side panel', () => {
     mountRun('/backup-runs')
     await userEvent.click(screen.getAllByRole('button', { name: /^İş/ })[0]!)
     expect(await screen.findByRole('button', { name: 'Eski iş (kaldırıldı)' })).toBeInTheDocument()
+  })
+})
+
+describe('plan access', () => {
+  it('shows the no-plan notice but still lists and opens existing backups', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(noPlanQuota())
+    render(<MemoryRouter initialEntries={['/backup-runs/run-id']}><Routes><Route path="/backup-runs/:id" element={<BackupsPage />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('Bu çalışma alanına plan atanmadı')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Yedekleme denemesi' })).toHaveTextContent('detail run-id')
+  })
+
+  it('shows a failed quota request as an error, never as no plan', async () => {
+    vi.mocked(getTenantStorageQuota).mockRejectedValue(new Error('down'))
+    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
+    expect(await screen.findByText('Plan bilgisi alınamadı')).toBeVisible()
+    expect(screen.queryByText('Bu çalışma alanına plan atanmadı')).not.toBeInTheDocument()
   })
 })
