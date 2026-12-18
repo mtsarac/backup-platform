@@ -271,7 +271,8 @@ describe('cards', () => {
     mount()
     const card = (await screen.findByRole('heading', { name: 'Depolama' })).closest('section')!
     expect(await within(card).findByRole('progressbar', { name: 'Kota kullanımı' })).toHaveAttribute('aria-valuenow', '50')
-    expect(within(card).getByText('Kota: 10 GB')).toBeVisible()
+    expect(within(card).getByText('5 GB / 10 GB')).toBeVisible()
+    expect(within(card).getByText('Plan: Standart')).toBeVisible()
     expect(within(card).getByRole('link', { name: 'Yönet' })).toHaveAttribute('href', '/tenants/tenant-a/storage')
   })
 })

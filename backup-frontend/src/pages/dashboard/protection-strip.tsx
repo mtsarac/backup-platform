@@ -21,19 +21,20 @@ function Mark({ status }: { status: string }) {
   </span>
 }
 
+export function ProtectionLegend() {
+  return <ul aria-label={tx('Gösterim')} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    {legend.map(status => <li key={status} className="flex items-center gap-1"><Mark status={status} />{dayWord(status)}</li>)}
+  </ul>
+}
+
 export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: string }) {
-  return <div className="space-y-1">
-    <ul aria-label={tx('Son 14 gün · {0}', { '0': jobName })} className="flex max-w-full flex-wrap gap-0.5 sm:gap-1">
-      {days.map(day => {
-        const cell = cells[day.status] ?? cells.NoBackup!
-        const Icon = cell.icon
-        return <li key={day.date} aria-label={dayLabel(day)} className={cn('flex size-5 items-center justify-center rounded-sm border border-border pointer-coarse:size-11', cell.className)}>
-          {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
-        </li>
-      })}
-    </ul>
-    <ul aria-label={tx('Gösterim')} className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {legend.map(status => <li key={status} className="flex items-center gap-1"><Mark status={status} />{dayWord(status)}</li>)}
-    </ul>
-  </div>
+  return <ul aria-label={tx('Son 14 gün · {0}', { '0': jobName })} className="flex max-w-full gap-0.5">
+    {days.map(day => {
+      const cell = cells[day.status] ?? cells.NoBackup!
+      const Icon = cell.icon
+      return <li key={day.date} aria-label={dayLabel(day)} className={cn('flex size-4 shrink-0 items-center justify-center rounded-sm border border-border', cell.className)}>
+        {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
+      </li>
+    })}
+  </ul>
 }

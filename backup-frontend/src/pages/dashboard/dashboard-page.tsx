@@ -18,7 +18,7 @@ import { Section } from '@/components/ui/section'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useRunBackupJob } from '@/features/backup-jobs/hooks'
 import { jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
-import { type Badge, type Band, countRows, formatDay, headerBadge, lastSucceededDay, pickBand, type ProtectionRow } from '@/features/dashboard/protection'
+import { type Badge, type Band, countRows, headerBadge, pickBand, type ProtectionRow } from '@/features/dashboard/protection'
 import { getBackups } from '@/features/backups/api'
 import { backupQueryKeys } from '@/features/backups/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
@@ -28,7 +28,7 @@ import { failureMessage } from '@/lib/api/failure-messages'
 import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
-import { ProtectionStrip } from './protection-strip'
+import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
 import { actionName } from '@/lib/accessible-name'
 
@@ -110,27 +110,20 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
   const filtered = rows.filter(row => matchesStatus(row)
     && `${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`.toLocaleLowerCase().includes(needle))
   const columns: Column<ProtectionRow>[] = [
-    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div>
+    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div className="flex min-w-64 flex-wrap items-center gap-1">
       <Link className={`break-words ${linkClass}`} to={`${base}/backup-jobs/${job.id}`}>{job.name}</Link>
-      <p className="text-sm text-muted-foreground">{job.configuration.database}</p>
     </div> },
-    { key: 'computer', header: tx('Bilgisayar'), wrap: true, render: ({ job }) => <div className="flex flex-wrap items-center gap-2">
-      <span>{job.agentName ?? tx('Adsız bilgisayar')}</span>
-      <StatusBadge status={agents.find(agent => agent.agentId === job.agentId)?.connectivity ?? 'unknown'} />
+    { key: 'computer', header: tx('Bilgisayar'), render: ({ job }) => <div className="flex items-center gap-2">
+      <span className="whitespace-nowrap">{job.agentName ?? tx('Adsız bilgisayar')}</span>
+      <StatusBadge className="whitespace-nowrap" status={agents.find(agent => agent.agentId === job.agentId)?.connectivity ?? 'unknown'} />
     </div> },
-    { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => {
-      const day = lastSucceededDay(row.days)
-      return <div className="space-y-1">
-        <ProtectionStrip days={row.days} jobName={row.job.name} />
-        <p className="text-sm text-muted-foreground">{tx('Son başarılı')}: {day ? formatDay(day) : row.hasSucceeded ? tx('14 günden önce') : '-'}</p>
-      </div>
-    } },
-    { key: 'status', header: tx('Durum'), card: 'status', render: row => <div className="space-y-0.5">
-      <StatusBadge variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
-      {row.note && <p className="text-sm text-muted-foreground">{row.note}</p>}
+    { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => <ProtectionStrip days={row.days} jobName={row.job.name} /> },
+    { key: 'status', header: tx('Durum'), card: 'status', wrap: true, render: row => <div title={row.note ?? undefined}>
+      <StatusBadge className="whitespace-nowrap" variant={variantOf[jobStatusLevel[row.status]]}>{jobStatusLabel(row.status, row.percent)}</StatusBadge>
     </div> },
   ]
   return <Section title={tx('Korunan veriler')}>
+    <div className="mb-3"><ProtectionLegend /></div>
     <DataTable
       rows={filtered}
       columns={columns}
@@ -201,11 +194,13 @@ function StorageCard({ p, base }: { p: Protection; base: string }) {
   const quota = p.quota
   const limited = quota && !quota.unlimited && quota.limitBytes != null && quota.limitBytes > 0
   const percent = limited ? (quota.usedBytes / quota.limitBytes!) * 100 : null
-  return <Section title={tx('Depolama')} actions={<Link className={linkClass} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
-    <p className="text-lg font-semibold tabular-nums text-foreground">{formatBytes(p.dashboard?.artifacts.sizeBytes ?? 0)}</p>
+  const used = formatBytes(quota?.usedBytes ?? p.dashboard?.artifacts.sizeBytes ?? 0)
+  const capacity = limited ? formatBytes(quota.limitBytes!) : tx('Sınırsız')
+  return <Section title={tx('Depolama')} actions={<Link className={`${linkClass} leading-7`} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
+    <p className="text-lg font-semibold tabular-nums text-foreground">{used} / {capacity}</p>
+    {quota?.plan && <p className="text-sm text-muted-foreground">{tx('Plan')}: {quota.plan.name}</p>}
     {limited && <div className="mt-2 space-y-1">
       <ProgressBar label={tx('Kota kullanımı')} value={percent} valueText={`${Math.round(percent!)}%`} tone={quota.state === 'Normal' ? 'primary' : 'warning'} />
-      <p className="text-sm text-muted-foreground">{tx('Kota: {0}', { '0': formatBytes(quota.limitBytes!) })}</p>
     </div>}
   </Section>
 }
