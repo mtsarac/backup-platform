@@ -457,6 +457,15 @@ describe('adım adım sihirbaz', () => {
     items.forEach((item, index) => expect(item).toHaveTextContent(labels[index]!))
     expect(items.map(item => item.getAttribute('aria-current'))).toEqual(items.map((_, index) => index === target ? 'step' : null))
   })
+  it('keeps the counter and the highlighted step in sync going back', async () => {
+    renderPage()
+    await reach(2)
+    expect(screen.getByRole('heading', { name: 'Adım 3 / 4: Zamanlama ve Koruma' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Geri' }))
+    expect(screen.getByRole('heading', { name: 'Adım 2 / 4: Depolama' })).toBeInTheDocument()
+    const items = within(screen.getByRole('navigation', { name: 'Adımlar' })).getAllByRole('listitem')
+    expect(items.map(item => item.getAttribute('aria-current'))).toEqual([null, 'step', null, null])
+  })
   it('nests schedule and protection questions below their section headings', async () => {
     renderPage()
     await reach(2)

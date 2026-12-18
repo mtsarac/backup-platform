@@ -7,6 +7,7 @@ import { Stepper } from '@/components/ui/stepper'
 import { useAgents } from '@/features/agents/hooks'
 import { useRunBackupJob } from '@/features/backup-jobs/hooks'
 import { JobWizard } from '@/features/backup-jobs/job-wizard'
+import { jobSteps, stepLabel } from '@/features/backup-jobs/job-wizard-model'
 import type { CreatedJob } from '@/features/backup-jobs/use-job-form'
 import { awaitingCapabilities, CAPABILITY_POLL_MS } from '@/features/first-backup/first-backup-model'
 import { ComputerStep } from '@/features/first-backup/computer-step'
@@ -22,11 +23,11 @@ export function FirstBackupPage() {
   const [wizardStep, setWizardStep] = useState(0)
   const [created, setCreated] = useState<readonly CreatedJob[] | null>(null)
   const needComputer = Boolean(agents.data && agents.data.length === 0 && !created)
-  const current = needComputer ? 0 : created ? 5 : wizardStep + 1
+  const current = needComputer ? 0 : created ? jobSteps.length - 1 : wizardStep
   return <div className="space-y-6">
     <PageHeader crumbs={[{ label: tx('Ana sayfa'), to: base }, { label: tx('İlk yedek') }]} title={tx('İlk yedeğinizi alın')} description={tx('Bilgisayarınızı seçin, yedeklenecek veriyi işaretleyin ve başlayın.')} />
     <PlanGate>
-      <Stepper steps={[tx('Bilgisayar'), tx('Kaynak'), tx('Depolama'), tx('Zamanlama ve Koruma'), tx('Özet'), tx('İlk yedek')]} current={current} />
+      <Stepper steps={jobSteps.map(item => stepLabel(item))} current={current} />
       <QueryState isPending={agents.isPending} error={agents.error}>
         {needComputer
           ? <ComputerStep tenantId={tenantId} onOnline={() => { void agents.refetch() }} />
