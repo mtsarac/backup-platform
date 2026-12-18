@@ -1,4 +1,5 @@
 import { tx } from '@/lib/i18n'
+import { dayEndInstant, dayStartInstant } from '@/features/lists/day-range'
 import type { BackupRunStatus, BackupTrigger } from './types'
 
 export const runStatuses: readonly BackupRunStatus[] = ['Pending', 'Leased', 'Running', 'Paused', 'RetryPending', 'CancellationRequested', 'Succeeded', 'Failed', 'Cancelled', 'AgentLost']
@@ -24,8 +25,7 @@ export function triggerLabel(trigger?: BackupTrigger | null): string {
 }
 
 export function dateFilterInstant(day: string, endOfDay = false): string | undefined {
-  if (!day) return undefined
-  return new Date(`${day}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}`).toISOString()
+  return endOfDay ? dayEndInstant(day) : dayStartInstant(day)
 }
 
 export function progressStageLabel(stage?: string | null): string {

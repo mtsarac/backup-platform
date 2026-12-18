@@ -35,9 +35,9 @@ describe('backup state presentation', () => {
     expect(formatDuration('2026-10-06T10:00:00Z', null)).toBe('2 dk 0 sn (devam ediyor)')
   })
 
-  it('maps local day boundaries to inclusive UTC instants', () => {
+  it('maps a day to its inclusive Istanbul instants, not the browser day', () => {
     expect(dateFilterInstant('')).toBeUndefined()
-    expect(dateFilterInstant('2026-10-06')).toBe(new Date('2026-10-06T00:00:00.000').toISOString())
-    expect(dateFilterInstant('2026-10-06', true)).toBe(new Date('2026-10-06T23:59:59.999').toISOString())
+    expect(dateFilterInstant('2026-10-06')).toBe('2026-10-05T21:00:00.000Z')
+    expect(dateFilterInstant('2026-10-06', true)).toBe('2026-10-06T20:59:59.999Z')
   })
 })

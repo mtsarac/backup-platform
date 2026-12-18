@@ -6,7 +6,7 @@ import { fetchPagePrefix } from './history'
 import { isActiveRun } from './presentation'
 import type { BackupRun, BackupRunFilters } from './types'
 import { getRestores } from '@/features/restores/api'
-import { isActiveRestore } from '@/features/restores/presentation'
+import { isActiveRestore, restoreInDateRange } from '@/features/restores/presentation'
 import type { RestoreFilters, RestoreView } from '@/features/restores/types'
 
 export interface HistoryPageArgs {
@@ -58,7 +58,7 @@ export function useHistoryPage({ runFilters, restoreFilters, page, pageSize, inc
                 ? await fetchPagePrefix((p, s) => getRestores(tenantId, { ...restoreFilters, page: p, pageSize: s }, signal), prefixNeed)
                 : await getRestores(tenantId, restoreFilters, signal).then((result) => ({ items: result.items, totalCount: result.totalCount }))
             if (!dateFiltered) return fetched
-            const items = fetched.items.filter((restore) => (!restoreFrom || restore.createdAt >= restoreFrom) && (!restoreTo || restore.createdAt <= restoreTo))
+            const items = fetched.items.filter((restore) => restoreInDateRange(restore, restoreFrom ?? '', restoreTo ?? ''))
             return { items, totalCount: items.length }
           })()
       const [runs, restores] = await Promise.all([runsPromise, restoresPromise])

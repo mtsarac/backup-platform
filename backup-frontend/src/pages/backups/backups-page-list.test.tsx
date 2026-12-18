@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from '@/test/render'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getAgents } from '@/features/agents/api'
 import { getBackupJobs } from '@/features/backup-jobs/api'
@@ -31,8 +32,12 @@ function answer(filters: BackupRunFilters) {
 const pagesAsked = () => vi.mocked(getBackups).mock.calls.map(([, filters]) => filters?.page)
 const location = () => screen.getByTestId('location')
 
-function mount(url = '/') {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[url]}><BackupsPage /><LocationProbe /></MemoryRouter></QueryClientProvider>)
+function mount(url = '/', extra?: ReactNode) {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[url]}><BackupsPage /><LocationProbe />{extra}</MemoryRouter></QueryClientProvider>)
+}
+function NavButtons() {
+  const navigate = useNavigate()
+  return <><button type="button" onClick={() => navigate('/')}>ileri</button><button type="button" onClick={() => navigate(-1)}>geri</button></>
 }
 
 beforeEach(() => {
@@ -141,6 +146,36 @@ describe('run history: date filter', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Tarihi temizle' }))
     expect(location()).toHaveTextContent(/^\/$/)
     expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
+  })
+
+  it('keeps a to-only range valid and asks for the inclusive end of that day', async () => {
+    mount('/?to=2026-11-20')
+    await screen.findAllByRole('row')
+    await waitFor(() => expect(vi.mocked(getBackups).mock.lastCall?.[1]).toMatchObject({ to: dateFilterInstant('2026-11-20', true) }))
+    expect(vi.mocked(getBackups).mock.lastCall?.[1]?.from).toBeUndefined()
+  })
+
+  it('clears both endpoints together and restores every row', async () => {
+    mount('/?from=2026-11-19&to=2026-11-20')
+    await screen.findAllByRole('row')
+    await userEvent.click(screen.getByRole('button', { name: /^Tarih aralığı/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Tarihi temizle' }))
+    expect(location()).toHaveTextContent(/^\/$/)
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('Tarih aralığı')
+    await waitFor(() => expect(vi.mocked(getBackups).mock.lastCall?.[1]?.from).toBeUndefined())
+    expect(vi.mocked(getBackups).mock.lastCall?.[1]?.to).toBeUndefined()
+  })
+
+  it('keeps the URL range and the rows after browser Back', async () => {
+    mount('/?from=2026-11-19&to=2026-11-20', <NavButtons />)
+    await screen.findAllByRole('row')
+    await userEvent.click(screen.getByRole('button', { name: 'ileri' }))
+    expect(location()).toHaveTextContent(/^\/$/)
+    await userEvent.click(screen.getByRole('button', { name: 'geri' }))
+    expect(location()).toHaveTextContent('from=2026-11-19')
+    expect(location()).toHaveTextContent('to=2026-11-20')
+    expect(screen.getByRole('button', { name: /^Tarih aralığı/ })).toHaveTextContent('19 Kas 2026 - 20 Kas 2026')
+    await waitFor(() => expect(vi.mocked(getBackups).mock.lastCall?.[1]).toMatchObject({ from: dateFilterInstant('2026-11-19'), to: dateFilterInstant('2026-11-20', true) }))
   })
 
   it('says a start after the end next to the date fields and sends nothing for it', async () => {

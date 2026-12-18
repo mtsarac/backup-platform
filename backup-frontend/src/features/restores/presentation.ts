@@ -1,10 +1,12 @@
 import { tx } from '@/lib/i18n'
 import { ApiError } from '@/lib/api/client'
+import { withinRange } from '@/features/lists/day-range'
 import type { TechnicalItem } from '@/components/ui/technical-details'
-import type { RestoreCleanup, RestoreMode, RestorePreCheckItem, RestoreStatus, RestoreTargetState } from './types'
+import type { RestoreCleanup, RestoreMode, RestorePreCheckItem, RestoreStatus, RestoreTargetState, RestoreView } from './types'
 
 export const restoreStatuses: readonly RestoreStatus[] = ['Pending', 'Leased', 'Running', 'Succeeded', 'Failed', 'Cancelled', 'AgentLost']
 export function isActiveRestore(status: string): boolean { return ['Pending', 'Leased', 'Running'].includes(status) }
+export function restoreInDateRange(restore: Pick<RestoreView, 'createdAt'>, from: string, to: string): boolean { return withinRange(restore.createdAt, from, to) }
 export function canCancelRestore(status: string, cancellationRequestedAt?: string | null): boolean { return isActiveRestore(status) && !cancellationRequestedAt }
 export function restoreModeLabel(mode: RestoreMode): string { return mode === 'NewDatabase' ? tx('Yeni Database') : tx('Mevcut Database üzerine yaz') }
 export function targetStateLabel(state?: RestoreTargetState | null, files = false): string {

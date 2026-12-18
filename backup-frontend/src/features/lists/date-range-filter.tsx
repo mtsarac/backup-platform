@@ -51,13 +51,13 @@ function CalendarMonth({ label, value, min, max, onDay }: { label: string; value
   </section>
 }
 
-export function DateRangeFilter({ from, to, fromLabel, toLabel, onChange }: { from: string; to: string; fromLabel: string; toLabel: string; onChange: (which: 'from' | 'to', value: string) => void }) {
+export function DateRangeFilter({ from, to, fromLabel, toLabel, onChange }: { from: string; to: string; fromLabel: string; toLabel: string; onChange: (changes: Record<string, string>) => void }) {
   useLanguage()
   const [open, setOpen] = useState(false)
   const [openCount, setOpenCount] = useState(0)
   const parts = [parseDay(from), parseDay(to)].filter(Boolean).map((date) => formatDateOnly(date))
   const triggerText = `${tx('Tarih aralığı')}${parts.length ? `: ${parts.join(' - ')}` : ''}`
-  const clear = () => { if (from) onChange('from', ''); if (to) onChange('to', ''); setOpen(false) }
+  const clear = () => { onChange({ from: '', to: '' }); setOpen(false) }
   return <>
     <Popover open={open} onOpenChange={(next) => { if (next) setOpenCount((count) => count + 1); setOpen(next) }}>
       <PopoverTrigger render={<Button type="button" variant="outline" size="sm" />} >
@@ -67,8 +67,8 @@ export function DateRangeFilter({ from, to, fromLabel, toLabel, onChange }: { fr
       <PopoverContent align="start" className="w-auto">
         <div className="space-y-3">
           <div className="flex flex-col gap-4 sm:flex-row">
-            <CalendarMonth key={`from-${openCount}`} label={fromLabel} value={from} max={to || undefined} onDay={(date) => onChange('from', dayValue(date))} />
-            <CalendarMonth key={`to-${openCount}`} label={toLabel} value={to} min={from || undefined} onDay={(date) => onChange('to', dayValue(date))} />
+            <CalendarMonth key={`from-${openCount}`} label={fromLabel} value={from} max={to || undefined} onDay={(date) => onChange({ from: dayValue(date) })} />
+            <CalendarMonth key={`to-${openCount}`} label={toLabel} value={to} min={from || undefined} onDay={(date) => onChange({ to: dayValue(date) })} />
           </div>
           <div className="flex items-center justify-between border-t border-border pt-2">
             <Button type="button" variant="ghost" size="sm" disabled={!from && !to} onClick={clear}>{tx('Tarihi temizle')}</Button>
