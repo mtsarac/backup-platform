@@ -71,14 +71,8 @@ export function JobWizard({ prefill, draft, storageConnectionId, firstBackup = f
         {step === 'source' && <SourceStep form={form} />}
         {step === 'storage' && <StorageStep form={form} onAddStorage={setAddingStorage} />}
         {step === 'schedule-protection' && <>
-          <section aria-labelledby="wizard-schedule" className="space-y-5">
-            <h2 id="wizard-schedule" className="text-lg font-semibold text-foreground">{tx("Zamanlama")}</h2>
-            <ScheduleStep form={form} headingLevel={3} />
-          </section>
-          <section aria-labelledby="wizard-protection" className="space-y-5 border-t border-border pt-5">
-            <h2 id="wizard-protection" className="text-lg font-semibold text-foreground">{tx("Koruma")}</h2>
-            <ProtectionStep form={form} headingLevel={3} />
-          </section>
+          <div className="space-y-5"><ScheduleStep form={form} headingLevel={3} /></div>
+          <div className="space-y-5 border-t border-border pt-5"><ProtectionStep form={form} headingLevel={3} /></div>
         </>}
         {last && <ReviewStep form={form} onGo={section => go(wizardStepOf(section))} onAddStorage={() => setAddingStorage('')} />}
         {saveError && <ErrorNotice title={tx("İş kaydedilemedi")} error={saveError}

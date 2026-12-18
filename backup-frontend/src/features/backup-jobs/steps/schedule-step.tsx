@@ -35,11 +35,10 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   const { values, saved, set, errors } = form
   const { scheduled, schedule } = values
   const model = values.scheduleDraft ?? readSchedule(schedule.cronExpression)
-  const typeId = useId()
   const titleId = useId()
   const switchId = useId()
   const time = model.kind === 'custom' ? '' : model.time
-  const days = model.kind === 'daily' ? [...weekDays] : model.kind === 'days' ? model.days : []
+  const days = model.kind === 'days' ? model.days : []
   const dayLabels = [tx('Pzt'), tx('Sal'), tx('Çar'), tx('Per'), tx('Cum'), tx('Cmt'), tx('Paz')]
   const update = (next: ScheduleModel) => {
     const cron = writeSchedule(next)
@@ -53,33 +52,22 @@ export function ScheduleQuestion({ form, headingLevel }: Props) {
   const savedNext = form.job?.schedule?.nextOccurrenceAt ?? form.job?.nextOccurrenceAt
   const unchanged = schedule.cronExpression === saved.schedule.cronExpression && schedule.timeZone === saved.schedule.timeZone
   const [now] = useState(() => new Date())
-  const next = !scheduled ? null : unchanged && savedNext ? new Date(savedNext) : nextRun(schedule.cronExpression, schedule.timeZone, now)
+  const valid = model.kind !== 'days' || model.days.length > 0
+  const next = !scheduled || !valid ? null : unchanged && savedNext ? new Date(savedNext) : nextRun(schedule.cronExpression, schedule.timeZone, now)
   const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return <Card as="section" aria-labelledby={titleId} padding="lg">
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
-      <div className="min-w-0 xl:flex-1">
-        <Heading id={titleId} className="flex items-center gap-2 text-lg font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</Heading>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </div>
-      <div className="shrink-0">
-        <label htmlFor={typeId} className="sr-only">{tx('Zamanlama türü')}</label>
-        <Select id={typeId} disabled={!scheduled} value={model.kind} onChange={event => {
-          const kind = event.target.value
-          if (kind === 'custom') return
-          const at = time || '02:00'
-          if (kind === 'daily') update({ kind: 'daily', time: at })
-          else if (kind === 'days') update({ kind: 'days', time: at, days: model.kind === 'days' ? model.days : [...weekDays] })
-          else update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
-        }} className="h-8 w-auto rounded-full py-0 pr-8 pl-3 text-sm">
-          <option value="daily">{tx('Her gün')}</option>
-          <option value="days">{tx('Seçili günler')}</option>
-          <option value="hourly">{tx('Saatlik aralık')}</option>
-          {model.kind === 'custom' && <option value="custom">{tx('Özel zamanlama (mevcut)')}</option>}
-        </Select>
-      </div>
+    <Heading id={titleId} className="flex items-center gap-2 text-lg font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</Heading>
+    <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+    <div role="group" aria-label={tx('Zamanlama türü')} className="mt-4 inline-flex flex-wrap gap-0.5 rounded-lg border border-border p-0.5">
+      {([['daily', 'Her gün'], ['days', 'Seçili günler'], ['hourly', 'Saat aralığıyla']] as const).map(([kind, label]) => <Button key={kind} type="button" size="sm" className="rounded-md" variant={model.kind === kind ? 'default' : 'ghost'} aria-pressed={model.kind === kind} disabled={!scheduled} onClick={() => {
+        const at = time || '02:00'
+        if (kind === 'daily') update({ kind: 'daily', time: at })
+        else if (kind === 'days') update({ kind: 'days', time: at, days: model.kind === 'days' ? model.days : [...weekDays] })
+        else update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
+      }}>{tx(label)}</Button>)}
     </div>
     <div className="mt-5 space-y-5">
-      {(model.kind === 'daily' || model.kind === 'days') && <div className="space-y-2">
+      {model.kind === 'days' && <div className="space-y-2">
         <div role="group" aria-label={tx('Günler')} className="flex flex-wrap gap-2">
           {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!scheduled} onClick={() => {
             const nextDays = days.includes(day) ? days.filter(item => item !== day) : [...days, day].sort((a, b) => a - b)

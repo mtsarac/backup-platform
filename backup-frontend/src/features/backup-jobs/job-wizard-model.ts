@@ -29,7 +29,12 @@ export const retentionPresets = [7, 14, 30, 90].map(days => [days * day, days] a
 
 export function schedulePresetLabel(cronExpression: string) {
   const label = schedulePresets.find(([, cron]) => cron === cronExpression)?.[0]
-  return label && tx(label)
+  if (label) return tx(label)
+  const model = readSchedule(cronExpression)
+  if (model.kind === 'daily') return `${tx('Her gün')} ${model.time}`
+  if (model.kind === 'days') return `${tx('Seçili günler')} ${model.time}`
+  if (model.kind === 'hourly') return model.intervalHours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': model.intervalHours })
+  return undefined
 }
 
 export function keepForLabel(seconds: number) {

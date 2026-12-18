@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hasNonStandardSettings, initialValues, switchEngine, type EngineMemory } from './job-form-values'
-import { jobSteps, stepOfField, validateEdit, validateJob, validateStep } from './job-wizard-model'
+import { jobSteps, schedulePresetLabel, stepOfField, validateEdit, validateJob, validateStep } from './job-wizard-model'
 import type { BackupJob } from './types'
 import { summaryRows } from './job-summary-rows'
 import { render, screen } from '@/test/render'
@@ -37,6 +37,12 @@ describe('step validation', () => {
   })
   it('starts a new job on every day at 02:00', () => {
     expect(initialValues().schedule.cronExpression).toBe('0 2 * * *')
+  })
+  it('names a standard schedule from its type instead of calling it custom', () => {
+    expect(schedulePresetLabel('0 2 * * *')).toBe('Her gün 02:00')
+    expect(schedulePresetLabel('30 14 * * 1,3,5')).toBe('Seçili günler 14:30')
+    expect(schedulePresetLabel('0 2,8,14,20 * * *')).toBe('Her 6 saat')
+    expect(schedulePresetLabel('0 5,17 * * *')).toBeUndefined()
   })
   it('blocks selected days with no day chosen, in the wizard and in the detail form', () => {
     const empty = { ...values, scheduleDraft: { kind: 'days' as const, days: [], time: '02:00' } }
