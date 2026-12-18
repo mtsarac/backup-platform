@@ -4,7 +4,6 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { useFocusOnNavigation } from '@/hooks/use-focus-on-navigation'
-import { StableText } from '@/components/ui/stable-text'
 
 export interface Crumb { label: string; to?: string }
 export function Breadcrumbs({ crumbs }: { crumbs: readonly Crumb[] }) {
