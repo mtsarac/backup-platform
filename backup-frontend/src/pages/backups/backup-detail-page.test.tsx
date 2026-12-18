@@ -328,3 +328,10 @@ describe('run detail controls and attention', () => {
     expect(screen.getByRole('button', { name: 'İptal et' })).toBeEnabled()
   })
 })
+
+it('shows the run in the content header breadcrumb with the history list as its ancestor', () => {
+  renderDetail()
+  const nav = screen.getByRole('navigation', { name: 'Sayfa yolu' })
+  expect(within(nav).getByRole('link', { name: 'Yedekleme denemeleri' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs')
+  expect(within(nav).getByText('Günlük SQL yedeği')).toHaveAttribute('aria-current', 'page')
+})

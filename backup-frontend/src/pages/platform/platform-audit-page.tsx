@@ -5,7 +5,6 @@ import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { AccessDenied } from '@/components/auth/access-denied'
 import { AuditTable } from '@/features/platform/audit-table'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { usePlatformAudit } from '@/features/platform/hooks'
 import { TenantPicker } from '@/features/platform/tenant-picker'
 import { isForbidden } from '@/lib/api/client'
@@ -30,7 +29,7 @@ export function PlatformAuditPage() {
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Denetim kaydı")} description={tx("Kim, ne zaman, hangi çalışma alanında ne yaptı. Ham kodlar ve ayrıntı çiftleri “Teknik ayrıntılar” altındadır.")} />
+    <PageHeader title={tx("Denetim kaydı")} description={tx("Kim, ne zaman, hangi çalışma alanında ne yaptı. Ham kodlar ve ayrıntı çiftleri “Teknik ayrıntılar” altındadır.")} />
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />
       : <AuditTable rows={data?.items ?? []} sort={sortProps(state)} toolbar={!empty ? toolbar : undefined} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()} onClearFilters={state.filtering ? state.clear : undefined}

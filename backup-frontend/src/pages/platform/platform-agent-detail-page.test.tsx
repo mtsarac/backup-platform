@@ -75,3 +75,12 @@ describe('platform backup computer page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Bu alan için yetkiniz yok')
   })
 })
+
+it('shows the backup computer hierarchy with the computer as the current crumb', async () => {
+  renderPlatform(<PlatformAgentDetailPage />, { path, route })
+  await screen.findByRole('heading', { level: 1, name: 'SQL-01' })
+  const nav = screen.getByRole('navigation', { name: 'Sayfa yolu' })
+  expect(within(nav).getByRole('link', { name: 'Platform' })).toHaveAttribute('href', '/platform')
+  expect(within(nav).getByRole('link', { name: 'Yedekleme bilgisayarları' })).toHaveAttribute('href', '/platform/agents')
+  expect(within(nav).getByText('SQL-01')).toHaveAttribute('aria-current', 'page')
+})

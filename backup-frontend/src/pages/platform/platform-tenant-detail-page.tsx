@@ -102,7 +102,7 @@ function RecentAudit({ tenantId }: { tenantId: string }) {
 
 function Header({ tenant }: { tenant: PlatformTenantDetail }) {
   useLanguage()
-  return <PageHeader crumbs={[platformCrumb, { label: tx('Tenants'), to: platformPaths.tenants }]} title={tenant.name}
+  return <PageHeader crumbs={[platformCrumb, { label: tx('Çalışma alanları'), to: platformPaths.tenants }, { label: tenant.name }]} title={tenant.name}
     meta={<>
       <StatusBadge variant={tenant.enrollment.enabled ? 'success' : 'neutral'}>{tenant.enrollment.enabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge>
     </>}
@@ -161,8 +161,8 @@ export function PlatformTenantDetailPage() {
   const query = usePlatformTenant(tenantId)
   const tenant = query.data
   return <div className="space-y-6">
-    {!tenant && <PageHeader crumbs={[platformCrumb, { label: tx('Tenants'), to: platformPaths.tenants }]} title={tx("Tenant")} />}
-    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error} notFound={{ backTo: platformPaths.tenants, backLabel: tx('Tenants') }}>
+    {!tenant && <PageHeader crumbs={[platformCrumb, { label: tx('Çalışma alanları'), to: platformPaths.tenants }, { label: tx('Çalışma alanı') }]} title={tx("Çalışma alanı")} />}
+    <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error} notFound={{ backTo: platformPaths.tenants, backLabel: tx('Çalışma alanları') }}>
       {tenant && <>
         <Header tenant={tenant} />
         <TenantTabs tenant={tenant} />

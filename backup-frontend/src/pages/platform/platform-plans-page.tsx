@@ -8,7 +8,6 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { PageHeader } from '@/components/ui/page-header'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { toServerQuery } from '@/features/lists/server-list-query'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
@@ -75,7 +74,7 @@ export function PlatformPlansPage() {
       .catch(() => undefined)
   }
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Plans")} description={tx("Depolama planlarını yönetin. 1 GB = 1.000.000.000 bayt (ondalık).")} actions={large && !empty && <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button>} />
+    <PageHeader title={tx("Plans")} description={tx("Depolama planlarını yönetin. 1 GB = 1.000.000.000 bayt (ondalık).")} actions={large && !empty && <Button onClick={() => setCreating(true)}>{tx("Yeni plan")}</Button>} />
     {isForbidden(query.error) ? <AccessDenied what={platformOnlyMessage()} /> : <DataTable
       rows={data?.items ?? []}
       columns={columns}

@@ -32,6 +32,8 @@ import { ArtifactDetail } from '@/pages/artifacts/artifact-detail-page'
 import { restoreIneligibility } from '@/features/artifacts/restore-eligibility'
 import { artifactState } from '@/features/artifacts/format'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { Breadcrumbs } from '@/components/ui/page-header'
+
 function StagingSpaceFailure({ attempt }: { attempt: BackupAttempt | undefined }) {
   if (attempt?.stagingNeededBytes == null || attempt.stagingAvailableBytes == null) return null
   return <Notice tone="warning">{tx("Hazırlama alanında {1} bayt boş; en az {0} bayt gerekiyor. Yedekleme başlatılmadı.", {
@@ -145,6 +147,7 @@ function BackupDetail({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
+      <Breadcrumbs crumbs={[{ label: tx('Yedekleme denemeleri'), to: `/tenants/${tenantId}/backup-runs${search}` }, { label: run?.jobName ?? tx('Yedekleme denemesi') }]} />
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 space-y-1">
           <Link className={`inline-flex items-center gap-1 text-sm md:hidden ${linkClass}`} to={`/tenants/${tenantId}/backup-runs${search}`}><ArrowLeft aria-hidden="true" className="size-4" />{tx('Geçmişe dön')}</Link>

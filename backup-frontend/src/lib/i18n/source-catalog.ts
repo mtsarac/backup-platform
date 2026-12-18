@@ -343,7 +343,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "PlatformAdmin": {"tr":"Platform yöneticisi","en":"Platform Administrator"},
   "UserAdmin": {"tr":"Kullanıcı yöneticisi","en":"User Administrator"},
   "Müşteriler": {"tr":"Müşteriler","en":"Customers"},
-  "Tenants": {"tr":"Çalışma Alanları","en":"Workspaces"},
   "Users": {"tr":"Kullanıcılar","en":"Users"},
   "Plans": {"tr":"Planlar","en":"Plans"},
   "Depolama": {"tr":"Depolama","en":"Storage"},

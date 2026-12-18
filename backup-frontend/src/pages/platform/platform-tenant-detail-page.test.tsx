@@ -134,7 +134,7 @@ describe('platform tenant detail', () => {
 
   it('links each summary stat card to its matching list or tab', async () => {
     mount()
-    await screen.findByText('Acme A.Ş.')
+    await screen.findByRole('heading', { name: 'Acme A.Ş.' })
     expect(await screen.findByRole('link', { name: /Kişiler/ })).toHaveAttribute('href', '/platform/tenants/tenant-a?tab=people')
     expect(screen.getByRole('link', { name: /Yedekleme bilgisayarları 4/ })).toHaveAttribute('href', '/platform/agents?tenantId=tenant-a')
     expect(screen.getByRole('link', { name: /Etkin yedekleme işleri/ })).toHaveAttribute('href', '/tenants/tenant-a/backup-jobs')
@@ -495,4 +495,13 @@ describe('PlatformTenantDetailPage below the desktop breakpoint', () => {
     mount(tab)
     expect(await screen.findByRole('button', { name })).toBeInTheDocument()
   })
+})
+
+it('shows the workspace hierarchy with the workspace as the current crumb', async () => {
+  mount()
+  await screen.findByRole('heading', { name: 'Acme A.Ş.' })
+  const nav = screen.getByRole('navigation', { name: 'Sayfa yolu' })
+  expect(within(nav).getByRole('link', { name: 'Platform' })).toHaveAttribute('href', '/platform')
+  expect(within(nav).getByRole('link', { name: 'Çalışma alanları' })).toHaveAttribute('href', '/platform/tenants')
+  expect(within(nav).getByText('Acme A.Ş.')).toHaveAttribute('aria-current', 'page')
 })

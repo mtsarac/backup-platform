@@ -159,3 +159,9 @@ describe('platform tenants list', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Bu adla bir çalışma alanı zaten var')
   })
 })
+
+it('shows no breadcrumb on the list page', async () => {
+  renderPlatform(<PlatformTenantsPage />)
+  await screen.findByRole('link', { name: 'Acme A.Ş.' })
+  expect(screen.queryByRole('navigation', { name: 'Sayfa yolu' })).not.toBeInTheDocument()
+})

@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Notice } from '@/components/ui/notice'
 import { PageHeader } from '@/components/ui/page-header'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { useCreateTenant, usePlatformTenants } from '@/features/platform/hooks'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -65,7 +64,7 @@ export function PlatformTenantsPage() {
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx("Çalışma alanları")} description={tx("Çalışma alanlarının kişilerini, bilgisayarlarını ve kayıt durumunu inceleyin.")} actions={!empty && newTenant} />
+    <PageHeader title={tx("Çalışma alanları")} description={tx("Çalışma alanlarının kişilerini, bilgisayarlarını ve kayıt durumunu inceleyin.")} actions={!empty && newTenant} />
     {created && <Notice tone="success">{tx("“{0}” çalışma alanı oluşturuldu.", { "0": created })}</Notice>}
     {isForbidden(query.error)
       ? <AccessDenied what={platformOnlyMessage()} />

@@ -18,7 +18,6 @@ import { SearchablePicker } from '@/components/ui/searchable-picker'
 import { Link } from 'react-router-dom'
 import { useSecretValue } from '@/components/ui/secret-value'
 import { PageHeader } from '@/components/ui/page-header'
-import { platformCrumb } from '@/features/platform/crumbs'
 import { useAssignTemporaryPassword, useCreateUser, useDisableUser, usePlatformTenants, usePlatformUsers, useUpdateUser } from '@/features/platform/hooks'
 import { cancelUserDeletion, enableUser } from '@/features/platform/api'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
@@ -150,7 +149,7 @@ export function PlatformUsersPage() {
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">
-    <PageHeader crumbs={[platformCrumb]} title={tx('Kullanıcılar')} description={tx('Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.')} actions={!empty && newUser} />
+    <PageHeader title={tx('Kullanıcılar')} description={tx('Platform Yöneticisi yetkisi çalışma alanı rolü değildir; üyelikler çalışma alanı sayfasından yönetilir.')} actions={!empty && newUser} />
     {saved && <Notice tone="success">{saved.action === 'temp' ? tx('“{0}” kullanıcısına geçici şifre atandı.', { '0': saved.name }) : saved.action === 'enabled' ? tx('“{0}” kullanıcısı etkinleştirildi.', { '0': saved.name }) : saved.action === 'disabled' ? tx('“{0}” kullanıcısı devre dışı bırakıldı.', { '0': saved.name }) : saved.action === 'deletion-cancelled' ? tx('“{0}” kullanıcısının hesap silme isteği iptal edildi.', { '0': saved.name }) : saved.created ? tx('“{0}” kullanıcısı oluşturuldu.', { '0': saved.name }) : tx('“{0}” kullanıcısı kaydedildi.', { '0': saved.name })}</Notice>}
     {Boolean(actionError) && <ErrorNotice error={actionError} />}
     {isForbidden(query.error)
