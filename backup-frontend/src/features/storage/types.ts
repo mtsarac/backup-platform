@@ -22,6 +22,7 @@ export type StorageUsageRow = Omit<components['schemas']['StorageUsageRowRespons
 export interface StorageUsageFilters extends ListQueryParams {
   quotaState?: QuotaState
   subscriptionStatus?: EntitlementStatus
+  needsAttention?: boolean
 }
 
 export type CentralCapacityStatus = 'Available' | 'Warning' | 'Critical' | 'CapacityUnavailable'

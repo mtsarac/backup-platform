@@ -4853,6 +4853,7 @@ export interface paths {
                 query?: {
                     quotaState?: string;
                     subscriptionStatus?: string;
+                    needsAttention?: boolean;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
