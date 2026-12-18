@@ -89,12 +89,13 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
   const cache = useQueryClient()
   const inRouter = useInRouterContext()
   const facts = item.facts ?? {}
-  const sessionId = item.type === 'security_suspicious_login' ? facts.sessionId : undefined
-  const canRecognize = item.type === 'security_suspicious_login' && Boolean(facts.ipAddress && (facts.deviceHash || facts.device))
+  const recognizedAt = item.recognizedAt ?? null
+  const sessionId = !recognizedAt && item.type === 'security_suspicious_login' ? facts.sessionId : undefined
+  const canRecognize = !recognizedAt && item.type === 'security_suspicious_login' && Boolean(facts.ipAddress && (facts.deviceHash || facts.device))
   const key = ['in-app-notifications', userId] as const
   const recognize = useMutation({
     mutationFn: () => apiRequest<void>(`notifications/in-app/${encodeURIComponent(item.id)}/recognize`, { method: 'POST' }),
-    onSuccess: async () => { await cache.invalidateQueries({ queryKey: key }); onClose() },
+    onSuccess: () => cache.invalidateQueries({ queryKey: key }),
   })
   const severity = item.severity ?? 'info'
   const level = severity === 'critical' ? 'urgent' : severity === 'warning' ? 'attention' : 'info'
@@ -103,7 +104,7 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
   const primaryLink = href && linkLabel ? (inRouter ? <Link className={buttonVariants()} to={href}>{linkLabel}</Link> : <a className={buttonVariants()} href={href}>{linkLabel}</a>) : null
   return <>
     <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetPopup aria-labelledby="notification-panel-title">
+      <SheetPopup aria-labelledby="notification-panel-title" className="data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right motion-reduce:animate-none">
         <div className="flex items-start gap-3 px-6 pb-2 pt-6">
           <div className="min-w-0 flex-1 space-y-2">
             <StatusBadge level={level}>{severityLabels[severity] ?? severity}</StatusBadge>
@@ -113,6 +114,10 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-2">
           <SheetDescription className="text-sm text-muted-foreground">{describe(item)}</SheetDescription>
+          {recognizedAt && <div className="mt-4 rounded-md border border-border px-3 py-2 text-sm">
+            <p className="font-medium text-foreground">{tx('Sizin tarafınızdan onaylandı')}</p>
+            <p className="text-muted-foreground"><time dateTime={recognizedAt}>{formatDateTime(recognizedAt)}</time></p>
+          </div>}
           {recognize.error && <div className="mt-4"><ErrorNotice error={recognize.error} /></div>}
           <dl className="mt-4">
             {detailRows(item).map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-6 border-b border-border py-2.5 last:border-b-0">
@@ -122,7 +127,7 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
           </dl>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-6 py-4">
-          {(canRecognize || sessionId) && <div className="flex flex-wrap gap-2 max-lg:hidden">
+          {!recognizedAt && (canRecognize || sessionId) && <div className="flex flex-wrap gap-2 max-lg:hidden">
             {canRecognize && <Button type="button" variant="outline" disabled={recognize.isPending} onClick={() => recognize.mutate()}>{tx('Bu bendim')}</Button>}
             {sessionId && <Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={onSignOutRequest}>{tx('Oturumu sonlandır')}</Button>}
           </div>}

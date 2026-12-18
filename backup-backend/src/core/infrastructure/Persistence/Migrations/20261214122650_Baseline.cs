@@ -1479,6 +1479,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     EventId = table.Column<Guid>(type: "uuid", nullable: false),
                     UserId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReadAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    RecognizedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     EmailHandledAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>

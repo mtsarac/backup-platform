@@ -78,7 +78,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
       client.setQueryData<InAppNotification[]>(['in-app-notifications', userId], (current) => {
         if (!current) return current
         const existing = current.find((item) => item.id === notification.id)
-        return [existing ? { ...notification, readAt: existing.readAt ?? notification.readAt } : notification, ...current.filter((item) => item.id !== notification.id)]
+        return [existing ? { ...notification, readAt: existing.readAt ?? notification.readAt, recognizedAt: existing.recognizedAt ?? notification.recognizedAt } : notification, ...current.filter((item) => item.id !== notification.id)]
       })
       reload()
     })

@@ -30,9 +30,9 @@ public static class UserNotificationEndpoints
             join notificationEvent in context.NotificationEvents.AsNoTracking() on item.EventId equals notificationEvent.Id
             where item.UserId == userId
             orderby notificationEvent.OccurredAt descending, item.Id
-            select new { item.Id, item.EventId, notificationEvent.Type, notificationEvent.SubjectName, notificationEvent.OccurredAt, item.ReadAt, notificationEvent.TenantId, notificationEvent.SubjectKind, notificationEvent.SubjectId, notificationEvent.Severity, notificationEvent.Phase, notificationEvent.Facts })
+            select new { item.Id, item.EventId, notificationEvent.Type, notificationEvent.SubjectName, notificationEvent.OccurredAt, item.ReadAt, item.RecognizedAt, notificationEvent.TenantId, notificationEvent.SubjectKind, notificationEvent.SubjectId, notificationEvent.Severity, notificationEvent.Phase, notificationEvent.Facts })
             .ToListAsync(cancellationToken);
-        return Results.Ok(rows.Select(row => new InAppNotificationMessage(row.Id, row.EventId, row.Type, row.SubjectName, row.OccurredAt, row.ReadAt, row.TenantId?.Value, row.SubjectKind, row.SubjectId, row.Severity.ToString().ToLowerInvariant(), row.Phase.ToString().ToLowerInvariant(), row.Facts)));
+        return Results.Ok(rows.Select(row => new InAppNotificationMessage(row.Id, row.EventId, row.Type, row.SubjectName, row.OccurredAt, row.ReadAt, row.RecognizedAt, row.TenantId?.Value, row.SubjectKind, row.SubjectId, row.Severity.ToString().ToLowerInvariant(), row.Phase.ToString().ToLowerInvariant(), row.Facts)));
     }
 
     private static async Task<IResult> ReadAsync(Guid id, ICurrentUser currentUser, DbContextOptions<PlatformDbContext> options, TimeProvider time, CancellationToken cancellationToken)
@@ -61,8 +61,12 @@ public static class UserNotificationEndpoints
             : facts.TryGetValue("device", out var factDevice) ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(factDevice))) : null;
         if (string.IsNullOrWhiteSpace(ip) || string.IsNullOrWhiteSpace(deviceHash)) return Results.BadRequest();
         var now = time.GetUtcNow();
-        await context.UserNotifications.Where(row => row.Id == id && row.ReadAt == null)
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.ReadAt, now), cancellationToken);
+        var decided = await context.UserNotifications
+            .Where(row => row.Id == id && row.UserId == userId && row.RecognizedAt == null)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(row => row.RecognizedAt, now)
+                .SetProperty(row => row.ReadAt, row => row.ReadAt ?? now), cancellationToken);
+        if (decided == 0) return Results.NoContent();
         if (await context.KnownSignIns.AnyAsync(row => row.UserId == userId && row.DeviceHash == deviceHash && row.IpAddress == ip, cancellationToken))
             await context.KnownSignIns.Where(row => row.UserId == userId && row.DeviceHash == deviceHash && row.IpAddress == ip)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.LastSeenAt, now), cancellationToken);

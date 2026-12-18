@@ -3583,6 +3583,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Oturumlara git": {"tr": "Oturumlara git", "en": "Go to sessions"},
   "Panele git": {"tr": "Panele git", "en": "Go to dashboard"},
   "Paylaşımlara git": {"tr": "Paylaşımlara git", "en": "Go to shares"},
+  "Sizin tarafınızdan onaylandı": {"tr":"Sizin tarafınızdan onaylandı","en":"Confirmed by you"},
   "Son gün": {"tr": "Son gün", "en": "Last day"},
   "Yedek işi": {"tr": "Yedek işi", "en": "Backup job"},
   "Yedek işine git": {"tr": "Yedek işine git", "en": "Go to backup job"},

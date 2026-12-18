@@ -112,6 +112,62 @@ public sealed class UserNotificationIntegrationTests : IAsyncLifetime
         Assert.NotNull(await check.UserNotifications.Where(row => row.Id == id).Select(row => row.ReadAt).SingleAsync());
     }
 
+    [Fact]
+    public async Task Decision_is_per_notification_persists_and_a_repeat_keeps_the_first_time()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var a = await world.CreateTenantAsync(false);
+        var b = await world.CreateTenantAsync(false);
+        await RecordSuspiciousSignInAsync(a.Account.UserId, "device-one", "85.105.22.14");
+        await RecordSuspiciousSignInAsync(a.Account.UserId, "device-two", "85.105.22.15");
+        var first = await InboxItemAsync(a.Admin, "85.105.22.14");
+        var second = await InboxItemAsync(a.Admin, "85.105.22.15");
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("recognizedAt").ValueKind);
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("recognizedAt").ValueKind);
+
+        var firstId = first.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstId}/read")).StatusCode);
+        var afterRead = await InboxItemAsync(a.Admin, "85.105.22.14");
+        Assert.NotEqual(JsonValueKind.Null, afterRead.GetProperty("readAt").ValueKind);
+        Assert.Equal(JsonValueKind.Null, afterRead.GetProperty("recognizedAt").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstId}/read")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstId}/recognize")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstId}/recognize")).StatusCode);
+        var decided = await InboxItemAsync(a.Admin, "85.105.22.14");
+        var decidedAt = decided.GetProperty("recognizedAt").GetString();
+        Assert.NotNull(decidedAt);
+        Assert.Equal(JsonValueKind.Null, (await InboxItemAsync(a.Admin, "85.105.22.15")).GetProperty("recognizedAt").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Admin.SendAsync(HttpMethod.Post, $"/api/notifications/in-app/{firstId}/recognize")).StatusCode);
+        Assert.Equal(decidedAt, (await InboxItemAsync(a.Admin, "85.105.22.14")).GetProperty("recognizedAt").GetString());
+    }
+
+    private async Task RecordSuspiciousSignInAsync(UserId userId, string device, string ip)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var notificationEvent = new NotificationEvent(Guid.NewGuid(), null, NotificationEventTypes.SecuritySuspiciousLogin, NotificationPhase.Raised,
+            NotificationSeverity.Warning, new NotificationSubject("user_security", userId.Value, "Account security"),
+            new Dictionary<string, string> { ["sessionId"] = Guid.NewGuid().ToString("D"), ["ipAddress"] = ip, ["device"] = device },
+            $"suspicious-{Guid.NewGuid():N}", now, now);
+        await using var context = fixture.CreatePlatformContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await UserNotificationWriter.RecordAsync(context, notificationEvent, [userId], false, false, null, default);
+        await context.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    private static async Task<JsonElement> InboxItemAsync(BrowserSession session, string ipAddress)
+    {
+        using var response = await session.GetAsync("/api/notifications/in-app");
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.EnumerateArray()
+            .Single(item => item.GetProperty("facts").GetProperty("ipAddress").GetString() == ipAddress)
+            .Clone();
+    }
+
 
     [Fact]
     public async Task Tenant_engine_and_user_writer_share_the_outbox_lock()

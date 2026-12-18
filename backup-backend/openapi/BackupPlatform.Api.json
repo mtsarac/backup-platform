@@ -16673,7 +16673,8 @@
           "type",
           "subjectName",
           "occurredAt",
-          "readAt"
+          "readAt",
+          "recognizedAt"
         ],
         "type": "object",
         "properties": {
@@ -16696,6 +16697,13 @@
             "format": "date-time"
           },
           "readAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recognizedAt": {
             "type": [
               "null",
               "string"

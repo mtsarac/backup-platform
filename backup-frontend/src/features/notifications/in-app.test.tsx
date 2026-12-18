@@ -8,6 +8,7 @@ import { apiRequest } from '@/lib/api/client'
 import * as clientModule from '@/lib/api/client'
 import { InAppNotifications } from './in-app'
 import { axeViolations } from '@/test/axe'
+import { formatDateTime } from '@/lib/format'
 import type { InAppNotification } from './types'
 
 const hub = vi.hoisted(() => ({
@@ -25,7 +26,7 @@ vi.mock('@microsoft/signalr', () => ({
 }))
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof clientModule>()), apiRequest: vi.fn() }))
 
-const first: InAppNotification = { id: '1', eventId: 'event-1', type: 'backup_failed', subjectName: 'Sunucu A', occurredAt: '2026-01-01T12:00:00Z', readAt: null, severity: 'critical', phase: 'raised', facts: { code: 'timeout', agentName: 'prod-pc', runId: 'run-9' }, tenantId: 'tenant-a', subjectKind: 'backup_job', subjectId: 'job-1' }
+const first: InAppNotification = { id: '1', eventId: 'event-1', type: 'backup_failed', subjectName: 'Sunucu A', occurredAt: '2026-01-01T12:00:00Z', readAt: null, recognizedAt: null, severity: 'critical', phase: 'raised', facts: { code: 'timeout', agentName: 'prod-pc', runId: 'run-9' }, tenantId: 'tenant-a', subjectKind: 'backup_job', subjectId: 'job-1' }
 const second: InAppNotification = { ...first, id: '2', eventId: 'event-2', subjectName: 'Sunucu B' }
 let records: InAppNotification[]
 
@@ -36,7 +37,7 @@ beforeEach(() => {
   vi.mocked(apiRequest).mockReset().mockImplementation(async (path) => {
     if (path === 'notifications/in-app') return [...records] as never
     if (path.endsWith('/read')) { records = records.map((record) => record.id === path.split('/')[2] ? { ...record, readAt: '2026-01-02T00:00:00Z' } : record); return undefined as never }
-    if (path.endsWith('/recognize')) { records = records.map((record) => record.id === path.split('/')[2] ? { ...record, readAt: '2026-01-02T00:00:00Z' } : record); return undefined as never }
+    if (path.endsWith('/recognize')) { records = records.map((record) => record.id === path.split('/')[2] ? { ...record, readAt: record.readAt ?? '2026-01-02T00:00:00Z', recognizedAt: '2026-01-02T00:00:00Z' } : record); return undefined as never }
     if (path.startsWith('auth/sessions/')) return undefined as never
     throw new Error('Unexpected request')
 })
@@ -259,7 +260,8 @@ describe('in-app notifications', () => {
     expect(within(sheet).getByRole('link', { name: 'Oturumlara git' })).toHaveAttribute('href', '/account/sessions')
     await user.click(recognize)
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/s1/recognize', { method: 'POST' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Şüpheli giriş etkinliği' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(sheet).queryByRole('button', { name: 'Bu bendim' })).not.toBeInTheDocument())
+    expect(within(sheet).getByText('Sizin tarafınızdan onaylandı')).toBeInTheDocument()
   })
 
   it('signs out the suspicious session only after confirmation', async () => {
@@ -283,6 +285,64 @@ describe('in-app notifications', () => {
     expect(apiRequest).not.toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' })
     await user.click(within(confirm).getByRole('button', { name: 'Oturumu sonlandır' }))
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' }))
+  })
+
+  it('keeps the decision and its time across reopen and reload, with both actions gone', async () => {
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, recognizedAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    let sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    await user.click(within(sheet).getByRole('button', { name: 'Bu bendim' }))
+    await waitFor(() => expect(within(sheet).queryByRole('button', { name: 'Bu bendim' })).not.toBeInTheDocument())
+    expect(within(sheet).queryByRole('button', { name: 'Oturumu sonlandır' })).not.toBeInTheDocument()
+    expect(within(sheet).getByText('Sizin tarafınızdan onaylandı')).toBeInTheDocument()
+    expect(within(sheet).getByText(formatDateTime('2026-01-02T00:00:00Z'))).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    expect(within(sheet).queryByRole('button', { name: 'Bu bendim' })).not.toBeInTheDocument()
+    unmountAll()
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    expect(within(sheet).getByText('Sizin tarafınızdan onaylandı')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Bu bendim' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the actions and shows a retryable error when the decision request fails', async () => {
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, recognizedAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === 'notifications/in-app') return [...records] as never
+      if (path.endsWith('/read')) return undefined as never
+      if (path.endsWith('/recognize')) throw new Error('Sunucuya ulaşılamadı')
+      throw new Error('Unexpected request')
+    })
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    await user.click(within(sheet).getByRole('button', { name: 'Bu bendim' }))
+    expect(await within(sheet).findByText(/Sunucuya ulaşılamadı/)).toBeInTheDocument()
+    const recognize = within(sheet).getByRole('button', { name: 'Bu bendim' })
+    expect(recognize).toBeEnabled()
+    await user.click(recognize)
+    await waitFor(() => expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => String(path).endsWith('/recognize'))).toHaveLength(2))
+  })
+
+  it('slides the panel in and drops the animation under prefers-reduced-motion', async () => {
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, recognizedAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: 'Hesap güvenliği' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    expect(sheet).toHaveClass('data-open:animate-in', 'data-open:slide-in-from-right', 'motion-reduce:animate-none')
   })
 
   it('gives every notification type a related-page target in the panel', async () => {

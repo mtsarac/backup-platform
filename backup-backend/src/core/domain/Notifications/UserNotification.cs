@@ -20,4 +20,5 @@ public sealed class UserNotification
     public UserId UserId { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
     public DateTimeOffset? EmailHandledAt { get; private set; }
+    public DateTimeOffset? RecognizedAt { get; private set; }
 }
