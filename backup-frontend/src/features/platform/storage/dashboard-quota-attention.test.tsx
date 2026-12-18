@@ -41,7 +41,7 @@ describe('platform quota attention overview', () => {
     expect(screen.getByText('%100')).toBeInTheDocument()
     expect(screen.getByText('%91')).toBeInTheDocument()
     expect(screen.getByText('%80')).toBeInTheDocument()
-    expect(screen.getByText('1 tenant limiti aştı, 1 kritik, 2 uyarı düzeyinde.')).toBeInTheDocument()
+    expect(screen.getByText('1 çalışma alanı limiti aştı, 1 kritik, 2 uyarı düzeyinde.')).toBeInTheDocument()
   })
 
   it('pages through every state without omitting tenants beyond the first page', async () => {
@@ -61,13 +61,13 @@ describe('platform quota attention overview', () => {
   it('says so in plain words when nobody is near a limit', async () => {
     vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
     renderPlatform(<DashboardQuotaAttention />)
-    expect(await screen.findByText('Limite yaklaşan veya limiti aşan tenant yok.')).toBeInTheDocument()
+    expect(await screen.findByText('Limite yaklaşan veya limiti aşan çalışma alanı yok.')).toBeInTheDocument()
   })
 
   it('is available in English', async () => {
     changeLanguage('en')
     renderPlatform(<DashboardQuotaAttention />)
-    expect(await screen.findByText('Tenants near or over their limit')).toBeInTheDocument()
+    expect(await screen.findByText('Workspaces near or over their limit')).toBeInTheDocument()
     expect(await screen.findByText('1 over the limit, 1 critical, 2 warning.')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Usage' })).toBeInTheDocument()
   })

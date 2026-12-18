@@ -119,7 +119,7 @@ function ariaSort<T>(column: Column<T>, sort?: SortState) {
 }
 
 function headClass<T>(column: Column<T>) {
-  return cn('h-8', column.card === 'actions' && 'w-12 sticky right-0 bg-card text-right', column.key === '__select' && 'w-10', column.numeric && 'text-right')
+  return cn('h-8', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.key === '__select' && 'w-10', column.numeric && 'text-right')
 }
 
 function cellClass<T>(column: Column<T>) {

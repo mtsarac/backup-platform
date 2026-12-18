@@ -159,7 +159,7 @@ describe('platform plans list', () => {
     expect(await within(dialog).findByText('Acme A.Ş.')).toBeInTheDocument()
     expect(api.getTenants).toHaveBeenCalledWith({ planId: five.planId, page: 1, pageSize: 25 }, expect.any(AbortSignal))
     expect(within(dialog).getByText('1-25 / 60 kayıt')).toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: /Yedekleme bilgisayarları/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /Bilgisayarlar/ }))
     await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ planId: five.planId, page: 1, pageSize: 25, sort: 'agentCount', dir: 'asc' }, expect.any(AbortSignal)))
     await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Çalışma alanı ara' }), 'acme')
     await waitFor(() => expect(api.getTenants).toHaveBeenLastCalledWith({ planId: five.planId, search: 'acme', page: 1, pageSize: 25, sort: 'agentCount', dir: 'asc' }, expect.any(AbortSignal)))

@@ -19,7 +19,8 @@ export function ShellFrame({ Sidebar, TopBar, children }: { Sidebar: ComponentTy
     try { localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0') } catch { }
     return next
   })
-  return <div className="flex min-h-svh bg-background">
+  return <div className="relative flex min-h-svh bg-background">
+    <div aria-hidden="true" className={cn('pointer-events-none absolute inset-y-0 left-0 z-0 hidden border-r border-sidebar-border bg-sidebar lg:block', collapsed ? 'w-16' : 'w-68')} />
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-popover focus:px-4 focus:py-2 focus:ring-2 focus:ring-ring">{tx("Ana içeriğe geç")}</a>
     <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} collapsed={collapsed} />
     <div className="flex min-w-0 flex-1 flex-col">

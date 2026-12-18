@@ -16,7 +16,7 @@ import { platformOnlyMessage } from '@/lib/api/failure-messages'
 import { Button } from '@/components/ui/button'
 
 const columns: Column<StorageUsageRow>[] = [
-  { key: 'tenant', get header() { return tx("Tenant") }, wrap: true, render: (row) => <Link className={linkClass} to={platformPaths.tenant(row.tenantId)}>{row.tenantName}</Link> },
+  { key: 'tenant', get header() { return tx("Çalışma alanı") }, wrap: true, render: (row) => <Link className={linkClass} to={platformPaths.tenant(row.tenantId)}>{row.tenantName}</Link> },
   { key: 'used', get header() { return tx("Kullanılan") }, render: (row) => row.usedBytes !== null ? formatBytes(row.usedBytes) : '-' },
   { key: 'limit', get header() { return tx("Limit") }, render: (row) => row.limitBytes !== null ? formatBytes(row.limitBytes) : '-' },
   { key: 'percent', get header() { return tx("Doluluk") }, render: (row) => { const percent = allocatedPercent(row.usedBytes ?? 0, row.reservedBytes ?? 0, row.limitBytes); return percent === null ? '-' : `%${percent}` } },
@@ -39,12 +39,12 @@ export function DashboardQuotaAttention() {
   const lastPage = Math.max(1, Math.ceil(Math.max(...queries.map((query) => query.data?.totalCount ?? 0)) / 5))
   const fetching = queries.some((query) => query.isFetching)
   useEffect(() => { if (!fetching && page > lastPage) setPage(lastPage) }, [fetching, page, lastPage])
-  return <Section title={tx("Limite yakın ve limiti aşan tenantlar")}
-    description={pending ? undefined : tx("{0} tenant limiti aştı, {1} kritik, {2} uyarı düzeyinde.", { "0": over.data?.totalCount ?? 0, "1": critical.data?.totalCount ?? 0, "2": warning.data?.totalCount ?? 0 })}
+  return <Section title={tx("Limite yakın ve limiti aşan çalışma alanları")}
+    description={pending ? undefined : tx("{0} çalışma alanı limiti aştı, {1} kritik, {2} uyarı düzeyinde.", { "0": over.data?.totalCount ?? 0, "1": critical.data?.totalCount ?? 0, "2": warning.data?.totalCount ?? 0 })}
     flush className="overflow-hidden"
     actions={<Link className={`${linkClass} text-sm`} to={platformPaths.storage}>{tx("Tüm kota durumları")}</Link>}>
     <QueryState forbiddenMessage={platformOnlyMessage} isPending={pending} error={error}>
-      <DataList className={bareListClass} rows={rows} columns={columns} keyExtractor={(row) => row.tenantId} emptyMessage={tx("Limite yaklaşan veya limiti aşan tenant yok.")} />
+      <DataList className={bareListClass} rows={rows} columns={columns} keyExtractor={(row) => row.tenantId} emptyMessage={tx("Limite yaklaşan veya limiti aşan çalışma alanı yok.")} />
       {total > 0 && <nav aria-label={tx("Kota durumu sayfaları")} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
         <span className="text-muted-foreground">{tx("{0} kayıt · Sayfa {1} / {2}", { '0': total, '1': page, '2': lastPage })}</span>
         {lastPage > 1 && <div className="flex gap-2">

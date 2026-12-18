@@ -51,7 +51,7 @@ export function PlatformDashboardPage() {
         </div>
         <DashboardQuotaAttention />
         <Section title={tx("Plan atanmamış çalışma alanları")} description={tx("Bir plana atanmamış çalışma alanları.")}>
-          <WorkspacesTable unassigned paramPrefix="unassigned-" caption={tx("Plan atanmamış çalışma alanları")}
+          <WorkspacesTable unassigned assignable paramPrefix="unassigned-" caption={tx("Plan atanmamış çalışma alanları")}
             searchLabel={tx('Çalışma alanı ara')} emptyMessage={tx('Plan atanmamış çalışma alanı yok.')} />
         </Section>
         <DashboardStorage />
