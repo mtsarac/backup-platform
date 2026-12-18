@@ -1,5 +1,6 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { useState, type ComponentType, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
 export interface ShellSidebarProps { mobileOpen: boolean; onMobileClose: () => void; collapsed: boolean }
 export interface ShellTopBarProps { onMenuToggle: () => void; collapsed: boolean; onCollapseToggle: () => void }
