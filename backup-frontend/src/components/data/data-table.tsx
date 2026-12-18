@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, Columns3, EllipsisVertical } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Columns3, EllipsisVertical } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -58,6 +58,7 @@ export interface DataTableToolbar {
   search?: DataTableSearch
   facets?: readonly DataTableFacet[]
   extra?: ReactNode
+  trailing?: ReactNode
   active?: boolean
   onClear?: () => void
 }
@@ -96,9 +97,7 @@ export interface DataTableProps<T> {
 }
 export interface DataTableExpansion<T> {
   isExpanded: (row: T) => boolean
-  onToggle: (row: T) => void
   render: (row: T) => ReactNode
-  toggleLabel: (row: T) => string
 }
 
 const SKELETON_ROWS = 5
@@ -226,6 +225,7 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
     {toolbar.extra}
     {active && toolbar.onClear && <Button type="button" variant="ghost" size="sm" onClick={toolbar.onClear}>{tx('Filtreleri temizle')}</Button>}
     <div className="ms-auto"><ColumnChooser columns={columns} hidden={hidden} onToggle={onToggle} /></div>
+    {toolbar.trailing}
   </div>
 }
 
@@ -266,22 +266,13 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       </DropdownMenu>
     },
   } : null
-  const expandColumn: Column<T> | null = expansion ? {
-    key: '__expand',
-    header: <span className="sr-only">{tx('Ayrıntı')}</span>,
-    card: 'hidden',
-    sortable: false,
-    render: row => <Button type="button" variant="ghost" size="icon" className="size-6! min-h-0! min-w-0!" aria-expanded={expansion.isExpanded(row)} aria-label={expansion.toggleLabel(row)} onClick={() => expansion.onToggle(row)}>
-      <ChevronRight aria-hidden="true" className={cn('size-4 transition-transform', expansion.isExpanded(row) && 'rotate-90')} />
-    </Button>,
-  } : null
   const selectColumn: Column<T> | null = selection && large ? {
     key: '__select',
     header: <Checkbox aria-label={tx('Sayfadaki tüm satırları seç')} checked={allSelected} disabled={pageIds.length === 0} onCheckedChange={toggleAll} />,
     card: 'hidden',
     render: row => <Checkbox aria-label={tx('Satırı seç')} checked={selectedSet.has(keyExtractor(row))} disabled={!(selection.selectable?.(row) ?? true)} onCheckedChange={() => toggleOne(keyExtractor(row))} />,
   } : null
-  const allColumns = [...(expandColumn ? [expandColumn] : []), ...(selectColumn ? [selectColumn] : []), ...visible, ...(actionColumn ? [actionColumn] : [])]
+  const allColumns = [...(selectColumn ? [selectColumn] : []), ...visible, ...(actionColumn ? [actionColumn] : [])]
   const detailsItems = detailsRow ? details?.(detailsRow) ?? [] : []
   const noResults = Boolean(filtering) && rows.length === 0
   const body = rows.length === 0

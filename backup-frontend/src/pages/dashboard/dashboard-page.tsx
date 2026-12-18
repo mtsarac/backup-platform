@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CheckCircle2, Circle, Database, Plus, ShieldCheck } from 'lucide-react'
+import { Check, CheckCircle2, ChevronRight, Circle, Database, Plus, ShieldCheck } from 'lucide-react'
 import { DataTable } from '@/components/data/data-table'
 import { KpiCard } from '@/components/data/kpi-card'
 import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { ProgressBar } from '@/components/data/progress-bar'
 import { Button } from '@/components/ui/button'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Card } from '@/components/ui/card'
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -96,6 +97,7 @@ function JobRuns({ jobId, jobName, base }: { jobId: string; jobName: string; bas
 
 function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Protection['agents']; base: string }) {
   const [expanded, setExpanded] = useState<string | null>(null)
+  const large = useLargeScreen()
   const [params, setParams] = useSearchParams()
   const search = params.get('q') ?? ''
   const status = params.get('status') ?? ''
@@ -110,12 +112,13 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
   const filtered = rows.filter(row => matchesStatus(row)
     && `${row.job.name} ${row.job.configuration.database} ${row.job.agentName ?? ''}`.toLocaleLowerCase().includes(needle))
   const columns: Column<ProtectionRow>[] = [
-    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div className="flex min-w-64 flex-wrap items-center gap-1">
+    { key: 'name', header: tx('İş'), card: 'title', wrap: true, render: ({ job }) => <div className="flex min-w-60 items-center gap-1">
+      {large && <Button type="button" variant="ghost" size="icon" className="size-6! min-h-0! min-w-0! shrink-0" aria-expanded={expanded === job.id}
+        aria-label={expanded === job.id ? tx('{0} ayrıntısını kapat', { '0': job.name }) : tx('{0} ayrıntısını aç', { '0': job.name })}
+        onClick={() => setExpanded(current => current === job.id ? null : job.id)}>
+        <ChevronRight aria-hidden="true" className={`size-4 transition-transform${expanded === job.id ? ' rotate-90' : ''}`} />
+      </Button>}
       <Link className={`break-words ${linkClass}`} to={`${base}/backup-jobs/${job.id}`}>{job.name}</Link>
-    </div> },
-    { key: 'computer', header: tx('Bilgisayar'), render: ({ job }) => <div className="flex items-center gap-2">
-      <span className="whitespace-nowrap">{job.agentName ?? tx('Adsız bilgisayar')}</span>
-      <StatusBadge className="whitespace-nowrap" status={agents.find(agent => agent.agentId === job.agentId)?.connectivity ?? 'unknown'} />
     </div> },
     { key: 'days', header: tx('Son 14 gün'), selfLabeled: true, render: row => <ProtectionStrip days={row.days} jobName={row.job.name} /> },
     { key: 'status', header: tx('Durum'), card: 'status', wrap: true, render: row => <div title={row.note ?? undefined}>
@@ -123,7 +126,6 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
     </div> },
   ]
   return <Section title={tx('Korunan veriler')}>
-    <div className="mb-3"><ProtectionLegend /></div>
     <DataTable
       rows={filtered}
       columns={columns}
@@ -142,6 +144,7 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
           { value: 'current', label: tx('Güncel') },
         ], onChange: value => update('status', value) }],
         onClear: clearFilters,
+        trailing: <ProtectionLegend />,
       }}
       rowActions={row => <>
         {row.lastSuccessId
@@ -152,9 +155,13 @@ function JobsTable({ rows, agents, base }: { rows: ProtectionRow[]; agents: Prot
       rowActionsLabel={row => row.job.name}
       expansion={{
         isExpanded: row => expanded === row.job.id,
-        onToggle: row => setExpanded(current => current === row.job.id ? null : row.job.id),
-        render: row => <JobRuns jobId={row.job.id} jobName={row.job.name} base={base} />,
-        toggleLabel: row => expanded === row.job.id ? tx('{0} ayrıntısını kapat', { '0': row.job.name }) : tx('{0} ayrıntısını aç', { '0': row.job.name }),
+        render: row => <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span>{row.job.agentName ?? tx('Adsız bilgisayar')}</span>
+            <StatusBadge status={agents.find(agent => agent.agentId === row.job.agentId)?.connectivity ?? 'unknown'} />
+          </div>
+          <JobRuns jobId={row.job.id} jobName={row.job.name} base={base} />
+        </div>,
       }}
     />
   </Section>
@@ -226,14 +233,13 @@ export function DashboardPage() {
   const badge = badgeView[headerBadge(p.rows)]()
   const band = pickBand(p.rows)
   const empty = p.rows.length === 0
-  const recent = p.dashboard?.recentRuns ?? []
-  const recentSucceeded = recent.filter(run => run.status === 'Succeeded').length
-  const recentFailed = recent.filter(run => run.status === 'Failed').length
+  const recentSucceeded = p.dashboard?.runs.succeededLast24Hours ?? 0
+  const recentFailed = p.dashboard?.runs.failedLast24Hours ?? 0
   const offline = p.agents.filter(agent => agent.connectivity === 'offline').length
   const healthLine = !p.isPending && !p.error && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
     <StatusBadge variant={variantOf[badge.level]}>{badge.text}</StatusBadge>
     <span>{tx('{0} iş · {1} bilgisayar', { '0': p.rows.length, '1': p.agents.length })}</span>
-    {recent.length > 0 && <span>· {tx('Son yedeklemelerde {0} başarılı, {1} başarısız', { '0': recentSucceeded, '1': recentFailed })}</span>}
+    {p.dashboard && <span>· {tx('Son 24 saatte {0} başarılı, {1} başarısız', { '0': recentSucceeded, '1': recentFailed })}</span>}
   </div>
   return <>
     <PageHeader title={tx('Ana sayfa')} meta={healthLine}
@@ -245,9 +251,9 @@ export function DashboardPage() {
         {!empty && <div className="grid gap-4 sm:grid-cols-3">
           <KpiCard icon={ShieldCheck} label={tx('Korunan bilgisayar')} value={p.agents.length} hint={offline > 0 ? tx('{0} çevrimdışı', { '0': offline }) : tx('Tümü çevrimiçi')} />
           <KpiCard icon={Database} label={tx('Etkin yedekleme işi')} value={p.rows.length} hint={tx('{0} dikkat gerektiriyor', { '0': counts.attention })} />
-          <KpiCard icon={CheckCircle2} label={tx('Son yedeklemelerde başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
+          <KpiCard icon={CheckCircle2} label={tx('Son 24 saatte başarılı')} value={recentSucceeded} hint={tx('{0} başarısız', { '0': recentFailed })} />
         </div>}
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
             {empty && <Steps p={p} base={base} />}
             <JobsTable rows={p.rows} agents={p.agents} base={base} />

@@ -28,12 +28,12 @@ export function ProtectionLegend() {
 }
 
 export function ProtectionStrip({ days, jobName }: { days: StripDay[]; jobName: string }) {
-  return <ul aria-label={tx('Son 14 gün · {0}', { '0': jobName })} className="flex max-w-full gap-0.5">
+  return <ul aria-label={tx('Son 14 gün · {0}', { '0': jobName })} className="flex w-[194px] max-w-full gap-0.5">
     {days.map(day => {
       const cell = cells[day.status] ?? cells.NoBackup!
       const Icon = cell.icon
-      return <li key={day.date} aria-label={dayLabel(day)} className={cn('flex size-4 shrink-0 items-center justify-center rounded-sm border border-border', cell.className)}>
-        {Icon ? <Icon aria-hidden="true" className="size-3" /> : null}
+      return <li key={day.date} aria-label={dayLabel(day)} className={cn('flex size-3 shrink-0 items-center justify-center rounded-sm border border-border', cell.className)}>
+        {Icon ? <Icon aria-hidden="true" className="size-2.5" /> : null}
       </li>
     })}
   </ul>
