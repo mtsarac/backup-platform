@@ -38,6 +38,7 @@ export const NotificationsPage = lazy(() => import('./pages/notifications/notifi
 export const PlatformNotificationTransportsPage = lazy(() => import('./pages/platform/platform-notification-transports-page').then((m) => ({ default: m.PlatformNotificationTransportsPage })))
 export const PlatformAgentSettingsPage = lazy(() => import('./pages/platform/platform-agent-settings-page').then((m) => ({ default: m.PlatformAgentSettingsPage })))
 export const EncryptionPage = lazy(() => import('./pages/encryption/encryption-page').then((m) => ({ default: m.EncryptionPage })))
+export const PlatformSettingsLayout = lazy(() => import('./pages/platform/platform-settings-layout').then((m) => ({ default: m.PlatformSettingsLayout })))
 export const SettingsLayout = lazy(() => import('./pages/settings/settings-layout').then((m) => ({ default: m.SettingsLayout })))
 export const ProfileSettingsPage = lazy(() => import('./pages/settings/settings-pages').then((m) => ({ default: m.ProfileSettingsPage })))
 export const SecuritySettingsPage = lazy(() => import('./pages/settings/settings-pages').then((m) => ({ default: m.SecuritySettingsPage })))
