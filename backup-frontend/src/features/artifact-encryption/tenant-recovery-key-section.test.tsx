@@ -49,7 +49,7 @@ describe('tenant recovery key', () => {
     expect(screen.getByRole('heading', { name: 'Çalışma alanı yedeklerinin şifreleme koruması' })).toBeInTheDocument()
     expect(screen.getByText('Kurtarma anahtarı eklenmemiş')).toBeInTheDocument()
     expect(screen.getByText(/Platform kurtarma anahtarı yapılandırılmamış/)).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Kurtarma anahtarını ekleyin veya değiştirin'))
+    fireEvent.click(screen.getByText('Gelişmiş'))
     expect(screen.getByText(/en az 4096 bit/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Anahtarı kaydet' })).toBeDisabled()
   })
@@ -139,7 +139,7 @@ describe('advanced public key entry', () => {
   it('saves only the public key and clears the form after success', async () => {
     vi.mocked(api.setTenantRecoveryKey).mockResolvedValue(makeTenantEncryption())
     mount()
-    fireEvent.click(screen.getByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(screen.getByText('Gelişmiş'))
     const field = screen.getByRole('textbox', { name: 'Genel anahtar (PEM)' })
     fireEvent.change(field, { target: { value: publicPem } })
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }))
@@ -149,7 +149,7 @@ describe('advanced public key entry', () => {
 
   it('rejects accidental private key entry before any API call with accessible feedback', () => {
     mount()
-    fireEvent.click(screen.getByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(screen.getByText('Gelişmiş'))
     const field = screen.getByRole('textbox', { name: 'Genel anahtar (PEM)' })
     fireEvent.change(field, { target: { value: 'accidental PRIVATE KEY input' } })
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }))
@@ -163,7 +163,7 @@ describe('advanced public key entry', () => {
     vi.mocked(api.setTenantRecoveryKey).mockRejectedValue(new ApiError(400, { error: 'invalid_recovery_key', code: 'too_weak' }))
     vi.mocked(api.removeTenantRecoveryKey).mockResolvedValue(undefined)
     mount(makeTenantEncryption({ tenantRecovery: { keyId: 'c'.repeat(32), keyVersion: 2, createdAt: '2026-10-19T10:00:00Z' } }))
-    fireEvent.click(screen.getByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(screen.getByText('Gelişmiş'))
     fireEvent.change(screen.getByRole('textbox', { name: 'Genel anahtar (PEM)' }), { target: { value: publicPem } })
     fireEvent.click(screen.getByRole('button', { name: 'Anahtarı değiştir' }))
     await waitFor(() => expect(api.setTenantRecoveryKey).toHaveBeenCalled())
@@ -181,7 +181,7 @@ describe('advanced public key entry', () => {
 describe('tenant recovery key on shared patterns', () => {
   it('has no axe violations with the advanced form open', async () => {
     const { container } = mount()
-    fireEvent.click(screen.getByText('Kendi anahtarınızı ekleyin veya değiştirin'))
+    fireEvent.click(screen.getByText('Gelişmiş'))
     await screen.findByLabelText('Genel anahtar (PEM)')
     expect(await axeViolations(container)).toEqual([])
   })

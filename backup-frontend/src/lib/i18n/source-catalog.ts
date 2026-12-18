@@ -234,7 +234,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla ve varsa çalışma alanının kurtarma anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.": { tr: "Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla ve varsa çalışma alanının kurtarma anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.", en: "The platform recovery key is not configured: new encrypted backups can only be opened with the application's key and the workspace recovery key, if set. Losing the application's key may make these files inaccessible." },
   "Kurtarma anahtarı kimliği": { tr: "Kurtarma anahtarı kimliği", en: "Recovery key ID" },
   "Kurtarma anahtarı sürümü": { tr: "Kurtarma anahtarı sürümü", en: "Recovery key version" },
-  "Kurtarma anahtarını ekleyin veya değiştirin": { tr: "Kurtarma anahtarını ekleyin veya değiştirin", en: "Add or replace the recovery key" },
   "Kurtarma anahtarı kaydedildi. Sonraki şifreli yedeklere eklenir.": { tr: "Kurtarma anahtarı kaydedildi. Sonraki şifreli yedeklere eklenir.", en: "The recovery key was saved. It will be added to future encrypted backups." },
   "Kurtarma anahtarı kaldırılsın mı?": { tr: "Kurtarma anahtarı kaldırılsın mı?", en: "Remove the recovery key?" },
   "Sonraki şifreli yedeklere bu kurtarma anahtarı eklenmez. Bu yeni yedekler özel anahtarla kurtarılamaz.": { tr: "Sonraki şifreli yedeklere bu kurtarma anahtarı eklenmez. Bu yeni yedekler özel anahtarla kurtarılamaz.", en: "This recovery key will not be added to future encrypted backups. Those backups cannot be recovered with the private key." },
@@ -247,7 +246,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kendi kurtarma anahtarınız": { tr: "Kendi kurtarma anahtarınız", en: "Your recovery key" },
   "Kurtarma anahtarınız eklenmiş.": {"tr":"Kurtarma anahtarınız eklenmiş.","en":"Your recovery key is set."},
   "Kendi kurtarma anahtarınız yok.": {"tr":"Kendi kurtarma anahtarınız yok.","en":"You don't have your own recovery key."},
-  "Kendi anahtarınızı ekleyin veya değiştirin": {"tr":"Kendi anahtarınızı ekleyin veya değiştirin","en":"Add or replace your own key"},
   "Platform kurtarma anahtarı hazır": { tr: "Platform kurtarma anahtarı hazır", en: "The platform recovery key is ready" },
   "Yedekleme anahtarı kimliği": { tr: "Yedekleme anahtarı kimliği", en: "Backup key ID" },
   "Yedekleme anahtarı sürümü": { tr: "Yedekleme anahtarı sürümü", en: "Backup key version" },
@@ -3787,6 +3785,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kurtarma için doğru özel anahtarı seçin.": {"tr":"Kurtarma için doğru özel anahtarı seçin.","en":"Select the correct private key for recovery."},
   "Dosya okunamadı.": {"tr":"Dosya okunamadı.","en":"The file could not be read."},
   "İndirdiğiniz PEM dosyasını yeniden seçin.": {"tr":"İndirdiğiniz PEM dosyasını yeniden seçin.","en":"Select the downloaded PEM file again."},
-  "Gelişmiş: genel anahtarı yükle veya yapıştır": {"tr":"Gelişmiş: genel anahtarı yükle veya yapıştır","en":"Advanced: upload or paste the public key"},
+  "Gelişmiş": {"tr":"Gelişmiş","en":"Advanced"},
   "Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.": {"tr":"Anahtar çiftini başka bir araçla oluşturduysanız genel anahtarı buradan yükleyebilirsiniz. Özel anahtarınızı asla yüklemeyin.","en":"If you created the key pair with another tool, you can upload the public key here. Never upload your private key."},
 }
