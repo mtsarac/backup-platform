@@ -1,0 +1,54 @@
+import { render } from '@/test/render'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { axeViolations } from '@/test/axe'
+import { setViewport } from '@/test/viewport'
+import { makeDatabase, makeDetail } from './test-fixtures'
+import { DatabaseTable } from './database-table'
+
+vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
+
+const many = makeDetail({ databases: Array.from({ length: 12 }, (_, index) => makeDatabase({ name: `DB-${String(index + 1).padStart(2, '0')}` })) })
+const rowNames = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map(row => row.textContent ?? '')
+
+describe('DatabaseTable', () => {
+  it('searches by name', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={many} />)
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Veritabanı ara' }), 'DB-03')
+    await waitFor(() => expect(rowNames()).toHaveLength(1))
+    expect(rowNames()[0]).toContain('DB-03')
+  })
+
+  it('sorts by the chosen column', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={many} />)
+    expect(rowNames()[0]).toContain('DB-01')
+    await userEvent.click(screen.getByRole('button', { name: 'Veritabanı' }))
+    await waitFor(() => expect(rowNames()[0]).toContain('DB-12'))
+  })
+
+  it('filters by availability', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={makeDetail({ databases: [makeDatabase({ name: 'ERP' }), makeDatabase({ name: 'master', isSystem: true })] })} />)
+    await userEvent.click(screen.getAllByRole('button', { name: /Yedeklenebilir mi/ })[0]!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Yedeklenemez' }))
+    await waitFor(() => expect(rowNames()).toHaveLength(1))
+    expect(rowNames()[0]).toContain('master')
+  })
+
+  it('paginates the rows', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={many} />)
+    expect(screen.getByText('1-10 / 12 kayıt')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(await screen.findByText('11-12 / 12 kayıt')).toBeInTheDocument()
+  })
+
+  it('has no axe violations', async () => {
+    setViewport(true)
+    render(<DatabaseTable instance={many} />)
+    expect(await axeViolations(document.body)).toEqual([])
+  })
+})
