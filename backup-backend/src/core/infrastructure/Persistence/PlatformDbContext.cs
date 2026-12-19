@@ -99,6 +99,7 @@ public class PlatformDbContext : DbContext
     public DbSet<RestoreOperation> RestoreOperations => Set<RestoreOperation>();
     public DbSet<RestoreAttempt> RestoreAttempts => Set<RestoreAttempt>();
     public DbSet<RestoreReplicaPin> RestoreReplicaPins => Set<RestoreReplicaPin>();
+    public DbSet<RestorePart> RestoreParts => Set<RestorePart>();
     public DbSet<DownloadSession> DownloadSessions => Set<DownloadSession>();
     public DbSet<BackupShare> BackupShares => Set<BackupShare>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();

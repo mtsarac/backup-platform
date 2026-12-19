@@ -41,6 +41,11 @@ public enum RestoreTargetState
     Unknown = 4
 }
 
+public enum RestorePartOutcome
+{
+    Pending = 1, Applied = 2, Failed = 3, Cancelled = 4
+}
+
 public static class RestoreStages
 {
     public const string Preparing = "Preparing";
