@@ -8,12 +8,13 @@ public sealed class BackupJob : ITenantOwned
     private BackupJob() { TenantId = null!; AgentId = null!; Name = null!; Configuration = null!; RetryPolicy = null!; RetentionPolicy = null!; }
     public BackupJob(Guid id, TenantId tenantId, string name, AgentId agentId, BackupConfiguration configuration, DateTimeOffset createdAt,
         BackupRetryPolicy? retryPolicy = null, BackupOverlapPolicy overlapPolicy = BackupOverlapPolicy.Skip, BackupSchedule? schedule = null,
-        BackupRetentionPolicy? retentionPolicy = null)
+        BackupRetentionPolicy? retentionPolicy = null, string backupType = BackupTypes.Full)
     {
         BackupGuard.Id(id);
         ArgumentNullException.ThrowIfNull(tenantId);
         ArgumentNullException.ThrowIfNull(agentId);
         BackupGuard.Text(name, 200);
+        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
         if (!Enum.IsDefined(overlapPolicy)) throw new ArgumentException("Unknown overlap policy.");
         Id = id;
         TenantId = tenantId;
@@ -23,6 +24,7 @@ public sealed class BackupJob : ITenantOwned
         RetryPolicy = (retryPolicy ?? BackupRetryPolicy.Default).Validate();
         RetentionPolicy = (retentionPolicy ?? BackupRetentionPolicy.Default).Validate();
         OverlapPolicy = overlapPolicy;
+        BackupType = backupType;
         Schedule = schedule;
         CreatedAt = createdAt;
         Enabled = true;
@@ -31,7 +33,7 @@ public sealed class BackupJob : ITenantOwned
     public TenantId TenantId { get; private set; }
     public AgentId AgentId { get; private set; }
     public string Name { get; private set; }
-    public string BackupType { get; private set; } = "Full";
+    public string BackupType { get; private set; } = BackupTypes.Full;
     public BackupConfiguration Configuration { get; private set; }
     public BackupRetryPolicy RetryPolicy { get; private set; }
     public BackupRetentionPolicy RetentionPolicy { get; private set; }

@@ -177,7 +177,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             RunId = claim.Run.Id, JobId = claim.Run.JobId, TenantId = claim.Run.TenantId.Value,
             AttemptId = claim.Attempt.Id, AttemptNumber = claim.Attempt.Number,
             LeaseToken = claim.Attempt.LeaseToken!.Value, LeaseExpiresAt = claim.Attempt.LeaseExpiresAt!.Value,
-            MaxArtifactBytes = claim.MaxArtifactBytes, QuotaDecisionRequired = claim.QuotaDecisionRequired,
+            MaxArtifactBytes = claim.MaxArtifactBytes, QuotaDecisionRequired = claim.QuotaDecisionRequired, BackupType = claim.Run.BackupType,
             ResumeTransfer = claim.Attempt.StartedAt.HasValue,
             Checkpoints = (await platformStore.GetCheckpointsAsync(identity.TenantId, claim.Attempt.Id, cancellationToken))
                 .Select(x => new TransferCheckpointContract { StorageProvider = x.StorageProvider, DestinationId = x.DestinationId,

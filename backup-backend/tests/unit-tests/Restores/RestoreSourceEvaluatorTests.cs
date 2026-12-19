@@ -51,6 +51,17 @@ public sealed class RestoreSourceEvaluatorTests
 
         Assert.Equal(expected, RejectionOf(artifact, replica));
     }
+    [Theory]
+    [InlineData("Differential")]
+    [InlineData("TransactionLog")]
+    public void ANonFullArtifactIsNotOfferedForRestore(string backupType)
+    {
+        var artifact = Artifact(backupType: backupType);
+        var replica = AddTo(artifact, CentralReplica(artifact));
+
+        Assert.Equal(RestoreSourceRejection.BackupTypeUnsupported, RejectionOf(artifact, replica));
+    }
+
 
 
     [Theory]

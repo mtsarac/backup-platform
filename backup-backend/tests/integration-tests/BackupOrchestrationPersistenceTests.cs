@@ -405,6 +405,34 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             $"UPDATE backup_run_attempts SET \"Status\" = 8 WHERE \"Id\" = {pending}");
         Assert.Equal(BackupStatus.Pending, (await store.GetRunAsync(seed.TenantId, second.Id, default))!.CurrentAttempt.Status);
     }
+    [Theory]
+    [InlineData("Differential")]
+    [InlineData("TransactionLog")]
+    public async Task RunsAndArtifactsKeepTheirOwnBackupType(string backupType)
+    {
+        var seed = await SeedAsync();
+        var store = Store();
+        var job = (await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), seed.TenantId, "Database", seed.AgentId, Configuration(), Now, backupType: backupType), default))!;
+        var run = (await store.StartRunAsync(seed.TenantId, job.Id, "backup-type", Now, default)).Run!;
+        Assert.Equal(backupType, run.BackupType);
+        Assert.Equal(backupType, (await store.GetRunAsync(seed.TenantId, run.Id, default))!.BackupType);
+        var artifactId = Guid.NewGuid();
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.BackupArtifacts.Add(new BackupArtifact(artifactId, seed.TenantId, run.CurrentAttempt.Id, 100, SourceHash, ArtifactHash,
+                "sha256", Now, "{\"engine\":\"mssql\"}", "{}", backupType: backupType));
+            await context.SaveChangesAsync();
+        }
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).Options;
+        var listed = Assert.Single(await new RetentionStoreFacade(options).ListArtifactsAsync(seed.TenantId, job.Id, 10, default));
+        Assert.Equal(artifactId, listed.Artifact.Id);
+        Assert.Equal(backupType, listed.Artifact.BackupType);
+        await using var check = fixture.CreatePlatformContext();
+        await AssertViolationAsync(check, PostgresErrorCodes.CheckViolation, "ck_backup_runs_type",
+            $"UPDATE backup_runs SET \"BackupType\" = 'Bogus' WHERE \"Id\" = {run.Id}");
+        await AssertViolationAsync(check, PostgresErrorCodes.CheckViolation, "ck_backup_artifact_type",
+            $"UPDATE backup_artifacts SET \"BackupType\" = 'Bogus' WHERE \"Id\" = {artifactId}");
+    }
     [Fact]
     public async Task DisabledAgentNeverClaimsAQueuedRun()
     {

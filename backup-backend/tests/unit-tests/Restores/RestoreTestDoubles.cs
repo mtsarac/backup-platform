@@ -209,8 +209,8 @@ internal static class RestoreFixtures
     public static RestoreCompletion Failure(string code = RestoreFailureCodes.SqlRestoreFailed, RestoreTargetState state = RestoreTargetState.PartiallyRestored) =>
         new(RestoreStatus.Failed, code, state, null);
 
-    public static BackupArtifact Artifact(TenantId? tenant = null) =>
-        new(Guid.NewGuid(), tenant ?? TenantId.New(), Guid.NewGuid(), 1000, Hash, Hash, "sha256", Now.AddDays(-1), "{}", "{}");
+    public static BackupArtifact Artifact(TenantId? tenant = null, string backupType = BackupTypes.Full) =>
+        new(Guid.NewGuid(), tenant ?? TenantId.New(), Guid.NewGuid(), 1000, Hash, Hash, "sha256", Now.AddDays(-1), "{}", "{}", backupType: backupType);
 
     public static BackupReplica CentralReplica(BackupArtifact artifact, string key = "tenant/backup-central.bak", DateTimeOffset? created = null, string verification = "Verified")
     {

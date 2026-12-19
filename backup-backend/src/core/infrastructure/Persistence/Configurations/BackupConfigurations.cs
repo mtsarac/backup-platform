@@ -92,7 +92,7 @@ internal sealed class BackupJobConfiguration : IEntityTypeConfiguration<BackupJo
         builder.Ignore(job => job.IsArchived);
         builder.ToTable("backup_jobs", table =>
         {
-            table.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" = 'Full' AND \"OverlapPolicy\" IN ('Skip','Queue')");
+            table.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" IN ('Full','Differential','TransactionLog') AND \"OverlapPolicy\" IN ('Skip','Queue')");
             table.HasCheckConstraint("ck_backup_jobs_schedule", "(\"ScheduleEnabled\" IS NULL AND \"ScheduleCron\" IS NULL AND \"ScheduleTimeZone\" IS NULL AND \"ScheduleMissedRunGrace\" IS NULL AND \"ScheduleEffectiveFrom\" IS NULL) " +
                 "OR (\"ScheduleEnabled\" IS NOT NULL AND \"ScheduleCron\" IS NOT NULL AND \"ScheduleTimeZone\" IS NOT NULL AND \"ScheduleMissedRunGrace\" IS NOT NULL AND \"ScheduleEffectiveFrom\" IS NOT NULL " +
                 "AND \"ScheduleMissedRunGrace\" BETWEEN interval '1 minute' AND interval '7 days')");
@@ -118,7 +118,7 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         {
             table.HasCheckConstraint("ck_backup_runs_attempt_number", "\"CurrentAttemptNumber\" >= 1");
             table.HasCheckConstraint("ck_backup_runs_attempt_budget", "\"CurrentAttemptNumber\" <= \"RetryMaxAttempts\"");
-            table.HasCheckConstraint("ck_backup_runs_type", "\"BackupType\" = 'Full'");
+            table.HasCheckConstraint("ck_backup_runs_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
             table.HasCheckConstraint("ck_backup_runs_trigger", "(\"TriggerType\" = 'Manual' AND \"ScheduledOccurrence\" IS NULL AND \"ClaimDeadline\" IS NULL) " +
                 "OR (\"TriggerType\" = 'Scheduled' AND \"ScheduledOccurrence\" IS NOT NULL AND \"ClaimDeadline\" IS NOT NULL AND \"ClaimDeadline\" >= \"ScheduledOccurrence\")");
             table.HasCheckConstraint("ck_backup_runs_terminal", "(\"Status\" IN (4,5,6,7)) = (\"CompletedAt\" IS NOT NULL)");
@@ -207,7 +207,7 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
         builder.ToTable("backup_artifacts", table =>
         {
             table.HasCheckConstraint("ck_backup_artifact_size", "\"SizeBytes\" > 0");
-            table.HasCheckConstraint("ck_backup_artifact_type", "\"BackupType\" = 'Full'");
+            table.HasCheckConstraint("ck_backup_artifact_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
             table.HasCheckConstraint("ck_backup_artifact_checksums", "\"ChecksumAlgorithm\" = 'sha256' AND \"SourceChecksum\" ~ '^[0-9a-f]{64}$' AND \"ArtifactChecksum\" ~ '^[0-9a-f]{64}$'");
             table.HasCheckConstraint("ck_backup_artifact_retention", "\"RetentionGracePeriod\" BETWEEN interval '1 second' AND interval '365 days' " +
                 "AND (\"RetentionExpiresAt\" IS NULL OR (\"AcceptedAt\" IS NOT NULL AND \"RetentionExpiresAt\" > \"AcceptedAt\"))");
