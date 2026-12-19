@@ -2,8 +2,7 @@
 import math
 
 STEPS = (100, 500, 1000)
-FANOUT_TOTAL = 10
-FANOUT_TENANTS = (1, 5, 10)
+FANOUT_PLAN = ((1, 10), (5, 10), (10, 10), (10, 100), (100, 100))
 OUTCOMES = ("successful", "empty", "capped", "error")
 
 
@@ -13,17 +12,10 @@ def steps(sizes=STEPS):
     return tuple(sorted(dict.fromkeys(int(size) for size in sizes)))
 
 
-
-
-def fanout_plan(agents_per_tenant, total=FANOUT_TOTAL, fanouts=FANOUT_TENANTS):
-    """Assign a fixed total of agents across a varying number of tenants, at most agents_per_tenant per tenant."""
-    plan = {}
-    for tenants in fanouts:
-        wanted = min(total, tenants * agents_per_tenant)
-        if wanted < total:
-            continue
-        plan[tenants] = tenants * (total // tenants)
-    return plan
+def fanout_plan(agents_per_tenant, available_tenants):
+    """The fixed-total comparisons a fleet of this shape can actually cover."""
+    return [(tenants, total) for tenants, total in FANOUT_PLAN
+            if tenants <= available_tenants and total <= tenants * agents_per_tenant]
 
 
 def percentile(values, fraction):

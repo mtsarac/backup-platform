@@ -6,14 +6,13 @@ import claim_load_report as report
 class Planning(unittest.TestCase):
     def test_steps_are_sorted_and_unique(self):
         self.assertEqual(report.steps("1000,100,500,100"), (100, 500, 1000))
+    def test_fanout_plan_keeps_each_total_fixed(self):
+        self.assertEqual(report.fanout_plan(agents_per_tenant=10, available_tenants=10),
+                         [(1, 10), (5, 10), (10, 10), (10, 100)])
 
-    def test_fanout_plan_keeps_the_total_fixed(self):
-        plan = report.fanout_plan(agents_per_tenant=10, total=10, fanouts=(1, 5, 10))
-        self.assertEqual(plan, {1: 10, 5: 10, 10: 10})
-
-    def test_fanout_plan_skips_a_fanout_with_too_few_agents(self):
-        plan = report.fanout_plan(agents_per_tenant=2, total=10, fanouts=(1, 5, 10))
-        self.assertEqual(plan, {5: 10, 10: 10})
+    def test_fanout_plan_skips_a_comparison_the_fleet_cannot_cover(self):
+        self.assertEqual(report.fanout_plan(agents_per_tenant=10, available_tenants=5), [(1, 10), (5, 10)])
+        self.assertEqual(report.fanout_plan(agents_per_tenant=2, available_tenants=100), [(5, 10), (10, 10), (100, 100)])
 
 
 class Latency(unittest.TestCase):

@@ -351,11 +351,13 @@ def execute(options):
         run, turned = measure(str(size), select_agents(seeded["agents"], size), options, options.repeats)
         runs.append(run)
         turnovers += turned
-    for tenants in report.FANOUT_TENANTS:
-        if tenants > len(groups):
+    for tenants, total in report.fanout_plan(options.agents_per_tenant, len(groups)):
+        chosen = fanout_agents(groups, tenants, total)
+        if len(chosen) < total:
             continue
-        run, turned = measure(f"fanout-{tenants}", fanout_agents(groups, tenants, report.FANOUT_TOTAL), options, options.repeats)
+        run, turned = measure(f"fanout-{tenants}x{total}", chosen, options, options.repeats)
         run["fanoutTenants"] = tenants
+        run["fanoutTotal"] = total
         fanout.append(run)
         turnovers += turned
     return seeded, runs, fanout, turnovers
@@ -396,7 +398,7 @@ def write_record(options, seeded, runs, fanout, turnovers):
         "C10": "The harness is not wired into CI",
         "C11": "The lead confirmed the bars before the baseline run",
     }
-    record = lab_record.begin("Claim path load: baseline", criteria, environment(),
+    record = lab_record.begin("Claim path load: baseline" if options.baseline else "Claim path load: after", criteria, environment(),
                               json.dumps(inputs(options, seeded), sort_keys=True), commit=options.commit,
                               constraints="No lab VMs are used by this run; lab VMs, when used, are shut down after the run and never snapshotted.")
     for criterion_id in criteria:
@@ -419,7 +421,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--admin-login", default=api.env.get("BOOTSTRAP_ADMIN_LOGIN", "loadadmin"))
     parser.add_argument("--server", default=None, help="API base URL; defaults to the lab .env.e2e value")
-    parser.add_argument("--admin-password", default=api.env.get("BOOTSTRAP_ADMIN_PASSWORD", "Load-Passw0rd!2026"))
+    parser.add_argument("--admin-password", default=api.env.get("BOOTSTRAP_ADMIN_PASSWORD"))
     parser.add_argument("--tenants", type=int, default=100)
     parser.add_argument("--agents-per-tenant", type=int, default=10)
     parser.add_argument("--runs-per-agent", type=int, default=3)
@@ -447,6 +449,8 @@ def main():
     parser.add_argument("--json-output", default=None)
     parser.add_argument("--small", action="store_true", help="a quick smoke workload, not the acceptance run")
     options = parser.parse_args()
+    if not options.admin_password:
+        parser.error("--admin-password or BOOTSTRAP_ADMIN_PASSWORD is required")
     if options.small:
         options.tenants, options.agents_per_tenant, options.steps = 5, 2, "5"
         options.cadence, options.warmup, options.window, options.repeats = 1.0, 2.0, 5.0, 1
