@@ -11,6 +11,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -23,6 +24,9 @@ import lab_record
 import requests
 
 PROTOCOL = {"X-Backup-Agent-Protocol": "1.0"}
+PROBE_INTERVAL_SECONDS = 0.2
+SOURCE_ADDRESSES = 200
+REFILL_WORKERS = 16
 RESULT_DIR = Path(__file__).resolve().parents[2] / "docs/e2e/results"
 JOB = {
     "name": "claim-load",
@@ -61,8 +65,9 @@ def enroll_session(index, prefix):
     session = requests.Session()
     session.verify = False
     if prefix:
-        session.mount("http://", SourceAddressAdapter((prefix + str(index % 200 + 2), 0)))
-        session.mount("https://", SourceAddressAdapter((prefix + str(index % 200 + 2), 0)))
+        address = (prefix + str(index % SOURCE_ADDRESSES + 2), 0)
+        session.mount("http://", SourceAddressAdapter(address))
+        session.mount("https://", SourceAddressAdapter(address))
     return session
 
 
@@ -310,7 +315,7 @@ def monitor(options, stop, samples):
     with LockProbe(options) as probe:
         while not stop.is_set():
             samples.append(probe.sample())
-            stop.wait(0.2)
+            stop.wait(PROBE_INTERVAL_SECONDS)
 
 
 def measure(label, agents, options, repeats):
@@ -318,7 +323,7 @@ def measure(label, agents, options, repeats):
     for repeat in range(repeats):
         stop = threading.Event()
         samples, locks = [], []
-        refill_pool = concurrent.futures.ThreadPoolExecutor(max_workers=16)
+        refill_pool = concurrent.futures.ThreadPoolExecutor(max_workers=REFILL_WORKERS)
         workers = [AgentWorker(agent, options, samples, stop, refill_pool) for agent in agents]
         monitor_thread = threading.Thread(target=monitor, args=(options, stop, locks), daemon=True)
         monitor_thread.start()
@@ -332,6 +337,9 @@ def measure(label, agents, options, repeats):
         for worker in workers:
             worker.join(timeout=130)
         monitor_thread.join(timeout=5)
+        refused = sum(worker.agent["refillFailures"] for worker in workers)
+        if refused:
+            print(f"WARNING {label}: {refused} refill requests were refused", file=sys.stderr)
         refill_pool.shutdown(wait=True)
         measured = [sample for sample in samples if window_start <= sample["at"] <= window_end]
         measured_locks = [sample for sample in locks if window_start <= sample["at"] <= window_end]
