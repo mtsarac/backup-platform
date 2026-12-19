@@ -106,6 +106,31 @@ class RunIntegrationTests(unittest.TestCase):
             target.write_text("dirty\n", encoding="utf-8")
         return repo
 
+    def filter_argument(self, call):
+        return call[call.index("--filter") + 1] if "--filter" in call else None
+
+    def assert_runs_full_suite(self, call):
+        filter_arg = self.filter_argument(call)
+        if os.uname().sysname == "Linux":
+            self.assertEqual(filter_arg, "FullyQualifiedName!~MsSqlWindowsAuthenticationIntegrationTests")
+        else:
+            self.assertIsNone(filter_arg)
+
+    def write_git_wrapper(self, body):
+        real_git = shutil.which("git")
+        wrapper = self.bin / "git"
+        wrapper.write_text(
+            "#!/usr/bin/env bash\n"
+            'for arg in "$@"; do\n'
+            "    if [[ $arg == diff ]]; then\n"
+            f"{body}"
+            "    fi\n"
+            "done\n"
+            f'exec "{real_git}" "$@"\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o700)
+
     def test_full_flag_runs_entire_integration_project_and_prints_summary(self):
         result = self.invoke("--full")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -276,6 +301,90 @@ class RunIntegrationTests(unittest.TestCase):
             with self.subTest(outcomes=outcomes):
                 res = self.invoke("--full", env_overrides={"BP_TEST_TRX_OUTCOMES": outcomes, "BP_TEST_DOTNET_EXIT": exit_code})
                 self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_path_map_covers_each_guarded_family_and_selector_changes(self):
+        full_cases = [
+            "backup-backend/src/core/infrastructure/Persistence/PlatformDbContext.cs",
+            "backup-backend/src/core/contracts/Backups/IBackupContract.cs",
+            "backup-backend/src/hosts/api/Security/AuthorizationPolicies.cs",
+            "scripts/integration/run-integration.sh",
+        ]
+        for changed in full_cases:
+            with self.subTest(changed=changed):
+                self.calls_file.unlink(missing_ok=True)
+                repo = self.init_repo([changed])
+                result = self.invoke("--base", "main", cwd=repo)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assert_runs_full_suite(self.recorded_calls()[0])
+
+        filter_cases = [
+            ("backup-backend/src/agent/core/Backup/DatabaseBackupExecution.cs", "FullyQualifiedName~Agent"),
+            ("backup-backend/src/providers/backup/postgresql/PostgreSqlBackupProvider.cs", "FullyQualifiedName~PostgreSql"),
+        ]
+        for changed, expected in filter_cases:
+            with self.subTest(changed=changed):
+                self.calls_file.unlink(missing_ok=True)
+                repo = self.init_repo([changed])
+                result = self.invoke("--base", "main", cwd=repo)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(expected, self.filter_argument(self.recorded_calls()[0]))
+
+        self.calls_file.unlink(missing_ok=True)
+        unrelated = self.init_repo(["backup-frontend/src/App.tsx"])
+        result = self.invoke("--base", "main", cwd=unrelated)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+        self.assertIn("no integration tests affected", result.stdout)
+
+    def test_unmapped_guarded_path_fails_visibly(self):
+        repo = self.init_repo(["backup-backend/src/unmapped-area/NewService.cs"])
+        result = self.invoke("--base", "main", cwd=repo)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Guarded path has no integration slice", result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_missing_history_fails_visibly(self):
+        repo = self.init_repo([])
+        subprocess.run(["git", "checkout", "--orphan", "unrelated"], cwd=repo, check=True, capture_output=True)
+        (repo / "unrelated.txt").write_text("unrelated\n", encoding="utf-8")
+        subprocess.run(["git", "add", "unrelated.txt"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "unrelated"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "checkout", "feature"], cwd=repo, check=True, capture_output=True)
+        result = self.invoke("--base", "unrelated", cwd=repo)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("merge base", result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_failed_diff_with_valid_base_fails_visibly(self):
+        repo = self.init_repo(["backup-backend/src/modules/notifications/NotificationDispatcher.cs"])
+        self.write_git_wrapper("        echo 'fatal: simulated diff failure' >&2\n        exit 128\n")
+        result = self.invoke("--base", "main", cwd=repo)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("changed paths", result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_unexpected_empty_selection_fails_visibly(self):
+        repo = self.init_repo(["backup-backend/src/modules/notifications/NotificationDispatcher.cs"])
+        self.write_git_wrapper("        exit 0\n")
+        result = self.invoke("--base", "main", cwd=repo)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("no changed paths", result.stdout + result.stderr)
+        self.assertEqual(self.recorded_calls(), [])
+
+    def test_merge_base_not_base_tip_drives_selection(self):
+        repo = self.init_repo(["backup-backend/src/modules/notifications/NotificationDispatcher.cs"])
+        subprocess.run(["git", "checkout", "main"], cwd=repo, check=True, capture_output=True)
+        provider = repo / "backup-backend/src/providers/backup/postgresql/PostgreSqlBackupProvider.cs"
+        provider.parent.mkdir(parents=True, exist_ok=True)
+        provider.write_text("main only\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", "main provider change"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "checkout", "feature"], cwd=repo, check=True, capture_output=True)
+        result = self.invoke("--base", "main", cwd=repo)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        filter_arg = self.filter_argument(self.recorded_calls()[0])
+        self.assertIn("FullyQualifiedName~Notification", filter_arg)
+        self.assertNotIn("PostgreSql", filter_arg)
 
 
 if __name__ == "__main__":
