@@ -70,7 +70,17 @@ public static class S3MultipartGrantEndpoints
         if (state is null || state.UploadId != body.UploadId || state.Key != fence.ObjectKey)
             return Results.Conflict(new AgentApiError { Error = "invalid_grant", Message = "The multipart upload is not bound to this operation." });
         if (state.Status == S3UploadGrantStatus.Completed)
-            return Results.Conflict(new AgentApiError { Error = "already_completed", Message = "The multipart upload is already completed." });
+        {
+            var completedCredential = await CredentialAsync(fence.Connection, secrets, cancellationToken);
+            if (completedCredential is null)
+                return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
+            var completedExpiry = ScopedAccessGrant.EffectiveExpiry(DateTimeOffset.UtcNow, fence.LeaseExpiresAt);
+            var completedHead = await s3.HeadAsync(fence.Connection, completedCredential, new StorageObjectKey(state.Key), completedExpiry, cancellationToken);
+            if (!completedHead.Exists || completedHead.Size != state.ExpectedLength)
+                return Results.Conflict(new AgentApiError { Error = "integrity_mismatch", Message = "The completed object does not match the upload intent." });
+            return Results.Ok(new TaskStorageMultipartCompleteResponse(state.Key, completedHead.Size,
+                completedHead.ETag ?? state.CompletedETag ?? string.Empty, completedHead.Modified));
+        }
         if (state.Status != S3UploadGrantStatus.Open)
             return Results.Conflict(new AgentApiError { Error = "invalid_grant", Message = "The multipart upload is no longer open." });
         if (body.Parts is not { Count: > 0 } acknowledged || acknowledged.Select(part => part.PartNumber).Distinct().Count() != acknowledged.Count
@@ -86,7 +96,19 @@ public static class S3MultipartGrantEndpoints
         try { remote = await s3.ListPartsAsync(fence.Connection, credential, key, state.UploadId, expiresAt, cancellationToken); }
         catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound)
         {
-            return Results.Conflict(new AgentApiError { Error = "invalid_grant", Message = "The multipart upload no longer exists." });
+            var reconciled = await s3.HeadAsync(fence.Connection, credential, key, expiresAt, cancellationToken);
+            if (!reconciled.Exists)
+                return Results.Conflict(new AgentApiError { Error = "invalid_grant", Message = "The multipart upload no longer exists." });
+            if (reconciled.Size != state.ExpectedLength)
+                return Results.Conflict(new AgentApiError { Error = "integrity_mismatch", Message = "The completed object does not match the upload intent." });
+            await grants.SaveAsync(agent.Identity.TenantId, state with
+            {
+                Status = S3UploadGrantStatus.Completed,
+                CompletedETag = reconciled.ETag,
+                CompletedAt = DateTimeOffset.UtcNow
+            }, cancellationToken);
+            return Results.Ok(new TaskStorageMultipartCompleteResponse(state.Key, reconciled.Size,
+                reconciled.ETag ?? string.Empty, reconciled.Modified));
         }
 
         var providerParts = remote.ToDictionary(part => part.Number, part => Normalize(part.ETag));

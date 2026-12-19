@@ -49,14 +49,25 @@ internal sealed class S3UploadGrantStore(DbContextOptions<PlatformDbContext> opt
 
     public async Task SaveAsync(TenantId tenantId, S3UploadGrantState state, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        var rows = context.Set<TransferCheckpoint>();
-        var previous = await rows.SingleOrDefaultAsync(x =>
-            x.TenantId == tenantId && x.AttemptId == state.AttemptId && x.StorageProvider == GrantProvider && x.DestinationId == state.DestinationId,
-            cancellationToken);
-        if (previous is not null) rows.Remove(previous);
-        rows.Add(new TransferCheckpoint(tenantId, state.AttemptId, GrantProvider, state.DestinationId, 0,
-            JsonSerializer.Serialize(state, Json), DateTimeOffset.UtcNow));
-        await context.SaveChangesAsync(cancellationToken);
+        var serialized = JsonSerializer.Serialize(state, Json);
+        var recordedAt = DateTimeOffset.UtcNow;
+        for (var attempt = 0; ; attempt++)
+        {
+            await using var context = PlatformOperationsDbContext.Create(options);
+            var rows = context.Set<TransferCheckpoint>();
+            var updated = await rows
+                .Where(x => x.TenantId == tenantId && x.AttemptId == state.AttemptId && x.StorageProvider == GrantProvider && x.DestinationId == state.DestinationId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ProviderState, serialized).SetProperty(x => x.RecordedAt, recordedAt), cancellationToken);
+            if (updated > 0) return;
+            rows.Add(new TransferCheckpoint(tenantId, state.AttemptId, GrantProvider, state.DestinationId, 0, serialized, recordedAt));
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateException) when (attempt == 0)
+            {
+            }
+        }
     }
 }

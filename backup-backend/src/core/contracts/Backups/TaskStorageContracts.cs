@@ -82,7 +82,11 @@ public sealed record TaskStorageMultipartStartResponse(
     string Key,
     long PartSizeBytes,
     int PartCount,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    bool Completed = false,
+    long SizeBytes = 0,
+    string? ETag = null,
+    DateTimeOffset LastModifiedUtc = default);
 
 public sealed record TaskStoragePartGrantRequest(
     string UploadId,
