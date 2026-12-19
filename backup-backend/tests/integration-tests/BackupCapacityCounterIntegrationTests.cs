@@ -240,6 +240,36 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
     });
 
     [Fact]
+    public Task AFullyHeldScopeDeniesWithoutWaitingForTheCounterRowLock() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var agent = await kit.AddAgentAsync();
+        var job = await kit.AddJobAsync(agent);
+        var store = kit.Store(Limits(agent: 1, tenant: 1, global: 1));
+        await kit.StartRunAsync(store, job, "full-counter", T0);
+
+        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
+        await connection.OpenAsync();
+        await ExecuteAsync(connection, """
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('global', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 1, now())
+            ON CONFLICT ("Scope", "TenantId", "AgentId") DO UPDATE SET "Held" = 1
+            """);
+        await using var transaction = await connection.BeginTransactionAsync();
+        await ExecuteAsync(connection, """
+            SELECT 1 FROM backup_capacity_counters WHERE "Scope" = 'global' FOR UPDATE
+            """, transaction);
+
+        try
+        {
+            Assert.Null(await ClaimAsync(store, agent, T0).WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    });
+
+    [Fact]
     public Task ExpiredUncleanedAttemptFreesTheGlobalFinalSlotForAnotherTenant() => WithIsolatedDatabaseAsync(async kit =>
     {
         var holder = await kit.AddAgentAsync();
