@@ -197,3 +197,11 @@ Specs: `e2e/tests/s1/` (login, password-change, totp, passkeys, recovery, accoun
 - **Failed logins are shared state.** The login throttle counts failures per client IP for 24 hours; run the suite only on an isolated stack to avoid locking out other users.
 - TOTP codes are replay-protected: `totp()` in `tests/s1/helpers.ts` hands out a strictly later step on every call and waits for the clock if needed.
 - Not tested: forced re-login after the real 30-minute reset-token and 24-hour verification-token expiry, the 15-minute max throttle wait, and feature-flag toggling (needs an API restart; only the flag endpoint and one hidden-UI check run).
+
+## Manual lab scenario records
+
+Manual SMB, ZFS and arm64 lab scenarios publish their criteria before running and print one PASS, FAIL or BLOCKED line per criterion. A run that cannot execute is recorded BLOCKED with the reason, never passed. Sanitized result records are committed under `docs/e2e/results/`; raw logs and hashes stay local, and VMs are shut down after the run and never snapshotted. Start from `docs/e2e/RECORD_TEMPLATE.md`, use `scripts/e2e/lab_record.py` at runtime, and validate a record before committing it:
+
+```bash
+python3 scripts/e2e/lab_record.py validate docs/e2e/results/<record>.md
+```

@@ -53,6 +53,7 @@ jobs:
           python3 scripts/integration/test-run-integration.py
           python3 scripts/integration/test-agent-update.py
           python3 scripts/integration/test-upgrade-from-release.py
+          python3 scripts/e2e/test_lab_record.py
       - name: No code comments
         working-directory: .
         run: |
