@@ -3179,7 +3179,6 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    enrollmentEnabled?: boolean;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
@@ -4290,7 +4289,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    status?: components["schemas"]["SubscriptionStatus"];
+                    status?: string;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
