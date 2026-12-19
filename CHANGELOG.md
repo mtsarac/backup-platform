@@ -6,6 +6,10 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+- recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format
+- recovery: old `BPSHARE1:` share files are refused explicitly; regenerate the kit after upgrading
+
 ### Added
 - storage: central storage is tested on setup and periodically, with retry
 - platform: list each plan's workspaces and the workspaces without a plan on the overview

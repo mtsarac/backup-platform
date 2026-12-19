@@ -6,7 +6,6 @@ Needs Python 3.9+ and the `cryptography` package only; no backend, database, net
 plaintext to a temporary file that is renamed into place only after the whole artifact verified.
 
   python3 bpe_decrypt.py --in artifact.bpe --out plaintext --key private-key.pem
-  python3 bpe_decrypt.py --in artifact.bpe --out plaintext --share s1 --share s2 --share s3
   python3 bpe_decrypt.py --in artifact.bpe --out plaintext --dek-hex <64 hex>   # DEK unwrapped elsewhere, e.g. with openssl
 """
 import argparse
@@ -19,7 +18,6 @@ import struct
 import sys
 import tempfile
 
-import bpe_shares
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -162,31 +160,21 @@ def load_private_key(path):
         return serialization.load_pem_private_key(handle.read(), password=None)
 
 
-def key_from_shares(paths):
-    texts = []
-    for path in paths:
-        with open(path, encoding="ascii") as handle:
-            texts.append(handle.read())
-    secret = bpe_shares.combine([bpe_shares.parse_text(text) for text in texts])
-    return serialization.load_der_private_key(secret, password=None)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--in", dest="source", required=True)
     parser.add_argument("--out", required=True)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--key")
-    group.add_argument("--share", action="append")
     group.add_argument("--dek-hex")
     args = parser.parse_args(argv)
     try:
         if args.dek_hex:
             decrypt_file(args.source, args.out, dek=bytes.fromhex(args.dek_hex))
         else:
-            key = load_private_key(args.key) if args.key else key_from_shares(args.share)
+            key = load_private_key(args.key)
             decrypt_file(args.source, args.out, private_key=key)
-    except (BpeError, bpe_shares.ShareError, OSError, ValueError) as error:
+    except (BpeError, OSError, ValueError) as error:
         print(f"bpe_decrypt: {error}", file=sys.stderr)
         return 1
     return 0

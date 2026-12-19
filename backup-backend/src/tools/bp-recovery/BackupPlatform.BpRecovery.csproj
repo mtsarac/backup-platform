@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\core\encryption\BackupPlatform.Encryption.csproj" />
     <Compile Include="..\shared\CliArguments.cs" Link="CliArguments.cs" />
+    <Content Include="..\..\core\encryption\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-SECRETSHARINGDOTNET.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="BackupPlatform.UnitTests" />
   </ItemGroup>
 

@@ -12,12 +12,6 @@
       "key_id": "8cd33139ac006477f6d71bd33e20971b"
     }
   },
-  "recovery_shares": {
-    "key": "platform-recovery",
-    "threshold": 3,
-    "total": 5,
-    "dir": "shares"
-  },
   "cases": [
     {
       "name": "empty",

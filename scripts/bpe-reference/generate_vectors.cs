@@ -10,7 +10,6 @@ using BackupPlatform.Encryption;
 var root = args.FirstOrDefault(arg => !arg.StartsWith("--")) ?? "scripts/bpe-reference/vectors";
 const int ChunkSize = 64;
 Directory.CreateDirectory(Path.Combine(root, "keys"));
-Directory.CreateDirectory(Path.Combine(root, "shares"));
 
 RSA LoadOrCreate(string name)
 {
@@ -74,18 +73,6 @@ foreach (var (name, size, recipientNames) in cases)
     });
 }
 
-var recoveryPkcs8 = keys["platform-recovery"].ExportPkcs8PrivateKey();
-var shares = ShamirSecretSharing.Split(recoveryPkcs8, 3, 5);
-foreach (var file in Directory.GetFiles(Path.Combine(root, "shares")))
-{
-    File.Delete(file);
-}
-
-for (var i = 0; i < shares.Count; i++)
-{
-    File.WriteAllText(Path.Combine(root, "shares", $"recovery-share-{i + 1}-of-5.bpshare"), ShamirSecretSharing.ToText(shares[i]) + "\n");
-}
-
 var manifest = new
 {
     format = "bpe-v2",
@@ -95,7 +82,6 @@ var manifest = new
         public_pem = $"keys/{pair.Key}.public.pem",
         key_id = BpeKeyId.FromSpki(pair.Value.ExportSubjectPublicKeyInfo())
     }),
-    recovery_shares = new { key = "platform-recovery", threshold = 3, total = 5, dir = "shares" },
     cases = manifestCases
 };
 File.WriteAllText(Path.Combine(root, "manifest.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }) + "\n");

@@ -15,6 +15,10 @@ Losing either one narrows what can be recovered, so keep both.
 Only the public key goes onto the platform, as `Encryption:PlatformRecoveryPublicKeyPem` or as `recovery-public.pem` in
 `Encryption:PlatformRecoveryKitDirectory`. The private key never exists in one piece except while shares are combined on an isolated machine.
 
+Share files use the qualified SecretSharingDotNet format behind a `BPSHARE2:` version marker. A kit written by an
+earlier release (`BPSHARE1:`) is deliberately not readable: keep that kit and its matching old `bp-recovery` binary
+until every artifact sealed to its key is retired, and regenerate a new kit for this release.
+
 Every encrypted artifact header names its recipients by key id. A backup can carry up to three:
 
 | Recipient | Opened by | Purpose |

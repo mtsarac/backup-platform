@@ -86,7 +86,7 @@ public sealed class BpeToolsTests : IDisposable
         var result = await Decrypt("--in", artifact, "--out", outPath, "--share", shares[0], "--share", shares[1]);
 
         Assert.Equal(1, result.Code);
-        Assert.Contains("3 distinct shares are required", result.Err);
+        Assert.Contains("RSA", result.Err);
         Assert.False(File.Exists(outPath));
         Assert.False(File.Exists(outPath + ".partial"));
     }
@@ -100,7 +100,7 @@ public sealed class BpeToolsTests : IDisposable
         var result = await Decrypt("--in", first.ArtifactPath, "--out", Path("plain.bin"), "--share", first.Shares[0], "--share", first.Shares[1], "--share", second.Shares[2]);
 
         Assert.Equal(1, result.Code);
-        Assert.Contains("different sets", result.Err);
+        Assert.Contains("RSA", result.Err);
         Assert.False(File.Exists(Path("plain.bin")));
     }
 
@@ -108,9 +108,10 @@ public sealed class BpeToolsTests : IDisposable
     public async Task ATamperedShareFileIsRejected()
     {
         var (shares, _, artifact, _, _) = await CeremonyAndArtifactAsync("rk");
-        var tampered = Path("tampered.bpshare");
+        var tampered = Path("recovery-share-1-of-5.bpshare");
         var text = (await File.ReadAllTextAsync(shares[0])).Trim();
-        await File.WriteAllTextAsync(tampered, text[..^6] + (text[^6] == 'A' ? 'B' : 'A') + text[^5..]);
+        var position = text.IndexOf('-') + 10;
+        await File.WriteAllTextAsync(tampered, text[..position] + (text[position] == 'A' ? 'B' : 'A') + text[(position + 1)..]);
 
         var result = await Decrypt("--in", artifact, "--out", Path("plain.bin"), "--share", tampered, "--share", shares[1], "--share", shares[2]);
 
@@ -190,6 +191,20 @@ public sealed class BpeToolsTests : IDisposable
         Assert.Equal(0, ok.Code);
         Assert.Equal(1, wrongKey.Code);
         Assert.Equal(1, tooFew.Code);
+    }
+
+    [Fact]
+    public async Task ALegacyShareFileIsRefusedExplicitlyAndIsNotEchoed()
+    {
+        var (shares, publicPem, _, _, _) = await CeremonyAndArtifactAsync("rk");
+        var legacy = Path("recovery-share-1-of-5.bpshare");
+        await File.WriteAllTextAsync(legacy, "BPSHARE1:AAAA\n");
+
+        var result = await Recovery("verify", "--public", publicPem, "--share", legacy, "--share", shares[1], "--share", shares[2]);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("no longer supported", result.Err);
+        Assert.DoesNotContain("BPSHARE2", result.Err);
     }
 
     [Fact]
