@@ -10,6 +10,7 @@ using BackupPlatform.Domain.Restores;
 using BackupPlatform.Infrastructure.ManagedService;
 using BackupPlatform.Infrastructure.Notifications;
 using BackupPlatform.Notifications;
+using BackupPlatform.Application.Observability;
 using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.Infrastructure.Storage;
 using BackupPlatform.ManagedService.Quota;
@@ -23,7 +24,7 @@ using DomainCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunPlatformStore
+public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null, PlatformMetrics? metrics = null) : IBackupRunPlatformStore
 {
     private readonly BackupExecutionOptions _limits = limits ?? new BackupExecutionOptions();
     private readonly ILogger logger = log ?? NullLogger<PostgreSqlBackupRunPlatformStore>.Instance;
@@ -341,6 +342,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return BackupMutationResult.Conflict; }
         await transaction.CommitAsync(cancellationToken);
+        if (!wasTerminal && run.IsTerminal) metrics?.RecordBackupRun(run.Status);
         return BackupMutationResult.Accepted;
     }
     private async Task EvaluateSizeAnomalyAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupRun run, DateTimeOffset now, CancellationToken cancellationToken)

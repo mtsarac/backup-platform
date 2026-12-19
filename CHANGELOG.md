@@ -7,6 +7,7 @@ The format is based on Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set
 - storage: central storage is tested on setup and periodically, with retry
 - platform: list each plan's workspaces and the workspaces without a plan on the overview
 

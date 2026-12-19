@@ -1,3 +1,4 @@
+using BackupPlatform.Application.Observability;
 using System.Net.Http.Headers;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
@@ -34,23 +35,26 @@ public static class CentralUploadEndpoints
         return endpoints;
     }
 
-    private static IResult Refuse(string error, string message, int status = StatusCodes.Status409Conflict) =>
-        Results.Json(new AgentApiError { Error = error, Message = message }, statusCode: status);
+    private static IResult Refuse(PlatformMetrics metrics, string error, string message, int status = StatusCodes.Status409Conflict)
+    {
+        metrics.RecordCentralUploadRefusal(error);
+        return Results.Json(new AgentApiError { Error = error, Message = message }, statusCode: status);
+    }
 
     private static async Task<IResult> GetStatusAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, CancellationToken cancellationToken)
+        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
             || !StorageObjectKey.TryCreate(request.Headers[TaskStorageProtocol.KeyHeader].ToString(), out var key))
-            return Refuse("invalid_request", "A lease and a storage key are required.", StatusCodes.Status400BadRequest);
+            return Refuse(metrics, "invalid_request", "A lease and a storage key are required.", StatusCodes.Status400BadRequest);
         var tenant = agent.Identity.TenantId;
         var now = DateTimeOffset.UtcNow;
         var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
-            return Refuse("lease_conflict", "The attempt lease is invalid.");
+            return Refuse(metrics, "lease_conflict", "The attempt lease is invalid.");
         var storage = storages.Resolve(tenant, "central", "central");
-        if (storage is null) return Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
         var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
         var status = await sessions.GetStatusAsync(command, key!.Value, retention.PartialUploadMinimumAge, cancellationToken);
         if (status.StaleTemporaryKey is { } stale)
@@ -61,22 +65,22 @@ public static class CentralUploadEndpoints
         {
             CentralUploadOpen.AlreadyPublished => Results.Ok(new CentralUploadStatusResponse(
                 status.Published!.Key, status.Published.SizeBytes, true, status.Published.SizeBytes, status.Published.Checksum)),
-            CentralUploadOpen.Busy => Refuse(CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
+            CentralUploadOpen.Busy => Refuse(metrics, CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
             CentralUploadOpen.Opened when status.TemporaryKey is { } temporary => Results.Ok(new CentralUploadStatusResponse(
                 key.Value, (await storage.GetMetadataAsync(new StorageObjectKey(temporary), cancellationToken))?.SizeBytes ?? 0)),
             CentralUploadOpen.Opened => Results.Ok(new CentralUploadStatusResponse(key.Value, 0)),
-            _ => Refuse("central_upload_refused", "The central upload is not permitted for this attempt.")
+            _ => Refuse(metrics, "central_upload_refused", "The central upload is not permitted for this attempt.")
         };
     }
 
     private static async Task<IResult> UploadAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
         IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults, BackupRetentionOptions retention,
-        CancellationToken cancellationToken)
+        PlatformMetrics metrics, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
             || request.ContentLength is not > 0 || !StorageObjectKey.TryCreate(request.Headers[TaskStorageProtocol.KeyHeader].ToString(), out var key))
-            return Refuse("invalid_request", "A lease, a storage key and a content length are required.", StatusCodes.Status400BadRequest);
+            return Refuse(metrics, "invalid_request", "A lease, a storage key and a content length are required.", StatusCodes.Status400BadRequest);
         var chunkLength = request.ContentLength.Value;
         long offsetBytes = 0;
         var totalLength = chunkLength;
@@ -86,7 +90,7 @@ public static class CentralUploadEndpoints
                 || !string.Equals(range.Unit, "bytes", StringComparison.OrdinalIgnoreCase)
                 || range is not { HasRange: true, HasLength: true, From: { } from, To: { } to, Length: { } total }
                 || from < 0 || to < from || total <= to || to - from + 1 != chunkLength)
-                return Refuse("invalid_request", "The content range is invalid.", StatusCodes.Status400BadRequest);
+                return Refuse(metrics, "invalid_request", "The content range is invalid.", StatusCodes.Status400BadRequest);
             offsetBytes = from;
             totalLength = total;
         }
@@ -94,22 +98,22 @@ public static class CentralUploadEndpoints
         if (request.Headers[TaskStorageProtocol.ChecksumHeader].ToString() is { Length: > 0 } hex)
         {
             try { expected = new ContentChecksum(ChecksumAlgorithm.Sha256, hex); }
-            catch (ArgumentException) { return Refuse("invalid_request", "The checksum is not a SHA-256.", StatusCodes.Status400BadRequest); }
+            catch (ArgumentException) { return Refuse(metrics, "invalid_request", "The checksum is not a SHA-256.", StatusCodes.Status400BadRequest); }
         }
 
         var tenant = agent.Identity.TenantId;
         var now = DateTimeOffset.UtcNow;
         var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
-            return Refuse("lease_conflict", "The attempt lease is invalid.");
+            return Refuse(metrics, "lease_conflict", "The attempt lease is invalid.");
         var storage = storages.Resolve(tenant, "central", "central");
-        if (storage is null) return Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+        if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
 
         var space = capacity.TryReserveUpload(storage, chunkLength, out var spaceLease);
         if (space != CentralSpaceDecision.Accepted)
             return space == CentralSpaceDecision.InsufficientSpace
-                ? Refuse(CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload.")
-                : Refuse(CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
+                ? Refuse(metrics, CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload.")
+                : Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
         using var heldSpace = spaceLease;
         var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
         var ticket = await sessions.OpenOrResumeAsync(
@@ -122,12 +126,12 @@ public static class CentralUploadEndpoints
             return ticket.Outcome switch
             {
                 CentralUploadOpen.AlreadyPublished when expected is not null && !string.Equals(expected.Hex, ticket.Published!.Checksum, StringComparison.OrdinalIgnoreCase) =>
-                    Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
+                    Refuse(metrics, CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
                 CentralUploadOpen.AlreadyPublished => Results.Ok(ticket.Published!),
-                CentralUploadOpen.QuotaExceeded => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeds the remaining storage quota."),
-                CentralUploadOpen.Busy => Refuse(CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
-                CentralUploadOpen.OffsetMismatch => Refuse(CentralUploadErrors.OffsetMismatch, "The upload offset does not match the retained partial upload."),
-                _ => Refuse("central_upload_refused", "The central upload is not permitted for this attempt.")
+                CentralUploadOpen.QuotaExceeded => Refuse(metrics, CentralUploadErrors.QuotaExceeded, "The upload exceeds the remaining storage quota."),
+                CentralUploadOpen.Busy => Refuse(metrics, CentralUploadErrors.UploadInProgress, "An upload is already open for this backup run."),
+                CentralUploadOpen.OffsetMismatch => Refuse(metrics, CentralUploadErrors.OffsetMismatch, "The upload offset does not match the retained partial upload."),
+                _ => Refuse(metrics, "central_upload_refused", "The central upload is not permitted for this attempt.")
             };
 
         var sessionId = ticket.SessionId;
@@ -137,7 +141,7 @@ public static class CentralUploadEndpoints
         if (offsetBytes > diskBytes)
         {
             await sessions.SuspendAsync(tenant.Value, sessionId, diskBytes, DateTimeOffset.UtcNow, CancellationToken.None);
-            return Refuse(CentralUploadErrors.OffsetMismatch, "The upload offset exceeds the retained partial upload.");
+            return Refuse(metrics, CentralUploadErrors.OffsetMismatch, "The upload offset exceeds the retained partial upload.");
         }
 
         request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize = chunkLength;
@@ -164,9 +168,9 @@ public static class CentralUploadEndpoints
                 await sessions.AbortAsync(tenant.Value, sessionId, DateTimeOffset.UtcNow, CancellationToken.None);
                 return exception switch
                 {
-                    QuotaStopException => Refuse(CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
-                    StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
-                    _ => Refuse("central_upload_refused", "The central upload could not be accepted.")
+                    QuotaStopException => Refuse(metrics, CentralUploadErrors.QuotaExceeded, "The upload exceeded the storage quota and was stopped."),
+                    StorageException { Kind: StorageFailureKind.IntegrityMismatch } => Refuse(metrics, CentralUploadErrors.IntegrityMismatch, "The uploaded content does not match what was declared.", StatusCodes.Status422UnprocessableEntity),
+                    _ => Refuse(metrics, "central_upload_refused", "The central upload could not be accepted.")
                 };
             }
             long flushed = 0;
@@ -175,16 +179,16 @@ public static class CentralUploadEndpoints
             return exception switch
             {
                 InsufficientSpaceStopException or StorageException { Kind: StorageFailureKind.InsufficientSpace } =>
-                    Refuse(CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload."),
-                OperationCanceledException => Refuse("upload_cancelled", "The upload was cancelled.", StatusCodes.Status400BadRequest),
-                _ => Refuse(CentralUploadErrors.Incomplete, "The upload could not be completed.", StatusCodes.Status400BadRequest)
+                    Refuse(metrics, CentralUploadErrors.InsufficientSpace, "Central storage does not have enough free space for this upload."),
+                OperationCanceledException => Refuse(metrics, "upload_cancelled", "The upload was cancelled.", StatusCodes.Status400BadRequest),
+                _ => Refuse(metrics, CentralUploadErrors.Incomplete, "The upload could not be completed.", StatusCodes.Status400BadRequest)
             };
         }
 
         if (faults.AfterPublish is { } hook) await hook(cancellationToken);
         var checksum = stored.Checksum!.Hex;
         if (!await sessions.PublishAsync(tenant.Value, sessionId, stored.SizeBytes, checksum, DateTimeOffset.UtcNow, CancellationToken.None))
-            return Refuse("upload_state_conflict", "The upload session changed while publishing.");
+            return Refuse(metrics, "upload_state_conflict", "The upload session changed while publishing.");
         return Results.Ok(new CentralUploadResponse(key.Value, stored.SizeBytes, checksum));
     }
 

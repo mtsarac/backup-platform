@@ -4,6 +4,7 @@ using BackupPlatform.Api.Health;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Api.Downloads;
 using BackupPlatform.Api.Push;
+using BackupPlatform.Api.Observability;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,7 @@ builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, con
     return Task.CompletedTask;
 }));
 builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment);
+builder.Services.AddPlatformMetrics();
 builder.Services.AddHostedService<AgentLogRetentionWorker>();
 var featureFlags = new FeatureFlags(key => builder.Configuration.GetValue<bool?>($"Features:{key}"));
 builder.Services.AddSingleton(featureFlags);
@@ -80,6 +82,7 @@ if (isBootstrap)
 }
 
 app.UsePlatformSecurity();
+await app.UsePlatformMetricsAsync();
 app.MapFeatureEndpoints();
 app.MapHealthEndpoints();
 app.MapAuthenticationEndpoints();

@@ -51,6 +51,13 @@ The API serves two anonymous probes:
 
 Readiness reads `__EFMigrationsHistory` with `BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING`, because the runtime role is denied that table. The API entrypoint applies migrations before serving, so a pending migration here means the entrypoint was skipped or failed. The JSON body names only stable check codes and `pass` or `fail` outcomes, never paths, tenant data or exception text.
 
+## Metrics
+
+`/metrics` serves a Prometheus document. It is off by default (`Metrics:Enabled=false`) and answers 404 then. When enabled on the ordinary listener it needs `Authorization: Bearer <Metrics:Token>`, and the API refuses to start without a token. Set `Metrics:Listener` to a loopback or private address (for example `http://127.0.0.1:9464`) to serve it on an isolated listener instead: that listener serves only `/metrics`, needs no token, and the ordinary listener answers 404.
+
+Neither production compose file publishes a metrics port and nginx never proxies it. Scrape from another container on the compose network or add a deliberate private port mapping; never route it publicly. The instruments, label rules and series bound are in [docs/metrics.md](../docs/metrics.md).
+
+
 ## Traefik deployment data directory
 
 The Traefik compose mounts files and directories from `DATA_DIR`, so create them with the right owners before the first start. The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`):
