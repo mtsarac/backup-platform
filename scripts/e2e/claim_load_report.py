@@ -247,9 +247,10 @@ def step_throughput(markdown):
         if all(set(cell) <= set("-: ") for cell in cells):
             continue
         row = dict(zip(header, cells))
+        p95 = row.get("p95 ms") or row.get("Latency p95 ms")
         try:
-            rows[row["Step"]] = {"claimsPerSecond": float(row["Claims/s"]), "p95": float(row["Latency p95 ms"])}
-        except (KeyError, ValueError):
+            rows[row["Step"]] = {"claimsPerSecond": float(row["Claims/s"]), "p95": float(p95)}
+        except (KeyError, TypeError, ValueError):
             continue
     return rows
 

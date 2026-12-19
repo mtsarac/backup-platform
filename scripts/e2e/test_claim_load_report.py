@@ -73,7 +73,7 @@ class PairedBaseline(unittest.TestCase):
 
 ### Agent steps
 
-| Step | Agents | Claims/s | Latency p95 ms |
+| Step | Agents | Claims/s | p95 ms |
 | --- | --- | --- | --- |
 | 100 | 100 | 19.91 | 3360.6 |
 | 1000 | 1000 | 11.14 | 11626.6 |
