@@ -25,8 +25,6 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunPlatformStore
 {
-    private const long ClaimLockKey = 0x4250_434C_4149_4D01;
-    private static readonly BackupStatus[] ActiveStatuses = [BackupStatus.Pending, BackupStatus.Leased, BackupStatus.Running, BackupStatus.RetryPending, BackupStatus.Paused];
     private readonly BackupExecutionOptions _limits = limits ?? new BackupExecutionOptions();
     private readonly ILogger logger = log ?? NullLogger<PostgreSqlBackupRunPlatformStore>.Instance;
 
@@ -51,90 +49,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({ClaimLockKey})", cancellationToken);
-        if (!await BackupRunQueries.LockAgentAsync(context, tenantId, agentId, cancellationToken)) return null;
-        if (!await context.Agents.AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Active, cancellationToken)) return null;
-        var held = await BackupRunQueries.Runs(context).Where(run => run.TenantId == tenantId && run.AgentId == agentId &&
-            (run.Status == BackupStatus.Leased || run.Status == BackupStatus.Running)).ToListAsync(cancellationToken);
-        foreach (var run in held)
-        {
-            var wasTerminal = run.IsTerminal;
-            var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
-            run.Expire(now, Jitter());
-            BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, now);
-        }
-        await context.SaveChangesAsync(cancellationToken);
-        if (await context.RestoreAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId &&
-            (attempt.Status == RestoreStatus.Leased || attempt.Status == RestoreStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken))
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
-        var live = await context.BackupRunAttempts.AsNoTracking()
-            .Where(attempt => (attempt.Status == BackupStatus.Leased || attempt.Status == BackupStatus.Running) && attempt.LeaseExpiresAt > now)
-            .Select(attempt => new { attempt.TenantId, attempt.AgentId }).ToListAsync(cancellationToken);
-        if (live.Count >= _limits.GlobalMaxConcurrentBackups
-            || live.Count(slot => slot.TenantId == tenantId) >= _limits.TenantLimit(tenantId)
-            || live.Count(slot => slot.TenantId == tenantId && slot.AgentId == agentId) >= _limits.AgentMaxConcurrentBackups)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
-        var candidateIds = await (from attempt in context.BackupRunAttempts
-                                  join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-                                  join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
-                                  where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
-                                     && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
-                                  orderby attempt.EligibleAt, run.CreatedAt, run.Id
-                                  select run.Id).Take(16).ToListAsync(cancellationToken);
-        BackupRun? next = null;
-        bool? supportsMultiDestination = null;
-        bool? supportsQuotaBound = null;
-        bool? supportsUploadLimits = null;
-        long? maxArtifactBytes = null;
-        foreach (var candidateId in candidateIds)
-        {
-            var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
-            if (!await BackupRunQueries.LockEnabledJobAsync(context, tenantId, candidate.JobId, cancellationToken)) continue;
-            if (candidate.Configuration.Engine is DatabaseEngines.PostgreSql or DatabaseEngines.FileSystem && !await context.AgentCapabilities.AsNoTracking().AnyAsync(
-                capability => capability.TenantId == tenantId && capability.AgentId == agentId &&
-                    capability.Identifier == candidate.Configuration.Engine + ".backup.full" && capability.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken)) continue;
-            supportsMultiDestination ??= await StorageTargetGate.SupportsMultiDestinationAsync(context, tenantId, agentId, cancellationToken);
-            if (supportsMultiDestination != true) continue;
-            if (candidate.Configuration.Destinations.Any(destination => StorageProviderTypes.AgentExecuted(destination.StorageProvider)))
-            {
-                if (candidate.Configuration.Destinations.Any(destination => StorageProviderTypes.AgentExecuted(destination.StorageProvider) && !destination.Direct)
-                    || !await StorageTargetGate.SupportsDirectStorageAsync(context, tenantId, agentId, cancellationToken)) continue;
-            }
-            if (candidate.Configuration.Destinations.Any(destination => destination.StorageExecutionLocation == BackupStorageExecutionLocation.Agent)
-                && await UploadBandwidthStoreCore.AnyAsync(context, tenantId, agentId, candidate.JobId, cancellationToken))
-            {
-                supportsUploadLimits ??= await UploadBandwidthStoreCore.SupportsAsync(context, tenantId, agentId, cancellationToken);
-                if (supportsUploadLimits != true) continue;
-            }
-            var bound = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, candidate, now, cancellationToken);
-            if (bound is not null)
-            {
-                supportsQuotaBound ??= await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, tenantId, agentId, cancellationToken);
-                if (supportsQuotaBound != true) continue;
-            }
-            maxArtifactBytes = bound;
-            next = candidate;
-            break;
-        }
-        if (next is null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
-        next.Claim(Guid.NewGuid(), now, leaseDuration);
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return new BackupClaim(next, next.CurrentAttempt)
-        {
-            MaxArtifactBytes = maxArtifactBytes,
-            QuotaDecisionRequired = maxArtifactBytes == 0 && await TenantUsageEngine.IsSizeDecisionPendingAsync(context, next, now, cancellationToken)
-        };
+        return await BackupClaimProcess.RunAsync(context, transaction, _limits, tenantId, agentId, now, leaseDuration, Jitter, cancellationToken);
     }
     public async Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken)
     {
