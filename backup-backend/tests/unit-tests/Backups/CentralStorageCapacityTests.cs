@@ -1,4 +1,5 @@
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.UnitTests.Backups;
@@ -138,5 +139,135 @@ public sealed class CentralStorageCapacityTests : IDisposable
         var second = Subdirectory("device-second");
 
         Assert.Equal(PhysicalVolumeIdentity.For(first), PhysicalVolumeIdentity.For(second));
+    }
+
+    [Theory]
+    [InlineData(799, StorageCapacityStatus.Available)]
+    [InlineData(800, StorageCapacityStatus.Warning)]
+    [InlineData(801, StorageCapacityStatus.Warning)]
+    [InlineData(899, StorageCapacityStatus.Warning)]
+    [InlineData(900, StorageCapacityStatus.Critical)]
+    [InlineData(901, StorageCapacityStatus.Critical)]
+    public void AreaStatusMatchesTheThresholdBoundaries(long used, string expected)
+    {
+        var root = Subdirectory("threshold-" + used);
+        var client = new CentralStorageCapacityClient(Options(root), queryCapacity: _ => (1000, used, 1000 - used));
+
+        var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
+
+        Assert.Equal(expected, area.Status);
+        Assert.True(area.Available);
+        Assert.Null(area.UnavailableReason);
+    }
+
+    [Fact]
+    public void AFullAreaStaysAvailableWithAnOutOfSpaceDiagnostic()
+    {
+        var root = Subdirectory("full");
+        var client = new CentralStorageCapacityClient(Options(root), queryCapacity: _ => (1000, 1000, 0));
+
+        var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
+
+        Assert.True(area.Available);
+        Assert.Equal(StorageCapacityStatus.Critical, area.Status);
+        Assert.Equal(StorageAreaDiagnostic.OutOfSpace, area.Diagnostic);
+        Assert.Null(area.UnavailableReason);
+    }
+
+    [Fact]
+    public void EveryCapacityReadProbesAgain()
+    {
+        var root = Subdirectory("live");
+        var calls = 0;
+        var client = new CentralStorageCapacityClient(Options(root), queryCapacity: _ =>
+        {
+            calls++;
+            return (1000, calls, 1000 - calls);
+        });
+
+        Assert.Equal(1, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UsedBytes);
+        Assert.Equal(2, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UsedBytes);
+        Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData(null, StorageAreaUnavailableReason.MountSourceUnknown)]
+    [InlineData("other", StorageAreaUnavailableReason.MountMismatch)]
+    [InlineData("/", StorageAreaUnavailableReason.NotMount)]
+    public void AMountCheckReportsOneUnavailableReason(string? source, string expected)
+    {
+        var root = Subdirectory("mount-" + (source ?? "unknown").Replace('/', '_'));
+        var client = new CentralStorageCapacityClient(
+            Options(root),
+            queryCapacity: _ => (1000, 0, 1000),
+            areas: () => [new CentralAreaRoot("area", root, MountCheckRequired: true, MountSource: "expected")],
+            mountIdentity: _ => source is null ? null : source == "/" ? new MountIdentity("/", "device", "/") : new MountIdentity(root, "device", source));
+
+        var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
+
+        Assert.False(area.Available);
+        Assert.Equal(StorageCapacityStatus.CapacityUnavailable, area.Status);
+        Assert.Equal(expected, area.UnavailableReason);
+        Assert.Null(area.Diagnostic);
+    }
+
+    [Fact]
+    public void AMountCheckThatMatchesTheRootIsAvailable()
+    {
+        var root = Subdirectory("mount-match");
+        var client = new CentralStorageCapacityClient(
+            Options(root),
+            queryCapacity: _ => (1000, 0, 1000),
+            areas: () => [new CentralAreaRoot("area", root, MountCheckRequired: true, MountSource: "expected")],
+            mountIdentity: _ => new MountIdentity(root, "device", "expected"));
+
+        var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
+
+        Assert.True(area.Available);
+        Assert.Null(area.UnavailableReason);
+    }
+
+    [Fact]
+    public void RootStatesReportDistinctUnavailableReasons()
+    {
+        var root = Subdirectory("states");
+        var client = new CentralStorageCapacityClient(
+            Options(root), queryCapacity: _ => (1000, 0, 1000), areas: () => [new CentralAreaRoot("area", root)]);
+
+        Directory.Delete(root);
+        Assert.Equal(StorageAreaUnavailableReason.RootMissing, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UnavailableReason);
+
+        Directory.CreateDirectory(root);
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                Assert.Equal(StorageAreaUnavailableReason.NotWritable, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UnavailableReason);
+
+                File.SetUnixFileMode(root, UnixFileMode.None);
+                Assert.Equal(StorageAreaUnavailableReason.Unreadable, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UnavailableReason);
+            }
+            finally
+            {
+                File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+        Assert.True(Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).Available);
+    }
+
+    [Fact]
+    public void MountLookupReadsTheObservedMountTableWithoutAnOperatingSystemRule()
+    {
+        var root = Subdirectory("observed");
+        var table = Path.Combine(_root, "mountinfo");
+        File.WriteAllLines(table,
+        [
+            "36 35 98:0 / / rw,noatime - overlay overlay rw",
+            $"37 36 8:1 / {root} rw - ext4 /dev/sdb1 rw"
+        ]);
+
+        Assert.Equal(new MountIdentity(root, "8:1", "/dev/sdb1"), PhysicalVolumeIdentity.FindMountAt(root, table));
+        Assert.NotNull(PhysicalVolumeIdentity.FindMountAt(root, Path.Combine(_root, "no-mount-table")));
     }
 }

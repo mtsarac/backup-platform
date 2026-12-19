@@ -15358,6 +15358,8 @@ export interface components {
             allocatableBytes: number;
             status: string;
             available: boolean;
+            unavailableReason?: null | string;
+            diagnostic?: null | string;
         };
         StorageAreaListResponse: {
             items: components["schemas"]["StorageAreaView"][];

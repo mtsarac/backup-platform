@@ -6,7 +6,9 @@ public sealed record CentralAreaRoot(
     string Id,
     string RootDirectory,
     long? ReservedFreeBytes = null,
-    CentralMountGuard? MountGuard = null);
+    CentralMountGuard? MountGuard = null,
+    bool MountCheckRequired = false,
+    string? MountSource = null);
 
 public sealed record CentralAreaCapacity(
     string AreaId,
@@ -17,7 +19,9 @@ public sealed record CentralAreaCapacity(
     long ReservedFreeBytes,
     long AllocatableBytes,
     string Status,
-    bool Available);
+    bool Available,
+    string? UnavailableReason = null,
+    string? Diagnostic = null);
 
 public sealed record CentralVolumeCapacityState(
     string VolumeId,
@@ -33,33 +37,87 @@ public sealed record CentralVolumeCapacityState(
 
 public sealed record MountIdentity(string MountPoint, string Device, string Source);
 
+public static class StorageAreaUnavailableReason
+{
+    public const string RootMissing = "root_missing";
+    public const string NotMount = "not_mount";
+    public const string NotWritable = "not_writable";
+    public const string Unreadable = "unreadable";
+    public const string MountSourceUnknown = "mount_source_unknown";
+    public const string MountMismatch = "mount_mismatch";
+}
+
+public static class StorageAreaDiagnostic
+{
+    public const string OutOfSpace = "out_of_space";
+}
+
 public static class PhysicalVolumeIdentity
 {
     public static string For(string rootDirectory)
     {
         var root = StorageRootPath.Canonicalize(rootDirectory);
-        if (OperatingSystem.IsLinux())
+        var mount = FindMountAt(root);
+        return mount is null ? "root:" + (Path.GetPathRoot(root) ?? root) : "device:" + mount.Device;
+    }
+
+    public static MountIdentity? FindMountAt(string rootDirectory, string mountInfoPath = "/proc/self/mountinfo")
+    {
+        string root;
+        try
+        {
+            root = StorageRootPath.Canonicalize(rootDirectory);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+        if (File.Exists(mountInfoPath))
         {
             try
             {
-                var mount = FindMount(File.ReadLines("/proc/self/mountinfo"), root);
-                if (mount is not null) return "device:" + mount.Device;
+                return FindMount(File.ReadLines(mountInfoPath), root);
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                return null;
             }
         }
-        return "root:" + (Path.GetPathRoot(root) ?? root);
+        return FindDriveMount(root);
     }
 
-    public static string? MountSourceFor(string rootDirectory, string mountInfoPath = "/proc/self/mountinfo")
+    public static bool IsMountPoint(MountIdentity mount, string rootDirectory)
     {
-        if (!OperatingSystem.IsLinux()) return null;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(
+            Path.TrimEndingDirectorySeparator(mount.MountPoint),
+            Path.TrimEndingDirectorySeparator(rootDirectory),
+            comparison);
+    }
+
+    private static MountIdentity? FindDriveMount(string root)
+    {
         try
         {
-            return FindMount(File.ReadLines(mountInfoPath), StorageRootPath.Canonicalize(rootDirectory))?.Source;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            DriveInfo? best = null;
+            var bestLength = -1;
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                var point = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
+                if (point.Length == 0) point = drive.RootDirectory.FullName;
+                var prefix = Path.EndsInDirectorySeparator(point) ? point : point + Path.DirectorySeparatorChar;
+                if (!root.Equals(point, comparison) && !root.StartsWith(prefix, comparison)) continue;
+                if (point.Length <= bestLength) continue;
+                best = drive;
+                bestLength = point.Length;
+            }
+            if (best is null) return null;
+            var mountPoint = Path.TrimEndingDirectorySeparator(best.RootDirectory.FullName);
+            if (mountPoint.Length == 0) mountPoint = best.RootDirectory.FullName;
+            return new MountIdentity(mountPoint, best.Name, best.Name);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return null;
         }
