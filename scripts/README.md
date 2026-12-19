@@ -25,6 +25,9 @@ scripts/dev/stop.sh
 scripts/integration/run-integration.sh
 scripts/integration/run-integration.sh --full
 
+# Upgrade a disposable database from the pinned previous release
+scripts/integration/run-upgrade-from-release.sh
+
 # Playwright browser tests on all browsers, or a selection
 bash e2e/run-browsers.sh
 bash e2e/run-browsers.sh chromium firefox
@@ -57,6 +60,7 @@ One proven command per entry script. Status comes from the #602 audit, which ran
 | `scripts/dev/stop.sh` | `scripts/dev/stop.sh` | Proven |
 | `scripts/dev/agent.sh` | `scripts/dev/agent.sh <tenant-agent>` | Not proven end to end |
 | `scripts/integration/run-integration.sh` | `scripts/integration/run-integration.sh [--full]` | Proven; fails fast when `pg_dump` or `pg_restore` is missing or older than PostgreSQL 18 |
+| `scripts/integration/run-upgrade-from-release.sh` | `scripts/integration/run-upgrade-from-release.sh` | Proven: upgrades a disposable database from the pinned previous release |
 | `scripts/integration/run-backend-tests.sh` | `scripts/integration/run-backend-tests.sh --help` | Contract tested |
 | `scripts/integration/run-download-tests.sh` | `scripts/integration/run-download-tests.sh` | Not proven end to end |
 | `scripts/integration/run-frozen-tests.sh` | `scripts/integration/run-frozen-tests.sh` | Not proven end to end |

@@ -52,6 +52,7 @@ jobs:
         run: |
           python3 scripts/integration/test-run-integration.py
           python3 scripts/integration/test-agent-update.py
+          python3 scripts/integration/test-upgrade-from-release.py
       - name: No code comments
         working-directory: .
         run: |
@@ -81,6 +82,48 @@ jobs:
         run: >
           dotnet test tests/agent-tests -c Release --no-build
           -- xUnit.MaxParallelThreads=2
+
+  release-upgrade:
+    name: Release upgrade
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect persistence-affecting changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.ref }}
+        run: scripts/integration/run-upgrade-from-release.sh --detect
+      - name: Skip without persistence changes
+        if: steps.detect.outputs.run != 'true'
+        run: echo "::notice::No persistence-affecting changes; the release upgrade does not run."
+      - uses: actions/setup-dotnet@v6
+        if: steps.detect.outputs.run == 'true'
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v6
+        if: steps.detect.outputs.run == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backup-backend/Directory.Packages.props', 'backup-backend/Directory.Build.props', 'backup-backend/Directory.Build.targets', 'backup-backend/dotnet-tools.json', 'backup-backend/**/*.csproj', 'backup-backend/**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Pull the PostgreSQL image
+        if: steps.detect.outputs.run == 'true'
+        run: docker pull postgres:18
+      - name: Upgrade from the pinned previous release
+        if: steps.detect.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/integration/run-upgrade-from-release.sh
 
   image-guard:
     name: No committed images
