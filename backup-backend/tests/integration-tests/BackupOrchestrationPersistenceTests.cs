@@ -561,17 +561,17 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
 
         Assert.NotNull(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
 
-        Assert.True(counter.Commands <= 1000, $"one claim executed {counter.Commands} database commands");
+        Assert.True(counter.Commands <= 24, $"one claim executed {counter.Commands} database commands");
     }
 
     private sealed class CountingInterceptor : DbCommandInterceptor
     {
         public int Commands { get; private set; }
 
-        public override InterceptionResult<DbCommand> CommandCreated(DbCommand command, CommandEventData eventData, InterceptionResult<DbCommand> result)
+        public override DbCommand CommandCreated(CommandEndEventData eventData, DbCommand command)
         {
             Commands++;
-            return result;
+            return command;
         }
     }
 

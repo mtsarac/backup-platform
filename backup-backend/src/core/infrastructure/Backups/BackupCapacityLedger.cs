@@ -87,15 +87,14 @@ internal static class BackupCapacityLedger
         if (!await HasHeadroomAsync(context, tenantId, agentId, limits, cancellationToken))
             return false;
         var none = Guid.Empty;
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('global', {none}, {none}, 0, now()),
+                   ('tenant', {tenantId.Value}, {none}, 0, now()),
+                   ('agent', {tenantId.Value}, {agentId.Value}, 0, now())
+            ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING
+            """, cancellationToken);
         var held = await context.Database.SqlQuery<int>($"""
-            WITH ensured AS (
-                INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
-                VALUES ('global', {none}, {none}, 0, now()),
-                       ('tenant', {tenantId.Value}, {none}, 0, now()),
-                       ('agent', {tenantId.Value}, {agentId.Value}, 0, now())
-                ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING
-                RETURNING 1
-            )
             SELECT "Held" AS "Value" FROM backup_capacity_counters
             WHERE ("Scope" = 'global' AND "TenantId" = {none} AND "AgentId" = {none})
                OR ("Scope" = 'tenant' AND "TenantId" = {tenantId.Value} AND "AgentId" = {none})
