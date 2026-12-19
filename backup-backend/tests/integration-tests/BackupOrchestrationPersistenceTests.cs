@@ -405,6 +405,114 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             $"UPDATE backup_run_attempts SET \"Status\" = 8 WHERE \"Id\" = {pending}");
         Assert.Equal(BackupStatus.Pending, (await store.GetRunAsync(seed.TenantId, second.Id, default))!.CurrentAttempt.Status);
     }
+    [Fact]
+    public async Task DisabledAgentNeverClaimsAQueuedRun()
+    {
+        var seed = await SeedAsync();
+        var run = (await Store().StartRunAsync(seed.TenantId, seed.JobId, "queued", Now, default)).Run!;
+        await SetAgentStatusAsync(seed.AgentId, disable: true);
+        Assert.Null(await Store().ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
+        await SetAgentStatusAsync(seed.AgentId, disable: false);
+        Assert.Equal(run.Id, (await Store().ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default))!.Run.Id);
+    }
+    [Fact]
+    public async Task AgentExecutedDestinationWaitsForTheAgentsDirectStorageCapability()
+    {
+        var seed = await SeedAsync();
+        var store = Store();
+        var run = (await store.StartRunAsync(seed.TenantId, seed.JobId, "direct", Now, default)).Run!;
+        await new BackupStoreHarness(fixture).SnapshotDestinationsAsync(run.Id, ["sftp"]);
+        await using (var context = fixture.CreatePlatformContext())
+            await context.AgentCapabilities.Where(row => row.AgentId == seed.AgentId && row.Identifier == BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability).ExecuteDeleteAsync();
+        Assert.Null(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
+        await GrantCapabilityAsync(seed, BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability);
+        Assert.Equal(run.Id, (await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default))!.Run.Id);
+    }
+    [Fact]
+    public async Task BandwidthLimitedJobWaitsForTheAgentsUploadBandwidthCapability()
+    {
+        var seed = await SeedAsync();
+        var store = Store();
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, seed.TenantId, "local");
+        var job = (await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), seed.TenantId, "Paced", seed.AgentId,
+            BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Agent, connection.Id), Now, overlapPolicy: BackupOverlapPolicy.Queue), default))!;
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.UploadBandwidthLimits.Add(new UploadBandwidthLimit(seed.TenantId, UploadBandwidthScope.Job, job.Id, 1_000_000, Now));
+            await context.SaveChangesAsync();
+        }
+        var run = (await store.StartRunAsync(seed.TenantId, job.Id, "paced", Now, default)).Run!;
+        Assert.Null(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
+        await GrantCapabilityAsync(seed, BackupPlatform.Contracts.Backups.BackupTaskProtocol.UploadBandwidthLimitCapability);
+        Assert.Equal(run.Id, (await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default))!.Run.Id);
+    }
+    [Fact]
+    public async Task CandidateBatchIsBoundedToTheOldestSixteenSoALaterRunWaits()
+    {
+        var kit = new BackupStoreHarness(fixture);
+        var agent = await kit.AddAgentAsync();
+        var store = kit.Store();
+        var job = await kit.AddJobAsync(agent);
+        var runs = new List<BackupRun>();
+        for (var i = 0; i < 17; i++) runs.Add(await kit.StartRunAsync(store, job, $"batch-{i}", Now.AddSeconds(i)));
+        for (var i = 0; i < 16; i++) await kit.SnapshotDestinationsAsync(runs[i].Id, ["sftp"]);
+        await using (var context = fixture.CreatePlatformContext())
+            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability).ExecuteDeleteAsync();
+        Assert.Null(await BackupStoreHarness.ClaimAsync(store, agent, Now));
+        await GrantCapabilityAsync(new Seed(agent.TenantId, agent.AgentId, job.Id), BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability);
+        Assert.Equal(runs[0].Id, (await BackupStoreHarness.ClaimAsync(store, agent, Now))!.Run.Id);
+    }
+    [Fact]
+    public async Task ClaimDeadlineStopsAFirstAttemptButNotARetry()
+    {
+        var kit = new BackupPlatform.IntegrationTests.Scheduling.ScheduleKit(fixture);
+        var agent = await kit.Runs.AddAgentAsync();
+        await kit.SeenAsync(agent, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 19));
+        var job = await kit.AddJobAsync(agent, grace: TimeSpan.FromMinutes(30));
+        var store = kit.Runs.Store();
+        var runId = (await kit.Store().EvaluateAsync(agent.TenantId, job.Id, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 20), default)).CreatedRunId!.Value;
+        Assert.Null(await store.ClaimNextAsync(agent.TenantId, agent.AgentId, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 31), Lease, default));
+        var claim = (await store.ClaimNextAsync(agent.TenantId, agent.AgentId, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 20), Lease, default))!;
+        await BackupStoreHarness.StartAttemptAsync(store, claim, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 20));
+        await BackupStoreHarness.CompleteAsync(store, claim, BackupStoreHarness.Failed("DatabaseUnavailable"), BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 21));
+        var retryAt = (await kit.RunAsync(job, runId)).NextAttemptAt!.Value;
+        await store.StartDueRetriesAsync(retryAt, 500, default);
+        var retried = await store.ClaimNextAsync(agent.TenantId, agent.AgentId, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 31), Lease, default);
+        Assert.NotNull(retried);
+        Assert.Equal(2, retried!.Attempt.Number);
+    }
+    [Fact]
+    public async Task ResumedAttemptIsClaimedPastTheClaimDeadline()
+    {
+        var kit = new BackupPlatform.IntegrationTests.Scheduling.ScheduleKit(fixture);
+        var agent = await kit.Runs.AddAgentAsync();
+        await kit.SeenAsync(agent, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 19));
+        var job = await kit.AddJobAsync(agent, grace: TimeSpan.FromMinutes(30));
+        var store = kit.Runs.Store();
+        var runId = (await kit.Store().EvaluateAsync(agent.TenantId, job.Id, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 20), default)).CreatedRunId!.Value;
+        var claim = (await store.ClaimNextAsync(agent.TenantId, agent.AgentId, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 20), Lease, default))!;
+        await BackupStoreHarness.StartAttemptAsync(store, claim, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 20));
+        Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(BackupStoreHarness.Command(claim, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 21)), new Completion("Paused", "Operator", null), default));
+        Assert.Equal(BackupMutationResult.Accepted, await store.SetPauseAsync(agent.TenantId, runId, true, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 22), default));
+        var resumed = await store.ClaimNextAsync(agent.TenantId, agent.AgentId, BackupPlatform.IntegrationTests.Scheduling.ScheduleKit.H(1, 31), Lease, default);
+        Assert.NotNull(resumed);
+        Assert.Equal(claim.Attempt.Id, resumed!.Attempt.Id);
+    }
+    private async Task SetAgentStatusAsync(AgentId agentId, bool disable)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        var agent = await context.Agents.SingleAsync(row => row.Id == agentId);
+        if (disable) agent.Disable();
+        else agent.Enable();
+        await context.SaveChangesAsync();
+    }
+    private async Task GrantCapabilityAsync(Seed seed, string capability)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId,
+            capability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "test", Now));
+        await context.SaveChangesAsync();
+    }
     private static async Task AssertViolationAsync(PlatformDbContext context, string sqlState, string constraint, FormattableString sql)
     {
         var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(sql));
