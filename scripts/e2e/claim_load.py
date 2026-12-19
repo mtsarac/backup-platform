@@ -375,8 +375,9 @@ def inputs(options, seeded):
     }
 
 
-def environment():
-    return api.BASE + f"; host {os.uname().nodename} {os.uname().machine}, kernel {os.uname().release}"
+def environment(options):
+    probe = f"; database probe {options.db_command}" if options.db_command else ""
+    return api.BASE + f"; host {os.uname().nodename} {os.uname().machine}, kernel {os.uname().release}{probe}"
 
 
 def write_record(options, seeded, runs, fanout, turnovers):
@@ -384,7 +385,7 @@ def write_record(options, seeded, runs, fanout, turnovers):
                "measuredCommit": options.measured_commit, "baselineCommit": options.baseline_commit,
                "baseline": options.baseline, "barsConfirmed": options.bars_confirmed, "turnover": turnovers,
                "fanoutTenants": [run["fanoutTenants"] for run in fanout], "steps": runs, "fanout": fanout,
-               "inputs": inputs(options, seeded), "environment": environment()}
+               "inputs": inputs(options, seeded), "environment": environment(options)}
     rows = report.criteria(payload)
     criteria = {
         "C1": "Drives authenticated protocol agents at 100 tenants and 1,000 agents in steps of 100, 500 and 1,000 with the fixed-total fan-out comparison",
@@ -399,7 +400,7 @@ def write_record(options, seeded, runs, fanout, turnovers):
         "C10": "The harness is not wired into CI",
         "C11": "The lead confirmed the bars before the baseline run",
     }
-    record = lab_record.begin("Claim path load: baseline" if options.baseline else "Claim path load: after", criteria, environment(),
+    record = lab_record.begin("Claim path load: baseline" if options.baseline else "Claim path load: after", criteria, environment(options),
                               json.dumps(inputs(options, seeded), sort_keys=True), commit=options.commit,
                               constraints="No lab VMs are used by this run; lab VMs, when used, are shut down after the run and never snapshotted.")
     for criterion_id in criteria:
