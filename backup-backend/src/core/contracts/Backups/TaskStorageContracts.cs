@@ -61,9 +61,6 @@ public sealed record TaskStorageAccessResponse
     public string? GetUrl { get; init; }
     public string? HeadUrl { get; init; }
     public string? DeleteUrl { get; init; }
-    public string? AccessKey { get; init; }
-    public string? SecretKey { get; init; }
-    public string? SessionToken { get; init; }
     public string? Domain { get; init; }
 
     public override string ToString() =>

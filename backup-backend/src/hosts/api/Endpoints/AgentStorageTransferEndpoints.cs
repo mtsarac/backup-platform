@@ -439,25 +439,20 @@ public static class AgentStorageTransferEndpoints
             await auditor.IssuedAsync(grant, cancellationToken);
             return Results.Ok(new { providerType = connection.ProviderType, expiresAt = grant.ExpiresAt });
         }
-        if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
+        if (connection.ProviderType == StorageProviderTypes.Smb)
         {
-            string? path = null;
-            if (connection.ProviderType == StorageProviderTypes.Smb)
-            {
-                path = SmbRunPath(grant);
-                if (path is null)
-                    return await RefuseAsync(auditor, new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch,
-                        grant.Operation, grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId),
-                        Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped SMB path." }), cancellationToken);
-            }
+            var path = SmbRunPath(grant);
+            if (path is null)
+                return await RefuseAsync(auditor, new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch,
+                    grant.Operation, grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId),
+                    Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped SMB path." }), cancellationToken);
             try
             {
                 var fields = await NetworkStorageConnectionProviderFactory.ReadFieldsAsync(connection, secrets, cancellationToken);
                 return await IssuedAsync(new TaskStorageAccessResponse
                 {
                     ProviderType = connection.ProviderType, Configuration = connection.Configuration,
-                    AccessKey = fields.GetValueOrDefault("accessKey"), SecretKey = fields.GetValueOrDefault("secretKey"),
-                    SessionToken = fields.GetValueOrDefault("sessionToken"), Username = fields.GetValueOrDefault("username"),
+                    Username = fields.GetValueOrDefault("username"),
                     Password = fields.GetValueOrDefault("password"), Domain = fields.GetValueOrDefault("domain"),
                     ExpiresAt = grant.ExpiresAt, Path = path
                 });

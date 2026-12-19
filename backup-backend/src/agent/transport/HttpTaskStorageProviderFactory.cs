@@ -14,7 +14,6 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
-using BackupPlatform.StorageProviders.S3;
 using BackupPlatform.StorageProviders.Smb;
 
 namespace BackupPlatform.Agent.Transport;
@@ -512,27 +511,17 @@ public sealed class HttpTaskStorageProviderFactory(
                     _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false);
                     return _targetProvider;
                 }
-                if (access.ProviderType is AgentStorageProviders.S3 or AgentStorageProviders.Smb)
+                if (access.ProviderType == AgentStorageProviders.Smb)
                 {
                     var config = access.Configuration ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing network storage configuration.");
-                    if (access.ProviderType == AgentStorageProviders.S3)
-                    {
-                        var options = new S3StorageOptions(new Uri(config["endpoint"]), config["bucket"], config["region"], tenantId, connectionId,
-                            config.GetValueOrDefault("objectLockMode"), int.Parse(config.GetValueOrDefault("retentionDays", "0"), System.Globalization.CultureInfo.InvariantCulture));
-                        var credential = new S3Credential(access.AccessKey ?? "", access.SecretKey ?? "", access.SessionToken);
-                        _targetProvider = new S3StorageProvider(http, options, _ => ValueTask.FromResult(credential));
-                    }
-                    else
-                    {
-                        var scope = RunScope(access.Path, tenantId, connectionId);
-                        var credential = new ExpiringAccessCredential(FetchAccessAsync, TimeProvider.System, access);
-                        _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], tenantId, connectionId, scope),
-                            async token =>
-                            {
-                                var grant = await credential.GetAsync(token).ConfigureAwait(false);
-                                return new SmbCredential(grant.Username ?? "", grant.Password ?? "", grant.Domain);
-                            }, windowsSession);
-                    }
+                    var scope = RunScope(access.Path, tenantId, connectionId);
+                    var credential = new ExpiringAccessCredential(FetchAccessAsync, TimeProvider.System, access);
+                    _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], tenantId, connectionId, scope),
+                        async token =>
+                        {
+                            var grant = await credential.GetAsync(token).ConfigureAwait(false);
+                            return new SmbCredential(grant.Username ?? "", grant.Password ?? "", grant.Domain);
+                        }, windowsSession);
                     return _targetProvider;
                 }
                 if (access.ProviderType == AgentStorageProviders.Sftp)
