@@ -10697,6 +10697,128 @@
         }
       }
     },
+    "/api/agent/tasks/{attemptId}/storage/multipart/parts": {
+      "post": {
+        "tags": [
+          "S3MultipartGrantEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskStoragePartGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{attemptId}/storage/multipart/complete": {
+      "post": {
+        "tags": [
+          "S3MultipartGrantEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskStorageMultipartCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{attemptId}/storage/multipart/abort": {
+      "post": {
+        "tags": [
+          "S3MultipartGrantEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskStorageMultipartAbortRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{attemptId}/storage/object/head": {
+      "post": {
+        "tags": [
+          "S3MultipartGrantEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/agent/restore-tasks/{attemptId}/storage/content": {
       "get": {
         "tags": [
@@ -21998,6 +22120,70 @@
           }
         }
       },
+      "TaskStorageCompletedPart": {
+        "required": [
+          "partNumber",
+          "eTag"
+        ],
+        "type": "object",
+        "properties": {
+          "partNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "eTag": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskStorageMultipartAbortRequest": {
+        "required": [
+          "uploadId"
+        ],
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskStorageMultipartCompleteRequest": {
+        "required": [
+          "uploadId",
+          "parts"
+        ],
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskStorageCompletedPart"
+            }
+          }
+        }
+      },
+      "TaskStoragePartGrantRequest": {
+        "required": [
+          "uploadId",
+          "partNumbers"
+        ],
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string"
+          },
+          "partNumbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "TaskStorageVerifyRequest": {
         "required": [
           "sizeBytes",
@@ -23084,6 +23270,9 @@
     },
     {
       "name": "AgentDownloadEndpoints"
+    },
+    {
+      "name": "S3MultipartGrantEndpoints"
     },
     {
       "name": "CentralUploadEndpoints"

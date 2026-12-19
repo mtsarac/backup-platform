@@ -14,6 +14,9 @@ internal static class TestContainers
     private const string PostgresImage = "postgres:18-alpine";
     private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
     private const string SftpImage = "atmoz/sftp:alpine";
+    private const string S3Image = "chrislusf/seaweedfs:latest";
+    private const string S3AccessKey = "minioadmin";
+    private const string S3SecretKey = "minioadmin";
     private const string SftpUser = "testuser";
     private const string SftpPassword = "testpass";
 
@@ -24,6 +27,7 @@ internal static class TestContainers
     private static readonly Lazy<MsSqlServer> MsSqlSecond = new(() => StartMsSql(MsSql.Value.StagingAgentDirectory));
     private static readonly Lazy<MsSqlServer> AgentHostSql = new(CreateAgentHostStaging);
     private static readonly Lazy<SftpServer> Sftp = new(StartSftp);
+    private static readonly Lazy<S3TargetServer> S3 = new(StartS3);
 
     public static string PostgresAdministrativeConnectionString =>
         new NpgsqlConnectionStringBuilder(Postgres.Value.GetConnectionString()) { SslMode = SslMode.Disable }.ConnectionString;
@@ -35,6 +39,7 @@ internal static class TestContainers
     public static MsSqlServer AgentHostMsSqlServer => AgentHostSql.Value;
 
     public static SftpServer SftpServer => Sftp.Value;
+    public static S3TargetServer S3TargetServer => S3.Value;
 
     private static T Start<T>(Func<T> create) where T : IContainer => ContainerStartup.StartWithRetry(create, container => container.StartAsync());
 
@@ -112,6 +117,24 @@ internal static class TestContainers
         client.Connect();
         return fingerprint ?? throw new InvalidOperationException("The SFTP server presented no host key.");
     }
+
+    private static S3TargetServer StartS3()
+    {
+        var config = $$"""{"identities":[{"name":"admin","credentials":[{"accessKey":"{{S3AccessKey}}","secretKey":"{{S3SecretKey}}"}],"actions":["Admin","Read","Write","List"]}]}""";
+        var container = Start(() => new ContainerBuilder(S3Image)
+            .WithNetwork(Network)
+            .WithPortBinding(8333, assignRandomHostPort: true)
+            .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(config), FilePath.Of("/etc/seaweedfs/s3.json"))
+            .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data")
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Start Seaweed S3 API Server"))
+            .Build());
+        return new S3TargetServer(container.Hostname, container.GetMappedPublicPort(8333), S3AccessKey, S3SecretKey);
+    }
+}
+
+internal sealed record S3TargetServer(string Host, int Port, string AccessKey, string SecretKey)
+{
+    public Uri Endpoint => new($"http://{Host}:{Port}");
 }
 
 

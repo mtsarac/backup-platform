@@ -45,6 +45,7 @@ public static class AgentStorageTransferEndpoints
         backup.MapGet("/catalog", GetBackupStorageCatalogAsync);
         backup.MapPost("/catalog", SaveBackupStorageCatalogAsync);
         backup.MapDelete("/catalog", DeleteBackupStorageCatalogAsync);
+        backup.MapS3MultipartGrantEndpoints();
 
         var restore = endpoints.MapGroup("/api/agent/restore-tasks/{attemptId:guid}/storage")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
@@ -96,7 +97,7 @@ public static class AgentStorageTransferEndpoints
     });
 
 
-    private sealed record DirectAccessFence(
+    internal sealed record DirectAccessFence(
         IResult? Result,
         AccessGrantRefusal? Refusal,
         StorageConnection? Connection,
@@ -119,7 +120,7 @@ public static class AgentStorageTransferEndpoints
         Guid? destination, Guid? runId, Guid? operationId) =>
         new(AccessGrantRefusalReason.DestinationMismatch, operation, identity.TenantId, identity.AgentId, destination, runId, operationId);
 
-    private static ScopedAccessGrant GrantFor(AccessGrantOperation operation, AgentIdentity identity,
+    internal static ScopedAccessGrant GrantFor(AccessGrantOperation operation, AgentIdentity identity,
         DirectAccessFence fence, DateTimeOffset now) =>
         new(identity.TenantId, identity.AgentId, operation, fence.ObjectKey ?? string.Empty, fence.Connection!,
             fence.RunId, fence.OperationId, fence.LeaseToken,
@@ -132,7 +133,7 @@ public static class AgentStorageTransferEndpoints
         return result;
     }
 
-    private static async Task<DirectAccessFence> FenceDirectBackupAccessAsync(
+    internal static async Task<DirectAccessFence> FenceDirectBackupAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
         IStorageConnectionPlatformStore connections, string? requiredProvider, CancellationToken cancellationToken)
     {
@@ -168,8 +169,17 @@ public static class AgentStorageTransferEndpoints
                 DestinationRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId),
                 null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
 
-        var key = request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault()
-            ?? ManagedBackupLayout.AttemptScope(agent.Identity.TenantId.Value, claim.Run.JobId, claim.Run.Id, attemptId);
+        string key;
+        if (request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault() is { Length: > 0 } suppliedKey)
+        {
+            if (!ManagedBackupLayout.TryParseStorageKey(suppliedKey, out var layout) || layout is null || layout.IsPartial
+                || layout.TenantId != agent.Identity.TenantId.Value || layout.AttemptId != attemptId
+                || layout.JobId != claim.Run.JobId || layout.RunId != claim.Run.Id)
+                return new(Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "A bounded attempt-owned storage key is required." }),
+                    null, null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
+            key = suppliedKey;
+        }
+        else key = ManagedBackupLayout.AttemptScope(agent.Identity.TenantId.Value, claim.Run.JobId, claim.Run.Id, attemptId);
         return new(null, null, connection, key, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
     }
 
@@ -213,7 +223,8 @@ public static class AgentStorageTransferEndpoints
     }
 
     private static async Task<IResult> RecordDirectIntentAsync(Guid attemptId, TaskStorageVerifyRequest body, HttpRequest request,
-        ICurrentAgent agent, IBackupRunPlatformStore store, IStorageConnectionPlatformStore connections, CancellationToken cancellationToken)
+        ICurrentAgent agent, IBackupRunPlatformStore store, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
     {
         var fence = await FenceDirectBackupAccessAsync(attemptId, request, agent, store, connections, null, cancellationToken);
         if (fence.Result is not null) return fence.Result;
@@ -227,9 +238,34 @@ public static class AgentStorageTransferEndpoints
             return Results.Conflict(new AgentApiError { Error = "quota_exceeded", Message = "The artifact exceeds its reserved storage capacity." });
         var command = new BackupLeaseCommand(agent.Identity.TenantId, agent.Identity.AgentId, attemptId,
             Guid.Parse(request.Headers[TaskStorageProtocol.LeaseHeader]!), DateTimeOffset.UtcNow);
-        return await store.RecordTransferAsync(command, new(fence.Connection.Id, key, body.SizeBytes, body.Checksum), cancellationToken)
-            == BackupMutationResult.Accepted ? Results.Ok() : Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The upload intent could not be recorded." });
+        if (await store.RecordTransferAsync(command, new(fence.Connection.Id, key, body.SizeBytes, body.Checksum), cancellationToken)
+            != BackupMutationResult.Accepted)
+            return Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The upload intent could not be recorded." });
+        if (fence.Connection.ProviderType != StorageProviderTypes.S3) return Results.Ok();
+
+        var credential = await S3MultipartGrantEndpoints.CredentialAsync(fence.Connection, secrets, cancellationToken);
+        if (credential is null)
+            return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
+        var expiresAt = ScopedAccessGrant.EffectiveExpiry(DateTimeOffset.UtcNow, fence.LeaseExpiresAt);
+        var existing = await grants.GetAsync(agent.Identity.TenantId, attemptId, fence.Connection.Id, cancellationToken);
+        if (existing is { Status: S3UploadGrantStatus.Completed })
+            return Results.Conflict(new AgentApiError { Error = "already_completed", Message = "The multipart upload is already completed." });
+        if (existing is { Status: S3UploadGrantStatus.Open } open && open.Key == key && open.ExpectedLength == body.SizeBytes
+            && open.ExpectedChecksum == body.Checksum)
+            return Results.Ok(StartResponse(open, expiresAt));
+        if (existing is { Status: S3UploadGrantStatus.Open } stale)
+            await s3.AbortAsync(fence.Connection, credential, new StorageObjectKey(stale.Key), stale.UploadId, expiresAt, cancellationToken);
+
+        var partSize = S3MultipartGrantEndpoints.PartSizeBytes(body.SizeBytes);
+        var uploadId = await s3.CreateAsync(fence.Connection, credential, new StorageObjectKey(key), expiresAt, cancellationToken);
+        var state = new S3UploadGrantState(attemptId, fence.Connection.Id, agent.Identity.AgentId.Value, fence.RunId!.Value,
+            fence.JobId!.Value, key, uploadId, body.SizeBytes, body.Checksum, partSize, DateTimeOffset.UtcNow);
+        await grants.SaveAsync(agent.Identity.TenantId, state, cancellationToken);
+        return Results.Ok(StartResponse(state, expiresAt));
     }
+
+    private static TaskStorageMultipartStartResponse StartResponse(S3UploadGrantState state, DateTimeOffset expiresAt) =>
+        new(state.UploadId, state.Key, state.PartSizeBytes, state.PartCount, expiresAt);
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
@@ -368,6 +404,11 @@ public static class AgentStorageTransferEndpoints
         {
             await auditor.IssuedAsync(grant, cancellationToken);
             return Results.Ok(response);
+        }
+        if (connection.ProviderType == StorageProviderTypes.S3 && grant.Operation == AccessGrantOperation.Backup)
+        {
+            await auditor.IssuedAsync(grant, cancellationToken);
+            return Results.Ok(new { providerType = connection.ProviderType, expiresAt = grant.ExpiresAt });
         }
         if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
         {
