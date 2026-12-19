@@ -14,11 +14,11 @@ internal enum S3UploadGrantStatus
 }
 
 internal sealed record S3UploadGrantState(
-    Guid AttemptId,
+    Guid OwnerId,
     Guid DestinationId,
     Guid AgentId,
-    Guid RunId,
-    Guid JobId,
+    Guid? RunId,
+    Guid? JobId,
     string Key,
     string UploadId,
     long ExpectedLength,
@@ -34,20 +34,23 @@ internal sealed record S3UploadGrantState(
 
 internal sealed class S3UploadGrantStore(DbContextOptions<PlatformDbContext> options)
 {
-    private const string GrantProvider = "s3-multipart-grant";
+    internal const string BackupGrantProvider = "s3-multipart-grant";
+    internal const string ReplicaRepairTargetGrantProvider = "s3-replica-repair-target-grant";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<S3UploadGrantState?> GetAsync(TenantId tenantId, Guid attemptId, Guid destinationId, CancellationToken cancellationToken)
+    public async Task<S3UploadGrantState?> GetAsync(TenantId tenantId, Guid rowAttemptId, Guid destinationId, CancellationToken cancellationToken,
+        string grantProvider = BackupGrantProvider)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         var row = await context.Set<TransferCheckpoint>().AsNoTracking().SingleOrDefaultAsync(x =>
-            x.TenantId == tenantId && x.AttemptId == attemptId && x.StorageProvider == GrantProvider && x.DestinationId == destinationId,
+            x.TenantId == tenantId && x.AttemptId == rowAttemptId && x.StorageProvider == grantProvider && x.DestinationId == destinationId,
             cancellationToken);
         return row?.ProviderState is { } state ? JsonSerializer.Deserialize<S3UploadGrantState>(state, Json) : null;
     }
 
-    public async Task SaveAsync(TenantId tenantId, S3UploadGrantState state, CancellationToken cancellationToken)
+    public async Task SaveAsync(TenantId tenantId, Guid rowAttemptId, S3UploadGrantState state, CancellationToken cancellationToken,
+        string grantProvider = BackupGrantProvider)
     {
         var serialized = JsonSerializer.Serialize(state, Json);
         var recordedAt = DateTimeOffset.UtcNow;
@@ -56,10 +59,10 @@ internal sealed class S3UploadGrantStore(DbContextOptions<PlatformDbContext> opt
             await using var context = PlatformOperationsDbContext.Create(options);
             var rows = context.Set<TransferCheckpoint>();
             var updated = await rows
-                .Where(x => x.TenantId == tenantId && x.AttemptId == state.AttemptId && x.StorageProvider == GrantProvider && x.DestinationId == state.DestinationId)
+                .Where(x => x.TenantId == tenantId && x.AttemptId == rowAttemptId && x.StorageProvider == grantProvider && x.DestinationId == state.DestinationId)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ProviderState, serialized).SetProperty(x => x.RecordedAt, recordedAt), cancellationToken);
             if (updated > 0) return;
-            rows.Add(new TransferCheckpoint(tenantId, state.AttemptId, GrantProvider, state.DestinationId, 0, serialized, recordedAt));
+            rows.Add(new TransferCheckpoint(tenantId, rowAttemptId, grantProvider, state.DestinationId, 0, serialized, recordedAt));
             try
             {
                 await context.SaveChangesAsync(cancellationToken);

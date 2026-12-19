@@ -17,6 +17,7 @@ public sealed class AgentReplicaRepairAccessIntegrationTests(PostgreSqlFixture f
     [InlineData("source", "other-agent")]
     [InlineData("target", "other-agent")]
     [InlineData("source", "unpinned")]
+    [InlineData("target", "unpinned")]
     [InlineData("source", "expired")]
     [InlineData("target", "expired")]
     public async Task AccessIsRefusedBeforeResolvingCredentialsUnlessTheAgentHoldsThePinnedLease(string side, string failure)

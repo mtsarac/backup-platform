@@ -8,6 +8,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Storage;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.StorageProviders.GoogleDrive;
 using BackupPlatform.Api.Storage;
 using Microsoft.AspNetCore.Mvc;
@@ -33,7 +34,114 @@ public static class ReplicaRepairTaskEndpoints
         repairs.MapPost("/storage/target/access", (Guid operationId, HttpRequest request, ICurrentAgent agent, ReplicaRepairService service,
             IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken) =>
             AccessAsync(operationId, source: false, request, agent, service, connections, secrets, auditor, driveFactory, cancellationToken));
+        var targetStorage = endpoints.MapGroup("/api/agent/replica-repairs/{operationId:guid}/storage/target")
+            .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
+            .RequireAuthorization(AuthorizationPolicies.Agent);
+        targetStorage.MapPost("/intent", TargetIntentAsync);
+        targetStorage.MapPost("/multipart/parts", TargetGrantPartsAsync);
+        targetStorage.MapPost("/multipart/complete", TargetCompleteAsync);
+        targetStorage.MapPost("/multipart/abort", TargetAbortAsync);
+        targetStorage.MapPost("/object/head", TargetHeadAsync);
         return endpoints;
+    }
+
+    private static async Task<(AgentStorageTransferEndpoints.DirectAccessFence Fence, Guid AttemptId)> FenceTargetAsync(
+        Guid operationId, HttpRequest request, ICurrentAgent agent, ReplicaRepairService service,
+        IStorageConnectionPlatformStore connections, CancellationToken cancellationToken)
+    {
+        if (agent.Identity is null)
+            return (new(Results.Unauthorized(), null, null, null, null, null, null, null, null), Guid.Empty);
+        if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader].FirstOrDefault(), out var lease) || lease == Guid.Empty)
+            return (new(Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing lease header." }),
+                null, null, null, null, null, null, null, null), Guid.Empty);
+
+        var identity = agent.Identity;
+        var access = await service.ResolveAccessAsync(identity, operationId, lease, source: false, cancellationToken);
+        if (access is null)
+            return (new(Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." }),
+                new AccessGrantRefusal(AccessGrantRefusalReason.LeaseConflict, AccessGrantOperation.ReplicaRepairTarget,
+                    identity.TenantId, identity.AgentId, null, null, operationId),
+                null, null, null, null, operationId, lease, null), Guid.Empty);
+
+        var target = access.Value;
+        if (request.Headers[TaskStorageProtocol.DestinationHeader].FirstOrDefault() is { Length: > 0 } named
+            && (!Guid.TryParse(named, out var destination) || destination != target.ConnectionId))
+            return (new(Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not part of this operation." }),
+                new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch, AccessGrantOperation.ReplicaRepairTarget,
+                    identity.TenantId, identity.AgentId, target.ConnectionId, null, operationId),
+                null, null, null, null, operationId, lease, target.LeaseExpiresAt), Guid.Empty);
+
+        var connection = (await connections.FindAsync(target.ConnectionId, identity.TenantId, cancellationToken))?.Connection;
+        if (connection is null || connection.TenantId != identity.TenantId || connection.ProviderType != target.StorageProvider
+            || target.StorageProvider != StorageProviderTypes.S3 || !connection.EffectiveEnabled)
+            return (new(Results.Conflict(new AgentApiError { Error = "storage_unavailable", Message = "The storage connection is not available." }),
+                new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch, AccessGrantOperation.ReplicaRepairTarget,
+                    identity.TenantId, identity.AgentId, target.ConnectionId, null, operationId),
+                null, null, null, null, operationId, lease, target.LeaseExpiresAt), Guid.Empty);
+
+        return (new(null, null, connection, target.ObjectKey, null, null, operationId, lease, target.LeaseExpiresAt), target.AttemptId);
+    }
+
+    private static async Task<IResult> TargetIntentAsync(Guid operationId, TaskStorageVerifyRequest body, HttpRequest request,
+        ICurrentAgent agent, ReplicaRepairService service, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var (fence, attemptId) = await FenceTargetAsync(operationId, request, agent, service, connections, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        if (body.SizeBytes <= 0 || body.Checksum is not { Length: 64 } || body.Checksum.Any(character => !char.IsAsciiHexDigit(character)))
+            return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "A bounded checksummed upload intent is required." });
+        return await S3MultipartGrantEndpoints.EnsureUploadCoreAsync(
+            S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            body.SizeBytes, body.Checksum, secrets, auditor, grants, s3, cancellationToken);
+    }
+
+    private static async Task<IResult> TargetGrantPartsAsync(Guid operationId, TaskStoragePartGrantRequest body, HttpRequest request,
+        ICurrentAgent agent, ReplicaRepairService service, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var (fence, attemptId) = await FenceTargetAsync(operationId, request, agent, service, connections, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await S3MultipartGrantEndpoints.GrantPartsCoreAsync(
+            S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            body, secrets, auditor, grants, s3, cancellationToken);
+    }
+
+    private static async Task<IResult> TargetCompleteAsync(Guid operationId, TaskStorageMultipartCompleteRequest body, HttpRequest request,
+        ICurrentAgent agent, ReplicaRepairService service, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var (fence, attemptId) = await FenceTargetAsync(operationId, request, agent, service, connections, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await S3MultipartGrantEndpoints.CompleteCoreAsync(
+            S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            body, secrets, grants, s3, cancellationToken);
+    }
+
+    private static async Task<IResult> TargetAbortAsync(Guid operationId, TaskStorageMultipartAbortRequest body, HttpRequest request,
+        ICurrentAgent agent, ReplicaRepairService service, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var (fence, attemptId) = await FenceTargetAsync(operationId, request, agent, service, connections, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await S3MultipartGrantEndpoints.AbortCoreAsync(
+            S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            body, secrets, grants, s3, cancellationToken);
+    }
+
+    private static async Task<IResult> TargetHeadAsync(Guid operationId, HttpRequest request, ICurrentAgent agent,
+        ReplicaRepairService service, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+    {
+        var (fence, attemptId) = await FenceTargetAsync(operationId, request, agent, service, connections, cancellationToken);
+        if (fence.Result is not null) return await AgentStorageTransferEndpoints.RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await S3MultipartGrantEndpoints.HeadCoreAsync(
+            S3MultipartGrantEndpoints.ReplicaRepairTargetContext(fence, agent.Identity!, operationId, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            secrets, grants, s3, cancellationToken);
     }
 
     private static async Task<IResult> RenewAsync(Guid operationId, ReplicaRepairLeaseRequest request, ICurrentAgent agent,
@@ -100,7 +208,7 @@ public static class ReplicaRepairTaskEndpoints
         if (await service.ResolveAccessAsync(identity, operationId, lease, source, cancellationToken) is not { } access)
             return await AgentStorageTransferEndpoints.RefuseAsync(auditor,
                 new AccessGrantRefusal(AccessGrantRefusalReason.LeaseConflict, operation, identity.TenantId, identity.AgentId, null, null, operationId),
-                Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." }), cancellationToken);
+                Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage access." }), cancellationToken);
 
         var connection = (await connections.FindAsync(access.ConnectionId, identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != identity.TenantId || connection.ProviderType != access.StorageProvider || (!source && !connection.EffectiveEnabled))

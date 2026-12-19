@@ -1,6 +1,13 @@
+extern alias AgentCore;
+extern alias AgentTransport;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text;
+using AgentCore::BackupPlatform.Agent.Core.Connectivity;
+using AgentCore::BackupPlatform.Agent.Core.Identity;
+using AgentCore::BackupPlatform.Agent.Core.Tasks;
+using AgentTransport::BackupPlatform.Agent.Transport;
 using System.Security.Cryptography;
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Contracts.Backups;
@@ -277,5 +284,188 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
             Assert.DoesNotContain(target.SecretKey, refusal.DetailsJson);
             Assert.DoesNotContain("X-Amz-Signature", refusal.DetailsJson);
         }
+    }
+    private sealed class StaticCredentialStore(AgentLocalIdentity identity) : IAgentCredentialStore
+    {
+        public Task<AgentLocalIdentity?> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<AgentLocalIdentity?>(identity);
+        public Task SaveAsync(AgentLocalIdentity identity, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DeleteAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private static HttpRequestMessage TargetRequest(HttpMethod method, Guid operationId, string suffix,
+        BackupApiScenario scenario, Guid lease, string? key = null)
+    {
+        var request = new HttpRequestMessage(method, $"/api/agent/replica-repairs/{operationId}/storage/target/{suffix}");
+        request.Headers.TryAddWithoutValidation("Authorization",
+            AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
+        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        request.Headers.Add(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
+        if (key is not null) request.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key);
+        return request;
+    }
+
+    private static async Task<TaskStorageMultipartStartResponse> TargetIntentAsync(HttpClient http, BackupApiScenario scenario,
+        Guid operationId, Guid lease, StorageObjectKey key, long sizeBytes, string checksum)
+    {
+        using var request = TargetRequest(HttpMethod.Post, operationId, "intent", scenario, lease, key.Value);
+        request.Content = JsonContent.Create(new TaskStorageVerifyRequest(sizeBytes, checksum));
+        using var response = await http.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<TaskStorageMultipartStartResponse>())!;
+    }
+
+    private static async Task<TaskStoragePartGrant> TargetPartsAsync(HttpClient http, BackupApiScenario scenario,
+        Guid operationId, Guid lease, StorageObjectKey key, string uploadId, int partNumber)
+    {
+        using var request = TargetRequest(HttpMethod.Post, operationId, "multipart/parts", scenario, lease, key.Value);
+        request.Content = JsonContent.Create(new TaskStoragePartGrantRequest(uploadId, [partNumber]));
+        using var response = await http.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return Assert.Single((await response.Content.ReadFromJsonAsync<TaskStoragePartGrantResponse>())!.Parts);
+    }
+
+    private static Task<HttpResponseMessage> TargetAbortRawAsync(HttpClient http, BackupApiScenario scenario,
+        Guid operationId, Guid lease, StorageObjectKey key, string uploadId)
+    {
+        var request = TargetRequest(HttpMethod.Post, operationId, "multipart/abort", scenario, lease, key.Value);
+        request.Content = JsonContent.Create(new TaskStorageMultipartAbortRequest(uploadId));
+        return http.SendAsync(request);
+    }
+
+    private static async Task<TaskStorageObjectHeadResponse> TargetHeadAsync(HttpClient http, BackupApiScenario scenario,
+        Guid operationId, Guid lease, StorageObjectKey key)
+    {
+        using var request = TargetRequest(HttpMethod.Post, operationId, "object/head", scenario, lease, key.Value);
+        using var response = await http.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<TaskStorageObjectHeadResponse>())!;
+    }
+
+    [Fact]
+    public async Task Replica_repair_target_writes_only_the_pinned_key_and_aborts_only_its_own_upload()
+    {
+        var target = TestContainers.S3TargetServer;
+        var bucket = "bp-" + Guid.NewGuid().ToString("N")[..20];
+        using var s3 = S3Http();
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: Configuration, kestrel: true);
+        var tenant = scenario.Setup.Tenant.Id;
+        await CreateBucketAsync(s3, target, bucket, tenant, Guid.NewGuid());
+        var connectionId = await AddS3ConnectionAsync(fixture, scenario.World.Factory.Services, tenant, target, bucket);
+        var payload = Encoding.UTF8.GetBytes("pinned repair target payload");
+        var checksum = ContentChecksum.Sha256(SHA256.HashData(payload));
+        var sourceKey = "backups/source_FULL.bak";
+        var operationId = Guid.NewGuid();
+        var lease = Guid.NewGuid();
+        var now = scenario.Clock.GetUtcNow();
+        var job = await scenario.CreateJobAsync();
+        await scenario.StartRunAsync(job);
+        var claim = await scenario.ClaimAsync();
+        var targetKey = new StorageObjectKey($"backups/{ManagedBackupLayout.RepairFileName(operationId, lease)}");
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var artifact = new BackupArtifact(Guid.NewGuid(), tenant, claim.AttemptId, payload.Length,
+                checksum.Hex, checksum.Hex, "sha256", now, "{}", "{}");
+            var source = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, "s3", connectionId.ToString("D"),
+                sourceKey, payload.Length, artifact.ArtifactChecksum, "sha256", "Verified", "ReadBack", now, now,
+                BackupStorageExecutionLocation.Backend, storageConnectionId: connectionId);
+            artifact.AddReplica(source);
+            db.BackupArtifacts.Add(artifact);
+            db.BackupReplicas.Add(source);
+            var operation = new ReplicaRepairOperation(operationId, tenant, artifact.Id, connectionId, "s3", source.Id, now,
+                totalBytes: payload.Length);
+            operation.Claim(lease, ReplicaRepairOperation.AgentLeaseOwner(scenario.Agent.AgentId), now, TimeSpan.FromMinutes(10));
+            operation.SetTargetIntent(source.Id, targetKey.Value);
+            db.ReplicaRepairOperations.Add(operation);
+            await db.SaveChangesAsync();
+        }
+
+        using (var accessRequest = TargetRequest(HttpMethod.Post, operationId, "access", scenario, lease))
+        using (var accessResponse = await scenario.World.Anonymous.SendAsync(accessRequest))
+        {
+            Assert.Equal(HttpStatusCode.OK, accessResponse.StatusCode);
+            Assert.Contains("no-store", accessResponse.Headers.CacheControl?.ToString());
+            var access = (await accessResponse.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+            Assert.Equal(StorageProviderTypes.S3, access.ProviderType);
+            Assert.Null(access.AccessKey);
+            Assert.Null(access.SecretKey);
+            Assert.Null(access.SessionToken);
+            Assert.Null(access.Configuration);
+            Assert.NotNull(access.ExpiresAt);
+        }
+        await AssertIssuedAuditAsync(fixture, tenant, "ReplicaRepairTarget", target.SecretKey);
+
+        var siblingKey = new StorageObjectKey($"backups/{ManagedBackupLayout.RepairFileName(Guid.NewGuid(), lease)}");
+        using (var siblingRequest = TargetRequest(HttpMethod.Post, operationId, "intent", scenario, lease, siblingKey.Value))
+        {
+            siblingRequest.Content = JsonContent.Create(new TaskStorageVerifyRequest(payload.Length, checksum.Hex));
+            using var siblingResponse = await scenario.World.Anonymous.SendAsync(siblingRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, siblingResponse.StatusCode);
+        }
+
+        var first = await TargetIntentAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey,
+            payload.Length, checksum.Hex);
+        Assert.Equal(targetKey.Value, first.Key);
+        using (var outOfRangeRequest = TargetRequest(HttpMethod.Post, operationId, "multipart/parts", scenario, lease, targetKey.Value))
+        {
+            outOfRangeRequest.Content = JsonContent.Create(new TaskStoragePartGrantRequest(first.UploadId, [first.PartCount + 1]));
+            using var outOfRange = await scenario.World.Anonymous.SendAsync(outOfRangeRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, outOfRange.StatusCode);
+        }
+        var part = await TargetPartsAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, first.UploadId, 1);
+        using (var wrongMethod = await s3.GetAsync(new Uri(part.Url)))
+            Assert.Equal(HttpStatusCode.Forbidden, wrongMethod.StatusCode);
+        using (var wrongKeyRequest = new HttpRequestMessage(HttpMethod.Put,
+                   new UriBuilder(new Uri(part.Url)) { Path = new Uri(part.Url).AbsolutePath + "-other" }.Uri) { Content = new ByteArrayContent([1]) })
+        using (var wrongKey = await s3.SendAsync(wrongKeyRequest))
+            Assert.Equal(HttpStatusCode.Forbidden, wrongKey.StatusCode);
+        using (var uploaded = await s3.PutAsync(new Uri(part.Url), new ByteArrayContent(payload)))
+            Assert.True(uploaded.IsSuccessStatusCode, "The S3 target refused a granted part.");
+
+        using (var abort = await TargetAbortRawAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, first.UploadId))
+            Assert.Equal(HttpStatusCode.OK, abort.StatusCode);
+        Assert.False((await TargetHeadAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey)).Exists);
+        using (var partsAfterAbort = TargetRequest(HttpMethod.Post, operationId, "multipart/parts", scenario, lease, targetKey.Value))
+        {
+            partsAfterAbort.Content = JsonContent.Create(new TaskStoragePartGrantRequest(first.UploadId, [1]));
+            using var response = await scenario.World.Anonymous.SendAsync(partsAfterAbort);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        }
+
+        var agentIdentity = new AgentLocalIdentity(scenario.Agent.AgentId, scenario.World.ServerAddress!,
+            Guid.NewGuid(), new AgentStoredCredential(scenario.Agent.CredentialId, scenario.Agent.Secret, 1));
+        using var handler = new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        using var http = new HttpClient(handler) { BaseAddress = scenario.World.ServerAddress };
+        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(scenario.World.ServerAddress!),
+            new StaticCredentialStore(agentIdentity));
+        var provider = factory.CreateScoped(new DirectStorageScope(
+            $"api/agent/replica-repairs/{operationId:D}/storage/target/access", lease, tenant.Value, connectionId, "s3"));
+        using (var truncated = new MemoryStream(payload[..^1], writable: false))
+            await Assert.ThrowsAnyAsync<StorageException>(() => provider.PutAsync(targetKey, truncated,
+                new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, payload.Length), null, CancellationToken.None));
+        Assert.True(await provider.DeleteAsync(targetKey, CancellationToken.None));
+        using (var content = new MemoryStream(payload, writable: false))
+        {
+            var stored = await provider.PutAsync(targetKey, content,
+                new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, payload.Length), null, CancellationToken.None);
+            Assert.Equal(payload.Length, stored.SizeBytes);
+        }
+        var verified = await provider.VerifyAsync(targetKey, new StorageVerificationExpectation(payload.Length, checksum), CancellationToken.None);
+        Assert.Equal(StorageVerificationStatus.Verified, verified.Status);
+        await Assert.ThrowsAsync<StorageException>(() => provider.DeleteAsync(targetKey, CancellationToken.None));
+
+        var completed = await TargetIntentAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey,
+            payload.Length, checksum.Hex);
+        Assert.True(completed.Completed);
+        using (var abortCompleted = await TargetAbortRawAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey, completed.UploadId))
+            Assert.Equal(HttpStatusCode.Conflict, abortCompleted.StatusCode);
+        Assert.True((await TargetHeadAsync(scenario.World.Anonymous, scenario, operationId, lease, targetKey)).Exists);
+
+        var options = new S3StorageOptions(target.Endpoint, bucket, "us-east-1", tenant.Value, connectionId);
+        var credential = new S3Credential(target.AccessKey, target.SecretKey);
+        var signedAt = DateTimeOffset.UtcNow;
+        using var read = await s3.GetAsync(S3Presigner.Presign(options, credential, HttpMethod.Get, targetKey, null,
+            signedAt.AddMinutes(5), signedAt));
+        read.EnsureSuccessStatusCode();
+        Assert.Equal(payload, await read.Content.ReadAsByteArrayAsync());
     }
 }

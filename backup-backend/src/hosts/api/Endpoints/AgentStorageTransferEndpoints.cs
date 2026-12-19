@@ -224,7 +224,7 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<IResult> RecordDirectIntentAsync(Guid attemptId, TaskStorageVerifyRequest body, HttpRequest request,
         ICurrentAgent agent, IBackupRunPlatformStore store, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
-        S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
+        IAccessGrantAuditor auditor, S3UploadGrantStore grants, S3MultipartGrantClient s3, CancellationToken cancellationToken)
     {
         var fence = await FenceDirectBackupAccessAsync(attemptId, request, agent, store, connections, null, cancellationToken);
         if (fence.Result is not null) return fence.Result;
@@ -243,42 +243,11 @@ public static class AgentStorageTransferEndpoints
             return Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The upload intent could not be recorded." });
         if (fence.Connection.ProviderType != StorageProviderTypes.S3) return Results.Ok();
 
-        var credential = await S3MultipartGrantEndpoints.CredentialAsync(fence.Connection, secrets, cancellationToken);
-        if (credential is null)
-            return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
-        var expiresAt = ScopedAccessGrant.EffectiveExpiry(DateTimeOffset.UtcNow, fence.LeaseExpiresAt);
-        var existing = await grants.GetAsync(agent.Identity.TenantId, attemptId, fence.Connection.Id, cancellationToken);
-        if (existing is { Status: S3UploadGrantStatus.Completed } completed)
-        {
-            if (completed.Key != key || completed.ExpectedLength != body.SizeBytes || completed.ExpectedChecksum != body.Checksum)
-                return Results.Conflict(new AgentApiError { Error = "already_completed", Message = "A different multipart upload is already completed for this destination." });
-            var head = await s3.HeadAsync(fence.Connection, credential, new StorageObjectKey(completed.Key), expiresAt, cancellationToken);
-            if (!head.Exists || head.Size != completed.ExpectedLength)
-                return Results.Conflict(new AgentApiError { Error = "integrity_mismatch", Message = "The completed object does not match the upload intent." });
-            return Results.Ok(StartResponse(completed, expiresAt) with
-            {
-                Completed = true,
-                SizeBytes = head.Size,
-                ETag = head.ETag,
-                LastModifiedUtc = head.Modified
-            });
-        }
-        if (existing is { Status: S3UploadGrantStatus.Open } open && open.Key == key && open.ExpectedLength == body.SizeBytes
-            && open.ExpectedChecksum == body.Checksum)
-            return Results.Ok(StartResponse(open, expiresAt));
-        if (existing is { Status: S3UploadGrantStatus.Open } stale)
-            await s3.AbortAsync(fence.Connection, credential, new StorageObjectKey(stale.Key), stale.UploadId, expiresAt, cancellationToken);
-
-        var partSize = S3MultipartGrantEndpoints.PartSizeBytes(body.SizeBytes);
-        var uploadId = await s3.CreateAsync(fence.Connection, credential, new StorageObjectKey(key), expiresAt, cancellationToken);
-        var state = new S3UploadGrantState(attemptId, fence.Connection.Id, agent.Identity.AgentId.Value, fence.RunId!.Value,
-            fence.JobId!.Value, key, uploadId, body.SizeBytes, body.Checksum, partSize, DateTimeOffset.UtcNow);
-        await grants.SaveAsync(agent.Identity.TenantId, state, cancellationToken);
-        return Results.Ok(StartResponse(state, expiresAt));
+        return await S3MultipartGrantEndpoints.EnsureUploadCoreAsync(
+            S3MultipartGrantEndpoints.BackupContext(fence, agent.Identity, attemptId,
+                request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault(), DateTimeOffset.UtcNow),
+            body.SizeBytes, body.Checksum, secrets, auditor, grants, s3, cancellationToken);
     }
-
-    private static TaskStorageMultipartStartResponse StartResponse(S3UploadGrantState state, DateTimeOffset expiresAt) =>
-        new(state.UploadId, state.Key, state.PartSizeBytes, state.PartCount, expiresAt);
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
@@ -434,7 +403,8 @@ public static class AgentStorageTransferEndpoints
                 HeadUrl = s3.Presign(connection, credential, HttpMethod.Head, key, null, grant.ExpiresAt).ToString()
             });
         }
-        if (connection.ProviderType == StorageProviderTypes.S3 && grant.Operation == AccessGrantOperation.Backup)
+        if (connection.ProviderType == StorageProviderTypes.S3
+            && grant.Operation is AccessGrantOperation.Backup or AccessGrantOperation.ReplicaRepairTarget)
         {
             await auditor.IssuedAsync(grant, cancellationToken);
             return Results.Ok(new { providerType = connection.ProviderType, expiresAt = grant.ExpiresAt });
