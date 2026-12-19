@@ -63,6 +63,7 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Endpoints/AuditIntegrityEndpoint.cs",
         "hosts/api/Endpoints/UserNotificationEndpoints.cs",
         "hosts/api/Notifications/SecurityNotificationMailWorker.cs",
+        "hosts/api/Observability/HeartbeatAgeGauges.cs",
         "hosts/api/Push/InAppNotificationFanout.cs",
         "hosts/api/Security/LoginThrottle.cs",
         "hosts/api/Storage/AccessGrantAuditor.cs",
