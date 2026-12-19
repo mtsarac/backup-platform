@@ -579,7 +579,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_backup_artifact_size", "\"SizeBytes\" > 0");
 
-                            t.HasCheckConstraint("ck_backup_artifact_type", "\"BackupType\" = 'Full'");
+                            t.HasCheckConstraint("ck_backup_artifact_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
 
                             t.HasCheckConstraint("ck_backup_artifacts_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
@@ -864,7 +864,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.ToTable("backup_jobs", null, t =>
                         {
-                            t.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" = 'Full' AND \"OverlapPolicy\" IN ('Skip','Queue')");
+                            t.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" IN ('Full','Differential','TransactionLog') AND \"OverlapPolicy\" IN ('Skip','Queue')");
 
                             t.HasCheckConstraint("ck_backup_jobs_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
@@ -1320,7 +1320,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_backup_runs_trigger", "(\"TriggerType\" = 'Manual' AND \"ScheduledOccurrence\" IS NULL AND \"ClaimDeadline\" IS NULL) OR (\"TriggerType\" = 'Scheduled' AND \"ScheduledOccurrence\" IS NOT NULL AND \"ClaimDeadline\" IS NOT NULL AND \"ClaimDeadline\" >= \"ScheduledOccurrence\")");
 
-                            t.HasCheckConstraint("ck_backup_runs_type", "\"BackupType\" = 'Full'");
+                            t.HasCheckConstraint("ck_backup_runs_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
                         });
                 });
 

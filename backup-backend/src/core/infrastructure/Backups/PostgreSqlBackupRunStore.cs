@@ -131,7 +131,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         }
         try
         {
-            var run = new BackupRun(runId, tenantId, job.Id, owner, target.Configuration!, idempotencyKey, now, job.RetryPolicy, job.OverlapPolicy, retentionPolicy: job.RetentionPolicy);
+            var run = new BackupRun(runId, tenantId, job.Id, owner, target.Configuration!, idempotencyKey, now, job.RetryPolicy, job.OverlapPolicy, retentionPolicy: job.RetentionPolicy, backupType: job.BackupType);
             run.QueueFirstAttempt(Guid.NewGuid(), now);
             context.BackupRuns.Add(run);
             context.RecordAudit(AuditEvent.Record(

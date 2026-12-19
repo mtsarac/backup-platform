@@ -22,13 +22,14 @@ public sealed class BackupRun : ITenantOwned
     public BackupRun(Guid id, TenantId tenantId, Guid jobId, AgentId agentId, BackupConfiguration configuration, string idempotencyKey, DateTimeOffset createdAt,
         BackupRetryPolicy? retryPolicy = null, BackupOverlapPolicy overlapPolicy = BackupOverlapPolicy.Skip,
         string triggerType = BackupTriggerTypes.Manual, DateTimeOffset? scheduledOccurrence = null, DateTimeOffset? claimDeadline = null,
-        BackupRetentionPolicy? retentionPolicy = null)
+        BackupRetentionPolicy? retentionPolicy = null, string backupType = BackupTypes.Full)
     {
         BackupGuard.Id(id);
         BackupGuard.Id(jobId);
         ArgumentNullException.ThrowIfNull(tenantId);
         ArgumentNullException.ThrowIfNull(agentId);
         BackupGuard.Text(idempotencyKey, 128);
+        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
         if (!Enum.IsDefined(overlapPolicy)) throw new ArgumentException("Unknown overlap policy.");
         var scheduled = triggerType == BackupTriggerTypes.Scheduled;
         if (triggerType is not (BackupTriggerTypes.Manual or BackupTriggerTypes.Scheduled)) throw new ArgumentException("Unknown trigger type.");
@@ -42,6 +43,7 @@ public sealed class BackupRun : ITenantOwned
         RetryPolicy = (retryPolicy ?? BackupRetryPolicy.Default).Validate();
         RetentionPolicy = (retentionPolicy ?? BackupRetentionPolicy.Default).Validate();
         OverlapPolicy = overlapPolicy;
+        BackupType = backupType;
         IdempotencyKey = idempotencyKey;
         CreatedAt = createdAt;
         TriggerType = triggerType;
@@ -56,7 +58,7 @@ public sealed class BackupRun : ITenantOwned
         ArgumentNullException.ThrowIfNull(job);
         var schedule = job.Schedule ?? throw new InvalidOperationException("The job has no schedule.");
         return new BackupRun(id, job.TenantId, job.Id, job.AgentId, configuration ?? job.Configuration, ScheduledKey(occurrence), createdAt, job.RetryPolicy, job.OverlapPolicy,
-            BackupTriggerTypes.Scheduled, occurrence, occurrence + schedule.MissedRunGracePeriod, job.RetentionPolicy);
+            BackupTriggerTypes.Scheduled, occurrence, occurrence + schedule.MissedRunGracePeriod, job.RetentionPolicy, job.BackupType);
     }
 
     public static string ScheduledKey(DateTimeOffset occurrence) => "scheduled-" + occurrence.UtcDateTime.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.InvariantCulture);
@@ -73,7 +75,7 @@ public sealed class BackupRun : ITenantOwned
     public int CurrentAttemptNumber { get; private set; }
     public BackupRetryState RetryState { get; private set; }
     public DateTimeOffset? NextAttemptAt { get; private set; }
-    public string BackupType { get; private set; } = "Full";
+    public string BackupType { get; private set; } = BackupTypes.Full;
     public string TriggerType { get; private set; } = BackupTriggerTypes.Manual;
     public DateTimeOffset? ScheduledOccurrence { get; private set; }
     public DateTimeOffset? ClaimDeadline { get; private set; }

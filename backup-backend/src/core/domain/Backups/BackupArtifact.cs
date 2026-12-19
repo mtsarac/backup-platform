@@ -15,7 +15,8 @@ public sealed class BackupArtifact : ITenantOwned
     private BackupArtifact() { TenantId = null!; SourceChecksum = null!; ArtifactChecksum = null!; ChecksumAlgorithm = null!; SourceMetadataJson = null!; AppliedOptionsJson = null!; Format = null!; }
     public BackupArtifact(Guid id, TenantId tenantId, Guid attemptId, long sizeBytes, string sourceChecksum,
         string artifactChecksum, string checksumAlgorithm, DateTimeOffset createdAt, string sourceMetadataJson, string appliedOptionsJson,
-        string format = PlainFormat, string? encryptionKeyId = null, int? encryptionKeyVersion = null, string? encryptionWrappedDekBase64 = null, string? encryptionRecipientsJson = null)
+        string format = PlainFormat, string? encryptionKeyId = null, int? encryptionKeyVersion = null, string? encryptionWrappedDekBase64 = null, string? encryptionRecipientsJson = null,
+        string backupType = BackupTypes.Full)
     {
         BackupGuard.Id(id);
         BackupGuard.Id(attemptId);
@@ -25,6 +26,7 @@ public sealed class BackupArtifact : ITenantOwned
         BackupGuard.Checksum(artifactChecksum, checksumAlgorithm);
         ValidateMetadata(sourceMetadataJson);
         ValidateMetadata(appliedOptionsJson);
+        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
         ValidateEncryption(format, encryptionKeyId, encryptionKeyVersion, encryptionWrappedDekBase64, encryptionRecipientsJson);
         Id = id;
         TenantId = tenantId;
@@ -37,6 +39,7 @@ public sealed class BackupArtifact : ITenantOwned
         SourceMetadataJson = sourceMetadataJson;
         AppliedOptionsJson = appliedOptionsJson;
         Format = format;
+        BackupType = backupType;
         EncryptionKeyId = encryptionKeyId;
         EncryptionKeyVersion = encryptionKeyVersion;
         EncryptionWrappedDekBase64 = encryptionWrappedDekBase64;
@@ -44,7 +47,7 @@ public sealed class BackupArtifact : ITenantOwned
     }
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
-    public string BackupType { get; private set; } = "Full";
+    public string BackupType { get; private set; } = BackupTypes.Full;
     public Guid AttemptId { get; private set; }
     public long SizeBytes { get; private set; }
     public string SourceChecksum { get; private set; }

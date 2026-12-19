@@ -158,7 +158,7 @@ const dictionary = {
   backupType: {
     Full: { level: 'neutral', get label() { return tx("Tam yedekleme") } },
     Differential: { level: 'neutral', get label() { return tx("Fark yedeklemesi") } },
-    Log: { level: 'neutral', get label() { return tx("İşlem günlüğü yedeklemesi") } },
+    TransactionLog: { level: 'neutral', get label() { return tx("İşlem günlüğü yedeklemesi") } },
   },
   verificationMethod: {
     ReadBack: { level: 'neutral', get label() { return tx("Geri okuma") } },
