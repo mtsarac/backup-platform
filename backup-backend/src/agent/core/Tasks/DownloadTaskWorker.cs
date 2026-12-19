@@ -186,7 +186,7 @@ public sealed partial class DownloadTaskWorker(
         {
             throw new ArgumentException("The download source is invalid.");
         }
-        if (AgentStorageProviders.AgentExecuted(task.StorageProvider))
+        if (AgentStorageProviders.AgentTransfer(task.StorageProvider))
         {
             if (task.ConnectionId is not { } connection || connection == Guid.Empty || storageFactory is null) throw new ArgumentException("The direct connection is missing.");
             return (storageFactory.CreateScoped(new DirectStorageScope($"api/agent/downloads/{task.SessionId:D}/storage/access",

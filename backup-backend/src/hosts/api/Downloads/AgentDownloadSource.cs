@@ -27,7 +27,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
             var status = await agents.GetAsync(tenantId, new AgentId(owner), cancellationToken);
             return status is not null && Eligible(status) ? owner : null;
         }
-        if (!StorageProviderTypes.AgentExecuted(replica.StorageProvider)) return null;
+        if (!StorageProviderTypes.AgentTransfer(replica.StorageProvider)) return null;
         return (await agents.ListAsync(tenantId, AgentConnectivityFilter.Online, cancellationToken)).FirstOrDefault(Eligible)?.Agent.Id.Value;
     }
 
@@ -120,7 +120,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
         var artifact = await store.GetArtifactAsync(agent.TenantId, session.ArtifactId, cancellationToken);
         var replica = artifact?.Replicas.SingleOrDefault(item => item.Id == session.ReplicaId);
         return artifact is not null && replica is not null && replica.TenantId == session.TenantId && replica.ArtifactId == session.ArtifactId
-            && (StorageProviderTypes.AgentExecuted(replica.StorageProvider) || replica.OwningAgentId == session.AgentId && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
+            && (StorageProviderTypes.AgentTransfer(replica.StorageProvider) || replica.OwningAgentId == session.AgentId && replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
             && replica.Status is not (BackupReplicaStatus.Deleting or BackupReplicaStatus.Deleted)
             && replica.VerificationState == "Verified" && replica.StorageProvider == session.StorageProvider
             && replica.StorageTarget == session.StorageTarget && replica.Key == session.Key && replica.Checksum == session.Checksum
