@@ -75,6 +75,9 @@ def summarize_run(label, samples, duration_seconds, locks):
         "tenants": len({sample["tenant"] for sample in samples}),
         "durationSeconds": round(duration_seconds, 3),
         "polls": {"total": len(samples), **counts},
+        "errorSamples": sorted({sample["detail"] for sample in samples if sample.get("detail")})[:5],
+        "statuses": {str(status): sum(1 for sample in samples if sample.get("status") == status)
+                     for status in sorted({sample.get("status") for sample in samples})},
         "latencyMs": latency_summary([sample["latencyMs"] for sample in samples if sample["outcome"] != "error"]),
         "successfulLatencyMs": latency_summary([sample["latencyMs"] for sample in samples if sample["outcome"] == "successful"]),
         "claimsPerSecond": round(counts["successful"] / duration_seconds, 3) if duration_seconds > 0 else 0.0,
@@ -92,6 +95,9 @@ def merge_repeats(runs):
         merged[key] = max(run[key] for run in runs)
     merged["durationSeconds"] = round(sum(run["durationSeconds"] for run in runs), 3)
     merged["polls"] = {key: sum(run["polls"][key] for run in runs) for key in ("total",) + OUTCOMES}
+    merged["statuses"] = {code: sum(run.get("statuses", {}).get(code, 0) for run in runs)
+                          for code in sorted({code for run in runs for code in run.get("statuses", {})})}
+    merged["errorSamples"] = sorted({detail for run in runs for detail in run.get("errorSamples", [])})[:5]
     merged["claimsPerSecond"] = round(sum(run["claimsPerSecond"] for run in runs) / len(runs), 3)
     for key in ("latencyMs", "successfulLatencyMs"):
         merged[key] = {stat: percentile([run[key][stat] for run in runs if run[key][stat] is not None], 0.5)

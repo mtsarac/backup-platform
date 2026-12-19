@@ -194,7 +194,8 @@ class AgentWorker(threading.Thread):
             self.cursor = response.json().get("cursor") or self.cursor
         outcome = report.classify(response.status_code, len(task), self.agent["pending"])
         self.samples.append({"agent": self.agent["agent"], "tenant": self.agent["tenant"], "at": started,
-                             "latencyMs": latency, "outcome": outcome, "status": response.status_code})
+                             "latencyMs": latency, "outcome": outcome, "status": response.status_code,
+                             "detail": response.text[:120] if response.status_code not in (200, 429) else None})
         if task and task[0].get("backup"):
             self.agent["pending"] = max(0, self.agent["pending"] - 1)
             self.turn_over(task[0]["backup"])

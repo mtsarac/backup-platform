@@ -59,6 +59,7 @@ class Summarizing(unittest.TestCase):
         samples = [sample("a", "successful", 10), sample("a", "empty", 20), sample("b", "capped", 30), sample("b", "error", 40)]
         run = report.summarize_run("100", samples, 2.0, [])
         self.assertEqual(run["polls"], {"total": 4, "successful": 1, "empty": 1, "capped": 1, "error": 1})
+        self.assertEqual(run["statuses"], {"200": 4})
         self.assertEqual(run["claimsPerSecond"], 0.5)
         self.assertEqual(run["latencyMs"]["max"], 30)
         self.assertEqual(run["successfulLatencyMs"]["p50"], 10)
