@@ -39,7 +39,7 @@ const prerequisites: Record<string, string> = {
   get local() { return tx("Yedekleme bilgisayarının diski.") },
   get central() { return tx("Platform tarafından işletilir.") },
   get s3() { return tx("Uç nokta, bucket, bölge, erişim anahtarı ve gizli anahtar.") },
-  get smb() { return tx("NAS adı, paylaşım adı, kullanıcı ve parola.") },
+  get smb() { return tx("NAS adı, paylaşım adı, kullanıcı ve parola. Yedek klasörüne yazma izni olan ayrı bir hesap önerilir.") },
 }
 
 function ProviderCard({ provider, connections, value, onChange }: { provider: ProviderDescriptor; connections: readonly ConnectionView[]; value: string; onChange: (providerType: string) => void }) {

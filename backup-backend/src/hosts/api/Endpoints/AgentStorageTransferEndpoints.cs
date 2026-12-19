@@ -133,6 +133,23 @@ public static class AgentStorageTransferEndpoints
         return result;
     }
 
+    private const int SmbScopeIdCount = 4;
+
+    private static string? SmbRunPath(ScopedAccessGrant grant)
+    {
+        var segments = grant.ObjectKey.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var start = -1;
+        for (var index = 0; index + SmbScopeIdCount <= segments.Length; index++)
+            if (Enumerable.Range(index, SmbScopeIdCount).All(position => IsScopeId(segments, position)))
+                start = index;
+        if (start < 0) return null;
+        return string.Join('/', "tenants", grant.TenantId.Value.ToString("N"), "connections", grant.Destination.Id.ToString("N"),
+            string.Join('/', segments[..(start + SmbScopeIdCount)]));
+    }
+
+    private static bool IsScopeId(IReadOnlyList<string> segments, int index) =>
+        Guid.TryParseExact(segments[index], "N", out var id) && id != Guid.Empty;
+
     internal static async Task<DirectAccessFence> FenceDirectBackupAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
         IStorageConnectionPlatformStore connections, string? requiredProvider, CancellationToken cancellationToken)
@@ -424,6 +441,15 @@ public static class AgentStorageTransferEndpoints
         }
         if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
         {
+            string? path = null;
+            if (connection.ProviderType == StorageProviderTypes.Smb)
+            {
+                path = SmbRunPath(grant);
+                if (path is null)
+                    return await RefuseAsync(auditor, new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch,
+                        grant.Operation, grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId),
+                        Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped SMB path." }), cancellationToken);
+            }
             try
             {
                 var fields = await NetworkStorageConnectionProviderFactory.ReadFieldsAsync(connection, secrets, cancellationToken);
@@ -432,7 +458,8 @@ public static class AgentStorageTransferEndpoints
                     ProviderType = connection.ProviderType, Configuration = connection.Configuration,
                     AccessKey = fields.GetValueOrDefault("accessKey"), SecretKey = fields.GetValueOrDefault("secretKey"),
                     SessionToken = fields.GetValueOrDefault("sessionToken"), Username = fields.GetValueOrDefault("username"),
-                    Password = fields.GetValueOrDefault("password"), Domain = fields.GetValueOrDefault("domain")
+                    Password = fields.GetValueOrDefault("password"), Domain = fields.GetValueOrDefault("domain"),
+                    ExpiresAt = grant.ExpiresAt, Path = path
                 });
             }
             catch (SecretUndecryptableException)

@@ -3321,7 +3321,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Google ile bağlan": {"tr":"Google ile bağlan","en":"Connect with Google"},
   "Bilgiler": {"tr":"Bilgiler","en":"Details"},
   "Uç nokta, bucket, bölge, erişim anahtarı ve gizli anahtar.": {"tr":"Uç nokta, bucket, bölge, erişim anahtarı ve gizli anahtar.","en":"Endpoint, bucket, region, access key and secret key."},
-  "NAS adı, paylaşım adı, kullanıcı ve parola.": {"tr":"NAS adı, paylaşım adı, kullanıcı ve parola.","en":"NAS name, share name, user and password."},
+  "NAS adı, paylaşım adı, kullanıcı ve parola. Yedek klasörüne yazma izni olan ayrı bir hesap önerilir.": {"tr":"NAS adı, paylaşım adı, kullanıcı ve parola. Yedek klasörüne yazma izni olan ayrı bir hesap önerilir.","en":"NAS name, share name, user and password. A dedicated account with write access only to the backup folder is recommended."},
   "Diğer depolama": {"tr":"Diğer depolama","en":"Other storage"},
   "Adı değiştir": {"tr":"Adı değiştir","en":"Change name"},
   "Google hesabınızı bağlayın": {"tr":"Google hesabınızı bağlayın","en":"Connect your Google account"},

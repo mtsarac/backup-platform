@@ -52,6 +52,7 @@ public sealed record TaskStorageAccessResponse
     public string? Username { get; init; }
     public string? AuthenticationType { get; init; }
     public string? RemoteBaseDirectory { get; init; }
+    public string? Path { get; init; }
     public string? HostKeyFingerprint { get; init; }
     public string? Password { get; init; }
     public string? PrivateKey { get; init; }

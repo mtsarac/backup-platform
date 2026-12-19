@@ -423,6 +423,18 @@ missing share, access refused, unreachable server. Writes are verified by
 read-back. SMB tests from the backend are explicitly NotTestable;
 the agent authenticates the share when executing the backup.
 
+SMB access is issued only while the run lease is valid. The response carries
+the share, a run-scoped path (never the connection root), the username, the
+password, an expiry no longer than the remaining lease, and no-store; every
+issuance is audited with the run, agent, destination and expiry and without the
+secret. SMB servers cannot mint scoped capabilities and the platform cannot end
+an authenticated session, so an issued password can stay usable until the
+server ends the session. The server's permissions and session handling are the
+real boundary, not the response expiry. A dedicated account with write access
+only to the backup folder is recommended, not required. Server permissions and
+session behavior are exercised only in the manual Windows-share lab
+(`docs/e2e/PLAN.md`), not in CI.
+
 ## Agent Auto-Update and Deployment
 
 Signed self-update is supported for `linux-x64`, `linux-arm64`, and `win-x64` using ECDsa P-256 release metadata (`AgentUpdateManifest`). Packages are streamed bounded to disk without whole-memory buffering, pinned against operator public keys, and extracted only after exact length and digest match. Untrusted archive entries (path traversal, symlinks/hardlinks, duplicates, unsafe POSIX modes, ZIP64/multi-volume structures, and decompression bombs) fail before publication. Releases never ship or overwrite configuration or identity files.
