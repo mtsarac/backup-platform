@@ -117,11 +117,13 @@ internal static class BackupCapacityLedger
     {
         var none = Guid.Empty;
         var held = await context.Database.SqlQuery<int>($"""
-            SELECT coalesce((SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'global' AND "TenantId" = {none} AND "AgentId" = {none}), 0) AS "Value"
-            UNION ALL
-            SELECT coalesce((SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'tenant' AND "TenantId" = {tenantId.Value} AND "AgentId" = {none}), 0)
-            UNION ALL
-            SELECT coalesce((SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'agent' AND "TenantId" = {tenantId.Value} AND "AgentId" = {agentId.Value}), 0)
+            SELECT held FROM (
+                SELECT 0 AS position, coalesce((SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'global' AND "TenantId" = {none} AND "AgentId" = {none}), 0) AS held
+                UNION ALL
+                SELECT 1, coalesce((SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'tenant' AND "TenantId" = {tenantId.Value} AND "AgentId" = {none}), 0)
+                UNION ALL
+                SELECT 2, coalesce((SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'agent' AND "TenantId" = {tenantId.Value} AND "AgentId" = {agentId.Value}), 0)
+            ) snapshot ORDER BY position
             """).ToListAsync(cancellationToken);
         return held[0] < limits.GlobalMaxConcurrentBackups
             && held[1] < limits.TenantLimit(tenantId)
