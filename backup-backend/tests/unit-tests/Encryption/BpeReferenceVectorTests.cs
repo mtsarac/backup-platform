@@ -105,12 +105,13 @@ public sealed class BpeReferenceVectorTests
     {
         using var directory = new TempDirectory();
         using var tenant = RSA.Create(4096);
+        using var recovery = RSA.Create(4096);
         var plaintext = RandomNumberGenerator.GetBytes(2 * (1 << 20) + 5);
         var artifact = directory.File("fresh.bpe");
         await using (var stream = File.Create(artifact))
         {
             await BpeEncryptor.EncryptAsync(new MemoryStream(plaintext), stream, plaintext.Length,
-                [new(BpeRecipientType.TenantWrap, 1, tenant)]);
+                [new(BpeRecipientType.TenantWrap, 1, tenant), new(BpeRecipientType.PlatformRecovery, 1, recovery)]);
         }
 
         var tenantPem = directory.File("tenant.pem");

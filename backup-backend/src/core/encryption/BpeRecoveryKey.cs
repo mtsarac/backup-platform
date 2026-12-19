@@ -12,7 +12,7 @@ public static partial class BpeRecoveryKey
     public const int DefaultShares = 5;
     private const int MinBits = 4096;
 
-    [GeneratedRegex(@"^recovery-share-(?<index>\d+)-of-(?<total>\d+)\.bpshare$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^recovery-share-(?<index>[0-9]+)-of-(?<total>[0-9]+)\.bpshare$", RegexOptions.CultureInvariant)]
     private static partial Regex ShareFileNamePattern();
 
     public static BpeRecoveryCeremony Generate(int bits = DefaultBits, int threshold = DefaultThreshold, int total = DefaultShares)
@@ -80,13 +80,13 @@ public static partial class BpeRecoveryKey
             throw new BpeShareException("Every share file must be named recovery-share-N-of-M.bpshare.");
         }
 
-        var total = Index(files[0].Match, "total");
-        if (files.Any(file => Index(file.Match, "total") != total))
+        var total = GroupValue(files[0].Match, "total");
+        if (files.Any(file => GroupValue(file.Match, "total") != total))
         {
             throw new BpeShareException("The shares belong to different recovery kits.");
         }
 
-        var indexes = files.Select(file => Index(file.Match, "index")).ToArray();
+        var indexes = files.Select(file => GroupValue(file.Match, "index")).ToArray();
         if (indexes.Distinct().Count() != indexes.Length)
         {
             throw new BpeShareException("The same share was supplied more than once.");
@@ -106,5 +106,8 @@ public static partial class BpeRecoveryKey
         return FromShares(shares);
     }
 
-    private static int Index(Match match, string group) => int.Parse(match.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
+    private static int GroupValue(Match match, string group) =>
+        int.TryParse(match.Groups[group].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : throw new BpeShareException("A share file name has an invalid number.");
 }

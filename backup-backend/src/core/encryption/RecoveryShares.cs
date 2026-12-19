@@ -7,7 +7,18 @@ using SecretSharingDotNet.Math;
 
 namespace BackupPlatform.Encryption;
 
-public sealed class BpeShareException(string message) : Exception(message);
+public sealed class BpeShareException : Exception
+{
+    public BpeShareException(string message)
+        : base(message)
+    {
+    }
+
+    public BpeShareException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
 
 public static class RecoveryShares
 {
@@ -16,6 +27,8 @@ public static class RecoveryShares
     public const int MinShares = 2;
 
     private const char CoordinateSeparator = '-';
+    private const char HeaderSeparator = '/';
+    private const char HeaderEnd = ':';
 
     public static IReadOnlyList<string> Split(ReadOnlySpan<byte> secret, int threshold, int total)
     {
@@ -28,10 +41,11 @@ public static class RecoveryShares
         using var value = (Secret<BigInteger>)secret;
         using var shares = splitter.MakeShares(threshold, total, value);
         using var text = shares.ToCharArray(true, false, ShareFormat.Extended);
+        var header = $"{TextPrefix}{threshold}{HeaderSeparator}{total}{HeaderEnd}";
 
         return new string(text.PoolArray, 0, text.Length)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => TextPrefix + line)
+            .Select(line => header + line)
             .ToArray();
     }
 
@@ -43,30 +57,42 @@ public static class RecoveryShares
             throw new BpeShareException($"At least {MinShares} shares are required.");
         }
 
-        var lines = shares.Select(ParseText).ToArray();
-        var indexes = lines.Select(IndexOf).ToArray();
-        if (indexes.Distinct().Count() != indexes.Length)
+        var parsed = shares.Select(ParseText).ToArray();
+        var first = parsed[0];
+        if (parsed.Any(share => share.Threshold != first.Threshold || share.Total != first.Total))
+        {
+            throw new BpeShareException("The shares belong to different recovery kits.");
+        }
+
+        if (parsed.Select(share => share.Index).Distinct().Count() != parsed.Length)
         {
             throw new BpeShareException("The same share was supplied more than once.");
         }
 
+        if (parsed.Length < first.Threshold)
+        {
+            throw new BpeShareException($"{first.Threshold} distinct shares are required but only {parsed.Length} were supplied.");
+        }
+
         try
         {
-            using var pinned = lines.ToPinnedSecureShareLines();
-            using var parsed = Shares<BigInteger>.FromTextLines(pinned);
+            using var pinned = parsed.Select(share => share.Line).ToArray().ToPinnedSecureShareLines();
+            using var values = Shares<BigInteger>.FromTextLines(pinned);
             var gcd = new ExtendedEuclideanAlgorithm<BigInteger>();
             using var reconstructor = new SecretReconstructor<BigInteger>(gcd);
-            using var secret = reconstructor.Reconstruction(parsed);
+            using var secret = reconstructor.Reconstruction(values);
             using var bytes = secret.ToByteArray();
             return bytes.PoolArray.AsSpan(0, bytes.Length).ToArray();
         }
         catch (Exception exception) when (exception is SecretSharingException or InvalidShareException or ReconstructionException or FormatException or ArgumentException)
         {
-            throw new BpeShareException("The shares could not be combined: at least one share is damaged, or the shares belong to different recovery kits.");
+            throw new BpeShareException("The shares could not be combined: at least one share is damaged.", exception);
         }
     }
 
-    private static string ParseText(string text)
+    private sealed record ParsedShare(string Index, int Threshold, int Total, string Line);
+
+    private static ParsedShare ParseText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var trimmed = text.Trim();
@@ -80,23 +106,33 @@ public static class RecoveryShares
             throw new BpeShareException($"Not a recovery share (missing {TextPrefix} prefix).");
         }
 
-        var line = trimmed[TextPrefix.Length..];
-        if (line.Count(character => character == CoordinateSeparator) != 2 || line.Any(character => character != CoordinateSeparator && !Uri.IsHexDigit(character)))
+        var headerEnd = trimmed.IndexOf(HeaderEnd, TextPrefix.Length);
+        if (headerEnd < 0)
+        {
+            throw new BpeShareException("The recovery share header is invalid.");
+        }
+
+        var header = trimmed[TextPrefix.Length..headerEnd].Split(HeaderSeparator);
+        if (header.Length != 2 || !TryParse(header[0], out var threshold) || !TryParse(header[1], out var total) || threshold < MinShares || threshold > total)
+        {
+            throw new BpeShareException("The recovery share header is invalid.");
+        }
+
+        var line = trimmed[(headerEnd + 1)..];
+        var firstSeparator = line.IndexOf(CoordinateSeparator);
+        var lastSeparator = line.LastIndexOf(CoordinateSeparator);
+        var index = firstSeparator > 0 ? line[..firstSeparator].TrimStart('0').ToUpperInvariant() : string.Empty;
+        if (line.Count(character => character == CoordinateSeparator) != 2
+            || index.Length == 0
+            || lastSeparator <= firstSeparator
+            || line.Any(character => character != CoordinateSeparator && !Uri.IsHexDigit(character)))
         {
             throw new BpeShareException("The recovery share text is not in the expected INDEX-VALUE-LEVEL format.");
         }
 
-        return line;
+        return new ParsedShare(index, threshold, total, line);
     }
 
-    private static int IndexOf(string line)
-    {
-        var index = int.Parse(line.AsSpan(0, line.IndexOf(CoordinateSeparator)), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        if (index < 1)
-        {
-            throw new BpeShareException("The recovery share has an invalid index.");
-        }
-
-        return index;
-    }
+    private static bool TryParse(string value, out int result) =>
+        int.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out result);
 }

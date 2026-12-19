@@ -61,8 +61,8 @@ public sealed class RecoverySharesTests
         Assert.Equal(5, shares.Count);
         Assert.All(shares, share =>
         {
-            Assert.StartsWith(RecoveryShares.TextPrefix, share);
-            var line = share[RecoveryShares.TextPrefix.Length..];
+            Assert.StartsWith(RecoveryShares.TextPrefix + "3/5:", share);
+            var line = share[(RecoveryShares.TextPrefix.Length + "3/5:".Length)..];
             Assert.Equal(2, line.Count(character => character == '-'));
             Assert.All(line.Where(character => character != '-'), character => Assert.True(Uri.IsHexDigit(character)));
         });
@@ -94,6 +94,37 @@ public sealed class RecoverySharesTests
         var failure = Assert.Throws<BpeShareException>(() => RecoveryShares.Combine([shares[0], shares[0], shares[1]]));
 
         Assert.Contains("more than once", failure.Message);
+    }
+
+    [Fact]
+    public void FewerThanTheRecordedThresholdIsRefusedBeforeReconstruction()
+    {
+        var shares = RecoveryShares.Split(RandomNumberGenerator.GetBytes(40), 3, 5);
+
+        var failure = Assert.Throws<BpeShareException>(() => RecoveryShares.Combine([shares[0], shares[1]]));
+
+        Assert.Contains("3 distinct shares are required but only 2 were supplied", failure.Message);
+    }
+
+    [Fact]
+    public void SharesFromKitsWithDifferentThresholdsAreRefused()
+    {
+        var few = RecoveryShares.Split(RandomNumberGenerator.GetBytes(40), 2, 5);
+        var many = RecoveryShares.Split(RandomNumberGenerator.GetBytes(40), 3, 5);
+
+        var failure = Assert.Throws<BpeShareException>(() => RecoveryShares.Combine([few[0], many[1], many[2]]));
+
+        Assert.Contains("different recovery kits", failure.Message);
+    }
+
+    [Fact]
+    public void ManySharesRoundTrip()
+    {
+        var secret = RandomNumberGenerator.GetBytes(48);
+        var shares = RecoveryShares.Split(secret, 3, 300);
+
+        Assert.Equal(300, shares.Count);
+        Assert.Equal(secret, RecoveryShares.Combine([shares[0], shares[150], shares[299]]));
     }
 
     [Theory]
