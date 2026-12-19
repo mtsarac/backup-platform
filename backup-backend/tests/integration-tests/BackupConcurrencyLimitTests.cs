@@ -393,6 +393,35 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         Assert.Null(await ClaimAsync(store, busy[2], T0.AddSeconds(1)));
     });
 
+    [Fact]
+    public Task ClaimOfOneTenantProgressesWhileAnotherTenantClaimIsBlocked() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var blockedTenant = await kit.AddTenantAsync();
+        var blockedAgent = new StoreAgent(blockedTenant, await kit.AddAgentToAsync(blockedTenant));
+        var backlog = await BacklogAsync(kit, blockedAgent, 1);
+        var freeAgent = await kit.AddAgentAsync();
+        await BacklogAsync(kit, freeAgent, 1);
+        var store = kit.Store(Limits(agent: 5, tenant: 5, global: 5));
+
+        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var lockedJob = new NpgsqlCommand($"SELECT 1 FROM backup_jobs WHERE \"Id\" = '{backlog.Job.Id}' FOR UPDATE", connection, transaction))
+            await lockedJob.ExecuteNonQueryAsync();
+
+        var blocked = Task.Run(() => ClaimAsync(store, blockedAgent, T0));
+        try
+        {
+            await WaitUntilBlockedByAsync(kit.Database.ConnectionString, "backup_jobs");
+            Assert.NotNull(await ClaimAsync(store, freeAgent, T0).WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+            await blocked.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    });
+
     private static async Task<Backlog> BacklogAsync(BackupStoreHarness kit, StoreAgent agent, int runs)
     {
         var store = kit.Store();

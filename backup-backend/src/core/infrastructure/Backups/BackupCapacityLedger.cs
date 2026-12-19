@@ -1,5 +1,8 @@
-using BackupPlatform.Infrastructure.Persistence;
+using BackupPlatform.Application.Backups;
+using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
+using BackupPlatform.Infrastructure.Persistence;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
@@ -76,5 +79,34 @@ internal static class BackupCapacityLedger
             SET "Held" = EXCLUDED."Held", "UpdatedAt" = EXCLUDED."UpdatedAt"
             """, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    internal static async Task<bool> TryAdmitAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
+        BackupExecutionOptions limits, CancellationToken cancellationToken)
+    {
+        var none = Guid.Empty;
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('global', {none}, {none}, 0, now()),
+                   ('tenant', {tenantId.Value}, {none}, 0, now()),
+                   ('agent', {tenantId.Value}, {agentId.Value}, 0, now())
+            ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING
+            """, cancellationToken);
+        var global = await LockHeldAsync(context, BackupCapacityScopes.Global, none, none, cancellationToken);
+        var tenant = await LockHeldAsync(context, BackupCapacityScopes.Tenant, tenantId.Value, none, cancellationToken);
+        var agent = await LockHeldAsync(context, BackupCapacityScopes.Agent, tenantId.Value, agentId.Value, cancellationToken);
+        return global < limits.GlobalMaxConcurrentBackups
+            && tenant < limits.TenantLimit(tenantId)
+            && agent < limits.AgentMaxConcurrentBackups;
+    }
+
+    private static async Task<int> LockHeldAsync(PlatformDbContext context, string scope, Guid tenantId, Guid agentId, CancellationToken cancellationToken)
+    {
+        var held = await context.Database.SqlQuery<int>($"""
+            SELECT "Held" AS "Value" FROM backup_capacity_counters
+            WHERE "Scope" = {scope} AND "TenantId" = {tenantId} AND "AgentId" = {agentId}
+            FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        return held.Single();
     }
 }
