@@ -220,11 +220,61 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
         Assert.Equal("mount_mismatch", wrong.Json.GetProperty("error").GetString());
 
-        var source = ActualMountSource(Path.GetFullPath(root))!;
-        var accepted = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root, mountCheck = new { required = true, source } });
+        var containingSource = ActualMountSource(Path.GetFullPath(root))!;
+        var notMount = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root, mountCheck = new { required = true, source = containingSource } });
+        Assert.Equal(HttpStatusCode.BadRequest, notMount.Status);
+        Assert.Equal("mount_mismatch", notMount.Json.GetProperty("error").GetString());
+
+        const string mountPoint = "/dev/shm";
+        Assert.True(Directory.Exists(mountPoint));
+        var source = ActualMountSource(mountPoint)!;
+        var accepted = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = mountPoint, mountCheck = new { required = true, source } });
         Assert.Equal(HttpStatusCode.Created, accepted.Status);
         Assert.True(accepted.Json.GetProperty("mountCheckRequired").GetBoolean());
         Assert.Equal(source, accepted.Json.GetProperty("mountSource").GetString());
+        var capacity = accepted.Json.GetProperty("capacity");
+        Assert.True(capacity.GetProperty("available").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, capacity.GetProperty("unavailableReason").ValueKind);
+    }
+
+    [Fact]
+    public async Task An_area_reports_unavailable_reasons_from_a_live_probe()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var root = NewDirectory("states");
+        var created = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var id = created.Json.GetProperty("id").GetGuid();
+
+        static JsonElement CapacityOf(JsonElement[] items, Guid id) => Single(items, id).GetProperty("capacity");
+        static bool IsAvailable(JsonElement capacity) => capacity.GetProperty("available").GetBoolean();
+
+        try
+        {
+            Assert.True(IsAvailable(CapacityOf(await ListAsync(admin), id)));
+
+            SetMode(root, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            var notWritable = CapacityOf(await ListAsync(admin), id);
+            Assert.False(IsAvailable(notWritable));
+            Assert.Equal("not_writable", notWritable.GetProperty("unavailableReason").GetString());
+
+            SetMode(root, UnixFileMode.None);
+            var unreadable = CapacityOf(await ListAsync(admin), id);
+            Assert.False(IsAvailable(unreadable));
+            Assert.Equal("unreadable", unreadable.GetProperty("unavailableReason").GetString());
+        }
+        finally
+        {
+            SetMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Assert.True(IsAvailable(CapacityOf(await ListAsync(admin), id)));
+
+        Directory.Delete(root, recursive: true);
+        var missing = CapacityOf(await ListAsync(admin), id);
+        Assert.False(IsAvailable(missing));
+        Assert.Equal("root_missing", missing.GetProperty("unavailableReason").GetString());
     }
 
     [Fact]

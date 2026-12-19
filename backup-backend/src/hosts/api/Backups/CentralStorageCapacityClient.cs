@@ -1,3 +1,4 @@
+using BackupPlatform.Api.Storage;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Storage;
@@ -32,11 +33,13 @@ public sealed class CentralStorageCapacityClient(
     ILogger<CentralStorageCapacityClient>? logger = null,
     Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)>? queryCapacity = null,
     Func<IReadOnlyList<CentralAreaRoot>>? areas = null,
-    Func<string, string>? volumeIdentity = null) : IPlatformStorageCapacityClient
+    Func<string, string>? volumeIdentity = null,
+    Func<string, MountIdentity?>? mountIdentity = null) : IPlatformStorageCapacityClient
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)> _query = queryCapacity ?? FileSystemCapacity.Query;
     private readonly Func<string, string> _volume = volumeIdentity ?? PhysicalVolumeIdentity.For;
+    private readonly Func<string, MountIdentity?> _mount = mountIdentity ?? (root => PhysicalVolumeIdentity.FindMountAt(root));
     private readonly Lock _gate = new();
     private readonly Dictionary<string, long> _reservedByArea = [];
 
@@ -48,7 +51,9 @@ public sealed class CentralStorageCapacityClient(
         long? FreeBytes,
         long ReservedFreeBytes,
         string Status,
-        bool Available);
+        bool Available,
+        string? UnavailableReason,
+        string? Diagnostic);
 
     public Task<(long? TotalBytes, long? UsedBytes, long? FreeBytes)> QueryCapacityAsync(StorageConnection connection, CancellationToken cancellationToken)
     {
@@ -107,7 +112,8 @@ public sealed class CentralStorageCapacityClient(
                 : StorageCapacityStatus.Available;
             var areaCapacities = members.Select(member => new CentralAreaCapacity(
                 member.Area.Id, member.Area.RootDirectory, member.TotalBytes, member.UsedBytes, member.FreeBytes,
-                member.ReservedFreeBytes, allocatable, member.Status, member.Available)).ToList();
+                member.ReservedFreeBytes, allocatable, member.Status, member.Available,
+                member.UnavailableReason, member.Diagnostic)).ToList();
             volumes.Add(new CentralVolumeCapacityState(group.Key, members.Count > 1, areaCapacities, total, used, free, reserved, allocatable, status, allocatable > 0));
         }
         return volumes;
@@ -116,19 +122,50 @@ public sealed class CentralStorageCapacityClient(
     private AreaProbe ProbeArea(CentralAreaRoot area)
     {
         var volume = _volume(area.RootDirectory);
+        if (!Directory.Exists(area.RootDirectory))
+            return Unavailable(area, volume, StorageAreaUnavailableReason.RootMissing);
+        if (!StorageAreaRoot.CanRead(area.RootDirectory))
+            return Unavailable(area, volume, StorageAreaUnavailableReason.Unreadable);
+        if (area.MountCheckRequired)
+        {
+            var mount = _mount(area.RootDirectory);
+            if (mount is null)
+                return Unavailable(area, volume, StorageAreaUnavailableReason.MountSourceUnknown);
+            if (!PhysicalVolumeIdentity.IsMountPoint(mount, area.RootDirectory))
+                return Unavailable(area, volume, StorageAreaUnavailableReason.NotMount);
+            if (!string.Equals(mount.Source, area.MountSource, StringComparison.Ordinal))
+                return Unavailable(area, volume, StorageAreaUnavailableReason.MountMismatch);
+        }
+
+        long total;
+        long used;
+        long free;
         try
         {
-            area.MountGuard?.EnsureMounted();
-            var (total, used, free) = _query(area.RootDirectory);
-            var reserved = area.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
-            return new AreaProbe(area, volume, total, used, free, reserved, StorageCapacityStatus.Evaluate(total, used, free), total > 0);
+            (total, used, free) = _query(area.RootDirectory);
         }
-        catch (Exception ex)
+        catch (DirectoryNotFoundException)
         {
-            logger?.LogWarning("Central volume capacity query failed ({ExceptionType}).", ex.GetType().Name);
-            return new AreaProbe(area, volume, null, null, null, area.ReservedFreeBytes ?? 0, StorageCapacityStatus.CapacityUnavailable, false);
+            return Unavailable(area, volume, StorageAreaUnavailableReason.RootMissing);
         }
+        catch (Exception exception)
+        {
+            logger?.LogWarning("Central volume capacity query failed ({ExceptionType}).", exception.GetType().Name);
+            return Unavailable(area, volume, StorageAreaUnavailableReason.Unreadable);
+        }
+
+        if (free > 0 && !StorageAreaRoot.CanWrite(area.RootDirectory))
+            return Unavailable(area, volume, StorageAreaUnavailableReason.NotWritable);
+
+        var reserved = area.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
+        var available = total > 0;
+        return new AreaProbe(area, volume, total, used, free, reserved, StorageCapacityStatus.Evaluate(total, used, free), available,
+            available ? null : StorageAreaUnavailableReason.Unreadable,
+            available && free <= 0 ? StorageAreaDiagnostic.OutOfSpace : null);
     }
+
+    private static AreaProbe Unavailable(CentralAreaRoot area, string volume, string reason) =>
+        new(area, volume, null, null, null, area.ReservedFreeBytes ?? 0, StorageCapacityStatus.CapacityUnavailable, false, reason, null);
 
     public CentralSpaceDecision TryReserveUpload(IStorageProvider storage, long length, out CentralUploadSpaceLease? lease)
     {

@@ -25,7 +25,8 @@ public enum StorageAreaOutcome
 public sealed record StorageAreaCreation(StorageAreaOutcome Outcome, StorageAreaEntry? Area = null, string? Field = null, string? Code = null);
 
 public sealed record StorageAreaCapacityView(
-    long? TotalBytes, long? UsedBytes, long? FreeBytes, long AllocatableBytes, string Status, bool Available);
+    long? TotalBytes, long? UsedBytes, long? FreeBytes, long AllocatableBytes, string Status, bool Available,
+    string? UnavailableReason = null, string? Diagnostic = null);
 
 public sealed record StorageAreaView(
     Guid Id, string Name, string RootDirectory, string VolumeIdentity, long? ReservedFreeBytes, bool Enabled,
@@ -70,8 +71,9 @@ public sealed class StorageAreaAdministrationService(
         var required = mountRequired == true;
         if (required)
         {
-            var actual = PhysicalVolumeIdentity.MountSourceFor(root);
-            if (actual is null || !string.Equals(actual, mountSource, StringComparison.Ordinal))
+            var mount = PhysicalVolumeIdentity.FindMountAt(root);
+            if (mount is null || !PhysicalVolumeIdentity.IsMountPoint(mount, root)
+                || !string.Equals(mount.Source, mountSource, StringComparison.Ordinal))
                 return new(StorageAreaOutcome.MountMismatch, Field: "mountSource", Code: "mount_mismatch");
         }
 
@@ -139,7 +141,8 @@ public sealed class StorageAreaAdministrationService(
 
     private Dictionary<string, CentralAreaCapacity> CapacityByArea(IReadOnlyList<StorageAreaEntry> areas) =>
         capacity.ProbeVolumes(areas
-                .Select(area => new CentralAreaRoot(area.Id.ToString("N"), area.RootDirectory, area.ReservedFreeBytes))
+                .Select(area => new CentralAreaRoot(area.Id.ToString("N"), area.RootDirectory, area.ReservedFreeBytes,
+                    MountCheckRequired: area.MountCheckRequired, MountSource: area.MountSource))
                 .ToList())
             .SelectMany(volume => volume.Areas)
             .GroupBy(area => area.AreaId, StringComparer.Ordinal)
@@ -149,8 +152,9 @@ public sealed class StorageAreaAdministrationService(
     {
         var measured = capacities.GetValueOrDefault(area.Id.ToString("N"));
         var view = measured is null
-            ? new StorageAreaCapacityView(null, null, null, 0, StorageCapacityStatus.CapacityUnavailable, false)
-            : new StorageAreaCapacityView(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes, measured.AllocatableBytes, measured.Status, measured.Available);
+            ? new StorageAreaCapacityView(null, null, null, 0, StorageCapacityStatus.CapacityUnavailable, false, StorageAreaUnavailableReason.Unreadable)
+            : new StorageAreaCapacityView(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes, measured.AllocatableBytes, measured.Status, measured.Available,
+                measured.UnavailableReason, measured.Diagnostic);
         return new StorageAreaView(area.Id, area.Name, area.RootDirectory, area.VolumeIdentity, measured?.ReservedFreeBytes ?? area.ReservedFreeBytes,
             area.Enabled, area.MountCheckRequired, area.MountSource, area.CreatedAt, area.UpdatedAt, view);
     }

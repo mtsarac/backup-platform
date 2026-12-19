@@ -26,7 +26,7 @@ internal static class StorageAreaRoot
         return new(canonical);
     }
 
-    private static bool CanRead(string directory)
+    internal static bool CanRead(string directory)
     {
         try
         {
@@ -40,7 +40,7 @@ internal static class StorageAreaRoot
         }
     }
 
-    private static bool CanWrite(string directory)
+    internal static bool CanWrite(string directory)
     {
         var probe = Path.Combine(directory, ".backup-platform-write-" + Guid.NewGuid().ToString("N"));
         try
