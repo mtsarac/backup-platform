@@ -16,8 +16,10 @@ internal sealed record SqlServerExecutionSettings(TimeSpan StagingVisibilityTime
 
 internal sealed record SqlServerVerifyOutcome(bool Passed, string? ReasonCode, string? Message, DateTimeOffset StartedAt, DateTimeOffset FinishedAt);
 
-internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimeProvider time, SqlServerExecutionSettings settings)
+internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvider time, SqlServerExecutionSettings settings)
 {
+    private readonly ISqlServerBackupType _type = SqlServerBackupTypes.For(DatabaseBackupType.Full);
+
     public async Task<FullBackupResult> ExecuteAsync(
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
@@ -113,30 +115,17 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
             return;
         }
 
-        state.Source = SqlServerInstanceInfoMapping.ToBackupSource(instance, database);
         var capabilities = SqlServerCapabilityEvaluator.EvaluateDatabase(SqlServerCapabilityEvaluator.EvaluateInstance(instance), database);
         var resolution = SqlServerBackupOptionResolver.Resolve(request.Options, capabilities);
+        var serverFile = request.Staging.ServerDirectory.Combine(request.StagedFileName);
+        var context = new SqlServerBackupContext(request.DatabaseName, serverFile, instance, database, capabilities, resolution);
+        state.Source = _type.HeaderMetadata(context);
         state.Options = resolution.Outcome;
         state.AddWarnings(resolution.Warnings);
 
-        if (database.State != SqlServerDatabaseState.Online)
+        if (_type.PreCheck(context) is { } failure)
         {
-            state.Fail(BackupFailureKind.PreCheckFailed, BackupExecutionStage.Preparing, SqlServerBackupReasons.DatabaseNotOnline,
-                "The database is not online and cannot be backed up.");
-            return;
-        }
-
-        if (capabilities.SupportOf(SqlServerCapabilityIds.FullBackup) == DatabaseCapabilitySupport.Unsupported)
-        {
-            state.Fail(BackupFailureKind.PreCheckFailed, BackupExecutionStage.Preparing, SqlServerBackupReasons.BackupNotSupported,
-                "A full backup of this database is not supported.");
-            return;
-        }
-
-        if (resolution.UnsupportedRequired.Count > 0)
-        {
-            state.Fail(BackupFailureKind.PreCheckFailed, BackupExecutionStage.Preparing, SqlServerBackupReasons.RequiredOptionUnsupported,
-                $"A required backup option is not supported here: {string.Join(", ", resolution.UnsupportedRequired)}.");
+            state.Fail(BackupFailureKind.PreCheckFailed, BackupExecutionStage.Preparing, failure.ReasonCode, failure.Message);
             return;
         }
 
@@ -179,8 +168,7 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var serverFile = request.Staging.ServerDirectory.Combine(request.StagedFileName);
-        if (!await BackUpAsync(session, request, agent, reporter, state, resolution, serverFile, cancellationToken).ConfigureAwait(false))
+        if (!await BackUpAsync(session, request, agent, reporter, state, context, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
@@ -212,13 +200,11 @@ internal sealed partial class SqlServerFullBackupExecutor(ILogger logger, TimePr
         AgentStagingDirectory agent,
         BackupProgressReporter reporter,
         FullBackupExecutionState state,
-        SqlServerOptionResolution resolution,
-        DatabaseServerPath serverFile,
+        SqlServerBackupContext context,
         CancellationToken cancellationToken)
     {
         reporter.EnterStage(BackupExecutionStage.BackingUp);
-        var command = SqlServerBackupCommandBuilder.BuildFullBackup(
-            request.DatabaseName, serverFile, resolution.Outcome.Applied, resolution.CompressionCapabilitySupported, stats: true);
+        var command = _type.BuildCommand(context);
 
         using var statementCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         state.BackupIssued = true;
