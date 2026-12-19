@@ -45,8 +45,12 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         await using var context = PlatformOperationsDbContext.Create(options);
         return await context.BackupRuns.AsNoTracking().Where(x => x.Id == runId).Select(x => x.TenantId).SingleOrDefaultAsync(cancellationToken);
     }
-    public Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) =>
-        BackupClaimProcess.RunAsync(options, _limits, tenantId, agentId, now, leaseDuration, Jitter, cancellationToken);
+    public async Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        return await BackupClaimProcess.RunAsync(context, transaction, _limits, tenantId, agentId, now, leaseDuration, Jitter, cancellationToken);
+    }
     public async Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

@@ -9,6 +9,7 @@ using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.Infrastructure.Storage;
 using BackupPlatform.ManagedService.Quota;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
@@ -16,11 +17,9 @@ internal static class BackupClaimProcess
 {
     private const long ClaimLockKey = 0x4250_434C_4149_4D01;
 
-    internal static async Task<BackupClaim?> RunAsync(DbContextOptions<PlatformDbContext> options, BackupExecutionOptions limits,
+    internal static async Task<BackupClaim?> RunAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupExecutionOptions limits,
         TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, Func<double> jitter, CancellationToken cancellationToken)
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({ClaimLockKey})", cancellationToken);
         if (!await ClaimAgentGate.AllowsAsync(context, tenantId, agentId, cancellationToken)) return null;
         await ClaimHeldLeases.ExpireAsync(context, tenantId, agentId, now, jitter, cancellationToken);
