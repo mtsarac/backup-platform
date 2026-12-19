@@ -141,7 +141,7 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
             {
                 return Completion(task, DeleteReplicaFailureCodes.InvalidLocation);
             }
-            var resolution = AgentStorageProviders.AgentExecuted(task.StorageProvider) ? ResolveExternal(task) : _providers.Resolve(task.StorageProvider, task.StorageTarget);
+            var resolution = AgentStorageProviders.AgentTransfer(task.StorageProvider) ? ResolveExternal(task) : _providers.Resolve(task.StorageProvider, task.StorageTarget);
             if (resolution.Provider is not { } provider)
             {
                 return Completion(task, resolution.FailureCode ?? DeleteReplicaFailureCodes.InvalidConfiguration);

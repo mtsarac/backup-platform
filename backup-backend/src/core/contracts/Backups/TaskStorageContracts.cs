@@ -59,6 +59,7 @@ public sealed record TaskStorageAccessResponse
     public IReadOnlyDictionary<string, string>? Configuration { get; init; }
     public string? GetUrl { get; init; }
     public string? HeadUrl { get; init; }
+    public string? DeleteUrl { get; init; }
     public string? AccessKey { get; init; }
     public string? SecretKey { get; init; }
     public string? SessionToken { get; init; }

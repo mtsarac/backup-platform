@@ -493,6 +493,13 @@ public sealed class HttpTaskStorageProviderFactory(
                 }
                 if (access.GetUrl is not null || access.HeadUrl is not null)
                     throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage read grant is invalid.");
+                if (access.DeleteUrl is { Length: > 0 } deleteUrl && Uri.TryCreate(deleteUrl, UriKind.Absolute, out var deleteUri))
+                {
+                    _targetProvider = new PresignedS3DeleteProvider(http, deleteUri);
+                    return _targetProvider;
+                }
+                if (access.DeleteUrl is not null)
+                    throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage delete grant is invalid.");
                 if (access.ProviderType == AgentStorageProviders.S3 && scopedAccessPath is not null)
                 {
                     var basePath = scopedAccessPath.EndsWith("/access", StringComparison.Ordinal)
@@ -732,6 +739,62 @@ public sealed class HttpTaskStorageProviderFactory(
                 _ => StorageFailureKind.Io
             }, "The storage target refused the read.");
         }
+    }
+
+    private sealed class PresignedS3DeleteProvider(HttpClient http, Uri deleteUrl) : IStorageProvider
+    {
+        private bool _deleted;
+
+        public StorageProviderId Id { get; } = new(AgentStorageProviders.S3);
+        public StorageTopology Topology => StorageTopology.AgentDirect;
+        public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
+
+        public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
+            IProgress<long>? progress, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot write.");
+
+        public Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot read metadata.");
+
+        public Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected,
+            CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot verify content.");
+
+        public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot read.");
+
+        public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore,
+            CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot list.");
+
+        public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, deleteUrl);
+            HttpResponseMessage response;
+            try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The storage target is unreachable.", exception); }
+            using (response)
+            {
+                if (response.IsSuccessStatusCode)
+                {
+                    _deleted = true;
+                    return true;
+                }
+                var status = response.StatusCode;
+                throw new StorageException(status switch
+                {
+                    HttpStatusCode.NotFound => StorageFailureKind.NotFound,
+                    HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized => StorageFailureKind.AccessDenied,
+                    HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError => StorageFailureKind.NetworkUnavailable,
+                    _ => StorageFailureKind.Io
+                }, "The storage target refused the delete.");
+            }
+        }
+
+        public Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) => _deleted
+            ? Task.FromResult(false)
+            : Task.FromException<bool>(new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot verify existence before deleting."));
     }
 
     private sealed class AgentGoogleDriveStagingStore(string stagingDirectory) : IGoogleDriveStagingStore
