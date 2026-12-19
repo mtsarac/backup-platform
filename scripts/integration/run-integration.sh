@@ -48,39 +48,143 @@ declare -A seen_filters=()
 filter_tokens=()
 run_all=false
 
-if [[ $full == true ]]; then
-    run_all=true
-else
-    if [[ -z $base_ref ]]; then
-        if git -C "$checkout_root" rev-parse --verify --quiet origin/main >/dev/null; then
-            base_ref=origin/main
-        else
-            base_ref=main
-        fi
-    fi
-    git -C "$checkout_root" rev-parse --verify --quiet "$base_ref" >/dev/null || fail "Base ref not found: $base_ref"
-    mapfile -t changed_paths < <(
-        {
-            git -C "$checkout_root" -c core.quotePath=false diff --name-only "${base_ref}...HEAD"
-            git -C "$checkout_root" -c core.quotePath=false diff --name-only
-            git -C "$checkout_root" -c core.quotePath=false diff --cached --name-only
-            git -C "$checkout_root" -c core.quotePath=false ls-files --others --exclude-standard
-        } | awk 'NF && !seen[$0]++'
-    )
-    for path in "${changed_paths[@]}"; do
-        case "$path" in
-            backup-backend/tests/unit-tests/*|\
-            backup-backend/tests/architecture-tests/*|\
-            backup-backend/tests/agent-tests/*|\
-            backup-backend/tests/windows-tests/*|\
-            backup-backend/tests/windows-test-probe/*|\
-            backup-backend/src/agent/platform-windows/*|\
-            backup-backend/deploy/windows/*|\
-            backup-backend/*.md)
-                continue ;;
-            backup-backend/tests/integration-tests/*Tests.cs)
-                mapfile -t resolved_classes < <(
-                    python3 -c '
+integration_slices_for_path() {
+    local path=$1
+    case "$path" in
+        backup-backend/tests/unit-tests/*|\
+        backup-backend/tests/architecture-tests/*|\
+        backup-backend/tests/agent-tests/*|\
+        backup-backend/tests/windows-tests/*|\
+        backup-backend/tests/windows-test-probe/*|\
+        backup-backend/src/agent/platform-windows/*|\
+        backup-backend/deploy/windows/*|\
+        backup-backend/*.md)
+            printf 'ignore\n' ;;
+        backup-backend/tests/integration-tests/*Tests.cs)
+            integration_test_file_slices "$path" ;;
+        backup-backend/tests/integration-tests/*)
+            printf 'all\n' ;;
+        backup-backend/src/providers/backup/postgresql/*)
+            printf 'filter\tFullyQualifiedName~PostgreSql\n' ;;
+        backup-backend/src/providers/backup/mssql/*)
+            printf 'filter\tFullyQualifiedName~MsSql\n'
+            printf 'filter\tFullyQualifiedName~BackupPipelineSmoke\n' ;;
+        backup-backend/src/providers/backup/file-system/*)
+            printf 'filter\tFullyQualifiedName~BackupOrchestrationApiTests\n'
+            printf 'filter\tFullyQualifiedName~RestoreTaskApiTests\n'
+            printf 'filter\tFullyQualifiedName~RestorePreparationApiTests\n' ;;
+        backup-backend/src/providers/storage/sftp/*)
+            printf 'filter\tFullyQualifiedName~Sftp\n'
+            printf 'filter\tFullyQualifiedName~StorageConnection\n' ;;
+        backup-backend/src/providers/storage/google-drive/*)
+            printf 'filter\tFullyQualifiedName~GoogleDrive\n'
+            printf 'filter\tFullyQualifiedName~StorageConnection\n' ;;
+        backup-backend/src/providers/storage/central/*)
+            printf 'filter\tFullyQualifiedName~Central\n'
+            printf 'filter\tFullyQualifiedName~StorageConnection\n' ;;
+        backup-backend/src/providers/storage/local/*)
+            printf 'filter\tFullyQualifiedName~LocalStorageProvider\n'
+            printf 'filter\tFullyQualifiedName~ManualReplicaRepairIntegrationTests\n'
+            printf 'filter\tFullyQualifiedName~StorageConnection\n' ;;
+        backup-backend/src/providers/storage/s3/*|backup-backend/src/providers/storage/smb/*)
+            printf 'filter\tFullyQualifiedName~NetworkStorageApi\n'
+            printf 'filter\tFullyQualifiedName~StorageConnection\n'
+            printf 'filter\tFullyQualifiedName~ExternalReplicaDeletion\n' ;;
+        backup-backend/src/modules/notifications/*|\
+        backup-backend/src/core/domain/Notifications/*|\
+        backup-backend/src/core/infrastructure/Notifications/*|\
+        backup-backend/src/hosts/api/Notifications/*)
+            printf 'filter\tFullyQualifiedName~Notification\n' ;;
+        backup-backend/src/modules/managed-service/*|\
+        backup-backend/src/core/infrastructure/ManagedService/*|\
+        backup-backend/src/hosts/api/Quota/*)
+            printf 'filter\tFullyQualifiedName~ManagedService\n'
+            printf 'filter\tFullyQualifiedName~Quota\n'
+            printf 'filter\tFullyQualifiedName~PlanAdministration\n'
+            printf 'filter\tFullyQualifiedName~StandardPackages\n'
+            printf 'filter\tFullyQualifiedName~Subscription\n'
+            printf 'filter\tFullyQualifiedName~BackupDeletion\n' ;;
+        backup-backend/src/modules/identity/*|\
+        backup-backend/src/core/application/Identity/*|\
+        backup-backend/src/core/domain/Identity/*|\
+        backup-backend/src/core/infrastructure/Identity/*)
+            printf 'filter\tFullyQualifiedName~EmailRecovery\n'
+            printf 'filter\tFullyQualifiedName~PasswordPolicyAndForcedChange\n'
+            printf 'filter\tFullyQualifiedName~SecurityNotification\n'
+            printf 'filter\tFullyQualifiedName~AuthIntegrationTests\n'
+            printf 'filter\tFullyQualifiedName~PasskeyIntegrationTests\n'
+            printf 'filter\tFullyQualifiedName~TotpAndRecoveryIntegrationTests\n'
+            printf 'filter\tFullyQualifiedName~SessionLifecycleIntegrationTests\n'
+            printf 'filter\tFullyQualifiedName~LoginThrottleIntegrationTests\n'
+            printf 'filter\tFullyQualifiedName~UserBootstrapTests\n'
+            printf 'filter\tFullyQualifiedName~IdentityAuditSafetyIntegrationTests\n' ;;
+        backup-backend/src/agent/direct-download/*|\
+        backup-backend/src/core/application/Downloads/*|\
+        backup-backend/src/core/contracts/Downloads/*|\
+        backup-backend/src/core/domain/Downloads/*|\
+        backup-backend/src/core/infrastructure/Downloads/*|\
+        backup-backend/src/hosts/api/Downloads/*)
+            printf 'filter\tFullyQualifiedName~Download\n'
+            printf 'filter\tFullyQualifiedName~ArtifactAccess\n'
+            printf 'filter\tFullyQualifiedName~BackupShare\n'
+            printf 'filter\tFullyQualifiedName~ShareRevocation\n'
+            printf 'filter\tFullyQualifiedName~ShareAndDownloadHistory\n'
+            printf 'filter\tFullyQualifiedName~ManualReplicaRepairIntegrationTests\n' ;;
+        backup-backend/src/core/application/Restores/*|\
+        backup-backend/src/core/contracts/Restores/*|\
+        backup-backend/src/core/domain/Restores/*|\
+        backup-backend/src/core/infrastructure/Restores/*|\
+        backup-backend/src/hosts/api/Restores/*)
+            printf 'filter\tFullyQualifiedName~Restore\n'
+            printf 'filter\tFullyQualifiedName~ArtifactKeyEndpoint\n' ;;
+        backup-backend/src/core/application/Discovery/*|\
+        backup-backend/src/core/contracts/Discovery/*|\
+        backup-backend/src/core/domain/Discovery/*|\
+        backup-backend/src/core/infrastructure/Discovery/*|\
+        backup-backend/src/agent/core/Discovery/*|\
+        backup-backend/src/agent/platform-linux/Discovery/*)
+            printf 'filter\tFullyQualifiedName~Discovery\n' ;;
+        backup-backend/src/modules/agents/*|\
+        backup-backend/src/agent/core/Identity/*|\
+        backup-backend/src/agent/platform-linux/Identity/*)
+            printf 'filter\tFullyQualifiedName~Agent\n' ;;
+        backup-backend/src/core/infrastructure/Scheduling/*)
+            printf 'filter\tFullyQualifiedName~Scheduling\n' ;;
+        backup-backend/src/core/encryption/*|backup-backend/src/tools/*)
+            printf 'filter\tFullyQualifiedName~TenantWrapKey\n'
+            printf 'filter\tFullyQualifiedName~RecoveryKey\n'
+            printf 'filter\tFullyQualifiedName~EncryptedDownload\n'
+            printf 'filter\tFullyQualifiedName~PlatformEncryptionStatus\n' ;;
+        backup-backend/src/core/infrastructure/Persistence/*|\
+        backup-backend/src/core/contracts/*|\
+        backup-backend/src/hosts/api/Security/*|\
+        backup-backend/src/core/infrastructure/Secrets/*|\
+        backup-backend/src/providers/secret/*)
+            printf 'all\n' ;;
+        backup-backend/src/modules/agents/*|\
+        backup-backend/src/agent/*)
+            printf 'filter\tFullyQualifiedName~Agent\n' ;;
+        backup-backend/src/core/*|\
+        backup-backend/src/hosts/*|\
+        backup-backend/src/modules/*|\
+        backup-backend/src/providers/*)
+            printf 'all\n' ;;
+        scripts/integration/run-integration.sh|\
+        scripts/integration/test-run-integration.py|\
+        scripts/lib/common.sh|\
+        scripts/lib/assert-test-results.py)
+            printf 'all\n' ;;
+        backup-backend/src/*)
+            printf 'fail\tGuarded path has no integration slice: %s. Add it to integration_slices_for_path.\n' "$path" ;;
+        backup-backend/*)
+            printf 'all\n' ;;
+    esac
+}
+
+integration_test_file_slices() {
+    local path=$1 classes class_name
+    if ! classes=$(
+        python3 -c '
 import pathlib, re, sys
 root, rel = pathlib.Path(sys.argv[1]), sys.argv[2]
 target = root / rel
@@ -111,75 +215,63 @@ for _, cname in decls:
 for c in (out or [target.stem]):
     print(c)
 ' "$checkout_root" "$path"
-                )
-                for cls_name in "${resolved_classes[@]}"; do
-                    add_filters "FullyQualifiedName~${cls_name}"
-                done ;;
-            backup-backend/tests/integration-tests/*)
-                run_all=true ;;
-            backup-backend/src/providers/backup/postgresql/*)
-                add_filters "FullyQualifiedName~PostgreSql" ;;
-            backup-backend/src/providers/backup/mssql/*)
-                add_filters "FullyQualifiedName~MsSql" "FullyQualifiedName~BackupPipelineSmoke" ;;
-            backup-backend/src/providers/backup/file-system/*)
-                add_filters "FullyQualifiedName~BackupOrchestrationApiTests" "FullyQualifiedName~RestoreTaskApiTests" "FullyQualifiedName~RestorePreparationApiTests" ;;
-            backup-backend/src/providers/storage/sftp/*)
-                add_filters "FullyQualifiedName~Sftp" "FullyQualifiedName~StorageConnection" ;;
-            backup-backend/src/providers/storage/google-drive/*)
-                add_filters "FullyQualifiedName~GoogleDrive" "FullyQualifiedName~StorageConnection" ;;
-            backup-backend/src/providers/storage/central/*)
-                add_filters "FullyQualifiedName~Central" "FullyQualifiedName~StorageConnection" ;;
-            backup-backend/src/providers/storage/local/*)
-                add_filters "FullyQualifiedName~LocalStorageProvider" "FullyQualifiedName~ManualReplicaRepairIntegrationTests" "FullyQualifiedName~StorageConnection" ;;
-            backup-backend/src/providers/storage/s3/*|backup-backend/src/providers/storage/smb/*)
-                add_filters "FullyQualifiedName~NetworkStorageApi" "FullyQualifiedName~StorageConnection" "FullyQualifiedName~ExternalReplicaDeletion" ;;
-            backup-backend/src/modules/notifications/*|\
-            backup-backend/src/core/domain/Notifications/*|\
-            backup-backend/src/core/infrastructure/Notifications/*|\
-            backup-backend/src/hosts/api/Notifications/*)
-                add_filters "FullyQualifiedName~Notification" ;;
-            backup-backend/src/modules/managed-service/*|\
-            backup-backend/src/core/infrastructure/ManagedService/*|\
-            backup-backend/src/hosts/api/Quota/*)
-                add_filters "FullyQualifiedName~ManagedService" "FullyQualifiedName~Quota" "FullyQualifiedName~PlanAdministration" "FullyQualifiedName~StandardPackages" "FullyQualifiedName~Subscription" "FullyQualifiedName~BackupDeletion" ;;
-            backup-backend/src/modules/identity/*|\
-            backup-backend/src/core/application/Identity/*|\
-            backup-backend/src/core/domain/Identity/*|\
-            backup-backend/src/core/infrastructure/Identity/*)
-                add_filters "FullyQualifiedName~EmailRecovery" "FullyQualifiedName~PasswordPolicyAndForcedChange" "FullyQualifiedName~SecurityNotification" "FullyQualifiedName~AuthIntegrationTests" "FullyQualifiedName~PasskeyIntegrationTests" "FullyQualifiedName~TotpAndRecoveryIntegrationTests" "FullyQualifiedName~SessionLifecycleIntegrationTests" "FullyQualifiedName~LoginThrottleIntegrationTests" "FullyQualifiedName~UserBootstrapTests" "FullyQualifiedName~IdentityAuditSafetyIntegrationTests" ;;
-            backup-backend/src/agent/direct-download/*|\
-            backup-backend/src/core/application/Downloads/*|\
-            backup-backend/src/core/contracts/Downloads/*|\
-            backup-backend/src/core/domain/Downloads/*|\
-            backup-backend/src/core/infrastructure/Downloads/*|\
-            backup-backend/src/hosts/api/Downloads/*)
-                add_filters "FullyQualifiedName~Download" "FullyQualifiedName~ArtifactAccess" "FullyQualifiedName~BackupShare" "FullyQualifiedName~ShareRevocation" "FullyQualifiedName~ShareAndDownloadHistory" "FullyQualifiedName~ManualReplicaRepairIntegrationTests" ;;
-            backup-backend/src/core/application/Restores/*|\
-            backup-backend/src/core/contracts/Restores/*|\
-            backup-backend/src/core/domain/Restores/*|\
-            backup-backend/src/core/infrastructure/Restores/*|\
-            backup-backend/src/hosts/api/Restores/*)
-                add_filters "FullyQualifiedName~Restore" "FullyQualifiedName~ArtifactKeyEndpoint" ;;
-            backup-backend/src/core/application/Discovery/*|\
-            backup-backend/src/core/contracts/Discovery/*|\
-            backup-backend/src/core/domain/Discovery/*|\
-            backup-backend/src/core/infrastructure/Discovery/*|\
-            backup-backend/src/agent/core/Discovery/*|\
-            backup-backend/src/agent/platform-linux/Discovery/*)
-                add_filters "FullyQualifiedName~Discovery" ;;
-            backup-backend/src/modules/agents/*|\
-            backup-backend/src/agent/core/Identity/*|\
-            backup-backend/src/agent/platform-linux/Identity/*)
-                add_filters "FullyQualifiedName~Agent" ;;
-            backup-backend/src/core/infrastructure/Scheduling/*)
-                add_filters "FullyQualifiedName~Scheduling" ;;
-            backup-backend/src/core/encryption/*|backup-backend/src/tools/*)
-                add_filters "FullyQualifiedName~TenantWrapKey" "FullyQualifiedName~RecoveryKey" "FullyQualifiedName~EncryptedDownload" "FullyQualifiedName~PlatformEncryptionStatus" ;;
-            backup-backend/*)
-                run_all=true ;;
-            *)
-                continue ;;
-        esac
+    ); then
+        printf 'fail\tCould not resolve integration test classes for %s\n' "$path"
+        return 0
+    fi
+    if [[ -z $classes ]]; then
+        printf 'fail\tNo integration test classes resolved for %s\n' "$path"
+        return 0
+    fi
+    while IFS= read -r class_name; do
+        printf 'filter\tFullyQualifiedName~%s\n' "$class_name"
+    done <<< "$classes"
+}
+
+collect_changed_paths() {
+    local output
+    if ! output=$(
+        {
+            git -C "$checkout_root" -c core.quotePath=false diff --name-only "$merge_base" || exit 1
+            git -C "$checkout_root" -c core.quotePath=false diff --name-only || exit 1
+            git -C "$checkout_root" -c core.quotePath=false diff --cached --name-only || exit 1
+            git -C "$checkout_root" -c core.quotePath=false ls-files --others --exclude-standard || exit 1
+        } | awk 'NF && !seen[$0]++'
+    ); then
+        fail "Could not list changed paths from merge base $merge_base (base $base_ref)"
+    fi
+    changed_paths=()
+    if [[ -n $output ]]; then
+        mapfile -t changed_paths <<< "${output%$'\n'}"
+    fi
+}
+
+if [[ $full == true ]]; then
+    run_all=true
+else
+    if [[ -z $base_ref ]]; then
+        if git -C "$checkout_root" rev-parse --verify --quiet origin/main >/dev/null; then
+            base_ref=origin/main
+        else
+            base_ref=main
+        fi
+    fi
+    git -C "$checkout_root" rev-parse --verify --quiet "${base_ref}^{commit}" >/dev/null || fail "Base ref not found: $base_ref"
+    head_sha="$(git -C "$checkout_root" rev-parse --verify --quiet HEAD)" || fail "Repository has no HEAD commit to compare with $base_ref"
+    merge_base="$(git -C "$checkout_root" merge-base "$base_ref" "$head_sha")" || fail "Cannot resolve a merge base between $base_ref and HEAD; fetch the full history and retry"
+    collect_changed_paths
+    if [[ $merge_base != "$head_sha" && ${#changed_paths[@]} -eq 0 ]]; then
+        fail "Selector resolved merge base $merge_base but listed no changed paths; refusing to report nothing affected"
+    fi
+    for path in "${changed_paths[@]}"; do
+        while IFS=$'\t' read -r action value; do
+            case "$action" in
+                all) run_all=true ;;
+                filter) add_filters "$value" ;;
+                ignore) ;;
+                fail) fail "$value" ;;
+            esac
+        done < <(integration_slices_for_path "$path")
     done
     if [[ $run_all == false && ${#filter_tokens[@]} -eq 0 ]]; then
         printf 'Local integration: command=`%s` passed=0 failed=0 (no integration tests affected) duration=0.0s\n' "$cmd_display"
