@@ -248,8 +248,21 @@ public static class AgentStorageTransferEndpoints
             return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
         var expiresAt = ScopedAccessGrant.EffectiveExpiry(DateTimeOffset.UtcNow, fence.LeaseExpiresAt);
         var existing = await grants.GetAsync(agent.Identity.TenantId, attemptId, fence.Connection.Id, cancellationToken);
-        if (existing is { Status: S3UploadGrantStatus.Completed })
-            return Results.Conflict(new AgentApiError { Error = "already_completed", Message = "The multipart upload is already completed." });
+        if (existing is { Status: S3UploadGrantStatus.Completed } completed)
+        {
+            if (completed.Key != key || completed.ExpectedLength != body.SizeBytes || completed.ExpectedChecksum != body.Checksum)
+                return Results.Conflict(new AgentApiError { Error = "already_completed", Message = "A different multipart upload is already completed for this destination." });
+            var head = await s3.HeadAsync(fence.Connection, credential, new StorageObjectKey(completed.Key), expiresAt, cancellationToken);
+            if (!head.Exists || head.Size != completed.ExpectedLength)
+                return Results.Conflict(new AgentApiError { Error = "integrity_mismatch", Message = "The completed object does not match the upload intent." });
+            return Results.Ok(StartResponse(completed, expiresAt) with
+            {
+                Completed = true,
+                SizeBytes = head.Size,
+                ETag = head.ETag,
+                LastModifiedUtc = head.Modified
+            });
+        }
         if (existing is { Status: S3UploadGrantStatus.Open } open && open.Key == key && open.ExpectedLength == body.SizeBytes
             && open.ExpectedChecksum == body.Checksum)
             return Results.Ok(StartResponse(open, expiresAt));
