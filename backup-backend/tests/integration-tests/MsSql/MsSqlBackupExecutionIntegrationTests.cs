@@ -1,6 +1,7 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
+using BackupPlatform.BackupProviders.MSSQL.Restore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit.Abstractions;
 
@@ -86,6 +87,42 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
         Assert.Equal("130", result.Source.Details["compatibility-level"]);
         Assert.NotEmpty(result.Source.Details["edition"]);
         Assert.Equal(DatabaseEngineId.MsSql, result.Source.Instance.Engine);
+    }
+
+    [Fact]
+    public async Task TheEntryPointArtifactMetadataMatchesTheBackupHeaderForOneFullRun()
+    {
+        var request = NewRequest(fixture.Source, "metadata");
+
+        var result = await RunAsync(request);
+
+        Assert.True(result.Status == FullBackupStatus.Succeeded, Describe(result));
+        Assert.Equal(
+            new[] { "compatibility-level", "edition", "host-platform", "recovery-model", "transparent-data-encryption", "user-access" },
+            result.Source!.Details.Keys.Order());
+        Assert.Equal("full", result.Source.Details["recovery-model"]);
+        Assert.Equal("130", result.Source.Details["compatibility-level"]);
+        Assert.Equal("disabled", result.Source.Details["transparent-data-encryption"]);
+        Assert.Equal("multi-user", result.Source.Details["user-access"]);
+        Assert.Equal(fixture.HostPlatform, result.Source.Details["host-platform"]);
+        Assert.NotEmpty(result.Source.Details["edition"]);
+        Assert.Equal(DatabaseEngineId.MsSql, result.Source.Instance.Engine);
+        Assert.Equal(fixture.Source, result.Source.DatabaseName);
+        Assert.Equal(new AppliedFullBackupOptions(false, false, false), result.Options!.Applied);
+        Assert.Equal(BackupVerificationStatus.Passed, result.Verification.Status);
+        Assert.Equal("restore-verifyonly", result.Verification.Method);
+        Assert.Equal(StagingCleanupStatus.NotNeeded, result.Cleanup.Status);
+
+        var inspected = await new SqlServerRestoreInspector(NullLogger<SqlServerRestoreInspector>.Instance, TimeProvider.System)
+            .InspectAsync(fixture.Settings, fixture.Admin,
+                new RestoreInspectionRequest(result.StagedFile!.ServerPath, runVerifyOnly: false), CancellationToken.None);
+
+        Assert.Null(inspected.Failure);
+        var header = inspected.Inspection!.Header;
+        Assert.Equal(result.Source.DatabaseName, header.DatabaseName);
+        Assert.Equal(result.Options.Applied.CopyOnly, header.IsCopyOnly);
+        Assert.Equal(result.Options.Applied.Checksum, header.HasChecksums);
+        Assert.Equal(result.Options.Applied.Compression, header.IsCompressed);
     }
 
     [Fact]

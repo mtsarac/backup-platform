@@ -12,7 +12,7 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
 {
     private readonly ILogger<SqlServerBackupProvider> _logger;
     private readonly IReadOnlyList<ISqlServerPreCheckExtension> _extensions;
-    private readonly SqlServerFullBackupExecutor _executor;
+    private readonly SqlServerBackupExecutor _executor;
 
     public SqlServerBackupProvider(
         ILogger<SqlServerBackupProvider> logger,
@@ -32,7 +32,7 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         ArgumentNullException.ThrowIfNull(settings);
         _logger = logger;
         _extensions = extensions?.ToArray() ?? [];
-        _executor = new SqlServerFullBackupExecutor(logger, timeProvider ?? TimeProvider.System, settings);
+        _executor = new SqlServerBackupExecutor(logger, timeProvider ?? TimeProvider.System, settings);
     }
 
     public DatabaseEngineId Engine => DatabaseEngineId.MsSql;
