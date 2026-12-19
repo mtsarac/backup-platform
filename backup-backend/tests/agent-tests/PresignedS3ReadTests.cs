@@ -52,13 +52,15 @@ public sealed class PresignedS3ReadTests
     private static HttpTaskStorageProviderFactory Factory(HttpClient http) =>
         new(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
 
-    [Fact]
-    public async Task Download_read_grant_streams_and_heads_only_its_presigned_urls()
+    [Theory]
+    [InlineData("downloads", "")]
+    [InlineData("replica-repairs", "/storage/source")]
+    public async Task Scoped_read_grant_streams_and_heads_only_its_presigned_urls(string kind, string segment)
     {
         using var handler = Handler();
         using var http = new HttpClient(handler);
         var factory = Factory(http);
-        var path = $"api/agent/downloads/{Guid.NewGuid():D}/storage/access";
+        var path = $"api/agent/{kind}/{Guid.NewGuid():D}{segment}/storage/access";
         var provider = factory.CreateScoped(new DirectStorageScope(path, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "s3"));
         var key = new StorageObjectKey("backups/replica.bak");
 

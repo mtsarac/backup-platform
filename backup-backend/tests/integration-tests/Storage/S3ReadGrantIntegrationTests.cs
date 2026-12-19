@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Security.Cryptography;
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Agents;
@@ -9,6 +10,7 @@ using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.S3;
 using BackupPlatform.StorageProviders.Abstractions;
@@ -197,5 +199,83 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
         await AssertReadOnlyAsync(s3, access, payload);
         await AssertIssuedAuditAsync(fixture, tenant, "Restore", target.SecretKey);
+    }
+
+    [Fact]
+    public async Task Replica_repair_source_access_grants_only_get_and_head_for_the_pinned_source_key()
+    {
+        var target = TestContainers.S3TargetServer;
+        var bucket = "bp-" + Guid.NewGuid().ToString("N")[..20];
+        using var s3 = S3Http();
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: Configuration);
+        var tenant = scenario.Setup.Tenant.Id;
+        await CreateBucketAsync(s3, target, bucket, tenant, Guid.NewGuid());
+        var connectionId = await AddS3ConnectionAsync(fixture, scenario.World.Factory.Services, tenant, target, bucket);
+        var payload = System.Text.Encoding.UTF8.GetBytes("pinned repair source");
+        var sourceKey = "backups/source_FULL.bak";
+        var operationId = Guid.NewGuid();
+        var lease = Guid.NewGuid();
+        var now = scenario.Clock.GetUtcNow();
+        var job = await scenario.CreateJobAsync();
+        await scenario.StartRunAsync(job);
+        var claim = await scenario.ClaimAsync();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var artifact = new BackupArtifact(Guid.NewGuid(), tenant, claim.AttemptId, payload.Length,
+                Convert.ToHexStringLower(SHA256.HashData(payload)), Convert.ToHexStringLower(SHA256.HashData(payload)),
+                "sha256", now, "{}", "{}");
+            var source = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, "s3", connectionId.ToString("D"),
+                sourceKey, payload.Length, artifact.ArtifactChecksum, "sha256", "Verified", "ReadBack", now, now,
+                BackupStorageExecutionLocation.Backend, storageConnectionId: connectionId);
+            artifact.AddReplica(source);
+            db.BackupArtifacts.Add(artifact);
+            db.BackupReplicas.Add(source);
+            var operation = new ReplicaRepairOperation(operationId, tenant, artifact.Id, connectionId, "s3", source.Id, now,
+                totalBytes: payload.Length);
+            operation.Claim(lease, ReplicaRepairOperation.AgentLeaseOwner(scenario.Agent.AgentId), now, TimeSpan.FromMinutes(10));
+            operation.SetTargetIntent(source.Id, $"backups/{ManagedBackupLayout.RepairFileName(operationId, lease)}");
+            db.ReplicaRepairOperations.Add(operation);
+            await db.SaveChangesAsync();
+        }
+        var options = new S3StorageOptions(target.Endpoint, bucket, "us-east-1", tenant.Value, connectionId);
+        var credential = new S3Credential(target.AccessKey, target.SecretKey);
+        var signedAt = DateTimeOffset.UtcNow;
+        using (var seeded = await s3.PutAsync(
+            S3Presigner.Presign(options, credential, HttpMethod.Put, new StorageObjectKey(sourceKey), null, signedAt.AddMinutes(5), signedAt),
+            new ByteArrayContent(payload)))
+            Assert.True(seeded.IsSuccessStatusCode, "The source object could not be seeded.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/replica-repairs/{operationId}/storage/source/access");
+        request.Headers.TryAddWithoutValidation("Authorization",
+            AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
+        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        request.Headers.Add(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
+        using var response = await scenario.World.Anonymous.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
+        var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+        await AssertReadOnlyAsync(s3, access, payload);
+        var sibling = new Uri(access.GetUrl!.Replace(sourceKey, "backups/sibling_FULL.bak", StringComparison.Ordinal));
+        using (var refused = await s3.GetAsync(sibling))
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        await AssertIssuedAuditAsync(fixture, tenant, "ReplicaRepairSource", target.SecretKey);
+
+        using var refusedRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/replica-repairs/{operationId}/storage/source/access");
+        refusedRequest.Headers.TryAddWithoutValidation("Authorization",
+            AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
+        refusedRequest.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        refusedRequest.Headers.Add(TaskStorageProtocol.LeaseHeader, Guid.NewGuid().ToString("D"));
+        using var refusedResponse = await scenario.World.Anonymous.SendAsync(refusedRequest);
+        Assert.Equal(HttpStatusCode.Conflict, refusedResponse.StatusCode);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var refusal = Assert.Single(await db.AuditEvents.AsNoTracking()
+                .Where(item => item.TenantId == tenant && item.Action == AuditActions.AgentAccessGrantRefused)
+                .ToListAsync());
+            Assert.Contains("LeaseConflict", refusal.DetailsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(target.SecretKey, refusal.DetailsJson);
+            Assert.DoesNotContain("X-Amz-Signature", refusal.DetailsJson);
+        }
     }
 }

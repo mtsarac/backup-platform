@@ -419,7 +419,7 @@ public static class AgentStorageTransferEndpoints
             return Results.Ok(response);
         }
         if (connection.ProviderType == StorageProviderTypes.S3
-            && grant.Operation is AccessGrantOperation.Restore or AccessGrantOperation.Download)
+            && grant.Operation is AccessGrantOperation.Restore or AccessGrantOperation.Download or AccessGrantOperation.ReplicaRepairSource)
         {
             var credential = await S3MultipartGrantEndpoints.CredentialAsync(connection, secrets, cancellationToken);
             if (credential is null)
