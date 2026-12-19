@@ -42,6 +42,15 @@ The API reads `recovery-public.pem` from that volume, and the Traefik compose fi
 
 Both proxies must remove client-supplied certificate headers before forwarding the certificate from the TLS handshake. Trust only the proxy address. An intermediary that terminates TLS before Traefik cannot forward the agent's client certificate. See the [backend request boundary](../backup-backend/README.md#request-boundary) and [mTLS setup](../e2e/README.md#agent-mtls-enrollment-and-rotation).
 
+## Health probes
+
+The API serves two anonymous probes:
+
+* `/health/live` answers 200 while the process is serving and checks no dependency. The image healthcheck and any container restart policy use it, so a broken database never restarts a working process.
+* `/health/ready` checks that PostgreSQL answers a trivial query and that no migrations are pending, using the codes `database` and `migrations`. It answers 503 when a check fails. Route traffic and deploy gates (load balancer, reverse proxy, orchestrator rollout) use it, and it must never trigger a restart.
+
+Readiness reads `__EFMigrationsHistory` with `BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING`, because the runtime role is denied that table. The API entrypoint applies migrations before serving, so a pending migration here means the entrypoint was skipped or failed. The JSON body names only stable check codes and `pass` or `fail` outcomes, never paths, tenant data or exception text.
+
 ## Traefik deployment data directory
 
 The Traefik compose mounts files and directories from `DATA_DIR`, so create them with the right owners before the first start. The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`):

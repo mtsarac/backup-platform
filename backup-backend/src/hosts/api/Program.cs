@@ -1,5 +1,6 @@
 using BackupPlatform.Api.Endpoints;
 using BackupPlatform.Api.Flags;
+using BackupPlatform.Api.Health;
 using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Api.Downloads;
 using BackupPlatform.Api.Push;
@@ -39,6 +40,14 @@ builder.Services.AddHostedService<AgentLogRetentionWorker>();
 var featureFlags = new FeatureFlags(key => builder.Configuration.GetValue<bool?>($"Features:{key}"));
 builder.Services.AddSingleton(featureFlags);
 builder.Services.AddExternalSecrets(builder.Configuration, featureFlags);
+builder.Services.AddSingleton(serviceProvider =>
+{
+    var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+    return new HealthProbeSettings(
+        PlatformConnectionString.ResolveRuntime(configuration),
+        PlatformConnectionString.ResolveMigration(configuration));
+});
+builder.Services.AddScoped<ReadinessProbe>();
 builder.Services.AddAgentCertificates(builder.Configuration);
 if (builder.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 {
@@ -72,6 +81,7 @@ if (isBootstrap)
 
 app.UsePlatformSecurity();
 app.MapFeatureEndpoints();
+app.MapHealthEndpoints();
 app.MapAuthenticationEndpoints();
 app.MapUserEndpoints();
 app.MapAgentEndpoints();
