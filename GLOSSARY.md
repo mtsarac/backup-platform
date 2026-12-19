@@ -116,6 +116,18 @@ _Avoid_: Tenant anahtarı in user-facing recovery settings
 The platform's key for opening encrypted backups, held in the secret store and managed by the platform, not the customer. Every encrypted artifact is sealed to the tenant's wrap key, so an operator with storage access and the platform keys can decrypt tenant backups. Rotation protects future backups with a new key; retiring an older key removes online decryption for its backups and requires offline recovery. There is no zero-knowledge mode: the tenant recovery key is the customer's independent offline path, and it opens only artifacts that name it as a recipient.
 _Avoid_: TWK in default user-facing text
 
+**Full backup** (shown as "Tam yedek"):
+A backup of the whole database. In a chain plan the non-copy-only full becomes the chain anchor; a copy-only full stays outside every chain.
+_Avoid_: Complete backup, Base backup in user-facing text
+
+**Differential backup** (shown as "Fark yedeği"):
+A backup of everything changed since its full anchor. It is never based on another differential.
+_Avoid_: Incremental backup, Delta backup
+
+**Transaction log backup** (shown as "İşlem günlüğü yedeği"):
+A backup of the transaction log that extends a chain's point-in-time coverage.
+_Avoid_: Log dump, Journal backup, WAL backup
+
 ### Storage Providers
 
 **StorageProvider**:
@@ -138,6 +150,28 @@ _Avoid_: DBSnapshot, SQLDump, DBExport
 **RestoreVerification**:
 An automated post-backup verification process that restores an artifact into a disposable temporary database, executes an integrity check, and cleans up.
 _Avoid_: TestRestore, DryRunRestore, SyntheticCheck
+
+### Backup Chains & Restore Points
+
+**Backup chain**:
+The lineage of backup artifacts that restore together: one full anchor, zero or more differentials based on that anchor, and transaction log backups continuing from the anchor or a differential. It has an identity, a tenant, a job, an agent, the source database name, a database family identifier, an anchor artifact, an admission state and timestamps.
+_Avoid_: Backup sequence, Backup set, Restore chain
+
+**Chain anchor**:
+The full backup a backup chain is built on and the base of every differential in it. A copy-only full is never an anchor, and a conventional full opens a new anchor without resetting the log stream.
+_Avoid_: Base backup, Root full, Parent backup
+
+**Restore point**:
+A time the platform offers to restore to: a discrete point at a full or differential, or a whole second inside a log-backed range, resolved to the ordered chain members it needs.
+_Avoid_: Recovery target, Restore timestamp, Checkpoint
+
+**Point-in-time restore**:
+A restore to a chosen whole second inside a chain's proven log coverage: earlier members are restored without recovery, and the last log gets the stop time and recovery. A time beyond proven coverage is never offered.
+_Avoid_: Log replay, Roll-forward restore, Time-travel restore
+
+**Data-only recovery point**:
+A restore point at a full or differential that ends recovery there instead of rolling logs forward, so it stays available even when the logs after it are broken. Transactions after it are not recovered.
+_Avoid_: Partial restore point, Best-effort point, Orphan point
 
 ### Fleet & Enrollment
 
