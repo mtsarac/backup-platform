@@ -20,13 +20,6 @@ internal static class BackupClaimProcess
     internal static async Task<BackupClaim?> RunAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupExecutionOptions limits,
         TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, Func<double> jitter, CancellationToken cancellationToken)
     {
-        if (!await ClaimAgentGate.IsActiveAsync(context, tenantId, agentId, cancellationToken)) return null;
-        var preview = await ClaimCandidates.PreviewAsync(context, tenantId, agentId, now, cancellationToken);
-        if (preview is null)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({ClaimLockName(tenantId)}, 0))", cancellationToken);
         if (!await ClaimAgentGate.AllowsAsync(context, tenantId, agentId, cancellationToken)) return null;
         await ClaimHeldLeases.ExpireAsync(context, tenantId, agentId, now, jitter, cancellationToken);
@@ -35,7 +28,7 @@ internal static class BackupClaimProcess
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
-        var candidate = await ClaimCandidates.ConfirmAsync(context, tenantId, agentId, preview.Run.Id, now, cancellationToken);
+        var candidate = await ClaimCandidates.SelectAsync(context, tenantId, agentId, now, cancellationToken);
         if (candidate is null)
         {
             await transaction.CommitAsync(cancellationToken);
@@ -60,9 +53,6 @@ internal static class BackupClaimProcess
 
 internal static class ClaimAgentGate
 {
-    internal static Task<bool> IsActiveAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
-        context.Agents.AsNoTracking().AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Active, cancellationToken);
-
     internal static async Task<bool> AllowsAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
         await BackupRunQueries.LockAgentAsync(context, tenantId, agentId, cancellationToken)
         && await context.Agents.AnyAsync(agent => agent.TenantId == tenantId && agent.Id == agentId && agent.Status == AgentStatus.Active, cancellationToken);
@@ -98,32 +88,21 @@ internal static class ClaimCandidates
 {
     private const int BatchSize = 16;
 
-    internal static Task<ClaimCandidate?> PreviewAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
-        DateTimeOffset now, CancellationToken cancellationToken) =>
-        SelectAsync(context, tenantId, agentId, now, onlyRunId: null, lockJob: false, track: false, cancellationToken);
-
-    internal static Task<ClaimCandidate?> ConfirmAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
-        Guid runId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        SelectAsync(context, tenantId, agentId, now, runId, lockJob: true, track: true, cancellationToken);
-
-    private static async Task<ClaimCandidate?> SelectAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
-        DateTimeOffset now, Guid? onlyRunId, bool lockJob, bool track, CancellationToken cancellationToken)
+    internal static async Task<ClaimCandidate?> SelectAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var query = from attempt in context.BackupRunAttempts
-                    join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
-                    join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
-                    where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
-                       && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
-                    orderby attempt.EligibleAt, run.CreatedAt, run.Id
-                    select run.Id;
-        if (onlyRunId is { } runId) query = query.Where(id => id == runId);
-        var candidateIds = await query.Take(BatchSize).ToListAsync(cancellationToken);
+        var candidateIds = await (from attempt in context.BackupRunAttempts
+                                  join run in context.BackupRuns on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                                  join job in context.BackupJobs on new { run.JobId, run.TenantId } equals new { JobId = job.Id, job.TenantId }
+                                  where attempt.TenantId == tenantId && attempt.AgentId == agentId && attempt.Status == BackupStatus.Pending && run.Status == BackupStatus.Pending && job.Enabled && job.ArchivedAt == null
+                                     && (run.ClaimDeadline == null || run.ClaimDeadline >= now || attempt.Number > 1 || attempt.LeasedAt != null)
+                                  orderby attempt.EligibleAt, run.CreatedAt, run.Id
+                                  select run.Id).Take(BatchSize).ToListAsync(cancellationToken);
         var rules = new ClaimCandidateRules(context, tenantId, agentId);
-        var runs = track ? BackupRunQueries.Runs(context) : BackupRunQueries.Runs(context).AsNoTracking();
         foreach (var candidateId in candidateIds)
         {
-            var candidate = await runs.SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
-            if (!await rules.HasEnabledJobAsync(candidate.JobId, lockJob, cancellationToken)) continue;
+            var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
+            if (!await rules.HasEnabledJobAsync(candidate.JobId, cancellationToken)) continue;
             if (!await rules.EngineIsSupportedAsync(candidate, cancellationToken)) continue;
             if (!await rules.MultiDestinationIsSupportedAsync(cancellationToken)) continue;
             if (!await rules.DestinationsAreSupportedAsync(candidate, cancellationToken)) continue;
@@ -142,10 +121,8 @@ internal sealed class ClaimCandidateRules(PlatformDbContext context, TenantId te
     private bool? supportsQuotaBound;
     private bool? supportsUploadLimits;
 
-    internal Task<bool> HasEnabledJobAsync(Guid jobId, bool lockJob, CancellationToken cancellationToken) =>
-        lockJob
-            ? BackupRunQueries.LockEnabledJobAsync(context, tenantId, jobId, cancellationToken)
-            : context.BackupJobs.AsNoTracking().AnyAsync(job => job.TenantId == tenantId && job.Id == jobId && job.Enabled && job.ArchivedAt == null, cancellationToken);
+    internal Task<bool> HasEnabledJobAsync(Guid jobId, CancellationToken cancellationToken) =>
+        BackupRunQueries.LockEnabledJobAsync(context, tenantId, jobId, cancellationToken);
 
     internal async Task<bool> EngineIsSupportedAsync(BackupRun candidate, CancellationToken cancellationToken) =>
         candidate.Configuration.Engine is not (DatabaseEngines.PostgreSql or DatabaseEngines.FileSystem) || await context.AgentCapabilities.AsNoTracking().AnyAsync(
