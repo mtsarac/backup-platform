@@ -743,7 +743,7 @@ public sealed class HttpTaskStorageProviderFactory(
 
     private sealed class PresignedS3DeleteProvider(HttpClient http, Uri deleteUrl) : IStorageProvider
     {
-        private bool _deleted;
+        private bool _absent;
 
         public StorageProviderId Id { get; } = new(AgentStorageProviders.S3);
         public StorageTopology Topology => StorageTopology.AgentDirect;
@@ -778,7 +778,7 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 if (response.IsSuccessStatusCode)
                 {
-                    _deleted = true;
+                    _absent = true;
                     return true;
                 }
                 var status = response.StatusCode;
@@ -792,9 +792,9 @@ public sealed class HttpTaskStorageProviderFactory(
             }
         }
 
-        public Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) => _deleted
+        public Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) => _absent
             ? Task.FromResult(false)
-            : Task.FromException<bool>(new StorageException(StorageFailureKind.NotSupported, "A delete grant cannot verify existence before deleting."));
+            : Task.FromException<bool>(new StorageException(StorageFailureKind.NotSupported, "A delete grant has no head; absence follows a successful delete."));
     }
 
     private sealed class AgentGoogleDriveStagingStore(string stagingDirectory) : IGoogleDriveStagingStore

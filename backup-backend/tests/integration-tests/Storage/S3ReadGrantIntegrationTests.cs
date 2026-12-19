@@ -542,6 +542,12 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
             Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
         using (var get = await s3.GetAsync(deleteUri))
             Assert.Equal(HttpStatusCode.Forbidden, get.StatusCode);
+        using (var copyRequest = new HttpRequestMessage(HttpMethod.Put, deleteUri))
+        {
+            copyRequest.Headers.TryAddWithoutValidation("x-amz-copy-source", "/source/object");
+            using var copy = await s3.SendAsync(copyRequest);
+            Assert.Equal(HttpStatusCode.Forbidden, copy.StatusCode);
+        }
         using (var head = await s3.SendAsync(new HttpRequestMessage(HttpMethod.Head, deleteUri)))
             Assert.Equal(HttpStatusCode.Forbidden, head.StatusCode);
         using (var list = await s3.GetAsync(new UriBuilder(deleteUri) { Query = "list-type=2" }.Uri))
@@ -576,5 +582,14 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         refusedRequest.Headers.Add(TaskStorageProtocol.LeaseHeader, Guid.NewGuid().ToString("D"));
         using var refusedResponse = await scenario.World.Anonymous.SendAsync(refusedRequest);
         Assert.Equal(HttpStatusCode.Conflict, refusedResponse.StatusCode);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var refusal = Assert.Single(await db.AuditEvents.AsNoTracking()
+                .Where(item => item.TenantId == tenant && item.Action == AuditActions.AgentAccessGrantRefused)
+                .ToListAsync());
+            Assert.Contains("LeaseConflict", refusal.DetailsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(target.SecretKey, refusal.DetailsJson);
+            Assert.DoesNotContain("X-Amz-Signature", refusal.DetailsJson);
+        }
     }
 }
