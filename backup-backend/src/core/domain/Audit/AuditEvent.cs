@@ -107,6 +107,8 @@ public static class AuditActions
     public const string AgentAccessGrantRefused = "agent.access_grant_refused";
     public const string AgentAbortCleanup = "agent.abort_cleanup";
 
+    public const string StorageAreaCreated = "storage_area.created";
+
 }
 
 public sealed class AuditEvent

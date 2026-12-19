@@ -4292,6 +4292,58 @@
         }
       }
     },
+    "/api/platform/storage/areas": {
+      "get": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StorageAreaRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -21340,6 +21392,182 @@
           }
         }
       },
+      "StorageAreaCapacityView": {
+        "required": [
+          "totalBytes",
+          "usedBytes",
+          "freeBytes",
+          "allocatableBytes",
+          "status",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "usedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "allocatableBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StorageAreaListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageAreaView"
+            }
+          }
+        }
+      },
+      "StorageAreaMountCheckRequest": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StorageAreaRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rootDirectory": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reservedFreeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "mountCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StorageAreaMountCheckRequest"
+              }
+            ]
+          }
+        }
+      },
+      "StorageAreaView": {
+        "required": [
+          "id",
+          "name",
+          "rootDirectory",
+          "volumeIdentity",
+          "reservedFreeBytes",
+          "enabled",
+          "mountCheckRequired",
+          "mountSource",
+          "createdAt",
+          "updatedAt",
+          "capacity"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rootDirectory": {
+            "type": "string"
+          },
+          "volumeIdentity": {
+            "type": "string"
+          },
+          "reservedFreeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mountCheckRequired": {
+            "type": "boolean"
+          },
+          "mountSource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/StorageAreaCapacityView"
+          }
+        }
+      },
       "StorageCapacityHistoryEntry": {
         "required": [
           "reportedAt",
@@ -23395,6 +23623,9 @@
     },
     {
       "name": "QuotaEndpoints"
+    },
+    {
+      "name": "PlatformStorageAreaEndpoints"
     },
     {
       "name": "LocalDiskEndpoints"

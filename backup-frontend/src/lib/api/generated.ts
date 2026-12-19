@@ -4956,6 +4956,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/storage/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageAreaListResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["StorageAreaRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageAreaView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/storage-providers": {
         parameters: {
             query?: never;
@@ -15288,6 +15346,50 @@ export interface components {
             replicaId?: null | string;
             options?: null | components["schemas"]["RestoreOptionsRequest"];
             shareId?: components["schemas"]["JsonElement"];
+        };
+        StorageAreaCapacityView: {
+            /** Format: int64 */
+            totalBytes: null | number;
+            /** Format: int64 */
+            usedBytes: null | number;
+            /** Format: int64 */
+            freeBytes: null | number;
+            /** Format: int64 */
+            allocatableBytes: number;
+            status: string;
+            available: boolean;
+        };
+        StorageAreaListResponse: {
+            items: components["schemas"]["StorageAreaView"][];
+        };
+        StorageAreaMountCheckRequest: {
+            required?: null | boolean;
+            source?: null | string;
+        };
+        StorageAreaRequest: {
+            name?: null | string;
+            rootDirectory?: null | string;
+            /** Format: int64 */
+            reservedFreeBytes?: null | number;
+            enabled?: null | boolean;
+            mountCheck?: null | components["schemas"]["StorageAreaMountCheckRequest"];
+        };
+        StorageAreaView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            rootDirectory: string;
+            volumeIdentity: string;
+            /** Format: int64 */
+            reservedFreeBytes: null | number;
+            enabled: boolean;
+            mountCheckRequired: boolean;
+            mountSource: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            capacity: components["schemas"]["StorageAreaCapacityView"];
         };
         StorageCapacityHistoryEntry: {
             /** Format: date-time */

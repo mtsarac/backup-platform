@@ -67,6 +67,8 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Security/LoginThrottle.cs",
         "hosts/api/Storage/AccessGrantAuditor.cs",
         "hosts/api/Storage/S3UploadGrantStore.cs",
+        "hosts/api/Storage/StorageAreaAdministration.cs",
+        "hosts/api/Storage/StorageAreaCatalog.cs",
         "hosts/api/Storage/StorageCapacityPeriodicProbeWorker.cs",
         "hosts/api/Storage/StorageConnectionTestWorker.cs",
     ];

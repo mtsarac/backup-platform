@@ -968,6 +968,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kota politikası değiştirildi": {"tr":"Kota politikası değiştirildi","en":"Quota policy changed"},
   "Depolama kullanımı baştan hesaplandı (Rebuild)": {"tr":"Depolama kullanımı baştan hesaplandı","en":"Storage usage recalculated from scratch"},
   "Depolama kullanımı doğrulandı ve düzeltildi (Reconcile)": {"tr":"Depolama kullanımı doğrulandı ve düzeltildi","en":"Storage usage verified and corrected"},
+  "Depolama alanı oluşturuldu": {"tr":"Depolama alanı oluşturuldu","en":"Storage area created"},
   "Depolama bağlantısı oluşturuldu": {"tr":"Depolama bağlantısı oluşturuldu","en":"Storage connection created"},
   "Depolama bağlantısı güncellendi": {"tr":"Depolama bağlantısı güncellendi","en":"Storage connection updated"},
   "Depolama bağlantısı etkinleştirildi": {"tr":"Depolama bağlantısı etkinleştirildi","en":"Storage connection enabled"},
