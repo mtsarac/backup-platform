@@ -468,4 +468,128 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         read.EnsureSuccessStatusCode();
         Assert.Equal(payload, await read.Content.ReadAsByteArrayAsync());
     }
+
+    [Fact]
+    public async Task Replica_deletion_access_grants_only_delete_for_the_exact_replica_key()
+    {
+        var target = TestContainers.S3TargetServer;
+        var bucket = "bp-" + Guid.NewGuid().ToString("N")[..20];
+        using var s3 = S3Http();
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: Configuration, kestrel: true);
+        var tenant = scenario.Setup.Tenant.Id;
+        await CreateBucketAsync(s3, target, bucket, tenant, Guid.NewGuid());
+        var connectionId = await AddS3ConnectionAsync(fixture, scenario.World.Factory.Services, tenant, target, bucket);
+        var payload = Encoding.UTF8.GetBytes("pinned deletion replica");
+        var key = "backups/managed/replica_FULL.bak";
+        var siblingKey = "backups/managed/sibling_FULL.bak";
+        var now = scenario.Clock.GetUtcNow();
+        var lease = Guid.NewGuid();
+        var job = await scenario.CreateJobAsync();
+        await scenario.StartRunAsync(job);
+        var claim = await scenario.ClaimAsync();
+        var replicaId = Guid.NewGuid();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var artifact = new BackupArtifact(Guid.NewGuid(), tenant, claim.AttemptId, payload.Length,
+                Convert.ToHexStringLower(SHA256.HashData(payload)), Convert.ToHexStringLower(SHA256.HashData(payload)),
+                "sha256", now, "{}", "{}");
+            var replica = new BackupReplica(replicaId, tenant, artifact.Id, "s3", connectionId.ToString("D"),
+                key, payload.Length, artifact.ArtifactChecksum, "sha256", "Verified", "ReadBack", now, now,
+                BackupStorageExecutionLocation.Backend, storageConnectionId: connectionId);
+            artifact.AddReplica(replica);
+            db.BackupArtifacts.Add(artifact);
+            db.BackupReplicas.Add(replica);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE backup_replicas
+                SET "Status" = 'Deleting', "DeleteRequestedAt" = {now}, "DeleteReason" = 'Manual',
+                    "DeleteAfter" = {now}, "DeleteAttempts" = 1, "DeleteLeaseToken" = {lease},
+                    "DeleteLeaseOwner" = {"agent:" + scenario.Agent.AgentId.ToString("N")},
+                    "DeleteLeaseExpiresAt" = {now.AddMinutes(10)}
+                WHERE "Id" = {replicaId}
+                """);
+        }
+        var options = new S3StorageOptions(target.Endpoint, bucket, "us-east-1", tenant.Value, connectionId);
+        var credential = new S3Credential(target.AccessKey, target.SecretKey);
+        var signedAt = DateTimeOffset.UtcNow;
+        foreach (var seededKey in new[] { key, siblingKey })
+            using (var seeded = await s3.PutAsync(
+                S3Presigner.Presign(options, credential, HttpMethod.Put, new StorageObjectKey(seededKey), null,
+                    signedAt.AddMinutes(5), signedAt),
+                new ByteArrayContent(payload)))
+                Assert.True(seeded.IsSuccessStatusCode, "The replica object could not be seeded.");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/replica-deletions/{replicaId}/storage/access");
+        request.Headers.TryAddWithoutValidation("Authorization",
+            AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
+        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        request.Headers.Add(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
+        using var response = await scenario.World.Anonymous.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
+        var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+        Assert.Equal(StorageProviderTypes.S3, access.ProviderType);
+        Assert.Null(access.AccessKey);
+        Assert.Null(access.SecretKey);
+        Assert.Null(access.SessionToken);
+        Assert.Null(access.Configuration);
+        Assert.False(string.IsNullOrWhiteSpace(access.DeleteUrl));
+        await AssertIssuedAuditAsync(fixture, tenant, "ReplicaDeletion", target.SecretKey);
+
+        var deleteUri = new Uri(access.DeleteUrl!);
+        using (var put = await s3.PutAsync(deleteUri, new ByteArrayContent([1])))
+            Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+        using (var get = await s3.GetAsync(deleteUri))
+            Assert.Equal(HttpStatusCode.Forbidden, get.StatusCode);
+        using (var copyRequest = new HttpRequestMessage(HttpMethod.Put, deleteUri))
+        {
+            copyRequest.Headers.TryAddWithoutValidation("x-amz-copy-source", "/source/object");
+            using var copy = await s3.SendAsync(copyRequest);
+            Assert.Equal(HttpStatusCode.Forbidden, copy.StatusCode);
+        }
+        using (var head = await s3.SendAsync(new HttpRequestMessage(HttpMethod.Head, deleteUri)))
+            Assert.Equal(HttpStatusCode.Forbidden, head.StatusCode);
+        using (var list = await s3.GetAsync(new UriBuilder(deleteUri) { Query = "list-type=2" }.Uri))
+            Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        var siblingUri = new UriBuilder(deleteUri) { Path = deleteUri.AbsolutePath.Replace(key, siblingKey, StringComparison.Ordinal) }.Uri;
+        using (var siblingDelete = await s3.DeleteAsync(siblingUri))
+            Assert.Equal(HttpStatusCode.Forbidden, siblingDelete.StatusCode);
+        using (var siblingHead = await s3.SendAsync(new HttpRequestMessage(HttpMethod.Head,
+                   S3Presigner.Presign(options, credential, HttpMethod.Head, new StorageObjectKey(siblingKey), null,
+                       signedAt.AddMinutes(5), signedAt))))
+            Assert.True(siblingHead.IsSuccessStatusCode, "A refused delete must not remove the sibling object.");
+
+        var agentIdentity = new AgentLocalIdentity(scenario.Agent.AgentId, scenario.World.ServerAddress!, Guid.NewGuid(),
+            new AgentStoredCredential(scenario.Agent.CredentialId, scenario.Agent.Secret, 1));
+        using var handler = new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+        using var http = new HttpClient(handler) { BaseAddress = scenario.World.ServerAddress };
+        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(scenario.World.ServerAddress!),
+            new StaticCredentialStore(agentIdentity));
+        var provider = factory.CreateScoped(new DirectStorageScope(
+            $"api/agent/replica-deletions/{replicaId:D}/storage/access", lease, tenant.Value, connectionId, "s3"));
+        Assert.True(await provider.DeleteAsync(new StorageObjectKey(key), CancellationToken.None));
+        Assert.False(await provider.ExistsAsync(new StorageObjectKey(key), CancellationToken.None));
+        using (var gone = await s3.SendAsync(new HttpRequestMessage(HttpMethod.Head,
+                   S3Presigner.Presign(options, credential, HttpMethod.Head, new StorageObjectKey(key), null,
+                       signedAt.AddMinutes(5), signedAt))))
+            Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+
+        using var refusedRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/replica-deletions/{replicaId}/storage/access");
+        refusedRequest.Headers.TryAddWithoutValidation("Authorization",
+            AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
+        refusedRequest.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        refusedRequest.Headers.Add(TaskStorageProtocol.LeaseHeader, Guid.NewGuid().ToString("D"));
+        using var refusedResponse = await scenario.World.Anonymous.SendAsync(refusedRequest);
+        Assert.Equal(HttpStatusCode.Conflict, refusedResponse.StatusCode);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var refusal = Assert.Single(await db.AuditEvents.AsNoTracking()
+                .Where(item => item.TenantId == tenant && item.Action == AuditActions.AgentAccessGrantRefused)
+                .ToListAsync());
+            Assert.Contains("LeaseConflict", refusal.DetailsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(target.SecretKey, refusal.DetailsJson);
+            Assert.DoesNotContain("X-Amz-Signature", refusal.DetailsJson);
+        }
+    }
 }

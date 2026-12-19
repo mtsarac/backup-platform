@@ -120,9 +120,12 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         await using var context = PlatformOperationsDbContext.Create(options);
         var replica = await context.BackupReplicas.AsNoTracking()
             .SingleOrDefaultAsync(entity => entity.TenantId == identity.TenantId && entity.Id == replicaId, cancellationToken);
-        return replica is { ExecutionLocation: BackupStorageExecutionLocation.Backend, Status: BackupReplicaStatus.Deleting } && replica.AgentExecuted
+        return replica is { ExecutionLocation: BackupStorageExecutionLocation.Backend, Status: BackupReplicaStatus.Deleting }
+            && (replica.AgentExecuted || replica.StorageProvider == StorageProviderTypes.S3)
             && leaseToken != Guid.Empty && replica.DeleteLeaseToken == leaseToken && replica.DeleteLeaseExpiresAt > now
-            && replica.DeleteAgentId == identity.AgentId.Value && replica.DeleteLeaseOwner == BackupReplica.AgentLeaseOwner(identity.AgentId.Value) && replica.StorageConnectionId != Guid.Empty
+            && replica.DeleteLeaseOwner == BackupReplica.AgentLeaseOwner(identity.AgentId.Value)
+            && (replica.DeleteAgentId == identity.AgentId.Value || replica.StorageProvider == StorageProviderTypes.S3)
+            && replica.StorageConnectionId != Guid.Empty
             ? new DeletionStorageTarget(replica.StorageProvider, replica.StorageConnectionId, replica.Key, replica.DeleteLeaseExpiresAt ?? now) : null;
     }
 

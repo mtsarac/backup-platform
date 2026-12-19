@@ -403,6 +403,19 @@ public static class AgentStorageTransferEndpoints
                 HeadUrl = s3.Presign(connection, credential, HttpMethod.Head, key, null, grant.ExpiresAt).ToString()
             });
         }
+        if (connection.ProviderType == StorageProviderTypes.S3 && grant.Operation == AccessGrantOperation.ReplicaDeletion)
+        {
+            var credential = await S3MultipartGrantEndpoints.CredentialAsync(connection, secrets, cancellationToken);
+            if (credential is null)
+                return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "The storage credentials are unavailable." });
+            var s3 = request.HttpContext.RequestServices.GetRequiredService<S3MultipartGrantClient>();
+            return await IssuedAsync(new TaskStorageAccessResponse
+            {
+                ProviderType = connection.ProviderType,
+                ExpiresAt = grant.ExpiresAt,
+                DeleteUrl = s3.Presign(connection, credential, HttpMethod.Delete, new StorageObjectKey(grant.ObjectKey), null, grant.ExpiresAt).ToString()
+            });
+        }
         if (connection.ProviderType == StorageProviderTypes.S3
             && grant.Operation is AccessGrantOperation.Backup or AccessGrantOperation.ReplicaRepairTarget)
         {

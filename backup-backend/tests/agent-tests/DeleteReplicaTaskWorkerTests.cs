@@ -91,6 +91,7 @@ public sealed class DeleteReplicaTaskWorkerTests
     [Theory]
     [InlineData("sftp")]
     [InlineData("google-drive")]
+    [InlineData("s3")]
     public async Task External_replica_is_removed_through_a_scope_bound_to_its_lease_and_absence_is_verified(string provider)
     {
         await using var harness = new DeleteReplicaHarness();
