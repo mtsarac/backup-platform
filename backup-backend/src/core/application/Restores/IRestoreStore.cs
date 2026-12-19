@@ -33,7 +33,7 @@ public static class RestoreAgentCapability
 
 public sealed record RestoreCommand(TenantId TenantId, Guid ArtifactId, Guid? ReplicaId, AgentId AgentId, RestoreTarget Target, string DatabaseName,
     RestoreMode Mode, bool OverwriteConfirmed, RestoreOptions Options, string IdempotencyKey, string RequestFingerprint, Guid? RequestedByUserId, DateTimeOffset Now,
-    RestorePurpose Purpose = RestorePurpose.Execution, Guid? PrecheckId = null);
+    RestorePurpose Purpose = RestorePurpose.Execution, Guid? PrecheckId = null, DateTimeOffset? RequestedTargetTime = null);
 
 public enum RestoreCreateOutcome
 {

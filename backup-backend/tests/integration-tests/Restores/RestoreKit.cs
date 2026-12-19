@@ -142,7 +142,7 @@ internal sealed class RestoreWorld(PostgreSqlFixture database)
     public async Task<RestoreOperation> OperationAsync(Guid restoreId)
     {
         await using var context = Database.CreatePlatformContext();
-        return await context.RestoreOperations.AsNoTracking().Include(operation => operation.Attempts).Include(operation => operation.Pin)
+        return await context.RestoreOperations.AsNoTracking().Include(operation => operation.Attempts).Include(operation => operation.Parts).Include(operation => operation.Pin)
             .AsSplitQuery().SingleAsync(operation => operation.Id == restoreId);
     }
 

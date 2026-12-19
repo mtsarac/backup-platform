@@ -91,9 +91,15 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var selection = await SelectReplicaAsync(context, command, direct, cancellationToken);
         if (selection.Rejection is { } rejection) return new RestoreCreateResult(RestoreCreateOutcome.SourceRejected, Rejection: rejection);
 
+        var effectiveTargetTime = await context.BackupRunAttempts.AsNoTracking()
+            .Where(attempt => attempt.TenantId == tenantId && attempt.Id == source.AttemptId)
+            .Select(attempt => attempt.CompletedAt).SingleOrDefaultAsync(cancellationToken);
+
         var operation = new RestoreOperation(Guid.NewGuid(), tenantId, artifactId, selection.Replica!.Id, selection.Access, agentId, command.Target, command.DatabaseName, command.Mode,
-            command.OverwriteConfirmed, command.Options, command.IdempotencyKey, command.RequestFingerprint, command.RequestedByUserId, command.Now, command.Purpose, command.PrecheckId, engine);
+            command.OverwriteConfirmed, command.Options, command.IdempotencyKey, command.RequestFingerprint, command.RequestedByUserId, command.Now, command.Purpose, command.PrecheckId,
+            engine, command.RequestedTargetTime, effectiveTargetTime);
         operation.QueueFirstAttempt(Guid.NewGuid(), command.Now);
+        if (command.Purpose == RestorePurpose.Execution) operation.QueuePart(Guid.NewGuid(), source.BackupType, command.Now);
         context.RestoreOperations.Add(operation);
         AddAudit(context, operation, command.Now, command.RequestedByUserId, command.Purpose switch
         {
@@ -772,7 +778,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
     }
 
     private static IQueryable<RestoreOperation> Operations(PlatformDbContext context) =>
-        context.RestoreOperations.Include(operation => operation.Attempts).Include(operation => operation.Pin).AsSplitQuery();
+        context.RestoreOperations.Include(operation => operation.Attempts).Include(operation => operation.Parts).Include(operation => operation.Pin).AsSplitQuery();
 
     private static async Task<bool> LockArtifactAsync(PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {

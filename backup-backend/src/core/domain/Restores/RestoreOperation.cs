@@ -10,7 +10,9 @@ public sealed class RestoreOperation : ITenantOwned
     private static readonly HashSet<string> SystemDatabases = new(StringComparer.OrdinalIgnoreCase) { "master", "model", "msdb", "tempdb", "mssqlsystemresource" };
 
     private readonly List<RestoreAttempt> _attempts = [];
+    private readonly List<RestorePart> _parts = [];
     private IReadOnlyList<RestoreAttempt>? _attemptView;
+    private IReadOnlyList<RestorePart>? _partView;
 
     private RestoreOperation()
     {
@@ -20,7 +22,7 @@ public sealed class RestoreOperation : ITenantOwned
     public RestoreOperation(Guid id, TenantId tenantId, Guid artifactId, Guid replicaId, RestoreSourceAccess sourceAccess, AgentId agentId,
         RestoreTarget target, string databaseName, RestoreMode mode, bool overwriteConfirmed, RestoreOptions? options, string idempotencyKey,
         string requestFingerprint, Guid? requestedByUserId, DateTimeOffset createdAt, RestorePurpose purpose = RestorePurpose.Execution, Guid? precheckId = null,
-        string engine = DatabaseEngines.MsSql)
+        string engine = DatabaseEngines.MsSql, DateTimeOffset? requestedTargetTime = null, DateTimeOffset? effectiveTargetTime = null, Guid? chainId = null)
     {
         BackupGuard.Id(id);
         BackupGuard.Id(artifactId);
@@ -73,6 +75,10 @@ public sealed class RestoreOperation : ITenantOwned
         CreatedAt = BackupGuard.Timestamp(createdAt);
         Status = RestoreStatus.Pending;
         Pin = new RestoreReplicaPin(Guid.NewGuid(), tenantId, id, replicaId, createdAt);
+        RequestedTargetTime = requestedTargetTime is { } requested ? BackupGuard.Timestamp(requested) : null;
+        EffectiveTargetTime = effectiveTargetTime is { } effective ? BackupGuard.Timestamp(effective) : null;
+        if (chainId == Guid.Empty) throw new ArgumentException("A chain reference is nonempty.");
+        ChainId = chainId;
     }
 
     public Guid Id { get; private set; }
@@ -103,6 +109,10 @@ public sealed class RestoreOperation : ITenantOwned
     public RestoreReplicaPin Pin { get; private set; }
     public RestoreCleanup Cleanup { get; private set; }
     public IReadOnlyList<RestoreAttempt> Attempts => _attemptView ??= _attempts.AsReadOnly();
+    public IReadOnlyList<RestorePart> Parts => _partView ??= _parts.AsReadOnly();
+    public DateTimeOffset? RequestedTargetTime { get; private set; }
+    public DateTimeOffset? EffectiveTargetTime { get; private set; }
+    public Guid? ChainId { get; private set; }
     public RestoreAttempt CurrentAttempt => _attempts.Single(attempt => attempt.Number == CurrentAttemptNumber);
     public bool IsTerminal => Status is RestoreStatus.Succeeded or RestoreStatus.Failed or RestoreStatus.Cancelled or RestoreStatus.AgentLost;
     public bool IsActive => !IsTerminal;
@@ -140,6 +150,15 @@ public sealed class RestoreOperation : ITenantOwned
         return attempt;
     }
 
+    public RestorePart QueuePart(Guid partId, string backupType, DateTimeOffset now, decimal? firstLsn = null, decimal? lastLsn = null)
+    {
+        if (IsTerminal) throw new InvalidOperationException("A terminal restore cannot take a part.");
+        var ordinal = _parts.Count == 0 ? 1 : _parts.Max(part => part.Ordinal) + 1;
+        var part = new RestorePart(partId, TenantId, Id, ordinal, ArtifactId, ReplicaId, backupType, now, firstLsn, lastLsn);
+        _parts.Add(part);
+        return part;
+    }
+
     public bool SwitchReplica(BackupReplica newReplica, RestoreSourceAccess access)
     {
         if (IsTerminal || Status != RestoreStatus.Pending || !Pin.IsActive || CancellationRequestedAt is not null) return false;
@@ -147,6 +166,7 @@ public sealed class RestoreOperation : ITenantOwned
         ReplicaId = newReplica.Id;
         SourceAccess = access;
         Pin.SwitchReplica(newReplica.Id);
+        foreach (var part in _parts.Where(part => !part.IsTerminal)) part.SwitchReplica(newReplica.Id);
         return true;
     }
 
@@ -218,6 +238,13 @@ public sealed class RestoreOperation : ITenantOwned
         ResultJson = resultJson;
         CompletedAt = BackupGuard.Timestamp(now);
         Pin.Release(now);
+        var partOutcome = status switch
+        {
+            RestoreStatus.Succeeded => RestorePartOutcome.Applied,
+            RestoreStatus.Cancelled => RestorePartOutcome.Cancelled,
+            _ => RestorePartOutcome.Failed
+        };
+        foreach (var part in _parts.Where(part => !part.IsTerminal)) part.Finish(partOutcome, now);
         Cleanup = retainedDatabaseName is not null ? RestoreCleanup.Retain(retainedDatabaseName, now) : Cleanup.Ended(temporaryDatabaseRemoved, now);
     }
 

@@ -533,4 +533,39 @@ public sealed class RestoreStoreCreateTests(PostgreSqlFixture fixture) : IClassF
         var exception = await Assert.ThrowsAsync<InvalidRestoreRequestException>(() => _world.Store().CreateAsync(command, default));
         Assert.Equal(field, exception.Field);
     }
+
+    [Fact]
+    public async Task AFullRestorePersistsOnePartAndSeparateRequestedAndEffectiveTargetTimes()
+    {
+        var seed = await _world.SeedCentralAsync();
+        var requested = Now.AddMinutes(-5);
+        var store = _world.Store();
+
+        var created = await store.CreateAsync(Command(seed) with { RequestedTargetTime = requested }, default);
+
+        Assert.Equal(RestoreCreateOutcome.Created, created.Outcome);
+        var pending = await _world.OperationAsync(created.Operation!.Id);
+        var part = Assert.Single(pending.Parts);
+        Assert.Equal(1, part.Ordinal);
+        Assert.Equal(seed.ArtifactId, part.ArtifactId);
+        Assert.Equal(seed.ReplicaId, part.ReplicaId);
+        Assert.Equal(BackupTypes.Full, part.BackupType);
+        Assert.Equal(RestorePartOutcome.Pending, part.Outcome);
+        Assert.Null(part.CompletedAt);
+        Assert.Equal(requested, pending.RequestedTargetTime);
+        Assert.Equal(Accepted, pending.EffectiveTargetTime);
+        Assert.NotEqual(pending.RequestedTargetTime, pending.EffectiveTargetTime);
+
+        var claim = await MustClaimAsync(store, seed.Agent, Now);
+        await StartAsync(store, claim, Now);
+        Assert.Equal(BackupPlatform.Application.Backups.BackupMutationResult.Accepted,
+            await CompleteAsync(store, claim, Now.AddSeconds(1), Succeeded()));
+
+        var finished = await _world.OperationAsync(created.Operation.Id);
+        Assert.Equal(RestoreStatus.Succeeded, finished.Status);
+        Assert.Equal(RestoreTargetState.Online, finished.TargetState);
+        Assert.Equal(RestorePartOutcome.Applied, Assert.Single(finished.Parts).Outcome);
+        Assert.Equal(requested, finished.RequestedTargetTime);
+        Assert.Equal(Accepted, finished.EffectiveTargetTime);
+    }
 }

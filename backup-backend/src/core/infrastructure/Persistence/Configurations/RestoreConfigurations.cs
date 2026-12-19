@@ -97,6 +97,9 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
         builder.HasMany(operation => operation.Attempts).WithOne().HasForeignKey(attempt => new { attempt.OperationId, attempt.TenantId })
             .HasPrincipalKey(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.Navigation(operation => operation.Attempts).HasField("_attempts").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(operation => operation.Parts).WithOne().HasForeignKey(part => new { part.OperationId, part.TenantId })
+            .HasPrincipalKey(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Navigation(operation => operation.Parts).HasField("_parts").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasOne(operation => operation.Pin).WithOne().HasForeignKey<RestoreReplicaPin>(pin => new { pin.OperationId, pin.TenantId })
             .HasPrincipalKey<RestoreOperation>(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict).IsRequired();
         builder.HasIndex(operation => new { operation.TenantId, operation.ArtifactId, operation.Purpose, operation.IdempotencyKey }).IsUnique();
@@ -106,6 +109,33 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
         builder.HasIndex(operation => new { operation.TenantId, operation.AgentId, operation.Status, operation.CreatedAt });
         builder.HasIndex(operation => new { operation.TenantId, operation.AgentId }).HasDatabaseName("ix_restore_operations_cleanup_pending").HasFilter("\"CleanupState\" = 'Pending'");
         builder.HasIndex(operation => new { operation.CreatedAt, operation.Id }).HasDatabaseName("ix_restore_operations_pending").HasFilter("\"Status\" = 'Pending'");
+    }
+}
+
+internal sealed class RestorePartConfiguration : IEntityTypeConfiguration<RestorePart>
+{
+    public void Configure(EntityTypeBuilder<RestorePart> builder)
+    {
+        BackupMapping.Base(builder, "restore_parts");
+        builder.ToTable("restore_parts", table =>
+        {
+            table.HasCheckConstraint("ck_restore_parts_ordinal", "\"Ordinal\" >= 1");
+            table.HasCheckConstraint("ck_restore_parts_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
+            table.HasCheckConstraint("ck_restore_parts_outcome", "\"Outcome\" IN ('Pending','Applied','Failed','Cancelled')");
+            table.HasCheckConstraint("ck_restore_parts_terminal", "(\"Outcome\" = 'Pending') = (\"CompletedAt\" IS NULL)");
+            table.HasCheckConstraint("ck_restore_parts_lsn",
+                "(\"FirstLsn\" IS NULL AND \"LastLsn\" IS NULL) OR (\"FirstLsn\" >= 0 AND \"LastLsn\" >= \"FirstLsn\")");
+        });
+        builder.Property(part => part.BackupType).HasMaxLength(32).IsRequired();
+        builder.Property(part => part.Outcome).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.Property(part => part.FirstLsn).HasColumnType("numeric(25,0)");
+        builder.Property(part => part.LastLsn).HasColumnType("numeric(25,0)");
+        builder.Ignore(part => part.IsTerminal);
+        builder.HasOne<BackupArtifact>().WithMany().HasForeignKey(part => new { part.ArtifactId, part.TenantId })
+            .HasPrincipalKey(artifact => new { artifact.Id, artifact.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<BackupReplica>().WithMany().HasForeignKey(part => new { part.ReplicaId, part.TenantId })
+            .HasPrincipalKey(replica => new { replica.Id, replica.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(part => new { part.TenantId, part.OperationId, part.Ordinal }).IsUnique();
     }
 }
 
