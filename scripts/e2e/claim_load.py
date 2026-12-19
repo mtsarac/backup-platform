@@ -12,16 +12,15 @@ import os
 import shlex
 import subprocess
 import tempfile
-import time
 import threading
+import time
 import uuid
 from pathlib import Path
-
-import requests
 
 import api
 import claim_load_report as report
 import lab_record
+import requests
 
 PROTOCOL = {"X-Backup-Agent-Protocol": "1.0"}
 RESULT_DIR = Path(__file__).resolve().parents[2] / "docs/e2e/results"

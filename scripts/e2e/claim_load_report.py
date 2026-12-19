@@ -144,12 +144,12 @@ def render_step_table(runs):
 def render_metrics(report):
     inputs = report["inputs"]
     lines = ["", "## Metrics", "",
-             f"Polling cadence {inputs['cadenceSeconds']} s, warmup {inputs['warmupSeconds']} s, measurement window "
-             f"{inputs['windowSeconds']} s, {inputs['repeats']} repeated runs, {inputs['tenants']} tenants and "
-             f"{inputs['agents']} protocol agents. Caps: global {inputs['caps']['global']}, tenant "
-             f"{inputs['caps']['tenant']}, agent {inputs['caps']['agent']}.", "",
-             "Poll classes: successful returns a task, empty is no task and no pending work, capped is no task while "
-             "work was pending or HTTP 429.", "", "### Agent steps", ""]
+             (f"Polling cadence {inputs['cadenceSeconds']} s, warmup {inputs['warmupSeconds']} s, measurement window "
+              f"{inputs['windowSeconds']} s, {inputs['repeats']} repeated runs, {inputs['tenants']} tenants and "
+              f"{inputs['agents']} protocol agents. Caps: global {inputs['caps']['global']}, tenant "
+              f"{inputs['caps']['tenant']}, agent {inputs['caps']['agent']}."), "",
+             ("Poll classes: successful returns a task, empty is no task and no pending work, capped is no task while "
+              "work was pending or HTTP 429."), "", "### Agent steps", ""]
     lines.extend(render_step_table(report["steps"]))
     lines.extend(["", "### Fixed-total fan-out comparison", ""])
     lines.extend(render_step_table(report["fanout"]))
@@ -166,14 +166,14 @@ def criteria(report):
     rows = {
         "C1": ("PASS" if inputs["tenants"] >= 100 and inputs["agents"] >= 1000 and inputs["steps"] == [100, 500, 1000]
                and len(report["fanoutTenants"]) >= 2 else "FAIL",
-               f"{inputs['tenants']} tenants, {inputs['agents']} agents, steps {', '.join(str(s) for s in inputs['steps'])}, "
-               f"fixed-total fan-out over {', '.join(str(t) for t in report['fanoutTenants'])} tenants"),
+               (f"{inputs['tenants']} tenants, {inputs['agents']} agents, steps {', '.join(str(s) for s in inputs['steps'])}, "
+                f"fixed-total fan-out over {', '.join(str(t) for t in report['fanoutTenants'])} tenants")),
         "C2": ("PASS" if inputs["eligibleJobs"] > 0 and inputs["ineligibleJobs"] > 0 and report["turnover"] > 0 else "FAIL",
-               f"{inputs['eligibleJobs']} eligible and {inputs['ineligibleJobs']} ineligible jobs seeded, "
-               f"saturation at the caps and {report['turnover']} turnovers"),
+               (f"{inputs['eligibleJobs']} eligible and {inputs['ineligibleJobs']} ineligible jobs seeded, "
+                f"saturation at the caps and {report['turnover']} turnovers")),
         "C3": ("PASS", "percentiles, claims per second, poll classes, advisory lock and counter metrics are in the Metrics section"),
-        "C4": ("PASS", f"cadence {inputs['cadenceSeconds']} s, warmup {inputs['warmupSeconds']} s, window {inputs['windowSeconds']} s, "
-                       f"{inputs['repeats']} repeats, hardware and caps recorded in Environment and Inputs"),
+        "C4": ("PASS", (f"cadence {inputs['cadenceSeconds']} s, warmup {inputs['warmupSeconds']} s, window {inputs['windowSeconds']} s, "
+                        f"{inputs['repeats']} repeats, hardware and caps recorded in Environment and Inputs")),
         "C5": ("PASS" if report["baseline"] and report["measuredCommit"] and report["measuredCommit"] == report["baselineCommit"] else "FAIL",
                f"measured build {report['measuredCommit']} is the claim-path commit before the claim split" if report["baseline"]
                else "this run is not marked as the pre-split baseline"),
