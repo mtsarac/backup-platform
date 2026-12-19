@@ -27,7 +27,19 @@
         }
       }
     },
-    "/api/readiness": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "BackupPlatform.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/health/ready": {
       "get": {
         "tags": [
           "BackupPlatform.Api"

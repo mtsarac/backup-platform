@@ -177,7 +177,7 @@ cleanup_all() {
 wait_ready() {
     local port=$1 pid=$2 code
     for _ in $(seq 1 120); do
-        code=$(curl "${api_curl[@]}" -s -o /dev/null -w '%{http_code}' "${api_scheme}://127.0.0.1:${port}/api/readiness" || true)
+        code=$(curl "${api_curl[@]}" -s -o /dev/null -w '%{http_code}' "${api_scheme}://127.0.0.1:${port}/health/live" || true)
         [[ $code == 200 ]] && return 0
         kill -0 "$pid" 2>/dev/null || return 1
         sleep 1

@@ -42,11 +42,12 @@ A failed check reports `InvalidConfiguration`, which is not automatically retrie
 a five-second wait bound; the underlying synchronous read can remain blocked after a timeout. A write that loses its
 mount can leave a partial file or published object on the old filesystem and must be investigated.
 
-The API's `/api/readiness` returns 503 with `central_mount_unavailable` when this opt-in check fails; Docker's healthcheck
-uses that endpoint every 15 seconds with three failures before an unhealthy status. A 200 result only means the mount
-identity check passed at that instant; it does not prove storage health or prevent the operation race described below.
-With the guard disabled, directory-backed storage is unaffected. Each mountinfo read has a five-second wait bound;
-the underlying synchronous read can remain blocked after a timeout.
+The container healthcheck calls `/health/live`, which only proves the process is serving, so a storage failure does not
+restart the container. `/health/ready` checks the database and pending migrations and gates traffic and deploys. The
+mount guard is enforced on central operations themselves, so a lost mount fails the write rather than being reported by
+a probe. A successful operation only means the mount identity check passed at that instant; it does not prove storage
+health or prevent the operation race described below. With the guard disabled, directory-backed storage is unaffected.
+Each mountinfo read has a five-second wait bound; the underlying synchronous read can remain blocked after a timeout.
 
 ## Deployment prerequisites (the guard does not replace them)
 
