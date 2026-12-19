@@ -275,7 +275,9 @@ class LockProbe:
     def sql(self):
         options = self.options
         live = 'FROM "backup_run_attempts" WHERE "Status" IN (2,3) AND "LeaseExpiresAt" > now()'
-        counter = f"JOIN pg_class c ON c.oid=l.relation WHERE c.relname = '{options.counter_table}'"
+        counter = f"a.pid <> pg_backend_pid() AND a.query LIKE '%{options.counter_table}%'"
+        counter_wait = f"SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_stat_activity a WHERE {counter} AND a.state = 'active' AND EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND NOT l.granted)"
+        counter_hold = f"SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_stat_activity a WHERE {counter} AND a.state IN ('active','idle in transaction') AND EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND l.granted AND l.locktype IN ('tuple','transactionid'))"
         return ";".join([
             f'SELECT count(*) {live}',
             f'SELECT coalesce(max(c),0) FROM (SELECT count(*) c {live} GROUP BY "TenantId") s',
@@ -284,8 +286,8 @@ class LockProbe:
             "SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid WHERE l.locktype='advisory' AND NOT l.granted",
             "SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid WHERE l.locktype='advisory' AND l.granted",
             f"SELECT count(*) FROM pg_class WHERE relname = '{options.counter_table}'",
-            f"SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid {counter} AND NOT l.granted",
-            f"SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid {counter} AND l.granted",
+            counter_wait,
+            counter_hold,
         ]) + ";"
 
     def sample(self):
