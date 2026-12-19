@@ -115,6 +115,8 @@ const actionLabels: Record<string, string> = {
   get 'tenant_wrap_key.rotated'() { return tx("Şifreleme anahtarı yenilendi") },
   get 'tenant_wrap_key.retired'() { return tx("Şifreleme anahtarı kullanımdan kaldırıldı") },
   get 'backup_artifact.key_unwrapped'() { return tx("Yedek dosyasının şifre anahtarı açıldı") },
+  get 'agent.access_grant_issued'() { return tx("Ajana depolama erişim izni verildi") },
+  get 'agent.access_grant_refused'() { return tx("Ajana depolama erişim izni verilmedi") },
   get 'tenant_recovery_key.set'() { return tx("Kurtarma anahtarı eklendi") },
   get 'tenant_recovery_key.removed'() { return tx("Kurtarma anahtarı kaldırıldı") },
   get 'storage_connection.oauth_connected'() { return tx("Depolama bağlantısı hesaba bağlandı") },
