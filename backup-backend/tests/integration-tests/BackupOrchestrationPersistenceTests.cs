@@ -547,6 +547,28 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(sqlState, error.SqlState);
         Assert.Equal(constraint, error.ConstraintName);
     }
+
+    [Fact]
+    public async Task ClaimWithoutACandidateDoesNotWaitForTheTenantClaimLock()
+    {
+        var seed = await SeedAsync();
+        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var command = new NpgsqlCommand(
+            $"SELECT pg_advisory_xact_lock(hashtextextended('backup-claim:' || replace('{seed.TenantId.Value}', '-', ''), 0))",
+            connection) { Transaction = transaction })
+            await command.ExecuteNonQueryAsync();
+        try
+        {
+            Assert.Null(await Store().ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default).WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    }
+
     private async Task<Seed> SeedAsync(PostgreSqlFixture? database = null, bool declareMultiDestination = true)
     {
         var tenantId = TenantId.New();
