@@ -105,6 +105,7 @@ public static class AuditActions
     public const string AuditRetentionUpdated = "audit_retention.updated";
     public const string AgentAccessGrantIssued = "agent.access_grant_issued";
     public const string AgentAccessGrantRefused = "agent.access_grant_refused";
+    public const string AgentAbortCleanup = "agent.abort_cleanup";
 
 }
 

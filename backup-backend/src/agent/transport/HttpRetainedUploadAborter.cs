@@ -1,12 +1,9 @@
-using System.Net.Http.Json;
-using System.Text.Json;
 using BackupPlatform.Agent.Core.Backup;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
-using BackupPlatform.StorageProviders.S3;
 
 namespace BackupPlatform.Agent.Transport;
 
@@ -23,23 +20,14 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
         request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, upload.DestinationId.ToString("D"));
-        TaskStorageAccessResponse access;
         try
         {
             using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) throw new StorageException(StorageFailureKind.AccessDenied, "The backend refused abort access.");
-            access = await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>(JsonSerializerOptions.Web, cancellationToken).ConfigureAwait(false)
-                ?? throw new StorageException(StorageFailureKind.Io, "The abort access response is invalid.");
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException)
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             throw new StorageException(StorageFailureKind.NetworkUnavailable, "The backend is unavailable.", exception);
         }
-        var config = access.Configuration ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing network storage configuration.");
-        var options = new S3StorageOptions(new Uri(config["endpoint"]), config["bucket"], config["region"], layout.TenantId, upload.DestinationId,
-            config.GetValueOrDefault("objectLockMode"), int.Parse(config.GetValueOrDefault("retentionDays", "0"), System.Globalization.CultureInfo.InvariantCulture));
-        var credential = new S3Credential(access.AccessKey ?? "", access.SecretKey ?? "", access.SessionToken);
-        await new S3StorageProvider(http, options, _ => ValueTask.FromResult(credential))
-            .AbortTransferAsync(new StorageObjectKey(upload.Key), upload.ProviderState, cancellationToken).ConfigureAwait(false);
     }
 }
