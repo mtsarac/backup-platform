@@ -1,0 +1,349 @@
+using System.Net;
+using System.Text.Json;
+using BackupPlatform.Api.Storage;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.IntegrationTests.ManagedService;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static BackupPlatform.IntegrationTests.ManagedService.ManagedServiceTestSupport;
+
+namespace BackupPlatform.IntegrationTests;
+
+public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IDisposable
+{
+    private const string AreasPath = "/api/platform/storage/areas";
+    private readonly string _root = CreateRoot();
+    private static string CreateRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bp-areas-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
+    private string NewDirectory(string name)
+    {
+        var path = Path.Combine(_root, name);
+        System.IO.Directory.CreateDirectory(path);
+        return path;
+    }
+
+    private static string UniqueName(string prefix = "Area") => $"{prefix} {Guid.NewGuid():N}";
+
+    private static async Task<(AgentWorld World, BrowserSession Admin, Account Account)> StartAsync(PostgreSqlFixture fixture)
+    {
+        var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+        {
+            ["Storage:Areas:CatalogRefreshSeconds"] = "1"
+        });
+        var account = await world.SeedUserAsync(platformAdmin: true);
+        return (world, await world.SignInAsync(account), account);
+    }
+
+    private static Task<ApiReply> CreateAsync(BrowserSession admin, object body) =>
+        CallAsync(admin, HttpMethod.Post, AreasPath, body);
+
+    private static async Task<JsonElement[]> ListAsync(BrowserSession admin)
+    {
+        var reply = await CallAsync(admin, HttpMethod.Get, AreasPath);
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        return reply.Json.GetProperty("items").EnumerateArray().ToArray();
+    }
+
+    private static JsonElement Single(JsonElement[] items, Guid id) =>
+        items.Single(item => item.GetProperty("id").GetGuid() == id);
+
+    private static string? ActualMountSource(string path)
+    {
+        string? source = null;
+        var matched = 0;
+        foreach (var line in File.ReadLines("/proc/self/mountinfo"))
+        {
+            var fields = line.Split(' ');
+            var separator = Array.IndexOf(fields, "-", 5);
+            if (separator < 0) continue;
+            var point = fields[4];
+            if (!(path == point || path.StartsWith(point == "/" ? "/" : point + "/", StringComparison.Ordinal))) continue;
+            if (point.Length <= matched) continue;
+            matched = point.Length;
+            source = fields[separator + 2];
+        }
+        return source;
+    }
+
+    [Fact]
+    public async Task Create_persists_the_area_and_returns_live_capacity()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var root = NewDirectory("create");
+        var name = UniqueName();
+
+        var reply = await CreateAsync(admin, new { name, rootDirectory = root });
+
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        var area = reply.Json;
+        Assert.NotEqual(Guid.Empty, area.GetProperty("id").GetGuid());
+        Assert.Equal(name, area.GetProperty("name").GetString());
+        Assert.Equal(Path.GetFullPath(root), area.GetProperty("rootDirectory").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(area.GetProperty("volumeIdentity").GetString()));
+        Assert.True(area.GetProperty("enabled").GetBoolean());
+        Assert.False(area.GetProperty("mountCheckRequired").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, area.GetProperty("mountSource").ValueKind);
+        Assert.Equal(area.GetProperty("createdAt").GetDateTimeOffset(), area.GetProperty("updatedAt").GetDateTimeOffset());
+
+        var capacity = area.GetProperty("capacity");
+        Assert.True(capacity.GetProperty("available").GetBoolean());
+        var total = capacity.GetProperty("totalBytes").GetInt64();
+        var free = capacity.GetProperty("freeBytes").GetInt64();
+        Assert.True(total > 0);
+        Assert.True(free > 0);
+        Assert.Equal(total, capacity.GetProperty("usedBytes").GetInt64() + free);
+        var reserved = area.GetProperty("reservedFreeBytes").GetInt64();
+        Assert.Equal(Math.Max(1, (long)Math.Ceiling(total * 0.05)), reserved);
+        Assert.InRange(capacity.GetProperty("allocatableBytes").GetInt64(), 0, free - reserved);
+
+        var listed = Single(await ListAsync(admin), area.GetProperty("id").GetGuid());
+        Assert.Equal(name, listed.GetProperty("name").GetString());
+        Assert.Equal(root, listed.GetProperty("rootDirectory").GetString());
+    }
+
+    [Fact]
+    public async Task An_explicit_reserve_is_stored_and_returned()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+
+        var reply = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = NewDirectory("reserve"), reservedFreeBytes = 12345L });
+
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        Assert.Equal(12345, reply.Json.GetProperty("reservedFreeBytes").GetInt64());
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("relative")]
+    [InlineData("file")]
+    [InlineData("unreadable")]
+    [InlineData("readonly")]
+    public async Task Create_refuses_a_bad_path_with_its_contract_code(string kind)
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        string path;
+        if (kind == "missing") path = Path.Combine(_root, "does-not-exist");
+        else if (kind == "relative") path = "relative/path";
+        else if (kind == "file")
+        {
+            path = Path.Combine(_root, "a-file");
+            File.WriteAllText(path, "x");
+        }
+        else path = NewDirectory(kind);
+        var expected = kind switch
+        {
+            "file" => "path_not_directory",
+            "readonly" => "path_not_writable",
+            _ => "invalid_path"
+        };
+        if (kind is "unreadable" or "readonly")
+            SetMode(path, kind == "unreadable" ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var reply = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = path });
+            Assert.Equal(HttpStatusCode.BadRequest, reply.Status);
+            Assert.Equal(expected, reply.Json.GetProperty("error").GetString());
+        }
+        finally
+        {
+            if (kind is "unreadable" or "readonly") SetMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    private static void SetMode(string path, UnixFileMode mode)
+    {
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, mode);
+    }
+
+    [Fact]
+    public async Task Create_refuses_duplicate_nested_and_aliased_roots()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var basePath = NewDirectory("duplicates");
+        var first = Path.Combine(basePath, "first");
+        System.IO.Directory.CreateDirectory(first);
+        var name = UniqueName();
+        Assert.Equal(HttpStatusCode.Created, (await CreateAsync(admin, new { name, rootDirectory = first })).Status);
+
+        var sameRoot = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = first });
+        Assert.Equal(HttpStatusCode.Conflict, sameRoot.Status);
+        Assert.Equal("root_taken", sameRoot.Json.GetProperty("error").GetString());
+
+        var alias = Path.Combine(basePath, "alias");
+        System.IO.Directory.CreateSymbolicLink(alias, first);
+        var aliased = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = alias });
+        Assert.Equal(HttpStatusCode.Conflict, aliased.Status);
+        Assert.Equal("root_taken", aliased.Json.GetProperty("error").GetString());
+
+        var child = Path.Combine(first, "child");
+        System.IO.Directory.CreateDirectory(child);
+        var nested = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = child });
+        Assert.Equal(HttpStatusCode.BadRequest, nested.Status);
+        Assert.Equal("path_overlaps", nested.Json.GetProperty("error").GetString());
+
+        var parent = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = basePath });
+        Assert.Equal(HttpStatusCode.BadRequest, parent.Status);
+        Assert.Equal("path_overlaps", parent.Json.GetProperty("error").GetString());
+
+        var other = NewDirectory("duplicates-other");
+        var sameName = await CreateAsync(admin, new { name, rootDirectory = other });
+        Assert.Equal(HttpStatusCode.Conflict, sameName.Status);
+        Assert.Equal("name_taken", sameName.Json.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Mount_check_needs_a_source_and_matches_the_observed_mount()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var root = NewDirectory("mount");
+
+        var missing = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root, mountCheck = new { required = true } });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.Status);
+        Assert.Equal("invalid_request", missing.Json.GetProperty("error").GetString());
+
+        var wrong = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root, mountCheck = new { required = true, source = "definitely-not-a-mount-source" } });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+        Assert.Equal("mount_mismatch", wrong.Json.GetProperty("error").GetString());
+
+        var source = ActualMountSource(Path.GetFullPath(root))!;
+        var accepted = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = root, mountCheck = new { required = true, source } });
+        Assert.Equal(HttpStatusCode.Created, accepted.Status);
+        Assert.True(accepted.Json.GetProperty("mountCheckRequired").GetBoolean());
+        Assert.Equal(source, accepted.Json.GetProperty("mountSource").GetString());
+    }
+
+    [Fact]
+    public async Task Only_a_platform_admin_reaches_the_area_endpoints()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Get, AreasPath)).Status);
+
+        var tenant = await world.CreateTenantAsync();
+        var tenantReply = await CallAsync(tenant.Admin, HttpMethod.Get, AreasPath);
+        Assert.Equal(HttpStatusCode.Forbidden, tenantReply.Status);
+        var tenantCreate = await CallAsync(tenant.Admin, HttpMethod.Post, AreasPath, new { name = UniqueName(), rootDirectory = NewDirectory("tenant") });
+        Assert.Equal(HttpStatusCode.Forbidden, tenantCreate.Status);
+
+        using var anonymous = await world.Anonymous.GetAsync(AreasPath);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
+    [Fact]
+    public async Task Areas_survive_a_restart_without_seeding_and_a_deleted_area_does_not_reappear()
+    {
+        Guid id;
+        string name;
+        var first = await StartAsync(fixture);
+        await using (first.World)
+        {
+            name = UniqueName();
+            var created = await CreateAsync(first.Admin, new { name, rootDirectory = NewDirectory("restart") });
+            Assert.Equal(HttpStatusCode.Created, created.Status);
+            id = created.Json.GetProperty("id").GetGuid();
+        }
+
+        var second = await StartAsync(fixture);
+        await using (second.World)
+        {
+            var listed = Single(await ListAsync(second.Admin), id);
+            Assert.Equal(name, listed.GetProperty("name").GetString());
+        }
+
+        await using (var context = fixture.CreatePlatformContext())
+            Assert.Equal(1, await context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM storage_areas WHERE \"Id\" = {id}"));
+
+        var third = await StartAsync(fixture);
+        await using (third.World)
+        {
+            var listed = await ListAsync(third.Admin);
+            Assert.DoesNotContain(listed, item => item.GetProperty("id").GetGuid() == id);
+        }
+    }
+
+    [Fact]
+    public async Task Create_is_audited_with_the_admin_and_the_area_identifier()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var created = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = NewDirectory("audit") });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var id = created.Json.GetProperty("id").GetGuid();
+
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.SingleAsync(item => item.Action == "storage_area.created" && item.TargetId == id.ToString("D"));
+        Assert.Equal(account.UserId, audit.ActorUserId);
+        Assert.Equal(BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin, audit.ActorKind);
+        Assert.Equal("storage_area", audit.TargetType);
+        Assert.Contains(created.Json.GetProperty("rootDirectory").GetString()!, audit.DetailsJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_created_area_is_visible_at_once_and_a_direct_database_change_appears_within_the_interval()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var created = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = NewDirectory("refresh") });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var id = created.Json.GetProperty("id").GetGuid();
+        Assert.Contains(await ListAsync(admin), item => item.GetProperty("id").GetGuid() == id);
+
+        var renamed = UniqueName("Renamed");
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE storage_areas SET \"Name\" = {renamed}, \"NormalizedName\" = lower({renamed}) WHERE \"Id\" = {id}");
+        }
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if ((await ListAsync(admin)).Single(item => item.GetProperty("id").GetGuid() == id).GetProperty("name").GetString() == renamed) return;
+            await Task.Delay(200);
+        }
+        Assert.Fail("The direct database change did not appear through the public read within the refresh interval.");
+    }
+
+    [Fact]
+    public async Task The_catalog_refresh_interval_defaults_to_sixty_seconds()
+    {
+        var world = await AgentWorld.CreateAsync(fixture);
+        await using var _ = world;
+        var options = world.Factory.Services.GetRequiredService<StorageAreaCatalogOptions>();
+        Assert.Equal(60, options.CatalogRefreshSeconds);
+    }
+
+    [Fact]
+    public async Task Concurrent_creates_of_nested_roots_cannot_both_succeed()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var other = await world.SignInAsync(account);
+        var parent = NewDirectory("race");
+        var child = Path.Combine(parent, "child");
+        System.IO.Directory.CreateDirectory(child);
+
+        var replies = await Task.WhenAll(
+            CreateAsync(admin, new { name = UniqueName(), rootDirectory = parent }),
+            CreateAsync(other, new { name = UniqueName(), rootDirectory = child }));
+
+        Assert.Single(replies, reply => reply.Status == HttpStatusCode.Created);
+        var refused = Assert.Single(replies, reply => reply.Status != HttpStatusCode.Created);
+        Assert.Equal("path_overlaps", refused.Json.GetProperty("error").GetString());
+    }
+}

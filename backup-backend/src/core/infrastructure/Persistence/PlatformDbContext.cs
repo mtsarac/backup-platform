@@ -112,6 +112,7 @@ public class PlatformDbContext : DbContext
     public DbSet<TenantStorageUsage> TenantStorageUsages => Set<TenantStorageUsage>();
     public DbSet<QuotaReservation> QuotaReservations => Set<QuotaReservation>();
     public DbSet<StorageConnection> StorageConnections => Set<StorageConnection>();
+    public DbSet<StorageArea> StorageAreas => Set<StorageArea>();
     public DbSet<StorageCapacitySnapshot> StorageCapacitySnapshots => Set<StorageCapacitySnapshot>();
     public DbSet<StorageCapacityTask> StorageCapacityTasks => Set<StorageCapacityTask>();
     public DbSet<GoogleDriveOAuthState> GoogleDriveOAuthStates => Set<GoogleDriveOAuthState>();

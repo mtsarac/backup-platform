@@ -315,6 +315,16 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Storage.IStorageCapacityTaskQueue, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacityTaskQueue>();
         services.AddScoped<BackupPlatform.Api.Backups.AgentCapacityProbeService>();
         services.AddSingleton<BackupPlatform.Api.Backups.FileBrowseStore>();
+        services.TryAddSingleton(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:Areas");
+            var options = configuration.Get<BackupPlatform.Api.Storage.StorageAreaCatalogOptions>() ?? new BackupPlatform.Api.Storage.StorageAreaCatalogOptions();
+            options.ThrowIfInvalid();
+            return options;
+        });
+        services.TryAddSingleton<BackupPlatform.Api.Storage.StorageAreaCatalog>();
+        services.AddHostedService<BackupPlatform.Api.Storage.StorageAreaCatalogRefreshService>();
+        services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAdministrationService>();
         services.TryAddSingleton<BackupPlatform.Api.Backups.CentralStorageCapacityClient>();
         services.AddScoped<BackupPlatform.Storage.IPlatformStorageCapacityClient>(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.CentralStorageCapacityClient>());
         services.AddScoped<BackupPlatform.Storage.IGoogleDriveCapacityClient>(provider =>

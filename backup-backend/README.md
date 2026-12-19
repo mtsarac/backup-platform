@@ -50,6 +50,8 @@ A finite storage package is a hard limit across every destination. For a tenant 
 
 Central storage is configured on the API with `Backups:Storage:Central:RootDirectory` and `AllTenants=true`, so every tenant gets its own scope; see [central storage](../README.md#operations). Tenants listed in `TenantScopes` keep their configured scope, and a configured scope may not be another tenant's id. The storage sweep also covers these tenant directories.
 
+Storage areas are administered by a platform administrator at `GET` and `POST /api/platform/storage/areas`. The process-wide catalog reloads from the database immediately after an area write and every `Storage:Areas:CatalogRefreshSeconds` (default 60).
+
 ### Agent logs
 
 The agent records an allowlist of structured operational events under its credential-store

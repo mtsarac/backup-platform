@@ -3907,6 +3907,76 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.StorageArea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("MountCheckRequired")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MountSource")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("ReservedFreeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RootDirectory")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VolumeIdentity")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ux_storage_areas_name");
+
+                    b.HasIndex("RootDirectory")
+                        .IsUnique()
+                        .HasDatabaseName("ux_storage_areas_root");
+
+                    b.ToTable("storage_areas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_storage_areas_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_storage_areas_mount", "(\"MountCheckRequired\" AND \"MountSource\" IS NOT NULL AND length(\"MountSource\") BETWEEN 1 AND 512) OR (NOT \"MountCheckRequired\" AND \"MountSource\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_storage_areas_name", "length(btrim(\"Name\")) BETWEEN 1 AND 100 AND \"NormalizedName\" = lower(btrim(\"Name\"))");
+
+                            t.HasCheckConstraint("ck_storage_areas_reserved", "\"ReservedFreeBytes\" IS NULL OR \"ReservedFreeBytes\" >= 0");
+
+                            t.HasCheckConstraint("ck_storage_areas_root", "length(\"RootDirectory\") BETWEEN 2 AND 1024 AND \"RootDirectory\" LIKE '/%'");
+
+                            t.HasCheckConstraint("ck_storage_areas_volume", "length(\"VolumeIdentity\") BETWEEN 1 AND 256");
+                        });
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Storage.StorageCapacitySnapshot", b =>
                 {
                     b.Property<Guid>("Id")

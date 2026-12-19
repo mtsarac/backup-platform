@@ -76,9 +76,11 @@ public sealed class CentralStorageCapacityClient(
             volume.UploadsAccepted, now);
     }
 
-    public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes()
+    public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes() => ProbeVolumes(Areas());
+
+    public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes(IReadOnlyList<CentralAreaRoot> roots)
     {
-        var probes = Areas().Select(ProbeArea).ToList();
+        var probes = roots.Select(ProbeArea).ToList();
         return BuildVolumes(probes);
     }
 

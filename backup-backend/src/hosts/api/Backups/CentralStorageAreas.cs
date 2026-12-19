@@ -31,17 +31,19 @@ public sealed record CentralVolumeCapacityState(
     string Status,
     bool UploadsAccepted);
 
+public sealed record MountIdentity(string MountPoint, string Device, string Source);
+
 public static class PhysicalVolumeIdentity
 {
     public static string For(string rootDirectory)
     {
-        var root = Canonical(rootDirectory);
+        var root = StorageRootPath.Canonicalize(rootDirectory);
         if (OperatingSystem.IsLinux())
         {
             try
             {
-                var device = FindDevice(File.ReadLines("/proc/self/mountinfo"), root);
-                if (device is not null) return "device:" + device;
+                var mount = FindMount(File.ReadLines("/proc/self/mountinfo"), root);
+                if (mount is not null) return "device:" + mount.Device;
             }
             catch (IOException)
             {
@@ -50,42 +52,35 @@ public static class PhysicalVolumeIdentity
         return "root:" + (Path.GetPathRoot(root) ?? root);
     }
 
-    private static string? FindDevice(IEnumerable<string> mountInfo, string root)
+    public static string? MountSourceFor(string rootDirectory, string mountInfoPath = "/proc/self/mountinfo")
     {
-        string? device = null;
+        if (!OperatingSystem.IsLinux()) return null;
+        try
+        {
+            return FindMount(File.ReadLines(mountInfoPath), StorageRootPath.Canonicalize(rootDirectory))?.Source;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    public static MountIdentity? FindMount(IEnumerable<string> mountInfo, string root)
+    {
+        MountIdentity? found = null;
         var matched = 0;
         foreach (var line in mountInfo)
         {
             var fields = line.Split(' ');
             if (fields.Length < 5) continue;
+            var separator = Array.IndexOf(fields, "-", 5);
+            if (separator < 0 || fields.Length < separator + 3) continue;
             var mountPoint = Unescape(fields[4]);
-            if (!Under(root, mountPoint) || mountPoint.Length <= matched) continue;
+            if (!StorageRootPath.IsSameOrUnder(root, mountPoint) || mountPoint.Length <= matched) continue;
             matched = mountPoint.Length;
-            device = fields[2];
+            found = new MountIdentity(mountPoint, fields[2], Unescape(fields[separator + 2]));
         }
-        return device;
-    }
-
-    private static bool Under(string path, string directory)
-    {
-        var prefix = directory.Length > 1 ? directory.TrimEnd('/') : directory;
-        if (path == prefix) return true;
-        return path.StartsWith(prefix.Length == 1 ? prefix : prefix + "/", StringComparison.Ordinal);
-    }
-
-    private static string Canonical(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var root = Path.GetPathRoot(full);
-        if (root is null) return Path.TrimEndingDirectorySeparator(full);
-        var resolved = root;
-        foreach (var segment in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            resolved = Path.Combine(resolved, segment);
-            if (Directory.Exists(resolved))
-                resolved = new DirectoryInfo(resolved).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? resolved;
-        }
-        return Path.TrimEndingDirectorySeparator(resolved);
+        return found;
     }
 
     private static string Unescape(string field)
