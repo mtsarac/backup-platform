@@ -158,7 +158,7 @@ public sealed class AgentReplicaRepairUnitTests
         h.Artifact.AddReplica(own);
         h.Operation.SetTargetIntent(own.Id, h.TargetKeyFor(own));
 
-        Assert.Equal(new ReplicaRepairAccessTarget(h.TargetConnection, "s3"), await h.Service.ResolveAccessAsync(Agent, h.Operation.Id, h.LeaseToken, source: false, default));
+        Assert.Equal(new ReplicaRepairAccessTarget(h.TargetConnection, "s3", h.Operation.TargetKey!, h.Operation.LeaseExpiresAt!.Value), await h.Service.ResolveAccessAsync(Agent, h.Operation.Id, h.LeaseToken, source: false, default));
         Assert.Null(await h.Service.ResolveAccessAsync(Agent, h.Operation.Id, h.LeaseToken, source: true, default));
     }
 
@@ -457,10 +457,10 @@ public sealed class AgentReplicaRepairUnitTests
         var unpinned = new Harness(pinned: false);
         var pinned = new Harness();
 
-        Assert.Equal(new ReplicaRepairAccessTarget(unpinned.TargetConnection, "sftp"),
+        Assert.Equal(new ReplicaRepairAccessTarget(unpinned.TargetConnection, "sftp", string.Empty, unpinned.Operation.LeaseExpiresAt!.Value),
             await unpinned.Service.ResolveAccessAsync(Agent, unpinned.Operation.Id, unpinned.LeaseToken, source: false, default));
         Assert.Null(await unpinned.Service.ResolveAccessAsync(Agent, unpinned.Operation.Id, unpinned.LeaseToken, source: true, default));
-        Assert.Equal(new ReplicaRepairAccessTarget(pinned.Source.StorageConnectionId, "sftp"),
+        Assert.Equal(new ReplicaRepairAccessTarget(pinned.Source.StorageConnectionId, "sftp", pinned.Source.Key, pinned.Operation.LeaseExpiresAt!.Value),
             await pinned.Service.ResolveAccessAsync(Agent, pinned.Operation.Id, pinned.LeaseToken, source: true, default));
     }
 

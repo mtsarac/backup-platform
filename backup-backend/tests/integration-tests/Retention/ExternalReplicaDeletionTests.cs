@@ -107,9 +107,9 @@ public sealed class ExternalReplicaDeletionTests
             var task = await DispatchAndClaimAsync(world, seed, clock, seed.Agent);
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
             var service = Service(world, clock);
-            var connectionId = (await world.ReplicaAsync(task.ReplicaId)).StorageConnectionId;
-
-            Assert.Equal(new DeletionStorageTarget("sftp", connectionId), await service.AuthorizeStorageAsync(identity, task.ReplicaId, task.LeaseToken, default));
+            var replica = await world.ReplicaAsync(task.ReplicaId);
+            Assert.Equal(new DeletionStorageTarget("sftp", replica.StorageConnectionId, replica.Key, replica.DeleteLeaseExpiresAt!.Value),
+                await service.AuthorizeStorageAsync(identity, task.ReplicaId, task.LeaseToken, default));
             Assert.Null(await service.AuthorizeStorageAsync(identity, task.ReplicaId, Guid.NewGuid(), default));
             Assert.Null(await service.AuthorizeStorageAsync(identity, task.ReplicaId, Guid.Empty, default));
             Assert.Null(await service.AuthorizeStorageAsync(identity, Guid.NewGuid(), task.LeaseToken, default));

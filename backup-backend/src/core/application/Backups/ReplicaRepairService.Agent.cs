@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Application.Backups;
 
-public readonly record struct ReplicaRepairAccessTarget(Guid ConnectionId, string StorageProvider);
+public readonly record struct ReplicaRepairAccessTarget(Guid ConnectionId, string StorageProvider, string ObjectKey, DateTimeOffset LeaseExpiresAt);
 
 public sealed partial class ReplicaRepairService
 {
@@ -180,9 +180,10 @@ public sealed partial class ReplicaRepairService
     {
         var operation = await LiveOperationAsync(identity, operationId, leaseToken, time.GetUtcNow(), cancellationToken);
         if (operation is null) return null;
+        var leaseExpiresAt = operation.LeaseExpiresAt ?? time.GetUtcNow();
         if (!source)
             return StorageProviderTypes.External(operation.StorageProvider) && operation.StorageConnectionId != Guid.Empty
-                ? new ReplicaRepairAccessTarget(operation.StorageConnectionId, operation.StorageProvider)
+                ? new ReplicaRepairAccessTarget(operation.StorageConnectionId, operation.StorageProvider, operation.TargetKey ?? string.Empty, leaseExpiresAt)
                 : null;
 
         if (operation.TargetKey is null || operation.SourceReplicaId is not { } sourceId) return null;
@@ -190,7 +191,7 @@ public sealed partial class ReplicaRepairService
         return replica is { StorageConnectionId: var connectionId } && connectionId != Guid.Empty
             && replica.ExecutionLocation == BackupStorageExecutionLocation.Backend && StorageProviderTypes.External(replica.StorageProvider)
             && operation.TargetKey == AgentTargetKey(replica.Key, operation.Id, leaseToken)
-                ? new ReplicaRepairAccessTarget(connectionId, replica.StorageProvider)
+                ? new ReplicaRepairAccessTarget(connectionId, replica.StorageProvider, replica.Key, leaseExpiresAt)
                 : null;
     }
 

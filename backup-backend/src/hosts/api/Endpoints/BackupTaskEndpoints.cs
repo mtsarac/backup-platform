@@ -6,6 +6,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Storage;
+using BackupPlatform.Api.Storage;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -113,15 +114,23 @@ public static class BackupTaskEndpoints
     }
 
     private static async Task<IResult> GetDeletionStorageAccessAsync(Guid replicaId, HttpRequest request, ICurrentAgent agent, AgentReplicaDeletionService service,
-        IStorageConnectionPlatformStore connections, ISecretProvider secrets, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
+        IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty) return Invalid();
-        var target = await service.AuthorizeStorageAsync(agent.Identity!, replicaId, lease, cancellationToken);
-        if (target is null) return Mutation(BackupMutationResult.Conflict);
-        var connection = (await connections.FindAsync(target.StorageConnectionId, agent.Identity!.TenantId, cancellationToken))?.Connection;
-        if (connection is null || connection.TenantId != agent.Identity.TenantId || connection.ProviderType != target.StorageProvider)
-            return Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The storage connection is not available." });
-        return await AgentStorageTransferEndpoints.ResolveAccessResponseAsync(request, connection, secrets, driveFactory, cancellationToken);
+        var identity = agent.Identity!;
+        var target = await service.AuthorizeStorageAsync(identity, replicaId, lease, cancellationToken);
+        if (target is null)
+            return await AgentStorageTransferEndpoints.RefuseAsync(auditor,
+                new AccessGrantRefusal(AccessGrantRefusalReason.LeaseConflict, AccessGrantOperation.ReplicaDeletion, identity.TenantId, identity.AgentId, null, null, replicaId),
+                Mutation(BackupMutationResult.Conflict), cancellationToken);
+        var connection = (await connections.FindAsync(target.StorageConnectionId, identity.TenantId, cancellationToken))?.Connection;
+        if (connection is null || connection.TenantId != identity.TenantId || connection.ProviderType != target.StorageProvider)
+            return await AgentStorageTransferEndpoints.RefuseAsync(auditor,
+                new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch, AccessGrantOperation.ReplicaDeletion, identity.TenantId, identity.AgentId, target.StorageConnectionId, null, replicaId),
+                Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The storage connection is not available." }), cancellationToken);
+        var grant = ScopedAccessGrant.Create(AccessGrantOperation.ReplicaDeletion, identity, connection, target.ObjectKey, null, replicaId, lease,
+            target.LeaseExpiresAt, DateTimeOffset.UtcNow);
+        return await AgentStorageTransferEndpoints.ResolveAccessResponseAsync(request, grant, secrets, driveFactory, auditor, cancellationToken);
     }
 
     private static async Task<IResult> CompleteDeletionAsync(Guid replicaId, DeleteReplicaCompletionRequest request, ICurrentAgent agent,
