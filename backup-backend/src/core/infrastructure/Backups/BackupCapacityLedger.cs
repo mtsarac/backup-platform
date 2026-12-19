@@ -87,29 +87,25 @@ internal static class BackupCapacityLedger
         if (!await HasHeadroomAsync(context, tenantId, agentId, limits, cancellationToken))
             return false;
         var none = Guid.Empty;
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
-            VALUES ('global', {none}, {none}, 0, now()),
-                   ('tenant', {tenantId.Value}, {none}, 0, now()),
-                   ('agent', {tenantId.Value}, {agentId.Value}, 0, now())
-            ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING
-            """, cancellationToken);
-        var global = await LockHeldAsync(context, BackupCapacityScopes.Global, none, none, cancellationToken);
-        var tenant = await LockHeldAsync(context, BackupCapacityScopes.Tenant, tenantId.Value, none, cancellationToken);
-        var agent = await LockHeldAsync(context, BackupCapacityScopes.Agent, tenantId.Value, agentId.Value, cancellationToken);
-        return global < limits.GlobalMaxConcurrentBackups
-            && tenant < limits.TenantLimit(tenantId)
-            && agent < limits.AgentMaxConcurrentBackups;
-    }
-
-    private static async Task<int> LockHeldAsync(PlatformDbContext context, string scope, Guid tenantId, Guid agentId, CancellationToken cancellationToken)
-    {
         var held = await context.Database.SqlQuery<int>($"""
+            WITH ensured AS (
+                INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+                VALUES ('global', {none}, {none}, 0, now()),
+                       ('tenant', {tenantId.Value}, {none}, 0, now()),
+                       ('agent', {tenantId.Value}, {agentId.Value}, 0, now())
+                ON CONFLICT ("Scope", "TenantId", "AgentId") DO NOTHING
+                RETURNING 1
+            )
             SELECT "Held" AS "Value" FROM backup_capacity_counters
-            WHERE "Scope" = {scope} AND "TenantId" = {tenantId} AND "AgentId" = {agentId}
+            WHERE ("Scope" = 'global' AND "TenantId" = {none} AND "AgentId" = {none})
+               OR ("Scope" = 'tenant' AND "TenantId" = {tenantId.Value} AND "AgentId" = {none})
+               OR ("Scope" = 'agent' AND "TenantId" = {tenantId.Value} AND "AgentId" = {agentId.Value})
+            ORDER BY CASE "Scope" WHEN 'global' THEN 0 WHEN 'tenant' THEN 1 ELSE 2 END
             FOR UPDATE
             """).ToListAsync(cancellationToken);
-        return held.Single();
+        return held[0] < limits.GlobalMaxConcurrentBackups
+            && held[1] < limits.TenantLimit(tenantId)
+            && held[2] < limits.AgentMaxConcurrentBackups;
     }
 
     private static async Task<bool> HasHeadroomAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId,
