@@ -21,7 +21,7 @@ public sealed class DownloadSession : ITenantOwned
             artifact.ChecksumAlgorithm != "sha256") throw new ArgumentException("The replica cannot be downloaded.");
         Id = id; TenantId = artifact.TenantId; ArtifactId = artifact.Id; ReplicaId = replica.Id; UserId = userId;
         Decrypted = decrypted; ShareId = shareId;
-        if (directAgentId == Guid.Empty || directAgentId is not null && !StorageProviderTypes.AgentExecuted(replica.StorageProvider))
+        if (directAgentId == Guid.Empty || directAgentId is not null && !StorageProviderTypes.AgentTransfer(replica.StorageProvider))
             throw new ArgumentException("A direct executor is only valid for external storage.");
         AgentId = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? replica.OwningAgentId : directAgentId;
         StorageProvider = replica.StorageProvider; StorageTarget = replica.StorageTarget; Key = replica.Key;

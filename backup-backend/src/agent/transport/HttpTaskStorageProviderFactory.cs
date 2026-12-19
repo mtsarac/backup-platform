@@ -485,6 +485,14 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 if (_targetProvider is not null) return _targetProvider;
                 var access = await FetchAccessAsync(cancellationToken).ConfigureAwait(false);
+                if (access.GetUrl is { Length: > 0 } getUrl && access.HeadUrl is { Length: > 0 } headUrl
+                    && Uri.TryCreate(getUrl, UriKind.Absolute, out var getUri) && Uri.TryCreate(headUrl, UriKind.Absolute, out var headUri))
+                {
+                    _targetProvider = new PresignedS3ReadProvider(http, getUri, headUri);
+                    return _targetProvider;
+                }
+                if (access.GetUrl is not null || access.HeadUrl is not null)
+                    throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage read grant is invalid.");
                 if (access.ProviderType == AgentStorageProviders.S3 && restoreOperationId is null && scopedAccessPath is null)
                 {
                     _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, attemptId, lease, connectionId);
@@ -629,6 +637,93 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 throw new StorageException(StorageFailureKind.NetworkUnavailable, "The storage service is unavailable.", exception);
             }
+        }
+    }
+
+    private sealed class PresignedS3ReadProvider(HttpClient http, Uri getUrl, Uri headUrl) : IStorageProvider
+    {
+        public StorageProviderId Id { get; } = new(AgentStorageProviders.S3);
+        public StorageTopology Topology => StorageTopology.AgentDirect;
+        public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read]);
+
+        public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
+            IProgress<long>? progress, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A read grant cannot write.");
+
+        public async Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
+            (await HeadAsync(cancellationToken).ConfigureAwait(false)).Exists;
+
+        public async Task<StorageObjectMetadata?> GetMetadataAsync(StorageObjectKey key, CancellationToken cancellationToken)
+        {
+            var head = await HeadAsync(cancellationToken).ConfigureAwait(false);
+            return head.Exists
+                ? new StorageObjectMetadata(new StorageLocation(Id, key), head.SizeBytes, null, head.Modified)
+                : null;
+        }
+
+        public async Task<StorageVerificationResult> VerifyAsync(StorageObjectKey key, StorageVerificationExpectation expected,
+            CancellationToken cancellationToken)
+        {
+            var location = new StorageLocation(Id, key);
+            var head = await HeadAsync(cancellationToken).ConfigureAwait(false);
+            if (!head.Exists) return new(location, StorageVerificationStatus.Missing, StorageVerificationMethod.SizeOnly, null, null);
+            return head.SizeBytes == expected.SizeBytes
+                ? new(location, StorageVerificationStatus.Verified, StorageVerificationMethod.SizeOnly, head.SizeBytes, null)
+                : new(location, StorageVerificationStatus.SizeMismatch, StorageVerificationMethod.SizeOnly, head.SizeBytes, null);
+        }
+
+        public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A read grant cannot delete.");
+
+        public async Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken)
+        {
+            var response = await SendAsync(new HttpRequestMessage(HttpMethod.Get, getUrl), cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                return new ResponseStream(stream, response);
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
+        }
+
+        public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore,
+            CancellationToken cancellationToken) =>
+            throw new StorageException(StorageFailureKind.NotSupported, "A read grant cannot enumerate.");
+
+        private async Task<(bool Exists, long SizeBytes, string? ETag, DateTimeOffset Modified)> HeadAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                using var response = await SendAsync(new HttpRequestMessage(HttpMethod.Head, headUrl), cancellationToken).ConfigureAwait(false);
+                return (true, response.Content.Headers.ContentLength ?? 0, response.Headers.ETag?.ToString(),
+                    response.Content.Headers.LastModified ?? DateTimeOffset.MinValue);
+            }
+            catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound)
+            {
+                return (false, 0, null, default);
+            }
+        }
+
+        private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            HttpResponseMessage response;
+            try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false); }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            { throw new StorageException(StorageFailureKind.NetworkUnavailable, "The storage target is unreachable.", exception); }
+            if (response.IsSuccessStatusCode) return response;
+            var status = response.StatusCode;
+            response.Dispose();
+            throw new StorageException(status switch
+            {
+                HttpStatusCode.NotFound => StorageFailureKind.NotFound,
+                HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized => StorageFailureKind.AccessDenied,
+                HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError => StorageFailureKind.NetworkUnavailable,
+                _ => StorageFailureKind.Io
+            }, "The storage target refused the read.");
         }
     }
 

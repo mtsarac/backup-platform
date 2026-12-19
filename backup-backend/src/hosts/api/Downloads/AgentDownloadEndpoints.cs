@@ -90,7 +90,7 @@ public static class AgentDownloadEndpoints
         var identity = agent.Identity!;
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease)) return Rejected();
         var session = await source.GetFencedAsync(identity, sessionId, lease, cancellationToken);
-        if (session is null || !StorageProviderTypes.AgentExecuted(session.StorageProvider))
+        if (session is null || !StorageProviderTypes.AgentTransfer(session.StorageProvider))
             return await AgentStorageTransferEndpoints.RefuseAsync(auditor,
                 new AccessGrantRefusal(AccessGrantRefusalReason.LeaseConflict, AccessGrantOperation.Download, identity.TenantId, identity.AgentId, null, null, sessionId),
                 Rejected(), cancellationToken);

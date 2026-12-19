@@ -80,9 +80,9 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         artifact ??= await store.GetArtifactAsync(tenantId, artifactId, cancellationToken);
         if (artifact is null) return null;
         var replica = artifact.Replicas.Single(item => item.Id == selected.ReplicaId);
-        var external = StorageProviderTypes.AgentExecuted(replica.StorageProvider);
-        var directAgent = external ? await agentSource.SelectAgentAsync(tenantId, replica, cancellationToken) : null;
-        if (external && directAgent is null) return await RefuseAsync("DirectPathUnavailable");
+        var directProvider = StorageProviderTypes.AgentTransfer(replica.StorageProvider);
+        var directAgent = directProvider ? await agentSource.SelectAgentAsync(tenantId, replica, cancellationToken) : null;
+        if (directProvider && directAgent is null) return await RefuseAsync("DirectPathUnavailable");
         var extension = availability.Engine switch { DatabaseEngines.PostgreSql => "dump", DatabaseEngines.MsSql => "bak", DatabaseEngines.FileSystem => "zip", _ => "bin" };
         var filename = $"backup-{artifactId:N}.{extension}" + (availability.Format == BackupArtifact.BpeFormat && !decrypt ? ".bpe" : string.Empty);
         var session = await store.CreateAsync(new DownloadCreateCommand(tenantId, artifactId, selected.ReplicaId, userId, filename, time.GetUtcNow(), SessionLifetime,
@@ -197,7 +197,7 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
         if (replica.TenantId != artifact.TenantId || replica.ArtifactId != artifact.Id || replica.Status != BackupReplicaStatus.Available ||
             replica.VerificationState != "Verified" || replica.Checksum != artifact.ArtifactChecksum || replica.SizeBytes != artifact.SizeBytes ||
             artifact.ChecksumAlgorithm != "sha256") return "replica_unavailable";
-        if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent || StorageProviderTypes.AgentExecuted(replica.StorageProvider))
+        if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent || StorageProviderTypes.AgentTransfer(replica.StorageProvider))
             return await agentSource.GetUnavailableReasonAsync(artifact.TenantId, replica, cancellationToken);
         var provider = storage.Resolve(artifact.TenantId, replica.StorageProvider, replica.StorageTarget);
         if (provider is null) return "storage_not_configured";
