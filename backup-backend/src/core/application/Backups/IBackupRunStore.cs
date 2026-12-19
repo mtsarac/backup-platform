@@ -90,4 +90,5 @@ public interface IBackupRunPlatformStore
     Task<int> ExpireStaleAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task<IReadOnlyList<BackupRetryStarted>> StartDueRetriesAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
     Task<IReadOnlyList<BackupRetryStarted>> ResumeDueNetworkPausesAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
+    Task ReconcileCapacityAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }

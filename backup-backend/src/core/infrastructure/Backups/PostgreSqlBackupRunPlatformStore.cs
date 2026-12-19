@@ -225,6 +225,8 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         }, cancellationToken);
         return mutation == BackupMutationResult.Accepted ? result : null;
     }
+    public Task ReconcileCapacityAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        BackupCapacityLedger.ReconcileAsync(options, now, cancellationToken);
     public async Task<int> ExpireStaleAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var scan = PlatformOperationsDbContext.Create(options);

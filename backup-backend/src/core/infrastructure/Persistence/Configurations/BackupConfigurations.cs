@@ -177,7 +177,6 @@ internal sealed class BackupAttemptConfiguration : IEntityTypeConfiguration<Back
             table.HasCheckConstraint("ck_backup_attempt_terminal", "(\"Status\" IN (4,5,6,7)) = (\"CompletedAt\" IS NOT NULL)");
             table.HasCheckConstraint("ck_backup_attempt_started", "\"Status\" <> 3 OR \"StartedAt\" IS NOT NULL");
         });
-        builder.Ignore(attempt => attempt.IsTerminal);
         builder.Property(attempt => attempt.SoftwareVersion).HasMaxLength(64);
         builder.Property(attempt => attempt.ProtocolVersion).HasMaxLength(32);
         builder.Property(attempt => attempt.Platform).HasMaxLength(32);
@@ -196,6 +195,42 @@ internal sealed class BackupAttemptConfiguration : IEntityTypeConfiguration<Back
         builder.HasIndex(attempt => attempt.LeaseToken).IsUnique().HasFilter("\"LeaseToken\" IS NOT NULL");
         builder.HasIndex(attempt => new { attempt.Status, attempt.LeaseExpiresAt });
         builder.HasIndex(attempt => new { attempt.TenantId, attempt.AgentId, attempt.EligibleAt }).HasFilter("\"Status\" = 1");
+    }
+
+}
+internal sealed class BackupCapacityCounterConfiguration : IEntityTypeConfiguration<BackupCapacityCounter>
+{
+    public void Configure(EntityTypeBuilder<BackupCapacityCounter> builder)
+    {
+        builder.ToTable("backup_capacity_counters", table =>
+        {
+            table.HasCheckConstraint("ck_backup_capacity_counters_scope",
+                "(\"Scope\" = 'global' AND \"TenantId\" = '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" = '00000000-0000-0000-0000-000000000000'::uuid) " +
+                "OR (\"Scope\" = 'tenant' AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" = '00000000-0000-0000-0000-000000000000'::uuid) " +
+                "OR (\"Scope\" = 'agent' AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
+            table.HasCheckConstraint("ck_backup_capacity_counters_held", "\"Held\" >= 0");
+        });
+        builder.HasKey(counter => new { counter.Scope, counter.TenantId, counter.AgentId });
+        builder.Property(counter => counter.Scope).HasMaxLength(16).IsRequired();
+        builder.Property(counter => counter.Held).IsRequired();
+        builder.Property(counter => counter.UpdatedAt).IsRequired();
+    }
+
+}
+internal sealed class BackupCapacityReservationConfiguration : IEntityTypeConfiguration<BackupCapacityReservation>
+{
+    public void Configure(EntityTypeBuilder<BackupCapacityReservation> builder)
+    {
+        builder.ToTable("backup_capacity_reservations", table =>
+            table.HasCheckConstraint("ck_backup_capacity_reservations_ids",
+                "\"AttemptId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid"));
+        builder.HasKey(reservation => reservation.AttemptId);
+        builder.Property(reservation => reservation.TenantId).HasConversion<TenantIdConverter>().IsRequired();
+        BackupMapping.Agent(builder);
+        builder.Property(reservation => reservation.ReservedAt).IsRequired();
+        builder.HasOne<BackupRunAttempt>().WithMany().HasForeignKey(reservation => new { reservation.AttemptId, reservation.TenantId })
+            .HasPrincipalKey(attempt => new { attempt.Id, attempt.TenantId }).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(reservation => new { reservation.TenantId, reservation.AgentId });
     }
 }
 
