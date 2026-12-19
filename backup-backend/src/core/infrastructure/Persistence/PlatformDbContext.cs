@@ -88,6 +88,8 @@ public class PlatformDbContext : DbContext
     public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
     public DbSet<BackupRunAttempt> BackupRunAttempts => Set<BackupRunAttempt>();
     public DbSet<BackupArtifact> BackupArtifacts => Set<BackupArtifact>();
+    public DbSet<BackupCapacityCounter> BackupCapacityCounters => Set<BackupCapacityCounter>();
+    public DbSet<BackupCapacityReservation> BackupCapacityReservations => Set<BackupCapacityReservation>();
     public DbSet<BackupDeletionRecord> BackupDeletionRecords => Set<BackupDeletionRecord>();
     public DbSet<BackupReplica> BackupReplicas => Set<BackupReplica>();
     public DbSet<BackupDestinationOutcome> BackupDestinationOutcomes => Set<BackupDestinationOutcome>();
@@ -194,6 +196,8 @@ public class PlatformDbContext : DbContext
         modelBuilder.Entity<UserNotification>().HasQueryFilter(_ => IsPlatformOperations);
         modelBuilder.Entity<BackupDeletionRecord>().HasQueryFilter(record =>
             IsPlatformOperations || (CurrentTenantId != null && record.TenantId == CurrentTenantGuid));
+        modelBuilder.Entity<BackupCapacityCounter>().HasQueryFilter(counter =>
+            IsPlatformOperations || (CurrentTenantId != null && counter.TenantId == CurrentTenantGuid));
         var configureFilter = typeof(PlatformDbContext).GetMethod(nameof(ConfigureTenantFilter), BindingFlags.Instance | BindingFlags.NonPublic)!;
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

@@ -373,5 +373,6 @@ public sealed class ArtifactEncryptionPolicyTests
         public Task<int> ExpireStaleAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<BackupRetryStarted>> StartDueRetriesAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<BackupRetryStarted>> ResumeDueNetworkPausesAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task ReconcileCapacityAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

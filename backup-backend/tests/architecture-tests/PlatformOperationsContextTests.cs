@@ -10,6 +10,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Agents/PostgreSqlAgentRegistryStore.cs",
         "core/infrastructure/Agents/PostgreSqlPlatformAgentSettingsStore.cs",
         "core/infrastructure/Agents/PostgreSqlPlatformAgentStore.cs",
+        "core/infrastructure/Backups/BackupCapacityLedger.cs",
         "core/infrastructure/Backups/BackupTransferLease.cs",
         "core/infrastructure/Backups/PostgreSqlAgentReplicaDeletionStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupHealthPlatformStore.cs",

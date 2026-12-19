@@ -587,6 +587,60 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupCapacityCounter", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Held")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Scope", "TenantId", "AgentId");
+
+                    b.ToTable("backup_capacity_counters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_backup_capacity_counters_held", "\"Held\" >= 0");
+
+                            t.HasCheckConstraint("ck_backup_capacity_counters_scope", "(\"Scope\" = 'global' AND \"TenantId\" = '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" = '00000000-0000-0000-0000-000000000000'::uuid) OR (\"Scope\" = 'tenant' AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" = '00000000-0000-0000-0000-000000000000'::uuid) OR (\"Scope\" = 'agent' AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
+                        });
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupCapacityReservation", b =>
+                {
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ReservedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AttemptId");
+
+                    b.HasIndex("AttemptId", "TenantId");
+
+                    b.HasIndex("TenantId", "AgentId");
+
+                    b.ToTable("backup_capacity_reservations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_backup_capacity_reservations_ids", "\"AttemptId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"AgentId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupDeletionRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5090,6 +5144,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AttemptId", "TenantId")
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupCapacityReservation", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Backups.BackupRunAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

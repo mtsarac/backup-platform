@@ -20,7 +20,7 @@ public sealed class BaselineMigrationIntegrationTests(PostgreSqlFixture fixture)
     public async Task TheBaselineCarriesTheObjectsTheModelCannotExpress()
     {
         await using var context = fixture.CreateMigrationContext();
-        Assert.Equal(15L, await context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'trg\\_%'").SingleAsync());
+        Assert.Equal(17L, await context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'trg\\_%'").SingleAsync());
         Assert.Equal(1L, await context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM quota_policies WHERE \"IsDefault\"").SingleAsync());
         Assert.Equal(6L, await context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM plans").SingleAsync());
         Assert.Equal(1L, await context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM information_schema.schemata WHERE schema_name = 'quartz'").SingleAsync());

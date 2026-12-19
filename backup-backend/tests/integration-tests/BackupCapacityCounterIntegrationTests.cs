@@ -1,0 +1,266 @@
+using BackupPlatform.Application.Backups;
+using BackupPlatform.Domain.Backups;
+using Npgsql;
+using static BackupPlatform.IntegrationTests.BackupStoreHarness;
+
+namespace BackupPlatform.IntegrationTests;
+
+public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
+{
+    private readonly BackupStoreHarness _kit = new(fixture);
+
+    [Fact]
+    public async Task ClaimRenewalAndCompletionAccountEveryScope()
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var store = _kit.Store(Limits(agent: 1));
+        await _kit.StartRunAsync(store, job, "accounting", T0);
+
+        var claim = (await ClaimAsync(store, agent, T0))!;
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+        Assert.True(await MarkerAsync(fixture, claim.Attempt.Id));
+
+        Assert.NotNull(await store.RenewLeaseAsync(Command(claim, T0.AddSeconds(1)), Lease, default));
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+
+        await StartAttemptAsync(store, claim, T0.AddSeconds(2));
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+
+        await CompleteAsync(store, claim, Failed("PreCheckFailed"), T0.AddSeconds(3));
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+        Assert.False(await MarkerAsync(fixture, claim.Attempt.Id));
+
+        Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(Command(claim, T0.AddSeconds(3)), Failed("PreCheckFailed"), default));
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+    }
+
+    [Theory]
+    [InlineData("Succeeded")]
+    [InlineData("Failed")]
+    [InlineData("Cancelled")]
+    [InlineData("AgentLost")]
+    public async Task EveryTerminalEndingReleasesTheHoldExactlyOnce(string ending)
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var store = _kit.Store(Limits(agent: 1));
+        var run = await _kit.StartRunAsync(store, job, "ending", T0);
+        var claim = (await ClaimAsync(store, agent, T0))!;
+        await StartAttemptAsync(store, claim, T0);
+        var at = T0.AddSeconds(30);
+
+        switch (ending)
+        {
+            case "Succeeded":
+                await CompleteAsync(store, claim, Success(at), at);
+                break;
+            case "Failed":
+                await CompleteAsync(store, claim, Failed("PreCheckFailed"), at);
+                break;
+            case "Cancelled":
+                await store.RequestCancellationAsync(agent.TenantId, run.Id, T0.AddSeconds(10), default);
+                await CompleteAsync(store, claim, Cancelled(), at);
+                break;
+            default:
+                await store.ExpireStaleAsync(T0 + Lease, default);
+                break;
+        }
+
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+        Assert.False(await MarkerAsync(fixture, claim.Attempt.Id));
+        await _kit.StartRunAsync(store, job, "next", at);
+        var next = (await ClaimAsync(store, agent, at))!;
+        await CompleteAsync(store, next, Failed("PreCheckFailed"), at);
+    }
+
+    [Fact]
+    public async Task ExpiredLeaseStaysHeldUntilItExpiresThenReleasesBeforeCleanup()
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var store = _kit.Store(Limits(agent: 1));
+        var run = await _kit.StartRunAsync(store, job, "expiry", T0);
+        var claim = (await ClaimAsync(store, agent, T0))!;
+        await StartAttemptAsync(store, claim, T0);
+
+        await store.ReconcileCapacityAsync(T0 + Lease - TimeSpan.FromSeconds(1), default);
+        Assert.True(await MarkerAsync(fixture, claim.Attempt.Id));
+        Assert.Equal(1, (await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value)).Agent);
+
+        await store.ReconcileCapacityAsync(T0 + Lease, default);
+        Assert.False(await MarkerAsync(fixture, claim.Attempt.Id));
+        Assert.Equal(0, (await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value)).Agent);
+        Assert.Equal(BackupStatus.Running, (await store.GetRunAsync(agent.TenantId, run.Id, default))!.CurrentAttempt.Status);
+
+        Assert.Equal(1, await store.ExpireStaleAsync(T0 + Lease, default));
+        Assert.Equal(BackupStatus.AgentLost, (await store.GetRunAsync(agent.TenantId, run.Id, default))!.CurrentAttempt.Status);
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+    }
+
+    [Fact]
+    public async Task RetryStartsANewHoldWithoutDoubleCounting()
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var store = _kit.Store(Limits(agent: 1));
+        await _kit.StartRunAsync(store, job, "retry", T0);
+        var first = (await ClaimAsync(store, agent, T0))!;
+        await StartAttemptAsync(store, first, T0);
+        await CompleteAsync(store, first, Failed("OperationTimedOut"), T0.AddSeconds(5));
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+
+        Assert.Contains(await store.StartDueRetriesAsync(T0.AddMinutes(10), 500, default), started => started.RunId == first.Run.Id);
+        var second = (await ClaimAsync(store, agent, T0.AddMinutes(10)))!;
+        Assert.Equal(2, second.Attempt.Number);
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+
+        await CompleteAsync(store, second, Failed("PreCheckFailed"), T0.AddMinutes(10));
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+    }
+
+    [Fact]
+    public async Task ReconcilerRepairsACorruptedCounterAndMarker()
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var store = _kit.Store(Limits(agent: 1));
+        await _kit.StartRunAsync(store, job, "repair", T0);
+        var claim = (await ClaimAsync(store, agent, T0))!;
+
+        await ExecuteRuntimeAsync($"UPDATE backup_capacity_counters SET \"Held\" = 42 WHERE \"Scope\" = 'agent' AND \"TenantId\" = '{agent.TenantId.Value}' AND \"AgentId\" = '{agent.AgentId.Value}'");
+        await store.ReconcileCapacityAsync(T0, default);
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+
+        await ExecuteRuntimeAsync($"DELETE FROM backup_capacity_reservations WHERE \"AttemptId\" = '{claim.Attempt.Id}'");
+        Assert.Equal(new Held(0, 0, 0), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+
+        await store.ReconcileCapacityAsync(T0, default);
+        Assert.True(await MarkerAsync(fixture, claim.Attempt.Id));
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(fixture, agent.TenantId.Value, agent.AgentId.Value));
+        await CompleteAsync(store, claim, Failed("PreCheckFailed"), T0);
+    }
+
+    [Fact]
+    public async Task DirectSqlLeaseTransitionsAccountAndRollBackTogether()
+    {
+        var agent = await _kit.AddAgentAsync();
+        var job = await _kit.AddJobAsync(agent);
+        var run = await _kit.StartRunAsync(_kit.Store(), job, "direct", T0);
+        var attemptId = run.CurrentAttempt.Id;
+        var token = Guid.NewGuid();
+        var expires = T0 + Lease;
+
+        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using (var transaction = await connection.BeginTransactionAsync())
+        {
+            await ExecuteAsync(connection, $"UPDATE backup_run_attempts SET \"Status\" = 2, \"LeaseToken\" = '{token}', \"LeaseExpiresAt\" = '{expires:O}' WHERE \"Id\" = '{attemptId}'", transaction);
+            Assert.Equal(1, (await HeldAsync(connection, transaction, agent.TenantId.Value, agent.AgentId.Value)).Agent);
+            await transaction.RollbackAsync();
+        }
+        Assert.Equal(0, (await HeldAsync(connection, null, agent.TenantId.Value, agent.AgentId.Value)).Agent);
+        Assert.False(await MarkerAsync(connection, attemptId));
+
+        await ExecuteAsync(connection, $"UPDATE backup_run_attempts SET \"Status\" = 2, \"LeaseToken\" = '{token}', \"LeaseExpiresAt\" = '{expires:O}' WHERE \"Id\" = '{attemptId}'");
+        Assert.Equal(1, (await HeldAsync(connection, null, agent.TenantId.Value, agent.AgentId.Value)).Agent);
+
+        await ExecuteAsync(connection, $"UPDATE backup_run_attempts SET \"Status\" = 5, \"TerminalReason\" = 'PreCheckFailed', \"CompletedAt\" = '{T0.AddSeconds(20):O}' WHERE \"Id\" = '{attemptId}'");
+        Assert.Equal(0, (await HeldAsync(connection, null, agent.TenantId.Value, agent.AgentId.Value)).Agent);
+    }
+
+    [Fact]
+    public async Task ReconciliationWhileClaimsRunKeepsCountersEqualToTheAttempts()
+    {
+        await WithIsolatedDatabaseAsync(async kit =>
+        {
+            var limits = Limits(agent: 1, tenant: 2, global: 3);
+            var agents = new List<StoreAgent>();
+            for (var tenant = 0; tenant < 3; tenant++)
+            {
+                var tenantId = await kit.AddTenantAsync();
+                for (var agent = 0; agent < 2; agent++)
+                {
+                    var slot = new StoreAgent(tenantId, await kit.AddAgentToAsync(tenantId));
+                    agents.Add(slot);
+                    await BacklogAsync(kit, slot, 4);
+                }
+            }
+
+            var reconciling = Task.Run(async () =>
+            {
+                for (var round = 0; round < 20; round++) await kit.Store(limits).ReconcileCapacityAsync(T0, default);
+            });
+            var claims = (await Task.WhenAll(agents.SelectMany(agent => Enumerable.Range(0, 4)
+                .Select(_ => Task.Run(() => ClaimAsync(kit.Store(limits), agent, T0)))))).OfType<BackupClaim>().ToList();
+            await reconciling;
+
+            await kit.Store(limits).ReconcileCapacityAsync(T0, default);
+            Assert.Equal(3, claims.Count);
+            await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("SELECT (SELECT \"Held\" FROM backup_capacity_counters WHERE \"Scope\" = 'global'), (SELECT count(*) FROM backup_run_attempts WHERE \"Status\" IN (2, 3))", connection);
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(reader.GetInt64(1), reader.GetInt32(0));
+        });
+    }
+
+    private static async Task BacklogAsync(BackupStoreHarness kit, StoreAgent agent, int runs)
+    {
+        var store = kit.Store();
+        var job = await kit.AddJobAsync(agent);
+        for (var i = 0; i < runs; i++) await kit.StartRunAsync(store, job, $"run-{i}", T0.AddSeconds(i));
+    }
+
+    private async Task ExecuteRuntimeAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync();
+        await ExecuteAsync(connection, sql);
+    }
+
+    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, NpgsqlTransaction? transaction = null)
+    {
+        await using var command = new NpgsqlCommand(sql, connection) { Transaction = transaction };
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<bool> MarkerAsync(PostgreSqlFixture database, Guid attemptId)
+    {
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
+        await connection.OpenAsync();
+        return await MarkerAsync(connection, attemptId);
+    }
+
+    private static async Task<bool> MarkerAsync(NpgsqlConnection connection, Guid attemptId)
+    {
+        await using var command = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM backup_capacity_reservations WHERE \"AttemptId\" = @id)", connection);
+        command.Parameters.AddWithValue("id", attemptId);
+        return (bool)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task<Held> HeldAsync(PostgreSqlFixture database, Guid tenantId, Guid agentId)
+    {
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
+        await connection.OpenAsync();
+        return await HeldAsync(connection, null, tenantId, agentId);
+    }
+
+    private static async Task<Held> HeldAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid tenantId, Guid agentId)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT (SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'global' AND "TenantId" = @none AND "AgentId" = @none),
+                   (SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'tenant' AND "TenantId" = @tenant AND "AgentId" = @none),
+                   (SELECT "Held" FROM backup_capacity_counters WHERE "Scope" = 'agent' AND "TenantId" = @tenant AND "AgentId" = @agent)
+            """, connection) { Transaction = transaction };
+        command.Parameters.AddWithValue("none", Guid.Empty);
+        command.Parameters.AddWithValue("tenant", tenantId);
+        command.Parameters.AddWithValue("agent", agentId);
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        return new Held(reader.IsDBNull(0) ? 0 : reader.GetInt32(0), reader.IsDBNull(1) ? 0 : reader.GetInt32(1), reader.IsDBNull(2) ? 0 : reader.GetInt32(2));
+    }
+
+    private sealed record Held(int Global, int Tenant, int Agent);
+}

@@ -23,6 +23,7 @@ internal static class BackupClaimProcess
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({ClaimLockKey})", cancellationToken);
         if (!await ClaimAgentGate.AllowsAsync(context, tenantId, agentId, cancellationToken)) return null;
         await ClaimHeldLeases.ExpireAsync(context, tenantId, agentId, now, jitter, cancellationToken);
+        await BackupCapacityLedger.ReleaseExpiredAsync(context, now, cancellationToken);
         if (await ClaimRestoreExclusion.AppliesAsync(context, tenantId, agentId, now, cancellationToken)
             || !await ClaimCapacity.HasRoomAsync(context, tenantId, agentId, limits, now, cancellationToken))
         {

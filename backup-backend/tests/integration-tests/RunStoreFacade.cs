@@ -41,4 +41,5 @@ internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options
     public Task<int> ExpireStaleAsync(DateTimeOffset now, CancellationToken cancellationToken) => _platform.ExpireStaleAsync(now, cancellationToken);
     public Task<IReadOnlyList<BackupRetryStarted>> StartDueRetriesAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => _platform.StartDueRetriesAsync(now, limit, cancellationToken);
     public Task<IReadOnlyList<BackupRetryStarted>> ResumeDueNetworkPausesAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => _platform.ResumeDueNetworkPausesAsync(now, limit, cancellationToken);
+    public Task ReconcileCapacityAsync(DateTimeOffset now, CancellationToken cancellationToken) => _platform.ReconcileCapacityAsync(now, cancellationToken);
 }
