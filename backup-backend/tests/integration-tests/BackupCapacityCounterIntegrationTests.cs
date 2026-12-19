@@ -206,6 +206,84 @@ public sealed class BackupCapacityCounterIntegrationTests(PostgreSqlFixture fixt
         });
     }
 
+    [Fact]
+    public Task AdmissionWaitsOnTheTenantCounterAndReservesAfterItIsReleased() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var agent = await kit.AddAgentAsync();
+        var job = await kit.AddJobAsync(agent);
+        var store = kit.Store(Limits(agent: 1));
+        await kit.StartRunAsync(store, job, "counter-wait", T0);
+
+        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await ExecuteAsync(connection, $"""
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('tenant', '{agent.TenantId.Value}', '{Guid.Empty}', 0, now()) ON CONFLICT DO NOTHING
+            """, transaction);
+        await ExecuteAsync(connection, $"""
+            SELECT 1 FROM backup_capacity_counters
+            WHERE "Scope" = 'tenant' AND "TenantId" = '{agent.TenantId.Value}' AND "AgentId" = '{Guid.Empty}' FOR UPDATE
+            """, transaction);
+
+        var claim = Task.Run(() => ClaimAsync(store, agent, T0));
+        try
+        {
+            await WaitUntilBlockedByAsync(kit.Database.ConnectionString, "backup_capacity_counters");
+            Assert.False(claim.IsCompleted);
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+            await claim.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    });
+
+    [Fact]
+    public Task ExpiredUncleanedAttemptFreesTheGlobalFinalSlotForAnotherTenant() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var holder = await kit.AddAgentAsync();
+        var holderJob = await kit.AddJobAsync(holder);
+        var waiting = await kit.AddAgentAsync();
+        var waitingJob = await kit.AddJobAsync(waiting);
+        var store = kit.Store(Limits(agent: 1, tenant: 1, global: 1));
+        await kit.StartRunAsync(store, holderJob, "holder", T0);
+        await kit.StartRunAsync(store, waitingJob, "waiting", T0);
+
+        var held = (await ClaimAsync(store, holder, T0))!;
+        Assert.Null(await ClaimAsync(store, waiting, T0.AddSeconds(1)));
+        Assert.Equal(new Held(1, 1, 1), await HeldAsync(kit.Database, held.Run.TenantId.Value, held.Run.AgentId.Value));
+        Assert.NotNull(await ClaimAsync(store, waiting, T0 + Lease));
+    });
+
+    [Fact]
+    public Task NoCapacityLockIsTakenWhenNoCandidateIsEligible() => WithIsolatedDatabaseAsync(async kit =>
+    {
+        var agent = await kit.AddAgentAsync();
+        var store = kit.Store(Limits(agent: 1));
+
+        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await ExecuteAsync(connection, $"""
+            INSERT INTO backup_capacity_counters ("Scope", "TenantId", "AgentId", "Held", "UpdatedAt")
+            VALUES ('tenant', '{agent.TenantId.Value}', '{Guid.Empty}', 0, now()) ON CONFLICT DO NOTHING
+            """, transaction);
+        await ExecuteAsync(connection, $"""
+            SELECT 1 FROM backup_capacity_counters
+            WHERE "Scope" = 'tenant' AND "TenantId" = '{agent.TenantId.Value}' AND "AgentId" = '{Guid.Empty}' FOR UPDATE
+            """, transaction);
+
+        try
+        {
+            Assert.Null(await ClaimAsync(store, agent, T0).WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            await transaction.RollbackAsync();
+        }
+    });
+
     private static async Task BacklogAsync(BackupStoreHarness kit, StoreAgent agent, int runs)
     {
         var store = kit.Store();

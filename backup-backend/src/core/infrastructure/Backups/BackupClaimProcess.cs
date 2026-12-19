@@ -15,23 +15,27 @@ namespace BackupPlatform.Infrastructure.Backups;
 
 internal static class BackupClaimProcess
 {
-    private const long ClaimLockKey = 0x4250_434C_4149_4D01;
+    private static string ClaimLockName(TenantId tenantId) => "backup-claim:" + tenantId.Value.ToString("N");
 
     internal static async Task<BackupClaim?> RunAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupExecutionOptions limits,
         TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, Func<double> jitter, CancellationToken cancellationToken)
     {
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({ClaimLockKey})", cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({ClaimLockName(tenantId)}, 0))", cancellationToken);
         if (!await ClaimAgentGate.AllowsAsync(context, tenantId, agentId, cancellationToken)) return null;
         await ClaimHeldLeases.ExpireAsync(context, tenantId, agentId, now, jitter, cancellationToken);
-        await BackupCapacityLedger.ReleaseExpiredAsync(context, now, cancellationToken);
-        if (await ClaimRestoreExclusion.AppliesAsync(context, tenantId, agentId, now, cancellationToken)
-            || !await ClaimCapacity.HasRoomAsync(context, tenantId, agentId, limits, now, cancellationToken))
+        if (await ClaimRestoreExclusion.AppliesAsync(context, tenantId, agentId, now, cancellationToken))
         {
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
         var candidate = await ClaimCandidates.SelectAsync(context, tenantId, agentId, now, cancellationToken);
         if (candidate is null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+        await BackupCapacityLedger.ReleaseExpiredAsync(context, now, cancellationToken);
+        if (!await BackupCapacityLedger.TryAdmitAsync(context, tenantId, agentId, limits, cancellationToken))
         {
             await transaction.CommitAsync(cancellationToken);
             return null;
@@ -76,20 +80,6 @@ internal static class ClaimRestoreExclusion
     internal static Task<bool> AppliesAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, DateTimeOffset now, CancellationToken cancellationToken) =>
         context.RestoreAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId &&
             (attempt.Status == RestoreStatus.Leased || attempt.Status == RestoreStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken);
-}
-
-internal static class ClaimCapacity
-{
-    internal static async Task<bool> HasRoomAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, BackupExecutionOptions limits,
-        DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var live = await context.BackupRunAttempts.AsNoTracking()
-            .Where(attempt => (attempt.Status == BackupStatus.Leased || attempt.Status == BackupStatus.Running) && attempt.LeaseExpiresAt > now)
-            .Select(attempt => new { attempt.TenantId, attempt.AgentId }).ToListAsync(cancellationToken);
-        return live.Count < limits.GlobalMaxConcurrentBackups
-            && live.Count(slot => slot.TenantId == tenantId) < limits.TenantLimit(tenantId)
-            && live.Count(slot => slot.TenantId == tenantId && slot.AgentId == agentId) < limits.AgentMaxConcurrentBackups;
-    }
 }
 
 internal sealed record ClaimCandidate(BackupRun Run, long? MaxArtifactBytes);

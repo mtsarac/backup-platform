@@ -181,6 +181,24 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         return slots;
     }
 
+    public static async Task WaitUntilBlockedByAsync(string connectionString, string queryFragment)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var command = new NpgsqlCommand("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE wait_event_type = 'Lock' AND query LIKE @fragment
+                """, connection);
+            command.Parameters.AddWithValue("fragment", $"%{queryFragment}%");
+            if ((long)(await command.ExecuteScalarAsync())! > 0) return;
+            await Task.Delay(10);
+        }
+        throw new TimeoutException($"No backend waited on a query containing {queryFragment}.");
+    }
+
     public async Task<int> CountRunsAsync(Guid jobId)
     {
         await using var context = Database.CreatePlatformContext();
