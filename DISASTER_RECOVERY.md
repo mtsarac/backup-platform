@@ -17,7 +17,8 @@ Only the public key goes onto the platform, as `Encryption:PlatformRecoveryPubli
 
 Share files use the qualified SecretSharingDotNet format behind a `BPSHARE2:` version marker. A kit written by an
 earlier release (`BPSHARE1:`) is deliberately not readable: keep that kit and its matching old `bp-recovery` binary
-until every artifact sealed to its key is retired, and regenerate a new kit for this release.
+until every artifact sealed to its key is retired, and regenerate a new kit for this release. The reset procedure is
+below.
 
 Every encrypted artifact header names its recipients by key id. A backup can carry up to three:
 
@@ -48,6 +49,32 @@ docker compose exec api rm -f /app/recovery-kit/recovery-share-*.bpshare
 For a production deployment prefix both commands with
 `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod` (or use the Traefik compose file). Hand each
 share to a different custodian and keep `recovery-public.pem` where the platform reads it.
+
+## Deliberate recovery kit reset
+
+The `BPSHARE2:` format is a deliberate reset, not a migration. The platform has no reader for `BPSHARE1:` shares, no
+compatibility code and no automatic conversion: an old share file is refused explicitly instead of being misread.
+Shares minted for a new RSA key also cannot recover artifacts sealed to the old key, because every artifact header
+names its recipients by key id.
+
+The reset is a procedure, not an upgrade step:
+
+1. On an isolated machine, generate the new kit with `bp-recovery generate --out-dir new-kit` and distribute the new
+   shares.
+2. Install `recovery-public.pem` where the platform reads it and, when the key version is recorded, increment
+   `Encryption__PlatformRecoveryKeyVersion`.
+3. Drill the new kit with `bp-recovery verify` against a newly written artifact.
+
+Preproduction data is disposable, so a preproduction install can reset and discard the old kit with no further work.
+
+For any artifact you retain, keep its matching old kit and the old `bp-recovery` executable that reads those shares
+until the artifact is retired: restored, re-backed up under the new key, or deleted. The new release ships a new
+`bp-recovery` that refuses old shares, so copy the old executable aside before upgrading. Owner approval is required
+before resetting any retained data, including the old shares, the old kit or the artifacts they open.
+
+Bootstrap keeps its existing behavior: it creates a kit only when neither a key nor a kit exists, writes share files
+owner-only, and returns early when a key is configured or a kit is already present. An externally configured
+`Encryption__PlatformRecoveryPublicKeyPem` wins over the kit directory.
 
 ## Keep in the recovery kit
 

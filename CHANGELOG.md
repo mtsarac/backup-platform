@@ -8,7 +8,8 @@ The format is based on Keep a Changelog.
 
 ### Changed
 - recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format
-- recovery: old `BPSHARE1:` share files are refused explicitly; regenerate the kit after upgrading
+- recovery: old `BPSHARE1:` share files are refused explicitly; the kit reset is procedural, with no migration or old reader
+- recovery: keep the matching old kit and `bp-recovery` executable for a retained artifact until it is retired, and get owner approval before resetting retained data
 
 ### Added
 - storage: central storage is tested on setup and periodically, with retry
