@@ -6,13 +6,16 @@ import type { Column } from '@/components/data/data-list'
 import { Button } from '@/components/ui/button'
 import { CheckField } from '@/components/ui/check-field'
 import { Section } from '@/components/ui/section'
-import { TextInput } from '@/components/ui/text-input'
+import { DateRangeFilter } from '@/features/lists/date-range-filter'
+import { dayEndInstant, dayStartInstant } from '@/features/lists/day-range'
+import { useListState } from '@/features/lists/use-list-state'
 import { apiRequest, tenantPath } from '@/lib/api/client'
 import { formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 
 type LogEntry = { id: string; timestamp: string; code: string; message: string; level: string; agentId: string; jobId: string | null; runId: string | null }
 type Scope = { tenantId: string; agentId?: string; jobId?: string; runId?: string }
+const listConfig = { filters: { from: 'date', to: 'date' }, sort: { first: { timestamp: 'desc' }, default: { key: 'timestamp', dir: 'desc' } } } as const
 
 export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
   useLanguage()
@@ -22,10 +25,11 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
     { key: 'code', header: tx('Bileşen'), sortable: true, render: entry => entry.code.split('.')[0] },
     { key: 'message', header: tx('Mesaj'), wrap: true, sortable: true, render: entry => entry.message },
   ]
+  const state = useListState(listConfig)
+  const from = state.filters.from
+  const to = state.filters.to
   const [level, setLevel] = useState('')
   const [text, setText] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
   const [tail, setTail] = useState(false)
   const parameters = new URLSearchParams()
   if (agentId) parameters.set('agentId', agentId)
@@ -33,8 +37,10 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
   if (runId) parameters.set('runId', runId)
   if (level) parameters.set('level', level)
   if (text) parameters.set('text', text)
-  if (from) parameters.set('from', new Date(from).toISOString())
-  if (to) parameters.set('to', new Date(to).toISOString())
+  const fromInstant = from ? dayStartInstant(from) : undefined
+  if (fromInstant) parameters.set('from', fromInstant)
+  const toInstant = to ? dayEndInstant(to) : undefined
+  if (toInstant) parameters.set('to', toInstant)
   const queryString = parameters.toString()
   const query = useQuery({
     queryKey: ['tenant', tenantId, 'agent-logs', queryString],
@@ -61,15 +67,12 @@ export function AgentLogs({ tenantId, agentId, jobId, runId }: Scope) {
     <Button variant="outline" onClick={() => void query.refetch()}>{tx('Yenile')}</Button>
     <Button variant="outline" disabled={!query.data?.length} onClick={download}>{tx('İndir')}</Button>
   </>}>
-    <div className="flex flex-wrap gap-3">
-      <label>{tx('Başlangıç')}<TextInput type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label>
-      <label>{tx('Bitiş')}<TextInput type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label>
-    </div>
+    <div className="mb-3"><DateRangeFilter from={from} to={to} fromLabel={tx('Başlangıç')} toLabel={tx('Bitiş')} onChange={changes => state.setFilters(changes)} /></div>
     <div className="mt-4"><DataTable rows={table.items} columns={columns} keyExtractor={entry => entry.id} caption={tx('Bilgisayar günlükleri')} isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}
       sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'timestamp' | 'level' | 'code' | 'message', dir) }}
-      toolbar={{ search: { value: text, onChange: setText, label: tx('Günlükte ara'), placeholder: tx('Mesaj veya bileşen') }, facets: [{ key: 'level', label: tx('Seviye'), value: level, options: [{ value: '', label: tx('Tümü') }, { value: 'Information', label: tx('Bilgi') }, { value: 'Warning', label: tx('Uyarı') }], onChange: setLevel }], extra: undefined, active: Boolean(level || text || from || to), onClear: () => { setLevel(''); setText(''); setFrom(''); setTo('') } }}
+      toolbar={{ search: { value: text, onChange: setText, label: tx('Günlükte ara'), placeholder: tx('Mesaj veya bileşen') }, facets: [{ key: 'level', label: tx('Seviye'), value: level, options: [{ value: '', label: tx('Tümü') }, { value: 'Information', label: tx('Bilgi') }, { value: 'Warning', label: tx('Uyarı') }], onChange: setLevel }], active: Boolean(level || text || from || to), onClear: () => { setLevel(''); setText(''); state.clear() } }}
       filtering={Boolean(level || text || from || to)}
-      onClearFilters={level || text || from || to ? () => { setLevel(''); setText(''); setFrom(''); setTo('') } : undefined}
+      onClearFilters={level || text || from || to ? () => { setLevel(''); setText(''); state.clear() } : undefined}
       pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
       emptyMessage={tx('Bu filtrelerle günlük kaydı bulunamadı.')} /></div>
   </Section>

@@ -30,7 +30,7 @@ export function dayStartInstant(day: string): string | undefined {
 export function dayEndInstant(day: string): string | undefined {
   if (!dayParam(day)) return undefined
   const nextDay = new Date(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS).toISOString().slice(0, 10)
-  return new Date(dayStartMs(nextDay) - 1).toISOString()
+  return new Date((dayParam(nextDay) ? dayStartMs(nextDay) : dayStartMs(day) + DAY_MS) - 1).toISOString()
 }
 
 export function withinRange(at: string, from: string, to: string): boolean {

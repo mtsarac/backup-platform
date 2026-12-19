@@ -8,6 +8,7 @@ describe('Istanbul day boundaries', () => {
     expect(dayStartInstant('2026-02-31')).toBeUndefined()
     expect(dayStartInstant('2026-10-06')).toBe('2026-10-05T21:00:00.000Z')
     expect(dayEndInstant('2026-10-06')).toBe('2026-10-06T20:59:59.999Z')
+    expect(dayEndInstant('9999-12-31')).toBe('9999-12-31T20:59:59.999Z')
   })
 
   it('uses the offset in force on that day, including historic summer time', () => {
