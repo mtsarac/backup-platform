@@ -219,7 +219,8 @@
       "backupplatform.encryption": {
         "type": "Project",
         "dependencies": {
-          "BackupPlatform.Contracts": "[1.0.0, )"
+          "BackupPlatform.Contracts": "[1.0.0, )",
+          "SecretSharingDotNet": "[1.1.0, )"
         }
       },
       "backupplatform.snapshotproviders.abstractions": {
@@ -302,6 +303,12 @@
         "requested": "[10.0.4, )",
         "resolved": "10.0.4",
         "contentHash": "m2VCpcU9MKD8lLxTn+YaNIRWd+Gz3y/9wIaM+2ifDF24xZ2Kvvjx4CDB2BIgobr1Gj6a/gsdmfz1sQ+kmd7liw=="
+      },
+      "SecretSharingDotNet": {
+        "type": "CentralTransitive",
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "1yeNBwzymlvdXz5WAl41ejGK47R0A67Zu2h1Csah1OEi1cRGNwc4av1hrXrN0RXqQ6RkTyfRkrS0EvZdCWEV1g=="
       },
       "SMBLibrary": {
         "type": "CentralTransitive",

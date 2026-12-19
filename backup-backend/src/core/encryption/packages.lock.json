@@ -2,6 +2,12 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "SecretSharingDotNet": {
+        "type": "Direct",
+        "requested": "[1.1.0, )",
+        "resolved": "1.1.0",
+        "contentHash": "1yeNBwzymlvdXz5WAl41ejGK47R0A67Zu2h1Csah1OEi1cRGNwc4av1hrXrN0RXqQ6RkTyfRkrS0EvZdCWEV1g=="
+      },
       "backupplatform.contracts": {
         "type": "Project"
       }

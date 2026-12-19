@@ -30,6 +30,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../../deploy/windows/install.ps1" LogicalName="BackupPlatform.AgentInstallers.install.ps1" />
     <EmbeddedResource Include="../../../deploy/linux/install-agent.sh" LogicalName="BackupPlatform.AgentInstallers.install-agent.sh" />
+    <Content Include="../../core/encryption/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-SECRETSHARINGDOTNET.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 

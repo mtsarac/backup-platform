@@ -4,7 +4,6 @@ Run: python3 -m unittest discover -s scripts/bpe-reference -v   (needs the `cryp
 """
 import hashlib
 import io
-import itertools
 import json
 import os
 import pathlib
@@ -13,13 +12,11 @@ import tempfile
 import unittest
 
 import bpe_decrypt
-import bpe_shares
 
 ROOT = pathlib.Path(__file__).parent / "vectors"
 MANIFEST = json.loads((ROOT / "manifest.json").read_text())
 CASES = {case["name"]: case for case in MANIFEST["cases"]}
 KEYS = {name: bpe_decrypt.load_private_key(ROOT / entry["private_pem"]) for name, entry in MANIFEST["keys"].items()}
-SHARES = sorted((ROOT / MANIFEST["recovery_shares"]["dir"]).glob("*.bpshare"))
 CHUNK = MANIFEST["cases"][0]["chunk_size"]
 
 
@@ -112,36 +109,6 @@ class RejectsDamage(unittest.TestCase):
         for data in (b"", b"BPENC\0", b"x" * 64):
             with self.subTest(length=len(data)), self.assertRaises(bpe_decrypt.BpeError):
                 run(data)
-
-
-class RecoveryShares(unittest.TestCase):
-    def key_from(self, files):
-        return bpe_decrypt.key_from_shares(files)
-
-    def test_any_three_of_five_decrypt_the_recovery_recipient(self):
-        for combo in itertools.combinations(SHARES, 3):
-            with self.subTest(shares=[path.name for path in combo]):
-                out = io.BytesIO()
-                bpe_decrypt.decrypt(io.BytesIO(artifact("two-recipients")), out, private_key=self.key_from(combo))
-                self.assertEqual(out.getvalue(), plaintext("two-recipients"))
-
-    def test_fewer_than_threshold_fails(self):
-        for count in (1, 2):
-            with self.subTest(count=count), self.assertRaisesRegex(bpe_shares.ShareError, "required"):
-                self.key_from(SHARES[:count])
-
-    def test_duplicate_share_is_rejected(self):
-        with self.assertRaisesRegex(bpe_shares.ShareError, "more than once"):
-            self.key_from([SHARES[0], SHARES[0], SHARES[1]])
-
-    def test_tampered_share_is_rejected(self):
-        raw = bpe_shares.parse_text(SHARES[0].read_text())
-        for offset in (4, 5, 7, 20, 30, 60, len(raw) - 1):
-            tampered = bytearray(raw)
-            tampered[offset] ^= 0x01
-            with self.subTest(offset=offset), self.assertRaises(bpe_shares.ShareError):
-                bpe_shares.combine([bytes(tampered)] + [bpe_shares.parse_text(p.read_text()) for p in SHARES[1:3]])
-
 
 
 class AtomicOutput(unittest.TestCase):

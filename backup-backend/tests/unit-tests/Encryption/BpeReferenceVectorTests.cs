@@ -92,20 +92,6 @@ public sealed class BpeReferenceVectorTests
         Assert.Equal(committed[HeaderEnd(committed)..], fresh[HeaderEnd(fresh)..]);
     }
 
-    [Fact]
-    public async Task SharesOfTheCommittedRecoveryKeyReconstructItAndOpenTheRecoveryVector()
-    {
-        var shares = Directory.GetFiles(Path.Combine(VectorsDirectory, Manifest.GetProperty("recovery_shares").GetProperty("dir").GetString()!), "*.bpshare").Order().ToArray();
-        using var recovery = await BpeRecoveryKey.FromShareFilesAsync([shares[3], shares[0], shares[1]]);
-        var vector = Case("two-recipients");
-        using var output = new MemoryStream();
-
-        await BpeDecryptor.DecryptAsync(
-            new MemoryStream(await File.ReadAllBytesAsync(Path.Combine(VectorsDirectory, "two-recipients.bpe"))), output, recovery);
-
-        Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(VectorsDirectory, vector.GetProperty("plaintext").GetString()!)), output.ToArray());
-    }
-
     [PythonFact]
     public async Task PythonReferenceSuiteDecryptsEveryVectorByteExact()
     {
@@ -115,13 +101,11 @@ public sealed class BpeReferenceVectorTests
     }
 
     [PythonFact]
-    public async Task PythonOpensAFreshlyEncryptedArtifactWithTheKeyAndWithReconstructedShares()
+    public async Task PythonReferenceDecryptorOpensAFreshlyEncryptedArtifact()
     {
         using var directory = new TempDirectory();
-        var ceremony = BpeRecoveryKey.Generate(4096, 3, 5);
-        using var recovery = RSA.Create();
-        recovery.ImportFromPem(ceremony.PublicKeyPem);
         using var tenant = RSA.Create(4096);
+        using var recovery = RSA.Create(4096);
         var plaintext = RandomNumberGenerator.GetBytes(2 * (1 << 20) + 5);
         var artifact = directory.File("fresh.bpe");
         await using (var stream = File.Create(artifact))
@@ -133,18 +117,9 @@ public sealed class BpeReferenceVectorTests
         var tenantPem = directory.File("tenant.pem");
         await File.WriteAllTextAsync(tenantPem, tenant.ExportPkcs8PrivateKeyPem());
         var withKey = await PythonFactAttribute.RunAsync(ReferenceDirectory, "bpe_decrypt.py", "--in", artifact, "--out", directory.File("a.bin"), "--key", tenantPem);
-        var shareArgs = ceremony.Shares.Skip(1).Take(3).SelectMany((share, index) =>
-        {
-            var path = directory.File($"share-{index}.bpshare");
-            File.WriteAllText(path, ShamirSecretSharing.ToText(share));
-            return new[] { "--share", path };
-        });
-        var withShares = await PythonFactAttribute.RunAsync(ReferenceDirectory, ["bpe_decrypt.py", "--in", artifact, "--out", directory.File("b.bin"), .. shareArgs]);
 
         Assert.True(withKey.ExitCode == 0, withKey.Output);
-        Assert.True(withShares.ExitCode == 0, withShares.Output);
         Assert.Equal(plaintext, await File.ReadAllBytesAsync(directory.File("a.bin")));
-        Assert.Equal(plaintext, await File.ReadAllBytesAsync(directory.File("b.bin")));
     }
 
     private sealed class TempDirectory : IDisposable

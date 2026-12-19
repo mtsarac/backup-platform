@@ -18,7 +18,7 @@ public static class RecoveryKit
             for (var index = 0; index < ceremony.Shares.Count; index++)
             {
                 var path = Path.Combine(directory, ShareFileName(index + 1, ceremony.Shares.Count));
-                await WriteNewAsync(path, ShamirSecretSharing.ToText(ceremony.Shares[index]) + "\n", ownerOnly: true, cancellationToken);
+                await WriteNewAsync(path, ceremony.Shares[index] + "\n", ownerOnly: true, cancellationToken);
                 written.Add(path);
             }
 
