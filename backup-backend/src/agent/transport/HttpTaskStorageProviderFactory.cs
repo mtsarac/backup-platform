@@ -417,9 +417,9 @@ public sealed class HttpTaskStorageProviderFactory(
         public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken)
         {
-            if (scopedAccessPath is null && restoreOperationId is null)
-                await RecordIntentAsync(key, options, cancellationToken).ConfigureAwait(false);
             var target = await GetProviderAsync(cancellationToken).ConfigureAwait(false);
+            if (scopedAccessPath is null && restoreOperationId is null && target is not PresignedS3StorageProvider)
+                await RecordIntentAsync(key, options, cancellationToken).ConfigureAwait(false);
             return await target.PutAsync(key, content, options, progress, cancellationToken).ConfigureAwait(false);
         }
 
@@ -485,6 +485,11 @@ public sealed class HttpTaskStorageProviderFactory(
             {
                 if (_targetProvider is not null) return _targetProvider;
                 var access = await FetchAccessAsync(cancellationToken).ConfigureAwait(false);
+                if (access.ProviderType == AgentStorageProviders.S3 && restoreOperationId is null && scopedAccessPath is null)
+                {
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, attemptId, lease, connectionId);
+                    return _targetProvider;
+                }
                 if (access.ProviderType is AgentStorageProviders.S3 or AgentStorageProviders.Smb)
                 {
                     var config = access.Configuration ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing network storage configuration.");

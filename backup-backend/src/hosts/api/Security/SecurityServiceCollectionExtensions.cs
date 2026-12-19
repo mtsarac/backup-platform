@@ -243,6 +243,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionStore, PostgreSqlStorageConnectionStore>();
         services.AddScoped<IStorageConnectionPlatformStore, PostgreSqlStorageConnectionPlatformStore>();
         services.TryAddScoped<IAccessGrantAuditor, AccessGrantAuditor>();
+        services.TryAddScoped<S3UploadGrantStore>();
+        services.TryAddScoped<S3MultipartGrantClient>();
         services.AddScoped<IStorageConnectionTester>(provider => new CentralConnectionTester(provider.GetRequiredService<IBackupStorageResolver>()));
         services.AddScoped<IStorageConnectionTester>(_ => new AgentSideConnectionTester(StorageProviderTypes.Local));
         services.AddScoped<IStorageConnectionTester>(provider =>

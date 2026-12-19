@@ -77,3 +77,43 @@ public sealed record TaskStorageCatalogRecord(
 public sealed record TaskStorageCatalogSaveRequest(
     string StorageKey,
     TaskStorageCatalogRecord Record);
+public sealed record TaskStorageMultipartStartResponse(
+    string UploadId,
+    string Key,
+    long PartSizeBytes,
+    int PartCount,
+    DateTimeOffset ExpiresAt);
+
+public sealed record TaskStoragePartGrantRequest(
+    string UploadId,
+    IReadOnlyList<int> PartNumbers);
+
+public sealed record TaskStoragePartGrant(
+    int PartNumber,
+    string Url,
+    DateTimeOffset ExpiresAt);
+
+public sealed record TaskStoragePartGrantResponse(
+    IReadOnlyList<TaskStoragePartGrant> Parts);
+
+public sealed record TaskStorageCompletedPart(
+    int PartNumber,
+    string ETag);
+
+public sealed record TaskStorageMultipartCompleteRequest(
+    string UploadId,
+    IReadOnlyList<TaskStorageCompletedPart> Parts);
+
+public sealed record TaskStorageMultipartCompleteResponse(
+    string Key,
+    long SizeBytes,
+    string ETag,
+    DateTimeOffset LastModifiedUtc);
+
+public sealed record TaskStorageMultipartAbortRequest(string UploadId);
+
+public sealed record TaskStorageObjectHeadResponse(
+    bool Exists,
+    long SizeBytes,
+    string? ETag,
+    DateTimeOffset LastModifiedUtc);

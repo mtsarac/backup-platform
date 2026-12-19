@@ -276,7 +276,7 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, StorageObjectKey? key, string query, HttpContent? content,
         IReadOnlyDictionary<string, string>? headers, CancellationToken token, bool allowMissing = false)
     {
-        var path = "/" + Escape(_options.Bucket) + (key is null ? "" : $"/tenants/{_options.TenantId:N}/connections/{_options.ConnectionId:N}/" + string.Join('/', key.Value.Split('/').Select(Escape)));
+        var path = S3ObjectPath.Build(_options, key);
         var canonicalQuery = string.Join('&', query.Split('&', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
         var uri = new Uri(_options.Endpoint, path + (query.Length == 0 ? "" : "?" + canonicalQuery));
         using var request = new HttpRequestMessage(method, uri) { Content = content };
