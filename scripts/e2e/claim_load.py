@@ -43,10 +43,10 @@ JOB = {
 }
 
 
-def call(session, method, path, body=None, expect=(200, 201, 202, 204), key=None):
+def call(session, method, path, body=None):
     response = session.request(method, api.BASE + path, json=body, verify=False, timeout=120,
-                               headers={"Idempotency-Key": key or uuid.uuid4().hex})
-    if response.status_code not in expect:
+                               headers={"Idempotency-Key": uuid.uuid4().hex})
+    if response.status_code not in (200, 201, 202, 204):
         raise RuntimeError(f"{method} {path} -> {response.status_code} {response.text[:300]}")
     return response.json() if response.content else None
 
