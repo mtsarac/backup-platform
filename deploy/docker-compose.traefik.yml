@@ -53,6 +53,10 @@ services:
       Authentication__Passkeys__RelyingPartyId: ${PUBLIC_HOST}
       Authentication__Passkeys__Origins__0: https://${PUBLIC_HOST}
       GoogleDrive__StagingDirectory: /app/gdrive-staging
+      # Metrics are off by default. No metrics port is published by this stack; scrape it from inside the compose network.
+      Metrics__Enabled: ${METRICS_ENABLED:-false}
+      Metrics__Token: ${METRICS_TOKEN:-}
+      Metrics__Listener: ${METRICS_LISTENER:-}
       Encryption__PlatformRecoveryKitDirectory: /app/recovery-kit
       # Signed agent updates: published releases live on a volume (they were lost on every recreate) and the manifest signing public key (PEM, "\n" escaped in .env) is trusted under the key id "release"; unset means no update can be published.
       AgentUpdates__PackagesDirectory: /app/agent-updates

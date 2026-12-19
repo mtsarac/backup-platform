@@ -47,6 +47,10 @@ services:
       Authentication__Passkeys__RelyingPartyId: ${PUBLIC_HOST}
       Authentication__Passkeys__Origins__0: https://${PUBLIC_HOST}
       GoogleDrive__StagingDirectory: /app/gdrive-staging
+      # Metrics are off by default. No metrics port is published by this stack; scrape it from inside the compose network.
+      Metrics__Enabled: ${METRICS_ENABLED:-false}
+      Metrics__Token: ${METRICS_TOKEN:-}
+      Metrics__Listener: ${METRICS_LISTENER:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -398,6 +398,19 @@ class BootstrapContract(unittest.TestCase):
         self.assertGreaterEqual(text.count('Secrets__DataProtection__CertificatePassword:'), 2)
         self.assertGreaterEqual(text.count('${DATA_PROTECTION_CERT_FILE:?set DATA_PROTECTION_CERT_FILE in .env.prod}:/run/data-protection/certificate.pfx:ro'), 2)
 
+class MetricsContract(unittest.TestCase):
+    def test_no_compose_file_publishes_the_api_metrics_port(self):
+        for relative in ('deploy/docker-compose.prod.yml', 'deploy/docker-compose.traefik.yml', 'docker-compose.yml'):
+            lines = (REPO / relative).read_text(encoding='utf-8').splitlines()
+            self.assertNotIn('9464', '\n'.join(lines), relative)
+            start = next(i for i, line in enumerate(lines) if line == '  api:')
+            block = []
+            for line in lines[start + 1:]:
+                if line.startswith('  ') and not line.startswith('   ') and line.strip():
+                    break
+                block.append(line)
+            self.assertFalse(any(line.strip().startswith('ports:') for line in block), f'{relative} publishes an api port')
+
 class ScriptsReadme(unittest.TestCase):
     def test_every_entry_script_has_a_readme_command(self):
         readme = (REPO / 'scripts/README.md').read_text(encoding='utf-8')
@@ -428,6 +441,7 @@ if __name__ == '__main__':
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BackendRunners))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DownloadFixture))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapContract))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricsContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ScriptsReadme))
     if options.windows:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(WindowsTransport))
