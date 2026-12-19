@@ -358,15 +358,7 @@ public static class SecurityServiceCollectionExtensions
     private static DbContextOptions<PlatformDbContext> CreateDatabaseOptions(IServiceProvider services)
     {
         var configuration = services.GetRequiredService<IConfiguration>();
-        var connectionString = Environment.GetEnvironmentVariable("BACKUP_PLATFORM_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            connectionString = configuration.GetConnectionString("Platform");
-        }
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException("Configure BACKUP_PLATFORM_CONNECTION_STRING or ConnectionStrings:Platform.");
-        }
+        var connectionString = PlatformConnectionString.ResolveRuntime(configuration);
         var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(PlatformConnectionString.WithoutRemovedMultiplexingOptions(connectionString));
         if (services.GetRequiredService<AuditSealKeys>().Interceptor is { } signing) builder.AddInterceptors(signing);
         return builder.Options;

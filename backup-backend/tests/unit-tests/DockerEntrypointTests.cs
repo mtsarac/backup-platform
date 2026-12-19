@@ -35,6 +35,7 @@ public sealed class DockerEntrypointTests : IDisposable
         start.Environment["PATH"] = _dir + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
         start.Environment["EFBUNDLE"] = bundle;
         start.Environment["BACKUP_PLATFORM_CONNECTION_STRING"] = "Host=db";
+        start.Environment["BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING"] = "Host=db";
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

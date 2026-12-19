@@ -8,10 +8,13 @@ services:
       POSTGRES_DB: backup_platform_dev
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:-owner}
+      POSTGRES_RUNTIME_PASSWORD: ${POSTGRES_RUNTIME_PASSWORD:-runtime}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d backup_platform_dev"]
       interval: 5s
@@ -27,7 +30,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Features__windowsVss: ${E2E_FEATURE_WINDOWSVSS:-false}
-      BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform_dev;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform_dev;Username=backup_platform_runtime;Password=${POSTGRES_RUNTIME_PASSWORD:-runtime}
+      BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform_dev;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:-owner}
       AgentDistribution__PackagesDirectory: /app/agent-dist
       AgentDistribution__PublicBaseUrl: https://${PUBLIC_HOST:-192.168.122.1}:${FRONTEND_PORT:-5173}
       # nginx terminates TLS; the API only honours X-Forwarded-Proto from this address (antiforgery cookies are Secure-only).
@@ -57,7 +61,8 @@ services:
       dockerfile: Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform_dev;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform_dev;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:-owner}
+      BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform_dev;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:-owner}
       BACKUP_PLATFORM_BOOTSTRAP_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-}
       BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}

@@ -186,7 +186,7 @@ public sealed class SubscriptionInvariantIntegrationTests(PostgreSqlFixture fixt
         var ten = await CreatePlanDirectAsync(fixture, 10 * Gb);
         await AssignAsync(store, tenant, five);
         var failing = UniqueName("Audit failure");
-        await using var admin = fixture.CreatePlatformContext();
+        await using var admin = fixture.CreateOwnerContext();
         await admin.Database.ExecuteSqlRawAsync("""
             CREATE OR REPLACE FUNCTION fail_managed_service_audit() RETURNS trigger AS $$
             BEGIN RAISE EXCEPTION 'audit refused' USING ERRCODE = 'P0001'; END $$ LANGUAGE plpgsql;

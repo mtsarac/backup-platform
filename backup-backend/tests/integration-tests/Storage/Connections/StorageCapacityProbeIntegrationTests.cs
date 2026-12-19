@@ -513,7 +513,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             LeaseToken = task.LeaseToken,
             Result = CapacityProbeTaskResult.Success(task.TaskId, id, 100, 92, 8)
         };
-        await using (var db = fixture.CreatePlatformContext())
+        await using (var db = fixture.CreateOwnerContext())
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE notification_events ADD CONSTRAINT p5a_capacity_atomic_failure
                 CHECK ("Type" <> 'storage_capacity_critical') NOT VALID
@@ -535,7 +535,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         }
         finally
         {
-            await using var db = fixture.CreatePlatformContext();
+            await using var db = fixture.CreateOwnerContext();
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE notification_events DROP CONSTRAINT p5a_capacity_atomic_failure");
         }
         using var accepted = await world.SendAgentAsync(HttpMethod.Post, $"/api/agent/capacity-probes/{task.TaskId}/complete",

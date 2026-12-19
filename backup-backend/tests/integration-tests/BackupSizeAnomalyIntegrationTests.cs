@@ -137,7 +137,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var claim = (await ClaimAsync(store, agent, now))!;
         await StartAttemptAsync(store, claim, now);
         var request = SizedSuccess(now, 500);
-        await using (var context = _database.CreatePlatformContext())
+        await using (var context = _database.CreateOwnerContext())
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE notification_deliveries ADD CONSTRAINT test_reject_anomaly_delivery CHECK (false) NOT VALID");
         try
         {
@@ -150,7 +150,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         }
         finally
         {
-            await using var context = _database.CreatePlatformContext();
+            await using var context = _database.CreateOwnerContext();
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE notification_deliveries DROP CONSTRAINT test_reject_anomaly_delivery");
         }
         await CompleteAsync(kit.Store(), claim, request, now);
@@ -178,12 +178,12 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         var run = await kit.StartRunAsync(store, job, "anomaly-fault", now);
         var claim = (await ClaimAsync(store, agent, now))!;
         await StartAttemptAsync(store, claim, now);
-        await using (var context = _database.CreatePlatformContext())
+        await using (var context = _database.CreateOwnerContext())
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE notification_policies RENAME TO notification_policies_fault");
         try { await CompleteAsync(store, claim, SizedSuccess(now, 500), now); }
         finally
         {
-            await using var context = _database.CreatePlatformContext();
+            await using var context = _database.CreateOwnerContext();
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE notification_policies_fault RENAME TO notification_policies");
         }
         var completed = (await kit.Store().GetRunAsync(agent.TenantId, run.Id, default))!;

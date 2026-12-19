@@ -52,6 +52,8 @@ if (builder.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 var app = builder.Build();
 app.Configuration["ForwardedHeaders_Enabled"] = "false";
 _ = app.Services.GetRequiredService<DbContextOptions<PlatformDbContext>>();
+if (!isBootstrap && !isDocumentGeneration)
+    await DatabaseRuntimeRolePosture.ValidateAsync(PlatformConnectionString.ResolveRuntime(app.Configuration));
 _ = app.Services.GetRequiredService<BackupPlatform.Notifications.NotificationOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Agents.Connectivity.AgentConnectivityOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupExecutionOptions>();

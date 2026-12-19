@@ -3,7 +3,7 @@ set -e
 
 EFBUNDLE="${EFBUNDLE:-/app/efbundle}"
 
-if [ -n "$BACKUP_PLATFORM_CONNECTION_STRING" ] && [ -f "$EFBUNDLE" ]; then
+if [ -n "$BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING" ] && [ -f "$EFBUNDLE" ]; then
     echo "Waiting for database and applying EF Core migrations..."
     migrated=
     for i in $(seq 1 30); do
