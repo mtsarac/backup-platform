@@ -151,8 +151,11 @@ def select_agents(agents, count):
 
 def fanout_agents(groups, tenants, total):
     chosen = groups[:tenants]
-    per_tenant = total // len(chosen)
-    return [agent for group in chosen for agent in group["agents"][:per_tenant]][:total]
+    selected, depth = [], 0
+    while len(selected) < total and any(depth < len(group["agents"]) for group in chosen):
+        selected.extend(group["agents"][depth] for group in chosen if depth < len(group["agents"]) and len(selected) < total)
+        depth += 1
+    return selected
 
 
 class AgentWorker(threading.Thread):
