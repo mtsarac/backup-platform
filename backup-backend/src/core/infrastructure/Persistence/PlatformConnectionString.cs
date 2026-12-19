@@ -1,9 +1,13 @@
 using System.Data.Common;
+using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.Infrastructure.Persistence;
 
 public static class PlatformConnectionString
 {
+    public const string RuntimeVariable = "BACKUP_PLATFORM_CONNECTION_STRING";
+    public const string MigrationVariable = "BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING";
+
     public static string WithoutRemovedMultiplexingOptions(string connectionString)
     {
         var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
@@ -11,5 +15,23 @@ public static class PlatformConnectionString
         builder.Remove("WriteCoalescingBufferThresholdBytes");
         builder.Remove("Write Coalescing Buffer Threshold Bytes");
         return builder.ConnectionString;
+    }
+
+    public static string ResolveRuntime(IConfiguration configuration) =>
+        Resolve(configuration, RuntimeVariable);
+
+    public static string ResolveMigration(IConfiguration configuration) =>
+        Resolve(configuration, MigrationVariable, RuntimeVariable);
+
+    private static string Resolve(IConfiguration configuration, string variable, string? fallbackVariable = null)
+    {
+        var connectionString = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrWhiteSpace(connectionString) && fallbackVariable is not null)
+            connectionString = Environment.GetEnvironmentVariable(fallbackVariable);
+        if (string.IsNullOrWhiteSpace(connectionString))
+            connectionString = configuration.GetConnectionString("Platform");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException($"Configure {variable} or ConnectionStrings:Platform.");
+        return connectionString;
     }
 }

@@ -9,6 +9,10 @@ namespace BackupPlatform.IntegrationTests;
 public sealed class PostgreSqlFixture : IAsyncLifetime
 {
     internal const int DatabaseDdlTimeoutSeconds = 300;
+    internal const string OwnerRole = "backup_platform_owner";
+    internal const string RuntimeRole = "backup_platform_runtime";
+    internal const string OwnerPassword = "backup_platform_owner_password";
+    internal const string RuntimePassword = "backup_platform_runtime_password";
 
     private static readonly Lazy<PostgreSqlTemplateDatabase> Template = new(() => new(GetAdministrativeConnectionString()));
     private readonly PostgreSqlTemplateDatabase? _template;
@@ -33,9 +37,14 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     private string? _administrativeConnectionString;
     private bool _databaseCreated;
     private DbContextOptions<PlatformDbContext>? _options;
+    private DbContextOptions<PlatformDbContext>? _ownerOptions;
     private string? _connectionString;
+    private string? _ownerConnectionString;
 
     public string ConnectionString => _connectionString
+        ?? throw new InvalidOperationException("The PostgreSQL fixture has not been initialized.");
+
+    public string OwnerConnectionString => _ownerConnectionString
         ?? throw new InvalidOperationException("The PostgreSQL fixture has not been initialized.");
 
     public async Task InitializeAsync()
@@ -46,13 +55,19 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         var builder = new NpgsqlConnectionStringBuilder(_administrativeConnectionString) { Database = _databaseName };
         try
         {
-            await using var connection = new NpgsqlConnection(_administrativeConnectionString);
-            await connection.OpenAsync();
-            await using var command = new NpgsqlCommand($"CREATE DATABASE \"{_databaseName}\" TEMPLATE \"{templateName}\"", connection) { CommandTimeout = DatabaseDdlTimeoutSeconds };
-            await command.ExecuteNonQueryAsync();
+            await using (var connection = new NpgsqlConnection(_administrativeConnectionString))
+            {
+                await connection.OpenAsync();
+                await using var create = new NpgsqlCommand($"CREATE DATABASE \"{_databaseName}\" TEMPLATE \"{templateName}\" OWNER \"{OwnerRole}\"", connection) { CommandTimeout = DatabaseDdlTimeoutSeconds };
+                await create.ExecuteNonQueryAsync();
+                await using var grant = new NpgsqlCommand($"GRANT CONNECT ON DATABASE \"{_databaseName}\" TO \"{RuntimeRole}\"", connection);
+                await grant.ExecuteNonQueryAsync();
+            }
             _databaseCreated = true;
-            _connectionString = builder.ConnectionString;
+            _ownerConnectionString = new NpgsqlConnectionStringBuilder(builder.ConnectionString) { Username = OwnerRole, Password = OwnerPassword }.ConnectionString;
+            _connectionString = new NpgsqlConnectionStringBuilder(builder.ConnectionString) { Username = RuntimeRole, Password = RuntimePassword }.ConnectionString;
             _options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(ConnectionString).Options;
+            _ownerOptions = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(_ownerConnectionString).Options;
         }
         catch
         {
@@ -67,11 +82,13 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public PlatformDbContext CreatePlatformContext() => PlatformOperationsDbContext.Create(Options);
 
-    public PlatformDbContext CreateMigrationContext() => CreateContext((TenantId?)null);
+    public PlatformDbContext CreateMigrationContext() => CreateOwnerContext();
+
+    public PlatformDbContext CreateOwnerContext() => new(OwnerOptions, new MutableTenantContext(null));
 
     public async Task ExecuteAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(ConnectionString);
+        await using var connection = new NpgsqlConnection(_ownerConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
@@ -91,6 +108,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     }
 
     public DbContextOptions<PlatformDbContext> Options => _options
+        ?? throw new InvalidOperationException("The PostgreSQL fixture has not been initialized.");
+    public DbContextOptions<PlatformDbContext> OwnerOptions => _ownerOptions
         ?? throw new InvalidOperationException("The PostgreSQL fixture has not been initialized.");
 
     internal static PostgreSqlTemplateDatabase SharedTemplate => Template.Value;
@@ -130,14 +149,20 @@ internal sealed class PostgreSqlTemplateDatabase : IDisposable
     {
         try
         {
+            await EnsureRolesAsync();
             await using (var connection = new NpgsqlConnection(AdministrativeConnectionString))
             {
                 await connection.OpenAsync();
-                await using var command = new NpgsqlCommand($"CREATE DATABASE \"{_databaseName}\"", connection);
+                await using var command = new NpgsqlCommand($"CREATE DATABASE \"{_databaseName}\" OWNER \"{PostgreSqlFixture.OwnerRole}\"", connection);
                 await command.ExecuteNonQueryAsync();
                 _databaseCreated = true;
             }
-            var builder = new NpgsqlConnectionStringBuilder(AdministrativeConnectionString) { Database = _databaseName };
+            var builder = new NpgsqlConnectionStringBuilder(AdministrativeConnectionString)
+            {
+                Database = _databaseName,
+                Username = PostgreSqlFixture.OwnerRole,
+                Password = PostgreSqlFixture.OwnerPassword
+            };
             var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(builder.ConnectionString).Options;
             await using (var context = new PlatformDbContext(options, new MutableTenantContext(null)))
                 await context.Database.MigrateAsync();
@@ -154,6 +179,30 @@ internal sealed class PostgreSqlTemplateDatabase : IDisposable
             Dispose();
             throw;
         }
+    }
+
+    private async Task EnsureRolesAsync()
+    {
+        const string roles = """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'backup_platform_owner') THEN
+                    CREATE ROLE backup_platform_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION;
+                END IF;
+                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'backup_platform_runtime') THEN
+                    CREATE ROLE backup_platform_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION;
+                END IF;
+            END $$;
+            """;
+        await using var connection = new NpgsqlConnection(AdministrativeConnectionString);
+        await connection.OpenAsync();
+        await using (var command = new NpgsqlCommand(roles, connection))
+            await command.ExecuteNonQueryAsync();
+        await using var passwords = new NpgsqlCommand($"""
+            ALTER ROLE backup_platform_owner PASSWORD '{PostgreSqlFixture.OwnerPassword}';
+            ALTER ROLE backup_platform_runtime PASSWORD '{PostgreSqlFixture.RuntimePassword}';
+            """, connection);
+        await passwords.ExecuteNonQueryAsync();
     }
 
     public void Dispose()

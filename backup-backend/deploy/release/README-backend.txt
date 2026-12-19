@@ -10,10 +10,12 @@ Contents
   config/backend.env.example  every backend setting with explanations (no values)
 
 Deploy
-  1. Create a PostgreSQL database and a login that owns it.
-  2. Apply the schema:  psql "<connection>" -f sql/migrations.sql   (safe to re-run; the backend never migrates by itself)
-  3. Provide the connection string through the environment, never a file in this archive:
-       BACKUP_PLATFORM_CONNECTION_STRING='Host=...;Database=...;Username=...;Password=...'
+  1. Create a PostgreSQL database, an owning login that runs the schema, and a separate runtime login for the API.
+  2. Apply the schema as the owning login:  psql "<owner connection>" -f sql/migrations.sql   (safe to re-run)
+  3. Provide both connection strings through the environment, never a file in this archive:
+       BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING='Host=...;Database=...;Username=<owner>;Password=...'
+       BACKUP_PLATFORM_CONNECTION_STRING='Host=...;Database=...;Username=<runtime>;Password=...'
+     The API refuses to start when the runtime login is a superuser, inherits BYPASSRLS or DDL rights, owns protected tables, or holds unexpected privileges.
   4. Create the first administrator once: ./bin/BackupPlatform.Api --bootstrap-user
        (reads BACKUP_PLATFORM_BOOTSTRAP_LOGIN / _EMAIL / _PASSWORD / _DISPLAY_NAME; see config/backend.env.example)
   5. Run ./bin/BackupPlatform.Api with standard ASP.NET Core settings (ASPNETCORE_URLS, HTTPS certificate).

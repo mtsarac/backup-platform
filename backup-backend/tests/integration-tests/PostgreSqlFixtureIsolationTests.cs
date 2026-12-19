@@ -63,7 +63,8 @@ public sealed class PostgreSqlFixtureIsolationTests
             await context.SaveChangesAsync();
             await second.InitializeAsync();
             await using var untouched = second.CreatePlatformContext();
-            Assert.Equal(migrations, (await untouched.Database.GetAppliedMigrationsAsync()).ToArray());
+            await using var secondMigrations = second.CreateMigrationContext();
+            Assert.Equal(migrations, (await secondMigrations.Database.GetAppliedMigrationsAsync()).ToArray());
             Assert.Empty(await untouched.Tenants.ToListAsync());
             Assert.Equal(tenantId, Assert.Single(await context.Tenants.AsNoTracking().ToListAsync()).Id);
         }

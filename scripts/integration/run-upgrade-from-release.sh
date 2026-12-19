@@ -202,13 +202,18 @@ psql_database() {
 }
 
 database_phase() {
-    local database=upgrade_test connection old_log current_log old_port current_port baseline product_version
+    local database=upgrade_test connection runtime_connection old_log current_log old_port current_port baseline product_version
     local expected_old expected_current expected_final actual actual_quartz expected_quartz smoke
     : "${RELEASE_ROOT:?}" "${OLD_SOURCE:?}" "${CURRENT_SQL:?}" "${API_DLL:?}" "${POSTGRES_CONTAINER:?}" "${BACKUP_PLATFORM_TEST_CONNECTION_STRING:?}" "${UPGRADE_RUNTIME:?}"
     runtime=$UPGRADE_RUNTIME
     trap cleanup_all EXIT
     connection=$(database_connection "$database")
     docker exec "$POSTGRES_CONTAINER" createdb --username postgres "$database"
+    docker exec "$POSTGRES_CONTAINER" psql --username postgres --dbname postgres --set ON_ERROR_STOP=1 --quiet --command \
+        "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'backup_platform_runtime') THEN CREATE ROLE backup_platform_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION PASSWORD 'upgrade-runtime'; END IF; END \$\$;"
+    docker exec "$POSTGRES_CONTAINER" psql --username postgres --dbname "$database" --set ON_ERROR_STOP=1 --quiet --command \
+        "GRANT CONNECT ON DATABASE \"$database\" TO backup_platform_runtime;"
+    runtime_connection=$(printf '%s' "$connection" | sed -E 's/Username=postgres/Username=backup_platform_runtime/; s/Password=[^;]*/Password=upgrade-runtime/')
 
     printf 'Applying %s migrations from the pinned release source.\n' "$previous_tag"
     (
@@ -287,7 +292,7 @@ database_phase() {
 
     current_log="${runtime}/current-api.log"
     current_port=$(free_port)
-    api_environment "$connection" "$current_port" 1
+    api_environment "$runtime_connection" "$current_port" 1
     start_api "$current_log" dotnet "$API_DLL"
     wait_ready "$current_port" "$api_pid" || show_log_and_fail "$current_log" 'This checkout API did not start on the upgraded database.'
 

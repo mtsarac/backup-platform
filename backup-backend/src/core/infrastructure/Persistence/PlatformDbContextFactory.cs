@@ -9,10 +9,11 @@ public sealed class PlatformDbContextFactory : IDesignTimeDbContextFactory<Platf
 {
     public PlatformDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable("BACKUP_PLATFORM_CONNECTION_STRING");
+        var connectionString = Environment.GetEnvironmentVariable(PlatformConnectionString.MigrationVariable)
+            ?? Environment.GetEnvironmentVariable(PlatformConnectionString.RuntimeVariable);
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new InvalidOperationException("Set BACKUP_PLATFORM_CONNECTION_STRING externally before running EF tooling.");
+            throw new InvalidOperationException($"Set {PlatformConnectionString.MigrationVariable} (the owning role) or {PlatformConnectionString.RuntimeVariable} externally before running EF tooling.");
         }
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(PlatformConnectionString.WithoutRemovedMultiplexingOptions(connectionString)).Options;
         return new PlatformDbContext(options, new DesignTimeTenantContext());
