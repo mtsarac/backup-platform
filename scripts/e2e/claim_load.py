@@ -380,12 +380,15 @@ def environment(options):
     return api.BASE + f"; host {os.uname().nodename} {os.uname().machine}, kernel {os.uname().release}{probe}"
 
 
-def write_record(options, seeded, runs, fanout, turnovers):
-    payload = {"scenario": "claim-load", "commit": options.commit, "harnessCommit": options.harness_commit,
-               "measuredCommit": options.measured_commit, "baselineCommit": options.baseline_commit,
-               "baseline": options.baseline, "barsConfirmed": options.bars_confirmed, "turnover": turnovers,
-               "fanoutTenants": [run["fanoutTenants"] for run in fanout], "steps": runs, "fanout": fanout,
-               "inputs": inputs(options, seeded), "environment": environment(options)}
+def build_payload(options, seeded, runs, fanout, turnovers):
+    return {"scenario": "claim-load", "commit": options.commit, "harnessCommit": options.harness_commit,
+            "measuredCommit": options.measured_commit, "baselineCommit": options.baseline_commit,
+            "baseline": options.baseline, "barsConfirmed": options.bars_confirmed, "turnover": turnovers,
+            "fanoutTenants": [run["fanoutTenants"] for run in fanout], "steps": runs, "fanout": fanout,
+            "inputs": inputs(options, seeded), "environment": environment(options)}
+
+
+def write_record(options, payload):
     rows = report.criteria(payload)
     criteria = {
         "C1": "Drives authenticated protocol agents at 100 tenants and 1,000 agents in steps of 100, 500 and 1,000 with the fixed-total fan-out comparison",
@@ -400,8 +403,8 @@ def write_record(options, seeded, runs, fanout, turnovers):
         "C10": "The harness is not wired into CI",
         "C11": "The lead confirmed the bars before the baseline run",
     }
-    record = lab_record.begin("Claim path load: baseline" if options.baseline else "Claim path load: after", criteria, environment(options),
-                              json.dumps(inputs(options, seeded), sort_keys=True), commit=options.commit,
+    record = lab_record.begin("Claim path load: baseline" if payload["baseline"] else "Claim path load: after", criteria,
+                              payload["environment"], json.dumps(payload["inputs"], sort_keys=True), commit=payload["commit"],
                               constraints="No lab VMs are used by this run; lab VMs, when used, are shut down after the run and never snapshotted.")
     for criterion_id in criteria:
         result, evidence = rows[criterion_id]
@@ -450,7 +453,11 @@ def main():
     parser.add_argument("--output", default=str(RESULT_DIR / "claim-load-baseline.md"))
     parser.add_argument("--json-output", default=None)
     parser.add_argument("--small", action="store_true", help="a quick smoke workload, not the acceptance run")
+    parser.add_argument("--from-json", default=None, help="re-render a record from a saved report instead of running the load")
     options = parser.parse_args()
+    if options.from_json:
+        print(f"REPORT {write_record(options, json.loads(Path(options.from_json).read_text()))}")
+        return
     if not options.admin_password:
         parser.error("--admin-password or BOOTSTRAP_ADMIN_PASSWORD is required")
     if options.small:
@@ -464,7 +471,7 @@ def main():
     options.commit = options.commit or lab_record.default_commit()
     api.wait_ready(timeout=60)
     seeded, runs, fanout, turnovers = execute(options)
-    target = write_record(options, seeded, runs, fanout, turnovers)
+    target = write_record(options, build_payload(options, seeded, runs, fanout, turnovers))
     print(f"REPORT {target}")
 
 

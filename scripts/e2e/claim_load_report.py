@@ -130,10 +130,13 @@ def render_step_table(runs):
                   "Latency p50 ms", "p95 ms", "p99 ms", "Advisory wait p95 ms", "Counter wait p95 ms", "Counter hold p95 ms", "Cap breach", "Deadlocks"]),
              _row(["---"] * 17)]
     for run in runs:
+        advisory = _number(run["advisoryLock"]["p95"]) if run["advisoryLock"].get("available", True) else "n/a"
+        counter = run["counter"].get("available", False)
         lines.append(_row([run["label"], run["agents"], run["tenants"], run.get("repeats", 1), run["polls"]["successful"],
                            run["polls"]["empty"], run["polls"]["capped"], run["polls"]["error"], _number(run["claimsPerSecond"], 2),
                            _number(run["latencyMs"]["p50"]), _number(run["latencyMs"]["p95"]), _number(run["latencyMs"]["p99"]),
-                           _number(run["advisoryLock"]["p95"]), _number(run["counter"]["p95"]), _number(run["counter"].get("holdP95")),
+                           advisory, _number(run["counter"]["p95"]) if counter else "n/a",
+                           _number(run["counter"].get("holdP95")) if counter else "n/a",
                            run["capBreach"], run["deadlocks"]]))
     return lines
 
