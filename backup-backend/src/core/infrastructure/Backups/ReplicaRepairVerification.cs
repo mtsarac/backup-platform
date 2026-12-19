@@ -1,0 +1,476 @@
+using System.Collections.Concurrent;
+using BackupPlatform.Application.Backups;
+using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
+using BackupPlatform.Infrastructure.ManagedService;
+using BackupPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BackupPlatform.Infrastructure.Backups;
+
+internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContext> open)
+{
+    private const int DiscoveryScanLimit = 50;
+
+    private static readonly ConcurrentDictionary<(string Database, Guid Tenant), DiscoveryProgress> DiscoveryCursors = new();
+
+    private sealed class DiscoveryProgress
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public DateTimeOffset? CreatedAt { get; set; }
+        public Guid Id { get; set; }
+    }
+
+    public Task<ReplicaRepairAdmissionResult> AdmitRepairAsync(
+        TenantId tenantId,
+        Guid artifactId,
+        Guid? storageConnectionId,
+        string? storageProvider,
+        DateTimeOffset now,
+        CancellationToken cancellationToken,
+        Guid? excludeOperationId = null) =>
+        EvaluateRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, excludeOperationId, checkQuota: true, cancellationToken);
+
+    private async Task<ReplicaRepairAdmissionResult> EvaluateRepairAsync(
+        TenantId tenantId,
+        Guid artifactId,
+        Guid? storageConnectionId,
+        string? storageProvider,
+        DateTimeOffset now,
+        Guid? excludeOperationId,
+        bool checkQuota,
+        CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+
+        var artifact = await context.BackupArtifacts
+            .Include(a => a.Replicas)
+            .SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Id == artifactId, cancellationToken);
+
+        if (artifact is null)
+            return new(false, "artifact_not_found", "Artifact not found.");
+
+        if (artifact.State == BackupArtifactState.Deleted)
+            return new(false, "artifact_deleted", "Artifact has already been deleted.");
+
+        var attempt = await context.BackupRunAttempts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Id == artifact.AttemptId, cancellationToken);
+
+        if (attempt is null)
+            return new(false, "attempt_not_found", "Backup attempt not found.");
+
+        var run = await context.BackupRuns
+            .AsNoTracking()
+            .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == attempt.RunId, cancellationToken);
+
+        if (run is null)
+            return new(false, "run_not_found", "Backup run not found.");
+
+        if (artifact.RetentionExpiresAt is { } expires && expires <= now && artifact.RetentionPinnedAt is null
+            && !await ReplicaRepairLookup.IsNewestSuccessfulAsync(context, tenantId, run.JobId, artifact.Id, cancellationToken))
+            return new(false, ReplicaRepairFailureCodes.ArtifactExpired, "Artifact has expired and cannot be repaired.");
+
+        var snapshotDestinations = run.Configuration.Destinations;
+
+        BackupDestination? targetDestination = null;
+        if (storageConnectionId is { } connId && connId != Guid.Empty)
+        {
+            targetDestination = snapshotDestinations.FirstOrDefault(d => d.StorageConnectionId == connId);
+        }
+        else if (!string.IsNullOrWhiteSpace(storageProvider))
+        {
+            targetDestination = snapshotDestinations.FirstOrDefault(d => string.Equals(d.StorageProvider, storageProvider, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (targetDestination is null)
+            return new(false, "unauthorized_destination", "Target destination is not part of the backup run snapshot.");
+
+        StorageConnection? connection = null;
+        if (targetDestination.StorageConnectionId is { } targetConnId && targetConnId != Guid.Empty)
+        {
+            connection = await context.StorageConnections
+                .AsNoTracking()
+                .SingleOrDefaultAsync(c => c.TenantId == tenantId && c.Id == targetConnId, cancellationToken);
+
+            if (connection is null)
+                return new(false, "storage_connection_not_found", "Storage connection not found.");
+
+            if (!connection.EffectiveEnabled)
+                return new(false, "storage_connection_disabled", "Storage connection is disabled.");
+        }
+
+        var isAlreadyVerified = artifact.Replicas.Any(r =>
+            ((targetDestination.StorageConnectionId != null && targetDestination.StorageConnectionId != Guid.Empty)
+                ? r.StorageConnectionId == targetDestination.StorageConnectionId
+                : string.Equals(r.StorageProvider, targetDestination.StorageProvider, StringComparison.OrdinalIgnoreCase))
+            && r.VerificationState == "Verified"
+            && r.Status != BackupReplicaStatus.Deleted);
+
+        if (isAlreadyVerified)
+            return new(false, ReplicaRepairFailureCodes.AlreadyVerified, "Target destination already has a live verified replica.");
+
+        var effectiveConnectionId = targetDestination.StorageConnectionId ?? Guid.Empty;
+        var hasActiveRepair = await context.ReplicaRepairOperations
+            .AnyAsync(r => r.TenantId == tenantId && r.ArtifactId == artifactId && r.StorageConnectionId == effectiveConnectionId
+                && (excludeOperationId == null || r.Id != excludeOperationId)
+                && (r.Status == ReplicaRepairStatus.Pending || r.Status == ReplicaRepairStatus.InProgress), cancellationToken);
+
+        if (hasActiveRepair)
+            return new(false, "repair_already_in_progress", "A repair is already in progress for this destination.");
+
+        var allCandidateSources = ReplicaRepairSourceEvaluator.SelectCandidateSources(artifact, now);
+        var candidateSources = allCandidateSources.Where(source =>
+            !((targetDestination.StorageConnectionId != null && targetDestination.StorageConnectionId != Guid.Empty)
+                ? source.StorageConnectionId == targetDestination.StorageConnectionId
+                : string.Equals(source.StorageProvider, targetDestination.StorageProvider, StringComparison.OrdinalIgnoreCase))
+            && (targetDestination.StorageProvider != StorageProviderTypes.Local
+                || source.ExecutionLocation == BackupStorageExecutionLocation.Backend && StorageProviderTypes.External(source.StorageProvider))).ToList();
+
+        if (candidateSources.Count == 0)
+            return new(false, ReplicaRepairFailureCodes.NoVerifiedSourceAvailable, "No healthy, verified source replica is available for repair.");
+
+        var selectedSource = candidateSources[0];
+
+        if (!checkQuota)
+            return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
+
+        BackupAdmissionDecision quotaDecision;
+        if (excludeOperationId is { } ownId)
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            var locked = await context.Database.SqlQuery<Guid>($"""
+                SELECT "Id" AS "Value" FROM replica_repair_operations
+                WHERE "TenantId" = {tenantId.Value} AND "Id" = {ownId}
+                FOR UPDATE
+                """).ToListAsync(cancellationToken);
+            if (locked.Count > 0)
+            {
+                var own = await context.ReplicaRepairOperations.SingleAsync(r => r.TenantId == tenantId && r.Id == ownId, cancellationToken);
+                if (!own.IsTerminal)
+                {
+                    quotaDecision = await ReplicaRepairPersistence.ReserveQuotaAsync(context, own, now, cancellationToken);
+                    if (quotaDecision.Allowed)
+                    {
+                        await context.SaveChangesAsync(cancellationToken);
+                    }
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                else
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                    quotaDecision = BackupAdmissionDecision.Admitted;
+                }
+            }
+            else
+            {
+                await transaction.CommitAsync(cancellationToken);
+                quotaDecision = BackupAdmissionDecision.Admitted;
+            }
+        }
+        else
+        {
+            quotaDecision = await PostgreSqlBackupAdmissionPolicy.AdmitReplicaRepairAsync(
+                context, tenantId, artifact, targetDestination.StorageProvider, effectiveConnectionId, connection, now, cancellationToken);
+        }
+        if (!quotaDecision.Allowed)
+            return ReplicaRepairPersistence.QuotaDenied(quotaDecision);
+
+        return new(true, null, null, artifact, targetDestination, selectedSource, candidateSources);
+    }
+
+    public async Task RecordRepairOrphanAsync(
+        TenantId tenantId,
+        Guid artifactId,
+        Guid storageConnectionId,
+        string storageProvider,
+        string storageTarget,
+        string key,
+        long sizeBytes,
+        string checksum,
+        DateTimeOffset now,
+        CancellationToken cancellationToken,
+        bool quarantine = false)
+    {
+        await using var context = open(tenantId);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM backup_artifacts
+            WHERE "TenantId" = {tenantId.Value} AND "Id" = {artifactId} FOR NO KEY UPDATE
+            """).ToListAsync(cancellationToken);
+        var artifact = await context.BackupArtifacts
+            .Include(a => a.Replicas)
+            .SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Id == artifactId, cancellationToken);
+
+        if (artifact is null) return;
+
+        var existing = artifact.Replicas.FirstOrDefault(r => r.TenantId == tenantId && r.StorageConnectionId == storageConnectionId && r.Key == key)
+            ?? await context.BackupReplicas.FirstOrDefaultAsync(r => r.TenantId == tenantId && r.StorageConnectionId == storageConnectionId && r.Key == key, cancellationToken);
+        if (existing is not null)
+        {
+            if (existing.VerificationState != "Verified")
+            {
+                if (quarantine)
+                {
+                    if (existing.Status == BackupReplicaStatus.Available)
+                    {
+                        existing.Quarantine();
+                        RecordOrphanTransition(context, existing, now, "target_conflict");
+                    }
+                }
+                else if (existing.Status != BackupReplicaStatus.DeletePending)
+                {
+                    existing.ReopenOrphan(now);
+                    RecordOrphanTransition(context, existing, now, "cleanup_unconfirmed");
+                }
+            }
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+
+        var local = storageProvider == StorageProviderTypes.Local;
+        var owner = local
+            ? (await context.BackupRunAttempts.AsNoTracking().SingleAsync(a => a.TenantId == tenantId && a.Id == artifact.AttemptId, cancellationToken)).AgentId.Value
+            : (Guid?)null;
+        var orphan = new BackupReplica(
+            Guid.NewGuid(),
+            tenantId,
+            artifactId,
+            storageProvider,
+            storageTarget,
+            key,
+            Math.Max(1, sizeBytes),
+            checksum,
+            "sha256",
+            "Failed",
+            quarantine ? "RepairTargetConflict" : "RepairCleanupFailed",
+            now,
+            verifiedAt: null,
+            local ? BackupStorageExecutionLocation.Agent : BackupStorageExecutionLocation.Backend,
+            owningAgentId: owner,
+            storageConnectionId: storageConnectionId);
+
+        if (quarantine)
+            artifact.AddQuarantinedReplica(orphan);
+        else
+            artifact.AddOrphanReplica(orphan, now);
+
+        if (!context.BackupReplicas.Local.Contains(orphan) && !await context.BackupReplicas.AnyAsync(r => r.Id == orphan.Id, cancellationToken))
+        {
+            context.BackupReplicas.Add(orphan);
+        }
+        RecordOrphanTransition(context, orphan, now, quarantine ? "target_conflict" : "cleanup_unconfirmed");
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<int> RecoverStaleRepairsAsync(
+        DateTimeOffset now,
+        TimeSpan initialRetryDelay,
+        CancellationToken cancellationToken)
+    {
+        await using var scan = open(null);
+        var stale = await scan.ReplicaRepairOperations.AsNoTracking()
+            .Where(r => r.Status == ReplicaRepairStatus.InProgress && r.LeaseExpiresAt <= now)
+            .OrderBy(r => r.LeaseExpiresAt).Take(50)
+            .Select(r => new { r.Id, r.TenantId, r.ArtifactId }).ToListAsync(cancellationToken);
+        var count = 0;
+        foreach (var candidate in stale)
+        {
+            await using var context = open(null);
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            await context.Database.SqlQuery<Guid>($"""
+                SELECT "Id" AS "Value" FROM backup_artifacts
+                WHERE "TenantId" = {candidate.TenantId.Value} AND "Id" = {candidate.ArtifactId} FOR NO KEY UPDATE
+                """).ToListAsync(cancellationToken);
+            var locked = await context.Database.SqlQuery<Guid>($"""
+                SELECT "Id" AS "Value" FROM replica_repair_operations
+                WHERE "TenantId" = {candidate.TenantId.Value} AND "Id" = {candidate.Id} FOR UPDATE SKIP LOCKED
+                """).ToListAsync(cancellationToken);
+            if (locked.Count == 0) continue;
+            var op = await context.ReplicaRepairOperations.SingleAsync(r => r.TenantId == candidate.TenantId && r.Id == candidate.Id, cancellationToken);
+            if (op.Status != ReplicaRepairStatus.InProgress || op.LeaseExpiresAt > now) continue;
+            if (!string.IsNullOrEmpty(op.TargetKey))
+            {
+                var artifact = await context.BackupArtifacts.Include(a => a.Replicas)
+                    .SingleAsync(a => a.TenantId == op.TenantId && a.Id == op.ArtifactId, cancellationToken);
+                if (!artifact.Replicas.Any(r => r.StorageConnectionId == op.StorageConnectionId && r.Key == op.TargetKey))
+                {
+                    var orphan = new BackupReplica(Guid.NewGuid(), op.TenantId, op.ArtifactId, op.StorageProvider,
+                        StorageProviderTypes.External(op.StorageProvider) && op.StorageConnectionId != Guid.Empty
+                            ? op.StorageConnectionId.ToString("D") : op.StorageProvider,
+                        op.TargetKey, Math.Max(1, op.TotalBytes), artifact.ArtifactChecksum, artifact.ChecksumAlgorithm,
+                        "Failed", "RepairCrashRecovery", now, null, BackupStorageExecutionLocation.Backend, null,
+                        storageConnectionId: op.StorageConnectionId);
+                    var ownedName = op.LeaseToken is { } token ? ManagedBackupLayout.RepairFileName(op.Id, token) : null;
+                    if (ownedName is not null && (op.TargetKey == ownedName || op.TargetKey.EndsWith($"/{ownedName}", StringComparison.Ordinal)))
+                        artifact.AddOrphanReplica(orphan, now);
+                    else
+                        artifact.AddQuarantinedReplica(orphan);
+                    context.BackupReplicas.Add(orphan);
+                    RecordOrphanTransition(context, orphan, now, "lease_expired");
+                }
+            }
+            if (op.CancellationRequestedAt != null)
+                op.CancelStale(now);
+            else if (op.AttemptCount < op.MaxAttempts)
+            {
+                var delay = TimeSpan.FromSeconds(Math.Min(3600, initialRetryDelay.TotalSeconds * Math.Pow(2, Math.Max(0, op.AttemptCount - 1))));
+                op.RecoverStale("lease_expired", "Repair lease expired before completion; recovery retry scheduled.", now + delay, now);
+            }
+            else
+                op.MarkStaleFailed("lease_expired", "Repair lease expired and maximum retry attempts exhausted.", now);
+            await context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            count++;
+        }
+        return count;
+    }
+
+    internal static void RecordOrphanTransition(PlatformDbContext context, BackupReplica replica, DateTimeOffset now, string reason) =>
+        context.RecordAudit(AuditEvent.Record(
+            now, UserId.System, AuditActorKind.System,
+            replica.Status == BackupReplicaStatus.Quarantined ? AuditActions.BackupReplicaQuarantined : AuditActions.BackupReplicaOrphanRecorded,
+            replica.TenantId, "backup_replica", replica.Id.ToString("D"),
+            new Dictionary<string, object?>
+            {
+                ["artifactId"] = replica.ArtifactId.ToString("D"),
+                ["storageConnectionId"] = replica.StorageConnectionId.ToString("D"),
+                ["result"] = replica.Status == BackupReplicaStatus.Quarantined ? "quarantined" : "delete_pending",
+                ["reason"] = reason
+            }));
+
+    public async Task<IReadOnlyList<ReplicaRepairOperation>> DiscoverEligibleRepairsAsync(
+        DateTimeOffset now,
+        int maxBatch,
+        CancellationToken cancellationToken,
+        TenantId? tenantId = null)
+    {
+        if (maxBatch <= 0) return [];
+        await using var context = open(null);
+        var connection = context.Database.GetDbConnection();
+        var progress = DiscoveryCursors.GetOrAdd(
+            ($"{connection.DataSource}/{connection.Database}", tenantId?.Value ?? Guid.Empty), _ => new DiscoveryProgress());
+        await progress.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            var scopeId = tenantId?.Value ?? Guid.Empty;
+            var hasCursor = progress.CreatedAt.HasValue;
+            var cursorTime = progress.CreatedAt ?? now;
+            var cursorId = progress.Id;
+            var candidates = await context.BackupArtifacts.FromSqlInterpolated($"""
+                SELECT artifact.*, artifact.xmin
+                FROM backup_artifacts artifact
+                JOIN backup_run_attempts attempt ON attempt."TenantId" = artifact."TenantId" AND attempt."Id" = artifact."AttemptId"
+                JOIN backup_runs run ON run."TenantId" = attempt."TenantId" AND run."Id" = attempt."RunId"
+                WHERE ({scopeId} = '00000000-0000-0000-0000-000000000000'::uuid OR artifact."TenantId" = {scopeId})
+                    AND artifact."AcceptedAt" IS NOT NULL
+                    AND (artifact."RetentionExpiresAt" IS NULL OR artifact."RetentionExpiresAt" > {now} OR artifact."RetentionPinnedAt" IS NOT NULL
+                        OR artifact."Id" = (
+                            SELECT newest."Id" FROM backup_artifacts newest
+                            JOIN backup_run_attempts newest_attempt ON newest_attempt."Id" = newest."AttemptId" AND newest_attempt."TenantId" = newest."TenantId"
+                            JOIN backup_runs newest_run ON newest_run."Id" = newest_attempt."RunId" AND newest_run."TenantId" = newest_attempt."TenantId"
+                            WHERE newest."TenantId" = run."TenantId" AND newest_run."JobId" = run."JobId" AND newest_attempt."Status" = 4
+                                AND EXISTS (SELECT 1 FROM backup_replicas available WHERE available."TenantId" = newest."TenantId" AND available."ArtifactId" = newest."Id"
+                                    AND available."Status" = 'Available' AND available."VerificationState" = 'Verified')
+                            ORDER BY COALESCE(newest."AcceptedAt", newest."CreatedAt") DESC, newest."Id" DESC
+                            LIMIT 1))
+                    AND attempt."Status" IN (4, 5, 6, 7)
+                    AND (NOT {hasCursor} OR (artifact."CreatedAt", artifact."Id") < ({cursorTime}, {cursorId}))
+                    AND EXISTS (
+                        SELECT 1 FROM backup_replicas source
+                        WHERE source."TenantId" = artifact."TenantId" AND source."ArtifactId" = artifact."Id"
+                            AND source."VerificationState" = 'Verified' AND source."VerifiedAt" IS NOT NULL
+                            AND source."Status" = 'Available' AND source."ExecutionLocation" = 'Backend'
+                            AND (source."DeleteLeaseExpiresAt" IS NULL OR source."DeleteLeaseExpiresAt" <= {now})
+                            AND source."DeleteNextAttemptAt" IS NULL)
+                    AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(run."Configuration"->'Destinations') destination
+                        WHERE (COALESCE((destination->>'StorageConnectionId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+                            = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
+                                SELECT 1 FROM storage_connections target
+                                WHERE target."TenantId" = artifact."TenantId" AND target."Id" = (destination->>'StorageConnectionId')::uuid
+                                    AND target."Enabled" AND NOT target."AdministrativelyDisabled"))
+                            AND NOT EXISTS (
+                            SELECT 1 FROM backup_replicas replica
+                            WHERE replica."TenantId" = artifact."TenantId" AND replica."ArtifactId" = artifact."Id"
+                                AND replica."VerificationState" = 'Verified' AND replica."Status" <> 'Deleted'
+                                AND CASE WHEN COALESCE((destination->>'StorageConnectionId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+                                    <> '00000000-0000-0000-0000-000000000000'::uuid
+                                    THEN replica."StorageConnectionId" = (destination->>'StorageConnectionId')::uuid
+                                    ELSE lower(replica."StorageProvider") = lower(destination->>'StorageProvider') END)
+                            AND NOT EXISTS (
+                                SELECT 1 FROM replica_repair_operations repair
+                                WHERE repair."TenantId" = artifact."TenantId" AND repair."ArtifactId" = artifact."Id"
+                                    AND repair."StorageConnectionId" = COALESCE((destination->>'StorageConnectionId')::uuid,
+                                        '00000000-0000-0000-0000-000000000000'::uuid)))
+                ORDER BY artifact."CreatedAt" DESC, artifact."Id" DESC
+                LIMIT {DiscoveryScanLimit}
+                """).AsNoTracking().ToListAsync(cancellationToken);
+
+            var created = new List<ReplicaRepairOperation>();
+            var examined = 0;
+            foreach (var candidate in candidates)
+            {
+                if (created.Count >= maxBatch) break;
+                progress.CreatedAt = candidate.CreatedAt;
+                progress.Id = candidate.Id;
+                examined++;
+                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+                var locked = await context.Database.SqlQuery<Guid>($"""
+                    SELECT "Id" AS "Value" FROM backup_artifacts
+                    WHERE "TenantId" = {candidate.TenantId.Value} AND "Id" = {candidate.Id}
+                    FOR NO KEY UPDATE SKIP LOCKED
+                    """).ToListAsync(cancellationToken);
+                if (locked.Count == 0) continue;
+                var artifact = await context.BackupArtifacts.AsNoTracking().Include(a => a.Replicas)
+                    .SingleAsync(a => a.TenantId == candidate.TenantId && a.Id == candidate.Id, cancellationToken);
+                var attempt = await context.BackupRunAttempts.AsNoTracking()
+                    .SingleAsync(a => a.TenantId == artifact.TenantId && a.Id == artifact.AttemptId, cancellationToken);
+                if (!attempt.IsTerminal) continue;
+                var run = await context.BackupRuns.AsNoTracking()
+                    .SingleAsync(r => r.TenantId == artifact.TenantId && r.Id == attempt.RunId, cancellationToken);
+
+                foreach (var destination in run.Configuration.Destinations)
+                {
+                    if (created.Count >= maxBatch) break;
+                    var destinationId = destination.StorageConnectionId ?? Guid.Empty;
+                    if (await context.ReplicaRepairOperations.AnyAsync(r => r.TenantId == artifact.TenantId
+                        && r.ArtifactId == artifact.Id && r.StorageConnectionId == destinationId, cancellationToken)) continue;
+                    var admission = await EvaluateRepairAsync(artifact.TenantId, artifact.Id, destination.StorageConnectionId,
+                        destination.StorageProvider, now, excludeOperationId: null, checkQuota: false, cancellationToken);
+                    if (!admission.Allowed || admission.SelectedSource is null) continue;
+                    var lockedSources = await context.Database.SqlQuery<Guid>($"""
+                        SELECT "Id" AS "Value" FROM backup_replicas
+                        WHERE "TenantId" = {artifact.TenantId.Value} AND "ArtifactId" = {artifact.Id}
+                            AND "Id" = {admission.SelectedSource.Id} FOR UPDATE SKIP LOCKED
+                        """).ToListAsync(cancellationToken);
+                    if (lockedSources.Count == 0) continue;
+                    var source = await context.BackupReplicas.AsNoTracking()
+                        .SingleAsync(r => r.TenantId == artifact.TenantId && r.Id == admission.SelectedSource.Id, cancellationToken);
+                    if (!ReplicaRepairSourceEvaluator.IsEligibleSource(source, now)
+                        || source.ExecutionLocation != BackupStorageExecutionLocation.Backend) continue;
+                    var operation = new ReplicaRepairOperation(Guid.NewGuid(), artifact.TenantId, artifact.Id, destinationId,
+                        destination.StorageProvider, source.Id, now, totalBytes: artifact.SizeBytes, maxAttempts: 5, nextRetryAt: now);
+                    if (!(await ReplicaRepairPersistence.ReserveQuotaAsync(context, operation, now, cancellationToken)).Allowed) continue;
+                    context.ReplicaRepairOperations.Add(operation);
+                    await context.SaveChangesAsync(cancellationToken);
+                    created.Add(operation);
+                }
+                await transaction.CommitAsync(cancellationToken);
+                context.ChangeTracker.Clear();
+            }
+            if (examined == candidates.Count && candidates.Count < DiscoveryScanLimit)
+                progress.CreatedAt = null;
+            return created;
+        }
+        finally
+        {
+            progress.Gate.Release();
+        }
+    }
+}
