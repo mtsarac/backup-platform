@@ -30,12 +30,25 @@ public sealed class CentralStorageCapacityClient(
     IBackupStorageResolver? storages = null,
     TimeProvider? timeProvider = null,
     ILogger<CentralStorageCapacityClient>? logger = null,
-    Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)>? queryCapacity = null) : IPlatformStorageCapacityClient
+    Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)>? queryCapacity = null,
+    Func<IReadOnlyList<CentralAreaRoot>>? areas = null,
+    Func<string, string>? volumeIdentity = null) : IPlatformStorageCapacityClient
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly Func<string, (long TotalBytes, long UsedBytes, long FreeBytes)> _query = queryCapacity ?? FileSystemCapacity.Query;
+    private readonly Func<string, string> _volume = volumeIdentity ?? PhysicalVolumeIdentity.For;
     private readonly Lock _gate = new();
-    private long _unwrittenReservedBytes;
+    private readonly Dictionary<string, long> _reservedByArea = [];
+
+    private sealed record AreaProbe(
+        CentralAreaRoot Area,
+        string VolumeId,
+        long? TotalBytes,
+        long? UsedBytes,
+        long? FreeBytes,
+        long ReservedFreeBytes,
+        string Status,
+        bool Available);
 
     public Task<(long? TotalBytes, long? UsedBytes, long? FreeBytes)> QueryCapacityAsync(StorageConnection connection, CancellationToken cancellationToken)
     {
@@ -53,29 +66,65 @@ public sealed class CentralStorageCapacityClient(
     public CentralVolumeCapacity ProbeVolume()
     {
         var now = _time.GetUtcNow();
-        var target = ResolveVolumeTarget(null);
-        if (target is null)
+        var volumes = ProbeVolumes();
+        if (volumes.Count == 0)
             return new CentralVolumeCapacity(false, StorageCapacityStatus.CapacityUnavailable, null, null, null, null, false, now);
 
-        var (root, guard, settings) = target.Value;
-        try
+        var volume = volumes[0];
+        var area = volume.Areas[0];
+        return new CentralVolumeCapacity(true, area.Status, area.TotalBytes, area.UsedBytes, area.FreeBytes, area.ReservedFreeBytes,
+            volume.UploadsAccepted, now);
+    }
+
+    public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes()
+    {
+        var probes = Areas().Select(ProbeArea).ToList();
+        return BuildVolumes(probes);
+    }
+
+    private IReadOnlyList<CentralVolumeCapacityState> BuildVolumes(IReadOnlyList<AreaProbe> probes)
+    {
+        var volumes = new List<CentralVolumeCapacityState>();
+        foreach (var group in probes.GroupBy(probe => probe.VolumeId))
         {
-            guard?.EnsureMounted();
-            var (total, used, free) = _query(root);
-            var reserved = settings?.ResolveReservedFreeBytes(total) ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
-            long unwritten;
+            var members = group.ToList();
+            var usable = members.Where(member => member.Available).ToList();
+            var total = usable.Count > 0 ? usable[0].TotalBytes : null;
+            var used = usable.Count > 0 ? usable[0].UsedBytes : null;
+            var free = usable.Count > 0 ? usable.Min(member => member.FreeBytes) : null;
+            var reserved = members.Sum(member => member.ReservedFreeBytes);
+            long inFlight;
             lock (_gate)
             {
-                unwritten = _unwrittenReservedBytes;
+                inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Area.Id));
             }
-            var status = StorageCapacityStatus.Evaluate(total, used, free);
-            var uploadsAccepted = status != StorageCapacityStatus.CapacityUnavailable && free - unwritten > reserved;
-            return new CentralVolumeCapacity(true, status, total, used, free, reserved, uploadsAccepted, now);
+            var allocatable = free is { } bytes ? Math.Max(0, bytes - reserved - inFlight) : 0;
+            var status = usable.Count == 0 ? StorageCapacityStatus.CapacityUnavailable
+                : usable.Any(member => member.Status == StorageCapacityStatus.Critical) ? StorageCapacityStatus.Critical
+                : usable.Any(member => member.Status == StorageCapacityStatus.Warning) ? StorageCapacityStatus.Warning
+                : StorageCapacityStatus.Available;
+            var areaCapacities = members.Select(member => new CentralAreaCapacity(
+                member.Area.Id, member.Area.RootDirectory, member.TotalBytes, member.UsedBytes, member.FreeBytes,
+                member.ReservedFreeBytes, allocatable, member.Status, member.Available)).ToList();
+            volumes.Add(new CentralVolumeCapacityState(group.Key, members.Count > 1, areaCapacities, total, used, free, reserved, allocatable, status, allocatable > 0));
+        }
+        return volumes;
+    }
+
+    private AreaProbe ProbeArea(CentralAreaRoot area)
+    {
+        var volume = _volume(area.RootDirectory);
+        try
+        {
+            area.MountGuard?.EnsureMounted();
+            var (total, used, free) = _query(area.RootDirectory);
+            var reserved = area.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
+            return new AreaProbe(area, volume, total, used, free, reserved, StorageCapacityStatus.Evaluate(total, used, free), total > 0);
         }
         catch (Exception ex)
         {
             logger?.LogWarning("Central volume capacity query failed ({ExceptionType}).", ex.GetType().Name);
-            return new CentralVolumeCapacity(true, StorageCapacityStatus.CapacityUnavailable, null, null, null, null, false, now);
+            return new AreaProbe(area, volume, null, null, null, area.ReservedFreeBytes ?? 0, StorageCapacityStatus.CapacityUnavailable, false);
         }
     }
 
@@ -86,23 +135,25 @@ public sealed class CentralStorageCapacityClient(
         if (length <= 0)
             return CentralSpaceDecision.InsufficientSpace;
 
-        var target = ResolveVolumeTarget(storage);
-        if (target is null)
+        var area = AreaFor(storage);
+        if (area is null)
             return CentralSpaceDecision.Accepted;
 
-        var (root, guard, settings) = target.Value;
         lock (_gate)
         {
             try
             {
-                guard?.EnsureMounted();
-                var (total, _, free) = _query(root);
-                var reserved = settings?.ResolveReservedFreeBytes(total) ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
-                if (total <= 0 || free - _unwrittenReservedBytes < reserved || length > free - _unwrittenReservedBytes - reserved)
+                area.MountGuard?.EnsureMounted();
+                var (total, _, free) = _query(area.RootDirectory);
+                var volume = _volume(area.RootDirectory);
+                var members = AreasOnVolume(volume, area);
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total));
+                var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
+                if (total <= 0 || free - inFlight < reserved || length > free - inFlight - reserved)
                     return CentralSpaceDecision.InsufficientSpace;
 
-                _unwrittenReservedBytes += length;
-                lease = new CentralUploadSpaceLease(this, root, guard, settings, length);
+                _reservedByArea[area.Id] = _reservedByArea.GetValueOrDefault(area.Id) + length;
+                lease = new CentralUploadSpaceLease(this, area, length);
                 return CentralSpaceDecision.Accepted;
             }
             catch (Exception ex)
@@ -113,60 +164,92 @@ public sealed class CentralStorageCapacityClient(
         }
     }
 
-    private (string Root, CentralMountGuard? Guard, BackupCentralStorageSettings? Settings)? ResolveVolumeTarget(IStorageProvider? storage)
+    private IReadOnlyList<CentralAreaRoot> Areas() => areas?.Invoke() ?? SingleRootCentralAreas.Resolve(options, storages);
+
+    private CentralAreaRoot? AreaFor(IStorageProvider storage)
     {
-        if (options.Central is { RootDirectory: { } configuredRoot } central && !string.IsNullOrWhiteSpace(configuredRoot))
-            return (FileSystemStorageRoot.Normalize(configuredRoot), central.CreateGuard(), central);
-
-        var provider = storage as CentralStorageProvider
-            ?? storages?.ManagedStorages.Select(item => item.Provider).OfType<CentralStorageProvider>().FirstOrDefault();
-        if (provider is not null)
-            return (provider.Options.RootDirectory, provider.Options.MountGuard, options.Central);
-
-        return null;
+        var configured = Areas();
+        if (storage is CentralStorageProvider provider)
+        {
+            var root = FileSystemStorageRoot.Normalize(provider.Options.RootDirectory);
+            var match = configured.FirstOrDefault(area =>
+                string.Equals(FileSystemStorageRoot.Normalize(area.RootDirectory), root, StringComparison.Ordinal));
+            return match ?? new CentralAreaRoot(root, root, MountGuard: provider.Options.MountGuard);
+        }
+        return configured.Count == 1 ? configured[0] : null;
     }
 
-    private bool CheckProgress(string root, CentralMountGuard? guard, BackupCentralStorageSettings? settings, long declared, ref long written, long bytesWritten)
+    private IReadOnlyList<CentralAreaRoot> AreasOnVolume(string volume, CentralAreaRoot current)
+    {
+        var members = Areas().Where(area => _volume(area.RootDirectory) == volume).ToList();
+        if (members.All(area => area.Id != current.Id)) members.Add(current);
+        return members;
+    }
+
+    private bool CheckProgress(CentralAreaRoot area, long declared, ref long written, long bytesWritten)
     {
         lock (_gate)
         {
             var clamped = Math.Clamp(bytesWritten, written, declared);
             var delta = clamped - written;
             written = clamped;
-            _unwrittenReservedBytes -= delta;
-            guard?.EnsureMounted();
-            var (total, _, free) = _query(root);
-            var reserved = settings?.ResolveReservedFreeBytes(total) ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
-            return total > 0 && free - _unwrittenReservedBytes >= reserved;
+            if (delta > 0) Consume(area.Id, delta);
+            area.MountGuard?.EnsureMounted();
+            var (total, _, free) = _query(area.RootDirectory);
+            if (total <= 0) return false;
+            var members = AreasOnVolume(_volume(area.RootDirectory), area);
+            var reserved = members.Sum(member => member.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total));
+            var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
+            return free - inFlight >= reserved;
         }
     }
 
-    private void Release(long declared, ref long written)
+    private void Release(CentralAreaRoot area, long declared, ref long written)
     {
         lock (_gate)
         {
             var remaining = declared - written;
-            if (remaining > 0)
-            {
-                _unwrittenReservedBytes -= remaining;
-                written = declared;
-            }
+            if (remaining <= 0) return;
+            Consume(area.Id, remaining);
+            written = declared;
         }
+    }
+
+    private void Consume(string areaId, long bytes)
+    {
+        var remaining = _reservedByArea.GetValueOrDefault(areaId) - bytes;
+        if (remaining > 0) _reservedByArea[areaId] = remaining;
+        else _reservedByArea.Remove(areaId);
     }
 
     public sealed class CentralUploadSpaceLease(
         CentralStorageCapacityClient owner,
-        string root,
-        CentralMountGuard? guard,
-        BackupCentralStorageSettings? settings,
+        CentralAreaRoot area,
         long declared) : IDisposable
     {
         private long _written;
 
         public bool CheckProgress(long bytesWritten) =>
-            owner.CheckProgress(root, guard, settings, declared, ref _written, bytesWritten);
+            owner.CheckProgress(area, declared, ref _written, bytesWritten);
 
         public void Dispose() =>
-            owner.Release(declared, ref _written);
+            owner.Release(area, declared, ref _written);
+    }
+}
+
+internal static class SingleRootCentralAreas
+{
+    public static IReadOnlyList<CentralAreaRoot> Resolve(BackupStorageOptions options, IBackupStorageResolver? storages)
+    {
+        if (options.Central is { RootDirectory: { } configuredRoot } central && !string.IsNullOrWhiteSpace(configuredRoot))
+        {
+            var root = FileSystemStorageRoot.Normalize(configuredRoot);
+            return [new CentralAreaRoot(root, root, central.ReservedFreeBytes, central.CreateGuard())];
+        }
+
+        var provider = storages?.ManagedStorages.Select(item => item.Provider).OfType<CentralStorageProvider>().FirstOrDefault();
+        if (provider is null) return [];
+        return [new CentralAreaRoot(provider.Options.RootDirectory, provider.Options.RootDirectory,
+            options.Central?.ReservedFreeBytes, provider.Options.MountGuard)];
     }
 }
