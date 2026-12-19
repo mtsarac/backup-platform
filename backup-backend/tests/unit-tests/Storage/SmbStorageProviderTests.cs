@@ -29,6 +29,17 @@ public sealed class SmbStorageProviderTests
         Assert.DoesNotContain("secret", error.ToString());
     }
 
+    [Fact]
+    public async Task A_key_outside_the_run_scope_is_refused_before_any_credential_is_loaded()
+    {
+        var provider = new SmbStorageProvider(
+            new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid(), ["tenant", "job", "run", "attempt"]),
+            _ => throw new InvalidOperationException("Credentials must not be loaded."), null);
+        var error = await Assert.ThrowsAsync<StorageException>(
+            () => provider.ExistsAsync(new("tenant/job/another-run/attempt/backup.bak"), default));
+        Assert.Equal(StorageFailureKind.AccessDenied, error.Kind);
+    }
+
     [Theory]
     [InlineData(NTStatus.STATUS_LOGON_FAILURE, StorageFailureKind.AuthenticationFailed)]
     [InlineData(NTStatus.STATUS_ACCOUNT_DISABLED, StorageFailureKind.AuthenticationFailed)]

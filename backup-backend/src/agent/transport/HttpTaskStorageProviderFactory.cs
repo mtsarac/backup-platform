@@ -524,9 +524,14 @@ public sealed class HttpTaskStorageProviderFactory(
                     }
                     else
                     {
-                        var credential = new SmbCredential(access.Username ?? "", access.Password ?? "", access.Domain);
-                        _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], tenantId, connectionId),
-                            _ => ValueTask.FromResult(credential), windowsSession);
+                        var scope = RunScope(access.Path, tenantId, connectionId);
+                        var credential = new ExpiringAccessCredential(FetchAccessAsync, TimeProvider.System, access);
+                        _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], tenantId, connectionId, scope),
+                            async token =>
+                            {
+                                var grant = await credential.GetAsync(token).ConfigureAwait(false);
+                                return new SmbCredential(grant.Username ?? "", grant.Password ?? "", grant.Domain);
+                            }, windowsSession);
                     }
                     return _targetProvider;
                 }
@@ -613,6 +618,14 @@ public sealed class HttpTaskStorageProviderFactory(
         private static StorageFailureKind RefusalKind(HttpStatusCode status) =>
             status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError
                 ? StorageFailureKind.NetworkUnavailable : StorageFailureKind.AccessDenied;
+
+        private static IReadOnlyList<string> RunScope(string? path, Guid tenantId, Guid connectionId)
+        {
+            var root = $"tenants/{tenantId:N}/connections/{connectionId:N}";
+            if (path is null || !path.StartsWith(root + "/", StringComparison.Ordinal))
+                throw new StorageException(StorageFailureKind.InvalidConfiguration, "The SMB access grant has no run-scoped path.");
+            return path[(root.Length + 1)..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        }
 
         private async Task<TaskStorageAccessResponse> FetchAccessAsync(CancellationToken cancellationToken)
         {
@@ -908,4 +921,31 @@ public sealed class HttpTaskStorageProviderFactory(
             return await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
     }
+}
+
+internal sealed class ExpiringAccessCredential(Func<CancellationToken, Task<TaskStorageAccessResponse>> fetch, TimeProvider time,
+    TaskStorageAccessResponse initial)
+{
+    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(30);
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private TaskStorageAccessResponse _current = initial;
+    private DateTimeOffset _expiresAt = initial.ExpiresAt ?? DateTimeOffset.MaxValue;
+
+    public async ValueTask<TaskStorageAccessResponse> GetAsync(CancellationToken token)
+    {
+        if (!IsExpired()) return _current;
+        await _lock.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (IsExpired())
+            {
+                _current = await fetch(token).ConfigureAwait(false);
+                _expiresAt = _current.ExpiresAt ?? DateTimeOffset.MaxValue;
+            }
+            return _current;
+        }
+        finally { _lock.Release(); }
+    }
+
+    private bool IsExpired() => time.GetUtcNow() >= _expiresAt - Margin;
 }

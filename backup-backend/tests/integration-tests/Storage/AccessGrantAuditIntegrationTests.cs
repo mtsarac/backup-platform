@@ -38,14 +38,14 @@ public sealed class AccessGrantAuditIntegrationTests(PostgreSqlFixture fixture) 
                 }, false, DateTimeOffset.UtcNow);
             db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), new TenantId(scenario.Agent.TenantId),
                 $"storage.{provider}", CapabilitySupport.Supported, null, "test", DateTimeOffset.UtcNow));
-            connection.AttachSecret($"sc-{connectionId:N}-{provider}", ["password"], DateTimeOffset.UtcNow);
+            connection.AttachSecret($"sc-{connectionId:N}-{provider}", provider == "smb" ? ["username", "password"] : ["password"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
             await db.SaveChangesAsync();
         }
 
         var secrets = scenario.World.Factory.Services.GetRequiredService<ISecretStore>();
         await secrets.SetAsync(new SecretReference($"sc-{connectionId:N}-{provider}"),
-            new SecretValue("{\"password\":\"sftp-direct-pass\"}"), default);
+            new SecretValue(provider == "smb" ? "{\"username\":\"smb-user\",\"password\":\"sftp-direct-pass\"}" : "{\"password\":\"sftp-direct-pass\"}"), default);
 
         using var created = await scenario.CreateJobRawAsync(new
         {
@@ -138,6 +138,65 @@ public sealed class AccessGrantAuditIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal("feature_disabled", AgentWorld.ReadJson(response).GetProperty("error").GetString());
         var refusal = Assert.Single(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantRefused));
         Assert.Equal("FeatureDisabled", Details(refusal).GetProperty("reason").GetString());
+        Assert.Empty(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantIssued));
+    }
+
+    [Fact]
+    public async Task SmbIssuanceReturnsTheRunScopedPathWithALeaseBoundedExpiryAndNoStore()
+    {
+        var arrangement = await ArrangeAsync("smb");
+        await using var scenario = arrangement.Scenario;
+        var leaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2);
+        await using (var db = fixture.CreatePlatformContext())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE backup_run_attempts SET \"LeaseExpiresAt\" = {leaseExpiresAt} WHERE \"Id\" = {arrangement.Claim.AttemptId}");
+
+        using var response = await AccessAsync(arrangement, arrangement.Claim.LeaseToken, null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
+        var body = AgentWorld.ReadJson(response);
+        Assert.Equal("smb", body.GetProperty("providerType").GetString());
+        var path = body.GetProperty("path").GetString();
+        Assert.StartsWith($"tenants/{scenario.Setup.Tenant.Id.Value.ToString("N")}/connections/{arrangement.ConnectionId:N}/{scenario.Setup.Tenant.Id.Value.ToString("N")}/", path);
+        Assert.Contains(arrangement.RunId.ToString("N"), path);
+        Assert.EndsWith(arrangement.Claim.AttemptId.ToString("N"), path);
+        var expiresAt = body.GetProperty("expiresAt").GetDateTimeOffset();
+        Assert.InRange(expiresAt, DateTimeOffset.UtcNow, leaseExpiresAt);
+
+        var issued = Assert.Single(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantIssued));
+        var details = Details(issued);
+        Assert.Equal("Backup", details.GetProperty("operation").GetString());
+        Assert.Equal(arrangement.Scenario.Agent.AgentId.ToString("D"), details.GetProperty("agentId").GetString());
+        Assert.Equal(arrangement.ConnectionId.ToString("D"), details.GetProperty("destinationConnectionId").GetString());
+        Assert.Equal(arrangement.RunId.ToString("D"), details.GetProperty("runId").GetString());
+        Assert.Equal(expiresAt, details.GetProperty("expiresAt").GetDateTimeOffset());
+        Assert.DoesNotContain("sftp-direct-pass", issued.DetailsJson);
+        Assert.DoesNotContain("password", issued.DetailsJson);
+    }
+
+    [Theory]
+    [InlineData("terminal")]
+    [InlineData("expired")]
+    public async Task SmbIssuanceIsRefusedForATerminalAttemptOrAnEndedLease(string state)
+    {
+        var arrangement = await ArrangeAsync("smb");
+        await using var scenario = arrangement.Scenario;
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            if (state == "terminal")
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE backup_run_attempts SET \"Status\" = 4, \"CompletedAt\" = {DateTimeOffset.UtcNow} WHERE \"Id\" = {arrangement.Claim.AttemptId}");
+            else
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE backup_run_attempts SET \"LeaseExpiresAt\" = {DateTimeOffset.UtcNow.AddMinutes(-1)} WHERE \"Id\" = {arrangement.Claim.AttemptId}");
+        }
+
+        using var response = await AccessAsync(arrangement, arrangement.Claim.LeaseToken, null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var refusal = Assert.Single(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantRefused));
+        Assert.Equal(state == "terminal" ? "LeaseConflict" : "Expiry", Details(refusal).GetProperty("reason").GetString());
         Assert.Empty(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantIssued));
     }
 }

@@ -33,6 +33,10 @@ Restore is a tenant management operation available to tenant members and platfor
 
 Treat the right to restore as the right to read the data.
 
+## Network storage: SMB
+
+SMB access is issuance-only fencing within what an SMB server allows. The API returns the share, a run-scoped path, the username and the password only while the run lease is valid, with an expiry no longer than the remaining lease, a no-store response, and an audit record for every issuance. An SMB server cannot mint a scoped capability and the platform cannot terminate an authenticated session, so an issued password can outlive the response until the server ends the session. The server's permissions and session handling are the real boundary. A dedicated account with write access only to the backup folder is recommended, not required.
+
 ## Encryption and key custody
 
 Encryption is server managed. The platform generates a wrap key per tenant, seals every encrypted artifact to it, and keeps it in the secret store (Database, Vault or AWS Secrets Manager). Normal restore and decrypted download decrypt with that key inside the platform.
