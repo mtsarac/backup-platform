@@ -91,6 +91,7 @@ function TenantPicker({ value, selectedLabel, onChange, error }: { value: string
 
 const userListConfig = {
   search: true,
+  filters: { role: ['PlatformAdmin', 'UserAdmin'], disabled: ['true', 'false'] },
   sort: {
     first: { displayName: 'asc', username: 'asc', email: 'asc', role: 'asc', membershipCount: 'asc', isDisabled: 'asc' },
     default: { key: 'displayName', dir: 'asc' },
@@ -115,9 +116,9 @@ export function PlatformUsersPage() {
     { key: 'displayName', sortable: true, card: 'title', header: tx('Ad'), render: (user) => <span className="font-medium">{user.displayName}</span> },
     { key: 'role', sortable: true, header: tx('Platform rolü'), render: (user) => <Badge tone={user.role === 'PlatformAdmin' ? 'accent' : 'neutral'}>{tx(user.role)}</Badge> },
     { key: 'isDisabled', sortable: true, card: 'status', header: tx('Durum'), render: (user) => <StatusBadge domain="general" status={user.isDisabled ? 'Disabled' : 'Active'} /> },
-    { key: 'username', sortable: true, header: tx('Kullanıcı adı'), render: (user) => user.username },
-    { key: 'membershipCount', sortable: true, header: tx('Çalışma alanı üyelikleri'), render: (user) => user.membershipCount },
-    { key: 'email', sortable: true, header: tx('E-posta'), render: (user) => user.email ?? <span className="text-muted-foreground">{tx('E-posta belirtilmemiş')}</span> },
+    { key: 'username', sortable: true, hideBelowWide: true, header: tx('Kullanıcı adı'), render: (user) => user.username },
+    { key: 'membershipCount', sortable: true, hideBelowWide: true, header: tx('Çalışma alanı üyelikleri'), render: (user) => user.membershipCount },
+    { key: 'email', sortable: true, hideBelowWide: true, header: tx('E-posta'), render: (user) => user.email ?? <span className="text-muted-foreground">{tx('E-posta belirtilmemiş')}</span> },
   ]
   const rowActions = (user: PlatformUser) => <>
     <DropdownMenuItem onClick={() => { setSaved(null); setEditing(user) }}>{tx('Düzenle')}</DropdownMenuItem>
@@ -146,6 +147,10 @@ export function PlatformUsersPage() {
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun kullanıcı bulunamadı.') : tx('Henüz kullanıcı yok.')
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Kullanıcı ara'), placeholder: tx('Ad veya kullanıcı adı') },
+    facets: [
+      { key: 'role', label: tx('Platform rolü'), value: state.filters.role, options: [{ value: '', label: tx('Tümü') }, { value: 'PlatformAdmin', label: tx('PlatformAdmin') }, { value: 'UserAdmin', label: tx('UserAdmin') }], onChange: (value: string) => state.setFilter('role', value) },
+      { key: 'disabled', label: tx('Durum'), value: state.filters.disabled, options: [{ value: '', label: tx('Tümü') }, { value: 'false', label: tx('Etkin') }, { value: 'true', label: tx('Devre dışı') }], onChange: (value: string) => state.setFilter('disabled', value) },
+    ],
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">

@@ -190,4 +190,22 @@ public sealed class PlatformUserListIntegrationTests(PostgreSqlFixture fixture) 
         Assert.Equal([$"{tag} a_b"], (await GetAsync(admin, $"search={tag}%20a_b")).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("displayName").GetString()));
         Assert.Equal(1, (await GetAsync(admin, $"search={tag}-LOGIN")).GetProperty("totalCount").GetInt64());
     }
+
+    [Fact]
+    public async Task Filters_NarrowByRoleAndDisabledState()
+    {
+        var (world, admin) = await StartAsync();
+        await using var _ = world;
+        var tag = NewTag();
+        await SeedAsync([
+            new($"{tag} a", Role: UserRole.UserAdmin, Memberships: 1),
+            new($"{tag} b", Role: UserRole.PlatformAdmin),
+            new($"{tag} c", Disabled: true, Memberships: 1),
+            new($"{tag} d", Role: UserRole.PlatformAdmin, Disabled: true),
+        ]);
+
+        Assert.Equal(["a"], Names(await GetAsync(admin, $"search={tag}&role=UserAdmin&disabled=false"), tag));
+        Assert.Equal(["b"], Names(await GetAsync(admin, $"search={tag}&role=PlatformAdmin&disabled=false"), tag));
+        Assert.Equal(["c", "d"], Names(await GetAsync(admin, $"search={tag}&disabled=true&sort=displayName"), tag));
+    }
 }

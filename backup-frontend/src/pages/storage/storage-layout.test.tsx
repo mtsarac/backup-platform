@@ -86,7 +86,8 @@ describe('Depolama', () => {
   it('pages failed artifacts through the server', async () => {
     vi.mocked(artifactApi.listArtifacts).mockResolvedValue({ items: [{ id: 'a', jobName: 'Muhasebe', replicas: [] } as unknown as BackupArtifact], totalCount: 30, page: 1, pageSize: 25 })
     mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Sonraki' }))
+    const failedSection = (await screen.findByRole('table', { name: 'Silinemeyen yedek dosyaları' })).closest('section')!
+    fireEvent.click(within(failedSection).getByRole('button', { name: 'Sonraki' }))
     await waitFor(() => expect(artifactApi.listArtifacts).toHaveBeenLastCalledWith('tenant-a', expect.objectContaining({ page: 2, state: 'DeleteFailed' }), expect.any(AbortSignal)))
   })
   describe('failed artifacts list', () => {
@@ -123,7 +124,7 @@ describe('Depolama', () => {
       await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'size', dir: 'desc' }))
       fireEvent.click(screen.getByRole('button', { name: 'Veritabanı' }))
       await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'databaseName', dir: 'asc' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Silinemeyen yedek dosyası sayfaları' })).getByRole('button', { name: 'Sonraki' }))
       await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'databaseName', dir: 'asc', page: 2 }))
     })
 

@@ -124,6 +124,28 @@ public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fi
     }
 
     [Fact]
+    public async Task StatusFilter_UsesTheEffectiveStatus_AndCombinesWithSortAndPaging()
+    {
+        var (world, admin, path, _, ids) = await SeedAsync();
+        await using var _ = world;
+
+        Assert.Equal([ids["r4"], ids["r3"]], Ids(await GetAsync(admin, path, "status=Expired")));
+        Assert.Equal([ids["r1"], ids["r2"]], Ids(await GetAsync(admin, path, "status=Superseded&sort=startsAt&dir=asc")));
+        var second = await GetAsync(admin, path, "status=Expired&pageSize=1&page=2");
+        Assert.Equal(2, second.GetProperty("totalCount").GetInt64());
+        Assert.Equal([ids["r3"]], Ids(second));
+    }
+
+    [Fact]
+    public async Task InvalidStatus_Answers400NamingStatus()
+    {
+        var (world, admin, path, _, _) = await SeedAsync();
+        await using var _ = world;
+
+        await GetAsync(admin, path, "status=Nope", HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Paging_IsStableWhenTheSortKeyTies()
     {
         var (world, admin, path, _, _) = await SeedAsync();

@@ -12,6 +12,8 @@ import type { BackupArtifact, BackupReplica } from './types'
 import { ReplicationSummary } from '@/features/backups/replication'
 import { ArtifactEncryptionSection } from '@/features/artifact-encryption/artifact-encryption-section'
 import { formatBytes, formatDateTime } from '@/lib/format'
+import { useState } from 'react'
+import { useClientTable } from '@/features/lists/use-client-table'
 
 export interface ArtifactPresentation extends Omit<BackupArtifact, 'attemptId' | 'replicas'> {
   replicas: (Pick<BackupReplica, 'id' | 'storageProvider' | 'sizeBytes' | 'checksum' | 'checksumAlgorithm' | 'verificationState' | 'verificationMethod' | 'createdAt' | 'verifiedAt' | 'status' | 'usable' | 'deleteRequestedAt' | 'deleteAfter' | 'deletedAt'> & Partial<BackupReplica> & { executionLocation?: string })[]
@@ -118,29 +120,42 @@ function ReplicaDetails({ replica }: { replica: Replica }) {
 }
 
 export function ArtifactReplicas({ artifact }: { artifact: ArtifactPresentation }) {
-  useLanguage()
-  const columns: Column<Replica>[] = [
-    { key: 'replica', header: tx("Replika"), card: 'title', wrap: true, render: replica => <>
+  const [statusFilter, setStatusFilter] = useState('')
+  const replicas = statusFilter ? artifact.replicas.filter(replica => replica.status === statusFilter) : artifact.replicas
+  const table = useClientTable<ArtifactPresentation['replicas'][number], 'replica' | 'status' | 'created' | 'size' | 'usable' | 'verification' | 'method' | 'verifiedAt' | 'details'>({
+    rows: replicas,
+    searchText: replica => `${storageProviderLabel(replica.storageProvider)} ${replica.storageTarget ?? ''} ${replica.status} ${replica.verificationState}`,
+    sortValue: (replica, key) => key === 'replica' ? storageProviderLabel(replica.storageProvider) : key === 'status' ? replica.status : key === 'created' ? replica.createdAt : key === 'size' ? replica.sizeBytes : key === 'usable' ? String(replica.usable) : key === 'verification' ? replica.verificationState : key === 'method' ? replica.verificationMethod ?? '' : key === 'verifiedAt' ? replica.verifiedAt ?? '' : '',
+    first: { replica: 'asc', status: 'asc', created: 'desc', size: 'desc', usable: 'asc', verification: 'asc', method: 'asc', verifiedAt: 'desc', details: 'asc' },
+    defaultSort: { key: 'created', dir: 'desc' },
+  })
+  const columns: Column<ArtifactPresentation['replicas'][number]>[] = [
+    { key: 'replica', header: tx("Replika"), card: 'title', wrap: true, sortable: true, render: replica => <>
       <span className="block font-medium">{tx("Replika")}{' '}{artifact.replicas.indexOf(replica) + 1} · {storageProviderLabel(replica.storageProvider)}</span>
       {replica.storageTarget !== undefined && <span className="block text-sm text-muted-foreground">{replica.storageTarget}</span>}
     </> },
-    { key: 'status', header: tx("Durum"), card: 'status', wrap: true, render: replica => <div className="space-y-2">
+    { key: 'status', header: tx("Durum"), card: 'status', wrap: true, sortable: true, render: replica => <div className="space-y-2">
       <StatusBadge status={replica.status} />
       {replica.waitingForAgent && <Notice tone="warning">{tx("Fiziksel silme için Agent bekleniyor. Agent yeniden bağlandığında silme işlemi devam edecek.")}</Notice>}
       {replica.status === 'Deleted' && <p className="text-sm text-muted-foreground">{tx("Fiziksel dosya kaldırıldı. Silinme:")}{' '}{formatDateTime(replica.deletedAt)}</p>}
       {replica.deleteFailureCode && !replica.waitingForAgent && <ErrorNotice title={tx("Silme tamamlanamadı")} {...describeFailure(replica.deleteFailureCode, 'delete')} dataImpact={tx("Bu kopya depolamada kalmış olabilir; diğer kopyalar etkilenmedi.")} action={replica.deleteNextAttemptAt ? tx("Depolama bağlantısını kontrol edin.") : undefined} />}
     </div> },
-    { key: 'created', header: tx("Oluşturulma"), render: replica => formatDateTime(replica.createdAt) },
-    { key: 'size', header: tx("Boyut"), render: replica => formatBytes(replica.sizeBytes) },
-    { key: 'usable', header: tx("Kullanılabilir"), render: replica => replica.status === 'Deleted' ? tx('Hayır · geçmiş kaydı') : replica.usable ? tx('Evet · dosya korunuyor') : tx('Hayır') },
-    { key: 'verification', header: tx("Doğrulama durumu"), render: replica => <StatusBadge status={replica.verificationState} /> },
-    { key: 'method', header: tx("Doğrulama yöntemi"), render: replica => statusLabel('verificationMethod', replica.verificationMethod) },
-    { key: 'verifiedAt', header: tx("Doğrulama zamanı"), render: replica => formatDateTime(replica.verifiedAt) },
+    { key: 'created', header: tx("Oluşturulma"), sortable: true, render: replica => formatDateTime(replica.createdAt) },
+    { key: 'size', header: tx("Boyut"), numeric: true, sortable: true, render: replica => formatBytes(replica.sizeBytes) },
+    { key: 'usable', header: tx("Kullanılabilir"), sortable: true, render: replica => replica.status === 'Deleted' ? tx('Hayır · geçmiş kaydı') : replica.usable ? tx('Evet · dosya korunuyor') : tx('Hayır') },
+    { key: 'verification', header: tx("Doğrulama durumu"), sortable: true, render: replica => <StatusBadge status={replica.verificationState} /> },
+    { key: 'method', header: tx("Doğrulama yöntemi"), sortable: true, render: replica => statusLabel('verificationMethod', replica.verificationMethod) },
+    { key: 'verifiedAt', header: tx("Doğrulama zamanı"), sortable: true, render: replica => formatDateTime(replica.verifiedAt) },
     { key: 'details', header: tx("Checksum ve silme ayrıntıları"), wrap: true, render: replica => <ReplicaDetails replica={replica} /> },
   ]
   return <section aria-label={tx("Replikalar")} className="space-y-3">
     <h2 className="text-base font-semibold text-foreground">{tx("Replikalar")}{' '}<span className="font-normal text-muted-foreground">({artifact.replicas.length})</span></h2>
-    <DataTable rows={artifact.replicas} columns={columns} keyExtractor={replica => replica.id} caption={tx("Replikalar")} emptyMessage={tx("Replika kaydı bulunamadı.")} />
+    <DataTable rows={table.items} columns={columns} keyExtractor={replica => replica.id} caption={tx("Replikalar")} emptyMessage={tx("Replika kaydı bulunamadı.")}
+      sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'replica' | 'status' | 'created' | 'size' | 'usable' | 'verification' | 'method' | 'verifiedAt' | 'details', dir) }}
+      toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Replika ara'), placeholder: tx('Sağlayıcı, hedef veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: statusFilter, options: [{ value: '', label: tx('Tümü') }, ...[...new Set(artifact.replicas.map(replica => replica.status))].map(value => ({ value, label: value }))], onChange: value => { setStatusFilter(value); table.setPage(1) } }], onClear: () => { table.setSearch(''); setStatusFilter('') } }}
+      filtering={table.filtering || statusFilter !== ''}
+      onClearFilters={table.filtering || statusFilter !== '' ? () => { table.setSearch(''); setStatusFilter('') } : undefined}
+      pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize, label: tx('Replika sayfaları') }} />
   </section>
 }
 

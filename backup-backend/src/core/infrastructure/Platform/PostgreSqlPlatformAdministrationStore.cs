@@ -248,10 +248,12 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
         page.Items.Select(row => new PlatformUserItem(row.Id, row.DisplayName, row.Login, row.Email, row.Role, row.MembershipCount, row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null, row.IsManuallyDisabled, row.IsSecurityDisabled, row.IsNoMembershipDisabled, row.ManualDisableReason, row.DeletionRequestedAt)).ToList(),
         page.TotalCount, page.Page, page.PageSize);
 
-    public async Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, CancellationToken cancellationToken)
+    public async Task<PagedResult<PlatformUserItem>> ListUsersAsync(ListQuery query, UserRole? role, bool? disabled, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         var page = await UsersQuery(context)
+            .Where(row => role == null || row.Role == role)
+            .Where(row => disabled == null || (row.IsManuallyDisabled || row.IsSecurityDisabled || row.IsNoMembershipDisabled || row.DeletionRequestedAt != null) == disabled.Value)
             .ApplySearch(query, row => row.DisplayName, row => row.Login, row => row.Email)
             .ApplySort(UserSorts, query, "displayName", row => row.Id)
             .ToPagedResultAsync(query, cancellationToken);

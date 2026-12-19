@@ -21,7 +21,7 @@ import { formatDateTime } from '@/lib/format'
 import { useWrapKeyActions, useWrapKeys } from './hooks'
 import type { WrapKey } from './types'
 
-const listConfig = { sort: { first: { created: 'desc' }, default: { key: 'created', dir: 'desc' } }, paramPrefix: 'keys-' } as const
+const listConfig = { search: true, filters: { state: ['Active', 'Retired', 'DecryptOnly'] }, sort: { first: { created: 'desc' }, default: { key: 'created', dir: 'desc' } }, paramPrefix: 'keys-' } as const
 const comparators = { created: (a: WrapKey, b: WrapKey) => compareDate(a.createdAt, b.createdAt) }
 
 function keyLabel(key: WrapKey) {
@@ -37,7 +37,7 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
   const [rotating, setRotating] = useState(false)
   const [retiring, setRetiring] = useState<WrapKey | null>(null)
   const state = useListState(listConfig)
-  const list = useClientList(keys.data?.items ?? [], state, { comparators, tieBreak: (a, b) => compareNumber(b.version, a.version) })
+  const list = useClientList(keys.data?.items ?? [], state, { searchText: key => `${keyLabel(key)} ${key.state}`, filters: { state: (key, value) => key.state === value }, comparators, tieBreak: (a, b) => compareNumber(b.version, a.version), pageSize: state.pageSize })
   const columns: Column<WrapKey>[] = [
     { key: 'name', card: 'title', header: tx('Anahtar'), render: key => <div><span className="font-medium">{keyLabel(key)}</span>{key.state === 'Active' && <span className="block text-sm text-muted-foreground">{tx('Etkin anahtar önce döndürülmelidir.')}</span>}</div> },
     { key: 'state', card: 'status', header: tx('Durum'), render: key => <StatusBadge domain="wrapKey" status={key.state} /> },
@@ -51,6 +51,8 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
       : keys.data && keys.data.items.length === 0
         ? <Notice tone="info">{tx("Bu tenant henüz şifreli yedek almadı; ilk şifreli çalıştırmada etkin bir anahtar oluşturulur.")}</Notice>
         : <DataTable caption={tx("Şifreleme anahtarları")} rows={list.rows} sort={sortProps(state)} columns={columns} keyExtractor={key => String(key.version)} isPending={keys.isPending} error={keys.error} onRetry={() => void keys.refetch()} emptyMessage={tx("Henüz şifreleme anahtarı yok.")}
+            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Anahtar ara'), placeholder: tx('Anahtar veya durum') }, facets: [{ key: 'state', label: tx('Durum'), value: state.filters.state, options: [{ value: '', label: tx('Tümü') }, { value: 'Active', label: tx('Etkin anahtar') }, { value: 'Retired', label: tx('Kullanımdan kaldırılmış anahtar') }, { value: 'DecryptOnly', label: tx('Önceki anahtar') }], onChange: value => state.setFilter('state', value) }], active: state.filtering, onClear: state.clear }}
+            pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize }}
             rowActions={canEdit ? key => key.state === 'DecryptOnly'
               ? <DropdownMenuItem variant="destructive" onClick={() => { retire.reset(); setRetiring(key) }}>{tx("Emekli et")}</DropdownMenuItem>
               : undefined : undefined}

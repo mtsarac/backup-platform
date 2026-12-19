@@ -258,8 +258,8 @@ public static class PlatformEndpoints
     }
 
     private static async Task<IResult> ListUsersAsync(
-        [AsParameters] ListParams list, IPlatformAdministrationStore store, CancellationToken cancellationToken) =>
-        Results.Ok(Page(await store.ListUsersAsync(list.ToQuery(), cancellationToken), ToResponse));
+        UserRole? role, bool? disabled, [AsParameters] ListParams list, IPlatformAdministrationStore store, CancellationToken cancellationToken) =>
+        Results.Ok(Page(await store.ListUsersAsync(list.ToQuery(), role, disabled, cancellationToken), ToResponse));
 
     private static async Task<IResult> CreateUserAsync(
         PlatformUserRequest? request, ICurrentUser currentUser, PlatformAdministrationService service, CancellationToken cancellationToken)

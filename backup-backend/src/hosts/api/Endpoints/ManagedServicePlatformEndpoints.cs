@@ -157,9 +157,15 @@ public static class ManagedServicePlatformEndpoints
     }
 
     private static async Task<IResult> ListSubscriptionsAsync(
-        Guid tenantId, [AsParameters] ListParams list, ManagedServiceAdministrationService service, CancellationToken cancellationToken)
+        Guid tenantId, string? status, [AsParameters] ListParams list, ManagedServiceAdministrationService service, CancellationToken cancellationToken)
     {
-        var result = await service.ListSubscriptionsAsync(new TenantId(tenantId), list.ToQuery(), cancellationToken);
+        SubscriptionStatus? statusFilter = null;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!Enum.TryParse<SubscriptionStatus>(status, true, out var parsed) || !Enum.IsDefined(parsed)) return Results.BadRequest(new { error = "invalid_request", field = "status", code = "invalid_value" });
+            statusFilter = parsed;
+        }
+        var result = await service.ListSubscriptionsAsync(new TenantId(tenantId), list.ToQuery(), statusFilter, cancellationToken);
         return result is null ? Failure(ManagedServiceOutcome.TenantNotFound, null) : Results.Ok(Page(result, ToResponse));
     }
 

@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
 import type { TechnicalItem } from '@/components/ui/technical-details'
-import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useLargeScreen, useWideScreen } from '@/hooks/use-large-screen'
 import { actionName } from '@/lib/accessible-name'
 import { cn } from '@/lib/utils'
 import { DataList, type Column, type SortState } from './data-list'
@@ -151,7 +151,7 @@ function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick
           <TableRow key={group.id} className="hover:bg-transparent">
             {group.headers.map(header => (
               <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)} className={headClass(source(header.column.id))}>
-                {source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : <span className="block truncate">{source(header.column.id).header}</span>}
+                {source(header.column.id).card === 'actions' ? <span className="sr-only">{source(header.column.id).header}</span> : source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : <span className="block truncate">{source(header.column.id).header}</span>}
               </TableHead>
             ))}
           </TableRow>
@@ -233,13 +233,16 @@ function Toolbar<T>({ toolbar, columns, hidden, onToggle }: { toolbar: DataTable
 export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPending, isFetching, error, onRetry, emptyMessage, noResultsMessage, filtering, emptyAction, onClearFilters, toolbar, pagination, columnVisibility = true, selection, rowActions, rowActionsLabel, details, expansion, className }: DataTableProps<T>) {
   useLanguage()
   const large = useLargeScreen()
+  const wide = useWideScreen()
   const [hidden, setHidden] = useState<Record<string, boolean>>({})
   const [detailsRow, setDetailsRow] = useState<T | null>(null)
   const pastEnd = pagination && !pagination.disabled && pagination.totalCount > 0 ? Math.max(1, Math.ceil(pagination.totalCount / Math.max(1, pagination.pageSize))) : 0
   const clampTo = pagination && pastEnd > 0 && pagination.page > pastEnd ? pastEnd : null
   const onPageChange = pagination?.onPageChange
   useEffect(() => { if (clampTo !== null) onPageChange?.(clampTo, { replace: true }) }, [clampTo, onPageChange])
-  const visible = columns.filter(column => !hidden[column.key])
+  const effectiveHidden = Object.fromEntries(columns.map(column => [column.key, hidden[column.key] ?? (columnVisibility && large && !wide && column.hideBelowWide === true)]))
+  const toggleColumn = (key: string) => setHidden(current => ({ ...current, [key]: !effectiveHidden[key] }))
+  const visible = columns.filter(column => !effectiveHidden[column.key])
   const selected = selection?.selected ?? []
   const selectedSet = new Set(selected)
   const pageIds = rows.filter(row => selection?.selectable?.(row) ?? true).map(keyExtractor)
@@ -283,7 +286,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
       : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
   return (
     <div className="space-y-4">
-      {large && (toolbar || columnVisibility) && <Toolbar toolbar={toolbar ? { ...toolbar, onClear: rows.length > 0 ? toolbar.onClear : undefined } : {}} columns={columns} hidden={hidden} onToggle={key => setHidden(current => ({ ...current, [key]: !current[key] }))} />}
+      {large && (toolbar || columnVisibility) && <Toolbar toolbar={toolbar ? { ...toolbar, onClear: rows.length > 0 ? toolbar.onClear : undefined } : {}} columns={columns} hidden={effectiveHidden} onToggle={toggleColumn} />}
       {selection && selected.length > 0 && <Card as="div" tone="subtle" padding="none" role="region" aria-label={tx('Seçilenler')} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
         <span className="font-medium text-foreground">{tx('{0} seçildi', { '0': selected.length })}</span>
         {selection.actions}

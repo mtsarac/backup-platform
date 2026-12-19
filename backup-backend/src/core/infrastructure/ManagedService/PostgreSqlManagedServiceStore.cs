@@ -199,7 +199,7 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
         (row.Subscription.Status == SubscriptionStatus.Active || row.Subscription.Status == SubscriptionStatus.Suspended) && row.Subscription.EndsAt != null && row.Subscription.EndsAt <= now
             ? SubscriptionStatus.Expired : row.Subscription.Status;
 
-    public async Task<PagedResult<SubscriptionRecord>?> ListSubscriptionsAsync(TenantId tenantId, ListQuery query, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<PagedResult<SubscriptionRecord>?> ListSubscriptionsAsync(TenantId tenantId, ListQuery query, DateTimeOffset now, SubscriptionStatus? status, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken))
@@ -210,10 +210,16 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .Date("startsAt", row => row.Subscription.StartsAt)
             .Text("plan", row => row.Plan.Name)
             .Ordinal("status", EffectiveStatus(now), SubscriptionStatus.Suspended, SubscriptionStatus.Superseded, SubscriptionStatus.Active, SubscriptionStatus.Expired);
-        var page = await Rows(context, tenantId)
+        IQueryable<Row> queryable = Rows(context, tenantId)
             .ApplySearch(query, row => row.Plan.Name)
-            .ApplySort(sorts, query, "startsAt", row => row.Subscription.Id)
-            .ToPagedResultAsync(query, cancellationToken);
+            .ApplySort(sorts, query, "startsAt", row => row.Subscription.Id);
+        if (status is not null)
+        {
+            var effective = EffectiveStatus(now);
+            var predicate = Expression.Lambda<Func<Row, bool>>(Expression.Equal(effective.Body, Expression.Constant(status.Value)), effective.Parameters);
+            queryable = queryable.Where(predicate);
+        }
+        var page = await queryable.ToPagedResultAsync(query, cancellationToken);
         return new PagedResult<SubscriptionRecord>(await ToRecordsAsync(context, [.. page.Items], cancellationToken), page.TotalCount, page.Page, page.PageSize);
     }
 

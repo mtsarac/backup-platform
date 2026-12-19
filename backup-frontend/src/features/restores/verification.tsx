@@ -19,9 +19,13 @@ import { useIdempotencyKey } from '@/lib/idempotency-key'
 import { errorMessage } from '@/lib/api/failure-messages'
 import { statusLabel } from '@/lib/status'
 
+import { sortProps, useListState } from '@/features/lists/use-list-state'
+import { restoreStatuses } from './presentation'
+const listConfig = { search: true, pageSize: 10, filters: { status: restoreStatuses }, sort: { first: { createdAt: 'desc', status: 'asc', agentId: 'asc' }, default: { key: 'createdAt', dir: 'desc' } } } as const
 export function ArtifactVerificationSection({ tenantId, artifact, readOnly = false }: { tenantId: string; artifact: BackupArtifact; readOnly?: boolean }) {
   useLanguage()
-  const history = useRestores({ purpose: 'Verification', artifactId: artifact.id, pageSize: 10 })
+  const state = useListState(listConfig)
+  const history = useRestores({ purpose: 'Verification', artifactId: artifact.id, pageSize: state.pageSize, ...(state.page > 1 && { page: state.page }), ...(state.search.trim() && { search: state.search.trim() }), ...(state.filters.status && { status: state.filters.status }), ...(!state.defaultSort && { sort: state.sort.key, dir: state.sort.dir }) })
   if (restoreIneligibility(artifact)) return null
   const rows = history.data?.items ?? []
   return <Section title={tx("Geri yüklenebilir mi?")} description={tx("Backup'ın gerçekten geri yüklenebildiğini geçici, izole bir Database üzerinde kanıtlayın.")}
@@ -30,11 +34,17 @@ export function ArtifactVerificationSection({ tenantId, artifact, readOnly = fal
       {history.error ? <ErrorNotice title={tx("Restore testleri yüklenemedi")} error={history.error} scope="restore" onRetry={() => void history.refetch()} />
         : rows.length === 0 && !history.isPending && <p className="text-sm text-muted-foreground">{tx("Henüz test edilmedi.")}</p>}
       {!readOnly && <RestoreTestStarter tenantId={tenantId} artifact={artifact} />}
-      {rows.length > 0 && <DataTable className={bareListClass} caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id} columns={[
-        { key: 'outcome', header: tx('Sonuç'), card: 'status', render: row => <>{row.verificationOutcome ? <StatusBadge domain="verification" status={row.verificationOutcome} /> : <StatusBadge status={row.status} />}{row.cleanup && row.cleanup.state !== 'Completed' && <p className="mt-1 text-xs text-muted-foreground">{verificationCleanupText(row.cleanup)}</p>}</> },
-        { key: 'started', header: tx('Başlangıç'), render: row => formatDateTime(row.startedAt ?? row.createdAt) },
+      {rows.length > 0 && <DataTable className={bareListClass} caption={tx("Son restore testleri")} emptyMessage={tx("Henüz test edilmedi.")} rows={rows} keyExtractor={row => row.id}
+        sort={sortProps(state)}
+        toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx('Restore testi ara'), placeholder: tx('Agent veya durum') }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, options: [{ value: '', label: tx('Tüm durumlar') }, ...restoreStatuses.map(value => ({ value, label: statusLabel('general', value) }))], onChange: value => state.setFilter('status', value) }], active: state.filtering, onClear: state.clear }}
+        filtering={state.filtering}
+        onClearFilters={state.clear}
+        pagination={{ page: state.page, pageSize: state.pageSize, totalCount: history.data?.totalCount ?? 0, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Restore testi sayfaları') }}
+        columns={[
+        { key: 'status', header: tx('Sonuç'), card: 'status', sortable: true, render: row => <>{row.verificationOutcome ? <StatusBadge domain="verification" status={row.verificationOutcome} /> : <StatusBadge status={row.status} />}{row.cleanup && row.cleanup.state !== 'Completed' && <p className="mt-1 text-xs text-muted-foreground">{verificationCleanupText(row.cleanup)}</p>}</> },
+        { key: 'createdAt', header: tx('Başlangıç'), sortable: true, render: row => formatDateTime(row.startedAt ?? row.createdAt) },
         { key: 'duration', header: tx('Süre'), render: row => row.completedAt ? formatDuration(row.startedAt, row.completedAt) : '-' },
-        { key: 'agent', header: tx('Agent'), card: 'hidden', render: row => <span className="break-all font-mono text-xs">{row.agentId}</span> },
+        { key: 'agentId', header: tx('Agent'), card: 'hidden', sortable: true, render: row => <span className="break-all font-mono text-xs">{row.agentId}</span> },
         { key: 'open', header: tx('Ayrıntı'), card: 'actions', render: row => <Link className="text-primary hover:underline" to={restorePath(tenantId, row.id)}>{tx("Aç")}</Link> },
       ]} />}
     </div>

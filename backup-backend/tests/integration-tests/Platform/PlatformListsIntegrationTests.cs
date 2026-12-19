@@ -134,6 +134,19 @@ public sealed class PlatformListsIntegrationTests(PostgreSqlFixture fixture) : I
         await AssertRejectsBadListParametersAsync(admin, "/api/platform/tenants");
     }
 
+    [Fact]
+    public async Task Tenants_FilterByEnrollmentState()
+    {
+        var (world, admin) = await StartAsync();
+        await using var _ = world;
+        var tag = NewTag();
+        await SeedTenantAsync(world, $"{tag} open", 0, 0, true);
+        await SeedTenantAsync(world, $"{tag} closed", 0, 0, false);
+
+        Assert.Equal(["open"], Strings(await GetAsync(admin, "/api/platform/tenants", $"search={tag}&enrollmentEnabled=true"), "name", tag));
+        Assert.Equal(["closed"], Strings(await GetAsync(admin, "/api/platform/tenants", $"search={tag}&enrollmentEnabled=false"), "name", tag));
+    }
+
 
     private sealed record Member(string Name, string? Login = null);
 

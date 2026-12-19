@@ -47,7 +47,7 @@ public sealed class ManagedServiceAdministrationServiceTests
         public Task<(bool TenantExists, SubscriptionRecord? Current)> GetCurrentSubscriptionAsync(TenantId tenantId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<PagedResult<SubscriptionRecord>?> ListSubscriptionsAsync(TenantId tenantId, ListQuery query, DateTimeOffset now, CancellationToken cancellationToken) =>
+        public Task<PagedResult<SubscriptionRecord>?> ListSubscriptionsAsync(TenantId tenantId, ListQuery query, DateTimeOffset now, SubscriptionStatus? status, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task<ManagedServiceChange<SubscriptionAssignment>> AssignPlanAsync(

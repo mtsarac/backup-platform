@@ -41,6 +41,7 @@ function CreateTenantDialog({ onClose, onCreated }: { onClose: () => void; onCre
 
 const tenantListConfig = {
   search: true,
+  filters: { enrollmentEnabled: ['true', 'false'] },
   sort: { first: { name: 'asc', memberCount: 'asc', agentCount: 'asc', enrollmentEnabled: 'asc' }, default: { key: 'name', dir: 'asc' } },
 } as const
 
@@ -58,8 +59,8 @@ export function PlatformTenantsPage() {
   const data = query.data
   const columns: Column<PlatformTenant>[] = [
     { key: 'name', sortable: true, card: 'title', header: tx('Çalışma alanı'), wrap: true, render: (tenant) => <Link className={`${linkClass} inline-flex min-h-6 items-center font-semibold`} to={platformPaths.tenant(tenant.tenantId)}>{tenant.name}</Link> },
-    { key: 'memberCount', sortable: true, header: tx('Kişiler'), render: (tenant) => tenant.memberCount },
-    { key: 'agentCount', sortable: true, header: tx('Yedekleme bilgisayarları'), render: (tenant) => tenant.agentCount },
+    { key: 'memberCount', sortable: true, hideBelowWide: true, header: tx('Kişiler'), render: (tenant) => tenant.memberCount },
+    { key: 'agentCount', sortable: true, hideBelowWide: true, header: tx('Yedekleme bilgisayarları'), render: (tenant) => tenant.agentCount },
     { key: 'plan', header: tx('Plan'), render: (tenant) => tenant.planName ? <span className="font-medium">{tenant.planName}</span> : <StatusBadge variant="neutral">{tx('Plan yok')}</StatusBadge> },
     { key: 'enrollmentEnabled', sortable: true, card: 'status', header: tx('Bilgisayar kaydı'), render: (tenant) => <StatusBadge variant={tenant.enrollmentEnabled ? 'success' : 'neutral'}>{tenant.enrollmentEnabled ? tx('Kayıt açık') : tx('Kayıt kapalı')}</StatusBadge> },
   ]
@@ -68,6 +69,7 @@ export function PlatformTenantsPage() {
   const emptyMessage = data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx('Aramaya uygun tenant bulunamadı.') : tx('Henüz tenant yok.')
   const toolbar = {
     search: { value: state.search, onChange: state.setSearch, label: tx('Tenant ara'), placeholder: tx('Tenant adı') },
+    facets: [{ key: 'enrollmentEnabled', label: tx('Bilgisayar kaydı'), value: state.filters.enrollmentEnabled, options: [{ value: '', label: tx('Tümü') }, { value: 'true', label: tx('Kayıt açık') }, { value: 'false', label: tx('Kayıt kapalı') }], onChange: (value: string) => state.setFilter('enrollmentEnabled', value) }],
     onClear: state.filtering ? state.clear : undefined,
   }
   return <div className="space-y-6">

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { setViewport } from '@/test/viewport'
+import { setViewport, setViewportWidth } from '@/test/viewport'
 import { DataTable } from './data-table'
 import type { Column, SortState } from './data-list'
 
@@ -162,6 +162,48 @@ describe('DataTable toolbar and filters', () => {
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
     expect(clear).toHaveBeenCalled()
+  })
+
+  it('keeps search, facet, sorting and paging together and every choice reversible', async () => {
+    const onSearch = vi.fn()
+    const onFacet = vi.fn()
+    const onSort = vi.fn()
+    const onPage = vi.fn()
+    const onPageSize = vi.fn()
+    const clear = vi.fn()
+    render(<DataTable {...base}
+      sort={{ key: 'name', direction: 'asc', first: { name: 'asc' }, onChange: onSort }}
+      toolbar={{ search: { value: 'ofis', onChange: onSearch, label: 'Ara' }, facets: [{ key: 'status', label: 'Durum', value: 'online', onChange: onFacet, options: [{ value: '', label: 'Tümü' }, { value: 'online', label: 'Çevrimiçi' }] }], onClear: clear }}
+      pagination={{ page: 2, pageSize: 10, totalCount: 30, onPageChange: onPage, pageSizeOptions: [10, 25], onPageSizeChange: onPageSize }} />)
+    expect(screen.getByRole('searchbox', { name: 'Ara' })).toHaveValue('ofis')
+    expect(screen.getByRole('button', { name: /Durum: Çevrimiçi/ })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Ad' })).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getByRole('button', { name: '2. sayfa' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(screen.getByRole('button', { name: 'Sonraki' }))
+    expect(onPage).toHaveBeenCalledWith(3)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sayfa boyutu' }))
+    await userEvent.click(screen.getByRole('option', { name: '25' }))
+    expect(onPageSize).toHaveBeenCalledWith(25)
+    await userEvent.click(screen.getByRole('button', { name: 'Filtreleri temizle' }))
+    expect(clear).toHaveBeenCalled()
+  })
+
+  it('hides a low-priority column by default below 1280 but keeps it in the column chooser', async () => {
+    setViewportWidth(1024)
+    const many: Column<Pc>[] = [
+      { key: 'name', header: 'Ad', render: pc => pc.name },
+      { key: 'city', header: 'Şehir', hideBelowWide: true, render: () => 'Ankara' },
+    ]
+    const first = render(<DataTable {...base} columns={many} />)
+    expect(screen.queryByRole('columnheader', { name: 'Şehir' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
+    expect(screen.getByRole('checkbox', { name: 'Şehir' })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Şehir' }))
+    expect(screen.getByRole('columnheader', { name: 'Şehir' })).toBeInTheDocument()
+    first.unmount()
+    setViewportWidth(1440)
+    render(<DataTable {...base} columns={many} />)
+    expect(screen.getByRole('columnheader', { name: 'Şehir' })).toBeInTheDocument()
   })
 
   it('shows the clear action for a filter held outside the toolbar facets', async () => {

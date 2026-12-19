@@ -3638,6 +3638,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    role?: components["schemas"]["UserRole"];
+                    disabled?: boolean;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;
@@ -4287,6 +4289,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    status?: string;
                     Page?: string;
                     PageSize?: number;
                     Search?: string;

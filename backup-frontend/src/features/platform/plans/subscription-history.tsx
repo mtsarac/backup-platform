@@ -17,6 +17,7 @@ import type { Subscription } from './types'
 
 const listConfig = {
   search: true,
+  filters: { status: ['Active', 'Suspended', 'Expired', 'Superseded'] },
   sort: { first: { startsAt: 'desc', plan: 'asc', status: 'asc' }, default: { key: 'startsAt', dir: 'desc' } },
   pageSize: 10,
   pageKey: 'subscription-page',
@@ -40,7 +41,7 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
       {isForbidden(query.error)
         ? <AccessDenied what={platformOnlyMessage()} />
         : <DataTable
-            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx("Plan ara"), placeholder: tx("Plan adı") }, onClear: state.clear }}
+            toolbar={{ search: { value: state.search, onChange: state.setSearch, label: tx("Plan ara"), placeholder: tx("Plan adı") }, facets: [{ key: 'status', label: tx('Durum'), value: state.filters.status, options: [{ value: '', label: tx('Tüm durumlar') }, { value: 'Active', label: tx('Etkin') }, { value: 'Suspended', label: tx('Askıda') }, { value: 'Expired', label: tx('Süresi doldu') }, { value: 'Superseded', label: tx('Değiştirildi') }], onChange: (value: string) => state.setFilter('status', value) }], onClear: state.clear }}
             details={row => {
               const limit = row.effectiveStorageLimit
               return [
@@ -60,7 +61,7 @@ export function SubscriptionHistory({ tenantId }: { tenantId: string }) {
             isPending={query.isPending}
             error={query.error}
             onRetry={() => void query.refetch()}
-            emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Aramayla eşleşen kayıt yok.") : tx("Abonelik geçmişi yok.")}
+            emptyMessage={data && data.totalCount > 0 ? pastLastPageMessage() : state.filtering ? tx("Filtrelere uygun kayıt bulunamadı.") : tx("Abonelik geçmişi yok.")}
             onClearFilters={state.filtering ? state.clear : undefined}
             pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, disabled: query.isFetching, label: tx("Abonelik geçmişi sayfaları") }}
           />}

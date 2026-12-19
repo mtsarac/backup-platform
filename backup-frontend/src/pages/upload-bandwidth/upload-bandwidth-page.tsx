@@ -21,6 +21,7 @@ import { DAYS, describeSchedule } from '@/features/upload-bandwidth/schedule'
 import { formatExactRate } from '@/features/upload-bandwidth/units'
 import { actionName } from '@/lib/accessible-name'
 import { useLargeScreen } from '@/hooks/use-large-screen'
+import { useClientTable } from '@/features/lists/use-client-table'
 
 function RowActions({ name, children }: { name: string; children: ReactNode }) {
   return <DropdownMenu>
@@ -41,10 +42,17 @@ export function UploadBandwidthPage() {
   const [deletingProfile, setDeletingProfile] = useState<BandwidthProfile | null>(null)
   const data = limits.data
   const profileList = profiles.data ?? []
+  const table = useClientTable<BandwidthProfile, 'name' | 'schedule'>({
+    rows: profileList,
+    searchText: profile => `${profile.name} ${describeSchedule(profile.windows).join(' ')}`,
+    sortValue: (profile, key) => key === 'name' ? profile.name : describeSchedule(profile.windows).join(' '),
+    first: { name: 'asc', schedule: 'asc' },
+    defaultSort: { key: 'name', dir: 'asc' },
+  })
 
   const profileColumns: Column<BandwidthProfile>[] = [
-    { key: 'name', header: tx('Profil'), card: 'title', wrap: true, render: p => p.name },
-    { key: 'schedule', header: tx('Zaman penceresi'), wrap: true, render: p => p.windows.length === 0 ? tx("Zaman penceresi tanımlı değil.") : <>
+    { key: 'name', header: tx('Profil'), card: 'title', wrap: true, sortable: true, render: p => p.name },
+    { key: 'schedule', header: tx('Zaman penceresi'), wrap: true, sortable: true, render: p => p.windows.length === 0 ? tx("Zaman penceresi tanımlı değil.") : <>
       <ul>{describeSchedule(p.windows).map(line => <li key={line}>{line}</li>)}</ul>
       <p className="text-muted-foreground">{tx("Diğer saatlerde sınırsız.")}</p>
     </> },
@@ -60,7 +68,10 @@ export function UploadBandwidthPage() {
     <QueryState isPending={profiles.isPending} error={profiles.error} onRetry={() => { void profiles.refetch() }}>
       <Section title={tx("Bant genişliği profilleri")} actions={profileList.length > 0 ? newProfile : undefined}>
         <div className="space-y-4">
-          <DataTable rows={profileList} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
+          <DataTable rows={table.items} columns={profileColumns} keyExtractor={p => p.id} caption={tx('Bant genişliği profilleri')}
+            sort={{ key: table.sort.key, direction: table.sort.dir, first: table.first, onChange: (key, dir) => table.setSort(key as 'name' | 'schedule', dir) }}
+            toolbar={{ search: { value: table.search, onChange: table.setSearch, label: tx('Profil ara'), placeholder: tx('Profil adı') }, onClear: () => table.setSearch('') }}
+            pagination={{ page: table.page, pageSize: table.pageSize, totalCount: table.total, onPageChange: table.setPage, pageSizeOptions: table.pageSizes, onPageSizeChange: table.setPageSize }}
             emptyMessage={tx("Henüz profil yok. Saate göre değişen bir hız sınırı için profil oluşturun.")} emptyAction={newProfile} />
           <TechnicalDetails items={profileList.flatMap(p => [
             { label: tx("{0} · Kimlik", { "0": p.name }), value: p.id },
