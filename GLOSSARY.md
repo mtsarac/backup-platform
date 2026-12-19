@@ -109,11 +109,11 @@ Scanning an agent's machine for databases that can be backed up.
 _Avoid_: Keşif in user-facing text
 
 **Tenant recovery key** (shown as "Kendi kurtarma anahtarınız"):
-An optional public key added to future encrypted backups. The tenant keeps the private key; removing the public key does not change existing backups. It has no relation to BackupShare: a share never hands out a key.
+An optional public key added to future encrypted backups, and the customer's independent offline path: the tenant keeps the private key and can open sealed artifacts without the platform. Removing the public key does not change existing backups. A recovery key opens only artifacts that name it as a recipient. It has no relation to BackupShare: a share never hands out a key.
 _Avoid_: Tenant anahtarı in user-facing recovery settings
 
 **Wrap key** (shown as "Şifreleme anahtarı"):
-The application's key for opening encrypted backups. Rotation protects future backups with a new key; retiring an older key removes online decryption for its backups and requires offline recovery.
+The platform's key for opening encrypted backups, held in the secret store and managed by the platform, not the customer. Every encrypted artifact is sealed to the tenant's wrap key, so an operator with storage access and the platform keys can decrypt tenant backups. Rotation protects future backups with a new key; retiring an older key removes online decryption for its backups and requires offline recovery. There is no zero-knowledge mode: the tenant recovery key is the customer's independent offline path, and it opens only artifacts that name it as a recipient.
 _Avoid_: TWK in default user-facing text
 
 ### Storage Providers
