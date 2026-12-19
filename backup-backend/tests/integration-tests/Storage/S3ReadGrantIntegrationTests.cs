@@ -74,11 +74,17 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         return connectionId;
     }
 
+    private static async Task<TaskStorageAccessResponse> ReadAccessAsync(HttpResponseMessage response)
+    {
+        var json = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(json);
+        foreach (var name in new[] { "accessKey", "secretKey", "sessionToken" })
+            Assert.False(document.RootElement.TryGetProperty(name, out _), $"The access response carries {name}.");
+        return document.RootElement.Deserialize<TaskStorageAccessResponse>(JsonSerializerOptions.Web)!;
+    }
+
     private static async Task AssertReadOnlyAsync(HttpClient s3, TaskStorageAccessResponse access, byte[] payload)
     {
-        Assert.Null(access.AccessKey);
-        Assert.Null(access.SecretKey);
-        Assert.Null(access.SessionToken);
         Assert.Null(access.Configuration);
         Assert.False(string.IsNullOrWhiteSpace(access.GetUrl));
         Assert.False(string.IsNullOrWhiteSpace(access.HeadUrl));
@@ -158,7 +164,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
-        var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+        var access = await ReadAccessAsync(response);
         await AssertReadOnlyAsync(s3, access, scenario.Bytes);
         await AssertIssuedAuditAsync(fixture, tenant, "Download", target.SecretKey);
     }
@@ -203,7 +209,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
-        var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+        var access = await ReadAccessAsync(response);
         await AssertReadOnlyAsync(s3, access, payload);
         await AssertIssuedAuditAsync(fixture, tenant, "Restore", target.SecretKey);
     }
@@ -261,7 +267,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
-        var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+        var access = await ReadAccessAsync(response);
         await AssertReadOnlyAsync(s3, access, payload);
         var sibling = new Uri(access.GetUrl!.Replace(sourceKey, "backups/sibling_FULL.bak", StringComparison.Ordinal));
         using (var refused = await s3.GetAsync(sibling))
@@ -384,11 +390,8 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         {
             Assert.Equal(HttpStatusCode.OK, accessResponse.StatusCode);
             Assert.Contains("no-store", accessResponse.Headers.CacheControl?.ToString());
-            var access = (await accessResponse.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+            var access = await ReadAccessAsync(accessResponse);
             Assert.Equal(StorageProviderTypes.S3, access.ProviderType);
-            Assert.Null(access.AccessKey);
-            Assert.Null(access.SecretKey);
-            Assert.Null(access.SessionToken);
             Assert.Null(access.Configuration);
             Assert.NotNull(access.ExpiresAt);
         }
@@ -528,11 +531,8 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
-        var access = (await response.Content.ReadFromJsonAsync<TaskStorageAccessResponse>())!;
+        var access = await ReadAccessAsync(response);
         Assert.Equal(StorageProviderTypes.S3, access.ProviderType);
-        Assert.Null(access.AccessKey);
-        Assert.Null(access.SecretKey);
-        Assert.Null(access.SessionToken);
         Assert.Null(access.Configuration);
         Assert.False(string.IsNullOrWhiteSpace(access.DeleteUrl));
         await AssertIssuedAuditAsync(fixture, tenant, "ReplicaDeletion", target.SecretKey);

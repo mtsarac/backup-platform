@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -204,12 +205,71 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         using var response = await scenario.World.Anonymous.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
-        var body = AgentWorld.ReadJson(response);
+        var json = await response.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(json);
+        foreach (var name in new[] { "accessKey", "secretKey", "sessionToken" })
+            Assert.False(document.RootElement.TryGetProperty(name, out _), $"The access response exposed {name}.");
+        var body = document.RootElement;
         Assert.Equal("sftp", body.GetProperty("providerType").GetString());
         Assert.Equal("sftp.example.internal", body.GetProperty("host").GetString());
         Assert.Equal(22, body.GetProperty("port").GetInt32());
         Assert.Equal("backup-user", body.GetProperty("username").GetString());
         Assert.Equal("sftp-direct-pass", body.GetProperty("password").GetString());
+    }
+
+    [Fact]
+    public async Task AccessEndpoint_ReturnsOnlyTheGoogleDriveTokenWithItsExpiry()
+    {
+        var driveHttp = new HttpClient(new DriveTokenHandler());
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: new Dictionary<string, string?>
+        {
+            ["GoogleDrive:ClientId"] = "test_client_id",
+            ["GoogleDrive:ClientSecret"] = "test_client_secret",
+            ["GoogleDrive:RedirectUri"] = "https://backup.example.test/api/platform/google-drive/oauth/callback"
+        }, configureServices: services => services.AddSingleton(driveHttp));
+        var connectionId = Guid.NewGuid();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Direct Drive", "google-drive",
+                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string> { ["folderId"] = "folder-1" }, false, DateTimeOffset.UtcNow);
+            connection.AttachSecret($"sc-{connectionId:N}-drive", ["refreshToken"], DateTimeOffset.UtcNow);
+            db.StorageConnections.Add(connection);
+            await db.SaveChangesAsync();
+        }
+
+        var secrets = scenario.World.Factory.Services.GetRequiredService<ISecretStore>();
+        await secrets.SetAsync(new SecretReference($"sc-{connectionId:N}-drive"),
+            new SecretValue("{\"refreshToken\":\"drive-refresh\"}"), default);
+
+        using var created = await scenario.CreateJobRawAsync(new
+        {
+            name = "Direct Drive", agentId = scenario.Agent.AgentId,
+            configuration = new BackupExecutionConfiguration
+            {
+                Database = "master", Host = "sql-server", IntegratedSecurity = true,
+                Destinations = [new BackupDestinationContract { StorageProvider = "google-drive", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true }],
+                EncryptionPolicy = "Off"
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+        await scenario.StartRunAsync(jobId);
+        var claim = await scenario.ClaimAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/tasks/{claim.AttemptId}/storage/access");
+        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
+        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
+        request.Headers.Add(TaskStorageProtocol.LeaseHeader, claim.LeaseToken.ToString("D"));
+        request.Headers.Add(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
+
+        using var response = await scenario.World.Anonymous.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var body = AgentWorld.ReadJson(response);
+        Assert.Equal("google-drive", body.GetProperty("providerType").GetString());
+        Assert.Equal("drive-access-token", body.GetProperty("accessToken").GetString());
+        Assert.True(body.GetProperty("expiresAt").GetDateTimeOffset() > DateTimeOffset.UtcNow);
+        Assert.Equal("folder-1", body.GetProperty("folderId").GetString());
     }
 
     [Fact]
@@ -348,5 +408,12 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
     {
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(bytes).AsTask();
         protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    }
+    private sealed class DriveTokenHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(request.RequestUri?.ToString().Contains("oauth2.googleapis.com/token", StringComparison.Ordinal) == true
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { access_token = "drive-access-token", expires_in = 3600 }) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 }
