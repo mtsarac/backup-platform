@@ -75,6 +75,14 @@ internal sealed class S3MultipartGrantClient(IHttpClientFactory clients)
         catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound) { }
     }
 
+    public async Task DeleteAsync(StorageConnection connection, S3Credential credential, StorageObjectKey key,
+        DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    {
+        var uri = Presign(connection, credential, HttpMethod.Delete, key, null, expiresAt);
+        try { using var response = await SendAsync(new HttpRequestMessage(HttpMethod.Delete, uri), cancellationToken); }
+        catch (StorageException error) when (error.Kind == StorageFailureKind.NotFound) { }
+    }
+
     public async Task<(bool Exists, long Size, string? ETag, DateTimeOffset Modified)> HeadAsync(StorageConnection connection,
         S3Credential credential, StorageObjectKey key, DateTimeOffset expiresAt, CancellationToken cancellationToken)
     {

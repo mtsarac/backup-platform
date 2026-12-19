@@ -49,6 +49,38 @@ internal sealed class S3UploadGrantStore(DbContextOptions<PlatformDbContext> opt
         return row?.ProviderState is { } state ? JsonSerializer.Deserialize<S3UploadGrantState>(state, Json) : null;
     }
 
+    public async Task<IReadOnlyList<S3UploadGrantState>> ListAsync(TenantId tenantId, Guid rowAttemptId,
+        CancellationToken cancellationToken, string grantProvider = BackupGrantProvider)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var rows = await context.Set<TransferCheckpoint>().AsNoTracking().Where(x =>
+            x.TenantId == tenantId && x.AttemptId == rowAttemptId && x.StorageProvider == grantProvider).ToListAsync(cancellationToken);
+        return rows.Select(row => JsonSerializer.Deserialize<S3UploadGrantState>(row.ProviderState!, Json))
+            .OfType<S3UploadGrantState>().ToArray();
+    }
+
+    public async Task<(Guid RunId, Guid JobId)?> OwnershipAsync(TenantId tenantId, Guid rowAttemptId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var attempt = await context.BackupRunAttempts.AsNoTracking()
+            .Where(row => row.TenantId == tenantId && row.Id == rowAttemptId)
+            .Select(row => new { row.RunId }).SingleOrDefaultAsync(cancellationToken);
+        if (attempt is null) return null;
+        var jobId = await context.BackupRuns.AsNoTracking()
+            .Where(run => run.TenantId == tenantId && run.Id == attempt.RunId)
+            .Select(run => (Guid?)run.JobId).SingleOrDefaultAsync(cancellationToken);
+        return jobId is null ? null : (attempt.RunId, jobId.Value);
+    }
+
+    public async Task<bool> IsCommittedAsync(TenantId tenantId, Guid destinationId, string key, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.BackupReplicas.AsNoTracking().AnyAsync(replica =>
+            replica.TenantId == tenantId && replica.Key == key && replica.StorageConnectionId == destinationId
+            && replica.VerificationState == "Verified" && replica.Status != BackupReplicaStatus.Deleted,
+            cancellationToken);
+    }
+
     public async Task SaveAsync(TenantId tenantId, Guid rowAttemptId, S3UploadGrantState state, CancellationToken cancellationToken,
         string grantProvider = BackupGrantProvider)
     {

@@ -15,10 +15,6 @@ public sealed class RetainedUploadAborterTests
     private static readonly string State = JsonSerializer.Serialize(new { UploadId = "up-1", Parts = "<CompleteMultipartUpload/>", Offset = 1, RetainUntil = (DateTimeOffset?)null });
     private static readonly string Key = $"{Tenant:N}/{Job:N}/{Run:N}/{Attempt:N}/Sales_20261010T120000Z_abcdef12_FULL.bak";
 
-    private const string Access = """
-        {"providerType":"s3","accessKey":"access","secretKey":"secret","configuration":{"endpoint":"https://storage.example","bucket":"bucket","region":"us-east-1"}}
-        """;
-
     private static HttpRetainedUploadAborter Aborter(FakeHttpHandler handler, out HttpClient http)
     {
         http = new HttpClient(handler);
@@ -26,30 +22,24 @@ public sealed class RetainedUploadAborterTests
     }
 
     [Fact]
-    public async Task Aborts_the_multipart_upload_with_credentials_from_the_abort_only_route()
+    public async Task Aborts_through_the_backend_route_without_contacting_storage()
     {
         using var handler = new FakeHttpHandler();
-        handler.Respond = (request, _) => Task.FromResult(request.RequestUri!.Host == "backup.example.test"
-            ? FakeHttpHandler.Json(HttpStatusCode.OK, Access)
-            : new HttpResponseMessage(HttpStatusCode.NoContent));
+        handler.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         var aborter = Aborter(handler, out var http);
         using var client = http;
 
         await aborter.AbortAsync(Attempt, new RetainedUpload("s3", Connection, Key, State), default);
 
-        var backend = Assert.Single(handler.Requests, r => r.Uri.Host == "backup.example.test");
+        var backend = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, backend.Method);
         Assert.Equal($"/api/agent/tasks/{Attempt:D}/storage/abort-access", backend.Uri.AbsolutePath);
         Assert.Equal(Connection.ToString("D"), backend.Headers[TaskStorageProtocol.DestinationHeader]);
         Assert.False(backend.Headers.ContainsKey(TaskStorageProtocol.LeaseHeader));
-        var s3 = Assert.Single(handler.Requests, r => r.Uri.Host == "storage.example");
-        Assert.Equal(HttpMethod.Delete, s3.Method);
-        Assert.Contains("uploadId=up-1", s3.Uri.Query);
-        Assert.Contains($"/tenants/{Tenant:N}/connections/{Connection:N}/", s3.Uri.AbsolutePath);
     }
 
     [Fact]
-    public async Task A_refusal_by_the_backend_fails_the_abort_without_contacting_the_storage()
+    public async Task A_refusal_by_the_backend_fails_the_abort()
     {
         using var handler = new FakeHttpHandler();
         handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.Conflict, """{"error":"attempt_not_terminal"}"""));
@@ -59,20 +49,7 @@ public sealed class RetainedUploadAborterTests
         var failure = await Assert.ThrowsAsync<StorageException>(() => aborter.AbortAsync(Attempt, new RetainedUpload("s3", Connection, Key, State), default));
 
         Assert.Equal(StorageFailureKind.AccessDenied, failure.Kind);
-        Assert.DoesNotContain(handler.Requests, r => r.Uri.Host == "storage.example");
-    }
-
-    [Fact]
-    public async Task A_failed_storage_abort_is_not_swallowed()
-    {
-        using var handler = new FakeHttpHandler();
-        handler.Respond = (request, _) => Task.FromResult(request.RequestUri!.Host == "backup.example.test"
-            ? FakeHttpHandler.Json(HttpStatusCode.OK, Access)
-            : new HttpResponseMessage(HttpStatusCode.Forbidden));
-        var aborter = Aborter(handler, out var http);
-        using var client = http;
-
-        await Assert.ThrowsAsync<StorageException>(() => aborter.AbortAsync(Attempt, new RetainedUpload("s3", Connection, Key, State), default));
+        Assert.Single(handler.Requests);
     }
 
     [Theory]

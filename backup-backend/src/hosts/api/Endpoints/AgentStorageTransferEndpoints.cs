@@ -251,8 +251,8 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor,
-        GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
+        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IAccessGrantAuditor auditor,
+        CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.DestinationHeader].FirstOrDefault(), out var named) || named == Guid.Empty)
@@ -273,11 +273,11 @@ public static class AgentStorageTransferEndpoints
             return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
                 Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." }), cancellationToken);
 
-        var grant = new ScopedAccessGrant(agent.Identity.TenantId, agent.Identity.AgentId, AccessGrantOperation.AbortCleanup,
-            ManagedBackupLayout.AttemptScope(agent.Identity.TenantId.Value, claim.Run.JobId, claim.Run.Id, attemptId), connection,
-            claim.Run.Id, attemptId, null, ScopedAccessGrant.EffectiveExpiry(DateTimeOffset.UtcNow, null),
-            ScopedAccessGrant.MethodsFor(AccessGrantOperation.AbortCleanup));
-        return await ResolveAccessResponseAsync(request, grant, secrets, driveFactory, auditor, cancellationToken);
+        var report = await cleanup.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, cancellationToken);
+        request.HttpContext.Response.Headers.CacheControl = "no-store";
+        return report.Failed == 0
+            ? Results.Ok()
+            : Results.Conflict(new AgentApiError { Error = "cleanup_failed", Message = "The retained upload cleanup could not be completed." });
     }
 
     private static async Task<IResult> GetBackupStorageAccessAsync(
