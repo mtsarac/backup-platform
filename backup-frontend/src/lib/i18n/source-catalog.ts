@@ -2900,6 +2900,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Denetim kaydı saklama süresi değiştirildi": {"tr":"Denetim kaydı saklama süresi değiştirildi","en":"Audit retention changed"},
   "Ajana depolama erişim izni verildi": {"tr":"Ajana depolama erişim izni verildi","en":"Storage access granted to agent"},
   "Ajana depolama erişim izni verilmedi": {"tr":"Ajana depolama erişim izni verilmedi","en":"Storage access refused to agent"},
+  "Ajan yarım kalan yüklemeyi temizledi": {"tr":"Ajan yarım kalan yüklemeyi temizledi","en":"Agent cleaned up the retained upload"},
   "Bildirim gönderimi yeniden denendi": {"tr":"Bildirim gönderimi yeniden denendi","en":"Notification delivery retried"},
   "Bildirim geçmişi saklama süresi değiştirildi": {"tr":"Bildirim geçmişi saklama süresi değiştirildi","en":"Notification history retention changed"},
   "Yedek indirme iptal edildi": {"tr":"Yedek indirme iptal edildi","en":"Backup download canceled"},
