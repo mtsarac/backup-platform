@@ -13,4 +13,4 @@ public interface IAgentReplicaDeletionStore
         DateTimeOffset now, CancellationToken cancellationToken);
 }
 
-public sealed record DeletionStorageTarget(string StorageProvider, Guid StorageConnectionId);
+public sealed record DeletionStorageTarget(string StorageProvider, Guid StorageConnectionId, string ObjectKey, DateTimeOffset LeaseExpiresAt);

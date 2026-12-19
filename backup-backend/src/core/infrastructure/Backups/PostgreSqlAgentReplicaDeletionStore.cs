@@ -123,7 +123,7 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         return replica is { ExecutionLocation: BackupStorageExecutionLocation.Backend, Status: BackupReplicaStatus.Deleting } && replica.AgentExecuted
             && leaseToken != Guid.Empty && replica.DeleteLeaseToken == leaseToken && replica.DeleteLeaseExpiresAt > now
             && replica.DeleteAgentId == identity.AgentId.Value && replica.DeleteLeaseOwner == BackupReplica.AgentLeaseOwner(identity.AgentId.Value) && replica.StorageConnectionId != Guid.Empty
-            ? new DeletionStorageTarget(replica.StorageProvider, replica.StorageConnectionId) : null;
+            ? new DeletionStorageTarget(replica.StorageProvider, replica.StorageConnectionId, replica.Key, replica.DeleteLeaseExpiresAt ?? now) : null;
     }
 
     private static bool ValidCompletion(DeleteReplicaCompletionRequest request) =>

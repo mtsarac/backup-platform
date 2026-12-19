@@ -103,6 +103,8 @@ public static class AuditActions
     public const string BackupShareExtended = "backup_share.extended";
     public const string BackupShareRevoked = "backup_share.revoked";
     public const string AuditRetentionUpdated = "audit_retention.updated";
+    public const string AgentAccessGrantIssued = "agent.access_grant_issued";
+    public const string AgentAccessGrantRefused = "agent.access_grant_refused";
 
 }
 

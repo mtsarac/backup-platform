@@ -9,6 +9,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Storage;
 using BackupPlatform.StorageProviders.GoogleDrive;
+using BackupPlatform.Api.Storage;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BackupPlatform.Api.Endpoints;
@@ -27,11 +28,11 @@ public static class ReplicaRepairTaskEndpoints
         repairs.MapPost("/cleanup-check", CleanupCheckAsync);
         repairs.MapPost("/complete", CompleteAsync);
         repairs.MapPost("/storage/source/access", (Guid operationId, HttpRequest request, ICurrentAgent agent, ReplicaRepairService service,
-            IStorageConnectionPlatformStore connections, ISecretProvider secrets, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken) =>
-            AccessAsync(operationId, source: true, request, agent, service, connections, secrets, driveFactory, cancellationToken));
+            IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken) =>
+            AccessAsync(operationId, source: true, request, agent, service, connections, secrets, auditor, driveFactory, cancellationToken));
         repairs.MapPost("/storage/target/access", (Guid operationId, HttpRequest request, ICurrentAgent agent, ReplicaRepairService service,
-            IStorageConnectionPlatformStore connections, ISecretProvider secrets, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken) =>
-            AccessAsync(operationId, source: false, request, agent, service, connections, secrets, driveFactory, cancellationToken));
+            IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken) =>
+            AccessAsync(operationId, source: false, request, agent, service, connections, secrets, auditor, driveFactory, cancellationToken));
         return endpoints;
     }
 
@@ -89,19 +90,26 @@ public static class ReplicaRepairTaskEndpoints
     }
 
     private static async Task<IResult> AccessAsync(Guid operationId, bool source, HttpRequest request, ICurrentAgent agent, ReplicaRepairService service,
-        IStorageConnectionPlatformStore connections, ISecretProvider secrets, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
+        IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader].FirstOrDefault(), out var lease) || lease == Guid.Empty)
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing lease header." });
 
         var identity = agent.Identity!;
+        var operation = source ? AccessGrantOperation.ReplicaRepairSource : AccessGrantOperation.ReplicaRepairTarget;
         if (await service.ResolveAccessAsync(identity, operationId, lease, source, cancellationToken) is not { } access)
-            return Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." });
+            return await AgentStorageTransferEndpoints.RefuseAsync(auditor,
+                new AccessGrantRefusal(AccessGrantRefusalReason.LeaseConflict, operation, identity.TenantId, identity.AgentId, null, null, operationId),
+                Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." }), cancellationToken);
 
         var connection = (await connections.FindAsync(access.ConnectionId, identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != identity.TenantId || connection.ProviderType != access.StorageProvider || (!source && !connection.EffectiveEnabled))
-            return Results.Conflict(new AgentApiError { Error = "storage_unavailable", Message = "The storage connection is not available." });
+            return await AgentStorageTransferEndpoints.RefuseAsync(auditor,
+                new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch, operation, identity.TenantId, identity.AgentId, access.ConnectionId, null, operationId),
+                Results.Conflict(new AgentApiError { Error = "storage_unavailable", Message = "The storage connection is not available." }), cancellationToken);
 
-        return await AgentStorageTransferEndpoints.ResolveAccessResponseAsync(request, connection, secrets, driveFactory, cancellationToken);
+        var grant = ScopedAccessGrant.Create(operation, identity, connection, access.ObjectKey, null, operationId, lease,
+            access.LeaseExpiresAt, DateTimeOffset.UtcNow);
+        return await AgentStorageTransferEndpoints.ResolveAccessResponseAsync(request, grant, secrets, driveFactory, auditor, cancellationToken);
     }
 }

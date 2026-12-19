@@ -24,7 +24,7 @@ using BackupPlatform.StorageProviders.GoogleDrive;
 using BackupPlatform.StorageProviders.Sftp;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-
+using BackupPlatform.Api.Storage;
 namespace BackupPlatform.Api.Endpoints;
 
 public static class AgentStorageTransferEndpoints
@@ -96,60 +96,120 @@ public static class AgentStorageTransferEndpoints
     });
 
 
-    private static async Task<(IResult? Result, Guid? TenantId, Guid? ConnectionId, StorageConnection? Connection, Guid? RunId, Guid? JobId)> FenceDirectBackupAccessAsync(
+    private sealed record DirectAccessFence(
+        IResult? Result,
+        AccessGrantRefusal? Refusal,
+        StorageConnection? Connection,
+        string? ObjectKey,
+        Guid? RunId,
+        Guid? JobId,
+        Guid? OperationId,
+        Guid? LeaseToken,
+        DateTimeOffset? LeaseExpiresAt);
+
+    private static AccessGrantRefusal LeaseRefusal(AccessGrantOperation operation, AgentIdentity identity,
+        Guid? destination, Guid? runId, Guid? operationId) =>
+        new(AccessGrantRefusalReason.LeaseConflict, operation, identity.TenantId, identity.AgentId, destination, runId, operationId);
+
+    private static AccessGrantRefusal ExpiryRefusal(AccessGrantOperation operation, AgentIdentity identity,
+        Guid? destination, Guid? runId, Guid? operationId) =>
+        new(AccessGrantRefusalReason.Expiry, operation, identity.TenantId, identity.AgentId, destination, runId, operationId);
+
+    private static AccessGrantRefusal DestinationRefusal(AccessGrantOperation operation, AgentIdentity identity,
+        Guid? destination, Guid? runId, Guid? operationId) =>
+        new(AccessGrantRefusalReason.DestinationMismatch, operation, identity.TenantId, identity.AgentId, destination, runId, operationId);
+
+    private static ScopedAccessGrant GrantFor(AccessGrantOperation operation, AgentIdentity identity,
+        DirectAccessFence fence, DateTimeOffset now) =>
+        new(identity.TenantId, identity.AgentId, operation, fence.ObjectKey ?? string.Empty, fence.Connection!,
+            fence.RunId, fence.OperationId, fence.LeaseToken,
+            ScopedAccessGrant.EffectiveExpiry(now, fence.LeaseExpiresAt), ScopedAccessGrant.MethodsFor(operation));
+
+    internal static async Task<IResult> RefuseAsync(IAccessGrantAuditor auditor, AccessGrantRefusal? refusal,
+        IResult result, CancellationToken cancellationToken)
+    {
+        if (refusal is not null) await auditor.RefusedAsync(refusal, cancellationToken);
+        return result;
+    }
+
+    private static async Task<DirectAccessFence> FenceDirectBackupAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
         IStorageConnectionPlatformStore connections, string? requiredProvider, CancellationToken cancellationToken)
     {
         if (agent.Identity is null)
-            return (Results.Unauthorized(), null, null, null, null, null);
+            return new(Results.Unauthorized(), null, null, null, null, null, null, null, null);
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty)
-            return (Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing lease header." }), null, null, null, null, null);
+            return new(Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing lease header." }), null, null, null, null, null, null, null, null);
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.DestinationHeader].FirstOrDefault(), out var named) || named == Guid.Empty)
-            return (Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The destination header is missing or invalid." }), null, null, null, null, null);
+            return new(Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The destination header is missing or invalid." }), null, null, null, null, null, null, null, null);
 
+        var now = DateTimeOffset.UtcNow;
         var claim = await store.GetAttemptAsync(agent.Identity.TenantId, agent.Identity.AgentId, attemptId, cancellationToken);
-        if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, DateTimeOffset.UtcNow))
-            return (Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." }), null, null, null, null, null);
+        if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || claim.Attempt.LeaseToken != lease)
+            return new(Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." }),
+                LeaseRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim?.Run.Id, attemptId), null, null, claim?.Run.Id, claim?.Run.JobId, attemptId, null, null);
+        if (!claim.Attempt.HasLease(lease, now))
+            return new(Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "Invalid lease or storage target." }),
+                claim.Attempt.LeaseExpiresAt is { } expiresAt && expiresAt <= now
+                    ? ExpiryRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId)
+                    : LeaseRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId),
+                null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
         if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb, Direct: true, StorageConnectionId: { } connectionId }
             || (requiredProvider is not null && destination.StorageProvider != requiredProvider))
-            return (Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not part of this run or not direct mode." }), null, null, null, null, null);
+            return new(Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not part of this run or not direct mode." }),
+                DestinationRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId),
+                null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
 
         var connection = (await connections.FindAsync(connectionId, agent.Identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != agent.Identity.TenantId || connection.ProviderType != destination.StorageProvider || !connection.EffectiveEnabled)
-            return (Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." }), null, null, null, null, null);
+            return new(Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." }),
+                DestinationRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId),
+                null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
 
-        return (null, agent.Identity.TenantId.Value, connectionId, connection, claim.Run.Id, claim.Run.JobId);
+        var key = request.Headers[TaskStorageProtocol.KeyHeader].FirstOrDefault()
+            ?? ManagedBackupLayout.AttemptScope(agent.Identity.TenantId.Value, claim.Run.JobId, claim.Run.Id, attemptId);
+        return new(null, null, connection, key, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
     }
 
-    private static async Task<(IResult? Result, Guid? TenantId, Guid? ConnectionId, StorageConnection? Connection, string? StorageKey)> FenceDirectRestoreAccessAsync(
+    private static async Task<DirectAccessFence> FenceDirectRestoreAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore store,
         IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, string? requiredProvider, CancellationToken cancellationToken)
     {
         if (agent.Identity is null)
-            return (Results.Unauthorized(), null, null, null, null);
+            return new(Results.Unauthorized(), null, null, null, null, null, null, null, null);
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
             || !Guid.TryParse(request.Headers[TaskStorageProtocol.RestoreHeader], out var operationId))
-            return (Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing lease or operation header." }), null, null, null, null);
+            return new(Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing lease or operation header." }), null, null, null, null, null, null, null, null);
 
+        var now = DateTimeOffset.UtcNow;
         var operation = await store.GetAsync(agent.Identity.TenantId, operationId, cancellationToken);
         if (operation is null || operation.AgentId != agent.Identity.AgentId
-            || operation.CurrentAttempt.Id != attemptId || !operation.CurrentAttempt.HasLease(lease, DateTimeOffset.UtcNow))
-            return (Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The restore attempt lease is invalid." }), null, null, null, null);
+            || operation.CurrentAttempt.Id != attemptId || operation.CurrentAttempt.LeaseToken != lease)
+            return new(Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The restore attempt lease is invalid." }),
+                LeaseRefusal(AccessGrantOperation.Restore, agent.Identity, null, null, operationId), null, null, null, null, operationId, null, null);
+        if (!operation.CurrentAttempt.HasLease(lease, now))
+            return new(Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The restore attempt lease is invalid." }),
+                operation.CurrentAttempt.LeaseExpiresAt is { } expiresAt && expiresAt <= now
+                    ? ExpiryRefusal(AccessGrantOperation.Restore, agent.Identity, null, null, operationId)
+                    : LeaseRefusal(AccessGrantOperation.Restore, agent.Identity, null, null, operationId),
+                null, null, null, null, operationId, lease, operation.CurrentAttempt.LeaseExpiresAt);
 
         var artifact = await downloadStore.GetArtifactAsync(agent.Identity.TenantId, operation.ArtifactId, cancellationToken);
         var replica = artifact?.Replicas.SingleOrDefault(r => r.Id == operation.ReplicaId);
         if (replica is null || !StorageProviderTypes.External(replica.StorageProvider) || operation.SourceAccess != RestoreSourceAccess.AgentDirect
             || !Guid.TryParse(replica.StorageTarget, out var connectionId)
             || (requiredProvider is not null && replica.StorageProvider != requiredProvider))
-            return (Results.Conflict(new AgentApiError { Error = "source_inaccessible", Message = "The replica storage is inaccessible or not direct mode." }), null, null, null, null);
+            return new(Results.Conflict(new AgentApiError { Error = "source_inaccessible", Message = "The replica storage is inaccessible or not direct mode." }),
+                DestinationRefusal(AccessGrantOperation.Restore, agent.Identity, null, null, operationId), null, null, null, null, operationId, lease, operation.CurrentAttempt.LeaseExpiresAt);
 
         var connection = (await connections.FindAsync(connectionId, agent.Identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != agent.Identity.TenantId || connection.ProviderType != replica.StorageProvider || !connection.EffectiveEnabled)
-            return (Results.Conflict(new AgentApiError { Error = "source_unavailable", Message = "The storage connection is unavailable." }), null, null, null, null);
+            return new(Results.Conflict(new AgentApiError { Error = "source_unavailable", Message = "The storage connection is unavailable." }),
+                DestinationRefusal(AccessGrantOperation.Restore, agent.Identity, connectionId, null, operationId), null, null, null, null, operationId, lease, operation.CurrentAttempt.LeaseExpiresAt);
 
-        return (null, agent.Identity.TenantId.Value, connectionId, connection, replica.Key);
+        return new(null, null, connection, replica.Key, null, null, operationId, lease, operation.CurrentAttempt.LeaseExpiresAt);
     }
 
     private static async Task<IResult> RecordDirectIntentAsync(Guid attemptId, TaskStorageVerifyRequest body, HttpRequest request,
@@ -161,19 +221,19 @@ public static class AgentStorageTransferEndpoints
         var key = request.Headers[TaskStorageProtocol.KeyHeader].ToString();
         if (claim is null || body.SizeBytes <= 0 || body.Checksum is not { Length: 64 } || body.Checksum.Any(c => !char.IsAsciiHexDigit(c))
             || !ManagedBackupLayout.TryParseStorageKey(key, out var layout) || layout is null || layout.IsPartial
-            || layout.TenantId != fence.TenantId || layout.AttemptId != attemptId || layout.JobId != fence.JobId || layout.RunId != fence.RunId)
+            || layout.TenantId != fence.Connection!.TenantId.Value || layout.AttemptId != attemptId || layout.JobId != fence.JobId || layout.RunId != fence.RunId)
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "A bounded attempt-owned upload intent is required." });
         if (claim.MaxArtifactBytes is { } maximum && body.SizeBytes > maximum)
             return Results.Conflict(new AgentApiError { Error = "quota_exceeded", Message = "The artifact exceeds its reserved storage capacity." });
         var command = new BackupLeaseCommand(agent.Identity.TenantId, agent.Identity.AgentId, attemptId,
             Guid.Parse(request.Headers[TaskStorageProtocol.LeaseHeader]!), DateTimeOffset.UtcNow);
-        return await store.RecordTransferAsync(command, new(fence.ConnectionId!.Value, key, body.SizeBytes, body.Checksum), cancellationToken)
+        return await store.RecordTransferAsync(command, new(fence.Connection.Id, key, body.SizeBytes, body.Checksum), cancellationToken)
             == BackupMutationResult.Accepted ? Results.Ok() : Results.Conflict(new AgentApiError { Error = "lease_conflict", Message = "The upload intent could not be recorded." });
     }
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor,
         GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
@@ -182,37 +242,46 @@ public static class AgentStorageTransferEndpoints
 
         var claim = await store.GetAttemptAsync(agent.Identity.TenantId, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || !claim.Attempt.IsTerminal)
-            return Results.Conflict(new AgentApiError { Error = "attempt_not_terminal", Message = "Abort access is only available for a finished attempt." });
+            return await RefuseAsync(auditor, LeaseRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim?.Run.Id, attemptId),
+                Results.Conflict(new AgentApiError { Error = "attempt_not_terminal", Message = "Abort access is only available for a finished attempt." }), cancellationToken);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
         if (destination is not { StorageProvider: "s3", Direct: true, StorageConnectionId: { } connectionId })
-            return Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct S3 destination of this run." });
+            return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
+                Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct S3 destination of this run." }), cancellationToken);
 
         var connection = (await connections.FindAsync(connectionId, agent.Identity.TenantId, cancellationToken))?.Connection;
         if (connection is null || connection.TenantId != agent.Identity.TenantId || connection.ProviderType != destination.StorageProvider)
-            return Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." });
+            return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
+                Results.Conflict(new AgentApiError { Error = "destination_unavailable", Message = "The destination storage connection is not available." }), cancellationToken);
 
-        return await ResolveAccessResponseAsync(request, connection, secrets, driveFactory, cancellationToken);
+        var grant = new ScopedAccessGrant(agent.Identity.TenantId, agent.Identity.AgentId, AccessGrantOperation.AbortCleanup,
+            ManagedBackupLayout.AttemptScope(agent.Identity.TenantId.Value, claim.Run.JobId, claim.Run.Id, attemptId), connection,
+            claim.Run.Id, attemptId, null, ScopedAccessGrant.EffectiveExpiry(DateTimeOffset.UtcNow, null),
+            ScopedAccessGrant.MethodsFor(AccessGrantOperation.AbortCleanup));
+        return await ResolveAccessResponseAsync(request, grant, secrets, driveFactory, auditor, cancellationToken);
     }
 
     private static async Task<IResult> GetBackupStorageAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, ISecretProvider secrets,
+        IStorageConnectionPlatformStore connections, ISecretProvider secrets, IAccessGrantAuditor auditor,
         GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {
         var fence = await FenceDirectBackupAccessAsync(attemptId, request, agent, store, connections, null, cancellationToken);
-        if (fence.Result is not null) return fence.Result;
-        return await ResolveAccessResponseAsync(request, fence.Connection!, secrets, driveFactory, cancellationToken);
+        if (fence.Result is not null) return await RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await ResolveAccessResponseAsync(request, GrantFor(AccessGrantOperation.Backup, agent.Identity!, fence, DateTimeOffset.UtcNow),
+            secrets, driveFactory, auditor, cancellationToken);
     }
 
     private static async Task<IResult> GetRestoreStorageAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore store,
         IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, ISecretProvider secrets,
-        GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
+        IAccessGrantAuditor auditor, GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
     {
         var fence = await FenceDirectRestoreAccessAsync(attemptId, request, agent, store, downloadStore, connections, null, cancellationToken);
-        if (fence.Result is not null) return fence.Result;
-        return await ResolveAccessResponseAsync(request, fence.Connection!, secrets, driveFactory, cancellationToken);
+        if (fence.Result is not null) return await RefuseAsync(auditor, fence.Refusal, fence.Result, cancellationToken);
+        return await ResolveAccessResponseAsync(request, GrantFor(AccessGrantOperation.Restore, agent.Identity!, fence, DateTimeOffset.UtcNow),
+            secrets, driveFactory, auditor, cancellationToken);
     }
 
     private static IResult? CatalogKeyConflict(string key, Guid attemptId, Guid tenantId, Guid runId, Guid jobId) =>
@@ -229,8 +298,8 @@ public static class AgentStorageTransferEndpoints
         if (fence.Result is not null) return fence.Result;
         var key = request.Query["key"].ToString();
         if (string.IsNullOrWhiteSpace(key)) return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing key query parameter." });
-        if (CatalogKeyConflict(key, attemptId, fence.TenantId!.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
-        var record = await catalog.FindAsync(fence.TenantId!.Value, fence.ConnectionId!.Value, key, cancellationToken);
+        if (CatalogKeyConflict(key, attemptId, fence.Connection!.TenantId.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
+        var record = await catalog.FindAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, key, cancellationToken);
         return record is null
             ? Results.NotFound()
             : Results.Ok(new TaskStorageCatalogRecord(record.FileId, record.ParentFolderId, record.FileName, record.SizeBytes, record.Checksum, record.Md5Checksum));
@@ -244,9 +313,9 @@ public static class AgentStorageTransferEndpoints
         if (fence.Result is not null) return fence.Result;
         if (string.IsNullOrWhiteSpace(body?.StorageKey) || body.Record is null || string.IsNullOrWhiteSpace(body.Record.FileId))
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Invalid catalog save payload." });
-        if (CatalogKeyConflict(body.StorageKey, attemptId, fence.TenantId!.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
+        if (CatalogKeyConflict(body.StorageKey, attemptId, fence.Connection!.TenantId.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
         var record = new GoogleDriveFileRecord(body.Record.FileId, body.Record.ParentFolderId, body.Record.FileName, body.Record.SizeBytes, body.Record.Checksum, body.Record.Md5Checksum);
-        await catalog.SaveAsync(fence.TenantId!.Value, fence.ConnectionId!.Value, body.StorageKey, record, cancellationToken);
+        await catalog.SaveAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, body.StorageKey, record, cancellationToken);
         return Results.Ok();
     }
 
@@ -260,8 +329,8 @@ public static class AgentStorageTransferEndpoints
         var expectedFileId = request.Query["expectedFileId"].ToString();
         if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(expectedFileId))
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing key or expectedFileId query parameter." });
-        if (CatalogKeyConflict(key, attemptId, fence.TenantId!.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
-        await catalog.DeleteAsync(fence.TenantId!.Value, fence.ConnectionId!.Value, key, expectedFileId, cancellationToken);
+        if (CatalogKeyConflict(key, attemptId, fence.Connection!.TenantId.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
+        await catalog.DeleteAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, key, expectedFileId, cancellationToken);
         return Results.Ok();
     }
 
@@ -272,9 +341,9 @@ public static class AgentStorageTransferEndpoints
         var fence = await FenceDirectRestoreAccessAsync(attemptId, request, agent, store, downloadStore, connections, "google-drive", cancellationToken);
         if (fence.Result is not null) return fence.Result;
         var key = request.Query["key"].ToString();
-        if (string.IsNullOrWhiteSpace(key) || key != fence.StorageKey)
+        if (string.IsNullOrWhiteSpace(key) || key != fence.ObjectKey)
             return Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The key does not match the restored replica." });
-        var record = await catalog.FindAsync(fence.TenantId!.Value, fence.ConnectionId!.Value, key, cancellationToken);
+        var record = await catalog.FindAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, key, cancellationToken);
         return record is null
             ? Results.NotFound()
             : Results.Ok(new TaskStorageCatalogRecord(record.FileId, record.ParentFolderId, record.FileName, record.SizeBytes, record.Checksum, record.Md5Checksum));
@@ -282,19 +351,30 @@ public static class AgentStorageTransferEndpoints
 
 
     internal static async Task<IResult> ResolveAccessResponseAsync(
-        HttpRequest request, StorageConnection connection, ISecretProvider secrets,
-        GoogleDriveConnectionProviderFactory driveFactory, CancellationToken cancellationToken)
+        HttpRequest request, ScopedAccessGrant grant, ISecretProvider secrets,
+        GoogleDriveConnectionProviderFactory driveFactory, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
+        var connection = grant.Destination;
         if (connection.ProviderType == StorageProviderTypes.Smb &&
             !request.HttpContext.RequestServices.GetRequiredService<FeatureFlags>().IsEnabled(Features.Smb))
+        {
+            await auditor.RefusedAsync(new AccessGrantRefusal(AccessGrantRefusalReason.FeatureDisabled, grant.Operation,
+                grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId), cancellationToken);
             return Results.NotFound(new { error = "feature_disabled" });
+        }
         request.HttpContext.Response.Headers.CacheControl = "no-store";
+
+        async Task<IResult> IssuedAsync(TaskStorageAccessResponse response)
+        {
+            await auditor.IssuedAsync(grant, cancellationToken);
+            return Results.Ok(response);
+        }
         if (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
         {
             try
             {
                 var fields = await NetworkStorageConnectionProviderFactory.ReadFieldsAsync(connection, secrets, cancellationToken);
-                return Results.Ok(new TaskStorageAccessResponse
+                return await IssuedAsync(new TaskStorageAccessResponse
                 {
                     ProviderType = connection.ProviderType, Configuration = connection.Configuration,
                     AccessKey = fields.GetValueOrDefault("accessKey"), SecretKey = fields.GetValueOrDefault("secretKey"),
@@ -316,7 +396,7 @@ public static class AgentStorageTransferEndpoints
         if (connection.ProviderType == StorageProviderTypes.GoogleDrive)
         {
             var tokenResult = await driveFactory.GetAccessTokenWithExpiryAsync(connection, secrets, cancellationToken);
-            return Results.Ok(new TaskStorageAccessResponse
+            return await IssuedAsync(new TaskStorageAccessResponse
             {
                 ProviderType = StorageProviderTypes.GoogleDrive,
                 AccessToken = tokenResult.AccessToken,
@@ -365,7 +445,7 @@ public static class AgentStorageTransferEndpoints
                 return Results.Conflict(new AgentApiError { Error = "authentication_failed", Message = "Failed to load SFTP credentials." });
             }
 
-            return Results.Ok(new TaskStorageAccessResponse
+            return await IssuedAsync(new TaskStorageAccessResponse
             {
                 ProviderType = StorageProviderTypes.Sftp,
                 Host = config.GetValueOrDefault("host"),

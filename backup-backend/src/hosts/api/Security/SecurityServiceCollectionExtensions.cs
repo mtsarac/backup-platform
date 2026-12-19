@@ -2,6 +2,7 @@ using BackupPlatform.Agents.Platform;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Infrastructure.Platform;
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Storage;
 using BackupPlatform.Api.Quota;
 using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.Api.Restores;
@@ -241,6 +242,7 @@ public static class SecurityServiceCollectionExtensions
         services.TryAddSingleton<ISecretProvider>(provider => provider.GetRequiredService<ISecretStore>());
         services.AddScoped<IStorageConnectionStore, PostgreSqlStorageConnectionStore>();
         services.AddScoped<IStorageConnectionPlatformStore, PostgreSqlStorageConnectionPlatformStore>();
+        services.TryAddScoped<IAccessGrantAuditor, AccessGrantAuditor>();
         services.AddScoped<IStorageConnectionTester>(provider => new CentralConnectionTester(provider.GetRequiredService<IBackupStorageResolver>()));
         services.AddScoped<IStorageConnectionTester>(_ => new AgentSideConnectionTester(StorageProviderTypes.Local));
         services.AddScoped<IStorageConnectionTester>(provider =>
