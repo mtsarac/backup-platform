@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Application.Backups;
 
-public readonly record struct ReplicaRepairAccessTarget(Guid ConnectionId, string StorageProvider, string ObjectKey, DateTimeOffset LeaseExpiresAt);
+public readonly record struct ReplicaRepairAccessTarget(Guid ConnectionId, string StorageProvider, string ObjectKey, DateTimeOffset LeaseExpiresAt, Guid AttemptId = default);
 
 public sealed partial class ReplicaRepairService
 {
@@ -182,9 +182,14 @@ public sealed partial class ReplicaRepairService
         if (operation is null) return null;
         var leaseExpiresAt = operation.LeaseExpiresAt ?? time.GetUtcNow();
         if (!source)
-            return StorageProviderTypes.External(operation.StorageProvider) && operation.StorageConnectionId != Guid.Empty
-                ? new ReplicaRepairAccessTarget(operation.StorageConnectionId, operation.StorageProvider, operation.TargetKey ?? string.Empty, leaseExpiresAt)
-                : null;
+        {
+            if (!StorageProviderTypes.External(operation.StorageProvider) || operation.StorageConnectionId == Guid.Empty
+                || operation.TargetKey is not { Length: > 0 } targetKey) return null;
+            var artifact = await platformStore.FindArtifactAsync(operation.TenantId, operation.ArtifactId, cancellationToken);
+            return artifact is null
+                ? null
+                : new ReplicaRepairAccessTarget(operation.StorageConnectionId, operation.StorageProvider, targetKey, leaseExpiresAt, artifact.AttemptId);
+        }
 
         if (operation.TargetKey is null || operation.SourceReplicaId is not { } sourceId) return null;
         var replica = (await platformStore.FindArtifactAsync(operation.TenantId, operation.ArtifactId, cancellationToken))?.Replicas.FirstOrDefault(r => r.Id == sourceId);

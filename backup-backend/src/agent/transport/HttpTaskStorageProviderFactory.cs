@@ -493,9 +493,16 @@ public sealed class HttpTaskStorageProviderFactory(
                 }
                 if (access.GetUrl is not null || access.HeadUrl is not null)
                     throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage read grant is invalid.");
+                if (access.ProviderType == AgentStorageProviders.S3 && scopedAccessPath is not null)
+                {
+                    var basePath = scopedAccessPath.EndsWith("/access", StringComparison.Ordinal)
+                        ? scopedAccessPath[..^"/access".Length] : scopedAccessPath;
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, basePath, lease, connectionId, ownsUploadCleanup: true);
+                    return _targetProvider;
+                }
                 if (access.ProviderType == AgentStorageProviders.S3 && restoreOperationId is null && scopedAccessPath is null)
                 {
-                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, attemptId, lease, connectionId);
+                    _targetProvider = new PresignedS3StorageProvider(http, endpoint, identities, $"api/agent/tasks/{attemptId:D}/storage", lease, connectionId, ownsUploadCleanup: false);
                     return _targetProvider;
                 }
                 if (access.ProviderType is AgentStorageProviders.S3 or AgentStorageProviders.Smb)

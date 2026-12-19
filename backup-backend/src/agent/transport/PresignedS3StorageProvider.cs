@@ -17,9 +17,10 @@ internal sealed class PresignedS3StorageProvider(
     HttpClient http,
     AgentBackendEndpoint endpoint,
     IAgentCredentialStore identities,
-    Guid attemptId,
+    string storageBasePath,
     Guid lease,
-    Guid connectionId) : IStorageProvider
+    Guid? destinationId,
+    bool ownsUploadCleanup) : IStorageProvider
 {
     private const int PartBatchSize = 10;
 
@@ -136,8 +137,13 @@ internal sealed class PresignedS3StorageProvider(
         return new(location, StorageVerificationStatus.Verified, StorageVerificationMethod.SizeOnly, head.SizeBytes, null);
     }
 
-    public Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
-        throw new StorageException(StorageFailureKind.NotSupported, "Backup cleanup of S3 objects is server owned.");
+    public async Task<bool> DeleteAsync(StorageObjectKey key, CancellationToken cancellationToken)
+    {
+        if (!ownsUploadCleanup || _uploadId is null || _completedETag is not null)
+            throw new StorageException(StorageFailureKind.NotSupported, "Only an uncommitted upload owned by this operation can be aborted.");
+        await SendBackendAsync(HttpMethod.Post, "multipart/abort", JsonContent.Create(new TaskStorageMultipartAbortRequest(_uploadId)), key, cancellationToken);
+        return true;
+    }
 
     public Task<Stream> OpenReadAsync(StorageObjectKey key, CancellationToken cancellationToken) =>
         throw new StorageException(StorageFailureKind.NotSupported, "A backup grant cannot read the stored object.");
@@ -318,11 +324,12 @@ internal sealed class PresignedS3StorageProvider(
     {
         var identity = await identities.LoadAsync(cancellationToken)
             ?? throw new StorageException(StorageFailureKind.AccessDenied, "The agent identity is unavailable.");
-        using var request = new HttpRequestMessage(method, new Uri(endpoint.BaseUri, $"api/agent/tasks/{attemptId:D}/storage/{relativePath}")) { Content = content };
+        using var request = new HttpRequestMessage(method, new Uri(endpoint.BaseUri, $"{storageBasePath}/{relativePath}")) { Content = content };
         request.Headers.TryAddWithoutValidation("Authorization", identity.Current.ToAuthorizationHeaderValue());
         request.Headers.TryAddWithoutValidation(AgentProtocolHeader.Name, AgentProtocol.Current.ToString());
         request.Headers.TryAddWithoutValidation(TaskStorageProtocol.LeaseHeader, lease.ToString("D"));
-        request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, connectionId.ToString("D"));
+        if (destinationId is { } destination)
+            request.Headers.TryAddWithoutValidation(TaskStorageProtocol.DestinationHeader, destination.ToString("D"));
         if (key is not null) request.Headers.TryAddWithoutValidation(TaskStorageProtocol.KeyHeader, key.Value);
         HttpResponseMessage response;
         try { response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken); }
