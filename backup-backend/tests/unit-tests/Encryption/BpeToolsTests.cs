@@ -97,11 +97,12 @@ public sealed class BpeToolsTests : IDisposable
         var first = await CeremonyAndArtifactAsync("rk1");
         var second = await CeremonyAndArtifactAsync("rk2");
 
-        var result = await Decrypt("--in", first.ArtifactPath, "--out", Path("plain.bin"), "--share", first.Shares[0], "--share", first.Shares[1], "--share", second.Shares[2]);
+        var verify = await Recovery("verify", "--public", first.PublicPem, "--share", second.Shares[0], "--share", second.Shares[1], "--share", second.Shares[2]);
+        var decrypt = await Decrypt("--in", first.ArtifactPath, "--out", Path("plain.bin"), "--share", first.Shares[0], "--share", first.Shares[1], "--share", second.Shares[2]);
 
-        Assert.Equal(1, result.Code);
-        Assert.Contains("RSA", result.Err);
-        Assert.DoesNotContain("BPSHARE2", result.Err);
+        Assert.Equal(1, verify.Code);
+        Assert.Contains("not the key", verify.Err);
+        Assert.Equal(1, decrypt.Code);
         Assert.False(File.Exists(Path("plain.bin")));
     }
 
@@ -205,7 +206,7 @@ public sealed class BpeToolsTests : IDisposable
 
         Assert.Equal(1, result.Code);
         Assert.Contains("no longer supported", result.Err);
-        Assert.DoesNotContain("BPSHARE2", result.Err);
+        Assert.DoesNotContain("AAAA", result.Err);
     }
 
     [Fact]

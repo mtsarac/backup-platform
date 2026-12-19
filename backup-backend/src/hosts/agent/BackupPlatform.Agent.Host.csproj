@@ -69,6 +69,7 @@
   <ItemGroup>
     <Content Include="../../agent/direct-download/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-DIRECT-DOWNLOAD.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../providers/storage/smb/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-SMBLIBRARY.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../core/encryption/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-SECRETSHARINGDOTNET.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- SkipDirectDownloadBuild=true builds without the Go toolchain; the host then ships without the WebRTC download helper. -->
   <Target Name="BuildDirectDownloadTransport" BeforeTargets="PrepareForBuild" Condition="'$(SkipDirectDownloadBuild)' != 'true'">

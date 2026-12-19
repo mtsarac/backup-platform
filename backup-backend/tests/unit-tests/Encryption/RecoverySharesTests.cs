@@ -21,6 +21,7 @@ public sealed class RecoverySharesTests
     [InlineData(2, 7)]
     [InlineData(4, 6)]
     [InlineData(5, 5)]
+    [InlineData(10, 12)]
     public void EveryThresholdSubsetRecoversTheSecret(int threshold, int total)
     {
         var secret = RandomNumberGenerator.GetBytes(257);
@@ -29,6 +30,11 @@ public sealed class RecoverySharesTests
         foreach (var subset in Subsets(total, threshold))
         {
             Assert.Equal(secret, RecoveryShares.Combine([.. subset.Select(i => shares[i])]));
+        }
+
+        foreach (var subset in Subsets(total, threshold - 1))
+        {
+            Assert.Throws<BpeShareException>(() => RecoveryShares.Combine([.. subset.Select(i => shares[i])]));
         }
     }
 

@@ -113,18 +113,16 @@ public static class RecoveryShares
         }
 
         var header = trimmed[TextPrefix.Length..headerEnd].Split(HeaderSeparator);
-        if (header.Length != 2 || !TryParse(header[0], out var threshold) || !TryParse(header[1], out var total) || threshold < MinShares || threshold > total)
+        if (header.Length != 2 || !TryParseCount(header[0], out var threshold) || !TryParseCount(header[1], out var total) || threshold < MinShares || threshold > total)
         {
             throw new BpeShareException("The recovery share header is invalid.");
         }
 
         var line = trimmed[(headerEnd + 1)..];
         var firstSeparator = line.IndexOf(CoordinateSeparator);
-        var lastSeparator = line.LastIndexOf(CoordinateSeparator);
         var index = firstSeparator > 0 ? line[..firstSeparator].TrimStart('0').ToUpperInvariant() : string.Empty;
         if (line.Count(character => character == CoordinateSeparator) != 2
             || index.Length == 0
-            || lastSeparator <= firstSeparator
             || line.Any(character => character != CoordinateSeparator && !Uri.IsHexDigit(character)))
         {
             throw new BpeShareException("The recovery share text is not in the expected INDEX-VALUE-LEVEL format.");
@@ -133,6 +131,6 @@ public static class RecoveryShares
         return new ParsedShare(index, threshold, total, line);
     }
 
-    private static bool TryParse(string value, out int result) =>
-        int.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out result);
+    private static bool TryParseCount(string value, out int result) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out result);
 }
