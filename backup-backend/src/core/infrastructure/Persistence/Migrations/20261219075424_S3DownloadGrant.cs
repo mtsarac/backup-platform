@@ -36,6 +36,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     END IF;
                     RETURN NEW;
                 END $function$
+                ;
                 """);
         }
 
