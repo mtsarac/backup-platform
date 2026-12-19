@@ -33,6 +33,16 @@ Restore is a tenant management operation available to tenant members and platfor
 
 Treat the right to restore as the right to read the data.
 
+## Encryption and key custody
+
+Encryption is server managed. The platform generates a wrap key per tenant, seals every encrypted artifact to it, and keeps it in the secret store (Database, Vault or AWS Secrets Manager). Normal restore and decrypted download decrypt with that key inside the platform.
+
+- An operator with access to the stored backup files and the platform's keys can decrypt tenant backups. Encryption protects backup copies at rest; it is not a boundary against the platform operator.
+- The platform recovery key is an optional recipient. Its private key exists only as offline shares (3 of 5 by default), and it opens artifacts for disaster recovery without the running platform.
+- The tenant recovery key is an optional public key the tenant adds; the tenant keeps the private key. It is the customer's independent offline path and works without the running platform.
+- A recovery key opens an artifact only when the artifact names that key as a recipient. An artifact with no matching recovery recipient can be opened only with the platform's stored keys or a tenant key it was sealed to.
+- There is no zero-knowledge mode: the platform holds the keys that open tenant backups.
+
 ## Accounts
 
 - Passwords: at least 12 characters, no composition rule, checked against a bundled list of common and breached passwords. An initial or temporary password must be changed at the next sign-in; until then the session can only change the password or sign out.
