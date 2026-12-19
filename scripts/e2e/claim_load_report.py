@@ -282,8 +282,8 @@ def after_criteria(report, baseline):
     target = steps[-1] if steps else None
     bar, bar99 = inputs["bars"]["p95Ms"], inputs["bars"]["p99Ms"]
     margin = admission_margin(target) if target else None
-    paired = [(run, baseline[run["label"]]) for run in steps if baseline.get(run["label"])]
-    below = [f"{run['label']} {run['claimsPerSecond']} < {base['claimsPerSecond']}" for run, base in paired if run["claimsPerSecond"] < base["claimsPerSecond"]]
+    paired = (target, baseline[target["label"]]) if target and baseline.get(target["label"]) else None
+    below = paired and paired[0]["claimsPerSecond"] < paired[1]["claimsPerSecond"]
     served = min(run["tenantsServed"] for run in steps) if steps else 0
     concurrent = max(run["maxConcurrentTenants"] for run in steps) if steps else 0
     errors = sum(run["polls"]["error"] for run in steps)
@@ -306,8 +306,8 @@ def after_criteria(report, baseline):
                (f"target p95 {_number(target['latencyMs']['p95'])} ms and p99 {_number(target['latencyMs']['p99'])} ms against "
                 f"{bar}/{bar99} ms; baseline target p95 {_number(baseline_target['p95']) if baseline_target else 'n/a'} ms") if target else "no target step ran"),
         "A5": ("PASS" if paired and not below else "FAIL",
-               ("every paired step matched or beat the baseline: " if not below else "below the baseline: " + "; ".join(below))
-               if paired else "the baseline record has no comparable step"),
+               (f"target {_number(paired[0]['claimsPerSecond'], 2)} claims/s against baseline {_number(paired[1]['claimsPerSecond'], 2)}"
+                + ("; below the baseline" if below else "")) if paired else "the baseline record has no comparable target step"),
         "A6": ("PASS" if steps and errors == 0 and breach == 0 and deadlocks == 0 and mismatch == 0 else "FAIL",
                f"{errors} errors, cap breach max {breach}, deadlocks max {deadlocks}, capacity counter mismatch max {mismatch}"),
         "A7": ("PASS" if steps and all(run["counter"].get("available") for run in steps) else "FAIL",

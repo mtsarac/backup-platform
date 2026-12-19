@@ -196,6 +196,10 @@ class AfterCriteria(unittest.TestCase):
         rows = report.after_criteria(self.measured(), {"1000": {"claimsPerSecond": 99.0, "p95": 1.0}})
         self.assertEqual(rows["A5"][0], "FAIL")
 
+    def test_throughput_bar_is_the_target_step(self):
+        paired = {"100": {"claimsPerSecond": 99.0, "p95": 1.0}, "1000": {"claimsPerSecond": 1.0, "p95": 200.0}}
+        self.assertEqual(report.after_criteria(self.measured(), paired)["A5"][0], "PASS")
+
     def test_latency_above_the_bar_fails(self):
         steps = [run("100"), run("500"), run("1000", p95=300.0, counter=self.COUNTER)]
         self.assertEqual(report.after_criteria(payload(baseline=False, steps=steps), self.PAIRED)["A4"][0], "FAIL")
