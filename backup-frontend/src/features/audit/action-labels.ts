@@ -34,6 +34,7 @@ const actionLabels: Record<string, string> = {
   get 'tenant_storage_usage.rebuilt'() { return tx("Depolama kullanımı baştan hesaplandı (Rebuild)") },
   get 'tenant_storage_usage.reconcile_corrected'() { return tx("Depolama kullanımı doğrulandı ve düzeltildi (Reconcile)") },
   get 'storage_area.created'() { return tx("Depolama alanı oluşturuldu") },
+  get 'storage_area.workspace_assigned'() { return tx("Çalışma alanı depolama alanına atandı") },
   get 'storage_connection.created'() { return tx("Depolama bağlantısı oluşturuldu") },
   get 'storage_connection.updated'() { return tx("Depolama bağlantısı güncellendi") },
   get 'storage_connection.enabled'() { return tx("Depolama bağlantısı etkinleştirildi") },
