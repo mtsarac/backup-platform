@@ -10,13 +10,6 @@ public enum BackupChainAdmissionState
     Broken
 }
 
-public static class BackupChainBrokenReasons
-{
-    public const string LogContinuity = "log-continuity";
-    public const string DifferentialBase = "differential-base";
-    public const string AnchorUnavailable = "anchor-unavailable";
-    public const string ExternalBackup = "external-backup";
-}
 public sealed record BackupChainMetadata
 {
     public BackupChainMetadata(string backupType, decimal firstLsn, decimal lastLsn, decimal? anchorBaseLsn, decimal? differentialBaseLsn,
@@ -115,12 +108,74 @@ public sealed class BackupChain : ITenantOwned
         ClosedAt = BackupGuard.Timestamp(at);
     }
 
-    public void Break(string reason, DateTimeOffset at)
+    public void Break(BackupChainBreakReason reason, DateTimeOffset at)
     {
         if (AdmissionState != BackupChainAdmissionState.Active) return;
-        BackupGuard.Text(reason, 64);
         AdmissionState = BackupChainAdmissionState.Broken;
-        BrokenReason = reason;
+        BrokenReason = BackupChainBreakReasonText.Of(reason);
         ClosedAt = BackupGuard.Timestamp(at);
+    }
+
+    public BackupChainAdmissionResult AdmitLog(BackupChainMetadata log, BackupChainPosition path)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(path);
+        if (AdmissionState != BackupChainAdmissionState.Active) return BackupChainAdmissionResult.Skipped();
+        return path.Join(log) switch
+        {
+            BackupChainJoinOutcome.Extended => Admit(log),
+            BackupChainJoinOutcome.Replay => Replay(log),
+            BackupChainJoinOutcome.Gap => BreakFor(BackupChainBreakReason.LogCoverage, log.BackupFinishedAt),
+            BackupChainJoinOutcome.ForkMismatch => BreakFor(path.IsResetFork(log) ? BackupChainBreakReason.ResetFork : BackupChainBreakReason.LogFork, log.BackupFinishedAt),
+            _ => BackupChainAdmissionResult.Skipped()
+        };
+    }
+
+    public BackupChainAdmissionResult AdmitDifferential(BackupChainMetadata differential, BackupChainMetadata? anchor)
+    {
+        ArgumentNullException.ThrowIfNull(differential);
+        if (AdmissionState != BackupChainAdmissionState.Active) return BackupChainAdmissionResult.Skipped();
+        if (anchor is null || differential.DatabaseFamilyId != DatabaseFamilyId || anchor.DatabaseFamilyId != DatabaseFamilyId
+            || differential.DifferentialBaseLsn is null || anchor.AnchorBaseLsn is null
+            || differential.DifferentialBaseLsn != anchor.AnchorBaseLsn)
+            return BreakFor(BackupChainBreakReason.DifferentialBase, differential.BackupFinishedAt);
+        return Admit(differential);
+    }
+
+    public BackupChainAdmissionResult ObserveRecoveryModel(string recoveryModel)
+    {
+        if (string.Equals(recoveryModel, BackupRecoveryModels.Simple, StringComparison.OrdinalIgnoreCase))
+            return BackupChainAdmissionResult.Recorded(BackupChainAdmissionEvent.SimpleRecoveryModel);
+        if (string.Equals(recoveryModel, BackupRecoveryModels.Full, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(recoveryModel, BackupRecoveryModels.BulkLogged, StringComparison.OrdinalIgnoreCase))
+            return BackupChainAdmissionResult.Recorded(BackupChainAdmissionEvent.FullRecoveryModel);
+        return BackupChainAdmissionResult.Skipped();
+    }
+
+    public BackupChainAdmissionResult ObserveRequiredMemberUnavailable(DateTimeOffset at) =>
+        BreakFor(BackupChainBreakReason.RequiredMember, at);
+
+    public BackupChainAdmissionResult ObserveExternalFull(DateTimeOffset at) =>
+        BreakFor(BackupChainBreakReason.ExternalFull, at);
+
+    public BackupChainAdmissionResult ObserveExternalLog(DateTimeOffset at) =>
+        BreakFor(BackupChainBreakReason.ExternalLog, at);
+
+    private BackupChainAdmissionResult Admit(BackupChainMetadata member)
+    {
+        RecordMember(member.BackupFinishedAt);
+        return BackupChainAdmissionResult.Accepted();
+    }
+
+    private BackupChainAdmissionResult Replay(BackupChainMetadata member)
+    {
+        RecordMember(member.BackupFinishedAt);
+        return BackupChainAdmissionResult.Replay();
+    }
+
+    private BackupChainAdmissionResult BreakFor(BackupChainBreakReason reason, DateTimeOffset at)
+    {
+        Break(reason, at);
+        return BackupChainAdmissionResult.Broken(reason);
     }
 }
