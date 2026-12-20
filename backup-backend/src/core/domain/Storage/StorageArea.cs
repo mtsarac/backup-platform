@@ -36,21 +36,14 @@ public sealed class StorageArea
     {
         BackupGuard.Id(id);
         var (display, normalized) = Names(name);
-        if (string.IsNullOrWhiteSpace(rootDirectory) || !Path.IsPathFullyQualified(rootDirectory) || rootDirectory.Length > MaximumRootLength)
-            throw new ArgumentException("Invalid storage area root directory.", nameof(rootDirectory));
-        if (string.IsNullOrWhiteSpace(volumeIdentity) || volumeIdentity.Length > MaximumVolumeIdentityLength)
-            throw new ArgumentException("Invalid storage area volume identity.", nameof(volumeIdentity));
         if (reservedFreeBytes is < 0)
             throw new ArgumentOutOfRangeException(nameof(reservedFreeBytes));
-        if (mountCheckRequired && (string.IsNullOrWhiteSpace(mountSource) || mountSource.Length > MaximumMountSourceLength))
-            throw new ArgumentException("A mount check needs an expected mount source.", nameof(mountSource));
-        if (!mountCheckRequired && mountSource is not null)
-            throw new ArgumentException("A mount source needs a mount check.", nameof(mountSource));
+        CheckMount(mountCheckRequired, mountSource);
         Id = id;
         Name = display;
         NormalizedName = normalized;
-        RootDirectory = Path.TrimEndingDirectorySeparator(rootDirectory);
-        VolumeIdentity = volumeIdentity;
+        RootDirectory = Root(rootDirectory);
+        VolumeIdentity = Volume(volumeIdentity);
         ReservedFreeBytes = reservedFreeBytes;
         Enabled = enabled;
         MountCheckRequired = mountCheckRequired;
@@ -77,6 +70,59 @@ public sealed class StorageArea
         if (string.IsNullOrEmpty(display) || display.Length > MaximumNameLength || display.Any(char.IsControl))
             throw new ArgumentException("Invalid storage area name.", nameof(name));
         return (display, NameKey.Of(display));
+    }
+
+    public void Rename(string? name)
+    {
+        var (display, normalized) = Names(name);
+        Name = display;
+        NormalizedName = normalized;
+    }
+
+    public void Reserve(long? reservedFreeBytes)
+    {
+        if (reservedFreeBytes is < 0)
+            throw new ArgumentOutOfRangeException(nameof(reservedFreeBytes));
+        ReservedFreeBytes = reservedFreeBytes;
+    }
+
+    public void Retarget(string rootDirectory, string volumeIdentity)
+    {
+        RootDirectory = Root(rootDirectory);
+        VolumeIdentity = Volume(volumeIdentity);
+    }
+
+    public void SetEnabled(bool enabled) => Enabled = enabled;
+
+    public void SetMountCheck(bool required, string? source)
+    {
+        CheckMount(required, source);
+        MountCheckRequired = required;
+        MountSource = source;
+    }
+
+    public void MarkUpdated(DateTimeOffset now) => UpdatedAt = BackupGuard.Timestamp(now);
+
+    private static void CheckMount(bool required, string? source)
+    {
+        if (required && (string.IsNullOrWhiteSpace(source) || source.Length > MaximumMountSourceLength))
+            throw new ArgumentException("A mount check needs an expected mount source.", nameof(source));
+        if (!required && source is not null)
+            throw new ArgumentException("A mount source needs a mount check.", nameof(source));
+    }
+
+    private static string Root(string rootDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(rootDirectory) || !Path.IsPathFullyQualified(rootDirectory) || rootDirectory.Length > MaximumRootLength)
+            throw new ArgumentException("Invalid storage area root directory.", nameof(rootDirectory));
+        return Path.TrimEndingDirectorySeparator(rootDirectory);
+    }
+
+    private static string Volume(string volumeIdentity)
+    {
+        if (string.IsNullOrWhiteSpace(volumeIdentity) || volumeIdentity.Length > MaximumVolumeIdentityLength)
+            throw new ArgumentException("Invalid storage area volume identity.", nameof(volumeIdentity));
+        return volumeIdentity;
     }
 
     public StorageAreaEntry ToEntry() =>

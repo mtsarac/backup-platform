@@ -21,7 +21,7 @@ public sealed class StorageAreaAssignmentService(
     TimeProvider time,
     ILogger<StorageAreaAssignmentService> logger)
 {
-    private const long WorkspaceBindingLockKey = 918_001;
+    private const long WorkspaceBindingLockKey = StorageAreaLocks.WorkspaceBinding;
 
     public async Task<StorageAreaAssignmentResult> AssignUnboundAsync(Guid areaId, UserId actor, CancellationToken cancellationToken)
     {

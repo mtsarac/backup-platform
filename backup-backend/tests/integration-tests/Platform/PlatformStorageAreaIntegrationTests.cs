@@ -396,4 +396,275 @@ public sealed class PlatformStorageAreaIntegrationTests(PostgreSqlFixture fixtur
         var refused = Assert.Single(replies, reply => reply.Status != HttpStatusCode.Created);
         Assert.Equal("path_overlaps", refused.Json.GetProperty("error").GetString());
     }
+
+    private static StorageAreaAssignmentService AssignmentOf(AgentWorld world, out IServiceScope scope)
+    {
+        scope = world.Factory.Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<StorageAreaAssignmentService>();
+    }
+
+    private static Task<ApiReply> GetAsync(BrowserSession admin, Guid id) =>
+        CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{id}");
+
+    private static Task<ApiReply> EditAsync(BrowserSession admin, Guid id, object body) =>
+        CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{id}", body);
+
+    private static Task<ApiReply> DeleteAsync(BrowserSession admin, Guid id) =>
+        CallAsync(admin, HttpMethod.Delete, $"{AreasPath}/{id}");
+
+    private async Task<Guid> CreateAreaAsync(BrowserSession admin, string name, string? root = null)
+    {
+        var reply = await CreateAsync(admin, new { name, rootDirectory = root ?? NewDirectory(Guid.NewGuid().ToString("N")) });
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        return reply.Json.GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task Get_returns_one_area_and_an_unknown_area_is_not_found()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var created = await CreateAsync(admin, new { name = UniqueName(), rootDirectory = NewDirectory("get") });
+        var id = created.Json.GetProperty("id").GetGuid();
+
+        var reply = await GetAsync(admin, id);
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        Assert.Equal(id, reply.Json.GetProperty("id").GetGuid());
+        Assert.Equal(created.Json.GetProperty("createdAt").GetDateTimeOffset(), reply.Json.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal(created.Json.GetProperty("updatedAt").GetDateTimeOffset(), reply.Json.GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.Equal(0, reply.Json.GetProperty("workspaceCount").GetInt32());
+        Assert.False(reply.Json.GetProperty("serving").GetBoolean());
+
+        var missing = await GetAsync(admin, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.NotFound, missing.Status);
+        Assert.Equal("area_not_found", missing.Json.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Rename_and_reserve_return_the_updated_area_and_move_no_data()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var root = NewDirectory("edit-data");
+        var id = await CreateAreaAsync(admin, UniqueName(), root);
+        var file = Path.Combine(root, "payload.txt");
+        await File.WriteAllTextAsync(file, "payload");
+
+        var name = UniqueName("Renamed");
+        var reply = await EditAsync(admin, id, new { name, reservedFreeBytes = 4242L });
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        Assert.Equal(name, reply.Json.GetProperty("name").GetString());
+        Assert.Equal(4242, reply.Json.GetProperty("reservedFreeBytes").GetInt64());
+        Assert.Equal(Path.GetFullPath(root), reply.Json.GetProperty("rootDirectory").GetString());
+        Assert.True(reply.Json.GetProperty("updatedAt").GetDateTimeOffset() >= reply.Json.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal("payload", await File.ReadAllTextAsync(file));
+        Assert.Equal(name, Single(await ListAsync(admin), id).GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Disabling_keeps_a_bound_area_serving_and_enabling_restores_the_flag()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var id = await CreateAreaAsync(admin, UniqueName());
+        var tenant = await world.CreateTenantAsync();
+        var assignment = AssignmentOf(world, out var scope);
+        using var __ = scope;
+        Assert.Equal(StorageAreaAssignmentOutcome.Assigned, (await assignment.AssignAsync(id, tenant.Tenant.Id, account.UserId, CancellationToken.None)).Outcome);
+        var catalog = world.Factory.Services.GetRequiredService<StorageAreaCatalog>();
+        await catalog.RefreshAsync(CancellationToken.None);
+
+        var disabled = await EditAsync(admin, id, new { enabled = false });
+
+        Assert.Equal(HttpStatusCode.OK, disabled.Status);
+        Assert.False(disabled.Json.GetProperty("enabled").GetBoolean());
+        Assert.Equal(1, disabled.Json.GetProperty("workspaceCount").GetInt32());
+        Assert.True(disabled.Json.GetProperty("serving").GetBoolean());
+        Assert.True(catalog.TryGetAreaForWorkspace(tenant.Tenant.Id.Value, out var bound));
+        Assert.Equal(id, bound.Id);
+
+        var enabled = await EditAsync(admin, id, new { enabled = true });
+        Assert.Equal(HttpStatusCode.OK, enabled.Status);
+        Assert.True(enabled.Json.GetProperty("enabled").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Delete_refuses_an_area_with_workspaces_and_removes_an_empty_one()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var populated = await CreateAreaAsync(admin, UniqueName());
+        var empty = await CreateAreaAsync(admin, UniqueName());
+        var tenant = await world.CreateTenantAsync();
+        var assignment = AssignmentOf(world, out var scope);
+        using var __ = scope;
+        await assignment.AssignAsync(populated, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+
+        var refused = await DeleteAsync(admin, populated);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("area_has_workspaces", refused.Json.GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(admin, populated)).Status);
+
+        var deleted = await DeleteAsync(admin, empty);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(admin, empty)).Status);
+        Assert.DoesNotContain(await ListAsync(admin), item => item.GetProperty("id").GetGuid() == empty);
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteAsync(admin, Guid.NewGuid())).Status);
+    }
+
+    [Fact]
+    public async Task Retarget_refuses_a_populated_area_and_canonicalizes_an_empty_one()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var populatedRoot = NewDirectory("retarget-populated");
+        var populated = await CreateAreaAsync(admin, UniqueName(), populatedRoot);
+        var tenant = await world.CreateTenantAsync();
+        var assignment = AssignmentOf(world, out var scope);
+        using var __ = scope;
+        await assignment.AssignAsync(populated, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+        var target = NewDirectory("retarget-target");
+
+        var refused = await EditAsync(admin, populated, new { rootDirectory = target });
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("area_has_workspaces", refused.Json.GetProperty("error").GetString());
+        Assert.Equal(Path.GetFullPath(populatedRoot), (await GetAsync(admin, populated)).Json.GetProperty("rootDirectory").GetString());
+
+        var empty = await CreateAreaAsync(admin, UniqueName());
+        var real = NewDirectory("retarget-real");
+        var alias = Path.Combine(_root, "retarget-alias");
+        Directory.CreateSymbolicLink(alias, real);
+
+        var moved = await EditAsync(admin, empty, new { rootDirectory = alias + "/" });
+
+        Assert.Equal(HttpStatusCode.OK, moved.Status);
+        Assert.Equal(Path.GetFullPath(real), moved.Json.GetProperty("rootDirectory").GetString());
+    }
+
+    [Theory]
+    [InlineData("missing", "invalid_path")]
+    [InlineData("file", "path_not_directory")]
+    [InlineData("readonly", "path_not_writable")]
+    [InlineData("unreadable", "invalid_path")]
+    public async Task Edit_refuses_a_bad_path_with_the_create_contract_code(string kind, string expected)
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var id = await CreateAreaAsync(admin, UniqueName());
+        string path;
+        if (kind == "missing") path = Path.Combine(_root, "edit-missing");
+        else if (kind == "file")
+        {
+            path = Path.Combine(_root, "edit-file");
+            await File.WriteAllTextAsync(path, "x");
+        }
+        else path = NewDirectory("edit-" + kind);
+        if (kind is "readonly" or "unreadable")
+            SetMode(path, kind == "unreadable" ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var reply = await EditAsync(admin, id, new { rootDirectory = path });
+            Assert.Equal(HttpStatusCode.BadRequest, reply.Status);
+            Assert.Equal(expected, reply.Json.GetProperty("error").GetString());
+        }
+        finally
+        {
+            if (kind is "readonly" or "unreadable") SetMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public async Task Edit_refuses_a_missing_or_wrong_mount_source()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var id = await CreateAreaAsync(admin, UniqueName());
+
+        var missing = await EditAsync(admin, id, new { mountCheck = new { required = true } });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.Status);
+        Assert.Equal("invalid_request", missing.Json.GetProperty("error").GetString());
+
+        var wrong = await EditAsync(admin, id, new { mountCheck = new { required = true, source = "definitely-not-a-mount-source" } });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+        Assert.Equal("mount_mismatch", wrong.Json.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Edit_refuses_a_taken_name_root_and_nested_root_but_accepts_itself()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var first = await CreateAreaAsync(admin, UniqueName("First"));
+        var secondName = UniqueName("Second");
+        var secondRoot = NewDirectory("edit-second");
+        await CreateAreaAsync(admin, secondName, secondRoot);
+
+        var sameName = await EditAsync(admin, first, new { name = secondName });
+        Assert.Equal(HttpStatusCode.Conflict, sameName.Status);
+        Assert.Equal("name_taken", sameName.Json.GetProperty("error").GetString());
+
+        var sameRoot = await EditAsync(admin, first, new { rootDirectory = secondRoot });
+        Assert.Equal(HttpStatusCode.Conflict, sameRoot.Status);
+        Assert.Equal("root_taken", sameRoot.Json.GetProperty("error").GetString());
+
+        var child = Path.Combine(secondRoot, "child");
+        Directory.CreateDirectory(child);
+        var nested = await EditAsync(admin, first, new { rootDirectory = child });
+        Assert.Equal(HttpStatusCode.BadRequest, nested.Status);
+        Assert.Equal("path_overlaps", nested.Json.GetProperty("error").GetString());
+
+        var current = await GetAsync(admin, first);
+        var unchanged = await EditAsync(admin, first, new
+        {
+            name = current.Json.GetProperty("name").GetString(),
+            rootDirectory = current.Json.GetProperty("rootDirectory").GetString()
+        });
+        Assert.Equal(HttpStatusCode.OK, unchanged.Status);
+    }
+
+    [Fact]
+    public async Task Lifecycle_actions_are_audited_with_the_admin_and_the_area_identifier()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var id = await CreateAreaAsync(admin, UniqueName());
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(admin, id, new { reservedFreeBytes = 100L })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(admin, id, new { enabled = false })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(admin, id, new { enabled = true })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(admin, id)).Status);
+
+        await using var context = fixture.CreatePlatformContext();
+        var audits = await context.AuditEvents.Where(item => item.TargetId == id.ToString("D")).ToListAsync();
+        var expected = new[]
+        {
+            "storage_area.created", "storage_area.updated", "storage_area.disabled", "storage_area.enabled", "storage_area.deleted"
+        };
+        Assert.Equal(expected.OrderBy(action => action), audits.Select(item => item.Action).OrderBy(action => action));
+        Assert.All(audits, item => Assert.Equal(account.UserId, item.ActorUserId));
+        Assert.All(audits, item => Assert.Equal("storage_area", item.TargetType));
+    }
+
+    [Fact]
+    public async Task The_area_workspace_list_returns_the_bound_workspaces()
+    {
+        var (world, admin, account) = await StartAsync(fixture);
+        await using var _ = world;
+        var id = await CreateAreaAsync(admin, UniqueName());
+        var tenant = await world.CreateTenantAsync();
+        var assignment = AssignmentOf(world, out var scope);
+        using var __ = scope;
+        await assignment.AssignAsync(id, tenant.Tenant.Id, account.UserId, CancellationToken.None);
+
+        var reply = await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{id}/workspaces");
+
+        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        var item = Assert.Single(reply.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal(tenant.Tenant.Id.Value, item.GetProperty("id").GetGuid());
+        Assert.Equal(tenant.Tenant.Name, item.GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(admin, HttpMethod.Get, $"{AreasPath}/{Guid.NewGuid()}/workspaces")).Status);
+    }
 }

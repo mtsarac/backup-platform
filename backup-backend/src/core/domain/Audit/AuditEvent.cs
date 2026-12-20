@@ -109,6 +109,10 @@ public static class AuditActions
 
     public const string StorageAreaCreated = "storage_area.created";
     public const string StorageAreaWorkspaceAssigned = "storage_area.workspace_assigned";
+    public const string StorageAreaUpdated = "storage_area.updated";
+    public const string StorageAreaDisabled = "storage_area.disabled";
+    public const string StorageAreaEnabled = "storage_area.enabled";
+    public const string StorageAreaDeleted = "storage_area.deleted";
 
 }
 

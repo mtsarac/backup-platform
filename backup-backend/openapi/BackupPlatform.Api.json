@@ -4344,6 +4344,131 @@
         }
       }
     },
+    "/api/platform/storage/areas/{areaId}": {
+      "get": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "areaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "areaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StorageAreaRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "areaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/platform/storage/areas/{areaId}/workspaces": {
+      "get": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "areaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaWorkspaceListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -21702,6 +21827,8 @@
           "mountSource",
           "createdAt",
           "updatedAt",
+          "workspaceCount",
+          "serving",
           "capacity"
         ],
         "type": "object",
@@ -21746,8 +21873,45 @@
             "type": "string",
             "format": "date-time"
           },
+          "workspaceCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serving": {
+            "type": "boolean"
+          },
           "capacity": {
             "$ref": "#/components/schemas/StorageAreaCapacityView"
+          }
+        }
+      },
+      "StorageAreaWorkspaceListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageAreaWorkspaceView"
+            }
+          }
+        }
+      },
+      "StorageAreaWorkspaceView": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

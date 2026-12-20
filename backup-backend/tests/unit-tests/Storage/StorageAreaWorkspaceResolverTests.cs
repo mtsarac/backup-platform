@@ -151,5 +151,7 @@ public sealed class StorageAreaWorkspaceResolverTests : IDisposable
         }
 
         public bool IsAvailable(Guid areaId) => Available.Contains(areaId);
+
+        public int WorkspaceCount(Guid areaId) => Bindings.Values.Count(id => id == areaId);
     }
 }
