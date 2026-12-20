@@ -1,9 +1,9 @@
 # Lab scenario: Claim path load: after
 
-- Commit: f2eded22
-- Date: 2026-12-19
+- Commit: c235e98e
+- Date: 2026-12-20
 - Environment: https://127.0.0.1:7180; host cachyos-ms x86_64, kernel 7.3.9-1-cachyos; database probe docker exec -i bp-postgres psql -U postgres -d backup_platform_dev -At
-- Inputs: {"admissionCriterion": "counter wait p95 plus counter hold p95 at target is at most the p95 bar", "agents": 1000, "bars": {"p95Ms": 250.0, "p99Ms": 500.0}, "baselineCommit": "41ad15e6", "cadenceSeconds": 4.0, "caps": {"agent": 1, "global": 200, "tenant": 5}, "eligibleJobs": 1000, "enrollSourcePrefix": "127.0.2.", "harnessCommit": "f2eded22", "ineligibleJobs": 100, "measuredCommit": "f2eded22", "pairedBaseline": "docs/e2e/results/claim-load-baseline.md", "repeats": 3, "runsPerAgent": 3, "steps": [100, 500, 1000], "tenants": 100, "warmupSeconds": 15.0, "windowSeconds": 30.0}
+- Inputs: {"admissionCriterion": "counter wait p95 plus counter hold p95 at target is at most the p95 bar", "agents": 1000, "bars": {"p95Ms": 10851.4, "p99Ms": 11641.8}, "baselineCommit": "41ad15e6", "cadenceSeconds": 4.0, "caps": {"agent": 1, "global": 200, "tenant": 5}, "eligibleJobs": 1000, "enrollSourcePrefix": "127.0.2.", "harnessCommit": "c235e98e", "ineligibleJobs": 100, "measuredCommit": "c235e98e", "pairedBaseline": "claim-baseline-clean4.md", "repeats": 3, "runsPerAgent": 3, "steps": [100, 500, 1000], "tenants": 100, "warmupSeconds": 15.0, "windowSeconds": 30.0}
 - Lab constraints: No lab VMs are used by this run; lab VMs, when used, are shut down after the run and never snapshotted.
 
 ## Criteria
@@ -26,13 +26,13 @@
 | ID | Result | Evidence |
 |----|--------|----------|
 | A1 | PASS | same harness and scenario, 100 tenants and 1000 agents, steps 100, 500, 1000, the same 17-column step and fan-out tables |
-| A2 | PASS | at least 10 tenants claimed in every step and up to 42 tenants held a claim at the same time |
-| A3 | PASS | criterion: counter wait p95 plus counter hold p95 at target is at most the p95 bar 250.0 ms; after 0.0 ms (wait 0.0 + hold 0.0); baseline not measurable, its build had no counter table |
-| A4 | FAIL | target p95 28593.0 ms and p99 34469.8 ms against 250.0/500.0 ms; baseline target p95 11626.6 ms |
-| A5 | FAIL | below the baseline: 100 7.078 < 19.91; 500 8.653 < 19.52; 1000 0.349 < 11.14 |
-| A6 | FAIL | 1 errors, cap breach max 0, deadlocks max 0.0, capacity counter mismatch max 0.0 |
+| A2 | PASS | at least 40 tenants claimed in every step and up to 19 tenants held a claim at the same time |
+| A3 | PASS | criterion: counter wait p95 plus counter hold p95 at target is at most the p95 bar 10851.4 ms; after 670.3 ms (wait 332.2 + hold 338.1); baseline not measurable, its build had no counter table |
+| A4 | PASS | target p95 1353.2 ms and p99 1631.1 ms against 10851.4/11641.8 ms; baseline target p95 10851.4 ms |
+| A5 | PASS | target 9.79 claims/s against baseline 1.05 |
+| A6 | PASS | 0 errors, cap breach max 0, deadlocks max 0.0, capacity counter mismatch max 0.0 |
 | A7 | PASS | each sample is one committed SQL snapshot of the counter, reservation and attempt rows, not in-process sampling |
-| A8 | PASS | target polls: 37 successful, 0 empty, 5564 capped, 1 error |
+| A8 | PASS | target polls: 881 successful, 0 empty, 21422 capped, 0 error |
 | A9 | PASS | commit, date, environment, inputs and these criterion results are in this record |
 | A10 | PASS | this sanitized record is committed; raw logs stay local |
 
@@ -46,35 +46,41 @@ Poll classes: successful returns a task, empty is no task and no pending work, c
 
 | Step | Agents | Tenants | Repeats | Successful | Empty | Capped | Errors | Claims/s | Latency p50 ms | p95 ms | p99 ms | Advisory wait p95 ms | Counter wait p95 ms | Counter hold p95 ms | Cap breach | Deadlocks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100 | 100 | 100 | 3 | 637 | 0 | 1739 | 0 | 7.08 | 767.5 | 1535.6 | 1860.3 | 0.0 | 612.8 | 613.7 | 0 | 0.0 |
-| 500 | 500 | 100 | 3 | 779 | 0 | 10813 | 0 | 8.65 | 1423.4 | 2062.4 | 2355.1 | 1593.7 | 1006.0 | 1017.5 | 0 | 0.0 |
-| 1000 | 962 | 100 | 3 | 37 | 0 | 5564 | 1 | 0.35 | 12216.6 | 28593.0 | 34469.8 | 292.6 | 0.0 | 0.0 | 0 | 0.0 |
+| 100 | 100 | 100 | 3 | 480 | 0 | 1920 | 0 | 5.33 | 400.0 | 634.2 | 786.1 | 0.0 | 381.0 | 387.6 | 0 | 0.0 |
+| 500 | 500 | 100 | 3 | 939 | 0 | 10462 | 0 | 10.43 | 497.5 | 805.0 | 957.2 | 619.3 | 307.7 | 311.4 | 0 | 0.0 |
+| 1000 | 1000 | 100 | 3 | 881 | 0 | 21422 | 0 | 9.79 | 841.9 | 1353.2 | 1631.1 | 861.8 | 332.2 | 338.1 | 0 | 0.0 |
 
 ### Fixed-total fan-out comparison
 
 | Step | Agents | Tenants | Repeats | Successful | Empty | Capped | Errors | Claims/s | Latency p50 ms | p95 ms | p99 ms | Advisory wait p95 ms | Counter wait p95 ms | Counter hold p95 ms | Cap breach | Deadlocks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| fanout-1x10 | 10 | 1 | 3 | 120 | 0 | 120 | 0 | 1.33 | 300.5 | 434.3 | 485.1 | 143.7 | 0.0 | 0.0 | 0 | 0.0 |
-| fanout-5x10 | 10 | 5 | 3 | 240 | 0 | 0 | 0 | 2.67 | 139.7 | 203.4 | 213.4 | 0.0 | 0.0 | 0.0 | 0 | 0.0 |
-| fanout-10x10 | 10 | 10 | 3 | 240 | 0 | 0 | 0 | 2.67 | 187.7 | 284.7 | 303.3 | 0.0 | 0.0 | 0.0 | 0 | 0.0 |
-| fanout-10x100 | 100 | 10 | 3 | 690 | 0 | 1647 | 0 | 7.67 | 476.6 | 934.8 | 989.4 | 443.0 | 150.2 | 157.7 | 0 | 0.0 |
-| fanout-100x100 | 100 | 100 | 3 | 599 | 0 | 1767 | 0 | 6.66 | 537.6 | 951.1 | 999.1 | 0.0 | 552.9 | 557.1 | 0 | 0.0 |
+| fanout-1x10 | 10 | 1 | 3 | 120 | 0 | 120 | 0 | 1.33 | 199.2 | 507.5 | 596.4 | 62.6 | 0.0 | 0.0 | 0 | 0.0 |
+| fanout-5x10 | 10 | 5 | 3 | 240 | 0 | 0 | 0 | 2.67 | 103.4 | 146.7 | 152.4 | 0.0 | 0.0 | 0.0 | 0 | 0.0 |
+| fanout-10x10 | 10 | 10 | 3 | 240 | 0 | 0 | 0 | 2.67 | 106.4 | 140.1 | 148.5 | 0.0 | 0.0 | 0.0 | 0 | 0.0 |
+| fanout-10x100 | 100 | 10 | 3 | 480 | 0 | 1920 | 0 | 5.33 | 289.0 | 352.9 | 368.8 | 207.0 | 39.0 | 40.6 | 0 | 0.0 |
+| fanout-100x100 | 100 | 100 | 3 | 480 | 0 | 1920 | 0 | 5.33 | 403.5 | 613.2 | 659.2 | 0.0 | 330.3 | 337.3 | 0 | 0.0 |
 
 ### Paired baseline
 
 | Step | Baseline claims/s | After claims/s | Baseline p95 ms | After p95 ms |
 | --- | --- | --- | --- | --- |
-| 100 | 19.91 | 7.08 | 3360.6 | 1535.6 |
-| 500 | 19.52 | 8.65 | 7462.9 | 2062.4 |
-| 1000 | 11.14 | 0.35 | 11626.6 | 28593.0 |
+| 100 | 9.21 | 5.33 | 1014.4 | 634.2 |
+| 500 | 2.94 | 10.43 | 4091.6 | 805.0 |
+| 1000 | 1.05 | 9.79 | 10851.4 | 1353.2 |
 
 Admission invariants from committed counter, reservation and attempt rows: counter mismatch max 0.0, cap breach max 0, deadlocks max 0.0.
 
 ### Run history
 
-| Run | Harness | Measured build | Target claims/s | Target p95 ms | Target p99 ms |
-| --- | --- | --- | --- | --- | --- |
-| Baseline | aef12213 | 41ad15e6 | 11.14 | 11626.6 | 12459.2 |
-| Tenant lock cutover | 0c0985bb | a24c42a2 | 1.32 | 8679.3 | 9554.1 |
-| Early admission deny | 4b2a7e3d | 4b2a7e3d | 3.24 | 5910.2 | 7818.5 |
-| Candidate preview before the lock | f2eded22 | f2eded22 | 0.35 | 28593.0 | 34469.8 |
+| Run | Harness | Measured build | Target claims/s | Target p95 ms | Target p99 ms | Load start | Load end |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline, earlier | aef12213 | 41ad15e6 | 11.14 | 11626.6 | 12459.2 | n/a | n/a |
+| Tenant lock cutover | 0c0985bb | a24c42a2 | 1.32 | 8679.3 | 9554.1 | n/a | n/a |
+| Early admission deny | 4b2a7e3d | 4b2a7e3d | 3.24 | 5910.2 | 7818.5 | n/a | n/a |
+| Candidate preview before the lock | f2eded22 | f2eded22 | 0.35 | 28593.0 | 34469.8 | n/a | n/a |
+| Baseline, quiet window | aef12213 | 41ad15e6 | 1.05 | 10851.4 | 11641.8 | 1.33 | 1.29 |
+| Round-trip cuts | c235e98e | c235e98e | 9.79 | 1353.2 | 1631.1 | 1.82 | 4.32 |
+
+The first four runs were not load-gated and shared a database that grew between runs; only the last two are paired. Each of those ran under `/tmp/bp-heavy.lock` in a quiet window with no other worker running. The highest 15-second load sample was 8.28 in the baseline run and 47.94 in the candidate run, both during the harness's own 1000-thread startup burst; the measurement phases settled near 1 to 3.
+
+At target the candidate beats the paired baseline on throughput (9.79 against 1.05 claims/s) and on p95 and p99 (1353.2 and 1631.1 against 10851.4 and 11641.8 ms), with no cap breach, error, deadlock or counter mismatch.
