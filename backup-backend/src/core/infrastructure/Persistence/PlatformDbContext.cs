@@ -88,6 +88,7 @@ public class PlatformDbContext : DbContext
     public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
     public DbSet<BackupRunAttempt> BackupRunAttempts => Set<BackupRunAttempt>();
     public DbSet<BackupArtifact> BackupArtifacts => Set<BackupArtifact>();
+    public DbSet<BackupChain> BackupChains => Set<BackupChain>();
     public DbSet<BackupCapacityCounter> BackupCapacityCounters => Set<BackupCapacityCounter>();
     public DbSet<BackupCapacityReservation> BackupCapacityReservations => Set<BackupCapacityReservation>();
     public DbSet<BackupDeletionRecord> BackupDeletionRecords => Set<BackupDeletionRecord>();

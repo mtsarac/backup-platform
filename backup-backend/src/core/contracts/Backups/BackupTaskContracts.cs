@@ -161,8 +161,27 @@ public sealed record BackupTaskArtifact
     public int? EncryptionKeyVersion { get; init; }
     public string? EncryptionWrappedDekBase64 { get; init; }
     public IReadOnlyList<BackupTaskArtifactRecipient> EncryptionRecipients { get; init; } = [];
+    public BackupChainMetadata? Chain { get; init; }
 }
 
+
+public sealed record BackupChainMetadata
+{
+    public string BackupType { get; init; } = string.Empty;
+    public decimal FirstLsn { get; init; }
+    public decimal LastLsn { get; init; }
+    public decimal? AnchorBaseLsn { get; init; }
+    public decimal? DifferentialBaseLsn { get; init; }
+    public Guid? DatabaseFamilyId { get; init; }
+    public Guid? RecoveryForkId { get; init; }
+    public decimal? ForkPointLsn { get; init; }
+    public DateTimeOffset BackupFinishedAt { get; init; }
+    public DateTimeOffset? LastValidRestoreTime { get; init; }
+    public string RecoveryModel { get; init; } = string.Empty;
+    public bool HasBulkLoggedData { get; init; }
+    public bool IsCopyOnly { get; init; }
+    public string DatabaseName { get; init; } = string.Empty;
+}
 public sealed record BackupTaskArtifactRecipient
 {
     public string Type { get; init; } = string.Empty;

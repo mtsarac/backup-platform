@@ -151,6 +151,23 @@ internal static class BackupTaskResultMapper
             EncryptionWrappedDekBase64 = artifact.Seal is { } seal ? Convert.ToBase64String(seal.WrappedDek) : null,
             EncryptionRecipients = artifact.Seal?.Recipients.Select(recipient => new BackupTaskArtifactRecipient { Type = recipient.Type, KeyId = recipient.KeyId, KeyVersion = recipient.KeyVersion }).ToArray() ?? [],
             CreatedAt = result.BackupFinishedAt ?? result.FinishedAt,
+            Chain = result.ChainMetadata is { } chain ? new BackupChainMetadata
+            {
+                BackupType = chain.BackupType,
+                FirstLsn = chain.FirstLsn,
+                LastLsn = chain.LastLsn,
+                AnchorBaseLsn = chain.AnchorBaseLsn,
+                DifferentialBaseLsn = chain.DifferentialBaseLsn,
+                DatabaseFamilyId = chain.DatabaseFamilyId,
+                RecoveryForkId = chain.RecoveryForkId,
+                ForkPointLsn = chain.ForkPointLsn,
+                BackupFinishedAt = chain.BackupFinishedAt,
+                LastValidRestoreTime = chain.LastValidRestoreTime,
+                RecoveryModel = chain.RecoveryModel,
+                HasBulkLoggedData = chain.HasBulkLoggedData,
+                IsCopyOnly = chain.IsCopyOnly,
+                DatabaseName = chain.DatabaseName
+            } : null,
             SourceMetadataJson = JsonSerializer.Serialize(new
             {
                 Engine = task.Configuration.Engine,

@@ -184,6 +184,16 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         }
 
         state.MarkVerification(BackupVerificationStatus.Passed, outcome.StartedAt, outcome.FinishedAt);
+        try
+        {
+            state.ChainMetadata = await SqlServerChainMetadataReader.ReadAsync(session, serverFile, database, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseProviderException exception)
+        {
+            state.Fail(BackupFailureKind.SqlBackupFailed, BackupExecutionStage.Verifying, SqlServerBackupReasons.BackupMetadataUnavailable, exception.Message);
+            return;
+        }
+
         if (agent.FileLength(request.StagedFileName) is not { } size)
         {
             state.Fail(BackupFailureKind.SqlBackupFailed, BackupExecutionStage.Verifying, SqlServerBackupReasons.StagedFileMissing,

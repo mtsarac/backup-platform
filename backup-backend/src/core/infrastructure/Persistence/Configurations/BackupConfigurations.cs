@@ -254,6 +254,11 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
                 "AND (\"RetentionExpiresAt\" IS NULL OR (\"AcceptedAt\" IS NOT NULL AND \"RetentionExpiresAt\" > \"AcceptedAt\"))");
             table.HasCheckConstraint("ck_backup_artifact_encryption", "(\"Format\" = 'v1-plain' AND \"EncryptionKeyId\" IS NULL AND \"EncryptionKeyVersion\" IS NULL AND \"EncryptionWrappedDekBase64\" IS NULL AND \"EncryptionRecipientsJson\" IS NULL) OR " +
                 "(\"Format\" = 'v2-bpe' AND \"EncryptionKeyId\" IS NOT NULL AND \"EncryptionKeyVersion\" >= 1 AND \"EncryptionWrappedDekBase64\" IS NOT NULL)");
+            table.HasCheckConstraint("ck_backup_artifact_chain_lsn",
+                "(\"FirstLsn\" IS NULL AND \"LastLsn\" IS NULL AND \"AnchorBaseLsn\" IS NULL AND \"DifferentialBaseLsn\" IS NULL AND \"ForkPointLsn\" IS NULL " +
+                "AND \"DatabaseFamilyId\" IS NULL AND \"RecoveryForkId\" IS NULL AND \"BackupFinishedAt\" IS NULL AND \"RecoveryModel\" IS NULL AND \"SourceDatabaseName\" IS NULL) OR " +
+                "(\"FirstLsn\" >= 0 AND \"LastLsn\" >= \"FirstLsn\" AND (\"AnchorBaseLsn\" IS NULL OR \"AnchorBaseLsn\" >= 0) AND (\"DifferentialBaseLsn\" IS NULL OR \"DifferentialBaseLsn\" >= 0) " +
+                "AND (\"ForkPointLsn\" IS NULL OR \"ForkPointLsn\" >= 0) AND \"BackupFinishedAt\" IS NOT NULL AND \"RecoveryModel\" IS NOT NULL AND \"SourceDatabaseName\" IS NOT NULL)");
         });
         builder.Property(artifact => artifact.SourceChecksum).HasMaxLength(64).IsRequired();
         builder.Property(artifact => artifact.ArtifactChecksum).HasMaxLength(64).IsRequired();
@@ -264,12 +269,25 @@ internal sealed class BackupArtifactConfiguration : IEntityTypeConfiguration<Bac
         builder.Property(artifact => artifact.EncryptionKeyId).HasMaxLength(32);
         builder.Property(artifact => artifact.EncryptionWrappedDekBase64).HasMaxLength(4096);
         builder.Property(artifact => artifact.EncryptionRecipientsJson).HasMaxLength(2048);
+        builder.Property(artifact => artifact.FirstLsn).HasColumnType("numeric(25,0)");
+        builder.Property(artifact => artifact.LastLsn).HasColumnType("numeric(25,0)");
+        builder.Property(artifact => artifact.AnchorBaseLsn).HasColumnType("numeric(25,0)");
+        builder.Property(artifact => artifact.DifferentialBaseLsn).HasColumnType("numeric(25,0)");
+        builder.Property(artifact => artifact.ForkPointLsn).HasColumnType("numeric(25,0)");
+        builder.Property(artifact => artifact.RecoveryModel).HasMaxLength(16);
+        builder.Property(artifact => artifact.SourceDatabaseName).HasMaxLength(128);
         builder.Property<bool>("_sealed").HasColumnName("Sealed");
         builder.Property(artifact => artifact.RetentionGracePeriod).HasDefaultValue(TimeSpan.FromHours(24));
         builder.Ignore(artifact => artifact.State);
+        builder.Ignore(artifact => artifact.ChainMetadata);
         builder.HasIndex(artifact => artifact.RetentionExpiresAt).HasDatabaseName("ix_backup_artifacts_retention_due")
             .HasFilter("\"RetentionExpiresAt\" IS NOT NULL AND \"RetentionPinnedAt\" IS NULL AND \"RetentionAppliedAt\" IS NULL");
         builder.HasIndex(artifact => new { artifact.TenantId, artifact.AttemptId }).IsUnique();
+        builder.HasIndex(artifact => new { artifact.TenantId, artifact.ChainId });
+        builder.HasOne<BackupChain>().WithMany()
+            .HasForeignKey(artifact => new { artifact.ChainId, artifact.TenantId })
+            .HasPrincipalKey(chain => new { chain.Id, chain.TenantId })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(artifact => artifact.Replicas).WithOne()
             .HasForeignKey(replica => new { replica.ArtifactId, replica.TenantId, replica.SizeBytes, replica.Checksum, replica.ChecksumAlgorithm })
             .HasPrincipalKey(artifact => new { artifact.Id, artifact.TenantId, artifact.SizeBytes, artifact.ArtifactChecksum, artifact.ChecksumAlgorithm })

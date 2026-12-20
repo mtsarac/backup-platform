@@ -205,4 +205,5 @@ public sealed record DatabaseBackupPipelineResult
     public IReadOnlyList<BackupFailure> CleanupFailures { get; init; } = [];
 
     public IReadOnlyList<BackupStageRecord> Stages { get; init; } = [];
+    public DatabaseBackupChainMetadata? ChainMetadata { get; init; }
 }

@@ -17,7 +17,8 @@ public sealed record BackupProgress(string Stage, double? Percent)
 }
 public sealed record BackupCompletion(string Outcome, string? ReasonCode, BackupArtifactResult? Artifact, IReadOnlyList<BackupDestinationReport>? Destinations = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null);
 public sealed record BackupArtifactResult(long SizeBytes, string SourceChecksum, string ArtifactChecksum, string ChecksumAlgorithm, DateTimeOffset CreatedAt, string SourceMetadataJson, string AppliedOptionsJson, IReadOnlyList<BackupReplicaResult> Replicas,
-    string Format = BackupArtifact.PlainFormat, string? EncryptionKeyId = null, int? EncryptionKeyVersion = null, string? EncryptionWrappedDekBase64 = null, string? EncryptionRecipientsJson = null);
+    string Format = BackupArtifact.PlainFormat, string? EncryptionKeyId = null, int? EncryptionKeyVersion = null, string? EncryptionWrappedDekBase64 = null, string? EncryptionRecipientsJson = null,
+    BackupPlatform.Contracts.Backups.BackupChainMetadata? ChainMetadata = null);
 public sealed record BackupReplicaResult(string StorageProvider, string StorageTarget, string Key, long SizeBytes, string Checksum, string ChecksumAlgorithm, string VerificationState, string VerificationMethod, DateTimeOffset CreatedAt, DateTimeOffset? VerifiedAt, Guid? StorageConnectionId = null);
 public sealed record BackupDestinationReport(string StorageProvider, Guid? StorageConnectionId, string State, string Upload, string Verification, string? FailureCode, string? Key, bool ObjectMayRemain, DateTimeOffset StartedAt, DateTimeOffset CompletedAt);
 public sealed record BackupTransferIntent(Guid StorageConnectionId, string Key, long SizeBytes, string Checksum);

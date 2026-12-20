@@ -16,7 +16,7 @@ public sealed class BackupArtifact : ITenantOwned
     public BackupArtifact(Guid id, TenantId tenantId, Guid attemptId, long sizeBytes, string sourceChecksum,
         string artifactChecksum, string checksumAlgorithm, DateTimeOffset createdAt, string sourceMetadataJson, string appliedOptionsJson,
         string format = PlainFormat, string? encryptionKeyId = null, int? encryptionKeyVersion = null, string? encryptionWrappedDekBase64 = null, string? encryptionRecipientsJson = null,
-        string backupType = BackupTypes.Full)
+        string backupType = BackupTypes.Full, BackupChainMetadata? chainMetadata = null)
     {
         BackupGuard.Id(id);
         BackupGuard.Id(attemptId);
@@ -40,6 +40,23 @@ public sealed class BackupArtifact : ITenantOwned
         AppliedOptionsJson = appliedOptionsJson;
         Format = format;
         BackupType = backupType;
+        ChainMetadata = chainMetadata;
+        if (chainMetadata is not null)
+        {
+            FirstLsn = chainMetadata.FirstLsn;
+            LastLsn = chainMetadata.LastLsn;
+            AnchorBaseLsn = chainMetadata.AnchorBaseLsn;
+            DifferentialBaseLsn = chainMetadata.DifferentialBaseLsn;
+            DatabaseFamilyId = chainMetadata.DatabaseFamilyId;
+            RecoveryForkId = chainMetadata.RecoveryForkId;
+            ForkPointLsn = chainMetadata.ForkPointLsn;
+            BackupFinishedAt = chainMetadata.BackupFinishedAt;
+            LastValidRestoreTime = chainMetadata.LastValidRestoreTime;
+            RecoveryModel = chainMetadata.RecoveryModel;
+            HasBulkLoggedData = chainMetadata.HasBulkLoggedData;
+            IsCopyOnly = chainMetadata.IsCopyOnly;
+            SourceDatabaseName = chainMetadata.DatabaseName;
+        }
         EncryptionKeyId = encryptionKeyId;
         EncryptionKeyVersion = encryptionKeyVersion;
         EncryptionWrappedDekBase64 = encryptionWrappedDekBase64;
@@ -48,6 +65,21 @@ public sealed class BackupArtifact : ITenantOwned
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public string BackupType { get; private set; } = BackupTypes.Full;
+    public Guid? ChainId { get; private set; }
+    public decimal? FirstLsn { get; private set; }
+    public decimal? LastLsn { get; private set; }
+    public decimal? AnchorBaseLsn { get; private set; }
+    public decimal? DifferentialBaseLsn { get; private set; }
+    public Guid? DatabaseFamilyId { get; private set; }
+    public Guid? RecoveryForkId { get; private set; }
+    public decimal? ForkPointLsn { get; private set; }
+    public DateTimeOffset? BackupFinishedAt { get; private set; }
+    public DateTimeOffset? LastValidRestoreTime { get; private set; }
+    public string? RecoveryModel { get; private set; }
+    public bool? HasBulkLoggedData { get; private set; }
+    public bool? IsCopyOnly { get; private set; }
+    public string? SourceDatabaseName { get; private set; }
+    public BackupChainMetadata? ChainMetadata { get; private set; }
     public Guid AttemptId { get; private set; }
     public long SizeBytes { get; private set; }
     public string SourceChecksum { get; private set; }
@@ -62,6 +94,13 @@ public sealed class BackupArtifact : ITenantOwned
     public string? EncryptionWrappedDekBase64 { get; private set; }
     public string? EncryptionRecipientsJson { get; private set; }
     public IReadOnlyList<BackupReplica> Replicas => _replicaView ??= _replicas.AsReadOnly();
+
+    public void AttachToChain(Guid chainId)
+    {
+        if (ChainId is not null) throw new InvalidOperationException("The artifact already belongs to a chain.");
+        BackupGuard.Id(chainId);
+        ChainId = chainId;
+    }
     public void AddReplica(BackupReplica replica)
     {
         ArgumentNullException.ThrowIfNull(replica);
