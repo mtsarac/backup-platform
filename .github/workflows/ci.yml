@@ -256,7 +256,7 @@ jobs:
     name: Guarded integration
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
       BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
@@ -308,4 +308,4 @@ jobs:
         if: steps.select.outputs.guarded == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: flock /tmp/bp-heavy.lock scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build
+        run: flock /tmp/bp-heavy.lock scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"

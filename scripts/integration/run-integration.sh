@@ -9,23 +9,29 @@ full=false
 base_ref=
 build_args=()
 select_only=false
+exclude_args=()
 
 while (($#)); do
     case "$1" in
         --full) full=true ;;
         --no-build) build_args+=(--no-build) ;;
         --select-only) select_only=true ;;
+        --exclude)
+            (($# >= 2)) && [[ -n $2 ]] || fail '--exclude needs a test filter.'
+            exclude_args+=("$2")
+            shift ;;
         --base)
             (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--base needs a git ref.'
             base_ref=$2
             shift ;;
         -h|--help)
             printf '%s\n' \
-                'Usage: run-integration.sh [--full] [--base REF] [--no-build] [--select-only]' \
+                'Usage: run-integration.sh [--full] [--base REF] [--no-build] [--select-only] [--exclude FILTER]' \
                 'Runs integration test slices affected by paths changed since REF (default origin/main or main).' \
                 '--full runs the entire integration-tests project.' \
                 '--no-build reuses existing Release build output.' \
-                '--select-only prints the resolved selection without running tests.'
+                '--select-only prints the resolved selection without running tests.' \
+                '--exclude adds a dotnet test filter exclusion, for example FullyQualifiedName!~SomeTests.'
             exit 0 ;;
         *) fail "Unknown option: $1" ;;
     esac
@@ -337,6 +343,15 @@ if [[ $(uname -s) == Linux ]]; then
         filter_expr="(${filter_expr})&${linux_exclusion}"
     else
         filter_expr=$linux_exclusion
+    fi
+fi
+if ((${#exclude_args[@]})); then
+    IFS='&' exclusion_expr="${exclude_args[*]}"
+    unset IFS
+    if [[ -n $filter_expr ]]; then
+        filter_expr="(${filter_expr})&(${exclusion_expr})"
+    else
+        filter_expr=$exclusion_expr
     fi
 fi
 

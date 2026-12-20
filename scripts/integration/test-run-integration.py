@@ -307,11 +307,29 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("FullyQualifiedName~LocalStorageProviderTests", filter_arg2)
         self.assertNotIn("FullyQualifiedName~FileSystemProviderContractTests", filter_arg2)
 
+    def test_exclude_filters_narrow_selected_and_full_runs(self):
+        exclusion = "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
+        cases = [
+            ("backup-backend/src/providers/backup/postgresql/PostgreSqlBackupProvider.cs", "FullyQualifiedName~PostgreSql"),
+            ("backup-backend/src/core/infrastructure/Persistence/PlatformDbContext.cs", None),
+        ]
+        for changed, expected_token in cases:
+            with self.subTest(changed=changed):
+                self.calls_file.unlink(missing_ok=True)
+                repo = self.init_repo([changed])
+                result = self.invoke("--base", "main", "--exclude", exclusion, cwd=repo)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                filter_arg = self.filter_argument(self.recorded_calls()[0])
+                self.assertIn("RealBrowserDirectDownloadSmokeTests", filter_arg)
+                if expected_token is not None:
+                    self.assertIn(expected_token, filter_arg)
+
     def test_shared_backend_change_escalates_to_full_suite_and_supports_no_build_and_help(self):
         help_result = self.invoke("--help")
         self.assertEqual(help_result.returncode, 0, help_result.stderr)
         self.assertIn("Usage:", help_result.stdout)
         self.assertIn("--select-only", help_result.stdout)
+        self.assertIn("--exclude", help_result.stdout)
         self.assertEqual(self.recorded_calls(), [])
 
         repo = self.init_repo([
@@ -327,7 +345,7 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("--no-build", calls[0])
 
     def test_failed_partial_skip_or_empty_trx_and_bad_arguments_fail_closed(self):
-        for bad_args in (("--unknown",), ("--base",), ("--base", "--full")):
+        for bad_args in (("--unknown",), ("--base",), ("--base", "--full"), ("--exclude",)):
             with self.subTest(bad_args=bad_args):
                 self.assertNotEqual(self.invoke(*bad_args).returncode, 0)
         self.assertEqual(self.recorded_calls(), [])
