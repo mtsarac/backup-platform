@@ -289,6 +289,8 @@ database_phase() {
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'quartz' ORDER BY table_name;")
     [[ $actual_quartz == "$expected_quartz" ]] || fail 'The upgraded database does not have every Quartz schema table.'
 
+    psql_database "$database" --set ON_ERROR_STOP=1 --quiet --command \
+        "INSERT INTO storage_areas (\"Id\", \"Name\", \"NormalizedName\", \"RootDirectory\", \"VolumeIdentity\", \"Enabled\", \"MountCheckRequired\", \"CreatedAt\", \"UpdatedAt\") VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Upgrade Central', 'upgrade central', '${runtime}/central', 'device:upgrade', true, false, now(), now()) ON CONFLICT DO NOTHING;"
     current_log="${runtime}/current-api.log"
     current_port=$(free_port)
     api_environment "$runtime_connection" "$current_port" 1
@@ -312,8 +314,6 @@ database_phase() {
     curl "${api_curl[@]}" -sf -b "$jar" "${base}/api/platform/tenants?pageSize=100" > "${runtime}/tenants.json"
     jq -e --arg name "$seeded_tenant_name" '.items[] | select(.name == $name)' "${runtime}/tenants.json" > /dev/null \
         || fail 'The API did not read the tenant seeded by the previous release.'
-    psql_database "$database" --set ON_ERROR_STOP=1 --quiet --command \
-        "INSERT INTO storage_areas (\"Id\", \"Name\", \"NormalizedName\", \"RootDirectory\", \"VolumeIdentity\", \"Enabled\", \"MountCheckRequired\", \"CreatedAt\", \"UpdatedAt\") VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Upgrade Central', 'upgrade central', '${runtime}/central', 'device:upgrade', true, false, now(), now()) ON CONFLICT DO NOTHING;"
     created_code=$(curl "${api_curl[@]}" -s -o "${runtime}/created-tenant.json" -w '%{http_code}' -b "$jar" -c "$jar" \
         -H "X-CSRF-TOKEN: ${token}" -H 'Content-Type: application/json' \
         -d '{"name":"Upgrade Created Tenant"}' "${base}/api/platform/tenants")
