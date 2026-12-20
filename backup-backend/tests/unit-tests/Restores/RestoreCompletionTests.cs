@@ -181,7 +181,7 @@ public sealed class RestoreCompletionTests
         var token = Begin(operation);
         Assert.Throws<ArgumentException>(() => operation.Complete(token, Now.AddSeconds(1), new RestoreCompletion(status, null, RestoreTargetState.NotModified, null)));
         Assert.Equal(RestoreStatus.Running, operation.Status);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
     }
 
     [Theory]

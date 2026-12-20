@@ -790,7 +790,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         ((InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, primary.StorageProvider, primary.StorageTarget)!).ShouldFailRead = true;
         var claim = (await store.ClaimNextAsync(setup.Agent.TenantId, setup.Agent.AgentId, now, RestoreWorld.Lease, RestoreWorld.Unclaimed, default))!;
         Assert.Equal((fallback.Id, RestoreSourceAccess.AgentDirect, RestoreStatus.Leased), (claim.Replica.Id, claim.Operation.SourceAccess, claim.Operation.Status));
-        Assert.Equal(fallback.Id, (await world.OperationAsync(operation.Id)).Pin.ReplicaId);
+        Assert.Equal(fallback.Id, (await world.OperationAsync(operation.Id)).Pins[0].ReplicaId);
         Assert.Equal(0, await world.ActivePinsAsync(primary.Id));
         Assert.Equal(1, await world.ActivePinsAsync(fallback.Id));
         Assert.False(claim.Operation.SwitchReplica(primary, RestoreSourceAccess.CentralStorage));
@@ -838,7 +838,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         Assert.Null(await store.ClaimNextAsync(setup.Agent.TenantId, setup.Agent.AgentId, now, RestoreWorld.Lease, RestoreWorld.Unclaimed, default));
         var pending = await world.OperationAsync(created.Operation!.Id);
         Assert.Equal(RestoreStatus.Pending, pending.Status);
-        Assert.True(pending.Pin.IsActive);
+        Assert.True(pending.Pins[0].IsActive);
         provider.BeforeRead = null;
         await EnablePostgresAsync();
         Assert.Equal("postgres", (await RestoreWorld.MustClaimAsync(store, setup.Agent, now)).Engine);
@@ -922,7 +922,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
 
         var stored = await world.OperationAsync(operation.Id);
         Assert.Equal(RestoreStatus.Cancelled, stored.Status);
-        Assert.False(stored.Pin.IsActive);
+        Assert.False(stored.Pins[0].IsActive);
     }
 
     [Fact]
@@ -1311,7 +1311,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var failed = await world.OperationAsync(operation.Id);
         Assert.Equal((RestoreStatus.Failed, RestoreTargetState.NotModified, RestoreFailureCodes.ReplicaUnavailable),
             (failed.Status, failed.TargetState, failed.FailureCode));
-        Assert.False(failed.Pin.IsActive);
+        Assert.False(failed.Pins[0].IsActive);
         Assert.Null(failed.StartedAt);
     }
 

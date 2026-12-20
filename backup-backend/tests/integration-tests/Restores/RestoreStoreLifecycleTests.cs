@@ -134,8 +134,8 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Contains("ONLINE", done.ResultJson);
         Assert.Equal(RestoreStatus.Succeeded, done.CurrentAttempt.Status);
         Assert.Equal(RestoreStages.Completed, done.CurrentAttempt.ProgressStage);
-        Assert.False(done.Pin.IsActive);
-        Assert.Equal(At(90), done.Pin.ReleasedAt);
+        Assert.False(done.Pins[0].IsActive);
+        Assert.Equal(At(90), done.Pins[0].ReleasedAt);
         Assert.Equal(0, await _world.ActivePinsAsync(seed.ReplicaId));
     }
 
@@ -162,7 +162,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
             var done = await _world.OperationAsync(operation.Id);
             Assert.Equal((status, code, state), (done.Status, done.FailureCode, done.TargetState));
             Assert.Equal(At(20), done.CompletedAt);
-            Assert.False(done.Pin.IsActive);
+            Assert.False(done.Pins[0].IsActive);
             Assert.Equal(0, await _world.ActivePinsAsync(seed.ReplicaId));
         }
     }
@@ -241,7 +241,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         var second = await _world.OperationAsync(operation.Id);
         Assert.Equal(first.CompletedAt, second.CompletedAt);
         Assert.Equal(first.ResultJson, second.ResultJson);
-        Assert.Equal(first.Pin.ReleasedAt, second.Pin.ReleasedAt);
+        Assert.Equal(first.Pins[0].ReleasedAt, second.Pins[0].ReleasedAt);
     }
 
     [Fact]
@@ -308,7 +308,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(At(5), stored.CompletedAt);
         Assert.Equal(At(5), stored.CancellationRequestedAt);
         Assert.Equal(RestoreStatus.Cancelled, stored.CurrentAttempt.Status);
-        Assert.False(stored.Pin.IsActive);
+        Assert.False(stored.Pins[0].IsActive);
         Assert.Null(await ClaimAsync(store, seed.Agent, At(6)));
     }
 
@@ -327,7 +327,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(At(20), again!.CancellationRequestedAt);
         var stored = await _world.OperationAsync(operation.Id);
         Assert.Equal(RestoreStatus.Running, stored.Status);
-        Assert.True(stored.Pin.IsActive);
+        Assert.True(stored.Pins[0].IsActive);
         var renewal = await store.RenewLeaseAsync(Command(claim, At(30)), Lease, default);
         Assert.Equal(BackupMutationResult.Accepted, renewal.Result);
         Assert.True(renewal.CancellationRequested);
@@ -336,7 +336,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         var done = await _world.OperationAsync(operation.Id);
         Assert.Equal((RestoreStatus.Cancelled, RestoreFailureCodes.Cancelled, RestoreTargetState.PartiallyRestored), (done.Status, done.FailureCode, done.TargetState));
         Assert.Equal(At(20), done.CancellationRequestedAt);
-        Assert.False(done.Pin.IsActive);
+        Assert.False(done.Pins[0].IsActive);
     }
 
     [Fact]
@@ -392,13 +392,13 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
             if (claim is null)
             {
                 Assert.Equal((RestoreStatus.Cancelled, RestoreTargetState.NotModified), (stored.Status, stored.TargetState));
-                Assert.False(stored.Pin.IsActive);
+                Assert.False(stored.Pins[0].IsActive);
             }
             else
             {
                 Assert.Equal(RestoreStatus.Leased, stored.Status);
                 Assert.Equal(At(11), stored.CancellationRequestedAt);
-                Assert.True(stored.Pin.IsActive);
+                Assert.True(stored.Pins[0].IsActive);
             }
         }
     }
@@ -421,7 +421,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal((RestoreStatus.AgentLost, RestoreFailureCodes.AgentLost, RestoreTargetState.Unknown), (lost.Status, lost.FailureCode, lost.TargetState));
         Assert.Equal(At(10) + Lease, lost.CompletedAt);
         Assert.Equal((RestoreStatus.AgentLost, RestoreTargetState.Unknown), (lost.CurrentAttempt.Status, lost.CurrentAttempt.TargetState));
-        Assert.False(lost.Pin.IsActive);
+        Assert.False(lost.Pins[0].IsActive);
         await store.ExpireStaleAsync(At(10) + Lease + TimeSpan.FromHours(1), default);
         Assert.Equal(lost.CompletedAt, (await _world.OperationAsync(operation.Id)).CompletedAt);
         Assert.NotNull(claim);
@@ -439,7 +439,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
 
         var lost = await _world.OperationAsync(operation.Id);
         Assert.Equal((RestoreStatus.AgentLost, RestoreTargetState.NotModified), (lost.Status, lost.TargetState));
-        Assert.False(lost.Pin.IsActive);
+        Assert.False(lost.Pins[0].IsActive);
     }
 
     [Fact]
@@ -469,7 +469,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(next.Id, claim!.Operation.Id);
         var ended = await _world.OperationAsync(lost.Id);
         Assert.Equal((RestoreStatus.AgentLost, RestoreTargetState.Unknown), (ended.Status, ended.TargetState));
-        Assert.False(ended.Pin.IsActive);
+        Assert.False(ended.Pins[0].IsActive);
     }
 
     [Fact]
@@ -487,7 +487,7 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal((RestoreStatus.Cancelled, RestoreFailureCodes.NotClaimed, RestoreTargetState.NotModified), (withdrawn.Status, withdrawn.FailureCode, withdrawn.TargetState));
         Assert.Equal(RestoreStatus.Cancelled, withdrawn.CurrentAttempt.Status);
         Assert.Null(withdrawn.CancellationRequestedAt);
-        Assert.False(withdrawn.Pin.IsActive);
+        Assert.False(withdrawn.Pins[0].IsActive);
         await store.ExpireUnclaimedAsync(At(0) + Unclaimed * 2, Unclaimed, default);
         Assert.Equal(withdrawn.CompletedAt, (await _world.OperationAsync(operation.Id)).CompletedAt);
     }
@@ -515,6 +515,6 @@ public sealed class RestoreStoreLifecycleTests(PostgreSqlFixture fixture) : ICla
 
         var withdrawn = await _world.OperationAsync(operation.Id);
         Assert.Equal((RestoreStatus.Cancelled, RestoreFailureCodes.NotClaimed), (withdrawn.Status, withdrawn.FailureCode));
-        Assert.False(withdrawn.Pin.IsActive);
+        Assert.False(withdrawn.Pins[0].IsActive);
     }
 }

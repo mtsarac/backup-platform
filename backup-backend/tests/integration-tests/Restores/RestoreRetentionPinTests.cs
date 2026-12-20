@@ -306,7 +306,116 @@ public sealed class RestoreRetentionPinTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(healthy.Id, claim!.Operation.Id);
         var ended = await _world.OperationAsync(broken.Id);
         Assert.Equal((RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified), (ended.Status, ended.FailureCode, ended.TargetState));
-        Assert.False(ended.Pin.IsActive);
+        Assert.False(ended.Pins[0].IsActive);
         Assert.Equal(0, await _world.ActivePinsAsync(seed.ReplicaId));
+    }
+
+    [Fact]
+    public async Task EveryPinnedMemberOfASetIsProtectedAndTheWholeSetIsReleasedTogether()
+    {
+        var seed = await SeedAsync();
+        var other = await _world.SeedAnotherAsync(seed);
+        var otherSeed = new RestoreSeed(seed.Agent, other);
+        var due = await _world.SoftDeleteAsync(seed, Now);
+        var otherDue = await _world.SoftDeleteAsync(otherSeed, Now);
+        var store = _world.Store();
+        var restore = await _world.CreateAsync(seed, store, Now);
+
+        await _world.ExecuteAsync(
+            "INSERT INTO restore_replica_pins (\"Id\", \"TenantId\", \"OperationId\", \"Ordinal\", \"ReplicaId\", \"CreatedAt\") " +
+            "VALUES (gen_random_uuid(), @tenant, @operation, 2, @replica, now())",
+            ("tenant", seed.TenantId.Value), ("operation", restore.Id), ("replica", other.ReplicaId));
+
+        Assert.Null(await ClaimDueAsync(seed, due + TimeSpan.FromDays(1)));
+        Assert.Null(await ClaimDueAsync(otherSeed, otherDue + TimeSpan.FromDays(1)));
+
+        await store.RequestCancellationAsync(seed.TenantId, restore.Id, At(5), default);
+
+        Assert.Equal(0, await _world.ActivePinsAsync(seed.ReplicaId));
+        Assert.Equal(0, await _world.ActivePinsAsync(other.ReplicaId));
+        var claims = await _world.Retention.Store().ClaimDueDeletionsAsync("node-a", due + TimeSpan.FromDays(1), RetentionWorld.Lease, 500, default);
+        Assert.Equal(2, RetentionWorld.Mine(claims, seed.Backup).Concat(RetentionWorld.Mine(claims, other)).Count());
+    }
+
+    [Fact]
+    public async Task WhenTheDeleteClaimIsAdmittedFirstTheRestoreIsRefusedWithoutAPinOrAnOperation()
+    {
+        var seed = await SeedAsync();
+        var due = await _world.SoftDeleteAsync(seed, Now);
+        Assert.NotNull(await ClaimDueAsync(seed, due));
+
+        var result = await _world.Store().CreateAsync(Command(seed, now: due), default);
+
+        Assert.Equal(RestoreCreateOutcome.SourceRejected, result.Outcome);
+        Assert.Equal(RestoreSourceRejection.ReplicaNotRestorable, result.Rejection);
+        Assert.Equal(0, await _world.ActivePinsAsync(seed.ReplicaId));
+        Assert.Equal(0, await _world.CountOperationsAsync(seed.ArtifactId));
+    }
+
+    [Fact]
+    public async Task PinInsertAndDeleteStatusChangeSerialiseInBothWinnerOrders()
+    {
+        var seed = await SeedAsync();
+        var other = await _world.SeedAnotherAsync(seed);
+        var restore = await _world.CreateAsync(seed);
+        await _world.SoftDeleteAsync(new RestoreSeed(seed.Agent, other), Now);
+
+        var pinFirst = await RaceGuardAsync(
+            PinInsert(seed.TenantId.Value, restore.Id, 2, other.ReplicaId),
+            BeginDeleting(other.ReplicaId));
+
+        Assert.Equal("23514", pinFirst!.SqlState);
+        Assert.Contains("pinned", pinFirst.MessageText);
+
+        var second = await SeedAsync();
+        var secondOther = await _world.SeedAnotherAsync(second);
+        var secondRestore = await _world.CreateAsync(second);
+        await _world.SoftDeleteAsync(new RestoreSeed(second.Agent, secondOther), Now);
+
+        var deleteFirst = await RaceGuardAsync(
+            BeginDeleting(secondOther.ReplicaId),
+            PinInsert(second.TenantId.Value, secondRestore.Id, 2, secondOther.ReplicaId));
+
+        Assert.Equal("23514", deleteFirst!.SqlState);
+        Assert.Contains("deleted", deleteFirst.MessageText);
+    }
+
+    private static string PinInsert(Guid tenantId, Guid operationId, int ordinal, Guid replicaId) =>
+        "INSERT INTO restore_replica_pins (\"Id\", \"TenantId\", \"OperationId\", \"Ordinal\", \"ReplicaId\", \"CreatedAt\") " +
+        $"VALUES (gen_random_uuid(), '{tenantId}', '{operationId}', {ordinal}, '{replicaId}', now())";
+
+    private static string BeginDeleting(Guid replicaId) =>
+        "UPDATE backup_replicas SET \"Status\" = 'Deleting', \"DeleteLeaseToken\" = gen_random_uuid(), \"DeleteLeaseOwner\" = 'raw', " +
+        $"\"DeleteLeaseExpiresAt\" = now() + interval '1 hour', \"DeleteAttempts\" = 1 WHERE \"Id\" = '{replicaId}'";
+
+    private async Task<PostgresException?> RaceGuardAsync(string firstSql, string secondSql)
+    {
+        await using var first = new NpgsqlConnection(_world.Database.OwnerConnectionString);
+        await first.OpenAsync();
+        await using var firstTransaction = await first.BeginTransactionAsync();
+        await using (var command = new NpgsqlCommand(firstSql, first, firstTransaction)) await command.ExecuteNonQueryAsync();
+
+        await using var second = new NpgsqlConnection(_world.Database.OwnerConnectionString);
+        await second.OpenAsync();
+        await using var secondTransaction = await second.BeginTransactionAsync();
+        var executing = Task.Run(async () =>
+        {
+            try
+            {
+                await using var command = new NpgsqlCommand(secondSql, second, secondTransaction);
+                await command.ExecuteNonQueryAsync();
+                await secondTransaction.CommitAsync();
+                return (PostgresException?)null;
+            }
+            catch (PostgresException exception)
+            {
+                return exception;
+            }
+        });
+
+        await firstTransaction.CommitAsync();
+        var error = await executing;
+        await secondTransaction.RollbackAsync();
+        return error;
     }
 }

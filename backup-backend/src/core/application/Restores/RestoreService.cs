@@ -217,7 +217,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             operation.CreatedAt, operation.StartedAt, operation.CompletedAt, operation.CancellationRequestedAt,
             operation.FailureCode, Reason(operation.FailureCode), operation.TargetState, TargetStateSummary(operation.TargetState),
             new RestoreProgressView(current?.ProgressStage, current?.ProgressPercent, current?.ProgressAt),
-            operation.Pin.IsActive, includeResult ? RestoreInputValidation.ReadResult(operation.ResultJson) : null,
+            operation.PinsAreActive, includeResult ? RestoreInputValidation.ReadResult(operation.ResultJson) : null,
             [.. attempts.Select(attempt => new RestoreAttemptView(attempt.Id, attempt.Number, attempt.Status, attempt.CreatedAt, attempt.LeasedAt, attempt.StartedAt,
                 attempt.CompletedAt, attempt.FailureCode, Reason(attempt.FailureCode), attempt.TargetState, attempt.ProgressStage, attempt.ProgressPercent, attempt.ProgressAt))],
             operation.Purpose, operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation));

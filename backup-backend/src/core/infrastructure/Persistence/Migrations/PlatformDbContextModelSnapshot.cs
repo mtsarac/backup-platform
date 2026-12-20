@@ -3794,6 +3794,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("ReleasedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3820,10 +3823,12 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("OperationId", "TenantId")
-                        .IsUnique();
+                    b.HasIndex("OperationId", "TenantId");
 
                     b.HasIndex("ReplicaId", "TenantId");
+
+                    b.HasIndex("OperationId", "Ordinal", "TenantId")
+                        .IsUnique();
 
                     b.ToTable("restore_replica_pins", null, t =>
                         {
@@ -5904,9 +5909,9 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.HasOne("BackupPlatform.Domain.Restores.RestoreOperation", null)
-                        .WithOne("Pin")
-                        .HasForeignKey("BackupPlatform.Domain.Restores.RestoreReplicaPin", "OperationId", "TenantId")
-                        .HasPrincipalKey("BackupPlatform.Domain.Restores.RestoreOperation", "Id", "TenantId")
+                        .WithMany("Pins")
+                        .HasForeignKey("OperationId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -6134,8 +6139,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.Navigation("Parts");
 
-                    b.Navigation("Pin")
-                        .IsRequired();
+                    b.Navigation("Pins");
                 });
 #pragma warning restore 612, 618
         }

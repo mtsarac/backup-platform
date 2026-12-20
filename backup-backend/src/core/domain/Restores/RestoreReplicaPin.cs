@@ -7,14 +7,16 @@ namespace BackupPlatform.Domain.Restores;
 public sealed class RestoreReplicaPin : ITenantOwned
 {
     private RestoreReplicaPin() { TenantId = null!; }
-    internal RestoreReplicaPin(Guid id, TenantId tenantId, Guid operationId, Guid replicaId, DateTimeOffset createdAt)
+    internal RestoreReplicaPin(Guid id, TenantId tenantId, Guid operationId, int ordinal, Guid replicaId, DateTimeOffset createdAt)
     {
         BackupGuard.Id(id);
         BackupGuard.Id(operationId);
         BackupGuard.Id(replicaId);
+        if (ordinal < 1) throw new ArgumentException("A restore pin ordinal starts at one.");
         Id = id;
         TenantId = tenantId;
         OperationId = operationId;
+        Ordinal = ordinal;
         ReplicaId = replicaId;
         CreatedAt = BackupGuard.Timestamp(createdAt);
     }
@@ -22,6 +24,7 @@ public sealed class RestoreReplicaPin : ITenantOwned
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public Guid OperationId { get; private set; }
+    public int Ordinal { get; private set; }
     public Guid ReplicaId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? ReleasedAt { get; private set; }
