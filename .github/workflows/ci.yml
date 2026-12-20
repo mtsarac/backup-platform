@@ -251,3 +251,62 @@ jobs:
           dotnet list BackupPlatform.sln package --vulnerable --include-transitive > vulnerable.txt
           cat vulnerable.txt
           if grep -q 'has the following vulnerable packages' vulnerable.txt; then exit 1; fi
+
+  guarded-integration:
+    name: Guarded integration
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
+      BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
+      BP_TEST_THREADS: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select affected integration slices
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          selection="$(scripts/integration/run-integration.sh --base "$BASE_SHA" --select-only)"
+          printf '%s\n' "$selection"
+          if [[ $selection == 'Integration selection: none' ]]; then
+            echo 'guarded=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No guarded integration slices are affected; the integration gate is skipped.'
+          else
+            echo 'guarded=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-dotnet@v6
+        if: steps.select.outputs.guarded == 'true'
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v6
+        if: steps.select.outputs.guarded == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backup-backend/Directory.Packages.props', 'backup-backend/Directory.Build.props', 'backup-backend/Directory.Build.targets', 'backup-backend/dotnet-tools.json', 'backup-backend/**/*.csproj', 'backup-backend/**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Install PostgreSQL tools
+        if: steps.select.outputs.guarded == 'true'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-18 postgresql-client-16
+      - name: Restore (locked)
+        if: steps.select.outputs.guarded == 'true'
+        working-directory: backup-backend
+        run: dotnet restore BackupPlatform.sln --locked-mode
+      - name: Build integration tests (Release)
+        if: steps.select.outputs.guarded == 'true'
+        working-directory: backup-backend
+        run: dotnet build tests/integration-tests -c Release --no-restore
+      - name: Affected integration slices
+        if: steps.select.outputs.guarded == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: flock /tmp/bp-heavy.lock scripts/integration/run-integration.sh --base "$BASE_SHA" --no-build --exclude "FullyQualifiedName!~RealBrowserDirectDownloadSmokeTests"
