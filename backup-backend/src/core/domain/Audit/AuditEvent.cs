@@ -108,6 +108,7 @@ public static class AuditActions
     public const string AgentAbortCleanup = "agent.abort_cleanup";
 
     public const string StorageAreaCreated = "storage_area.created";
+    public const string StorageAreaWorkspaceAssigned = "storage_area.workspace_assigned";
 
 }
 

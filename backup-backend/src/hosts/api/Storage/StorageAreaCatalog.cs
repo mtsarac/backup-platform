@@ -1,3 +1,4 @@
+using BackupPlatform.Api.Backups;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -20,9 +21,16 @@ public sealed class StorageAreaCatalogOptions
     }
 }
 
+public interface IStorageAreaCatalog
+{
+    IReadOnlyList<StorageAreaEntry> Areas { get; }
+    bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area);
+    bool IsAvailable(Guid areaId);
+}
+
 public sealed class StorageAreaCatalog(
     DbContextOptions<PlatformDbContext> options,
-    StorageAreaCatalogOptions settings)
+    StorageAreaCatalogOptions settings) : IStorageAreaCatalog
 {
     private readonly SemaphoreSlim _refresh = new(1, 1);
     private volatile StorageAreaSnapshot _snapshot = StorageAreaSnapshot.Empty;
@@ -31,6 +39,20 @@ public sealed class StorageAreaCatalog(
     public TimeSpan RefreshInterval => settings.RefreshInterval;
 
     public IReadOnlyList<StorageAreaEntry> Areas => _snapshot.Areas;
+
+    public bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area)
+    {
+        if (_snapshot.WorkspaceAreaIds.TryGetValue(workspaceId, out var areaId)
+            && _snapshot.AreasById.TryGetValue(areaId, out var found))
+        {
+            area = found;
+            return true;
+        }
+        area = null!;
+        return false;
+    }
+
+    public bool IsAvailable(Guid areaId) => _snapshot.AvailableAreaIds.Contains(areaId);
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken)
     {
@@ -47,11 +69,15 @@ public sealed class StorageAreaCatalog(
             var areas = await context.StorageAreas.AsNoTracking()
                 .OrderBy(area => area.Name)
                 .ThenBy(area => area.Id)
-                .Select(area => new StorageAreaEntry(
-                    area.Id, area.Name, area.RootDirectory, area.VolumeIdentity, area.ReservedFreeBytes,
-                    area.Enabled, area.MountCheckRequired, area.MountSource, area.CreatedAt, area.UpdatedAt))
                 .ToListAsync(cancellationToken);
-            _snapshot = new StorageAreaSnapshot(areas);
+            var bindings = await context.WorkspaceStorageBindings.AsNoTracking()
+                .Select(binding => new { binding.TenantId, binding.StorageAreaId })
+                .ToListAsync(cancellationToken);
+            var entries = areas.Select(area => area.ToEntry()).ToList();
+            _snapshot = new StorageAreaSnapshot(
+                entries,
+                bindings.ToDictionary(binding => binding.TenantId.Value, binding => binding.StorageAreaId),
+                entries.Where(CanServe).Select(area => area.Id).ToHashSet());
             _loaded = true;
         }
         finally
@@ -59,11 +85,26 @@ public sealed class StorageAreaCatalog(
             _refresh.Release();
         }
     }
+
+    private static bool CanServe(StorageAreaEntry area)
+    {
+        if (StorageAreaRoot.Inspect(area.RootDirectory).Failure is not null) return false;
+        if (!area.MountCheckRequired) return true;
+        var mount = PhysicalVolumeIdentity.FindMountAt(area.RootDirectory);
+        return mount is not null
+            && PhysicalVolumeIdentity.IsMountPoint(mount, area.RootDirectory)
+            && string.Equals(mount.Source, area.MountSource, StringComparison.Ordinal);
+    }
 }
 
-public sealed record StorageAreaSnapshot(IReadOnlyList<StorageAreaEntry> Areas)
+public sealed record StorageAreaSnapshot(
+    IReadOnlyList<StorageAreaEntry> Areas,
+    IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds,
+    IReadOnlySet<Guid> AvailableAreaIds)
 {
-    public static readonly StorageAreaSnapshot Empty = new([]);
+    public static readonly StorageAreaSnapshot Empty = new([], new Dictionary<Guid, Guid>(), new HashSet<Guid>());
+
+    public IReadOnlyDictionary<Guid, StorageAreaEntry> AreasById { get; } = Areas.ToDictionary(area => area.Id);
 }
 
 public sealed class StorageAreaCatalogRefreshService(
