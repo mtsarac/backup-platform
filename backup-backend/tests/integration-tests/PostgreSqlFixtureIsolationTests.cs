@@ -140,6 +140,34 @@ public sealed class PostgreSqlFixtureIsolationTests
     }
 
     [Fact]
+    public async Task FixtureConnectionsArePooledAndReusedSoLongRunsDoNotExhaustEphemeralPorts()
+    {
+        var fixture = new PostgreSqlFixture();
+        try
+        {
+            await fixture.InitializeAsync();
+            var settings = new NpgsqlConnectionStringBuilder(fixture.ConnectionString);
+            Assert.True(settings.Pooling);
+            Assert.InRange(settings.MaxPoolSize, 1, 100);
+
+            int? firstBackend = null;
+            for (var index = 0; index < 20; index++)
+            {
+                await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+                await connection.OpenAsync();
+                await using var command = new NpgsqlCommand("SELECT pg_backend_pid()", connection);
+                var backend = (int)(await command.ExecuteScalarAsync())!;
+                firstBackend ??= backend;
+                Assert.Equal(firstBackend, backend);
+            }
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task PostgreSqlContainerDisablesSslAndTunesMaxConnections()
     {
         var cs = PostgreSqlFixture.GetAdministrativeConnectionString();
