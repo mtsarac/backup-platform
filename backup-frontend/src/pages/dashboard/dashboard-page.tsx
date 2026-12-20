@@ -234,11 +234,11 @@ function StorageCard({ p, base }: { p: Protection; base: string }) {
 
 function NextCard({ p, base }: { p: Protection; base: string }) {
   const revoked = new Set(p.revokedRows.map(row => row.job.id))
-  const upcoming = (p.dashboard?.upcomingJobs ?? []).filter(job => job.schedule?.nextOccurrenceAt && !revoked.has(job.id))
-    .toSorted((a, b) => a.schedule!.nextOccurrenceAt!.localeCompare(b.schedule!.nextOccurrenceAt!))[0]
+  const upcoming = (p.dashboard?.upcomingJobs ?? []).filter(job => job.nextOccurrenceAt && !revoked.has(job.id))
+    .toSorted((a, b) => a.nextOccurrenceAt!.localeCompare(b.nextOccurrenceAt!))[0]
   const last = p.lastSuccess
   return <Section title={tx('Sıradaki ve son yedek')}><dl className="space-y-2 text-sm">
-    <div><dt className="text-muted-foreground">{tx('Sıradaki')}</dt><dd>{upcoming ? <><Link className={linkClass} to={`${base}/backup-jobs/${upcoming.id}`}>{upcoming.name}</Link> · {formatDateTime(upcoming.schedule!.nextOccurrenceAt)}</> : tx('Etkin zamanlama yok.')}</dd></div>
+    <div><dt className="text-muted-foreground">{tx('Sıradaki')}</dt><dd>{upcoming ? <><Link className={linkClass} to={`${base}/backup-jobs/${upcoming.id}`}>{upcoming.name}</Link> · {formatDateTime(upcoming.nextOccurrenceAt)}</> : tx('Etkin zamanlama yok.')}</dd></div>
     <div><dt className="text-muted-foreground">{tx('Son başarılı yedek')}</dt><dd>{last ? <><Link className={linkClass} to={`${base}/backup-runs/${last.id}`}>{last.jobName}</Link> · {formatDateTime(last.completedAt ?? last.createdAt)}</> : '-'}</dd></div>
   </dl></Section>
 }

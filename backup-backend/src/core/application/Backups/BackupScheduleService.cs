@@ -1,12 +1,15 @@
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
-using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Application.Backups;
 
-public sealed record BackupScheduleRequest(bool? Enabled = null, string? CronExpression = null, string? TimeZone = null, double? MissedRunGraceSeconds = null, string? OverlapPolicy = null);
-public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupPlatform.Domain.Backups.BackupOverlapPolicy>))] BackupPlatform.Domain.Backups.BackupOverlapPolicy OverlapPolicy, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
+public sealed record BackupScheduleRequest(bool? Enabled = null, string? CronExpression = null, string? TimeZone = null, double? MissedRunGraceSeconds = null);
+public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
+public sealed record BackupPlanEntryRequest(string BackupType, BackupScheduleRequest? Schedule = null);
+public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries);
+public sealed record BackupPlanEntryView(string BackupType, BackupScheduleView Schedule);
+public sealed record BackupPlanView(IReadOnlyList<BackupPlanEntryView> Entries);
 public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
 
 public sealed record BackupSweepReport(int JobsEvaluated, int RunsCreated, int RunsExpired, BackupScheduleReconciliation? Reconciliation, IReadOnlyList<Exception> Errors);
@@ -78,12 +81,15 @@ public sealed class BackupScheduleService(
         return await coordinator.ReconcileAsync(desired, cancellationToken);
     }
 
-    public async Task<BackupJobView?> ChangeScheduleAsync(TenantId tenantId, Guid jobId, BackupScheduleRequest? request, CancellationToken cancellationToken, UserId? actor = null)
+    public async Task<BackupJobView?> ChangePlanAsync(TenantId tenantId, Guid jobId, BackupPlanRequest? request, CancellationToken cancellationToken, UserId? actor = null)
     {
         var now = time.GetUtcNow();
-        var overlap = request?.OverlapPolicy is null ? (BackupOverlapPolicy?)null : BackupOrchestrator.ToDomain(request.OverlapPolicy);
         var job = await schedules.ModifyJobAsync(tenantId, jobId, target =>
-            target.ChangeSchedule(request is null ? null : ToDomain(request, target.Schedule, now, options), overlap), cancellationToken, actor, now);
+        {
+            var plan = ToPlanDomain(request, target, now, options);
+            BackupPlan.EnsureSupportedTypes(target.Configuration.Engine, plan);
+            target.ChangePlan(plan);
+        }, cancellationToken, actor, now);
         if (job is null) return null;
         await TrySynchronizeAsync(tenantId, jobId, cancellationToken);
         return BackupOrchestrator.ToView(job, now);
@@ -121,9 +127,9 @@ public sealed class BackupScheduleService(
 
     public static BackupScheduleTarget? TargetFor(BackupJob job, DateTimeOffset now)
     {
-        if (!job.IsScheduled) return null;
-        var schedule = job.Schedule!;
-        return schedule.NextOccurrenceAfter(now) is { } next ? new BackupScheduleTarget(job.TenantId, job.Id, schedule.Fingerprint, next) : null;
+        var entry = job.FullEntry;
+        if (!job.Enabled || !entry.Schedule.Enabled) return null;
+        return entry.Schedule.NextOccurrenceAfter(now) is { } next ? new BackupScheduleTarget(job.TenantId, job.Id, entry.Schedule.Fingerprint, next) : null;
     }
 
     public static BackupSchedule ToDomain(BackupScheduleRequest request, BackupSchedule? existing, DateTimeOffset now, BackupSchedulingOptions options)
@@ -132,12 +138,37 @@ public sealed class BackupScheduleService(
             ? double.IsFinite(seconds) && seconds is >= 0 and <= 31_536_000
                 ? TimeSpan.FromSeconds(seconds)
                 : throw new InvalidBackupScheduleException("missedRunGraceSeconds", "invalid_grace", "The missed-run grace period must be between 1 minute and 7 days.")
-            : options.DefaultMissedRunGrace;
-        var enabled = request.Enabled ?? true;
+            : existing?.MissedRunGracePeriod ?? options.DefaultMissedRunGrace;
+        var enabled = request.Enabled ?? existing?.Enabled ?? true;
+        var cron = request.CronExpression ?? existing?.CronExpression ?? BackupPlan.DefaultCron;
+        var zone = request.TimeZone ?? existing?.TimeZoneId ?? BackupPlan.DefaultTimeZone;
         return existing is null
-            ? BackupSchedule.Create(enabled, request.CronExpression, request.TimeZone, grace, now, options.AllowSecondPrecisionCron)
-            : existing.Change(enabled, request.CronExpression, request.TimeZone, grace, now, options.AllowSecondPrecisionCron);
+            ? BackupSchedule.Create(enabled, cron, zone, grace, now, options.AllowSecondPrecisionCron)
+            : existing.Change(enabled, cron, zone, grace, now, options.AllowSecondPrecisionCron);
     }
+
+    public static IReadOnlyList<BackupPlanEntry> ToPlanDomain(BackupPlanRequest? request, BackupJob? existing, DateTimeOffset now, BackupSchedulingOptions options)
+    {
+        if (request is null) return existing?.Plan.ToArray() ?? [BackupPlan.DefaultFull(now)];
+        var entries = new List<BackupPlanEntry>();
+        foreach (var item in request.Entries)
+        {
+            if (!BackupTypes.IsKnown(item.BackupType)) throw new InvalidBackupScheduleException("plan", "unknown_type", "The plan names an unknown backup type.");
+            var current = existing?.Entry(item.BackupType);
+            var schedule = item.Schedule ?? new BackupScheduleRequest();
+            var enabled = schedule.Enabled ?? (item.BackupType == BackupTypes.Full ? true : current?.Schedule.Enabled ?? false);
+            entries.Add(BackupPlanEntry.Create(item.BackupType, ToDomain(schedule with { Enabled = enabled }, current?.Schedule, now, options)));
+        }
+        BackupPlan.EnsureValid(entries);
+        return entries;
+    }
+
+    public static BackupPlanView ToView(BackupJob job, DateTimeOffset now) =>
+        new(job.Plan.OrderBy(entry => Array.IndexOf(BackupPlan.Types, entry.BackupType)).Select(entry => new BackupPlanEntryView(entry.BackupType, ToView(job, entry.Schedule, now))).ToArray());
+
+    private static BackupScheduleView ToView(BackupJob job, BackupSchedule schedule, DateTimeOffset now) => new(schedule.Enabled, schedule.CronExpression,
+        schedule.TimeZoneId, schedule.MissedRunGracePeriod.TotalSeconds, schedule.EffectiveFrom,
+        job.Enabled && schedule.Enabled ? schedule.NextOccurrenceAfter(now) : null);
 
     private async Task NotifyAsync(AgentId agent)
     {

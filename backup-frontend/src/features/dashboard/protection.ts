@@ -49,7 +49,8 @@ export function buildRow({ job, health = noHealth, days, hasSucceeded, lastSucce
   const baseStatus = jobStatus({ ...input, running: false })
   const status = running && baseStatus !== 'attention' ? jobStatus({ ...input, running }) : baseStatus
   const reasons = Object.values(health.factors).map(factor => factor.reason)
-  const scheduled = Boolean(job.schedule) && job.enabled && job.schedule?.enabled !== false
+  const full = job.plan?.entries.find(entry => entry.backupType === 'Full')
+  const scheduled = Boolean(full) && job.enabled && full?.schedule.enabled !== false
   const firstFailed = !hasSucceeded && failedRecently
   const topic: Topic | null = baseStatus !== 'attention' ? null
     : firstFailed ? 'firstFailed'

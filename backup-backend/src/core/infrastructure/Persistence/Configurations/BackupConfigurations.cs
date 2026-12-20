@@ -80,27 +80,33 @@ internal sealed class BackupJobConfiguration : IEntityTypeConfiguration<BackupJo
         BackupMapping.RetryPolicy(builder, job => job.RetryPolicy);
         BackupMapping.RetentionPolicy(builder, job => job.RetentionPolicy);
         builder.Property(job => job.OverlapPolicy).HasConversion<string>().HasMaxLength(16).IsRequired();
-        builder.ComplexProperty(job => job.Schedule, schedule =>
+        builder.OwnsMany(job => job.Plan, entry =>
         {
-            schedule.Property(value => value.Enabled).HasColumnName("ScheduleEnabled");
-            schedule.Property(value => value.CronExpression).HasColumnName("ScheduleCron").HasMaxLength(128);
-            schedule.Property(value => value.TimeZoneId).HasColumnName("ScheduleTimeZone").HasMaxLength(64);
-            schedule.Property(value => value.MissedRunGracePeriod).HasColumnName("ScheduleMissedRunGrace");
-            schedule.Property(value => value.EffectiveFrom).HasColumnName("ScheduleEffectiveFrom");
+            entry.ToTable("backup_plan_entries");
+            entry.Property<Guid>("JobId");
+            entry.WithOwner().HasForeignKey("JobId").HasPrincipalKey(job => job.Id);
+            entry.HasKey("JobId", "BackupType");
+            entry.Property(value => value.BackupType).HasMaxLength(16).IsRequired();
+            entry.OwnsOne(value => value.Schedule, schedule =>
+            {
+                schedule.Property(value => value.Enabled).HasColumnName("ScheduleEnabled");
+                schedule.Property(value => value.CronExpression).HasColumnName("ScheduleCron").HasMaxLength(128);
+                schedule.Property(value => value.TimeZoneId).HasColumnName("ScheduleTimeZone").HasMaxLength(64);
+                schedule.Property(value => value.MissedRunGracePeriod).HasColumnName("ScheduleMissedRunGrace");
+                schedule.Property(value => value.EffectiveFrom).HasColumnName("ScheduleEffectiveFrom");
+            });
         });
+        builder.Navigation(job => job.Plan).HasField("_plan").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Ignore(job => job.FullEntry);
         builder.Ignore(job => job.IsScheduled);
         builder.Ignore(job => job.IsArchived);
         builder.ToTable("backup_jobs", table =>
         {
-            table.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" IN ('Full','Differential','TransactionLog') AND \"OverlapPolicy\" IN ('Skip','Queue')");
-            table.HasCheckConstraint("ck_backup_jobs_schedule", "(\"ScheduleEnabled\" IS NULL AND \"ScheduleCron\" IS NULL AND \"ScheduleTimeZone\" IS NULL AND \"ScheduleMissedRunGrace\" IS NULL AND \"ScheduleEffectiveFrom\" IS NULL) " +
-                "OR (\"ScheduleEnabled\" IS NOT NULL AND \"ScheduleCron\" IS NOT NULL AND \"ScheduleTimeZone\" IS NOT NULL AND \"ScheduleMissedRunGrace\" IS NOT NULL AND \"ScheduleEffectiveFrom\" IS NOT NULL " +
-                "AND \"ScheduleMissedRunGrace\" BETWEEN interval '1 minute' AND interval '7 days')");
+            table.HasCheckConstraint("ck_backup_job_policy", "\"OverlapPolicy\" IN ('Skip','Queue')");
         });
         builder.HasOne<Agent>().WithMany().HasForeignKey(job => new { job.AgentId, job.TenantId })
             .HasPrincipalKey(agent => new { agent.Id, agent.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(job => new { job.TenantId, job.AgentId });
-        builder.HasIndex("TenantId", "Id").HasFilter("\"Enabled\" AND \"ScheduleEnabled\"").HasDatabaseName("ix_backup_jobs_scheduled");
     }
 }
 

@@ -12,12 +12,12 @@ public sealed record BackupRetryPolicyRequest(int? MaxAttempts = null, double? I
 public sealed record BackupRetryPolicyView(int MaxAttempts, double InitialDelaySeconds, double MaxDelaySeconds, string Backoff, double Jitter);
 public sealed record BackupRetentionPolicyRequest(bool? Enabled = null, double? KeepForSeconds = null, double? DeleteGracePeriodSeconds = null);
 public sealed record BackupRetentionPolicyView(bool Enabled, double KeepForSeconds, double DeleteGracePeriodSeconds);
-public sealed record CreateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null, BackupScheduleRequest? Schedule = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
+public sealed record CreateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null, BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
 public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null,
-    BackupScheduleRequest? Schedule = null, bool RemoveSchedule = false, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
+    BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
 public sealed record BackupJobUpdated(BackupJobView Job, string? ReplacedCredentialReference);
 public sealed record BackupLastRunView(Guid Id, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
-public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, string BackupType, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupScheduleView? Schedule = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false);
+public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupPlanView? Plan = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false);
 public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null)
 {
     public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyView.SizeAnomalyWarning;
@@ -75,12 +75,13 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         var now = time.GetUtcNow();
         var options = scheduling ?? new BackupSchedulingOptions();
         var overlap = ResolveOverlap(request);
-        var schedule = request.Schedule is null ? null : BackupScheduleService.ToDomain(request.Schedule, null, now, options);
+        var plan = BackupScheduleService.ToPlanDomain(request.Plan, null, now, options);
+        BackupPlan.EnsureSupportedTypes(configuration.Engine, plan);
         BackupRetentionPolicy policy;
         try { policy = ToDomain(request.Retention, retention ?? new BackupRetentionOptions(), null); }
         catch (ArgumentException) { throw new InvalidBackupJobException("retention"); }
         var newJob = new BackupJob(Guid.NewGuid(), tenantId, request.Name.Trim(), new AgentId(request.AgentId), configuration, now,
-            ToDomain(request.RetryPolicy), overlap, schedule, policy);
+            ToDomain(request.RetryPolicy), overlap, plan, policy);
         if (request.Enabled is false) newJob.Disable();
         if (idempotency is not null) newJob.RecordCreationRequest(idempotency.Key, idempotency.Fingerprint);
         return newJob;
@@ -88,18 +89,20 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     public async Task<BackupJobUpdated?> UpdateJobAsync(TenantId tenantId, Guid jobId, UpdateBackupJobRequest request, CancellationToken cancellationToken, UserId? actor = null)
     {
-        var validation = new CreateBackupJobRequest(request.Name, request.AgentId, request.Configuration, request.RetryPolicy, request.OverlapPolicy, request.Schedule, request.Retention);
+        var validation = new CreateBackupJobRequest(request.Name, request.AgentId, request.Configuration, request.RetryPolicy, request.OverlapPolicy, request.Plan, request.Retention);
         BackupInputValidation.Validate(validation);
-        if (request.RemoveSchedule && request.Schedule is not null) throw new InvalidBackupJobException("schedule", "conflicting_policy");
         var now = time.GetUtcNow();
         var schedulingOptions = scheduling ?? new BackupSchedulingOptions();
         var retentionOptions = retention ?? new BackupRetentionOptions();
-        var scheduleOverlap = request.Schedule?.OverlapPolicy is null ? (BackupOverlapPolicy?)null : ToDomain(request.Schedule.OverlapPolicy);
         string? previousReference = null;
         void ApplyRest(BackupJob target)
         {
-            if (request.RemoveSchedule) target.ChangeSchedule(null);
-            else if (request.Schedule is not null) target.ChangeSchedule(BackupScheduleService.ToDomain(request.Schedule, target.Schedule, now, schedulingOptions), scheduleOverlap);
+            if (request.Plan is not null)
+            {
+                var plan = BackupScheduleService.ToPlanDomain(request.Plan, target, now, schedulingOptions);
+                BackupPlan.EnsureSupportedTypes(target.Configuration.Engine, plan);
+                target.ChangePlan(plan);
+            }
             if (request.Retention is not null)
             {
                 try { target.ChangeRetention(ToDomain(request.Retention, retentionOptions, target.RetentionPolicy)); }
@@ -350,20 +353,12 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         r.DeleteReason?.ToString(), r.DeletedAt, r.DeleteAttempts, r.DeleteFailureCode, r.DeleteNextAttemptAt, r.AgentExecuted ? nameof(BackupStorageExecutionLocation.Agent) : r.ExecutionLocation.ToString(), r.WaitingForAgent,
         r.StorageConnectionId == Guid.Empty ? null : r.StorageConnectionId, r.DeleteAbandonedAt);
 
-    public static BackupJobView ToView(BackupJob job, DateTimeOffset now) => new(job.Id, job.AgentId.Value, job.Name, job.BackupType, job.OverlapPolicy,
-        ToView(job.RetryPolicy), job.Enabled, job.CreatedAt, ToWire(job.Configuration), job.Schedule is null ? null : ToView(job, job.Schedule, now), ToView(job.RetentionPolicy), ArchivedAt: job.ArchivedAt);
+    public static BackupJobView ToView(BackupJob job, DateTimeOffset now) => new(job.Id, job.AgentId.Value, job.Name, job.OverlapPolicy,
+        ToView(job.RetryPolicy), job.Enabled, job.CreatedAt, ToWire(job.Configuration), BackupScheduleService.ToView(job, now), ToView(job.RetentionPolicy), ArchivedAt: job.ArchivedAt,
+        NextOccurrenceAt: job.IsScheduled ? job.FullEntry.Schedule.NextOccurrenceAfter(now) : null);
 
-    private static BackupScheduleView ToView(BackupJob job, BackupSchedule schedule, DateTimeOffset now) => new(schedule.Enabled, schedule.CronExpression,
-        schedule.TimeZoneId, schedule.MissedRunGracePeriod.TotalSeconds, job.OverlapPolicy, schedule.EffectiveFrom,
-        job.IsScheduled ? schedule.NextOccurrenceAfter(now) : null);
-
-    private static BackupOverlapPolicy ResolveOverlap(CreateBackupJobRequest request)
-    {
-        var job = request.OverlapPolicy is null ? (BackupOverlapPolicy?)null : ToDomain(request.OverlapPolicy);
-        var schedule = request.Schedule?.OverlapPolicy is null ? (BackupOverlapPolicy?)null : ToDomain(request.Schedule.OverlapPolicy);
-        if (job is { } a && schedule is { } b && a != b) throw new ArgumentException("The job and schedule overlap policies disagree.");
-        return job ?? schedule ?? BackupOverlapPolicy.Skip;
-    }
+    private static BackupOverlapPolicy ResolveOverlap(CreateBackupJobRequest request) =>
+        request.OverlapPolicy is null ? BackupOverlapPolicy.Skip : ToDomain(request.OverlapPolicy);
 
     public static BackupRunView ToView(BackupRun run)
     {

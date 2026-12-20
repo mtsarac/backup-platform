@@ -69,8 +69,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         {
             (HttpMethod.Delete, job, null),
             (HttpMethod.Put, job, BackupApiScenario.JobBody(scenario.Agent.AgentId)),
-            (HttpMethod.Put, job + "/schedule", new { cronExpression = "0 3 * * *", timeZone = "UTC" }),
-            (HttpMethod.Delete, job + "/schedule", null),
+            (HttpMethod.Put, job + "/plan", new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "0 3 * * *", timeZone = "UTC" } } } }),
             (HttpMethod.Put, job + "/retention", new { keepForSeconds = 7200 }),
             (HttpMethod.Post, job + "/enable", null),
             (HttpMethod.Post, job + "/disable", null)
@@ -160,7 +159,7 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         var control = await scenario.CreateJobAsync();
         foreach (var id in new[] { jobId, control })
         {
-            using var put = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{id}/schedule", new { cronExpression = "0 * * * *", timeZone = "UTC", missedRunGraceSeconds = 7200 });
+            using var put = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{id}/plan", new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "0 * * * *", timeZone = "UTC", missedRunGraceSeconds = 7200 } } } });
             Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         }
         await ArchiveOkAsync(scenario, jobId);

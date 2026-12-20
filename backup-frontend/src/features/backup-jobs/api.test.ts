@@ -14,10 +14,10 @@ const input: BackupJobInput = {
   name: 'Nightly', agentId: 'agent-a', overlapPolicy: 'Skip', enabled: true,
   configuration: { engine: 'mssql', database: 'ERP', host: 'sql', port: null, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false, stagingReference: 'default', storagePrefix: '', destinations: [{ storageProvider: 'local', storageConnectionId: null, storageExecutionLocation: 'Agent', isPrimary: true }], requiredVerifiedReplicaCount: 1, copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred', encryptionPolicy: 'Off' },
   retryPolicy: { maxAttempts: 3, initialDelaySeconds: 30, maxDelaySeconds: 300, backoff: 'Exponential', jitter: 0.2 },
-  schedule: { enabled: true, cronExpression: '0 2 * * *', timeZone: 'Europe/Istanbul', missedRunGraceSeconds: 3600, overlapPolicy: 'Skip', nextOccurrenceAt: '2030-01-01T00:00:00Z' },
+  plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: '0 2 * * *', timeZone: 'Europe/Istanbul', missedRunGraceSeconds: 3600 } }] },
   retention: { enabled: true, keepForSeconds: 100, deleteGracePeriodSeconds: 10 },
 }
-const schedule = { enabled: true, cronExpression: '0 2 * * *', timeZone: 'Europe/Istanbul', missedRunGraceSeconds: 3600, overlapPolicy: 'Skip' }
+const plan = { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: '0 2 * * *', timeZone: 'Europe/Istanbul', missedRunGraceSeconds: 3600 } }] }
 beforeEach(() => vi.mocked(apiRequest).mockClear())
 
 describe('saveBackupJob', () => {
@@ -26,21 +26,19 @@ describe('saveBackupJob', () => {
     expect(apiRequest).toHaveBeenCalledTimes(1)
     const [path, options] = vi.mocked(apiRequest).mock.calls[0]!
     expect(path).toContain('backup-jobs/job-a')
-    expect(options).toMatchObject({ method: 'PUT', json: { ...input, schedule } })
-    expect(sentJson()).not.toHaveProperty('removeSchedule')
+    expect(options).toMatchObject({ method: 'PUT', json: { ...input, plan } })
   })
-  it('zamanlama kapalıyken removeSchedule: true gönderir', async () => {
-    await saveBackupJob('tenant-a', { ...input, schedule: null }, 'job-a')
+  it('plan gönderilmediğinde mevcut planı korur', async () => {
+    await saveBackupJob('tenant-a', { ...input, plan: null }, 'job-a')
     expect(apiRequest).toHaveBeenCalledTimes(1)
-    expect(sentJson().removeSchedule).toBe(true)
-    expect(sentJson()).not.toHaveProperty('schedule')
+    expect(sentJson()).not.toHaveProperty('plan')
   })
   it('pasif iş oluşturma tek POST ve enabled:false gönderir', async () => {
     await saveBackupJob('tenant-a', { ...input, enabled: false })
     expect(apiRequest).toHaveBeenCalledTimes(1)
     const [path, options] = vi.mocked(apiRequest).mock.calls[0]!
     expect(path).toMatch(/backup-jobs$/)
-    expect(options).toMatchObject({ method: 'POST', json: { enabled: false, schedule, retention: input.retention } })
+    expect(options).toMatchObject({ method: 'POST', json: { enabled: false, plan, retention: input.retention } })
   })
 })
 

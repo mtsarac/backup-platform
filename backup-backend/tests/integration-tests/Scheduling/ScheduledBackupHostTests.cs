@@ -76,7 +76,7 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
             var agent = await kit.Runs.AddAgentAsync();
             await ManagedService.ManagedServiceTestSupport.GrantUnlimitedAsync(database, agent.TenantId);
             var job = await kit.AddJobAsync(agent, from: clock.GetUtcNow());
-            var next = job.Schedule!.NextOccurrenceAfter(clock.GetUtcNow())!.Value;
+            var next = job.FullEntry.Schedule.NextOccurrenceAfter(clock.GetUtcNow())!.Value;
             using var probe = new SchedulerLifecycleProbe();
             await using var original = new AuthApiFactory(database.ConnectionString, clock, configuration: Quick);
             await using var factory = original.WithWebHostBuilder(builder => builder.ConfigureServices(probe.ConfigureServices));
@@ -146,13 +146,13 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
             name = "Scheduled",
             agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, EncryptionPolicy = "Off" },
-            schedule = new { cronExpression = "*/2 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 }
+            plan = new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "*/2 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 } } } }
         };
         using var created = await scenario.CreateJobRawAsync(body);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var job = AgentWorld.ReadJson(created);
         var jobId = job.GetProperty("id").GetGuid();
-        Assert.Equal("UTC", job.GetProperty("schedule").GetProperty("timeZone").GetString());
+        Assert.Equal("UTC", job.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("timeZone").GetString());
 
         var runs = await WaitAsync(async () =>
         {
@@ -177,7 +177,7 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
             agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, EncryptionPolicy = "Off" },
             overlapPolicy = overlap,
-            schedule = new { cronExpression = cron, timeZone = "UTC", missedRunGraceSeconds = 60 }
+            plan = new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = cron, timeZone = "UTC", missedRunGraceSeconds = 60 } } } }
         };
         using var created = await scenario.CreateJobRawAsync(body);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -226,12 +226,12 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
         await WaitAsync(async () => await RunCountAsync(jobId) >= 1 ? "ready" : null);
         var first = (await RunsAsync(scenario, jobId)).OrderBy(run => run.CreatedAt).First();
 
-        using var changed = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/schedule",
-            new { cronExpression = "17 * * * *", timeZone = "UTC", missedRunGraceSeconds = 60, overlapPolicy = "Queue" });
+        using var changed = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/plan",
+            new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "17 * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 } } } });
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
 
         var wakeUp = Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
-        var next = AgentWorld.ReadJson(changed).GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset();
+        var next = AgentWorld.ReadJson(changed).GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset();
         Assert.Equal(17, next.Minute);
         Assert.Equal(next.ToUnixTimeMilliseconds(), wakeUp.StartTime.ToUnixTimeMilliseconds());
         var again = (await RunsAsync(scenario, jobId)).Single(run => run.Id == first.Id);
@@ -246,7 +246,7 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
         var jobId = job.GetProperty("id").GetGuid();
 
         var wakeUp = Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
-        Assert.Equal(job.GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset().ToUnixTimeMilliseconds(), wakeUp.StartTime.ToUnixTimeMilliseconds());
+        Assert.Equal(job.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset().ToUnixTimeMilliseconds(), wakeUp.StartTime.ToUnixTimeMilliseconds());
         Assert.Equal(0, await RunCountAsync(jobId));
     }
 

@@ -12,7 +12,7 @@ import { getBackups } from '@/features/backups/api'
 import { getTenantConnections, getTenantProviders } from '@/features/storage-connections/api'
 import { catalog, makeConnection } from '@/features/storage-connections/test-fixtures'
 import { engineLabels } from '@/features/discovery/status'
-import type { BackupJob } from '@/features/backup-jobs/types'
+import type { BackupJob, Schedule } from '@/features/backup-jobs/types'
 import { setViewport } from '@/test/viewport'
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
@@ -32,6 +32,8 @@ vi.mock('@/features/file-browsing/file-tree-picker', () => ({
 const job = savedJob
 const other = { ...job, id: 'job-b', name: 'Satış' } as BackupJob
 const withConfiguration = (patch: Partial<BackupJob['configuration']>, rest: Partial<BackupJob> = {}) => ({ ...job, ...rest, configuration: { ...job.configuration, ...patch } }) as BackupJob
+const full = (target: BackupJob = job) => target.plan!.entries.find(entry => entry.backupType === 'Full')!
+const withPlan = (patch: Partial<Schedule>): NonNullable<BackupJob['plan']> => ({ entries: [{ ...full(), schedule: { ...full().schedule, ...patch } }] })
 
 function mount(jobs: BackupJob[] = [job, other], entry = '/tenants/tenant-a/backup-jobs/job-a') {
   vi.mocked(getBackupJobs).mockResolvedValue(jobs)
@@ -62,7 +64,7 @@ describe('editing a section in place', () => {
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }))
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
-    expect(screen.getByText('Her gün 02:00')).toBeInTheDocument()
+    expect(screen.getByText(/Her gün 02:00/)).toBeInTheDocument()
     expect(saveBackupJob).not.toHaveBeenCalled()
   })
 
@@ -90,36 +92,36 @@ describe('editing a section in place', () => {
     fireEvent.change(screen.getByLabelText('Saat'), { target: { value: '08:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(sentBody().schedule).toMatchObject({ cronExpression: '0 8 * * *', timeZone: 'Europe/Berlin' })
+    expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 8 * * *', timeZone: 'Europe/Berlin' })
   })
 
   it('shows the next saved run in the schedule\'s own zone', async () => {
-    mount([withConfiguration({}, { schedule: { ...job.schedule!, nextOccurrenceAt: '2026-12-16T23:00:00Z' } })])
+    mount([withConfiguration({}, { plan: withPlan({ nextOccurrenceAt: '2026-12-16T23:00:00Z' }) })])
     await change('Zamanlama')
     expect(screen.getByText(/17 Ara 2026 00:00 \(Europe\/Berlin\)/)).toBeInTheDocument()
   })
 
   it('keeps a non-Istanbul custom cron and its zone when saved untouched', async () => {
-    mount([withConfiguration({}, { schedule: { ...job.schedule!, cronExpression: '0 8,20 * * *' } })])
+    mount([withConfiguration({}, { plan: withPlan({ cronExpression: '0 8,20 * * *' }) })])
     await change('Zamanlama')
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
-    expect(sentBody().schedule).toMatchObject({ cronExpression: '0 8,20 * * *', timeZone: 'Europe/Berlin' })
+    expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 8,20 * * *', timeZone: 'Europe/Berlin' })
   })
 
-  it('saves an hourly interval, then removes the schedule with the switch', async () => {
+  it('saves an hourly interval, then disables the schedule with the switch', async () => {
     mount()
     await change('Zamanlama')
     fireEvent.click(screen.getByRole('button', { name: 'Saat aralığıyla' }))
     fireEvent.click(screen.getByRole('button', { name: 'Her 6 saat' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(sentBody().schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })
+    expect(sentBody().plan?.entries[0]?.schedule).toMatchObject({ cronExpression: '0 2,8,14,20 * * *', timeZone: 'Europe/Berlin' })
     await change('Zamanlama')
-    fireEvent.click(screen.getByRole('switch', { name: 'Zamanlama etkin' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }))
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
-    expect(sentBody().schedule).toBeNull()
+    expect(sentBody().plan?.entries[0]?.schedule.enabled).toBe(false)
   })
 
   it('shows the inline error and blocks the save when selected days has no day', async () => {
@@ -129,14 +131,14 @@ describe('editing a section in place', () => {
     for (const chip of within(screen.getByRole('group', { name: 'Günler' })).getAllByRole('button')) fireEvent.click(chip)
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }))
     expect(screen.queryByText(/Sonraki çalışma/)).not.toBeInTheDocument()
-    expect(await screen.findByRole('alert')).toHaveTextContent('En az bir gün seçin.')
+    expect(await within(screen.getByRole('form', { name: 'Zamanlama' })).findByRole('alert')).toHaveTextContent('En az bir gün seçin.')
     expect(saveBackupJob).not.toHaveBeenCalled()
   })
 
   it.each([
     ['retryPolicy', (body: BackupJob) => body.retryPolicy, job.retryPolicy],
     ['overlapPolicy', (body: BackupJob) => body.overlapPolicy, job.overlapPolicy],
-    ['missed-run tolerance', (body: BackupJob) => body.schedule?.missedRunGraceSeconds, job.schedule!.missedRunGraceSeconds],
+    ['missed-run tolerance', (body: BackupJob) => body.plan?.entries[0]?.schedule.missedRunGraceSeconds, full().schedule.missedRunGraceSeconds],
     ['storage prefix', (body: BackupJob) => body.configuration.storagePrefix, 'acme/erp'],
     ['staging reference', (body: BackupJob) => body.configuration.stagingReference, 'stage'],
     ['source site', (body: BackupJob) => body.configuration.sourceSite, 'ist'],
@@ -280,7 +282,7 @@ describe('retention and encryption', () => {
 
 describe('values outside the presets', () => {
   it('names a custom retention and schedule as current, without raw seconds or cron text, and lets a preset replace them', async () => {
-    const custom = withConfiguration({}, { retention: { ...job.retention!, keepForSeconds: 45 * 86400 }, schedule: { ...job.schedule!, cronExpression: '0 8,20 * * *' } })
+    const custom = withConfiguration({}, { retention: { ...job.retention!, keepForSeconds: 45 * 86400 }, plan: withPlan({ cronExpression: '0 8,20 * * *' }) })
     mount([custom])
     expect(screen.queryByText(/0 8,20|3888000/)).not.toBeInTheDocument()
     await change('Zamanlama')
@@ -310,7 +312,7 @@ describe('values outside the presets', () => {
   it('shows no such note on a standard job', async () => {
     const standard = withConfiguration({ stagingReference: 'default', storagePrefix: '', sourceSite: null, copyOnly: true, checksumPolicy: 'Required', compressionPolicy: 'Preferred' }, {
       retryPolicy: { maxAttempts: 3, initialDelaySeconds: 30, maxDelaySeconds: 600, backoff: 'Exponential', jitter: 0.2 }, overlapPolicy: 'Skip',
-      schedule: { ...job.schedule!, missedRunGraceSeconds: 1800, overlapPolicy: 'Skip' }, retention: { ...job.retention!, deleteGracePeriodSeconds: 86400 },
+      plan: withPlan({ missedRunGraceSeconds: 1800 }), retention: { ...job.retention!, deleteGracePeriodSeconds: 86400 },
     })
     mount([standard])
     await change('Zamanlama')

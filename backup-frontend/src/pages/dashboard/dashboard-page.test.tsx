@@ -32,8 +32,9 @@ vi.mock('@/features/dashboard/api')
 vi.mock('@/features/restores/api')
 vi.mock('@/features/storage/api')
 
-const schedule = { enabled: true, cronExpression: '0 2 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, overlapPolicy: 'Skip', effectiveFrom: '2026-10-01T00:00:00Z' } as const
-const makeJob = (id: string, name: string, patch: Partial<BackupJob> = {}) => ({ id, name, agentId: 'agent-a', agentName: 'Ofis', enabled: true, configuration: { engine: 'mssql', database: `${name}-db` }, schedule, lastRun: null, ...patch }) as unknown as BackupJob
+const schedule = { enabled: true, cronExpression: '0 2 * * *', timeZone: 'UTC', missedRunGraceSeconds: 1800, effectiveFrom: '2026-10-01T00:00:00Z' } as const
+const plan = { entries: [{ backupType: 'Full', schedule }] } as const
+const makeJob = (id: string, name: string, patch: Partial<BackupJob> = {}) => ({ id, name, agentId: 'agent-a', agentName: 'Ofis', enabled: true, configuration: { engine: 'mssql', database: `${name}-db` }, plan, lastRun: null, ...patch }) as unknown as BackupJob
 const health = (jobId: string, reason: string | null, patch: Partial<BackupJobHealth> = {}, factor: keyof BackupJobHealth['factors'] = 'freshness'): BackupJobHealth => {
   const base = { ...healthyJobHealth, jobId, jobName: jobId }
   if (!reason) return { ...base, ...patch }
@@ -108,7 +109,7 @@ describe('jobs table', () => {
     ['healthy', {}, 'Güncel'],
     ['the backend says Critical', { health: health('job-a', 'backup_stale') }, 'Dikkat gerekiyor'],
     ['no success yet', { health: health('job-a', 'backup_missing'), succeeded: false }, 'İlk yedek bekleniyor'],
-    ['manual', { job: { schedule: null }, health: health('job-a', 'schedule_unavailable') }, 'Elle çalışır'],
+    ['manual', { job: { plan: { entries: [{ ...plan.entries[0], schedule: { ...schedule, enabled: false } }] } } as Partial<BackupJob>, health: health('job-a', 'schedule_unavailable') }, 'Elle çalışır'],
     ['running', { job: { lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } }, 'Çalışıyor %35'],
   ])('says one word for the row: %s', async (_name, setup: { health?: BackupJobHealth; job?: Partial<BackupJob>; succeeded?: boolean }, word) => {
     jobs = [makeJob('job-a', 'Muhasebe', setup.job)]
@@ -258,8 +259,8 @@ describe('attention band', () => {
 describe('cards', () => {
   it('shows the nearest next backup and the latest successful backup', async () => {
     vi.mocked(getDashboard).mockResolvedValue(makeDashboard({ artifacts: { total: 1, sizeBytes: 5_000_000_000, deletePending: 0, deleteFailed: 0 }, recentRuns: [], upcomingJobs: [
-      makeJob('job-b', 'Geç', { schedule: { ...schedule, nextOccurrenceAt: '2026-11-21T02:00:00Z' } }),
-      makeJob('job-c', 'Erken', { schedule: { ...schedule, nextOccurrenceAt: '2026-11-20T02:00:00Z' } }),
+      makeJob('job-b', 'Geç', { nextOccurrenceAt: '2026-11-21T02:00:00Z' }),
+      makeJob('job-c', 'Erken', { nextOccurrenceAt: '2026-11-20T02:00:00Z' }),
     ] }))
     mount()
     const card = (await screen.findByRole('heading', { name: 'Sıradaki ve son yedek' })).closest('section')!

@@ -9,12 +9,14 @@ namespace BackupPlatform.Infrastructure.Backups;
 internal static class BackupAudit
 {
     internal readonly record struct JobState(string Name, AgentId AgentId, BackupConfiguration Configuration, BackupRetryPolicy Retry,
-        BackupOverlapPolicy Overlap, bool Enabled, bool Archived, BackupRetentionPolicy Retention,
-        (bool Enabled, string Cron, string Zone, TimeSpan Grace, DateTimeOffset Anchor)? Schedule);
+        BackupOverlapPolicy Overlap, bool Enabled, bool Archived, BackupRetentionPolicy Retention, string Plan);
+
+    internal static string PlanSignature(BackupJob job) => string.Join('|', job.Plan
+        .OrderBy(entry => Array.IndexOf(BackupPlan.Types, entry.BackupType))
+        .Select(entry => $"{entry.BackupType}:{entry.Schedule.Enabled}:{entry.Schedule.CronExpression}:{entry.Schedule.TimeZoneId}:{entry.Schedule.MissedRunGracePeriod}:{entry.Schedule.EffectiveFrom:O}"));
 
     internal static JobState Capture(BackupJob job) => new(job.Name, job.AgentId, job.Configuration, job.RetryPolicy, job.OverlapPolicy,
-        job.Enabled, job.IsArchived, job.RetentionPolicy, job.Schedule is { } schedule
-            ? (schedule.Enabled, schedule.CronExpression, schedule.TimeZoneId, schedule.MissedRunGracePeriod, schedule.EffectiveFrom) : null);
+        job.Enabled, job.IsArchived, job.RetentionPolicy, PlanSignature(job));
 
     internal static void RecordJobChanges(PlatformDbContext context, BackupJob job, JobState before, UserId? actor, DateTimeOffset now)
     {
@@ -27,8 +29,8 @@ internal static class BackupAudit
             AddJobEvent(context, job, actor, now, job.Enabled ? AuditActions.BackupJobEnabled : AuditActions.BackupJobDisabled);
         if (before.Retention != after.Retention)
             AddJobEvent(context, job, actor, now, AuditActions.BackupJobRetentionChanged);
-        if (before.Schedule != after.Schedule)
-            AddJobEvent(context, job, actor, now, job.Schedule is null ? AuditActions.BackupJobScheduleRemoved : AuditActions.BackupJobScheduleChanged);
+        if (before.Plan != after.Plan)
+            AddJobEvent(context, job, actor, now, AuditActions.BackupJobScheduleChanged);
     }
 
     internal static void AddJobEvent(PlatformDbContext context, BackupJob job, UserId? actor, DateTimeOffset now, string action) =>
@@ -36,8 +38,7 @@ internal static class BackupAudit
             "backup_job", job.Id.ToString("D"), new Dictionary<string, object?>
             {
                 ["result"] = "succeeded", ["agentId"] = job.AgentId.ToString(), ["enabled"] = job.Enabled,
-                ["scheduleEnabled"] = job.Schedule?.Enabled, ["cronExpression"] = job.Schedule?.CronExpression,
-                ["timeZone"] = job.Schedule?.TimeZoneId, ["missedRunGraceSeconds"] = job.Schedule?.MissedRunGracePeriod.TotalSeconds,
+                ["plan"] = PlanSignature(job),
                 ["overlapPolicy"] = job.OverlapPolicy.ToString(), ["retentionEnabled"] = job.RetentionPolicy.Enabled,
                 ["retentionKeepForSeconds"] = job.RetentionPolicy.KeepFor.TotalSeconds,
                 ["retentionDeleteGraceSeconds"] = job.RetentionPolicy.DeleteGracePeriod.TotalSeconds

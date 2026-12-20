@@ -59,7 +59,7 @@ function owns(prefix: string, name: string) {
   return name === prefix || name === prefix.split('.').at(-1) || name.startsWith(`${prefix}.`) || name.startsWith(`${prefix}[`)
 }
 export function stepOfField(field: string): EditSection | undefined {
-  const name = field.replace(/^schedule\./, '')
+  const name = field.replace(/^schedule\./, '').replace(/^(Full|Differential|TransactionLog)\./, '')
   return editSections.find(step => owners[step].some(prefix => owns(prefix, name)))
 }
 
@@ -107,12 +107,15 @@ export function validateStep(step: JobStep | EditSection, values: JobValues): St
       errors['configuration.requiredVerifiedReplicaCount'] = tx('{0} ile {1} arasında bir tam sayı girin.', { '0': minimum, '1': destinations.length })
     }
   } else if (step === 'schedule') {
-    const { scheduled, schedule, retry } = values
-    const model = values.scheduleDraft ?? readSchedule(schedule.cronExpression)
-    if (scheduled && model.kind === 'days' && model.days.length === 0) errors.scheduleDays = tx('En az bir gün seçin.')
-    if (scheduled && !schedule.cronExpression.trim()) errors.cronExpression = tx('Cron ifadesini girin veya hazır bir zamanlama seçin.')
+    const { plan, retry } = values
+    for (const entry of plan) {
+      const prefix = entry.backupType === 'Full' ? '' : `${entry.backupType}.`
+      const model = entry.draft ?? readSchedule(entry.schedule.cronExpression)
+      if (entry.schedule.enabled && model.kind === 'days' && model.days.length === 0) errors[`${prefix}scheduleDays`] = tx('En az bir gün seçin.')
+      if (entry.schedule.enabled && !entry.schedule.cronExpression.trim()) errors[`${prefix}cronExpression`] = tx('Cron ifadesini girin veya hazır bir zamanlama seçin.')
+      if (entry.schedule.enabled && (!Number.isFinite(entry.schedule.missedRunGraceSeconds) || entry.schedule.missedRunGraceSeconds < 0)) errors[`${prefix}missedRunGraceSeconds`] = tx('Tolerans sıfır veya daha büyük olmalı.')
+    }
     if (!Number.isInteger(retry.maxAttempts) || retry.maxAttempts < 1) errors['retryPolicy.maxAttempts'] = tx('Toplam deneme sayısı en az 1 olan bir tam sayı olmalı.')
-    if (scheduled && (!Number.isFinite(schedule.missedRunGraceSeconds) || schedule.missedRunGraceSeconds < 0)) errors.missedRunGraceSeconds = tx('Tolerans sıfır veya daha büyük olmalı.')
     if (!Number.isFinite(retry.initialDelaySeconds) || retry.initialDelaySeconds < 0) errors['retryPolicy.initialDelaySeconds'] = tx('Gecikme sıfır veya daha büyük olmalı.')
     if (!Number.isFinite(retry.maxDelaySeconds) || retry.maxDelaySeconds < retry.initialDelaySeconds) errors['retryPolicy.maxDelaySeconds'] = tx('En uzun gecikme ilk gecikmeden küçük olamaz.')
     if (!Number.isFinite(retry.jitter) || retry.jitter < 0 || retry.jitter > 1) errors['retryPolicy.jitter'] = tx('Rastgele gecikme oranı 0 ile 1 arasında olmalı.')

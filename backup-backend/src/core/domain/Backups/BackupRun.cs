@@ -56,9 +56,10 @@ public sealed class BackupRun : ITenantOwned
     public static BackupRun ForScheduledOccurrence(Guid id, BackupJob job, DateTimeOffset occurrence, DateTimeOffset createdAt, BackupConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(job);
-        var schedule = job.Schedule ?? throw new InvalidOperationException("The job has no schedule.");
+        var entry = job.FullEntry;
+        if (!entry.Schedule.Enabled) throw new InvalidOperationException("The full entry is not scheduled.");
         return new BackupRun(id, job.TenantId, job.Id, job.AgentId, configuration ?? job.Configuration, ScheduledKey(occurrence), createdAt, job.RetryPolicy, job.OverlapPolicy,
-            BackupTriggerTypes.Scheduled, occurrence, occurrence + schedule.MissedRunGracePeriod, job.RetentionPolicy, job.BackupType);
+            BackupTriggerTypes.Scheduled, occurrence, occurrence + entry.Schedule.MissedRunGracePeriod, job.RetentionPolicy, entry.BackupType);
     }
 
     public static string ScheduledKey(DateTimeOffset occurrence) => "scheduled-" + occurrence.UtcDateTime.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.InvariantCulture);

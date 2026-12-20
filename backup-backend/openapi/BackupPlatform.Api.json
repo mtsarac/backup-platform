@@ -6569,7 +6569,7 @@
         }
       }
     },
-    "/api/tenants/{tenantId}/backup-jobs/{jobId}/schedule": {
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
       "put": {
         "tags": [
           "BackupEndpoints"
@@ -6589,40 +6589,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BackupScheduleRequest"
+                "$ref": "#/components/schemas/BackupPlanRequest"
               }
             }
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupJobView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "BackupEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -13245,7 +13217,6 @@
           "id",
           "agentId",
           "name",
-          "backupType",
           "overlapPolicy",
           "retryPolicy",
           "enabled",
@@ -13265,9 +13236,6 @@
           "name": {
             "type": "string"
           },
-          "backupType": {
-            "type": "string"
-          },
           "overlapPolicy": {
             "$ref": "#/components/schemas/BackupOverlapPolicy"
           },
@@ -13284,13 +13252,13 @@
           "configuration": {
             "$ref": "#/components/schemas/BackupExecutionConfiguration"
           },
-          "schedule": {
+          "plan": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/BackupScheduleView"
+                "$ref": "#/components/schemas/BackupPlanView"
               }
             ]
           },
@@ -13538,6 +13506,70 @@
           "PausedByNetworkError",
           null
         ]
+      },
+      "BackupPlanEntryRequest": {
+        "required": [
+          "backupType"
+        ],
+        "type": "object",
+        "properties": {
+          "backupType": {
+            "type": "string"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupScheduleRequest"
+              }
+            ]
+          }
+        }
+      },
+      "BackupPlanEntryView": {
+        "required": [
+          "backupType",
+          "schedule"
+        ],
+        "type": "object",
+        "properties": {
+          "backupType": {
+            "type": "string"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/BackupScheduleView"
+          }
+        }
+      },
+      "BackupPlanRequest": {
+        "required": [
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupPlanEntryRequest"
+            }
+          }
+        }
+      },
+      "BackupPlanView": {
+        "required": [
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupPlanEntryView"
+            }
+          }
+        }
       },
       "BackupPostgreSqlDetailsView": {
         "required": [
@@ -14253,12 +14285,6 @@
               "number"
             ],
             "format": "double"
-          },
-          "overlapPolicy": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -14268,7 +14294,6 @@
           "cronExpression",
           "timeZone",
           "missedRunGraceSeconds",
-          "overlapPolicy",
           "effectiveFrom",
           "nextOccurrenceAt"
         ],
@@ -14286,9 +14311,6 @@
           "missedRunGraceSeconds": {
             "type": "number",
             "format": "double"
-          },
-          "overlapPolicy": {
-            "$ref": "#/components/schemas/BackupOverlapPolicy"
           },
           "effectiveFrom": {
             "type": "string",
@@ -14992,13 +15014,13 @@
               "string"
             ]
           },
-          "schedule": {
+          "plan": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/BackupScheduleRequest"
+                "$ref": "#/components/schemas/BackupPlanRequest"
               }
             ]
           },
@@ -23136,19 +23158,15 @@
               "string"
             ]
           },
-          "schedule": {
+          "plan": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/BackupScheduleRequest"
+                "$ref": "#/components/schemas/BackupPlanRequest"
               }
             ]
-          },
-          "removeSchedule": {
-            "type": "boolean",
-            "default": false
           },
           "retention": {
             "oneOf": [

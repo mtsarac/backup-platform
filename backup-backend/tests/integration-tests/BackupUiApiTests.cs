@@ -183,16 +183,18 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal("AutomaticRetry", (await scenario.RunAsync(run)).GetProperty("attempts")[1].GetProperty("trigger").GetString());
     }
 
-    private static object FullEdit(Guid agentId, string name, object? schedule = null, object? retention = null, bool? enabled = null, bool removeSchedule = false) => new
+    private static object FullEdit(Guid agentId, string name, object? plan = null, object? retention = null, bool? enabled = null) => new
     {
         name,
         agentId,
         configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalBackend, EncryptionPolicy = "Off" },
-        schedule,
-        removeSchedule,
+        plan,
         retention,
         enabled
     };
+
+    private static object FullPlan(string? cron = "0 3 * * *", string? zone = "UTC", bool? enabled = null, double? grace = null) =>
+        new { entries = new[] { new { backupType = "Full", schedule = new { enabled, cronExpression = cron, timeZone = zone, missedRunGraceSeconds = grace } } } };
 
     [Fact]
     public async Task OneRequestChangesGeneralScheduleRetentionAndEnabledTogether()
@@ -200,7 +202,7 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var job = await scenario.CreateJobAsync();
         var body = FullEdit(scenario.Agent.AgentId, "Atomic edit",
-            schedule: new { cronExpression = "*/20 * * * *", timeZone = "UTC", missedRunGraceSeconds = 900 },
+            plan: FullPlan("*/20 * * * *", grace: 900),
             retention: new { enabled = true, keepForSeconds = 7200, deleteGracePeriodSeconds = 3600 }, enabled: false);
         using var response = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}", body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -208,13 +210,13 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var json = AgentWorld.ReadJson(read);
         Assert.Equal("Atomic edit", json.GetProperty("name").GetString());
         Assert.False(json.GetProperty("enabled").GetBoolean());
-        Assert.Equal("*/20 * * * *", json.GetProperty("schedule").GetProperty("cronExpression").GetString());
+        Assert.Equal("*/20 * * * *", json.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("cronExpression").GetString());
         Assert.Equal(7200, json.GetProperty("retention").GetProperty("keepForSeconds").GetDouble());
 
-        using var removed = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}", FullEdit(scenario.Agent.AgentId, "Atomic edit", removeSchedule: true, enabled: true));
-        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        using var disabled = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}", FullEdit(scenario.Agent.AgentId, "Atomic edit", plan: FullPlan(enabled: false), enabled: true));
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
         using var after = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{job}");
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, AgentWorld.ReadJson(after).GetProperty("schedule").ValueKind);
+        Assert.False(AgentWorld.ReadJson(after).GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("enabled").GetBoolean());
         Assert.True(AgentWorld.ReadJson(after).GetProperty("enabled").GetBoolean());
     }
 
@@ -226,13 +228,13 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var job = await scenario.CreateJobAsync();
-        var validSchedule = new { cronExpression = "0 3 * * *", timeZone = "UTC" };
+        var validPlan = FullPlan();
         var validRetention = new { enabled = true, keepForSeconds = 7200, deleteGracePeriodSeconds = 3600 };
         var body = invalidPart switch
         {
-            "schedule" => FullEdit(scenario.Agent.AgentId, "Must not apply", new { cronExpression = "not a cron", timeZone = "UTC" }, validRetention, false),
-            "retention" => FullEdit(scenario.Agent.AgentId, "Must not apply", validSchedule, new { enabled = true, keepForSeconds = 1, deleteGracePeriodSeconds = 1 }, false),
-            _ => FullEdit(scenario.Agent.AgentId, "Must not apply", validSchedule, validRetention, false, removeSchedule: true)
+            "schedule" => FullEdit(scenario.Agent.AgentId, "Must not apply", FullPlan("not a cron"), validRetention, false),
+            "retention" => FullEdit(scenario.Agent.AgentId, "Must not apply", validPlan, new { enabled = true, keepForSeconds = 1, deleteGracePeriodSeconds = 1 }, false),
+            _ => FullEdit(scenario.Agent.AgentId, "Must not apply", new { entries = new object[] { new { backupType = "Full", schedule = new { cronExpression = "0 3 * * *", timeZone = "UTC" } }, new { backupType = "Full", schedule = new { cronExpression = "0 4 * * *", timeZone = "UTC" } } } }, validRetention, false)
         };
         using var before = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{job}");
         var original = await before.Content.ReadAsStringAsync();
@@ -246,12 +248,12 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
     public async Task CreateCanStartDisabledInTheSameRequest()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        var body = FullEdit(scenario.Agent.AgentId, "Created disabled", new { cronExpression = "0 3 * * *", timeZone = "UTC" }, enabled: false);
+        var body = FullEdit(scenario.Agent.AgentId, "Created disabled", plan: FullPlan(), enabled: false);
         using var response = await scenario.CreateJobRawAsync(body);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var json = AgentWorld.ReadJson(response);
         Assert.False(json.GetProperty("enabled").GetBoolean());
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.GetProperty("schedule").GetProperty("nextOccurrenceAt").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").ValueKind);
     }
 
     [Fact]
@@ -281,8 +283,8 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var job = await scenario.CreateJobAsync(overlapPolicy: "Queue");
         var edits = Enumerable.Range(0, 16).Select(index => scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}",
-            FullEdit(scenario.Agent.AgentId, $"Edit {index}", index % 2 == 0 ? new { cronExpression = $"{index} 3 * * *", timeZone = "UTC" } : null,
-                new { enabled = true, keepForSeconds = 7200 + index, deleteGracePeriodSeconds = 3600 }, enabled: true, removeSchedule: index % 2 == 1)));
+            FullEdit(scenario.Agent.AgentId, $"Edit {index}", index % 2 == 0 ? FullPlan($"{index} 3 * * *") : FullPlan(enabled: false),
+                new { enabled = true, keepForSeconds = 7200 + index, deleteGracePeriodSeconds = 3600 }, enabled: true)));
         var starts = Enumerable.Range(0, 16).Select(index => scenario.StartRawAsync(job, $"concurrent-{index}"));
         var responses = await Task.WhenAll(edits.Concat(starts));
         try
@@ -294,7 +296,7 @@ public sealed class BackupUiApiTests(PostgreSqlFixture fixture) : IClassFixture<
             var json = AgentWorld.ReadJson(read);
             var index = int.Parse(json.GetProperty("name").GetString()!["Edit ".Length..]);
             Assert.Equal(7200 + index, json.GetProperty("retention").GetProperty("keepForSeconds").GetDouble());
-            Assert.Equal(index % 2 == 0, json.GetProperty("schedule").ValueKind != System.Text.Json.JsonValueKind.Null);
+            Assert.Equal(index % 2 == 0, json.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("enabled").GetBoolean());
         }
         finally
         {

@@ -33,7 +33,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         var created = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
             new { cronExpression = "* * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
         var jobId = created.GetProperty("id").GetGuid();
-        var next = created.GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset();
+        var next = created.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset();
         Assert.Equal(0, next.Second);
         Assert.InRange((next - DateTimeOffset.UtcNow).TotalSeconds, 0, 61);
 
@@ -216,7 +216,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
     private static async Task<JsonElement> CreateJobAsync(TenantSetup tenant, EnrolledAgent agent, BackupExecutionConfiguration configuration, object schedule, string overlap)
     {
         using var response = await tenant.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{tenant.Tenant.Id.Value}/backup-jobs",
-            new { name = "Real scheduled SQL backup", agentId = agent.AgentId, configuration, overlapPolicy = overlap, schedule });
+            new { name = "Real scheduled SQL backup", agentId = agent.AgentId, configuration, overlapPolicy = overlap, plan = new { entries = new[] { new { backupType = "Full", schedule } } } });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return AgentWorld.ReadJson(response);
     }

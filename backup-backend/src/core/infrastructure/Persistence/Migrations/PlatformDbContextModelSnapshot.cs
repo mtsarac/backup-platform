@@ -790,10 +790,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("BackupType")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.Property<string>("Configuration")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -874,33 +870,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                                 .HasColumnName("RetryMaxDelay");
                         });
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Schedule", "BackupPlatform.Domain.Backups.BackupJob.Schedule#BackupSchedule", b1 =>
-                        {
-                            b1.Property<string>("CronExpression")
-                                .IsRequired()
-                                .HasMaxLength(128)
-                                .HasColumnType("character varying(128)")
-                                .HasColumnName("ScheduleCron");
-
-                            b1.Property<DateTimeOffset>("EffectiveFrom")
-                                .HasColumnType("timestamp with time zone")
-                                .HasColumnName("ScheduleEffectiveFrom");
-
-                            b1.Property<bool>("Enabled")
-                                .HasColumnType("boolean")
-                                .HasColumnName("ScheduleEnabled");
-
-                            b1.Property<TimeSpan>("MissedRunGracePeriod")
-                                .HasColumnType("interval")
-                                .HasColumnName("ScheduleMissedRunGrace");
-
-                            b1.Property<string>("TimeZoneId")
-                                .IsRequired()
-                                .HasMaxLength(64)
-                                .HasColumnType("character varying(64)")
-                                .HasColumnName("ScheduleTimeZone");
-                        });
-
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId");
@@ -909,24 +878,18 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "AgentId");
 
-                    b.HasIndex("TenantId", "Id")
-                        .HasDatabaseName("ix_backup_jobs_scheduled")
-                        .HasFilter("\"Enabled\" AND \"ScheduleEnabled\"");
-
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
                     b.ToTable("backup_jobs", null, t =>
                         {
-                            t.HasCheckConstraint("ck_backup_job_policy", "\"BackupType\" IN ('Full','Differential','TransactionLog') AND \"OverlapPolicy\" IN ('Skip','Queue')");
+                            t.HasCheckConstraint("ck_backup_job_policy", "\"OverlapPolicy\" IN ('Skip','Queue')");
 
                             t.HasCheckConstraint("ck_backup_jobs_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("ck_backup_jobs_retention_policy", "\"RetentionKeepFor\" BETWEEN interval '1 second' AND interval '3650 days' AND \"RetentionDeleteGrace\" BETWEEN interval '1 second' AND interval '365 days'");
 
                             t.HasCheckConstraint("ck_backup_jobs_retry_policy", "\"RetryMaxAttempts\" BETWEEN 1 AND 10 AND \"RetryInitialDelay\" >= interval '1 second' AND \"RetryMaxDelay\" >= \"RetryInitialDelay\" AND \"RetryMaxDelay\" <= interval '24 hours' AND \"RetryBackoff\" IN (1,2) AND \"RetryJitter\" BETWEEN 0 AND 1");
-
-                            t.HasCheckConstraint("ck_backup_jobs_schedule", "(\"ScheduleEnabled\" IS NULL AND \"ScheduleCron\" IS NULL AND \"ScheduleTimeZone\" IS NULL AND \"ScheduleMissedRunGrace\" IS NULL AND \"ScheduleEffectiveFrom\" IS NULL) OR (\"ScheduleEnabled\" IS NOT NULL AND \"ScheduleCron\" IS NOT NULL AND \"ScheduleTimeZone\" IS NOT NULL AND \"ScheduleMissedRunGrace\" IS NOT NULL AND \"ScheduleEffectiveFrom\" IS NOT NULL AND \"ScheduleMissedRunGrace\" BETWEEN interval '1 minute' AND interval '7 days')");
 
                             t.HasCheckConstraint("ck_backup_jobs_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                         });
@@ -5257,6 +5220,68 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.OwnsMany("BackupPlatform.Domain.Backups.BackupPlanEntry", "Plan", b1 =>
+                        {
+                            b1.Property<Guid>("JobId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("BackupType")
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)");
+
+                            b1.HasKey("JobId", "BackupType");
+
+                            b1.ToTable("backup_plan_entries", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("JobId");
+
+                            b1.OwnsOne("BackupPlatform.Domain.Backups.BackupSchedule", "Schedule", b2 =>
+                                {
+                                    b2.Property<Guid>("BackupPlanEntryJobId")
+                                        .HasColumnType("uuid");
+
+                                    b2.Property<string>("BackupPlanEntryBackupType")
+                                        .HasColumnType("character varying(16)");
+
+                                    b2.Property<string>("CronExpression")
+                                        .IsRequired()
+                                        .HasMaxLength(128)
+                                        .HasColumnType("character varying(128)")
+                                        .HasColumnName("ScheduleCron");
+
+                                    b2.Property<DateTimeOffset>("EffectiveFrom")
+                                        .HasColumnType("timestamp with time zone")
+                                        .HasColumnName("ScheduleEffectiveFrom");
+
+                                    b2.Property<bool>("Enabled")
+                                        .HasColumnType("boolean")
+                                        .HasColumnName("ScheduleEnabled");
+
+                                    b2.Property<TimeSpan>("MissedRunGracePeriod")
+                                        .HasColumnType("interval")
+                                        .HasColumnName("ScheduleMissedRunGrace");
+
+                                    b2.Property<string>("TimeZoneId")
+                                        .IsRequired()
+                                        .HasMaxLength(64)
+                                        .HasColumnType("character varying(64)")
+                                        .HasColumnName("ScheduleTimeZone");
+
+                                    b2.HasKey("BackupPlanEntryJobId", "BackupPlanEntryBackupType");
+
+                                    b2.ToTable("backup_plan_entries");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("BackupPlanEntryJobId", "BackupPlanEntryBackupType");
+                                });
+
+                            b1.Navigation("Schedule")
+                                .IsRequired();
+                        });
+
+                    b.Navigation("Plan");
                 });
 
             modelBuilder.Entity("BackupPlatform.Domain.Backups.BackupLifecycleFact", b =>

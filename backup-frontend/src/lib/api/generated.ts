@@ -7456,7 +7456,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenantId}/backup-jobs/{jobId}/schedule": {
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
         parameters: {
             query?: never;
             header?: never;
@@ -7475,7 +7475,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["BackupScheduleRequest"];
+                    "application/json": components["schemas"]["BackupPlanRequest"];
                 };
             };
             responses: {
@@ -7491,28 +7491,7 @@ export interface paths {
             };
         };
         post?: never;
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    jobId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupJobView"];
-                    };
-                };
-            };
-        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13181,14 +13160,13 @@ export interface components {
             /** Format: uuid */
             agentId: string;
             name: string;
-            backupType: string;
             overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
             retryPolicy: components["schemas"]["BackupRetryPolicyView"];
             enabled: boolean;
             /** Format: date-time */
             createdAt: string;
             configuration: components["schemas"]["BackupExecutionConfiguration"];
-            schedule?: null | components["schemas"]["BackupScheduleView"];
+            plan?: null | components["schemas"]["BackupPlanView"];
             retention?: null | components["schemas"]["BackupRetentionPolicyView"];
             lastRun?: null | components["schemas"]["BackupLastRunView"];
             agentName?: null | string;
@@ -13243,6 +13221,20 @@ export interface components {
         BackupOverlapPolicy: "Skip" | "Queue";
         /** @enum {unknown} */
         BackupPauseReasonView: "Operator" | "TimeRule" | "PausedByNetworkError" | null;
+        BackupPlanEntryRequest: {
+            backupType: string;
+            schedule?: null | components["schemas"]["BackupScheduleRequest"];
+        };
+        BackupPlanEntryView: {
+            backupType: string;
+            schedule: components["schemas"]["BackupScheduleView"];
+        };
+        BackupPlanRequest: {
+            entries: components["schemas"]["BackupPlanEntryRequest"][];
+        };
+        BackupPlanView: {
+            entries: components["schemas"]["BackupPlanEntryView"][];
+        };
         BackupPostgreSqlDetailsView: {
             archiveFormat: null | string;
             clientVersion: null | string;
@@ -13439,7 +13431,6 @@ export interface components {
             timeZone?: null | string;
             /** Format: double */
             missedRunGraceSeconds?: null | number;
-            overlapPolicy?: null | string;
         };
         BackupScheduleView: {
             enabled: boolean;
@@ -13447,7 +13438,6 @@ export interface components {
             timeZone: string;
             /** Format: double */
             missedRunGraceSeconds: number;
-            overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
             /** Format: date-time */
             effectiveFrom: string;
             /** Format: date-time */
@@ -13650,7 +13640,7 @@ export interface components {
             configuration: components["schemas"]["BackupExecutionConfiguration"];
             retryPolicy?: null | components["schemas"]["BackupRetryPolicyRequest"];
             overlapPolicy?: null | string;
-            schedule?: null | components["schemas"]["BackupScheduleRequest"];
+            plan?: null | components["schemas"]["BackupPlanRequest"];
             retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
             enabled?: null | boolean;
         };
@@ -15810,9 +15800,7 @@ export interface components {
             configuration: components["schemas"]["BackupExecutionConfiguration"];
             retryPolicy?: null | components["schemas"]["BackupRetryPolicyRequest"];
             overlapPolicy?: null | string;
-            schedule?: null | components["schemas"]["BackupScheduleRequest"];
-            /** @default false */
-            removeSchedule: boolean;
+            plan?: null | components["schemas"]["BackupPlanRequest"];
             retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
             enabled?: null | boolean;
         };

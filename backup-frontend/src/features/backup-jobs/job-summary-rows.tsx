@@ -17,7 +17,7 @@ export function summaryInput(form: JobFormState): SummaryInput {
 }
 
 export function summaryRows({ values, agentLabel, connections }: SummaryInput): { label: string; step: EditSection; value: ReactNode; missing?: boolean }[] {
-  const { name, enabled, configuration: c, scheduled, schedule, retention } = values
+  const { name, enabled, configuration: c, plan, retention } = values
   const retentionText = retention.enabled ? keepForLabel(retention.keepForSeconds) : tx('Hiç silinmesin')
   return [
     { label: tx('İş adı'), step: 'source', missing: !name, value: enabled ? name || '-' : tx("{0} (devre dışı)", { "0": name || '-' }) },
@@ -29,7 +29,7 @@ export function summaryRows({ values, agentLabel, connections }: SummaryInput): 
       <ul className="space-y-1">{c.destinations.map((destination, index) => <li key={index}>{destinationName(destination, connections)}</li>)}</ul>
       {c.destinations.length > 1 && <span className="block text-sm text-muted-foreground">{tx("{0} hedeften en az {1} tanesi doğrulanmalıdır.", { "0": c.destinations.length, "1": c.requiredVerifiedReplicaCount })}</span>}
     </> },
-    { label: tx('Zamanlama'), step: 'schedule', value: scheduled ? schedulePresetLabel(schedule.cronExpression) ?? tx('Özel zamanlama') : tx('Elle çalıştırılır (zamanlama yok)') },
+    { label: tx('Zamanlama'), step: 'schedule', value: plan.filter(entry => entry.schedule.enabled).map(entry => `${entry.backupType}: ${schedulePresetLabel(entry.schedule.cronExpression) ?? tx('Özel zamanlama')}`).join(' · ') || tx('Elle çalıştırılır (zamanlama yok)') },
     { label: tx('Saklama'), step: 'protection', value: retentionText },
     { label: tx('Şifreleme'), step: 'protection', value: encryptionStateLabel(c.encryptionPolicy) },
   ]

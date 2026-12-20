@@ -42,7 +42,8 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
             RequiredVerifiedReplicaCount = required
         };
         var schedule = scheduled ? BackupSchedule.Create(true, "0 * * * *", "UTC", TimeSpan.FromMinutes(30), T0, false) : null;
-        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Replicated", agent.AgentId, configuration, T0, null, BackupOverlapPolicy.Queue, schedule);
+        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Replicated", agent.AgentId, configuration, T0, null, BackupOverlapPolicy.Queue,
+            schedule is null ? null : [BackupPlanEntry.Create(BackupTypes.Full, schedule)]);
         job = (await World.RunStore().CreateJobAsync(job, default))!;
         await SetCapabilityAsync(agent, capable ? CapabilitySupport.Supported : null);
         return new Multi(agent, job, central, sftp, drive);

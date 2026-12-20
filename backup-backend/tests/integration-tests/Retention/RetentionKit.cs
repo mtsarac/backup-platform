@@ -25,7 +25,7 @@ internal static class RetentionKit
         var connection = await BackupStoreHarness.EnsureConnectionAsync(harness.Database, agent.TenantId, "local");
         var configuration = BackupStoreHarness.Configuration("local", executionLocation, connection.Id) with { StoragePrefix = storagePrefix };
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, configuration, BackupStoreHarness.T0,
-            retryPolicy: null, BackupOverlapPolicy.Queue, schedule: null, retention);
+            retryPolicy: null, BackupOverlapPolicy.Queue, retentionPolicy: retention);
         return (await harness.Store().CreateJobAsync(job, default))!;
     }
 

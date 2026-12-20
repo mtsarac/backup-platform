@@ -7,7 +7,7 @@ import { discoveredConfiguration } from '@/features/discovery/job-prefill'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { useSaveBackupJob } from '@/features/backup-jobs/hooks'
 import type { FieldErrors } from '@/features/backup-jobs/job-field-kit'
-import { initialValues, resetSource, switchEngine, type Engine, type EngineMemory, type JobDraft, type JobPrefill, type JobValues } from '@/features/backup-jobs/job-form-values'
+import { initialValues, planForEngine, resetSource, switchEngine, type Engine, type EngineMemory, type JobDraft, type JobPrefill, type JobValues } from '@/features/backup-jobs/job-form-values'
 import { stepOfField, validateJob } from '@/features/backup-jobs/job-wizard-model'
 import { useTenantConnections, useTenantProviders } from '@/features/storage-connections/hooks'
 import { connectionUnavailableReason, managedStorageDestination, primaryDestination, resolveDestinationConnection } from '@/features/storage-connections/job-connection-picker-utils'
@@ -55,16 +55,16 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     void connections.refetch()
     void providers.refetch()
   }
-  const set = (patch: Partial<JobValues>) => {
+  const set = (patch: Partial<JobValues> | ((current: JobValues) => Partial<JobValues>)) => {
     setFinished(false)
-    setValues(current => ({ ...current, ...patch }))
+    setValues(current => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) }))
   }
   const setConfiguration = (next: BackupConfiguration) => set({ configuration: next })
   function changeEngine(engine: Engine) {
     if (engine === configuration.engine) return
     const next = switchEngine(configuration, engines.current, engine)
     engines.current = next.memory
-    set({ configuration: next.configuration, selected: [] })
+    set(current => ({ configuration: next.configuration, selected: [], plan: planForEngine(current.plan, engine) }))
     setResults({})
   }
   function chooseSourceKind(kind: 'database' | 'files') {
@@ -73,7 +73,7 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
     if (engine !== configuration.engine) {
       const next = switchEngine(configuration, engines.current, engine)
       engines.current = next.memory
-      set({ configuration: next.configuration })
+      set(current => ({ configuration: next.configuration, plan: planForEngine(current.plan, engine) }))
     }
     setDiscovered(null)
     if (kind === 'files') set({ sourceMode: 'manual' })
@@ -126,8 +126,8 @@ export function useJobForm({ job, prefill, draft, storageConnectionId, onSaved }
   function submit() {
     if (saving.current || cannotSave) return
     saving.current = true
-    const { name, agentId, enabled, scheduled, schedule, overlap, retry, retention } = values
-    const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), schedule: scheduled ? { ...schedule, overlapPolicy: overlap } : null, retention }
+    const { name, agentId, enabled, plan, overlap, retry, retention } = values
+    const input: BackupJobInput = { name, agentId, configuration, retryPolicy: retry, overlapPolicy: overlap, ...(!job ? { enabled } : {}), plan: { entries: plan.map(entry => ({ backupType: entry.backupType, schedule: entry.schedule })) }, retention }
     if (multi) { void createMany(input); return }
     save.mutate(input, {
       onSuccess: created => finish([{ id: created.id, name }]),

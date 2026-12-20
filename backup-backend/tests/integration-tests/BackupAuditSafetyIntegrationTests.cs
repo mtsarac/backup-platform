@@ -111,20 +111,20 @@ public sealed class BackupAuditSafetyIntegrationTests(PostgreSqlFixture fixture)
             await store.ModifyJobAsync(agent.TenantId, job.Id, edit, default, actor, at.AddSeconds(1));
             Assert.Equal(count, (await EventsAsync(agent.TenantId)).Count);
         }
-        await ApplyAsync(j => j.ChangeSchedule(j.Schedule!.Change(true, j.Schedule.CronExpression, "Europe/Istanbul", j.Schedule.MissedRunGracePeriod, Now.AddMinutes(1))), Now.AddMinutes(1));
-        await ApplyAsync(j => j.ChangeSchedule(j.Schedule!.Change(true, j.Schedule.CronExpression, j.Schedule.TimeZoneId, TimeSpan.FromMinutes(5), Now.AddMinutes(2))), Now.AddMinutes(2));
-        await ApplyAsync(j => j.ChangeSchedule(j.Schedule!.Change(false, j.Schedule.CronExpression, j.Schedule.TimeZoneId, j.Schedule.MissedRunGracePeriod, Now.AddMinutes(3))), Now.AddMinutes(3));
+        await ApplyAsync(j => j.ChangeEntry(BackupTypes.Full, j.FullEntry.Schedule.Change(true, j.FullEntry.Schedule.CronExpression, "Europe/Istanbul", j.FullEntry.Schedule.MissedRunGracePeriod, Now.AddMinutes(1))), Now.AddMinutes(1));
+        await ApplyAsync(j => j.ChangeEntry(BackupTypes.Full, j.FullEntry.Schedule.Change(true, j.FullEntry.Schedule.CronExpression, j.FullEntry.Schedule.TimeZoneId, TimeSpan.FromMinutes(5), Now.AddMinutes(2))), Now.AddMinutes(2));
+        await ApplyAsync(j => j.ChangeEntry(BackupTypes.Full, j.FullEntry.Schedule.Change(false, j.FullEntry.Schedule.CronExpression, j.FullEntry.Schedule.TimeZoneId, j.FullEntry.Schedule.MissedRunGracePeriod, Now.AddMinutes(3))), Now.AddMinutes(3));
         await ApplyAsync(j => j.ChangeRetention(j.RetentionPolicy with { Enabled = false }), Now.AddMinutes(4));
         await ApplyAsync(j => j.ChangeRetention(j.RetentionPolicy with { DeleteGracePeriod = TimeSpan.FromHours(2) }), Now.AddMinutes(5));
         await ApplyAsync(j => j.Disable(), Now.AddMinutes(6));
         await ApplyAsync(j => j.Enable(Now.AddMinutes(7)), Now.AddMinutes(7));
-        await ApplyAsync(j => j.ChangeSchedule(null), Now.AddMinutes(8));
+        await ApplyAsync(j => j.ChangePlan([.. j.Plan.Where(entry => entry.BackupType != BackupTypes.Differential), BackupPlanEntry.Create(BackupTypes.Differential, BackupSchedule.Create(false, "0 */6 * * *", "UTC", null, Now))]), Now.AddMinutes(8));
         var events = (await EventsAsync(agent.TenantId)).Where(e => e.ActorUserId == actor).ToList();
-        Assert.Equal(4, events.Count(e => e.Action == AuditActions.BackupJobScheduleChanged));
+        Assert.Equal(5, events.Count(e => e.Action == AuditActions.BackupJobScheduleChanged));
         Assert.Equal(2, events.Count(e => e.Action == AuditActions.BackupJobRetentionChanged));
         Assert.Single(events, e => e.Action == AuditActions.BackupJobDisabled);
         Assert.Single(events, e => e.Action == AuditActions.BackupJobEnabled);
-        Assert.Single(events, e => e.Action == AuditActions.BackupJobScheduleRemoved);
+        Assert.DoesNotContain(events, e => e.Action == AuditActions.BackupJobScheduleRemoved);
         Assert.All(events, e => Assert.InRange(e.At, Now.AddMinutes(1), Now.AddMinutes(8)));
         var loaded = await kit.JobAsync(job);
         var update = new BackupJobUpdate(loaded.Name, loaded.AgentId, loaded.Configuration, loaded.RetryPolicy, loaded.OverlapPolicy);

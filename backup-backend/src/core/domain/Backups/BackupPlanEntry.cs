@@ -1,0 +1,51 @@
+namespace BackupPlatform.Domain.Backups;
+
+public sealed class BackupPlanEntry
+{
+    private BackupPlanEntry() { BackupType = null!; Schedule = null!; }
+
+    private BackupPlanEntry(string backupType, BackupSchedule schedule)
+    {
+        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
+        ArgumentNullException.ThrowIfNull(schedule);
+        BackupType = backupType;
+        Schedule = schedule;
+    }
+
+    public string BackupType { get; private set; }
+    public BackupSchedule Schedule { get; private set; }
+
+    public bool IsFull => BackupType == BackupTypes.Full;
+
+    public static BackupPlanEntry Create(string backupType, BackupSchedule schedule) => new(backupType, schedule);
+
+    public BackupPlanEntry Change(BackupSchedule schedule) => new(BackupType, schedule);
+}
+
+public static class BackupPlan
+{
+    public const string DefaultCron = "0 2 * * *";
+    public const string DefaultTimeZone = "UTC";
+
+    public static readonly string[] Types = [BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog];
+
+    public static BackupPlanEntry DefaultFull(DateTimeOffset now) =>
+        BackupPlanEntry.Create(BackupTypes.Full, BackupSchedule.Create(false, DefaultCron, DefaultTimeZone, null, now));
+
+    public static void EnsureValid(IEnumerable<BackupPlanEntry> entries)
+    {
+        var types = entries.Select(entry => entry.BackupType).ToArray();
+        if (types.Any(type => !BackupTypes.IsKnown(type)))
+            throw new InvalidBackupScheduleException("plan", "unknown_type", "The plan names an unknown backup type.");
+        if (types.Distinct(StringComparer.Ordinal).Count() != types.Length)
+            throw new InvalidBackupScheduleException("plan", "duplicate_entry", "The plan has one entry per backup type.");
+        if (types.Count(type => type == BackupTypes.Full) != 1)
+            throw new InvalidBackupScheduleException("plan", "full_entry_required", "The plan needs exactly one full entry.");
+    }
+
+    public static void EnsureSupportedTypes(string engine, IEnumerable<BackupPlanEntry> entries)
+    {
+        if (engine != DatabaseEngines.MsSql && entries.Any(entry => !entry.IsFull))
+            throw new InvalidBackupScheduleException("plan", "typed_entry_unsupported", "Only a SQL Server job has differential or transaction log entries.");
+    }
+}

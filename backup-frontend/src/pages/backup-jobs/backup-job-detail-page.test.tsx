@@ -35,7 +35,10 @@ const withReasons = (state: BackupJobHealth['state'], ...reasons: string[]): Bac
   },
 })
 const runningJob = { ...job, lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } } as BackupJob
-const schedule = { ...job.schedule!, enabled: true }
+const full = job.plan!.entries[0]!
+const schedule = { ...full.schedule, enabled: true }
+const planWith = (patch: Partial<typeof schedule>) => ({ entries: [{ ...full, schedule: { ...full.schedule, ...patch } }] })
+const noSchedule = planWith({ enabled: false })
 
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => ({ tenantId: 'tenant-a' }) }))
 vi.mock('@/features/backup-jobs/api')
@@ -104,14 +107,14 @@ it.each([
   ['offline computer', { connectivity: 'offline' as const }, 'Dikkat gerekiyor'],
   ['healthy', {}, 'Güncel'],
   ['paused', { jobs: [{ ...job, enabled: false }, other], health: critical }, 'Durduruldu'],
-  ['manual', { jobs: [{ ...job, schedule: null }, other], health: critical }, 'Elle çalışır'],
+  ['manual', { jobs: [{ ...job, plan: noSchedule }, other], health: critical }, 'Elle çalışır'],
   ['no success yet', { total: 0, health: critical }, 'İlk yedek bekleniyor'],
   ['Degraded and stale', { health: withReasons('Degraded', 'backup_stale') }, 'Dikkat gerekiyor'],
   ['attention beats a running backup', { jobs: [runningJob, other], health: critical }, 'Dikkat gerekiyor'],
   ['new job although the backend says Critical', { total: 0, health: withReasons('Critical', 'backup_missing', 'no_verified_replica') }, 'İlk yedek bekleniyor'],
   ['first backup failed', { total: 0, health: withReasons('Critical', 'backup_missing'), failedDay: true }, 'Dikkat gerekiyor'],
-  ['manual with a real problem', { jobs: [{ ...job, schedule: null }, other], health: withReasons('Degraded', 'schedule_unavailable', 'no_verified_replica') }, 'Dikkat gerekiyor'],
-  ['paused schedule', { jobs: [{ ...job, schedule: { ...schedule, enabled: false } }, other], health: critical }, 'Durduruldu'],
+  ['manual with a real problem', { jobs: [{ ...job, plan: noSchedule }, other], health: withReasons('Degraded', 'schedule_unavailable', 'no_verified_replica') }, 'Dikkat gerekiyor'],
+  ['disabled full schedule', { jobs: [{ ...job, plan: planWith({ enabled: false }) }, other], health: critical }, 'Elle çalışır'],
   ['running', { jobs: [{ ...job, lastRun: { id: 'run-r', status: 'Running' as const, createdAt: '', startedAt: null, completedAt: null, reasonCode: null } }, other] }, 'Çalışıyor %35'],
 ])('says one sentence for the status: %s', async (_name, setup: { health?: BackupJobHealth; connectivity?: Agent['connectivity']; jobs?: BackupJob[]; total?: number; failedDay?: boolean }, label) => {
   if (setup.health) vi.mocked(getBackupJobHealth).mockResolvedValue(setup.health)
@@ -250,7 +253,7 @@ it('shows no schedule for a job of a revoked computer whose stored state is stil
 })
 
 it('shows no "Zamanlamayı durdur" for a job without a schedule', async () => {
-  vi.mocked(getBackupJobs).mockResolvedValue([{ ...job, schedule: null }, other])
+  vi.mocked(getBackupJobs).mockResolvedValue([{ ...job, plan: noSchedule }, other])
   mount()
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Elle çalışır'))
   expect(screen.getByRole('button', { name: 'Şimdi yedekle' })).toBeEnabled()
@@ -259,7 +262,7 @@ it('shows no "Zamanlamayı durdur" for a job without a schedule', async () => {
 
 it('shows the success of a manual job whose last run succeeded', async () => {
   const done = { id: 'run-s', status: 'Succeeded', createdAt: '', startedAt: null, completedAt: null, reasonCode: null }
-  vi.mocked(getBackupJobs).mockResolvedValue([{ ...job, schedule: null, lastRun: done } as BackupJob, other])
+  vi.mocked(getBackupJobs).mockResolvedValue([{ ...job, plan: noSchedule, lastRun: done } as BackupJob, other])
   mount()
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Güncel'))
 })

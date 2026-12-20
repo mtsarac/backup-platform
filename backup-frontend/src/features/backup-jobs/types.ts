@@ -13,6 +13,15 @@ export type BackupConfiguration =
 export type RetryPolicy = components['schemas']['BackupRetryPolicyView']
 export type RetentionPolicy = components['schemas']['BackupRetentionPolicyView']
 export type BackupJob = Omit<components['schemas']['BackupJobView'], 'configuration'> & { configuration: BackupConfiguration }
-export type BackupJobInput = Omit<Schemas['CreateBackupJobRequest'], 'configuration' | 'retryPolicy' | 'overlapPolicy' | 'schedule' | 'retention'> & { configuration: BackupConfiguration; retryPolicy: RetryPolicy; overlapPolicy: Schemas['BackupOverlapPolicy']; schedule: Schedule | null; retention?: RetentionPolicy | null }
 export type Schedule = Omit<Schemas['BackupScheduleView'], 'effectiveFrom' | 'nextOccurrenceAt'> & { effectiveFrom?: string; nextOccurrenceAt?: string | null }
+export type PlanEntry = { backupType: 'Full' | 'Differential' | 'TransactionLog'; schedule: Schedule }
+export type Plan = { entries: PlanEntry[] }
+export type BackupJobInput = Omit<Schemas['CreateBackupJobRequest'], 'configuration' | 'retryPolicy' | 'overlapPolicy' | 'plan' | 'retention'> & { configuration: BackupConfiguration; retryPolicy: RetryPolicy; overlapPolicy: Schemas['BackupOverlapPolicy']; plan: Plan | null; retention?: RetentionPolicy | null }
 export type Occurrence = components['schemas']['BackupOccurrenceView']
+
+export const backupTypeOrder = ['Full', 'Differential', 'TransactionLog'] as const
+export type BackupType = (typeof backupTypeOrder)[number]
+
+export function planEntry(job: BackupJob | undefined, backupType: BackupType): PlanEntry | undefined {
+  return job?.plan?.entries.find(entry => entry.backupType === backupType) as PlanEntry | undefined
+}
