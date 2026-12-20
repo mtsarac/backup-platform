@@ -32,7 +32,7 @@ public sealed record StorageUsageMaintenanceReport(
     int ReservationsExpired, int ProjectionsInitialized, int ProjectionsReconciled, int DriftCorrected, IReadOnlyList<Exception> Errors);
 
 public sealed record StorageUsageListResult(
-    IReadOnlyList<TenantStorageUsageListItem> Items, long TotalCount, int Page, int PageSize, long SoldBytes, long CentralBackupBytes);
+    IReadOnlyList<TenantStorageUsageListItem> Items, long TotalCount, int Page, int PageSize, long SoldBytes);
 
 public interface IStorageUsageService
 {

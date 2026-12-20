@@ -25,13 +25,8 @@ export interface StorageUsageFilters extends ListQueryParams {
   needsAttention?: boolean
 }
 
-export type CentralCapacityStatus = 'Available' | 'Warning' | 'Critical' | 'CapacityUnavailable'
-
-export type CentralVolumeCapacity = Omit<components['schemas']['CentralVolumeCapacity'], 'status'> & { status: CentralCapacityStatus }
-
-export type StorageUsageResult = Omit<components['schemas']['StorageUsageListResponse'], 'items' | 'centralCapacity'> & {
+export type StorageUsageResult = Omit<components['schemas']['StorageUsageListResponse'], 'items'> & {
   items: StorageUsageRow[]
-  centralCapacity: CentralVolumeCapacity
 }
 
 export type QuotaPolicy = Omit<components['schemas']['QuotaPolicyResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }

@@ -15,17 +15,6 @@ public enum CentralSpaceDecision
     Unavailable
 }
 
-public sealed record CentralVolumeCapacity(
-    bool Configured,
-    string Status,
-    long? TotalBytes,
-    long? UsedBytes,
-    long? FreeBytes,
-    long? ReservedFreeBytes,
-    bool UploadsAccepted,
-    DateTimeOffset ReportedAt,
-    long BackupBytes = 0);
-
 public sealed class CentralStorageCapacityClient(
     BackupStorageOptions options,
     IBackupStorageResolver? storages = null,
@@ -58,34 +47,13 @@ public sealed class CentralStorageCapacityClient(
     public Task<(long? TotalBytes, long? UsedBytes, long? FreeBytes)> QueryCapacityAsync(StorageConnection connection, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var central = options.Central;
-        var scope = central?.ScopeFor(connection.TenantId.Value);
+        var scope = options.Central?.ScopeFor(connection.TenantId.Value);
         if (scope is null)
             throw new InvalidOperationException("No authorized Central filesystem is configured for this tenant.");
-        if (storages?.Resolve(connection.TenantId, StorageProviderTypes.Central, StorageProviderTypes.Central) is CentralStorageProvider area)
-        {
-            var (areaTotal, areaUsed, areaFree) = _query(Path.Combine(area.Options.RootDirectory, "tenants", area.Options.TenantScope));
-            return Task.FromResult<(long?, long?, long?)>((areaTotal, areaUsed, areaFree));
-        }
-        if (central?.RootDirectory is not { } root)
+        if (storages?.Resolve(connection.TenantId, StorageProviderTypes.Central, StorageProviderTypes.Central) is not CentralStorageProvider area)
             throw new InvalidOperationException("No authorized Central filesystem is configured for this tenant.");
-        var configured = new CentralStorageOptions(root, scope);
-        central.CreateGuard()?.EnsureMounted();
-        var (total, used, free) = _query(Path.Combine(configured.RootDirectory, "tenants", configured.TenantScope));
+        var (total, used, free) = _query(Path.Combine(area.Options.RootDirectory, "tenants", area.Options.TenantScope));
         return Task.FromResult<(long?, long?, long?)>((total, used, free));
-    }
-
-    public CentralVolumeCapacity ProbeVolume()
-    {
-        var now = _time.GetUtcNow();
-        var volumes = ProbeVolumes();
-        if (volumes.Count == 0)
-            return new CentralVolumeCapacity(false, StorageCapacityStatus.CapacityUnavailable, null, null, null, null, false, now);
-
-        var volume = volumes[0];
-        var area = volume.Areas[0];
-        return new CentralVolumeCapacity(true, area.Status, area.TotalBytes, area.UsedBytes, area.FreeBytes, area.ReservedFreeBytes,
-            volume.UploadsAccepted, now);
     }
 
     public IReadOnlyList<CentralVolumeCapacityState> ProbeVolumes() => ProbeVolumes(Areas());
@@ -164,7 +132,7 @@ public sealed class CentralStorageCapacityClient(
         if (free > 0 && !StorageAreaRoot.CanWrite(area.RootDirectory))
             return Unavailable(area, volume, StorageAreaUnavailableReason.NotWritable);
 
-        var reserved = area.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total);
+        var reserved = area.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total);
         var available = total > 0;
         return new AreaProbe(area, volume, total, used, free, reserved, StorageCapacityStatus.Evaluate(total, used, free), available,
             available ? null : StorageAreaUnavailableReason.Unreadable,
@@ -193,7 +161,7 @@ public sealed class CentralStorageCapacityClient(
                 var (total, _, free) = _query(area.RootDirectory);
                 var volume = _volume(area.RootDirectory);
                 var members = AreasOnVolume(volume, area);
-                var reserved = members.Sum(member => member.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total));
+                var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
                 var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
                 if (total <= 0 || free - inFlight < reserved || length > free - inFlight - reserved)
                     return CentralSpaceDecision.InsufficientSpace;
@@ -210,7 +178,7 @@ public sealed class CentralStorageCapacityClient(
         }
     }
 
-    private IReadOnlyList<CentralAreaRoot> Areas() => areas?.Invoke() ?? SingleRootCentralAreas.Resolve(options, storages);
+    private IReadOnlyList<CentralAreaRoot> Areas() => areas?.Invoke() ?? [];
 
     private CentralAreaRoot? AreaFor(IStorageProvider storage)
     {
@@ -244,7 +212,7 @@ public sealed class CentralStorageCapacityClient(
             var (total, _, free) = _query(area.RootDirectory);
             if (total <= 0) return false;
             var members = AreasOnVolume(_volume(area.RootDirectory), area);
-            var reserved = members.Sum(member => member.ReservedFreeBytes ?? BackupCentralStorageSettings.ResolveDefaultReservedFreeBytes(total));
+            var reserved = members.Sum(member => member.ReservedFreeBytes ?? CentralStorageAreas.DefaultReservedFreeBytes(total));
             var inFlight = members.Sum(member => _reservedByArea.GetValueOrDefault(member.Id));
             return free - inFlight >= reserved;
         }
@@ -280,22 +248,5 @@ public sealed class CentralStorageCapacityClient(
 
         public void Dispose() =>
             owner.Release(area, declared, ref _written);
-    }
-}
-
-internal static class SingleRootCentralAreas
-{
-    public static IReadOnlyList<CentralAreaRoot> Resolve(BackupStorageOptions options, IBackupStorageResolver? storages)
-    {
-        if (options.Central is { RootDirectory: { } configuredRoot } central && !string.IsNullOrWhiteSpace(configuredRoot))
-        {
-            var root = FileSystemStorageRoot.Normalize(configuredRoot);
-            return [new CentralAreaRoot(root, root, central.ReservedFreeBytes, central.CreateGuard())];
-        }
-
-        var provider = storages?.ManagedStorages.Select(item => item.Provider).OfType<CentralStorageProvider>().FirstOrDefault();
-        if (provider is null) return [];
-        return [new CentralAreaRoot(provider.Options.RootDirectory, provider.Options.RootDirectory,
-            options.Central?.ReservedFreeBytes, provider.Options.MountGuard)];
     }
 }

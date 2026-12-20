@@ -142,20 +142,19 @@ done
 [[ $ready == true ]] || fail 'Smoke API did not become HTTP-ready.'
 
 if [[ $download == true ]]; then
+    mkdir -p "$work_dir/central"
     python3 "$REPO_ROOT/scripts/frontend/download-smoke-fixture.py" \
         --server "https://127.0.0.1:$api_port" --certificate "$work_dir/cert.pem" \
-        --state "$work_dir/download-state.json" setup --credentials-file "$work_dir/credentials.json"
+        --state "$work_dir/download-state.json" setup --credentials-file "$work_dir/credentials.json" --central-root "$work_dir/central"
     read -r tenant_id tenant_scope < <(python3 - "$work_dir/download-state.json" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
 print(state['tenantId'], state['tenantScope'])
 PY
 )
-    mkdir -p "$work_dir/central"
     kill "${pids[0]}"
     wait "${pids[0]}" || true
-    env "Backups__Storage__Central__RootDirectory=$work_dir/central" \
-        "Backups__Storage__Central__TenantScopes__${tenant_id}=$tenant_scope" \
+    env "Backups__Storage__Central__TenantScopes__${tenant_id}=$tenant_scope" \
         "ASPNETCORE_URLS=https://${bind_host}:${api_port}" \
         "ASPNETCORE_Kestrel__Certificates__Default__Path=$work_dir/cert.pfx" \
         "ASPNETCORE_Kestrel__Certificates__Default__Password=$cert_password" \

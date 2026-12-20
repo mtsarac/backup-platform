@@ -24,6 +24,7 @@ public sealed class PlatformDataIntegrityIntegrationTests(PostgreSqlFixture fixt
     public async Task TenantName_MustBeUnique_OnCreateAndRename()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
+        await world.SeedStorageAreaAsync();
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var name = $"Unique {Guid.NewGuid():N}";
 
@@ -42,6 +43,7 @@ public sealed class PlatformDataIntegrityIntegrationTests(PostgreSqlFixture fixt
     public async Task ConcurrentCreatesOfOneTenantName_YieldOneWinnerAndConflicts()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
+        await world.SeedStorageAreaAsync();
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var name = $"Race {Guid.NewGuid():N}";
 

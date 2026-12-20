@@ -265,6 +265,7 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
     public async Task TenantCreationAndRenameAreValidatedAndAuditedWithThePlatformAdminAsActor()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
+        await world.SeedStorageAreaAsync();
         var account = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(account);
 
@@ -552,6 +553,7 @@ public sealed class PlatformAdministrationIntegrationTests(PostgreSqlFixture fix
     public async Task ListsRejectInvalidPagingAndReportTotalsAcrossPages()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
+        await world.SeedStorageAreaAsync();
         var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var marker = Guid.NewGuid().ToString("N");
         for (var index = 0; index < 3; index++)

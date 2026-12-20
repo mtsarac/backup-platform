@@ -10,6 +10,7 @@ public enum StorageAreaAssignmentOutcome
 {
     Assigned,
     AreaNotFound,
+    AreaDisabled,
     WorkspaceNotFound
 }
 
@@ -21,7 +22,7 @@ public sealed class StorageAreaAssignmentService(
     TimeProvider time,
     ILogger<StorageAreaAssignmentService> logger)
 {
-    private const long WorkspaceBindingLockKey = StorageAreaLocks.WorkspaceBinding;
+    private const long WorkspaceBindingLockKey = StorageLocks.WorkspaceBinding;
 
     public async Task<StorageAreaAssignmentResult> AssignUnboundAsync(Guid areaId, UserId actor, CancellationToken cancellationToken)
     {
@@ -29,8 +30,9 @@ public sealed class StorageAreaAssignmentService(
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({WorkspaceBindingLockKey})", cancellationToken);
-        if (!await context.StorageAreas.AnyAsync(area => area.Id == areaId, cancellationToken))
-            return new(StorageAreaAssignmentOutcome.AreaNotFound);
+        var area = await context.StorageAreas.SingleOrDefaultAsync(item => item.Id == areaId, cancellationToken);
+        if (area is null) return new(StorageAreaAssignmentOutcome.AreaNotFound);
+        if (!area.Enabled) return new(StorageAreaAssignmentOutcome.AreaDisabled);
 
         var bound = context.WorkspaceStorageBindings.Select(binding => binding.TenantId);
         var unbound = await context.Tenants.Where(tenant => !bound.Contains(tenant.Id)).Select(tenant => tenant.Id).ToListAsync(cancellationToken);
@@ -53,8 +55,9 @@ public sealed class StorageAreaAssignmentService(
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({WorkspaceBindingLockKey})", cancellationToken);
-        if (!await context.StorageAreas.AnyAsync(area => area.Id == areaId, cancellationToken))
-            return new(StorageAreaAssignmentOutcome.AreaNotFound);
+        var area = await context.StorageAreas.SingleOrDefaultAsync(item => item.Id == areaId, cancellationToken);
+        if (area is null) return new(StorageAreaAssignmentOutcome.AreaNotFound);
+        if (!area.Enabled) return new(StorageAreaAssignmentOutcome.AreaDisabled);
         if (!await context.Tenants.AnyAsync(tenant => tenant.Id == workspaceId, cancellationToken))
             return new(StorageAreaAssignmentOutcome.WorkspaceNotFound);
 

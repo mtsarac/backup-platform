@@ -5132,6 +5132,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/storage/areas/{areaId}/workspaces/assign-unbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    areaId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageAreaAssignmentResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/storage/areas/{areaId}/workspaces/{workspaceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    areaId: string;
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageAreaAssignmentResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/storage-providers": {
         parameters: {
             query?: never;
@@ -13768,26 +13843,6 @@ export interface components {
             errorCode?: null | string;
             errorMessage?: null | string;
         };
-        CentralVolumeCapacity: {
-            configured: boolean;
-            status: string;
-            /** Format: int64 */
-            totalBytes: null | number;
-            /** Format: int64 */
-            usedBytes: null | number;
-            /** Format: int64 */
-            freeBytes: null | number;
-            /** Format: int64 */
-            reservedFreeBytes: null | number;
-            uploadsAccepted: boolean;
-            /** Format: date-time */
-            reportedAt: string;
-            /**
-             * Format: int64
-             * @default 0
-             */
-            backupBytes: number;
-        };
         CertificateEnrollmentRequest: {
             signingRequestPem: string;
         };
@@ -15511,6 +15566,10 @@ export interface components {
             options?: null | components["schemas"]["RestoreOptionsRequest"];
             shareId?: components["schemas"]["JsonElement"];
         };
+        StorageAreaAssignmentResponse: {
+            /** Format: int32 */
+            assignedWorkspaces: number;
+        };
         StorageAreaCapacityView: {
             /** Format: int64 */
             totalBytes: null | number;
@@ -15746,7 +15805,6 @@ export interface components {
             pageSize: number;
             /** Format: int64 */
             soldBytes: number;
-            centralCapacity: components["schemas"]["CentralVolumeCapacity"];
         };
         StorageUsageRowResponse: {
             /** Format: uuid */

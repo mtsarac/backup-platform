@@ -33,6 +33,11 @@ def setup(options):
     credentials = shared.read_private(options.credentials_file)
     platform = Api(options.server, options.certificate)
     platform.login(credentials['login'], credentials['password'])
+    if options.central_root:
+        root = str(Path(options.central_root).resolve())
+        _, areas = platform.call('GET', '/api/platform/storage/areas')
+        if not any(area['rootDirectory'] == root for area in areas['items']):
+            platform.call('POST', '/api/platform/storage/areas', {'name': 'Download smoke', 'rootDirectory': root})
     suffix = uuid.uuid4().hex[:12]
     _, tenant = platform.call('POST', '/api/platform/tenants', {'name': 'Download smoke ' + suffix})
     tenant_id = tenant['tenantId']
@@ -199,6 +204,7 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     first = commands.add_parser('setup')
     first.add_argument('--credentials-file', required=True)
+    first.add_argument('--central-root', help='Directory already exposed to the API; registered as a storage area when given.')
     second = commands.add_parser('backup')
     second.add_argument('--provider', choices=('central', 'local', 'sftp'), required=True)
     second.add_argument('--storage-connection-id')

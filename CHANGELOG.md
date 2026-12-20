@@ -7,6 +7,7 @@ The format is based on Keep a Changelog.
 ## [Unreleased]
 
 ### Changed
+- storage: central storage is declared only by platform storage areas, and the central root, reserve and mount environment settings are removed
 - backup: a job's single schedule and backup type are replaced by a per-type backup plan (full required, differential and transaction log optional); jobs and their schedules, chains and old recovery kits are deliberately reset at upgrade, interrupted backups and restores are cancelled, and preproduction state does not survive
 - recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format
 - recovery: old `BPSHARE1:` share files are refused explicitly; the kit reset is procedural, with no migration or old reader

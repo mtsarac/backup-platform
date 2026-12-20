@@ -7,6 +7,7 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Identity;
 using BackupPlatform.Domain.Notifications;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.ManagedService.Subscriptions;
 using BackupPlatform.ManagedService.Plans;
 using BackupPlatform.Infrastructure.Lists;
@@ -166,15 +167,25 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     private static bool IsNameConflict(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_tenants_name" };
 
-    public async Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(
+        string name, Guid storageAreaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageLocks.WorkspaceBinding})", cancellationToken);
         if (await NameTakenAsync(context, name, null, cancellationToken)) return new(PlatformChangeOutcome.TenantNameTaken);
+        var area = storageAreaId == Guid.Empty
+            ? null
+            : await context.StorageAreas.SingleOrDefaultAsync(item => item.Id == storageAreaId, cancellationToken);
+        if (area is null) return new(PlatformChangeOutcome.StorageAreaUnavailable);
+        if (!area.Enabled) return new(PlatformChangeOutcome.AreaDisabled);
         var tenant = new Tenant(TenantId.New(), name);
         context.Tenants.Add(tenant);
+        context.WorkspaceStorageBindings.Add(new WorkspaceStorageBinding(tenant.Id, area.Id, now));
         context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.TenantCreated, tenant.Id,
             "tenant", Id(tenant.Id), new Dictionary<string, object?> { ["name"] = tenant.Name }));
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.StorageAreaWorkspaceAssigned, null,
+            "storage_area", area.Id.ToString("D"), new Dictionary<string, object?> { ["workspaceId"] = tenant.Id.ToString() }));
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException exception) when (IsNameConflict(exception)) { return new(PlatformChangeOutcome.TenantNameTaken); }
         await transaction.CommitAsync(cancellationToken);

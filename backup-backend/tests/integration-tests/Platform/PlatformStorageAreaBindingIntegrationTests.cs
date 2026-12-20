@@ -1,5 +1,6 @@
 using System.Net;
 using BackupPlatform.Api.Storage;
+using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.IntegrationTests.ManagedService;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,11 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
 
     private static async Task<(AgentWorld World, BrowserSession Admin, Account Account)> StartAsync(PostgreSqlFixture fixture)
     {
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM workspace_storage_bindings");
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM storage_areas");
+        }
         var world = await AgentWorld.CreateAsync(fixture, configuration: new Dictionary<string, string?>
         {
             ["Storage:Areas:CatalogRefreshSeconds"] = "1"
@@ -155,5 +161,78 @@ public sealed class PlatformStorageAreaBindingIntegrationTests(PostgreSqlFixture
         await using var context = fixture.CreatePlatformContext();
         Assert.Equal(first, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == bound.Tenant.Id)).StorageAreaId);
         Assert.Equal(second, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == unbound.Tenant.Id)).StorageAreaId);
+    }
+
+    [Fact]
+    public async Task Workspace_creation_is_refused_without_an_area_and_binds_the_chosen_area()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var name = UniqueName("Tenant");
+        var refused = await CallAsync(admin, HttpMethod.Post, "/api/platform/tenants", new { name });
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("storage_area_unavailable", refused.Json.GetProperty("error").GetString());
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            Assert.False(await context.Tenants.AnyAsync(tenant => tenant.Name == name));
+        }
+
+        var areaId = await CreateAreaAsync(admin, UniqueName());
+        var created = await CallAsync(admin, HttpMethod.Post, "/api/platform/tenants", new { name });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var tenantId = created.Json.GetProperty("tenantId").GetGuid();
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            Assert.Equal(areaId, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == new TenantId(tenantId))).StorageAreaId);
+        }
+    }
+
+    [Fact]
+    public async Task Workspace_creation_is_refused_on_a_disabled_area()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var areaId = await CreateAreaAsync(admin, UniqueName());
+        var disabled = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}", new { enabled = false });
+        Assert.Equal(HttpStatusCode.OK, disabled.Status);
+
+
+        var name = UniqueName("Tenant");
+        var refused = await CallAsync(admin, HttpMethod.Post, "/api/platform/tenants", new { name });
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("area_disabled", refused.Json.GetProperty("error").GetString());
+        await using var context = fixture.CreatePlatformContext();
+        Assert.False(await context.Tenants.AnyAsync(tenant => tenant.Name == name));
+    }
+
+    [Fact]
+    public async Task Assignment_operations_are_exposed_and_refuse_a_disabled_area()
+    {
+        var (world, admin, _) = await StartAsync(fixture);
+        await using var _ = world;
+        var areaId = await CreateAreaAsync(admin, UniqueName());
+        var bound = await world.CreateTenantAsync();
+        var unbound = await world.CreateTenantAsync();
+
+        var assigned = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}/workspaces/{bound.Tenant.Id.Value}", new { });
+        Assert.Equal(HttpStatusCode.OK, assigned.Status);
+        Assert.Equal(1, assigned.Json.GetProperty("assignedWorkspaces").GetInt32());
+
+        var bulk = await CallAsync(admin, HttpMethod.Post, $"{AreasPath}/{areaId}/workspaces/assign-unbound", new { });
+        Assert.Equal(HttpStatusCode.OK, bulk.Status);
+        Assert.Equal(1, bulk.Json.GetProperty("assignedWorkspaces").GetInt32());
+
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            Assert.Equal(areaId, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == bound.Tenant.Id)).StorageAreaId);
+            Assert.Equal(areaId, (await context.WorkspaceStorageBindings.SingleAsync(item => item.TenantId == unbound.Tenant.Id)).StorageAreaId);
+            Assert.Equal(2, await context.AuditEvents.CountAsync(item => item.Action == AuditActions.StorageAreaWorkspaceAssigned && item.TargetId == areaId.ToString("D")));
+        }
+
+        var disabled = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}", new { enabled = false });
+        Assert.Equal(HttpStatusCode.OK, disabled.Status);
+        var refused = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}/workspaces/{bound.Tenant.Id.Value}", new { });
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("area_disabled", refused.Json.GetProperty("error").GetString());
     }
 }

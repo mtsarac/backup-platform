@@ -165,6 +165,11 @@ public static class PhysicalVolumeIdentity
 
 public static class CentralStorageAreas
 {
+    public const double DefaultReservedFreeRatio = 0.05;
+
+    public static long DefaultReservedFreeBytes(long totalBytes) =>
+        totalBytes <= 0 ? 0 : Math.Max(1L, (long)Math.Ceiling(totalBytes * DefaultReservedFreeRatio));
+
     public static CentralAreaRoot CapacityRoot(StorageAreaEntry area) =>
         new(area.Id.ToString("D"), area.RootDirectory, area.ReservedFreeBytes,
             area.MountCheckRequired ? new CentralMountGuard(area.RootDirectory, expectedSource: area.MountSource) : null,

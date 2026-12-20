@@ -18,7 +18,6 @@ public sealed class ConfiguredBackupStorageResolverTests
             Central = central
                 ? new BackupCentralStorageSettings
                 {
-                    RootDirectory = Path.Combine(Root, "central"),
                     TenantScopes = new Dictionary<string, string> { [TenantA.Value.ToString()] = "tenant-a", [TenantB.Value.ToString("N")] = "tenant-b" }
                 }
                 : null
@@ -125,7 +124,7 @@ public sealed class ConfiguredBackupStorageResolverTests
         {
             Central = new BackupCentralStorageSettings
             {
-                RootDirectory = root, AllTenants = true,
+                AllTenants = true,
                 TenantScopes = new Dictionary<string, string> { [TenantA.Value.ToString()] = "tenant-a" }
             }
         };
@@ -146,27 +145,17 @@ public sealed class ConfiguredBackupStorageResolverTests
     }
 
     [Fact]
-    public void BackgroundEnumerationFollowsTheCatalogAndNotTheOldRoot()
+    public void BackgroundEnumerationFollowsTheCatalog()
     {
         var root = Path.Combine(Root, "background-" + Guid.NewGuid().ToString("N"));
-        var old = Path.Combine(Root, "old-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(old, "tenants", TenantB.Value.ToString("N")));
-        var options = new BackupStorageOptions
-        {
-            Central = new BackupCentralStorageSettings { RootDirectory = old, AllTenants = true }
-        };
+        var options = new BackupStorageOptions { Central = new BackupCentralStorageSettings { AllTenants = true } };
         var catalog = new TestAreaCatalog();
         var area = catalog.Add(root, TenantA.Value);
-        try
-        {
-            var storage = Assert.Single(TestStorageResolverFactory.Build(options, catalog).ManagedStorages,
-                item => item.ProviderId.Value == "central");
-            Assert.Equal(TenantA, storage.TenantScope);
-            Assert.Equal(area.RootDirectory, Assert.IsType<BackupPlatform.StorageProviders.Central.CentralStorageProvider>(storage.Provider).Options.RootDirectory);
-        }
-        finally
-        {
-            Directory.Delete(old, recursive: true);
-        }
+
+        var storage = Assert.Single(TestStorageResolverFactory.Build(options, catalog).ManagedStorages,
+            item => item.ProviderId.Value == "central");
+
+        Assert.Equal(TenantA, storage.TenantScope);
+        Assert.Equal(area.RootDirectory, Assert.IsType<BackupPlatform.StorageProviders.Central.CentralStorageProvider>(storage.Provider).Options.RootDirectory);
     }
 }

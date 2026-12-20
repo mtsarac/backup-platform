@@ -75,7 +75,7 @@ public sealed record StorageUsageRowResponse(
     bool HasUsage, bool UsageCurrent, DateTimeOffset? CalculatedAt);
 
 public sealed record StorageUsageListResponse(
-    IReadOnlyList<StorageUsageRowResponse> Items, long TotalCount, int Page, int PageSize, long SoldBytes, CentralVolumeCapacity CentralCapacity);
+    IReadOnlyList<StorageUsageRowResponse> Items, long TotalCount, int Page, int PageSize, long SoldBytes);
 
 public static class QuotaEndpoints
 {
@@ -131,7 +131,7 @@ public static class QuotaEndpoints
 
     private static async Task<IResult> ListStorageUsageAsync(
         string? quotaState, string? subscriptionStatus, bool? needsAttention, [AsParameters] ListParams list, IStorageUsageService usage,
-        CentralStorageCapacityClient centralCapacity, TimeProvider time, CancellationToken cancellationToken)
+        TimeProvider time, CancellationToken cancellationToken)
     {
         if (!TryEnum<QuotaState>(quotaState, out var state))
         {
@@ -142,16 +142,8 @@ public static class QuotaEndpoints
             return Results.BadRequest(new { error = "invalid_request", field = "subscriptionStatus", code = "invalid_value" });
         }
         var result = await usage.ListStorageUsageAsync(new StorageUsageFilter(state, status, needsAttention == true), list.ToQuery(), time.GetUtcNow(), cancellationToken);
-        var probed = centralCapacity.ProbeVolume();
-        var central = probed.TotalBytes is > 0
-            ? probed with
-            {
-                BackupBytes = result.CentralBackupBytes,
-                Status = StorageCapacityStatus.Evaluate(probed.TotalBytes, result.CentralBackupBytes, null)
-            }
-            : probed with { BackupBytes = result.CentralBackupBytes };
         return Results.Ok(new StorageUsageListResponse(
-            result.Items.Select(ToListItemResponse).ToList(), result.TotalCount, result.Page, result.PageSize, result.SoldBytes, central));
+            result.Items.Select(ToListItemResponse).ToList(), result.TotalCount, result.Page, result.PageSize, result.SoldBytes));
     }
 
     private static async Task<IResult> GetPlatformQuotaAsync(Guid tenantId, IStorageUsageService usage, TimeProvider time, CancellationToken cancellationToken)

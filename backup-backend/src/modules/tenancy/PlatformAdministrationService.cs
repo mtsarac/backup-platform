@@ -11,14 +11,18 @@ public sealed class InvalidPlatformRequestException(string field, string code) :
     public string Code { get; } = code;
 }
 
-public sealed class PlatformAdministrationService(IPlatformAdministrationStore store, PasswordHashService passwordHasher, TimeProvider timeProvider)
+public sealed class PlatformAdministrationService(IPlatformAdministrationStore store, IWorkspacePlacement placement, PasswordHashService passwordHasher, TimeProvider timeProvider)
 {
     public const int MaximumNameLength = 200;
 
-    public Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string? name, UserId actor, CancellationToken cancellationToken)
+    public async Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string? name, UserId actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return store.CreateTenantAsync(ValidName(name, "name"), actor, timeProvider.GetUtcNow(), cancellationToken);
+        var validName = ValidName(name, "name");
+        var area = await placement.PlaceAsync(cancellationToken);
+        if (area.Outcome == WorkspacePlacementOutcome.AreaDisabled) return new(PlatformChangeOutcome.AreaDisabled);
+        if (area.Outcome != WorkspacePlacementOutcome.Placed) return new(PlatformChangeOutcome.StorageAreaUnavailable);
+        return await store.CreateTenantAsync(validName, area.AreaId, actor, timeProvider.GetUtcNow(), cancellationToken);
     }
 
     public Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(TenantId tenantId, string? name, UserId actor, CancellationToken cancellationToken)

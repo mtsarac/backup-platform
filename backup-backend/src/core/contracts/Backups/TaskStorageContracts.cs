@@ -36,7 +36,7 @@ public static class CentralUploadErrors
     public const string InsufficientSpace = "insufficient_space";
     public const string IntegrityMismatch = "integrity_mismatch";
     public const string UploadInProgress = "upload_in_progress";
-    public const string Unavailable = "central_unavailable";
+    public const string Unavailable = "storage_unavailable";
     public const string Incomplete = "upload_incomplete";
     public const string OffsetMismatch = "offset_mismatch";
 }

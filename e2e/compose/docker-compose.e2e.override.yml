@@ -22,7 +22,6 @@ services:
       - Secrets__Vault__Endpoint=https://${PUBLIC_HOST:-192.168.122.1}:8200
       - VAULT_TOKEN=${E2E_VAULT_TOKEN:-}
       # Central (platform-managed) storage: the share is also mounted on the Fedora agent (configure-agents.py), so agent and backend see one tree.
-      - Backups__Storage__Central__RootDirectory=/central-share/central
       - Backups__Storage__Central__TenantScopes__${E2E_TENANT_A:-00000000000000000000000000000001}=e2e-a
       # Internal https endpoint on 5001, not published: only the second-node and isolated lab helpers (api-replica.py, e2e/compose/docker-compose.e2e-isolated.yml) publish it. Agents reach the API only through nginx on the single HTTPS port.
       - ASPNETCORE_URLS=http://+:5000;https://+:5001

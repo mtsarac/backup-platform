@@ -35,8 +35,7 @@ publication, after publication and after write errors.
 | Writer | Setting | Check |
 |---|---|---|
 | Agent (host process) | `Agent__Backup__CentralStorage__RequireMount=true` | the root is a mount point with the configured source and filesystem type |
-| API (container) | `Backups__Storage__Central__RequireMount=true` | the root is a mount point in the container |
-| API, stale bind detection | also `HostMountInfoPath` and `HostMountPoint` | the container mount has the same device, filesystem type and source as the host mount at `HostMountPoint` |
+| API (container) | the storage area's mount check (`required` and `source`) | the area root is a mount point with the configured source |
 
 A failed check reports `InvalidConfiguration`, which is not automatically retried. Mountinfo, UUID and marker reads have
 a five-second wait bound; the underlying synchronous read can remain blocked after a timeout. A write that loses its
@@ -56,21 +55,9 @@ Each mountinfo read has a five-second wait bound; the underlying synchronous rea
    Verified read-only on a deployment host and the Fedora VM (owner root, mode 755, no children).
 2. The share is mounted with options that let the service user write (for SSHFS: `allow_other`, `default_permissions`,
    a matching `idmap`).
-3. API container only: bind the host's init mount table read-only and name the host mount point:
-
-   ```yaml
-   volumes:
-     - /srv/backup-central:/app/central
-     - /proc/1/mountinfo:/run/host-mountinfo:ro
-   environment:
-     Backups__Storage__Central__RequireMount: "true"
-     Backups__Storage__Central__HostMountInfoPath: /run/host-mountinfo
-     Backups__Storage__Central__HostMountPoint: /srv/backup-central
-   ```
-
-   Security tradeoff: this exposes the host's mount table (mount points, file system types, sources such as `user@host:/path`)
-   to the API process. It contains no credentials and no file content; leave it off if that is not acceptable and rely on
-   prerequisite 1 plus the in-container mount point check.
+3. API container only: register the storage area with its root exposed to the API container and set the area's mount
+   check to required with the source the container sees. There is no environment mount guard and the host mount table is
+   not read.
 
 ### Agent mount identity
 
@@ -99,8 +86,6 @@ objects before retrying. The source and type may be identical on two different f
 - A changed mount instance during a write is detected when a check observes it, including on an I/O error. A retry after
   an agent crash or restart is checked against stable configured attributes, not the prior mount instance. Identical
   source and type, copied UUIDs or markers, and kernel mount ID reuse can evade detection.
-- A stale API bind is rejected only when `HostMountInfoPath` really is the host's init mount table. A file equal to the
-  container's own view is rejected; other substitutes are not detected.
 - The mount point must be exactly the configured root; a root that is a subdirectory of a mount is refused.
 - Keep the hidden mountpoint non-writable by the service accounts even with the guard enabled.
 

@@ -29,6 +29,12 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
         public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
     }
 
+    private sealed class UnboundStorage : IBackupStorageResolver
+    {
+        public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) => null;
+        public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
+    }
+
     private sealed class StaticCredentialStore(AgentLocalIdentity identity) : IAgentCredentialStore
     {
         public Task<AgentLocalIdentity?> LoadAsync(CancellationToken cancellationToken) => Task.FromResult<AgentLocalIdentity?>(identity);
@@ -54,14 +60,14 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(bool kestrel = false, bool agentLocal = false)
+    private async Task<Arrangement> ArrangeAsync(bool kestrel = false, bool agentLocal = false, bool bound = true)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-read-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var scenario = await RestoreApiScenario.CreateAsync(fixture, kestrel: kestrel, configureServices: services =>
         {
             services.RemoveAll<IBackupStorageResolver>();
-            services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
+            services.AddSingleton<IBackupStorageResolver>(bound ? new TenantCentral(root) : new UnboundStorage());
         });
         var backup = await scenario.AcceptBackupAsync(agentLocal: agentLocal);
         var data = Content(3 * 1024 * 1024 + 5);
@@ -218,5 +224,16 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
 
         var foreign = await Assert.ThrowsAsync<StorageException>(() => provider.OpenReadAsync(new StorageObjectKey("other/tenant/object.bak"), CancellationToken.None));
         Assert.Equal(StorageFailureKind.AccessDenied, foreign.Kind);
+    }
+
+    [Fact]
+    public async Task An_unbound_workspace_is_refused_with_storage_unavailable()
+    {
+        await using var a = await ArrangeAsync(bound: false);
+
+        using var response = await a.Scenario.World.Anonymous.SendAsync(Get(a, "metadata"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("storage_unavailable", ErrorOf(response));
     }
 }

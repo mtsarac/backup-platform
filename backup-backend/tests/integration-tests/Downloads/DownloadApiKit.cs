@@ -71,7 +71,6 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
         await File.WriteAllBytesAsync(file, bytes);
         var world = await AgentWorld.CreateAsync(fixture, clock: backup.Clock, kestrel: kestrel, configureServices: configureServices, configuration: new Dictionary<string, string?>(configuration ?? new Dictionary<string, string?>())
         {
-            ["Backups:Storage:Central:RootDirectory"] = directory,
             [$"Backups:Storage:Central:TenantScopes:{backup.TenantId}"] = "download-tenant"
         });
         await StorageAreaFixture.BindAsync(fixture, backup.TenantId, directory);

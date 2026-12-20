@@ -121,11 +121,11 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
 
         await using var hostBWorld = await AgentWorld.CreateAsync(fixture, clock: hostAScenario.Backup.Clock, configuration: new Dictionary<string, string?>
         {
-            ["Backups:Storage:Central:RootDirectory"] = hostAScenario.DirectoryPath,
             [$"Backups:Storage:Central:TenantScopes:{hostAScenario.Backup.TenantId}"] = "download-tenant",
             ["Downloads:ShareRevocation:EnableListenNotify"] = "true",
             ["Downloads:ShareRevocation:ReconciliationInterval"] = "00:01:00"
         });
+        await hostBWorld.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>().RefreshAsync(default);
         var adminOnHostB = await hostBWorld.SignInAsync(hostAScenario.Backup.Backup.Setup.Account);
 
         var shareId = await CreateShareAsync(hostAScenario);

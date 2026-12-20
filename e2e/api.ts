@@ -27,6 +27,12 @@ export class Api {
 
 const find = (page: any, key: string, value: string) => page.items.find((i: any) => i[key] === value)
 
+export async function ensureStorageArea(platform: Api, name: string, root: string): Promise<string> {
+  const page = await platform.call('GET', '/api/platform/storage/areas')
+  const existing = page.items.find((a: any) => a.rootDirectory === root)
+  return existing?.id ?? (await platform.call('POST', '/api/platform/storage/areas', { name, rootDirectory: root })).id
+}
+
 export async function ensureTenant(platform: Api, name: string): Promise<string> {
   const page = await platform.call('GET', `/api/platform/tenants?search=${encodeURIComponent(name)}&pageSize=100`)
   const t = find(page, 'name', name) ?? (await platform.call('POST', '/api/platform/tenants', { name }))

@@ -140,7 +140,6 @@ api_environment() {
         "Encryption__PlatformRecoveryKitDirectory=${runtime}/recovery-kit"
         "AgentSecurity__Mtls__IssuerDirectory=${runtime}/agent-ca"
         "GoogleDrive__StagingDirectory=${runtime}/gdrive-staging"
-        "Backups__Storage__Central__RootDirectory=${runtime}/central"
         "Authentication__Passkeys__RelyingPartyId=localhost"
         "Authentication__Passkeys__Origins__0=${api_scheme}://127.0.0.1:${port}"
     )
@@ -313,6 +312,8 @@ database_phase() {
     curl "${api_curl[@]}" -sf -b "$jar" "${base}/api/platform/tenants?pageSize=100" > "${runtime}/tenants.json"
     jq -e --arg name "$seeded_tenant_name" '.items[] | select(.name == $name)' "${runtime}/tenants.json" > /dev/null \
         || fail 'The API did not read the tenant seeded by the previous release.'
+    psql_database "$database" --set ON_ERROR_STOP=1 --quiet --command \
+        "INSERT INTO storage_areas (\"Id\", \"Name\", \"NormalizedName\", \"RootDirectory\", \"VolumeIdentity\", \"Enabled\", \"MountCheckRequired\", \"CreatedAt\", \"UpdatedAt\") VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Upgrade Central', 'upgrade central', '${runtime}/central', 'device:upgrade', true, false, now(), now()) ON CONFLICT DO NOTHING;"
     created_code=$(curl "${api_curl[@]}" -s -o "${runtime}/created-tenant.json" -w '%{http_code}' -b "$jar" -c "$jar" \
         -H "X-CSRF-TOKEN: ${token}" -H 'Content-Type: application/json' \
         -d '{"name":"Upgrade Created Tenant"}' "${base}/api/platform/tenants")
