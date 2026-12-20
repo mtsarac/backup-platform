@@ -21,6 +21,8 @@ public sealed class StorageAreaRequest
 
 public sealed record StorageAreaListResponse(IReadOnlyList<StorageAreaView> Items);
 
+public sealed record StorageAreaWorkspaceListResponse(IReadOnlyList<StorageAreaWorkspaceView> Items);
+
 public static class PlatformStorageAreaEndpoints
 {
     public static IEndpointRouteBuilder MapPlatformStorageAreaEndpoints(this IEndpointRouteBuilder endpoints)
@@ -28,11 +30,21 @@ public static class PlatformStorageAreaEndpoints
         var platform = endpoints.MapGroup("/api/platform/storage/areas").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         platform.MapGet("", ListAsync).Produces<StorageAreaListResponse>();
         platform.MapPost("", CreateAsync).Produces<StorageAreaView>(StatusCodes.Status201Created);
+        platform.MapGet("/{areaId:guid}", GetAsync).Produces<StorageAreaView>();
+        platform.MapPut("/{areaId:guid}", UpdateAsync).Produces<StorageAreaView>();
+        platform.MapDelete("/{areaId:guid}", DeleteAsync).Produces(StatusCodes.Status204NoContent);
+        platform.MapGet("/{areaId:guid}/workspaces", WorkspacesAsync).Produces<StorageAreaWorkspaceListResponse>();
         return endpoints;
     }
 
     private static async Task<IResult> ListAsync(StorageAreaAdministrationService service, CancellationToken cancellationToken) =>
         Results.Ok(new StorageAreaListResponse(await service.ListAsync(cancellationToken)));
+
+    private static async Task<IResult> GetAsync(Guid areaId, StorageAreaAdministrationService service, CancellationToken cancellationToken)
+    {
+        var area = await service.FindAsync(areaId, cancellationToken);
+        return area is null ? NotFound() : Results.Ok(await service.ViewAsync(area, cancellationToken));
+    }
 
     private static async Task<IResult> CreateAsync(
         StorageAreaRequest? request, ICurrentUser user, StorageAreaAdministrationService service, CancellationToken cancellationToken)
@@ -46,11 +58,44 @@ public static class PlatformStorageAreaEndpoints
             : Failure(creation);
     }
 
-    private static IResult Failure(StorageAreaCreation creation)
+    private static async Task<IResult> UpdateAsync(
+        Guid areaId, StorageAreaRequest? request, ICurrentUser user, StorageAreaAdministrationService service, CancellationToken cancellationToken)
     {
-        if (creation.Outcome == StorageAreaOutcome.InvalidRequest)
-            return Results.BadRequest(new { error = "invalid_request", field = creation.Field, code = creation.Code });
-        var error = creation.Outcome switch
+        if (user.UserId is not { } actor) return Results.Unauthorized();
+        var edit = new StorageAreaEdit(
+            request?.Name, request?.RootDirectory, request?.ReservedFreeBytes, request?.Enabled,
+            request?.MountCheck is not null, request?.MountCheck?.Required, request?.MountCheck?.Source);
+        var update = await service.UpdateAsync(areaId, edit, actor, cancellationToken);
+        return update is { Outcome: StorageAreaOutcome.Updated, Area: { } area }
+            ? Results.Ok(await service.ViewAsync(area, cancellationToken))
+            : Failure(update);
+    }
+
+    private static async Task<IResult> DeleteAsync(
+        Guid areaId, ICurrentUser user, StorageAreaAdministrationService service, CancellationToken cancellationToken)
+    {
+        if (user.UserId is not { } actor) return Results.Unauthorized();
+        var deletion = await service.DeleteAsync(areaId, actor, cancellationToken);
+        return deletion.Outcome == StorageAreaOutcome.Deleted ? Results.NoContent() : Failure(deletion);
+    }
+
+    private static async Task<IResult> WorkspacesAsync(
+        Guid areaId, StorageAreaAdministrationService service, CancellationToken cancellationToken)
+    {
+        var workspaces = await service.WorkspacesAsync(areaId, cancellationToken);
+        return workspaces is null
+            ? NotFound()
+            : Results.Ok(new StorageAreaWorkspaceListResponse(workspaces));
+    }
+
+    private static IResult NotFound() => Results.NotFound(new { error = "area_not_found" });
+
+    private static IResult Failure(StorageAreaCreation change)
+    {
+        if (change.Outcome == StorageAreaOutcome.InvalidRequest)
+            return Results.BadRequest(new { error = "invalid_request", field = change.Field, code = change.Code });
+        if (change.Outcome == StorageAreaOutcome.AreaNotFound) return NotFound();
+        var error = change.Outcome switch
         {
             StorageAreaOutcome.InvalidPath => "invalid_path",
             StorageAreaOutcome.PathNotDirectory => "path_not_directory",
@@ -59,10 +104,11 @@ public static class PlatformStorageAreaEndpoints
             StorageAreaOutcome.NameTaken => "name_taken",
             StorageAreaOutcome.RootTaken => "root_taken",
             StorageAreaOutcome.MountMismatch => "mount_mismatch",
+            StorageAreaOutcome.AreaHasWorkspaces => "area_has_workspaces",
             _ => "invalid_request"
         };
-        var body = new { error, field = creation.Field };
-        return creation.Outcome is StorageAreaOutcome.NameTaken or StorageAreaOutcome.RootTaken
+        var body = new { error, field = change.Field };
+        return change.Outcome is StorageAreaOutcome.NameTaken or StorageAreaOutcome.RootTaken or StorageAreaOutcome.AreaHasWorkspaces
             ? Results.Conflict(body)
             : Results.BadRequest(body);
     }
