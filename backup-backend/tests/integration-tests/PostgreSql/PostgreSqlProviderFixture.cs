@@ -201,7 +201,7 @@ public sealed class PostgreSqlProviderFixture : IAsyncLifetime
         Assert.NotNull(result.Plan);
         Assert.Empty(result.Plan.Mappings);
         Assert.Null(result.Plan.Target.DefaultDataDirectory);
-        return new DatabaseRestoreRequest(name, file.ServerPath, mode, terminate, inspection, result.Plan, agentFile: file.AgentPath);
+        return new DatabaseRestoreRequest(name, [new DatabaseRestoreStep(file.ServerPath, inspection, file.AgentPath)], mode, terminate, result.Plan);
     }
 
     public async Task<string> SnapshotAsync(string database)

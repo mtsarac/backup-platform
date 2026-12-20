@@ -22,6 +22,7 @@ public static class SqlServerRestoreReasons
     public const string RestoreDestinationExists = "restore-destination-exists";
     public const string TargetAccessChangeFailed = "target-access-change-failed";
     public const string RestoreCancelled = "restore-cancelled";
+    public const string BulkLoggedInteriorUnsupported = "bulk-logged-interior-unsupported";
     public const string TargetNotOnline = "target-not-online";
     public const string PermissionDenied = SqlServerBackupReasons.PermissionDenied;
     public const string ConnectionLost = SqlServerBackupReasons.ConnectionLost;

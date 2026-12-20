@@ -202,9 +202,9 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
         var identity = new AgentLocalIdentity(a.Scenario.Agent.AgentId, address, Guid.NewGuid(), new AgentStoredCredential(a.Scenario.Agent.CredentialId, a.Scenario.Agent.Secret, 1));
         using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = address };
         var snapshot = a.Task.Snapshot.Deserialize<RestoreTaskSnapshot>(JsonSerializerOptions.Web)!;
-        Assert.Equal("CentralStorage", snapshot.Source.Access);
-        var provider = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(address), new StaticCredentialStore(identity)).CreateRestore(snapshot);
-        var key = new StorageObjectKey(snapshot.Source.StorageKey);
+        Assert.Equal("CentralStorage", snapshot.Parts[0].Source.Access);
+        var provider = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(address), new StaticCredentialStore(identity)).CreateRestore(snapshot, snapshot.Parts[0]);
+        var key = new StorageObjectKey(snapshot.Parts[0].Source.StorageKey);
         var expected = ContentChecksum.Sha256(SHA256.HashData(a.Data));
 
         var metadata = await provider.GetMetadataAsync(key, CancellationToken.None);

@@ -16,15 +16,20 @@ internal sealed class DatabaseRestoreApply(DatabaseRestoreContext context)
         DatabaseRestoreRequest request;
         try
         {
+            var steps = _context.Parts
+                .Select(part => new DatabaseRestoreStep(
+                    _context.Request.Staging.ServerDirectory.Combine(part.StagedName!),
+                    part.Inspection!,
+                    new AgentPath(_context.Staging.FilePath(part.StagedName!))))
+                .ToArray();
             request = new DatabaseRestoreRequest(
                 _context.Request.DatabaseName,
-                _context.Request.Staging.ServerDirectory.Combine(_context.StagedName!),
+                steps,
                 _context.Request.Mode,
                 _context.Request.TerminateActiveConnections,
-                _context.Inspection!,
                 _context.Plan!,
                 _context.Request.RestoreTimeout,
-                new AgentPath(_context.Staging.FilePath(_context.StagedName!))) { Files = _context.Request.Files };
+                _context.Request.StopAt) { Files = _context.Request.Files };
         }
         catch (ArgumentException exception)
         {
@@ -52,6 +57,14 @@ internal sealed class DatabaseRestoreApply(DatabaseRestoreContext context)
         if (_context.ExecuteResult.Failure is { } failure)
         {
             throw _context.ProviderFailure(failure);
+        }
+
+        foreach (var outcome in _context.ExecuteResult.StepOutcomes)
+        {
+            if (outcome.Ordinal >= 1 && outcome.Ordinal <= _context.Parts.Count)
+            {
+                _context.Parts[outcome.Ordinal - 1].Outcome = outcome;
+            }
         }
 
         _context.Tracker.Enter(RestoreExecutionStage.Finalizing);

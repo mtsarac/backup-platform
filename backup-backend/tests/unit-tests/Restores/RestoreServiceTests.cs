@@ -715,7 +715,7 @@ public sealed class RestoreServiceTests
         var (operation, replica, claim) = Claimed();
         var snapshot = RestoreService.ToSnapshot(claim);
 
-        Assert.Equal(1, snapshot.Version);
+        Assert.Equal(RestoreTaskProtocol.CurrentVersion, snapshot.Version);
         Assert.Equal(operation.Id, snapshot.OperationId);
         Assert.Equal(claim.Attempt.Id, snapshot.AttemptId);
         Assert.Equal(1, snapshot.AttemptNumber);
@@ -723,17 +723,17 @@ public sealed class RestoreServiceTests
         Assert.Equal(claim.Attempt.LeaseToken, snapshot.LeaseToken);
         Assert.Equal(claim.Attempt.LeaseExpiresAt, snapshot.LeaseExpiresAt);
         Assert.Equal(Now.AddSeconds(10) + Lease, snapshot.LeaseExpiresAt);
-        Assert.Equal(operation.ArtifactId, snapshot.ArtifactId);
-        Assert.Equal(replica.Id, snapshot.ReplicaId);
+        Assert.Equal(operation.ArtifactId, snapshot.Parts[0].ArtifactId);
+        Assert.Equal(replica.Id, snapshot.Parts[0].ReplicaId);
 
-        Assert.Equal("central", snapshot.Source.StorageProvider);
-        Assert.Equal("default", snapshot.Source.StorageTarget);
-        Assert.Equal("tenant/2026/10/backup-central.bak", snapshot.Source.StorageKey);
-        Assert.Equal("Backend", snapshot.Source.StorageExecutionLocation);
-        Assert.Equal(1000, snapshot.Source.SizeBytes);
-        Assert.Equal(Hash, snapshot.Source.Checksum);
-        Assert.Equal("sha256", snapshot.Source.ChecksumAlgorithm);
-        Assert.Equal("CentralStorage", snapshot.Source.Access);
+        Assert.Equal("central", snapshot.Parts[0].Source.StorageProvider);
+        Assert.Equal("default", snapshot.Parts[0].Source.StorageTarget);
+        Assert.Equal("tenant/2026/10/backup-central.bak", snapshot.Parts[0].Source.StorageKey);
+        Assert.Equal("Backend", snapshot.Parts[0].Source.StorageExecutionLocation);
+        Assert.Equal(1000, snapshot.Parts[0].Source.SizeBytes);
+        Assert.Equal(Hash, snapshot.Parts[0].Source.Checksum);
+        Assert.Equal("sha256", snapshot.Parts[0].Source.ChecksumAlgorithm);
+        Assert.Equal("CentralStorage", snapshot.Parts[0].Source.Access);
 
         Assert.Equal("sql01.corp.local", snapshot.Target.Host);
         Assert.Equal(1433, snapshot.Target.Port);
@@ -756,10 +756,10 @@ public sealed class RestoreServiceTests
         var (_, replica, claim) = Claimed(agentLocal: true);
         var snapshot = RestoreService.ToSnapshot(claim);
 
-        Assert.Equal("local", snapshot.Source.StorageProvider);
-        Assert.Equal("Agent", snapshot.Source.StorageExecutionLocation);
-        Assert.Equal("AgentLocal", snapshot.Source.Access);
-        Assert.Equal(replica.Key, snapshot.Source.StorageKey);
+        Assert.Equal("local", snapshot.Parts[0].Source.StorageProvider);
+        Assert.Equal("Agent", snapshot.Parts[0].Source.StorageExecutionLocation);
+        Assert.Equal("AgentLocal", snapshot.Parts[0].Source.Access);
+        Assert.Equal(replica.Key, snapshot.Parts[0].Source.StorageKey);
     }
 
     [Fact]

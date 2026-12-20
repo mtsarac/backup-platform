@@ -246,7 +246,7 @@ public sealed class MsSqlRestoreHarness(MsSqlFixture fixture) : IAsyncDisposable
         Assert.True(
             planned.Plan is not null,
             "Planning failed: " + string.Join("; ", planned.Report.Items.Where(item => item.Status == BackupPreCheckStatus.Failed).Select(item => $"{item.CheckId}={item.ReasonCode}")));
-        return new DatabaseRestoreRequest(database, source.ServerPath, mode, terminateActiveConnections, inspected.Inspection!, planned.Plan, restoreTimeout);
+        return new DatabaseRestoreRequest(database, [new DatabaseRestoreStep(source.ServerPath, inspected.Inspection!)], mode, terminateActiveConnections, planned.Plan, restoreTimeout);
     }
 
     public Task<DatabaseRestoreResult> ExecuteAsync(

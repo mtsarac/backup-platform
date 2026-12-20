@@ -23,6 +23,17 @@ public sealed record ArtifactDecryption(ContentChecksum SourceChecksum, Func<Can
 
 public sealed record RestoreDiscoveryRequest(DatabaseEngineId Engine, DatabaseConnectionSettings Connection, DatabaseCredential Credential);
 
+public sealed record DatabaseRestorePartRequest
+{
+    public required StorageProviderId Storage { get; init; }
+    public IStorageProvider? StorageOverride { get; init; }
+    public required StorageObjectKey StorageKey { get; init; }
+    public required long ExpectedSizeBytes { get; init; }
+    public required ContentChecksum ExpectedChecksum { get; init; }
+    public ArtifactDecryption? Decryption { get; init; }
+    public string BackupType { get; init; } = "Full";
+}
+
 public sealed record DatabaseRestorePipelineRequest
 {
     public DatabaseRestorePipelineRequest(
@@ -32,26 +43,30 @@ public sealed record DatabaseRestorePipelineRequest
         string databaseName,
         DatabaseRestoreMode mode,
         StagingArea staging,
-        StorageProviderId storage,
-        StorageObjectKey storageKey,
         Guid tenantId,
-        long expectedSizeBytes,
-        ContentChecksum expectedChecksum,
+        IReadOnlyList<DatabaseRestorePartRequest> parts,
         bool terminateActiveConnections = false,
         bool verifyChecksum = true,
         bool verifyBackup = true,
         TimeSpan? verifyTimeout = null,
         TimeSpan? restoreTimeout = null,
-        RestorePipelinePurpose purpose = RestorePipelinePurpose.Execution)
+        RestorePipelinePurpose purpose = RestorePipelinePurpose.Execution,
+        DateTimeOffset? stopAt = null)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(credential);
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
         ArgumentNullException.ThrowIfNull(staging);
-        ArgumentNullException.ThrowIfNull(storage);
-        ArgumentNullException.ThrowIfNull(storageKey);
-        ArgumentNullException.ThrowIfNull(expectedChecksum);
+        ArgumentNullException.ThrowIfNull(parts);
+        if (parts.Count == 0 || parts.Any(part => part is null))
+        {
+            throw new ArgumentException("A restore has at least one part.", nameof(parts));
+        }
+        if (purpose != RestorePipelinePurpose.Execution && parts.Count != 1)
+        {
+            throw new ArgumentException("A precheck or verification restores exactly one part.", nameof(parts));
+        }
         if (!Enum.IsDefined(mode))
         {
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown restore mode.");
@@ -66,8 +81,6 @@ public sealed record DatabaseRestorePipelineRequest
             throw new ArgumentException("A restore belongs to a tenant.", nameof(tenantId));
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expectedSizeBytes);
-
         Engine = engine;
         Purpose = purpose;
         Connection = connection;
@@ -75,16 +88,14 @@ public sealed record DatabaseRestorePipelineRequest
         DatabaseName = databaseName;
         Mode = mode;
         Staging = staging;
-        Storage = storage;
-        StorageKey = storageKey;
         TenantId = tenantId;
-        ExpectedSizeBytes = expectedSizeBytes;
-        ExpectedChecksum = expectedChecksum;
+        Parts = parts;
         TerminateActiveConnections = terminateActiveConnections;
         VerifyChecksum = verifyChecksum;
         VerifyBackup = verifyBackup;
         VerifyTimeout = verifyTimeout;
         RestoreTimeout = restoreTimeout;
+        StopAt = stopAt;
     }
 
     public DatabaseEngineId Engine { get; }
@@ -95,20 +106,11 @@ public sealed record DatabaseRestorePipelineRequest
     public string DatabaseName { get; }
     public DatabaseRestoreMode Mode { get; }
     public StagingArea Staging { get; }
+    public IReadOnlyList<DatabaseRestorePartRequest> Parts { get; }
 
-    public StorageProviderId Storage { get; }
-
-    public IStorageProvider? StorageOverride { get; init; }
-
-    public ArtifactDecryption? Decryption { get; init; }
     public FileRestoreSelection? Files { get; init; }
 
-    public StorageObjectKey StorageKey { get; }
     public Guid TenantId { get; }
-
-    public long ExpectedSizeBytes { get; }
-
-    public ContentChecksum ExpectedChecksum { get; }
 
     public bool TerminateActiveConnections { get; }
 
@@ -119,6 +121,8 @@ public sealed record DatabaseRestorePipelineRequest
     public TimeSpan? VerifyTimeout { get; }
 
     public TimeSpan? RestoreTimeout { get; }
+
+    public DateTimeOffset? StopAt { get; }
 }
 
 public sealed record RestoreStageRecord(RestoreExecutionStage Stage, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt);
@@ -164,4 +168,6 @@ public sealed record DatabaseRestorePipelineResult
     public RestoreVerificationOutcome? Verification { get; init; }
 
     public string? RetainedDatabaseName { get; init; }
+
+    public IReadOnlyList<DatabaseRestoreStepOutcome> StepOutcomes { get; init; } = [];
 }

@@ -119,7 +119,7 @@ public sealed class MsSqlRestoreVerificationIntegrationTests(MsSqlFixture fixtur
             new RestorePreCheckRequest(verification, DatabaseRestoreMode.NewDatabase, false, source.SizeBytes), CancellationToken.None);
         var verificationOnOrdinary = await _harness.Provider.PreCheckRestoreAsync(fixture.Settings, fixture.Admin,
             new RestorePreCheckRequest(_harness.NewName("ordinary"), DatabaseRestoreMode.IsolatedVerification, false, source.SizeBytes), CancellationToken.None);
-        var hijack = new DatabaseRestoreRequest(verification, source.ServerPath, DatabaseRestoreMode.NewDatabase, false, valid.Inspection, valid.Plan);
+        var hijack = new DatabaseRestoreRequest(verification, [new DatabaseRestoreStep(source.ServerPath, valid.Steps[0].Inspection)], DatabaseRestoreMode.NewDatabase, false, valid.Plan);
         var executed = await _harness.ExecuteAsync(hijack);
 
         foreach (var report in new[] { newOnReserved, verificationOnOrdinary })

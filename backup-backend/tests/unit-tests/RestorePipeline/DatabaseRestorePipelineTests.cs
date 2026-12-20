@@ -28,7 +28,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
     {
         var result = await _h.RunAsync();
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.Equal(RestoreExecutionStage.Completed, result.FinalStage);
         Assert.Null(result.Failure);
         Assert.Equal(DatabaseRestoreTargetState.Online, result.TargetState);
@@ -66,8 +66,8 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Equal(RestorePipelineHarness.BackupBytes, staged.Bytes);
         var inspection = Assert.Single(_h.Provider.Inspections);
         Assert.Equal(Path.Combine(_h.StagingDirectory, staged.Name), inspection.ServerFile.Value);
-        Assert.Equal(inspection.ServerFile, Assert.Single(_h.Provider.Executions).ServerFile);
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.Equal(inspection.ServerFile, Assert.Single(_h.Provider.Executions).Steps[0].ServerFile);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         var result = await _h.RunAsync();
 
         Assert.True(Assert.Single(_h.Provider.StagedAtInspect).Held);
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.False(_h.Usage.IsHeld(Assert.Single(_h.Provider.StagedAtInspect).Name));
     }
 
@@ -109,7 +109,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await pipeline.RunRestoreAsync(harness.Request(), null, default);
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Equal(RestorePipelineHarness.Database, execute.DatabaseName);
         Assert.Same(_h.Provider.DefaultPlan, execute.Plan);
         Assert.False(result.BackupVerified);
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await _h.RunAsync();
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.False(result.BackupVerified);
         Assert.Contains(result.Warnings, warning => warning.Code == "backup-not-verified");
     }
@@ -165,7 +165,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await _h.RunAsync(_h.Request(verifyChecksum: false));
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.False(result.ChecksumVerified);
         var warning = Assert.Single(result.Warnings, w => w.Code == "checksum-not-verified");
         Assert.Contains("turned off", warning.Message, StringComparison.Ordinal);
@@ -185,7 +185,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
         Assert.Equal(100, downloads[^1].Percent);
         var verified = Assert.Single(_h.Progress, progress => progress.Stage == RestoreExecutionStage.VerifyingChecksum && progress.Percent is not null);
         Assert.Equal(100, verified.Percent);
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await _h.RunAsync();
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.Single(result.PreCheck, item => item.CheckId == permissionId);
         Assert.Single(result.PreCheck, item => item.CheckId == targetId);
         Assert.Single(result.PreCheck, item => item.CheckId == "plan.version");
@@ -268,7 +268,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await _h.RunAsync();
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.Equal(["inspect-note", "plan-note"], result.Warnings.Select(warning => warning.Code));
         Assert.Contains(result.PreCheck, item => item is { CheckId: "plan.version", Status: BackupPreCheckStatus.Warning });
     }
@@ -278,7 +278,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
     {
         var result = await _h.Pipeline.RunRestoreAsync(_h.Request(), new ThrowingProgress(), default);
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.Empty(_h.StagedFiles);
     }
 
@@ -1041,7 +1041,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await _h.RunAsync(cancellationToken: cts.Token);
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.Equal(DatabaseRestoreTargetState.Online, result.TargetState);
         Assert.Empty(_h.StagedFiles);
     }
@@ -1060,7 +1060,7 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
 
         var result = await _h.RunAsync();
 
-        Assert.Equal(DatabaseRestoreStatus.Succeeded, result.Status);
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
         Assert.Equal(DatabaseRestoreTargetState.Online, result.TargetState);
         Assert.Equal(StagingCleanupStatus.Failed, result.StagingCleanup.Status);
         Assert.Equal(RestorePipelineReasons.StagingCleanupFailed, result.StagingCleanup.ReasonCode);
@@ -1115,6 +1115,110 @@ public sealed class DatabaseRestorePipelineTests : IDisposable
     public async Task ARequestWithNullArgumentsIsRefused()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(() => _h.Pipeline.RunRestoreAsync(null!, null, default));
+    }
+
+    private (DatabaseRestorePartRequest First, DatabaseRestorePartRequest Second, ReadableStorage SecondStorage) TwoParts(string secondBackupType = "TransactionLog")
+    {
+        var secondKey = new StorageObjectKey(
+            $"backups/{_h.Tenant:N}/{Guid.NewGuid():N}/{Guid.NewGuid():N}/{Guid.NewGuid():N}/{ManagedBackupLayout.StagedFileName("Sales", DateTimeOffset.UtcNow, Guid.NewGuid())}");
+        var secondBytes = RestorePipelineHarness.BackupBytes.Reverse().ToArray();
+        var secondStorage = new ReadableStorage();
+        secondStorage.Objects[secondKey.Value] = secondBytes;
+        return (
+            _h.Part(),
+            _h.Part(key: secondKey, size: secondBytes.Length, checksum: RestorePipelineHarness.ChecksumOf(secondBytes), storageOverride: secondStorage, backupType: secondBackupType),
+            secondStorage);
+    }
+
+    private void InspectSecondPartAsTransactionLog()
+    {
+        var inspections = 0;
+        _h.Provider.Inspect = (_, _) =>
+        {
+            inspections++;
+            var inspection = RestorePipelineHarness.Inspection();
+            return Task.FromResult(new RestoreInspectionResult(inspections == 1
+                ? inspection
+                : inspection with { Header = inspection.Header with { Kind = RestoreBackupKind.TransactionLog } }, null));
+        };
+    }
+
+    [Fact]
+    public async Task AnOrderedMultiPartRestoreReadsEachPartFromItsOwnSourceAndAppliesThemInOrder()
+    {
+        var (first, second, secondStorage) = TwoParts();
+        InspectSecondPartAsTransactionLog();
+
+        var result = await _h.RunAsync(_h.Request(parts: [first, second]));
+
+        Assert.True(result.Status == DatabaseRestoreStatus.Succeeded, result.Failure?.Code + ": " + result.Failure?.ReasonCode + " " + result.Failure?.Message);
+        Assert.Equal(1, _h.Storage.OpenReads);
+        Assert.Equal(1, secondStorage.OpenReads);
+        Assert.Equal(2, _h.Provider.Inspections.Count);
+        var execution = Assert.Single(_h.Provider.Executions);
+        Assert.Equal(2, execution.Steps.Count);
+        Assert.Equal(RestoreBackupKind.Database, execution.Steps[0].Inspection.Header.Kind);
+        Assert.Equal(RestoreBackupKind.TransactionLog, execution.Steps[1].Inspection.Header.Kind);
+    }
+
+    [Fact]
+    public async Task ALaterPartWithADifferentFileLayoutIsRefusedBeforeTheTargetIsCreated()
+    {
+        var (first, second, _) = TwoParts();
+        var inspections = 0;
+        _h.Provider.Inspect = (_, _) =>
+        {
+            inspections++;
+            var inspection = inspections == 1
+                ? RestorePipelineHarness.Inspection()
+                : new RestoreBackupInspection(
+                    new RestoreBackupHeader("Sales", RestoreBackupKind.TransactionLog, new Version(16, 0, 1000), "SOURCE", 160, "Latin1_General_CI_AS",
+                        DateTime.UtcNow.AddHours(-1), DateTime.UtcNow.AddHours(-1), 1, 100, true, true, true, false, Guid.NewGuid()),
+                    [new RestoreBackupFile("Sales2", "/source/Sales2.mdf", RestoreFileKind.Data, "PRIMARY", 8192)],
+                    true, null, null);
+            return Task.FromResult(new RestoreInspectionResult(inspection, null));
+        };
+
+        var result = await _h.RunAsync(_h.Request(parts: [first, second]));
+
+        Assert.Equal(DatabaseRestoreStatus.Failed, result.Status);
+        Assert.Equal(RestoreAgentFailureCodes.UnsupportedLayout, result.Failure!.Code);
+        Assert.Equal(RestorePipelineReasons.UnsupportedLayout, result.Failure.ReasonCode);
+        Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);
+        Assert.Empty(_h.Provider.Executions);
+        Assert.Empty(_h.StagedFiles);
+    }
+
+    [Fact]
+    public async Task AMiddlePartThatCannotBeReadStopsTheOperationWithoutTouchingTheTarget()
+    {
+        var (first, second, secondStorage) = TwoParts();
+        secondStorage.OnOpenRead = (_, _) => Task.FromException<Stream>(new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."));
+
+        var result = await _h.RunAsync(_h.Request(parts: [first, second]));
+
+        Assert.Equal(DatabaseRestoreStatus.Failed, result.Status);
+        Assert.Equal(RestoreAgentFailureCodes.ReplicaUnavailable, result.Failure!.Code);
+        Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);
+        Assert.Empty(_h.Provider.Executions);
+        Assert.Empty(_h.StagedFiles);
+    }
+
+    [Fact]
+    public async Task AMiddlePartFailureDuringApplyReportsThePartiallyRestoredState()
+    {
+        var (first, second, _) = TwoParts();
+        InspectSecondPartAsTransactionLog();
+        _h.Provider.Execute = (request, _, _) => Task.FromResult(RestorePipelineHarness.NotSucceeded(
+            request.Plan,
+            new RestoreFailure(RestoreFailureKind.SqlRestoreFailed, RestoreExecutionStage.Restoring, "restore-failed", "The restore failed."),
+            DatabaseRestoreTargetState.PartiallyRestored));
+
+        var result = await _h.RunAsync(_h.Request(parts: [first, second]));
+
+        Assert.Equal(DatabaseRestoreStatus.Failed, result.Status);
+        Assert.Equal(DatabaseRestoreTargetState.PartiallyRestored, result.TargetState);
+        Assert.Single(_h.Provider.Executions);
     }
 
     private sealed class ThrowingProgress : IProgress<RestoreProgress>

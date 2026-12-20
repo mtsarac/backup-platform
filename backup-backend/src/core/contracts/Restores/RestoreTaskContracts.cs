@@ -13,9 +13,16 @@ public static class RestoreTaskTypes
     public const string PostgresVerificationCapability = "postgres.restore.verification";
 }
 
+public static class RestoreTaskProtocol
+{
+    public const int CurrentVersion = 2;
+
+    public static bool IsSupported(int version) => version == CurrentVersion;
+}
+
 public sealed record RestoreTaskSnapshot
 {
-    public int Version { get; init; } = 1;
+    public int Version { get; init; } = RestoreTaskProtocol.CurrentVersion;
     public string Engine { get; init; } = "mssql";
     public string Purpose { get; init; } = "Execution";
     public Guid OperationId { get; init; }
@@ -24,15 +31,29 @@ public sealed record RestoreTaskSnapshot
     public Guid TenantId { get; init; }
     public Guid LeaseToken { get; init; }
     public DateTimeOffset LeaseExpiresAt { get; init; }
-    public Guid ArtifactId { get; init; }
-    public Guid ReplicaId { get; init; }
-    public required RestoreTaskSource Source { get; init; }
+    public IReadOnlyList<RestoreTaskPart> Parts { get; init; } = [];
+    public DateTimeOffset? StopAt { get; init; }
     public required RestoreTaskTarget Target { get; init; }
     public string DatabaseName { get; init; } = string.Empty;
     public string Mode { get; init; } = "NewDatabase";
     public RestoreTaskOptions Options { get; init; } = new();
     public string StagingReference { get; init; } = "default";
     public bool CancellationRequested { get; init; }
+    public Guid ArtifactId => Parts.Count > 0 ? Parts[0].ArtifactId : Guid.Empty;
+
+    public Guid ReplicaId => Parts.Count > 0 ? Parts[0].ReplicaId : Guid.Empty;
+
+    public RestoreTaskSource? Source => Parts.Count > 0 ? Parts[0].Source : null;
+
+}
+
+public sealed record RestoreTaskPart
+{
+    public int Ordinal { get; init; }
+    public Guid ArtifactId { get; init; }
+    public Guid ReplicaId { get; init; }
+    public string BackupType { get; init; } = "Full";
+    public required RestoreTaskSource Source { get; init; }
 }
 
 public sealed record RestoreTaskSource
@@ -101,6 +122,17 @@ public sealed record RestoreTaskResult
     public string? TargetStateNote { get; init; }
     public RestoreVerificationResult? Verification { get; init; }
     public string? RetainedDatabaseName { get; init; }
+    public IReadOnlyList<RestoreTaskPartOutcome> Parts { get; init; } = [];
+}
+
+public sealed record RestoreTaskPartOutcome(int Ordinal, Guid ArtifactId, Guid ReplicaId, string BackupType, string Outcome, string? FailureCode = null);
+
+public static class RestoreTaskPartOutcomes
+{
+    public const string Applied = "Applied";
+    public const string Failed = "Failed";
+    public const string NotApplied = "NotApplied";
+    public const string Cancelled = "Cancelled";
 }
 
 public sealed record RestoreVerificationResult

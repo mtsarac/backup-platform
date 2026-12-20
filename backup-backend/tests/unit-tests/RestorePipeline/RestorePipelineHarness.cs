@@ -59,7 +59,10 @@ internal sealed class RestorePipelineHarness : IDisposable
         ContentChecksum? checksum = null,
         StagingArea? staging = null,
         string? database = null,
-        RestorePipelinePurpose purpose = RestorePipelinePurpose.Execution) =>
+        RestorePipelinePurpose purpose = RestorePipelinePurpose.Execution,
+        ArtifactDecryption? decryption = null,
+        IReadOnlyList<DatabaseRestorePartRequest>? parts = null,
+        DateTimeOffset? stopAt = null) =>
         new(
             DatabaseEngineId.MsSql,
             new DatabaseConnectionSettings(new DatabaseEndpoint("sql.test")),
@@ -67,15 +70,32 @@ internal sealed class RestorePipelineHarness : IDisposable
             database ?? Database,
             mode,
             staging ?? Staging,
-            storage ?? StorageProviderId.Local,
-            key ?? Key,
             tenant ?? Tenant,
-            size ?? BackupBytes.Length,
-            checksum ?? ChecksumOf(BackupBytes),
+            parts ?? [Part(storage, key, size, checksum, decryption)],
             terminateActiveConnections,
             verifyChecksum,
             verifyBackup,
-            purpose: purpose);
+            purpose: purpose,
+            stopAt: stopAt);
+
+    public DatabaseRestorePartRequest Part(
+        StorageProviderId? storage = null,
+        StorageObjectKey? key = null,
+        long? size = null,
+        ContentChecksum? checksum = null,
+        ArtifactDecryption? decryption = null,
+        IStorageProvider? storageOverride = null,
+        string backupType = "Full") =>
+        new()
+        {
+            Storage = storage ?? StorageProviderId.Local,
+            StorageKey = key ?? Key,
+            ExpectedSizeBytes = size ?? BackupBytes.Length,
+            ExpectedChecksum = checksum ?? ChecksumOf(BackupBytes),
+            Decryption = decryption,
+            StorageOverride = storageOverride,
+            BackupType = backupType
+        };
 
     public DatabaseRestorePipelineRequest VerificationRequest(string? database = null) =>
         Request(DatabaseRestoreMode.IsolatedVerification, database: database ?? "bp_verify_" + Guid.NewGuid().ToString("N"), purpose: RestorePipelinePurpose.Verification);

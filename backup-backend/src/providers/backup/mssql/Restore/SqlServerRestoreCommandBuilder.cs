@@ -27,7 +27,8 @@ internal static class SqlServerRestoreCommandBuilder
         IReadOnlyList<RestoreFileMapping> moves,
         bool replace,
         bool withChecksum,
-        bool stats)
+        bool stats,
+        bool withRecovery = true)
     {
         ArgumentNullException.ThrowIfNull(serverFile);
         ArgumentNullException.ThrowIfNull(moves);
@@ -36,13 +37,55 @@ internal static class SqlServerRestoreCommandBuilder
             throw new ArgumentException("A restore moves every file; without a MOVE a file would go back to the source server's path.", nameof(moves));
         }
 
-        var options = new List<string>(moves.Count + 4);
+        var options = new List<string>(moves.Count + 5);
         foreach (var move in moves)
         {
             options.Add($"MOVE {SqlServerBackupCommandBuilder.QuoteStringLiteral(move.LogicalName)} TO {SqlServerBackupCommandBuilder.QuoteStringLiteral(move.TargetPath.Value)}");
         }
 
-        options.Add("RECOVERY");
+        AddTrailingOptions(options, replace, withChecksum, stats, withRecovery, stopAt: null);
+        var identifier = SqlServerBackupCommandBuilder.QuoteIdentifier(databaseName);
+        var guard = replace
+            ? string.Empty
+            : $"IF DB_ID({SqlServerBackupCommandBuilder.QuoteStringLiteral(databaseName)}) IS NOT NULL THROW {TargetExistsErrorNumber}, N'{TargetExistsErrorText}', 1; ";
+        return $"{guard}RESTORE DATABASE {identifier} FROM DISK = {SqlServerBackupCommandBuilder.QuoteStringLiteral(serverFile.Value)} WITH {string.Join(", ", options)};";
+    }
+
+    public static string BuildRestoreDifferential(
+        string databaseName,
+        DatabaseServerPath serverFile,
+        bool withChecksum,
+        bool stats,
+        bool withRecovery)
+    {
+        ArgumentNullException.ThrowIfNull(serverFile);
+        var options = new List<string>(5);
+        AddTrailingOptions(options, replace: false, withChecksum, stats, withRecovery, stopAt: null);
+        return $"RESTORE DATABASE {SqlServerBackupCommandBuilder.QuoteIdentifier(databaseName)} FROM DISK = {SqlServerBackupCommandBuilder.QuoteStringLiteral(serverFile.Value)} WITH {string.Join(", ", options)};";
+    }
+
+    public static string BuildRestoreLog(
+        string databaseName,
+        DatabaseServerPath serverFile,
+        bool withChecksum,
+        bool stats,
+        bool withRecovery,
+        DateTimeOffset? stopAt)
+    {
+        ArgumentNullException.ThrowIfNull(serverFile);
+        var options = new List<string>(6);
+        AddTrailingOptions(options, replace: false, withChecksum, stats, withRecovery, stopAt);
+        return $"RESTORE LOG {SqlServerBackupCommandBuilder.QuoteIdentifier(databaseName)} FROM DISK = {SqlServerBackupCommandBuilder.QuoteStringLiteral(serverFile.Value)} WITH {string.Join(", ", options)};";
+    }
+
+    private static void AddTrailingOptions(List<string> options, bool replace, bool withChecksum, bool stats, bool withRecovery, DateTimeOffset? stopAt)
+    {
+        if (stopAt is { } stop)
+        {
+            options.Add($"STOPAT = {SqlServerBackupCommandBuilder.QuoteStringLiteral(stop.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))}");
+        }
+
+        options.Add(withRecovery ? "RECOVERY" : "NORECOVERY");
         if (withChecksum)
         {
             options.Add("CHECKSUM");
@@ -57,12 +100,6 @@ internal static class SqlServerRestoreCommandBuilder
         {
             options.Add("STATS = 1");
         }
-
-        var identifier = SqlServerBackupCommandBuilder.QuoteIdentifier(databaseName);
-        var guard = replace
-            ? string.Empty
-            : $"IF DB_ID({SqlServerBackupCommandBuilder.QuoteStringLiteral(databaseName)}) IS NOT NULL THROW {TargetExistsErrorNumber}, N'{TargetExistsErrorText}', 1; ";
-        return $"{guard}RESTORE DATABASE {identifier} FROM DISK = {SqlServerBackupCommandBuilder.QuoteStringLiteral(serverFile.Value)} WITH {string.Join(", ", options)};";
     }
 
     public static string BuildSetSingleUser(string databaseName) =>

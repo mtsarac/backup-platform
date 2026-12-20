@@ -41,17 +41,17 @@ public sealed class HttpTaskStorageProviderFactory(
             $"api/agent/tasks/{task.AttemptId:D}/storage", task.LeaseToken, null, destination.StorageProvider, destination.StorageConnectionId);
     }
 
-    public IStorageProvider CreateRestore(RestoreTaskSnapshot task)
+    public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part)
     {
-        if (task.Source.Access == "CentralStorage" && task.Source.StorageProvider == AgentStorageProviders.Central)
-            return new CentralDownloadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.OperationId, task.Source.StorageKey);
-        if (task.Source.Access == "AgentDirect" && AgentStorageProviders.External(task.Source.StorageProvider) && Guid.TryParse(task.Source.StorageTarget, out var connectionId))
+        if (part.Source.Access == "CentralStorage" && part.Source.StorageProvider == AgentStorageProviders.Central)
+            return new CentralDownloadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.OperationId, part.Source.StorageKey);
+        if (part.Source.Access == "AgentDirect" && AgentStorageProviders.External(part.Source.StorageProvider) && Guid.TryParse(part.Source.StorageTarget, out var connectionId))
         {
             return new DirectTaskStorageProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, task.Source.StorageProvider, _stagingDirectory, task.OperationId, windowsSession, sftpNetwork: sftpNetwork);
+                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, task.OperationId, windowsSession, sftpNetwork: sftpNetwork);
         }
         return new Provider(http, endpoint, identities,
-            $"api/agent/restore-tasks/{task.AttemptId:D}/storage", task.LeaseToken, task.OperationId, task.Source.StorageProvider, null);
+            $"api/agent/restore-tasks/{task.AttemptId:D}/storage", task.LeaseToken, task.OperationId, part.Source.StorageProvider, null);
     }
 
     public IStorageProvider CreateScoped(DirectStorageScope scope) =>

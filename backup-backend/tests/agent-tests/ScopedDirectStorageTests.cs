@@ -114,14 +114,15 @@ public sealed class ScopedDirectStorageTests
         var task = new RestoreTaskSnapshot
         {
             OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), TenantId = fixture.Tenant, LeaseToken = Guid.NewGuid(),
-            Source = new RestoreTaskSource
-            {
-                Access = "AgentDirect", StorageProvider = "google-drive", StorageTarget = fixture.Connection.ToString("D"),
-                StorageKey = fixture.Key.Value, SizeBytes = DriveFixture.Payload.Length, Checksum = fixture.Checksum.Hex
-            },
+            Parts = [new RestoreTaskPart { Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
+                Source = new RestoreTaskSource
+                {
+                    Access = "AgentDirect", StorageProvider = "google-drive", StorageTarget = fixture.Connection.ToString("D"),
+                    StorageKey = fixture.Key.Value, SizeBytes = DriveFixture.Payload.Length, Checksum = fixture.Checksum.Hex
+                } }],
             Target = new RestoreTaskTarget { Host = "database.test" }
         };
-        var provider = fixture.Factory.CreateRestore(task);
+        var provider = fixture.Factory.CreateRestore(task, task.Parts[0]);
         Assert.Equal(StorageTopology.AgentDirect, provider.Topology);
         await using var stream = await provider.OpenReadAsync(fixture.Key, default);
         using var buffer = new MemoryStream();

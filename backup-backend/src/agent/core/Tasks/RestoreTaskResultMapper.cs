@@ -46,8 +46,20 @@ internal static class RestoreTaskResultMapper
             Status = result.Status.ToString(),
             FailureCode = FailureCodeOf(result),
             TargetState = targetState.ToString(),
-            Result = Fit(result, targetState)
+            Result = WithPartOutcomes(Fit(result, targetState), task, result)
         };
+    }
+
+    private static RestoreTaskResult WithPartOutcomes(RestoreTaskResult fitted, RestoreTaskSnapshot task, DatabaseRestorePipelineResult result)
+    {
+        var steps = result.StepOutcomes;
+        var parts = task.Parts.OrderBy(part => part.Ordinal).Select(part =>
+        {
+            var step = steps.FirstOrDefault(candidate => candidate.Ordinal == part.Ordinal);
+            var outcome = step?.Outcome ?? (result.Status == DatabaseRestoreStatus.Succeeded ? RestoreTaskPartOutcomes.Applied : RestoreTaskPartOutcomes.NotApplied);
+            return new RestoreTaskPartOutcome(part.Ordinal, part.ArtifactId, part.ReplicaId, part.BackupType, outcome, step?.FailureCode);
+        }).ToArray();
+        return fitted with { Parts = parts };
     }
 
     public static RestoreTaskCompletionRequest Failure(Guid leaseToken, string failureCode, DatabaseRestoreTargetState targetState, bool nothingCreated = false) => new()

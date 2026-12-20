@@ -9,7 +9,7 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
 {
     private readonly DatabaseRestoreContext _context = context;
 
-    public (IDatabaseRestoreProvider Provider, IStorageProvider Storage) ResolveProviders()
+    public IDatabaseRestoreProvider ResolveProvider()
     {
         if (_context.Provider is null)
         {
@@ -17,28 +17,30 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
                 "This agent cannot restore databases of the requested engine.");
         }
 
-        if (_context.Storage is null)
-        {
-            throw _context.FailCheck(RestoreExecutionStage.Preparing, RestoreAgentFailureCodes.ReplicaUnavailable, RestorePipelineReasons.Checks.SourceStorage,
-                RestorePipelineReasons.StorageNotAvailable, "The storage that holds the replica is not available on this agent.");
-        }
-
-        if (!_context.Storage.Capabilities.Supports(StorageCapabilityIds.Read))
-        {
-            throw _context.FailCheck(RestoreExecutionStage.Preparing, RestoreAgentFailureCodes.UnsupportedCapability, RestorePipelineReasons.Checks.SourceStorage,
-                RestorePipelineReasons.StorageNotReadable, "The storage that holds the replica cannot be read by this agent.");
-        }
-
-        _context.Pass(RestorePipelineReasons.Checks.SourceStorage, "storage-readable", "The storage that holds the replica is available and readable.");
-        return (_context.Provider, _context.Storage);
+        return _context.Provider;
     }
 
-    public async Task PrepareAsync(IDatabaseRestoreProvider provider, IStorageProvider storage, CancellationToken cancellationToken)
+    public async Task PrepareAsync(IDatabaseRestoreProvider provider, CancellationToken cancellationToken)
     {
         const RestoreExecutionStage stage = RestoreExecutionStage.Preparing;
-        ValidateKey(stage);
+
+        foreach (var part in _context.Parts)
+        {
+            _context.Advance();
+            RequireStorage(part, stage);
+            ValidatePart(part, stage);
+        }
+
+        _context.Reset();
         InspectStagingDirectory(stage);
-        await CheckReplicaAsync(storage, stage, cancellationToken).ConfigureAwait(false);
+
+        foreach (var part in _context.Parts)
+        {
+            _context.Advance();
+            await CheckReplicaAsync(part, _context.Storages[part.Ordinal - 1]!, stage, cancellationToken).ConfigureAwait(false);
+        }
+
+        _context.Reset();
 
         BackupPreCheckReport report;
         try
@@ -46,7 +48,8 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
             report = await provider.PreCheckRestoreAsync(
                 _context.Request.Connection,
                 _context.Request.Credential,
-                new RestorePreCheckRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections, _context.Request.ExpectedSizeBytes),
+                new RestorePreCheckRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections,
+                    _context.Parts.Sum(part => part.Part.ExpectedSizeBytes)),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not RestoreStageFailedException)
@@ -59,9 +62,37 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
         _context.FailOnFailedItem(report, stage);
     }
 
-    private void ValidateKey(RestoreExecutionStage stage)
+    public IStorageProvider RequireStorage(DatabaseRestorePartRun part, RestoreExecutionStage stage)
     {
-        if (!ManagedBackupLayout.TryParseStorageKey(_context.Request.StorageKey.Value, out var parsed) || parsed is null || parsed.IsPartial)
+        var storage = _context.Storages[part.Ordinal - 1];
+        if (storage is null)
+        {
+            throw _context.FailCheck(stage, RestoreAgentFailureCodes.ReplicaUnavailable, RestorePipelineReasons.Checks.SourceStorage,
+                RestorePipelineReasons.StorageNotAvailable, "The storage that holds the replica is not available on this agent.");
+        }
+
+        if (!storage.Capabilities.Supports(StorageCapabilityIds.Read))
+        {
+            throw _context.FailCheck(stage, RestoreAgentFailureCodes.UnsupportedCapability, RestorePipelineReasons.Checks.SourceStorage,
+                RestorePipelineReasons.StorageNotReadable, "The storage that holds the replica cannot be read by this agent.");
+        }
+        if (part.Ordinal == 1)
+        {
+            _context.Pass(RestorePipelineReasons.Checks.SourceStorage, "storage-readable", "The storage that holds the replica is available and readable.");
+        }
+
+        return storage;
+    }
+
+    private void ValidatePart(DatabaseRestorePartRun part, RestoreExecutionStage stage)
+    {
+        if (part.Part.StorageKey is null)
+        {
+            throw _context.FailCheck(stage, RestoreAgentFailureCodes.InvalidConfiguration, RestorePipelineReasons.Checks.SourceKey,
+                RestorePipelineReasons.InvalidReplicaKey, "The replica's storage key is missing.");
+        }
+
+        if (!ManagedBackupLayout.TryParseStorageKey(part.Part.StorageKey.Value, out var parsed) || parsed is null || parsed.IsPartial)
         {
             throw _context.FailCheck(stage, RestoreAgentFailureCodes.InvalidConfiguration, RestorePipelineReasons.Checks.SourceKey,
                 RestorePipelineReasons.InvalidReplicaKey, "The replica's storage key is not a key of the platform's own layout.");
@@ -73,7 +104,10 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
                 RestorePipelineReasons.ReplicaTenantMismatch, "The replica does not belong to the tenant of this restore.");
         }
 
-        _context.Pass(RestorePipelineReasons.Checks.SourceKey, "replica-key-valid", "The replica's storage key belongs to this tenant.");
+        if (part.Ordinal == 1)
+        {
+            _context.Pass(RestorePipelineReasons.Checks.SourceKey, "replica-key-valid", "The replica's storage key belongs to this tenant.");
+        }
     }
 
     private void InspectStagingDirectory(RestoreExecutionStage stage)
@@ -93,29 +127,30 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
 
         _context.Pass(BackupPreCheckIds.StagingAgentAccess, "staging-writable", "The agent can write to the staging directory.");
 
+        var expected = _context.Parts.Sum(part => part.Part.ExpectedSizeBytes);
         if (access.FreeBytes is not { } free)
         {
             _context.Warn(BackupPreCheckIds.StagingDiskSpace, RestorePipelineReasons.StagingSpaceUnknown,
                 "The free space of the staging volume could not be determined.");
         }
-        else if (free < _context.Request.ExpectedSizeBytes * (_context.Request.Decryption is null ? 1 : 2))
+        else if (free < expected * (_context.Parts.Any(part => part.Part.Decryption is not null) ? 2 : 1))
         {
             throw _context.FailCheck(stage, RestoreAgentFailureCodes.InsufficientDiskSpace, BackupPreCheckIds.StagingDiskSpace,
-                RestorePipelineReasons.StagingInsufficientSpace, "The staging volume does not have enough free space for the backup file.",
+                RestorePipelineReasons.StagingInsufficientSpace, "The staging volume does not have enough free space for the backup files.",
                 BackupFailureCause.StagingInvalid);
         }
         else
         {
-            _context.Pass(BackupPreCheckIds.StagingDiskSpace, "staging-space-sufficient", "The staging volume has enough free space for the backup file.");
+            _context.Pass(BackupPreCheckIds.StagingDiskSpace, "staging-space-sufficient", "The staging volume has enough free space for the backup files.");
         }
     }
 
-    private async Task CheckReplicaAsync(IStorageProvider storage, RestoreExecutionStage stage, CancellationToken cancellationToken)
+    private async Task CheckReplicaAsync(DatabaseRestorePartRun part, IStorageProvider storage, RestoreExecutionStage stage, CancellationToken cancellationToken)
     {
         StorageObjectMetadata? metadata;
         try
         {
-            metadata = await storage.GetMetadataAsync(_context.Request.StorageKey, cancellationToken).ConfigureAwait(false);
+            metadata = await storage.GetMetadataAsync(part.Part.StorageKey, cancellationToken).ConfigureAwait(false);
         }
         catch (StorageException exception)
         {
@@ -134,12 +169,15 @@ internal sealed class DatabaseRestorePreparation(DatabaseRestoreContext context)
                 RestorePipelineReasons.ReplicaMissing, "The replica no longer exists in storage.");
         }
 
-        if (metadata.SizeBytes != _context.Request.ExpectedSizeBytes)
+        if (metadata.SizeBytes != part.Part.ExpectedSizeBytes)
         {
             throw _context.FailCheck(stage, RestoreAgentFailureCodes.ChecksumMismatch, RestorePipelineReasons.Checks.SourceReplica,
                 RestorePipelineReasons.ReplicaSizeMismatch, "The stored replica has a different size than when it was published, so it cannot be trusted.");
         }
 
-        _context.Pass(RestorePipelineReasons.Checks.SourceReplica, "replica-present", "The replica exists and has the recorded size.");
+        if (part.Ordinal == 1)
+        {
+            _context.Pass(RestorePipelineReasons.Checks.SourceReplica, "replica-present", "The replica exists and has the recorded size.");
+        }
     }
 }

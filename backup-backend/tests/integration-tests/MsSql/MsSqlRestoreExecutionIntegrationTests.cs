@@ -24,7 +24,7 @@ public sealed class MsSqlRestoreExecutionIntegrationTests(MsSqlFixture fixture) 
             var directory = mapping.Kind == RestoreFileKind.Log ? request.Plan.Target.DefaultLogDirectory : request.Plan.Target.DefaultDataDirectory;
             Assert.NotNull(directory);
             Assert.StartsWith(directory.Value.TrimEnd('/', '\\') + (directory.Value.Contains('\\') ? "\\" : "/"), mapping.TargetPath.Value, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(mapping.TargetPath.Value, request.Inspection.Files.Select(file => file.SourcePhysicalName));
+            Assert.DoesNotContain(mapping.TargetPath.Value, request.Steps[0].Inspection.Files.Select(file => file.SourcePhysicalName));
         }
 
         var result = await _harness.ExecuteAsync(request, new InlineProgress(reports.Add));
@@ -111,8 +111,8 @@ public sealed class MsSqlRestoreExecutionIntegrationTests(MsSqlFixture fixture) 
         var source = await _harness.FullBackupAsync();
         var target = await _harness.CreateTargetAsync("missing", 3);
         var request = await _harness.BuildRequestAsync(source, target, DatabaseRestoreMode.ReplaceExistingDatabase, terminateActiveConnections: true);
-        request = new DatabaseRestoreRequest(target, fixture.Staging.ServerDirectory.Combine($"bp_it_rs_missing_{Guid.NewGuid():N}.bak"),
-            request.Mode, true, request.Inspection, request.Plan);
+        request = new DatabaseRestoreRequest(target, [new DatabaseRestoreStep(fixture.Staging.ServerDirectory.Combine($"bp_it_rs_missing_{Guid.NewGuid():N}.bak"), request.Steps[0].Inspection)],
+            request.Mode, true, request.Plan);
         await using var held = await _harness.HoldSessionAsync(target);
 
         var result = await _harness.ExecuteAsync(request);

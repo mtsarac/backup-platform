@@ -51,7 +51,7 @@ internal sealed class DatabaseRestoreFinalization(DatabaseRestoreContext context
 
     public void CleanUpStagedCopy()
     {
-        if (_context.StagedName is null)
+        if (!_context.StagedFiles.Any())
         {
             return;
         }

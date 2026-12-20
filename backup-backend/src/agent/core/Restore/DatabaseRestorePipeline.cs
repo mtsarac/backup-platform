@@ -42,9 +42,10 @@ public sealed partial class DatabaseRestorePipeline : IDatabaseRestorePipeline
         ArgumentNullException.ThrowIfNull(request);
         var tracker = new RestoreStageTracker(progress, _time);
         _providers.TryGetValue(request.Engine, out var provider);
-        _storages.TryGetValue(request.Storage, out var storage);
-        storage = request.StorageOverride ?? storage;
-        return new DatabaseRestoreExecution(request, provider, storage, tracker, _logger, _time, _staging).RunAsync(cancellationToken);
+        var storages = request.Parts
+            .Select(part => part.StorageOverride ?? (_storages.TryGetValue(part.Storage, out var storage) ? storage : null))
+            .ToArray();
+        return new DatabaseRestoreExecution(request, provider, storages, tracker, _logger, _time, _staging).RunAsync(cancellationToken);
     }
     public async Task<DatabaseRestorePipelineResult> RunDiscoveryAsync(
         RestoreDiscoveryRequest request,

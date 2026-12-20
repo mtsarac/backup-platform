@@ -38,7 +38,7 @@ internal static class PostgreSqlRestoreExecutor
             var token = deadline.Token;
             token.ThrowIfCancellationRequested();
             PostgreSqlRestoreProvider.ValidateName(request.DatabaseName, request.Mode);
-            var path = PostgreSqlRestoreProvider.AgentFile(request.AgentFile);
+            var path = PostgreSqlRestoreProvider.AgentFile(request.Steps[0].AgentFile);
             var tool = await provider.RestoreToolAsync(token).ConfigureAwait(false);
             var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, provider.Clock, token).ConfigureAwait(false);
             target = PostgreSqlConnectionTarget.Create(connection, credential);
@@ -194,7 +194,7 @@ internal static class PostgreSqlRestoreExecutor
             var token = deadline.Token;
             token.ThrowIfCancellationRequested();
             PostgreSqlRestoreProvider.ValidateName(request.DatabaseName, request.Mode);
-            var path = PostgreSqlRestoreProvider.AgentFile(request.AgentFile);
+            var path = PostgreSqlRestoreProvider.AgentFile(request.Steps[0].AgentFile);
             var tool = await provider.RestoreToolAsync(token).ConfigureAwait(false);
             var inspection = await PostgreSqlArchive.ReadAsync(path, tool, true, request.RestoreTimeout, provider.Clock, token).ConfigureAwait(false);
             target = PostgreSqlConnectionTarget.Create(connection, credential);

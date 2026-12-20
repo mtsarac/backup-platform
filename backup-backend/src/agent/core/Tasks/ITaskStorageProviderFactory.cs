@@ -7,7 +7,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 public interface ITaskStorageProviderFactory
 {
     IStorageProvider CreateBackup(BackupTaskSnapshot task, BackupDestinationContract destination);
-    IStorageProvider CreateRestore(RestoreTaskSnapshot task);
+    IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part);
     IStorageProvider CreateScoped(DirectStorageScope scope);
 }
 
