@@ -27,6 +27,7 @@ public sealed class BackupJob : ITenantOwned
         OverlapPolicy = overlapPolicy;
         _plan.AddRange(plan ?? [BackupPlan.DefaultFull(createdAt)]);
         BackupPlan.EnsureValid(_plan);
+        BackupPlan.EnsureCopyOnlyCompatible(_plan, Configuration.CopyOnly);
         CreatedAt = createdAt;
         Enabled = true;
     }
@@ -37,6 +38,7 @@ public sealed class BackupJob : ITenantOwned
     public IReadOnlyList<BackupPlanEntry> Plan => _plan;
     public BackupPlanEntry FullEntry => _plan.Single(entry => entry.BackupType == BackupTypes.Full);
     public BackupPlanEntry? Entry(string backupType) => _plan.SingleOrDefault(entry => entry.BackupType == backupType);
+    public bool IsChainEnabled => BackupPlan.IsChainPlan(_plan);
     public BackupConfiguration Configuration { get; private set; }
     public BackupRetryPolicy RetryPolicy { get; private set; }
     public BackupRetentionPolicy RetentionPolicy { get; private set; }
@@ -101,6 +103,7 @@ public sealed class BackupJob : ITenantOwned
         Name = name.Trim();
         AgentId = agentId;
         Configuration = validatedConfiguration with { };
+        BackupPlan.EnsureCopyOnlyCompatible(_plan, Configuration.CopyOnly);
         RetryPolicy = validatedRetry with { };
         OverlapPolicy = overlapPolicy;
     }
@@ -115,6 +118,7 @@ public sealed class BackupJob : ITenantOwned
         }
         var next = plan.ToArray();
         BackupPlan.EnsureValid(next);
+        BackupPlan.EnsureCopyOnlyCompatible(next, Configuration.CopyOnly);
         _plan.Clear();
         _plan.AddRange(next);
     }
@@ -122,14 +126,17 @@ public sealed class BackupJob : ITenantOwned
     public void ChangeEntry(string backupType, BackupSchedule schedule)
     {
         EnsureNotArchived();
-        var index = _plan.FindIndex(entry => entry.BackupType == backupType);
-        if (index < 0)
+        var next = _plan.ToArray();
+        var position = Array.FindIndex(next, entry => entry.BackupType == backupType);
+        if (position < 0)
         {
             if (backupType != BackupTypes.Full) throw new InvalidBackupScheduleException("plan", "entry_missing", "The plan has no entry of that type.");
-            _plan.Add(BackupPlanEntry.Create(backupType, schedule));
-            return;
+            next = [.. next, BackupPlanEntry.Create(backupType, schedule)];
         }
-        _plan[index] = _plan[index].Change(schedule);
+        else next[position] = next[position].Change(schedule);
+        BackupPlan.EnsureCopyOnlyCompatible(next, Configuration.CopyOnly);
+        _plan.Clear();
+        _plan.AddRange(next);
     }
 
     public void RemoveEntry(string backupType)

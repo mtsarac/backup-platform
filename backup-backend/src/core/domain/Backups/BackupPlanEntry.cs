@@ -48,4 +48,13 @@ public static class BackupPlan
         if (engine != DatabaseEngines.MsSql && entries.Any(entry => !entry.IsFull))
             throw new InvalidBackupScheduleException("plan", "typed_entry_unsupported", "Only a SQL Server job has differential or transaction log entries.");
     }
+    public static bool IsChainPlan(IEnumerable<BackupPlanEntry> entries) =>
+        entries.Any(entry => !entry.IsFull && entry.Schedule.Enabled);
+
+    public static void EnsureCopyOnlyCompatible(IEnumerable<BackupPlanEntry> entries, bool copyOnly)
+    {
+        if (copyOnly && IsChainPlan(entries))
+            throw new InvalidBackupScheduleException("copyOnly", "chain_copy_only", "A backup chain cannot be copy-only; turn copy-only off first.");
+    }
 }
+
