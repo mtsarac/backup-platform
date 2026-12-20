@@ -56,6 +56,11 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
                 context.Tenants.Add(tenant);
                 await context.SaveChangesAsync();
             }
+            if (withCentralStorage)
+            {
+                await StorageAreaFixture.BindAsync(database, tenantId.Value, centralRoot);
+                await world.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>().RefreshAsync(default);
+            }
             await world.EntitleAsync(tenant);
 
             var account = await world.SeedUserAsync();

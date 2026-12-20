@@ -117,7 +117,10 @@ public sealed class SftpStorageResolverAndFactoryTests
         services.AddSingleton(secrets);
         var provider = services.BuildServiceProvider();
         var factory = new SftpConnectionProviderFactory(Network);
-        return new ConfiguredBackupStorageResolver(new BackupStorageOptions(), provider.GetRequiredService<IServiceScopeFactory>(), factory);
+        var options = new BackupStorageOptions();
+        var catalog = new TestAreaCatalog();
+        return new ConfiguredBackupStorageResolver(options, new BackupPlatform.Api.Storage.StorageAreaWorkspaceResolver(catalog, options), catalog,
+            provider.GetRequiredService<IServiceScopeFactory>(), factory);
     }
 
     private static StorageConnection CreateConnection(

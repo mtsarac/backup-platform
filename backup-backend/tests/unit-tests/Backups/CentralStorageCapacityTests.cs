@@ -1,3 +1,6 @@
+using BackupPlatform.Application.Backups;
+using BackupPlatform.Domain.Identity;
+using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.StorageProviders.Central;
@@ -269,5 +272,39 @@ public sealed class CentralStorageCapacityTests : IDisposable
 
         Assert.Equal(new MountIdentity(root, "8:1", "/dev/sdb1"), PhysicalVolumeIdentity.FindMountAt(root, table));
         Assert.NotNull(PhysicalVolumeIdentity.FindMountAt(root, Path.Combine(_root, "no-mount-table")));
+    }
+
+    [Fact]
+    public async Task TenantCapacityFollowsTheBoundAreaRootOverTheOldRoot()
+    {
+        var oldRoot = Subdirectory("old");
+        var areaRoot = Subdirectory("area");
+        var tenant = TenantId.New();
+        var options = new BackupStorageOptions
+        {
+            Central = new BackupCentralStorageSettings
+            {
+                RootDirectory = oldRoot,
+                TenantScopes = new Dictionary<string, string> { [tenant.Value.ToString()] = "scope" }
+            }
+        };
+        var probed = new List<string>();
+        var client = new CentralStorageCapacityClient(options, new FixedStorages(Provider(areaRoot)),
+            queryCapacity: path => { probed.Add(path); return (1000, 400, 600); });
+        var connection = new StorageConnection(Guid.NewGuid(), tenant, "Central", "central",
+            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), true, DateTimeOffset.UtcNow);
+
+        var capacity = await client.QueryCapacityAsync(connection, CancellationToken.None);
+
+        Assert.Equal<(long?, long?, long?)>((1000, 400, 600), capacity);
+        Assert.Equal(Path.Combine(areaRoot, "tenants", "scope"), Assert.Single(probed));
+    }
+
+    private sealed class FixedStorages(IStorageProvider provider) : IBackupStorageResolver
+    {
+        public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>
+            storageProvider == "central" ? provider : null;
+
+        public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
     }
 }
