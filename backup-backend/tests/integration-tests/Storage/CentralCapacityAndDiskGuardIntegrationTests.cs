@@ -113,104 +113,55 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
     }
 
     [Fact]
-    public async Task StorageUsageReportsSoldFinitePackagesOversubscriptionAndCentralVolumeThresholds()
+    public async Task StorageUsageReportsSoldFinitePackagesOversubscription()
     {
-        var root = Path.Combine(Path.GetTempPath(), "bp-cap-summary-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        var measured = (Total: 10 * MiB, Used: 5 * MiB, Free: 5 * MiB);
-        try
+        await using var world = await AgentWorld.CreateAsync(fixture);
+
+        var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
+        var quota = new QuotaWorld(fixture);
+        var baseline = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("soldBytes").GetInt64();
+
+        var activeFive = await world.AddTenantAsync();
+        await quota.AssignAsync(activeFive.Id, await quota.PlanAsync(5 * Gb));
+
+        var activeTwenty = await world.AddTenantAsync();
+        await quota.AssignAsync(activeTwenty.Id, await quota.PlanAsync(20 * Gb));
+
+        var suspendedTwo = await world.AddTenantAsync();
+        await quota.AssignAsync(suspendedTwo.Id, await quota.PlanAsync(2 * Gb));
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Post, SubscriptionPath(suspendedTwo.Id.Value, "/suspend"))).Status);
+
+        var overriddenOne = await world.AddTenantAsync();
+        await quota.AssignAsync(overriddenOne.Id, await quota.PlanAsync(50 * Gb), StorageLimitOverride.Limited(1 * Gb));
+
+        var unlimitedPlan = await world.AddTenantAsync();
+        await quota.AssignAsync(unlimitedPlan.Id, await quota.PlanAsync(null));
+
+        var unlimitedOverride = await world.AddTenantAsync();
+        await quota.AssignAsync(unlimitedOverride.Id, await quota.PlanAsync(20 * Gb), StorageLimitOverride.Unlimited);
+
+        await world.AddTenantAsync();
+
+        var expired = await world.AddTenantAsync();
+        await quota.AssignAsync(expired.Id, await quota.PlanAsync(5 * Gb));
+        await using (var db = fixture.CreatePlatformContext())
         {
-            await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
-            {
-                services.RemoveAll<BackupStorageOptions>();
-                services.AddSingleton(new BackupStorageOptions { Central = new BackupCentralStorageSettings { RootDirectory = root } });
-                services.RemoveAll<CentralStorageCapacityClient>();
-                services.AddSingleton(provider => new CentralStorageCapacityClient(
-                    provider.GetRequiredService<BackupStorageOptions>(),
-                    provider.GetService<IBackupStorageResolver>(),
-                    provider.GetService<TimeProvider>(),
-                    null,
-                    _ => measured));
-            });
-
-            var admin = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
-            var quota = new QuotaWorld(fixture);
-            var baseline = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("soldBytes").GetInt64();
-
-            var activeFive = await world.AddTenantAsync();
-            await quota.AssignAsync(activeFive.Id, await quota.PlanAsync(5 * Gb));
-
-            var activeTwenty = await world.AddTenantAsync();
-            await quota.AssignAsync(activeTwenty.Id, await quota.PlanAsync(20 * Gb));
-
-            var suspendedTwo = await world.AddTenantAsync();
-            await quota.AssignAsync(suspendedTwo.Id, await quota.PlanAsync(2 * Gb));
-            Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Post, SubscriptionPath(suspendedTwo.Id.Value, "/suspend"))).Status);
-
-            var overriddenOne = await world.AddTenantAsync();
-            await quota.AssignAsync(overriddenOne.Id, await quota.PlanAsync(50 * Gb), StorageLimitOverride.Limited(1 * Gb));
-
-            var unlimitedPlan = await world.AddTenantAsync();
-            await quota.AssignAsync(unlimitedPlan.Id, await quota.PlanAsync(null));
-
-            var unlimitedOverride = await world.AddTenantAsync();
-            await quota.AssignAsync(unlimitedOverride.Id, await quota.PlanAsync(20 * Gb), StorageLimitOverride.Unlimited);
-
-            await world.AddTenantAsync();
-
-            var expired = await world.AddTenantAsync();
-            await quota.AssignAsync(expired.Id, await quota.PlanAsync(5 * Gb));
-            await using (var db = fixture.CreatePlatformContext())
-            {
-                var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-                var end = start.AddDays(1);
-                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE tenant_subscriptions SET \"StartsAt\" = {start}, \"EndsAt\" = {end} WHERE \"TenantId\" = {expired.Id.Value}");
-            }
-
-            var removable = await world.AddTenantAsync();
-            await quota.AssignAsync(removable.Id, await quota.PlanAsync(20 * Gb));
-
-            var withRemovable = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json;
-            Assert.Equal(48 * Gb, withRemovable.GetProperty("soldBytes").GetInt64() - baseline);
-
-            Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Delete, SubscriptionPath(removable.Id.Value))).Status);
-
-            measured = (10_000_000, 7_999_999, 2_000_001);
-            var available = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage?search=no-matching-tenant-xyz")).Json;
-            Assert.Equal(28 * Gb, available.GetProperty("soldBytes").GetInt64() - baseline);
-            var capAvailable = available.GetProperty("centralCapacity");
-            Assert.True(capAvailable.GetProperty("configured").GetBoolean());
-            var backupBytes = capAvailable.GetProperty("backupBytes").GetInt64();
-            Assert.True(backupBytes >= 0);
-            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), capAvailable.GetProperty("status").GetString());
-            Assert.Equal(10_000_000, capAvailable.GetProperty("totalBytes").GetInt64());
-            Assert.Equal(7_999_999, capAvailable.GetProperty("usedBytes").GetInt64());
-            Assert.Equal(2_000_001, capAvailable.GetProperty("freeBytes").GetInt64());
-            Assert.Equal(500_000, capAvailable.GetProperty("reservedFreeBytes").GetInt64());
-            Assert.True(capAvailable.GetProperty("uploadsAccepted").GetBoolean());
-            Assert.True(available.GetProperty("soldBytes").GetInt64() > capAvailable.GetProperty("totalBytes").GetInt64());
-
-            measured = (10_000_000, 8_000_000, 2_000_000);
-            var warning = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal(backupBytes, warning.GetProperty("backupBytes").GetInt64());
-            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), warning.GetProperty("status").GetString());
-            Assert.True(warning.GetProperty("uploadsAccepted").GetBoolean());
-
-            measured = (10_000_000, 9_000_000, 1_000_000);
-            var critical = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal(backupBytes, critical.GetProperty("backupBytes").GetInt64());
-            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), critical.GetProperty("status").GetString());
-            Assert.True(critical.GetProperty("uploadsAccepted").GetBoolean());
-
-            measured = (10_000_000, 9_500_000, 500_000);
-            var stopped = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal(ExpectedCentralStatus(10_000_000, backupBytes), stopped.GetProperty("status").GetString());
-            Assert.False(stopped.GetProperty("uploadsAccepted").GetBoolean());
+            var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            var end = start.AddDays(1);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE tenant_subscriptions SET \"StartsAt\" = {start}, \"EndsAt\" = {end} WHERE \"TenantId\" = {expired.Id.Value}");
         }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+
+        var removable = await world.AddTenantAsync();
+        await quota.AssignAsync(removable.Id, await quota.PlanAsync(20 * Gb));
+
+        var withRemovable = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage")).Json;
+        Assert.Equal(48 * Gb, withRemovable.GetProperty("soldBytes").GetInt64() - baseline);
+        Assert.False(withRemovable.TryGetProperty("centralCapacity", out _));
+
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Delete, SubscriptionPath(removable.Id.Value))).Status);
+
+        var available = (await CallAsync(admin, HttpMethod.Get, "/api/platform/storage-usage?search=no-matching-tenant-xyz")).Json;
+        Assert.Equal(28 * Gb, available.GetProperty("soldBytes").GetInt64() - baseline);
     }
 
     [Fact]
@@ -222,8 +173,6 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
         {
             await using var scenario = await BackupApiScenario.CreateAsync(fixture, kestrel: true, configureServices: services =>
             {
-                services.RemoveAll<BackupStorageOptions>();
-                services.AddSingleton(new BackupStorageOptions { Central = new BackupCentralStorageSettings { RootDirectory = root } });
                 services.RemoveAll<IBackupStorageResolver>();
                 services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
                 services.RemoveAll<CentralStorageCapacityClient>();
@@ -232,7 +181,8 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
                     provider.GetService<IBackupStorageResolver>(),
                     provider.GetService<TimeProvider>(),
                     null,
-                    customProbe));
+                    customProbe,
+                    () => [new CentralAreaRoot(root, root)]));
             });
 
             var platformAdmin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
@@ -267,8 +217,8 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             Assert.Equal(HttpStatusCode.Created, createdJob.StatusCode);
             var centralJob = AgentWorld.ReadJson(createdJob).GetProperty("id").GetGuid();
 
-            var initialCap = (await CallAsync(platformAdmin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            var actualTotal = initialCap.GetProperty("totalBytes").GetInt64();
+            var capacityClient = scenario.World.Factory.Services.GetRequiredService<CentralStorageCapacityClient>();
+            var actualTotal = Assert.Single(Assert.Single(capacityClient.ProbeVolumes()).Areas).TotalBytes!.Value;
             var eightyPercentTarget = (long)Math.Ceiling(actualTotal * 0.81);
 
             var firstRun = await scenario.StartRunAsync(centralJob);
@@ -290,13 +240,13 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
                 Assert.Equal(HttpStatusCode.NoContent, completedFirst.StatusCode);
             }
 
-            var atWarning = (await CallAsync(platformAdmin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.Equal(firstBytes.Length, atWarning.GetProperty("backupBytes").GetInt64());
-            Assert.Equal("Warning", atWarning.GetProperty("status").GetString());
-            var freeAtWarning = atWarning.GetProperty("freeBytes").GetInt64();
-            var reservedBytes = atWarning.GetProperty("reservedFreeBytes").GetInt64();
+            var atWarning = Assert.Single(capacityClient.ProbeVolumes());
+            Assert.Equal("Warning", atWarning.Status);
+            var warningArea = Assert.Single(atWarning.Areas);
+            var freeAtWarning = warningArea.FreeBytes!.Value;
+            var reservedBytes = warningArea.ReservedFreeBytes;
             Assert.True(freeAtWarning > reservedBytes);
-            Assert.True(atWarning.GetProperty("uploadsAccepted").GetBoolean());
+            Assert.True(atWarning.UploadsAccepted);
 
             var secondRun = await scenario.StartRunAsync(centralJob);
             var secondClaim = await scenario.ClaimAsync();
@@ -352,8 +302,8 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             Assert.Equal("Failed", failedRunView.GetProperty("status").GetString());
             Assert.Equal("NotRetryable", failedRunView.GetProperty("retry").GetProperty("state").GetString());
 
-            var afterRefusalCap = (await CallAsync(platformAdmin, HttpMethod.Get, "/api/platform/storage-usage")).Json.GetProperty("centralCapacity");
-            Assert.True(afterRefusalCap.GetProperty("freeBytes").GetInt64() >= reservedBytes);
+            var afterRefusalCap = Assert.Single(capacityClient.ProbeVolumes());
+            Assert.True(Assert.Single(afterRefusalCap.Areas).FreeBytes!.Value >= reservedBytes);
 
             Assert.Equal(HttpStatusCode.OK, (await CallAsync(platformAdmin, HttpMethod.Get, "/api/platform/summary")).Status);
             using (var tenantQuota = await scenario.Setup.Admin.GetAsync($"/api/tenants/{scenario.Setup.Tenant.Id.Value}/storage-quota"))
@@ -388,8 +338,6 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
         {
             await using var scenario = await BackupApiScenario.CreateAsync(fixture, configureServices: services =>
             {
-                services.RemoveAll<BackupStorageOptions>();
-                services.AddSingleton(new BackupStorageOptions { Central = new BackupCentralStorageSettings { RootDirectory = root } });
                 services.RemoveAll<IBackupStorageResolver>();
                 services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
                 services.RemoveAll<CentralStorageCapacityClient>();
@@ -398,7 +346,8 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
                     provider.GetService<IBackupStorageResolver>(),
                     provider.GetService<TimeProvider>(),
                     null,
-                    customProbe));
+                    customProbe,
+                    () => [new CentralAreaRoot(root, root)]));
             });
 
             var secondAgent = await scenario.World.DeclareBackupCapabilityAsync(await scenario.World.EnrollAsync(scenario.Setup));

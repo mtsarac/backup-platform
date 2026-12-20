@@ -38,7 +38,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             var settings = new Dictionary<string, string?>(configuration ?? new Dictionary<string, string?>());
             if (withCentralStorage)
             {
-                settings["Backups:Storage:Central:RootDirectory"] = centralRoot;
                 settings[$"Backups:Storage:Central:TenantScopes:{tenantId.Value}"] = "api-scope";
             }
 

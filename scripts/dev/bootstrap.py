@@ -98,6 +98,12 @@ def seed(options):
     platform = Api(options.server, options.certificate)
     platform.login(accounts['platform_admin_login'], accounts['platform_admin_password'])
 
+    central_root = os.environ.get('BP_DEV_CENTRAL_ROOT')
+    if central_root:
+        _, areas = platform.call('GET', '/api/platform/storage/areas')
+        if not any(area['rootDirectory'] == str(Path(central_root).resolve()) for area in areas['items']):
+            platform.call('POST', '/api/platform/storage/areas', {'name': 'Local Central Storage', 'rootDirectory': str(Path(central_root).resolve())})
+
     _, tenants = platform.call('GET', '/api/platform/tenants?search=' + TENANT_NAME.replace(' ', '%20') + '&pageSize=100')
     tenant = find_by(tenants['items'], 'name', TENANT_NAME)
     if tenant is None:

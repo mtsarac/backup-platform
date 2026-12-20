@@ -50,7 +50,7 @@ public sealed class StorageAreaAdministrationService(
     TimeProvider time,
     ILogger<StorageAreaAdministrationService> logger)
 {
-    private const long StorageAreaWriteLockKey = StorageAreaLocks.AreaWrite;
+    private const long StorageAreaWriteLockKey = StorageLocks.AreaWrite;
 
     public async Task<StorageAreaCreation> CreateAsync(
         string? name, string? rootDirectory, long? reservedFreeBytes, bool? enabled, bool? mountRequired, string? mountSource,
@@ -158,7 +158,7 @@ public sealed class StorageAreaAdministrationService(
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageAreaWriteLockKey})", cancellationToken);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageAreaLocks.WorkspaceBinding})", cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageLocks.WorkspaceBinding})", cancellationToken);
         var area = await context.StorageAreas.SingleOrDefaultAsync(item => item.Id == areaId, cancellationToken);
         if (area is null) return new(StorageAreaOutcome.AreaNotFound);
 
@@ -227,7 +227,7 @@ public sealed class StorageAreaAdministrationService(
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageAreaWriteLockKey})", cancellationToken);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageAreaLocks.WorkspaceBinding})", cancellationToken);
+        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageLocks.WorkspaceBinding})", cancellationToken);
         var area = await context.StorageAreas.SingleOrDefaultAsync(item => item.Id == areaId, cancellationToken);
         if (area is null) return new(StorageAreaOutcome.AreaNotFound);
         if (await context.WorkspaceStorageBindings.AnyAsync(binding => binding.StorageAreaId == areaId, cancellationToken))
@@ -338,8 +338,3 @@ public sealed class StorageAreaAdministrationService(
     }
 }
 
-internal static class StorageAreaLocks
-{
-    public const long AreaWrite = 916_001;
-    public const long WorkspaceBinding = 918_001;
-}

@@ -42,7 +42,9 @@ public enum PlatformChangeOutcome
     TenantNameTaken = 11,
     ConfirmationMismatch = 12,
     DeletionNotReady = 13,
-    MemberOfAnotherTenant = 14
+    MemberOfAnotherTenant = 14,
+    StorageAreaUnavailable = 15,
+    AreaDisabled = 16
 }
 public sealed record PlatformChange<T>(PlatformChangeOutcome Outcome, T? Value = default) where T : class;
 
@@ -52,7 +54,7 @@ public interface IPlatformAdministrationStore
 
     Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken);
     Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken);
-    Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, Guid storageAreaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(TenantId tenantId, string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<PlatformChangeOutcome> RequestTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken);

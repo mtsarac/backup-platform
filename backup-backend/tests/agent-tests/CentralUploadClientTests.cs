@@ -179,7 +179,7 @@ public sealed class CentralUploadClientTests
     [InlineData(HttpStatusCode.Unauthorized, null, StorageFailureKind.AccessDenied)]
     [InlineData(HttpStatusCode.UnprocessableEntity, "integrity_mismatch", StorageFailureKind.IntegrityMismatch)]
     [InlineData(HttpStatusCode.Conflict, "upload_in_progress", StorageFailureKind.NetworkUnavailable)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, "central_unavailable", StorageFailureKind.NetworkUnavailable)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "storage_unavailable", StorageFailureKind.NetworkUnavailable)]
     [InlineData(HttpStatusCode.InternalServerError, null, StorageFailureKind.NetworkUnavailable)]
     public async Task A_refusal_ends_the_destination_with_the_failure_kind_that_matches_it(HttpStatusCode status, string? error, StorageFailureKind kind)
     {

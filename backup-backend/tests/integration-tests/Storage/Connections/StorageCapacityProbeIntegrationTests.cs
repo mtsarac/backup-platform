@@ -12,6 +12,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using BackupPlatform.Contracts.Storage;
 using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Tenancy;
@@ -453,8 +454,10 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             var options = world.Factory.Services.GetRequiredService<BackupStorageOptions>();
             options.Central = new BackupCentralStorageSettings
             {
-                RootDirectory = root, TenantScopes = new() { [setup.Tenant.Id.Value.ToString()] = "capacity-test" }
+                TenantScopes = new() { [setup.Tenant.Id.Value.ToString()] = "capacity-test" }
             };
+            await StorageAreaFixture.BindAsync(fixture, setup.Tenant.Id.Value, root);
+            await world.Factory.Services.GetRequiredService<StorageAreaCatalog>().RefreshAsync(CancellationToken.None);
             var id = await AddConnectionAsync(world, setup, "central", new());
             foreach (var path in new[] { $"/api/v1/storage/connections/{id}/probe", $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe" })
             {

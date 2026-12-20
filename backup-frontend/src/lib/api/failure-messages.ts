@@ -7,6 +7,8 @@ import { codeMessages } from './failure-code-messages'
 const messages: Record<string, string> = {
   get identity_taken() { return tx('Kullanıcı adı veya e-posta zaten kullanılıyor.') },
   get tenant_name_taken() { return tx('Bu adla bir çalışma alanı zaten var. Farklı bir ad girin.') },
+  get storage_area_unavailable() { return tx('Depolama alanı kullanılamıyor. Platform yöneticisi bir depolama alanı eklemeli.') },
+  get area_disabled() { return tx('Seçilen depolama alanı devre dışı. Etkin bir alan seçin.') },
   get platform_admin_membership_not_allowed() { return tx('Platform yöneticisinin çalışma alanı üyeliği olamaz.') },
   get user_admin_membership_required() { return tx('Kullanıcı yöneticisi için en az bir çalışma alanı seçin.') },
   get DirectPathUnavailable() { return tx('DirectPathUnavailable: Doğrudan Agent bağlantısı veya güvenli diske yazma desteği kullanılamıyor. Backend aktarımına geçilmez.') },

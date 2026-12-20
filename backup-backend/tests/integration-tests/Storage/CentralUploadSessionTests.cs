@@ -103,7 +103,7 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         {
             var options = new BackupStorageOptions
             {
-                Central = new BackupCentralStorageSettings { RootDirectory = root, TenantScopes = { [tenant.Value.ToString()] = "scope" } }
+                Central = new BackupCentralStorageSettings { TenantScopes = { [tenant.Value.ToString()] = "scope" } }
             };
             var catalog = new TestAreaCatalog();
             catalog.Add(root, tenant.Value);

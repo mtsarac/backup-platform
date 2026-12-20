@@ -33,14 +33,14 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
+docker exec -u 0 bps2-api sh -c 'mkdir -p /tmp/s2-central/e2e-s2 && chmod 777 /tmp/s2-central /tmp/s2-central/e2e-s2'
 cd e2e
-E2E_STATE_FILE=.state-s2.json PUBLIC_HOST=localhost E2E_BASE_URL=https://localhost:7473 E2E_API_URL=https://localhost:7473 bun seed.ts
+E2E_CENTRAL_ROOT=/tmp/s2-central E2E_STATE_FILE=.state-s2.json PUBLIC_HOST=localhost E2E_BASE_URL=https://localhost:7473 E2E_API_URL=https://localhost:7473 bun seed.ts
 
 TENANT_ID=$(bun -e "console.log(JSON.parse(await Bun.file('.state-s2.json').text()).tenantId.replaceAll('-', ''))")
 cd ..
 S2_CENTRAL_TENANT="$TENANT_ID" $DC up -d api
 $DC restart webhook
-docker exec -u 0 bps2-api sh -c 'mkdir -p /tmp/s2-central/e2e-s2 && chmod 777 /tmp/s2-central /tmp/s2-central/e2e-s2'
 for _ in $(seq 1 60); do
   [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:7473/api/auth/antiforgery)" = 200 ] && break; sleep 1
 done

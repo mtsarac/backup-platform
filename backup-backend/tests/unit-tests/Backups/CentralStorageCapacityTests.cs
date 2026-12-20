@@ -28,8 +28,11 @@ public sealed class CentralStorageCapacityTests : IDisposable
         return path;
     }
 
-    private static BackupStorageOptions Options(string root, long? reserved = null) =>
-        new() { Central = new BackupCentralStorageSettings { RootDirectory = root, ReservedFreeBytes = reserved } };
+    private static BackupStorageOptions Options() => new();
+
+    private static CentralAreaRoot Area(string root, long? reserved = null) => new(root, root, reserved);
+
+    private static Func<IReadOnlyList<CentralAreaRoot>> Areas(params CentralAreaRoot[] areas) => () => areas;
 
     private static CentralStorageProvider Provider(string root) =>
         new(new CentralStorageOptions(root, "scope"));
@@ -38,7 +41,7 @@ public sealed class CentralStorageCapacityTests : IDisposable
     public void SingleRootReportsDisplayAndAllocatableCapacitySeparately()
     {
         var root = Subdirectory("single");
-        var client = new CentralStorageCapacityClient(Options(root, reserved: 100), queryCapacity: _ => (1000, 400, 600));
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ => (1000, 400, 600), areas: Areas(Area(root, 100)));
 
         var volume = Assert.Single(client.ProbeVolumes());
 
@@ -50,13 +53,6 @@ public sealed class CentralStorageCapacityTests : IDisposable
         Assert.Equal(500, volume.AllocatableBytes);
         Assert.True(volume.UploadsAccepted);
 
-        var legacy = client.ProbeVolume();
-        Assert.True(legacy.Configured);
-        Assert.Equal(1000, legacy.TotalBytes);
-        Assert.Equal(400, legacy.UsedBytes);
-        Assert.Equal(600, legacy.FreeBytes);
-        Assert.Equal(100, legacy.ReservedFreeBytes);
-        Assert.True(legacy.UploadsAccepted);
     }
 
     [Fact]
@@ -65,13 +61,9 @@ public sealed class CentralStorageCapacityTests : IDisposable
         var first = Subdirectory("first");
         var second = Subdirectory("second");
         var client = new CentralStorageCapacityClient(
-            Options(first),
+            Options(),
             queryCapacity: _ => (1000, 0, 500),
-            areas: () =>
-            [
-                new CentralAreaRoot("first", first, 100),
-                new CentralAreaRoot("second", second, 100)
-            ]);
+            areas: Areas(new CentralAreaRoot("first", first, 100), new CentralAreaRoot("second", second, 100)));
 
         var volume = Assert.Single(client.ProbeVolumes());
         Assert.True(volume.Shared);
@@ -96,13 +88,9 @@ public sealed class CentralStorageCapacityTests : IDisposable
         var first = Subdirectory("volume-a");
         var second = Subdirectory("volume-b");
         var client = new CentralStorageCapacityClient(
-            Options(first),
+            Options(),
             queryCapacity: _ => (1000, 0, 500),
-            areas: () =>
-            [
-                new CentralAreaRoot("first", first, 100),
-                new CentralAreaRoot("second", second, 100)
-            ],
+            areas: Areas(new CentralAreaRoot("first", first, 100), new CentralAreaRoot("second", second, 100)),
             volumeIdentity: root => root == first ? "volume-a" : "volume-b");
 
         var volumes = client.ProbeVolumes();
@@ -120,7 +108,7 @@ public sealed class CentralStorageCapacityTests : IDisposable
     public void ReservationIsConsumedAsBytesAreWrittenAndReleasedWhenTheUploadEnds()
     {
         var root = Subdirectory("streamed");
-        var client = new CentralStorageCapacityClient(Options(root, reserved: 100), queryCapacity: _ => (1000, 0, 500));
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ => (1000, 0, 500), areas: Areas(Area(root, 100)));
 
         Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(root), 300, out var lease));
         Assert.Equal(100, Assert.Single(client.ProbeVolumes()).AllocatableBytes);
@@ -154,7 +142,7 @@ public sealed class CentralStorageCapacityTests : IDisposable
     public void AreaStatusMatchesTheThresholdBoundaries(long used, string expected)
     {
         var root = Subdirectory("threshold-" + used);
-        var client = new CentralStorageCapacityClient(Options(root), queryCapacity: _ => (1000, used, 1000 - used));
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ => (1000, used, 1000 - used), areas: Areas(Area(root)));
 
         var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
 
@@ -167,7 +155,7 @@ public sealed class CentralStorageCapacityTests : IDisposable
     public void AFullAreaStaysAvailableWithAnOutOfSpaceDiagnostic()
     {
         var root = Subdirectory("full");
-        var client = new CentralStorageCapacityClient(Options(root), queryCapacity: _ => (1000, 1000, 0));
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ => (1000, 1000, 0), areas: Areas(Area(root)));
 
         var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
 
@@ -182,11 +170,11 @@ public sealed class CentralStorageCapacityTests : IDisposable
     {
         var root = Subdirectory("live");
         var calls = 0;
-        var client = new CentralStorageCapacityClient(Options(root), queryCapacity: _ =>
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ =>
         {
             calls++;
             return (1000, calls, 1000 - calls);
-        });
+        }, areas: Areas(Area(root)));
 
         Assert.Equal(1, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UsedBytes);
         Assert.Equal(2, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UsedBytes);
@@ -201,9 +189,9 @@ public sealed class CentralStorageCapacityTests : IDisposable
     {
         var root = Subdirectory("mount-" + (source ?? "unknown").Replace('/', '_'));
         var client = new CentralStorageCapacityClient(
-            Options(root),
+            Options(),
             queryCapacity: _ => (1000, 0, 1000),
-            areas: () => [new CentralAreaRoot("area", root, MountCheckRequired: true, MountSource: "expected")],
+            areas: Areas(new CentralAreaRoot("area", root, MountCheckRequired: true, MountSource: "expected")),
             mountIdentity: _ => source is null ? null : source == "/" ? new MountIdentity("/", "device", "/") : new MountIdentity(root, "device", source));
 
         var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
@@ -219,9 +207,9 @@ public sealed class CentralStorageCapacityTests : IDisposable
     {
         var root = Subdirectory("mount-match");
         var client = new CentralStorageCapacityClient(
-            Options(root),
+            Options(),
             queryCapacity: _ => (1000, 0, 1000),
-            areas: () => [new CentralAreaRoot("area", root, MountCheckRequired: true, MountSource: "expected")],
+            areas: Areas(new CentralAreaRoot("area", root, MountCheckRequired: true, MountSource: "expected")),
             mountIdentity: _ => new MountIdentity(root, "device", "expected"));
 
         var area = Assert.Single(Assert.Single(client.ProbeVolumes()).Areas);
@@ -235,7 +223,7 @@ public sealed class CentralStorageCapacityTests : IDisposable
     {
         var root = Subdirectory("states");
         var client = new CentralStorageCapacityClient(
-            Options(root), queryCapacity: _ => (1000, 0, 1000), areas: () => [new CentralAreaRoot("area", root)]);
+            Options(), queryCapacity: _ => (1000, 0, 1000), areas: Areas(new CentralAreaRoot("area", root)));
 
         Directory.Delete(root);
         Assert.Equal(StorageAreaUnavailableReason.RootMissing, Assert.Single(Assert.Single(client.ProbeVolumes()).Areas).UnavailableReason);
@@ -275,16 +263,14 @@ public sealed class CentralStorageCapacityTests : IDisposable
     }
 
     [Fact]
-    public async Task TenantCapacityFollowsTheBoundAreaRootOverTheOldRoot()
+    public async Task TenantCapacityFollowsTheBoundAreaRoot()
     {
-        var oldRoot = Subdirectory("old");
         var areaRoot = Subdirectory("area");
         var tenant = TenantId.New();
         var options = new BackupStorageOptions
         {
             Central = new BackupCentralStorageSettings
             {
-                RootDirectory = oldRoot,
                 TenantScopes = new Dictionary<string, string> { [tenant.Value.ToString()] = "scope" }
             }
         };

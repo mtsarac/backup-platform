@@ -42,6 +42,12 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
     }
 
+    private sealed class UnboundStorage : IBackupStorageResolver
+    {
+        public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) => null;
+        public IReadOnlyList<BackupManagedStorage> ManagedStorages => [];
+    }
+
     private sealed class OffsetClock(TimeSpan offset) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + offset;
@@ -82,14 +88,14 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var scenario = await BackupApiScenario.CreateAsync(fixture, kestrel: kestrel, clock: clock, configureServices: services =>
         {
             services.RemoveAll<IBackupStorageResolver>();
-            services.AddSingleton<IBackupStorageResolver>(new TenantCentral(root));
+            services.AddSingleton<IBackupStorageResolver>(bound ? new TenantCentral(root) : new UnboundStorage());
         });
         await using (var db = fixture.CreatePlatformContext())
         {
@@ -861,5 +867,16 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task An_unbound_workspace_is_refused_with_storage_unavailable()
+    {
+        await using var a = await ArrangeAsync(bound: false);
+
+        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), a.NewKey());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("storage_unavailable", AgentWorld.ReadJson(response).GetProperty("error").GetString());
     }
 }

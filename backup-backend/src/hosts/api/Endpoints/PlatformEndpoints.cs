@@ -133,9 +133,13 @@ public static class PlatformEndpoints
         try
         {
             var change = await service.CreateTenantAsync(request?.Name, currentUser.UserId!, cancellationToken);
-            return change.Outcome == PlatformChangeOutcome.TenantNameTaken
-                ? Results.Conflict(new { error = "tenant_name_taken" })
-                : Results.Json(ToResponse(change.Value!), statusCode: StatusCodes.Status201Created);
+            return change.Outcome switch
+            {
+                PlatformChangeOutcome.TenantNameTaken => Results.Conflict(new { error = "tenant_name_taken" }),
+                PlatformChangeOutcome.StorageAreaUnavailable => Results.Conflict(new { error = "storage_area_unavailable" }),
+                PlatformChangeOutcome.AreaDisabled => Results.Conflict(new { error = "area_disabled" }),
+                _ => Results.Json(ToResponse(change.Value!), statusCode: StatusCodes.Status201Created)
+            };
         }
         catch (InvalidPlatformRequestException exception)
         {

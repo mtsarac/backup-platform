@@ -1,6 +1,6 @@
 // Idempotent seed through the real HTTP API (see api.ts). Writes e2e/.state.json.
 import { writeFileSync } from 'node:fs'
-import { Api, ensureTenant, ensureTenantUser, ensureUnlimitedPlan, enableAgentEnrollment } from './api'
+import { Api, ensureStorageArea, ensureTenant, ensureTenantUser, ensureUnlimitedPlan, enableAgentEnrollment } from './api'
 import type { Account, State } from './state'
 
 const host = process.env.PUBLIC_HOST ?? '192.168.122.1'
@@ -11,6 +11,7 @@ const admin: Account = { login: process.env.BOOTSTRAP_ADMIN_LOGIN ?? 'admin', pa
 const TENANT = 'E2E Tenant'
 
 const platform = await Api.signIn(admin)
+await ensureStorageArea(platform, 'E2E Central', process.env.E2E_CENTRAL_ROOT ?? '/central-share/central')
 const tenantId = await ensureTenant(platform, TENANT)
 const userAdmin: Account = { login: 'e2e.useradmin', password: pw }
 const userId = await ensureTenantUser(platform, [tenantId], userAdmin, { displayName: 'E2E User Admin' })

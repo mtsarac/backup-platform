@@ -4469,6 +4469,75 @@
         }
       }
     },
+    "/api/platform/storage/areas/{areaId}/workspaces/assign-unbound": {
+      "post": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "areaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaAssignmentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/storage/areas/{areaId}/workspaces/{workspaceId}": {
+      "put": {
+        "tags": [
+          "PlatformStorageAreaEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "areaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAreaAssignmentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -15161,67 +15230,6 @@
           }
         }
       },
-      "CentralVolumeCapacity": {
-        "required": [
-          "configured",
-          "status",
-          "totalBytes",
-          "usedBytes",
-          "freeBytes",
-          "reservedFreeBytes",
-          "uploadsAccepted",
-          "reportedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "configured": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "string"
-          },
-          "totalBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
-          "usedBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
-          "freeBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
-          "reservedFreeBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
-          "uploadsAccepted": {
-            "type": "boolean"
-          },
-          "reportedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "backupBytes": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
-          }
-        }
-      },
       "CertificateEnrollmentRequest": {
         "required": [
           "signingRequestPem"
@@ -21730,6 +21738,18 @@
           }
         }
       },
+      "StorageAreaAssignmentResponse": {
+        "required": [
+          "assignedWorkspaces"
+        ],
+        "type": "object",
+        "properties": {
+          "assignedWorkspaces": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "StorageAreaCapacityView": {
         "required": [
           "totalBytes",
@@ -22600,8 +22620,7 @@
           "totalCount",
           "page",
           "pageSize",
-          "soldBytes",
-          "centralCapacity"
+          "soldBytes"
         ],
         "type": "object",
         "properties": {
@@ -22626,9 +22645,6 @@
           "soldBytes": {
             "type": "integer",
             "format": "int64"
-          },
-          "centralCapacity": {
-            "$ref": "#/components/schemas/CentralVolumeCapacity"
           }
         }
       },

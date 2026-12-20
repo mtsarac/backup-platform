@@ -16,6 +16,7 @@ public sealed class SubscriptionAdministrationIntegrationTests(PostgreSqlFixture
     public async Task ANewTenantExistsWithoutASubscriptionAndOneCanBeAssignedAfterwards()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
+        await world.SeedStorageAreaAsync();
         var account = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(account);
 

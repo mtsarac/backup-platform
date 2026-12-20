@@ -50,7 +50,7 @@ public sealed class PasswordPolicy735Tests
         public Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
-        public Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
+        public Task<PlatformChange<PlatformTenantItem>> CreateTenantAsync(string name, Guid storageAreaId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformChange<PlatformTenantItem>> RenameTenantAsync(TenantId tenantId, string name, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<PlatformChangeOutcome> RequestTenantDeletionAsync(TenantId tenantId, string? confirmation, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotImplementedException();
         public Task<bool> IsTenantDeletingAsync(TenantId tenantId, CancellationToken cancellationToken) => throw new NotImplementedException();
@@ -81,10 +81,16 @@ public sealed class PasswordPolicy735Tests
         public Task<PagedResult<PlatformAuditItem>> ListAuditAsync(TenantId? tenantId, ListQuery query, CancellationToken cancellationToken) => throw new NotImplementedException();
     }
 
+    private sealed class NoPlacement : IWorkspacePlacement
+    {
+        public Task<WorkspacePlacementResult> PlaceAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new WorkspacePlacementResult(WorkspacePlacementOutcome.NoArea));
+    }
+
     private static (PlatformAdministrationService Service, FakeStore Store) Sut()
     {
         var store = new FakeStore();
-        var service = new PlatformAdministrationService(store, new PasswordHashService(), new FakeTimeProvider());
+        var service = new PlatformAdministrationService(store, new NoPlacement(), new PasswordHashService(), new FakeTimeProvider());
         return (service, store);
     }
 

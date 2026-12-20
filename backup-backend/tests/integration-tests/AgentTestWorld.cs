@@ -15,6 +15,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -251,6 +252,18 @@ internal sealed class AgentWorld : IAsyncDisposable
             new { loginIdentifier = account.Identifier, password = account.Password });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         return session;
+    }
+
+    public async Task<Guid> SeedStorageAreaAsync(string? root = null, bool enabled = true)
+    {
+        root ??= Directory.CreateTempSubdirectory("bp-area-").FullName;
+        await using var context = Database.CreatePlatformContext();
+        var now = Clock.GetUtcNow();
+        var area = new StorageArea(Guid.NewGuid(), "Area " + Guid.NewGuid().ToString("N"), root, "device:test", null, enabled, false, null, now);
+        context.StorageAreas.Add(area);
+        await context.SaveChangesAsync();
+        await Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>().RefreshAsync(CancellationToken.None);
+        return area.Id;
     }
 
     public async Task<TenantSetup> CreateTenantAsync(bool enrollmentEnabled = true)

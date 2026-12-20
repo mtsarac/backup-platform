@@ -35,7 +35,6 @@ public sealed class StorageAreaWorkspaceResolverTests : IDisposable
         {
             Central = new BackupCentralStorageSettings
             {
-                RootDirectory = "/old/root",
                 TenantScopes = new Dictionary<string, string> { [tenant.ToString()] = scope }
             }
         };
