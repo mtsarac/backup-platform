@@ -8,6 +8,7 @@ using BackupPlatform.Api.Downloads;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Contracts.Downloads;
@@ -171,8 +172,11 @@ public static class AgentEndpoints
         string? cursor, ICurrentAgent currentAgent, AgentConnectivityService service, BackupOrchestrator backups,
         AgentReplicaDeletionService deletions, ReplicaRepairService repairs, RestoreService restores, AgentDownloadSource downloads, ILogger<AgentDownloadSource> logger,
         BackupPlatform.Api.Backups.AgentCapacityProbeService capacity, BackupPlatform.Api.Backups.FileBrowseStore browses, HttpContext httpContext,
-        CancellationToken cancellationToken)
+        IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(currentAgent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null)
+            return Error(StatusCodes.Status409Conflict, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var poll = await service.PollAsync(currentAgent.Identity!, cursor, cancellationToken);
         if (poll is null)
         {

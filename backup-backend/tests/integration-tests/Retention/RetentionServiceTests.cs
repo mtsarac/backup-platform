@@ -32,7 +32,7 @@ public sealed class RetentionServiceTests
             var clock = new MutableClock(A);
             var logger = new CapturedLogger();
             var service = new BackupRetentionService(world.Store(), world.Resolver, new BackupRetentionOptions(),
-                new BackupNodeIdentity("node-a"), clock, logger);
+                new BackupNodeIdentity("node-a"), clock, new OpenWorkspaceGate(), logger);
             await CycleAsync(service, clock, A + TimeSpan.FromHours(2));
             world.Storage.FailNextDelete(storageException
                 ? new StorageException(StorageFailureKind.Unexpected, secret)

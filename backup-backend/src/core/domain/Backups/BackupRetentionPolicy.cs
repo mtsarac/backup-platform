@@ -46,6 +46,7 @@ public static class BackupDeleteFailureCodes
     public const string Unexpected = "unexpected";
     public const string AgentUnavailable = "agent_unavailable";
     public const string AgentRevoked = "agent_revoked";
+    public const string StorageMoving = "storage_moving";
 
     public static bool NeedsOperator(string code) => code is StorageNotConfigured or DeleteNotSupported or InvalidLocation or AccessDenied or NetworkDenied or HostKeyMismatch;
 }

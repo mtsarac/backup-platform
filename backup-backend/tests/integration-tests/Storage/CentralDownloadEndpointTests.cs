@@ -12,6 +12,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Central;
 using Microsoft.Extensions.DependencyInjection;
@@ -235,5 +236,32 @@ public sealed class CentralDownloadEndpointTests(PostgreSqlFixture fixture) : IC
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("storage_unavailable", ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_fenced_workspace_refuses_the_central_read_with_storage_moving()
+    {
+        await using var a = await ArrangeAsync();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.WorkspaceFences.Add(new WorkspaceFence(new TenantId(a.Scenario.TenantId), DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var operation in new[] { "metadata", "content" })
+        {
+            using var response = await a.Scenario.World.Anonymous.SendAsync(Get(a, operation));
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("storage_moving", ErrorOf(response));
+        }
+
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.WorkspaceFences.RemoveRange(db.WorkspaceFences);
+            await db.SaveChangesAsync();
+        }
+
+        using var restored = await a.Scenario.World.Anonymous.SendAsync(Get(a, "metadata"));
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
     }
 }

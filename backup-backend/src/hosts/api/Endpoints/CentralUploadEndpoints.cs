@@ -4,6 +4,7 @@ using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Infrastructure.ManagedService;
@@ -42,7 +43,8 @@ public static class CentralUploadEndpoints
     }
 
     private static async Task<IResult> GetStatusAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
-        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics, CancellationToken cancellationToken)
+        IBackupStorageResolver storages, CentralUploadSessionStore sessions, BackupRetentionOptions retention, PlatformMetrics metrics,
+        IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
@@ -53,6 +55,8 @@ public static class CentralUploadEndpoints
         var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
             return Refuse(metrics, "lease_conflict", "The attempt lease is invalid.");
+        await using var operation = await gate.TryEnterAsync(tenant, cancellationToken);
+        if (operation is null) return Refuse(metrics, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var storage = storages.Resolve(tenant, "central", "central");
         if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
         var command = new BackupLeaseCommand(tenant, agent.Identity.AgentId, attemptId, lease, now);
@@ -75,7 +79,7 @@ public static class CentralUploadEndpoints
 
     private static async Task<IResult> UploadAsync(Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore runs,
         IBackupStorageResolver storages, CentralStorageCapacityClient capacity, CentralUploadSessionStore sessions, CentralUploadFaults faults, BackupRetentionOptions retention,
-        PlatformMetrics metrics, CancellationToken cancellationToken)
+        PlatformMetrics metrics, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
         if (!Guid.TryParse(request.Headers[TaskStorageProtocol.LeaseHeader], out var lease) || lease == Guid.Empty
@@ -106,6 +110,8 @@ public static class CentralUploadEndpoints
         var claim = await runs.GetAttemptAsync(tenant, agent.Identity.AgentId, attemptId, cancellationToken);
         if (claim is null || claim.Run.CurrentAttempt.Id != attemptId || !claim.Attempt.HasLease(lease, now))
             return Refuse(metrics, "lease_conflict", "The attempt lease is invalid.");
+        await using var operation = await gate.TryEnterAsync(tenant, cancellationToken);
+        if (operation is null) return Refuse(metrics, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage);
         var storage = storages.Resolve(tenant, "central", "central");
         if (storage is null) return Refuse(metrics, CentralUploadErrors.Unavailable, "Central storage is not available for this tenant.", StatusCodes.Status503ServiceUnavailable);
 

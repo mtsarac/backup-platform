@@ -2,6 +2,7 @@ using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.SecretProviders.Abstractions;
@@ -42,8 +43,10 @@ public static class BackupTaskEndpoints
     }
 
     private static async Task<IResult> StartAsync(Guid attemptId, BackupTaskStartRequest request, ICurrentAgent agent,
-        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, CancellationToken cancellationToken)
+        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(agent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null) return StorageMoving();
         if (request.LeaseToken == Guid.Empty || !Bounded(request.SoftwareVersion) || !Bounded(request.ProtocolVersion) || !Bounded(request.Platform)) return Invalid();
         var command = service.Command(agent.Identity!, attemptId, request.LeaseToken) with
         {
@@ -60,8 +63,10 @@ public static class BackupTaskEndpoints
     }
 
     private static async Task<IResult> RenewAsync(Guid attemptId, BackupTaskLeaseRequest request, ICurrentAgent agent,
-        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, CancellationToken cancellationToken)
+        BackupOrchestrator service, IBackupRunPlatformStore store, UploadBandwidthService bandwidth, IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(agent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null) return StorageMoving();
         if (request.LeaseToken == Guid.Empty) return Invalid();
         var command = service.Command(agent.Identity!, attemptId, request.LeaseToken);
         var lease = await store.RenewLeaseAsync(command, BackupOrchestrator.LeaseDuration, cancellationToken);
@@ -145,6 +150,8 @@ public static class BackupTaskEndpoints
 
     private static bool Bounded(string? value) => value is { Length: > 0 and <= 64 } && !value.Any(char.IsControl);
     internal static IResult Invalid() => Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Invalid task request." });
+    internal static IResult StorageMoving() =>
+        Results.Conflict(new AgentApiError { Error = WorkspaceFenceRefusal.StorageMoving, Message = WorkspaceFenceRefusal.StorageMovingMessage });
     internal static IResult Mutation(BackupMutationResult result) => result switch
     {
         BackupMutationResult.Accepted => Results.NoContent(),
