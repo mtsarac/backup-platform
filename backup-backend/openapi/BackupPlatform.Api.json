@@ -12748,6 +12748,135 @@
           }
         }
       },
+      "BackupChainMetadata": {
+        "type": "object",
+        "properties": {
+          "backupType": {
+            "type": "string"
+          },
+          "firstLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "anchorBaseLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "differentialBaseLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "databaseFamilyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "recoveryForkId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "forkPointLsn": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "backupFinishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastValidRestoreTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recoveryModel": {
+            "type": "string"
+          },
+          "hasBulkLoggedData": {
+            "type": "boolean"
+          },
+          "isCopyOnly": {
+            "type": "boolean"
+          },
+          "databaseName": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupChainView": {
+        "required": [
+          "id",
+          "admissionState",
+          "anchorArtifactId",
+          "databaseName",
+          "databaseFamilyId",
+          "createdAt",
+          "closedAt",
+          "lastMemberAt",
+          "brokenReason"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "admissionState": {
+            "type": "string"
+          },
+          "anchorArtifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "databaseName": {
+            "type": "string"
+          },
+          "databaseFamilyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastMemberAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "brokenReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BackupDeletionPauseRequest": {
         "type": "object",
         "properties": {
@@ -13305,6 +13434,16 @@
           "agentRevoked": {
             "type": "boolean",
             "default": false
+          },
+          "chain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupChainView"
+              }
+            ]
           }
         }
       },
@@ -14521,6 +14660,16 @@
             "items": {
               "$ref": "#/components/schemas/BackupTaskArtifactRecipient"
             }
+          },
+          "chain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupChainMetadata"
+              }
+            ]
           }
         }
       },

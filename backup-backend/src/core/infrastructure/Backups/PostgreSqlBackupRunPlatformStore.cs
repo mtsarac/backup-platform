@@ -203,7 +203,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                     artifact.ChecksumAlgorithm, artifact.CreatedAt, artifact.SourceMetadataJson, artifact.AppliedOptionsJson,
                     artifact.Replicas.Select(replica => new BackupReplicaResult(replica.StorageProvider, replica.StorageTarget, replica.Key, replica.SizeBytes,
                         replica.Checksum, replica.ChecksumAlgorithm, replica.VerificationState, replica.VerificationMethod, replica.CreatedAt, replica.VerifiedAt,
-                        replica.StorageConnectionId)).ToArray(), artifact.Format, artifact.EncryptionKeyId, artifact.EncryptionKeyVersion, artifact.EncryptionWrappedDekBase64, artifact.EncryptionRecipientsJson)).ToArray();
+                        replica.StorageConnectionId)).ToArray(), artifact.Format, artifact.EncryptionKeyId, artifact.EncryptionKeyVersion, artifact.EncryptionWrappedDekBase64, artifact.EncryptionRecipientsJson, ToContractChain(artifact.ChainMetadata))).ToArray();
                 if (!run.CurrentAttempt.IsTerminal && pending.Length > 0 && run.CurrentAttempt.HasLease(command.LeaseToken, command.Now))
                 {
                     context.BackupReplicas.RemoveRange(pending.SelectMany(artifact => artifact.Replicas));
@@ -331,6 +331,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         }
         catch (InvalidOperationException) { return BackupMutationResult.Conflict; }
         catch (ArgumentException) { return BackupMutationResult.Conflict; }
+        await PublishChainAsync(context, run, wasTerminal, command.Now, cancellationToken);
         if (!run.IsTerminal && run.Status is BackupStatus.RetryPending or BackupStatus.Paused)
         {
             var job = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == run.TenantId && job.Id == run.JobId).Select(job => new { job.Enabled, job.ArchivedAt }).SingleOrDefaultAsync(cancellationToken);
@@ -383,6 +384,45 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             logger.LogError(exception, "Size anomaly evaluation failed for backup run {RunId}; the run completes without an anomaly verdict.", run.Id);
         }
     }
+    private static async Task PublishChainAsync(PlatformDbContext context, BackupRun run, bool wasTerminal, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (wasTerminal || run.Status != BackupStatus.Succeeded || run.BackupType != BackupTypes.Full) return;
+        if (run.Configuration.Files is not null || run.Configuration.Engine != DatabaseEngines.MsSql) return;
+        var artifact = context.ChangeTracker.Entries<BackupArtifact>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity).SingleOrDefault();
+        if (artifact?.ChainMetadata is not { } metadata || metadata.IsCopyOnly || metadata.BackupType != BackupTypes.Full) return;
+        if (metadata.DatabaseFamilyId is not { } family) throw new InvalidOperationException("A chain anchor needs a database family identifier.");
+        var active = await context.BackupChains.Where(chain => chain.TenantId == run.TenantId && chain.JobId == run.JobId
+            && chain.DatabaseName == metadata.DatabaseName && chain.AdmissionState == BackupChainAdmissionState.Active)
+            .OrderByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id).ToListAsync(cancellationToken);
+        foreach (var chain in active) chain.Close(now);
+        var created = new BackupChain(Guid.NewGuid(), run.TenantId, run.JobId, run.AgentId, metadata.DatabaseName, family, artifact.Id, metadata.BackupFinishedAt);
+        context.BackupChains.Add(created);
+        artifact.AttachToChain(created.Id);
+    }
+
+    private static BackupPlatform.Domain.Backups.BackupChainMetadata? ToDomainChain(BackupPlatform.Contracts.Backups.BackupChainMetadata? chain) =>
+        chain is null ? null : new BackupPlatform.Domain.Backups.BackupChainMetadata(chain.BackupType, chain.FirstLsn, chain.LastLsn, chain.AnchorBaseLsn, chain.DifferentialBaseLsn,
+            chain.DatabaseFamilyId, chain.RecoveryForkId, chain.ForkPointLsn, chain.BackupFinishedAt, chain.LastValidRestoreTime, chain.RecoveryModel,
+            chain.HasBulkLoggedData, chain.IsCopyOnly, chain.DatabaseName);
+
+    private static BackupPlatform.Contracts.Backups.BackupChainMetadata? ToContractChain(BackupPlatform.Domain.Backups.BackupChainMetadata? chain) =>
+        chain is null ? null : new BackupPlatform.Contracts.Backups.BackupChainMetadata
+        {
+            BackupType = chain.BackupType,
+            FirstLsn = chain.FirstLsn,
+            LastLsn = chain.LastLsn,
+            AnchorBaseLsn = chain.AnchorBaseLsn,
+            DifferentialBaseLsn = chain.DifferentialBaseLsn,
+            DatabaseFamilyId = chain.DatabaseFamilyId,
+            RecoveryForkId = chain.RecoveryForkId,
+            ForkPointLsn = chain.ForkPointLsn,
+            BackupFinishedAt = chain.BackupFinishedAt,
+            LastValidRestoreTime = chain.LastValidRestoreTime,
+            RecoveryModel = chain.RecoveryModel,
+            HasBulkLoggedData = chain.HasBulkLoggedData,
+            IsCopyOnly = chain.IsCopyOnly,
+            DatabaseName = chain.DatabaseName
+        };
     private sealed class CentralUploadEvidence
     {
         public required string FinalKey { get; init; }
@@ -437,7 +477,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         {
             artifact = new BackupArtifact(Guid.NewGuid(), command.TenantId, command.AttemptId, input.SizeBytes,
                 input.SourceChecksum, input.ArtifactChecksum, input.ChecksumAlgorithm, input.CreatedAt, input.SourceMetadataJson, input.AppliedOptionsJson,
-                input.Format, input.EncryptionKeyId, input.EncryptionKeyVersion, input.EncryptionWrappedDekBase64, input.EncryptionRecipientsJson, backupType: run.BackupType);
+                input.Format, input.EncryptionKeyId, input.EncryptionKeyVersion, input.EncryptionWrappedDekBase64, input.EncryptionRecipientsJson, backupType: run.BackupType, chainMetadata: ToDomainChain(input.ChainMetadata));
             foreach (var replica in input.Replicas)
             {
                 var (destination, connection) = Resolve(replica.StorageProvider, replica.StorageConnectionId);
@@ -451,7 +491,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         {
             artifact ??= new BackupArtifact(Guid.NewGuid(), command.TenantId, command.AttemptId, pending.SizeBytes, pending.SourceChecksum,
                 pending.ArtifactChecksum, pending.ChecksumAlgorithm, pending.CreatedAt, pending.SourceMetadataJson, pending.AppliedOptionsJson,
-                pending.Format, pending.EncryptionKeyId, pending.EncryptionKeyVersion, pending.EncryptionWrappedDekBase64, pending.EncryptionRecipientsJson, backupType: run.BackupType);
+                pending.Format, pending.EncryptionKeyId, pending.EncryptionKeyVersion, pending.EncryptionWrappedDekBase64, pending.EncryptionRecipientsJson, backupType: run.BackupType, chainMetadata: ToDomainChain(pending.ChainMetadata));
             foreach (var replica in pending.Replicas)
             {
                 if (artifact.Replicas.Any(r => r.StorageConnectionId == replica.StorageConnectionId) ||

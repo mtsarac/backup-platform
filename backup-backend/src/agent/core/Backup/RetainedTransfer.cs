@@ -7,7 +7,7 @@ public sealed record RetainedUpload(string StorageProvider, Guid DestinationId, 
 
 internal sealed record RetainedTransfer(BackupArtifactInfo Artifact, BackupSourceFile SourceFile, DatabaseBackupSource? Source,
     BackupOptionsOutcome? Options, BackupVerification Verification, DateTimeOffset StartedAt, DateTimeOffset? BackupStartedAt, DateTimeOffset? BackupFinishedAt,
-    IReadOnlyList<RetainedUpload>? Uploads = null)
+    IReadOnlyList<RetainedUpload>? Uploads = null, DatabaseBackupChainMetadata? ChainMetadata = null)
 {
     private static string Manifest(AgentStagingDirectory directory, Guid attemptId) => directory.FilePath($"transfer-{attemptId:N}.json");
     internal bool HasUploads => Uploads is { Count: > 0 };

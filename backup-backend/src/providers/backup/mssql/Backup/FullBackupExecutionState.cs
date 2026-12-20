@@ -17,6 +17,7 @@ internal sealed class FullBackupExecutionState
     public BackupFailure? Failure { get; private set; }
 
     public bool BackupIssued { get; set; }
+    public DatabaseBackupChainMetadata? ChainMetadata { get; set; }
 
     public IReadOnlyList<BackupWarning> Warnings => _warnings;
 
@@ -53,6 +54,7 @@ internal sealed class FullBackupExecutionState
         };
 
         return new FullBackupResult(
-            status, Failure, Source, Options, startedAt, finishedAt, BackupStartedAt, BackupFinishedAt, Failure is null ? StagedFile : null, Verification, _warnings, cleanup);
+            status, Failure, Source, Options, startedAt, finishedAt, BackupStartedAt, BackupFinishedAt, Failure is null ? StagedFile : null, Verification, _warnings, cleanup)
+        { ChainMetadata = Failure is null ? ChainMetadata : null };
     }
 }

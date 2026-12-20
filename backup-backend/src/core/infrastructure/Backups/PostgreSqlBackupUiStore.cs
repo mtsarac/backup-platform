@@ -161,11 +161,17 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
                 LastRun = context.BackupRuns.Where(run => run.TenantId == tenantId && run.JobId == job.Id).OrderByDescending(run => run.CreatedAt).ThenBy(run => run.Id)
                     .Select(run => new { run.Id, run.Status, run.CreatedAt, run.StartedAt, run.CompletedAt, run.TerminalReason, run.CancellationRequestedAt }).FirstOrDefault()
             }).ToListAsync(cancellationToken);
+        var chain = jobId is null ? null : await context.BackupChains.AsNoTracking()
+            .Where(item => item.TenantId == tenantId && item.JobId == jobId && item.AdmissionState == BackupChainAdmissionState.Active)
+            .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
+            .Select(item => new BackupChainView(item.Id, item.AdmissionState.ToString(), item.AnchorArtifactId, item.DatabaseName, item.DatabaseFamilyId,
+                item.CreatedAt, item.ClosedAt, item.LastMemberAt, item.BrokenReason))
+            .FirstOrDefaultAsync(cancellationToken);
         return rows.Select(row =>
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
+            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, Chain = chain, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
 

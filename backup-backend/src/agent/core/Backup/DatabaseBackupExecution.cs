@@ -144,7 +144,8 @@ internal sealed partial class DatabaseBackupExecution
             await PrepareArtifactAsync(cancellationToken).ConfigureAwait(false);
             await HashArtifactAsync(cancellationToken).ConfigureAwait(false);
             _retained = new RetainedTransfer(_artifact!, _sourceFile!, _providerResult?.Source, _providerResult?.Options,
-                _providerResult?.Verification ?? BackupVerification.NotRun, _startedAt, _providerResult?.BackupStartedAt, _providerResult?.BackupFinishedAt);
+                _providerResult?.Verification ?? BackupVerification.NotRun, _startedAt, _providerResult?.BackupStartedAt, _providerResult?.BackupFinishedAt,
+                ChainMetadata: _providerResult?.ChainMetadata);
             _retained.Save(_staging, _request.AttemptId);
         }
         if (_request.QuotaDecisionRequired)
@@ -211,6 +212,7 @@ internal sealed partial class DatabaseBackupExecution
             Artifact = _artifact,
             Destinations = _destinations.ToArray(),
             Warnings = _warnings.ToArray(),
+            ChainMetadata = provider?.ChainMetadata ?? _retained?.ChainMetadata,
             StagingCleanup = _stagingCleanup,
             CleanupFailures = _cleanupFailures.ToArray(),
             Stages = _tracker.Records.ToArray()

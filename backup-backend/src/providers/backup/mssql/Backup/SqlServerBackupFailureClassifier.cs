@@ -26,6 +26,7 @@ public static class SqlServerBackupReasons
     public const string BackupChecksumMismatch = "backup-checksum-mismatch";
     public const string BackupVersionIncompatible = "backup-version-incompatible";
     public const string VerifyFailed = "verify-failed";
+    public const string BackupMetadataUnavailable = "backup-metadata-unavailable";
     public const string UnexpectedError = "unexpected-error";
 }
 

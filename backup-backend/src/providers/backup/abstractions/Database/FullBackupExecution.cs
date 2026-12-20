@@ -370,4 +370,28 @@ public sealed record FullBackupResult
     public IReadOnlyList<BackupWarning> Warnings { get; }
 
     public StagingCleanup Cleanup { get; }
+    public DatabaseBackupChainMetadata? ChainMetadata { get; init; }
+}
+
+public sealed record DatabaseBackupChainMetadata(
+    string BackupType,
+    decimal FirstLsn,
+    decimal LastLsn,
+    decimal? AnchorBaseLsn,
+    decimal? DifferentialBaseLsn,
+    Guid? DatabaseFamilyId,
+    Guid? RecoveryForkId,
+    decimal? ForkPointLsn,
+    DateTimeOffset BackupFinishedAt,
+    DateTimeOffset? LastValidRestoreTime,
+    string RecoveryModel,
+    bool HasBulkLoggedData,
+    bool IsCopyOnly,
+    string DatabaseName);
+
+public static class DatabaseBackupTypeNames
+{
+    public const string Full = "Full";
+    public const string Differential = "Differential";
+    public const string TransactionLog = "TransactionLog";
 }
