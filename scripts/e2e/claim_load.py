@@ -278,6 +278,22 @@ class LockProbe:
         counter = f"a.pid <> pg_backend_pid() AND a.query LIKE '%{options.counter_table}%'"
         counter_wait = f"SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_stat_activity a WHERE {counter} AND a.state = 'active' AND EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND NOT l.granted)"
         counter_hold = f"SELECT coalesce(max(extract(epoch from now()-a.query_start)*1000),0) FROM pg_stat_activity a WHERE {counter} AND a.state IN ('active','idle in transaction') AND EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND l.granted AND l.locktype IN ('tuple','transactionid'))"
+        counter_mismatch = (
+            'SELECT count(*) FROM ('
+            'SELECT c."Scope", c."TenantId", c."AgentId" FROM "backup_capacity_counters" c '
+            'LEFT JOIN ('
+            'SELECT \'global\' "Scope", \'00000000-0000-0000-0000-000000000000\'::uuid "TenantId", \'00000000-0000-0000-0000-000000000000\'::uuid "AgentId", count(*) n FROM "backup_capacity_reservations" '
+            'UNION ALL SELECT \'tenant\', "TenantId", \'00000000-0000-0000-0000-000000000000\', count(*) FROM "backup_capacity_reservations" GROUP BY 2 '
+            'UNION ALL SELECT \'agent\', "TenantId", "AgentId", count(*) FROM "backup_capacity_reservations" GROUP BY 2, 3) a '
+            'ON a."Scope" = c."Scope" AND a."TenantId" = c."TenantId" AND a."AgentId" = c."AgentId" '
+            'WHERE c."Held" <> coalesce(a.n, 0) '
+            'UNION ALL '
+            'SELECT a."Scope", a."TenantId", a."AgentId" FROM ('
+            'SELECT \'global\' "Scope", \'00000000-0000-0000-0000-000000000000\'::uuid "TenantId", \'00000000-0000-0000-0000-000000000000\'::uuid "AgentId", count(*) n FROM "backup_capacity_reservations" '
+            'UNION ALL SELECT \'tenant\', "TenantId", \'00000000-0000-0000-0000-000000000000\', count(*) FROM "backup_capacity_reservations" GROUP BY 2 '
+            'UNION ALL SELECT \'agent\', "TenantId", "AgentId", count(*) FROM "backup_capacity_reservations" GROUP BY 2, 3) a '
+            'LEFT JOIN "backup_capacity_counters" c ON a."Scope" = c."Scope" AND a."TenantId" = c."TenantId" AND a."AgentId" = c."AgentId" '
+            'WHERE c."Held" IS NULL) x')
         return ";".join([
             f'SELECT count(*) {live}',
             f'SELECT coalesce(max(c),0) FROM (SELECT count(*) c {live} GROUP BY "TenantId") s',
@@ -288,6 +304,7 @@ class LockProbe:
             f"SELECT count(*) FROM pg_class WHERE relname = '{options.counter_table}'",
             counter_wait,
             counter_hold,
+            counter_mismatch,
         ]) + ";"
 
     def sample(self):
@@ -296,7 +313,7 @@ class LockProbe:
             return {**sample, "advisory_available": False, "advisory_reason": "the database probe is not running",
                     "counter_available": False, "counter_reason": "the database probe is not running", "cap_breach": 0}
         lines = self.query(self.sql())
-        if lines is None or len(lines) != 9:
+        if lines is None or len(lines) != 10:
             reason = "the database probe returned no usable row"
             if self.process.poll() is not None and self.stderr is not None:
                 self.stderr.seek(0)
@@ -304,12 +321,13 @@ class LockProbe:
                 reason += ": " + detail if detail else ""
             return {**sample, "advisory_available": False, "advisory_reason": reason,
                     "counter_available": False, "counter_reason": reason, "cap_breach": 0}
-        live_attempts, tenant_max, agent_max, deadlocks, advisory_wait, advisory_hold, counter_present, counter_wait, counter_hold = (float(value) for value in lines)
+        live_attempts, tenant_max, agent_max, deadlocks, advisory_wait, advisory_hold, counter_present, counter_wait, counter_hold, counter_mismatch = (float(value) for value in lines)
         options = self.options
         breach = max(0, live_attempts - options.global_cap, tenant_max - options.tenant_cap, agent_max - options.agent_cap)
         sample.update(advisory_available=True, advisory_wait_ms=[advisory_wait], advisory_hold_ms=[advisory_hold],
                       counter_available=counter_present > 0, counter_reason="the capacity counter table is not present in this build",
-                      counter_wait_ms=[counter_wait], counter_hold_ms=[counter_hold], cap_breach=breach, deadlocks=deadlocks)
+                      counter_wait_ms=[counter_wait], counter_hold_ms=[counter_hold], counter_mismatch=counter_mismatch,
+                      cap_breach=breach, deadlocks=deadlocks)
         return sample
 
 
@@ -381,7 +399,15 @@ def inputs(options, seeded):
         "caps": {"global": options.global_cap, "tenant": options.tenant_cap, "agent": options.agent_cap},
         "bars": {"p95Ms": options.bar_p95, "p99Ms": options.bar_p99}, "enrollSourcePrefix": options.enroll_source_prefix or None,
         "harnessCommit": options.harness_commit, "measuredCommit": options.measured_commit, "baselineCommit": options.baseline_commit,
+        "admissionCriterion": "counter wait p95 plus counter hold p95 at target is at most the p95 bar",
+        "pairedBaseline": None if options.baseline else baseline_reference(options),
     }
+
+
+def baseline_reference(options):
+    root = Path(__file__).resolve().parents[2]
+    path = Path(options.baseline_report).resolve()
+    return str(path.relative_to(root)) if path.is_relative_to(root) else path.name
 
 
 def environment(options):
@@ -389,29 +415,50 @@ def environment(options):
     return api.BASE + f"; host {os.uname().nodename} {os.uname().machine}, kernel {os.uname().release}{probe}"
 
 
+def baseline_throughput(options):
+    path = Path(options.baseline_report)
+    return report.step_throughput(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 def build_payload(options, seeded, runs, fanout, turnovers):
     return {"scenario": "claim-load", "commit": options.commit, "harnessCommit": options.harness_commit,
             "measuredCommit": options.measured_commit, "baselineCommit": options.baseline_commit,
             "baseline": options.baseline, "barsConfirmed": options.bars_confirmed, "turnover": turnovers,
             "fanoutTenants": [run["fanoutTenants"] for run in fanout], "steps": runs, "fanout": fanout,
+            "pairedBaseline": {} if options.baseline else baseline_throughput(options),
             "inputs": inputs(options, seeded), "environment": environment(options)}
 
 
 def write_record(options, payload):
-    rows = report.criteria(payload)
-    criteria = {
-        "C1": "Drives authenticated protocol agents at 100 tenants and 1,000 agents in steps of 100, 500 and 1,000 with the fixed-total fan-out comparison",
-        "C2": "Seeds eligible and ineligible jobs and exercises saturation and turnover",
-        "C3": "Reports p50, p95 and p99 latency, claims per second, successful, empty and capped polls, advisory lock wait and counter wait and hold time",
-        "C4": "Records cadence, warmup, window, repeats, hardware and cap configuration",
-        "C5": "The baseline is recorded against the identified unmodified claim-path commit before the claim split",
-        "C6": "Both build commits are captured and other workload-affecting changes are held fixed",
-        "C7": "The baseline report is a sanitized Markdown record committed with the harness; raw logs stay local",
-        "C8": "The report carries the commit, date, environment, inputs and criterion results",
-        "C9": "The bars are p95 at most 250 ms and p99 at most 500 ms at target, no errors, deadlocks or cap breach, and throughput at least the paired baseline",
-        "C10": "The harness is not wired into CI",
-        "C11": "The lead confirmed the bars before the baseline run",
-    }
+    if payload["baseline"]:
+        rows = report.criteria(payload)
+        criteria = {
+            "C1": "Drives authenticated protocol agents at 100 tenants and 1,000 agents in steps of 100, 500 and 1,000 with the fixed-total fan-out comparison",
+            "C2": "Seeds eligible and ineligible jobs and exercises saturation and turnover",
+            "C3": "Reports p50, p95 and p99 latency, claims per second, successful, empty and capped polls, advisory lock wait and counter wait and hold time",
+            "C4": "Records cadence, warmup, window, repeats, hardware and cap configuration",
+            "C5": "The baseline is recorded against the identified unmodified claim-path commit before the claim split",
+            "C6": "Both build commits are captured and other workload-affecting changes are held fixed",
+            "C7": "The baseline report is a sanitized Markdown record committed with the harness; raw logs stay local",
+            "C8": "The report carries the commit, date, environment, inputs and criterion results",
+            "C9": "The bars are p95 at most 250 ms and p99 at most 500 ms at target, no errors, deadlocks or cap breach, and throughput at least the paired baseline",
+            "C10": "The harness is not wired into CI",
+            "C11": "The lead confirmed the bars before the baseline run",
+        }
+    else:
+        rows = report.after_criteria(payload, payload.get("pairedBaseline") or {})
+        criteria = {
+            "A1": "The same harness and scenarios run after the change, and the report shape matches the baseline",
+            "A2": "Cross-tenant progress is observed through the protocol under offered load",
+            "A3": "Admission wait and hold time has a declared measurable criterion, and observed values are reported for both runs",
+            "A4": "The confirmed latency bars are met at target",
+            "A5": "Throughput is at least the paired baseline under the same offered load",
+            "A6": "No cap breach, error, deadlock or double release is observed",
+            "A7": "Admission invariants are asserted from committed transitions, not periodic sampling",
+            "A8": "Successful, empty and capped polls are reported separately",
+            "A9": "The report carries the commit, date, environment, inputs and criterion results",
+            "A10": "The after report is committed as a sanitized Markdown record, and raw logs stay local",
+        }
     record = lab_record.begin("Claim path load: baseline" if payload["baseline"] else "Claim path load: after", criteria,
                               payload["environment"], json.dumps(payload["inputs"], sort_keys=True), commit=payload["commit"],
                               constraints="No lab VMs are used by this run; lab VMs, when used, are shut down after the run and never snapshotted.")
@@ -459,7 +506,9 @@ def main():
     parser.add_argument("--baseline-commit", default=None)
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--bars-confirmed", action="store_true")
-    parser.add_argument("--output", default=str(RESULT_DIR / "claim-load-baseline.md"))
+    parser.add_argument("--baseline-report", default=str(RESULT_DIR / "claim-load-baseline.md"),
+                        help="committed baseline record the paired throughput and latency are read from")
+    parser.add_argument("--output", default=None)
     parser.add_argument("--json-output", default=None)
     parser.add_argument("--small", action="store_true", help="a quick smoke workload, not the acceptance run")
     parser.add_argument("--from-json", default=None, help="re-render a record from a saved report instead of running the load")
@@ -477,6 +526,8 @@ def main():
     options.hold_seconds = options.hold
     if options.server:
         api.BASE = options.server
+    if options.output is None:
+        options.output = str(RESULT_DIR / ("claim-load-baseline.md" if options.baseline else "claim-load-after.md"))
     options.commit = options.commit or lab_record.default_commit()
     api.wait_ready(timeout=60)
     seeded, runs, fanout, turnovers = execute(options)

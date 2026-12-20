@@ -1,3 +1,4 @@
+using System.Data.Common;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
@@ -6,6 +7,7 @@ using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
 
@@ -553,6 +555,32 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(sqlState, error.SqlState);
         Assert.Equal(constraint, error.ConstraintName);
     }
+
+    [Fact]
+    public async Task OneClaimUsesABoundedNumberOfDatabaseCommands()
+    {
+        var seed = await SeedAsync();
+        Assert.NotNull((await Store().StartRunAsync(seed.TenantId, seed.JobId, "count", Now, default)).Run);
+        var counter = new CountingInterceptor();
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(counter).Options;
+        var store = new RunStoreFacade(options, AdmitAllBackupAdmission.Instance);
+
+        Assert.NotNull(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
+
+        Assert.True(counter.Commands <= 24, $"one claim executed {counter.Commands} database commands");
+    }
+
+    private sealed class CountingInterceptor : DbCommandInterceptor
+    {
+        public int Commands { get; private set; }
+
+        public override DbCommand CommandCreated(CommandEndEventData eventData, DbCommand command)
+        {
+            Commands++;
+            return command;
+        }
+    }
+
     private async Task<Seed> SeedAsync(PostgreSqlFixture? database = null, bool declareMultiDestination = true)
     {
         var tenantId = TenantId.New();

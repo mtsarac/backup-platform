@@ -63,7 +63,9 @@ internal static class ClaimHeldLeases
     internal static async Task ExpireAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, DateTimeOffset now, Func<double> jitter, CancellationToken cancellationToken)
     {
         var held = await BackupRunQueries.Runs(context).Where(run => run.TenantId == tenantId && run.AgentId == agentId &&
-            (run.Status == BackupStatus.Leased || run.Status == BackupStatus.Running)).ToListAsync(cancellationToken);
+            (run.Status == BackupStatus.Leased || run.Status == BackupStatus.Running) &&
+            run.Attempts.Any(attempt => attempt.Number == run.CurrentAttemptNumber && attempt.LeaseExpiresAt <= now)).ToListAsync(cancellationToken);
+        if (held.Count == 0) return;
         foreach (var run in held)
         {
             var wasTerminal = run.IsTerminal;
@@ -71,7 +73,7 @@ internal static class ClaimHeldLeases
             run.Expire(now, jitter());
             BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, now);
         }
-        await context.SaveChangesAsync(cancellationToken);
+        if (context.ChangeTracker.HasChanges()) await context.SaveChangesAsync(cancellationToken);
     }
 }
 

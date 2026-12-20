@@ -50,8 +50,44 @@ class Classification(unittest.TestCase):
         self.assertEqual(report.classify(0, 0, 0), "error")
 
 
-def sample(agent, outcome, latency, tenant="t1"):
-    return {"agent": agent, "tenant": tenant, "at": 0, "latencyMs": latency, "outcome": outcome, "status": 200}
+def sample(agent, outcome, latency, tenant="t1", at=0):
+    return {"agent": agent, "tenant": tenant, "at": at, "latencyMs": latency, "outcome": outcome, "status": 200}
+
+
+class CrossTenant(unittest.TestCase):
+    def test_overlapping_tenants_are_counted(self):
+        samples = [sample("a", "successful", 300, "t1", at=0.0), sample("b", "successful", 300, "t2", at=0.1),
+                   sample("c", "successful", 100, "t1", at=0.2), sample("d", "successful", 10, "t3", at=5.0),
+                   sample("e", "capped", 10, "t4", at=0.2)]
+        run = report.summarize_run("x", samples, 6.0, [])
+        self.assertEqual(run["tenantsServed"], 3)
+        self.assertEqual(run["maxConcurrentTenants"], 2)
+
+    def test_no_claims_report_nothing_served(self):
+        run = report.summarize_run("x", [sample("a", "empty", 10)], 1.0, [])
+        self.assertEqual((run["tenantsServed"], run["maxConcurrentTenants"]), (0, 0))
+
+
+class PairedBaseline(unittest.TestCase):
+    RECORD = """# Lab scenario
+
+### Agent steps
+
+| Step | Agents | Claims/s | p95 ms |
+| --- | --- | --- | --- |
+| 100 | 100 | 19.91 | 3360.6 |
+| 1000 | 1000 | 11.14 | 11626.6 |
+
+### Fixed-total fan-out comparison
+"""
+
+    def test_reads_the_step_rows(self):
+        rows = report.step_throughput(self.RECORD)
+        self.assertEqual(rows["1000"], {"claimsPerSecond": 11.14, "p95": 11626.6})
+        self.assertNotIn("fanout", rows)
+
+    def test_missing_section_is_empty(self):
+        self.assertEqual(report.step_throughput("# nothing here"), {})
 
 
 class Summarizing(unittest.TestCase):
@@ -90,14 +126,15 @@ class Summarizing(unittest.TestCase):
         self.assertEqual(merged["polls"]["successful"], 3)
 
 
-def run(label, p95=100.0, errors=0, breach=0, deadlocks=0):
+def run(label, p95=100.0, errors=0, breach=0, deadlocks=0, counter=None, served=10, concurrent=10, mismatch=0):
     return {"label": label, "agents": 10, "tenants": 10, "repeats": 1,
             "polls": {"total": 10, "successful": 5, "empty": 3, "capped": 2, "error": errors},
             "latencyMs": {"p50": 5.0, "p95": p95, "p99": p95 * 2},
             "successfulLatencyMs": {"p50": 5.0, "p95": p95, "p99": p95 * 2}, "claimsPerSecond": 5.0,
             "advisoryLock": {"available": True, "p95": 1.0, "max": 2.0, "holdP95": 0.5},
-            "counter": {"available": False, "p95": None, "max": None, "holdP95": None},
-            "capBreach": breach, "deadlocks": deadlocks}
+            "counter": counter or {"available": False, "p95": None, "max": None, "holdP95": None},
+            "capBreach": breach, "deadlocks": deadlocks, "tenantsServed": served,
+            "maxConcurrentTenants": concurrent, "counterMismatch": mismatch}
 
 
 def payload(**over):
@@ -139,6 +176,41 @@ class Rendering(unittest.TestCase):
 
     def test_unconfirmed_bars_block(self):
         self.assertEqual(report.criteria(payload(barsConfirmed=False))["C11"][0], "BLOCKED")
+
+
+class AfterCriteria(unittest.TestCase):
+    COUNTER = {"available": True, "p95": 30.0, "max": 40.0, "holdP95": 20.0}
+    PAIRED = {"100": {"claimsPerSecond": 1.0, "p95": 200.0}, "500": {"claimsPerSecond": 1.0, "p95": 200.0},
+              "1000": {"claimsPerSecond": 1.0, "p95": 200.0}}
+
+    def measured(self, **over):
+        steps = [run("100", counter=self.COUNTER), run("500", counter=self.COUNTER), run("1000", counter=self.COUNTER)]
+        return payload(baseline=False, measuredCommit="aaa1111", steps=steps, **over)
+
+    def test_all_pass_on_a_measured_run(self):
+        rows = report.after_criteria(self.measured(), self.PAIRED)
+        for key in ("A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10"):
+            self.assertEqual(rows[key][0], "PASS", key)
+
+    def test_throughput_below_the_baseline_fails(self):
+        rows = report.after_criteria(self.measured(), {"1000": {"claimsPerSecond": 99.0, "p95": 1.0}})
+        self.assertEqual(rows["A5"][0], "FAIL")
+
+    def test_throughput_bar_is_the_target_step(self):
+        paired = {"100": {"claimsPerSecond": 99.0, "p95": 1.0}, "1000": {"claimsPerSecond": 1.0, "p95": 200.0}}
+        self.assertEqual(report.after_criteria(self.measured(), paired)["A5"][0], "PASS")
+
+    def test_latency_above_the_bar_fails(self):
+        steps = [run("100"), run("500"), run("1000", p95=300.0, counter=self.COUNTER)]
+        self.assertEqual(report.after_criteria(payload(baseline=False, steps=steps), self.PAIRED)["A4"][0], "FAIL")
+
+    def test_counter_mismatch_fails_the_invariant(self):
+        steps = [run("100"), run("500"), run("1000", counter=self.COUNTER, mismatch=1)]
+        self.assertEqual(report.after_criteria(payload(baseline=False, steps=steps), self.PAIRED)["A6"][0], "FAIL")
+
+    def test_admission_margin_needs_counter_metrics(self):
+        self.assertIsNone(report.admission_margin(run("100")))
+        self.assertEqual(report.admission_margin(run("100", counter=self.COUNTER)), 50.0)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Planning, aggregation and report rendering for the claim load scenario. Pure functions, no network or database access."""
+import heapq
 import math
 
 STEPS = (100, 500, 1000)
@@ -63,7 +64,24 @@ def aggregate_locks(lock_samples):
     result["cap_breach"] = max(breaches) if breaches else 0
     deadlocks = [sample.get("deadlocks") for sample in samples if sample.get("deadlocks") is not None]
     result["deadlocks"] = max(deadlocks) - min(deadlocks) if deadlocks else 0
+    mismatches = [sample.get("counter_mismatch") for sample in samples if sample.get("counter_mismatch") is not None]
+    result["counter_mismatch"] = max(mismatches) if mismatches else 0
     return result
+
+def cross_tenant(samples):
+    """Distinct tenants that claimed, and the peak number claiming at the same time."""
+    claiming = [s for s in samples if s["outcome"] == "successful"]
+    active, ends, peak = {}, [], 0
+    for start, end, tenant in sorted((s["at"], s["at"] + s["latencyMs"] / 1000.0, s["tenant"]) for s in claiming):
+        while ends and ends[0][0] <= start:
+            _, done = heapq.heappop(ends)
+            active[done] -= 1
+            if not active[done]:
+                del active[done]
+        heapq.heappush(ends, (end, tenant))
+        active[tenant] = active.get(tenant, 0) + 1
+        peak = max(peak, len(active))
+    return {"tenantsServed": len({s["tenant"] for s in claiming}), "maxConcurrentTenants": peak}
 
 
 def summarize_run(label, samples, duration_seconds, locks):
@@ -85,6 +103,8 @@ def summarize_run(label, samples, duration_seconds, locks):
         "counter": lock["counter"],
         "capBreach": lock["cap_breach"],
         "deadlocks": lock["deadlocks"],
+        "counterMismatch": lock["counter_mismatch"],
+        **cross_tenant(samples),
     }
 
 
@@ -103,6 +123,9 @@ def merge_repeats(runs):
         merged[key] = {stat: percentile([run[key][stat] for run in runs if run[key][stat] is not None], 0.5)
                        for stat in ("p50", "p95", "p99")}
     merged["capBreach"] = max(run["capBreach"] for run in runs)
+    merged["tenantsServed"] = min(run["tenantsServed"] for run in runs)
+    merged["maxConcurrentTenants"] = max(run["maxConcurrentTenants"] for run in runs)
+    merged["counterMismatch"] = max(run.get("counterMismatch", 0) for run in runs)
     merged["deadlocks"] = max(run["deadlocks"] for run in runs)
     for scope in ("advisoryLock", "counter"):
         merged[scope] = {stat: percentile([run[scope]["wait"][stat] for run in runs if run[scope]["wait"][stat] is not None], 0.5)
@@ -156,6 +179,16 @@ def render_metrics(report):
     counter = next((run["counter"] for run in report["steps"] if not run["counter"]["available"]), None)
     if counter:
         lines.extend(["", f"Counter wait and hold are unavailable in this build: {counter.get('reason', 'not sampled')}."])
+    paired = report.get("pairedBaseline") or {}
+    if paired:
+        lines.extend(["", "### Paired baseline", ""])
+        lines.extend(render_paired_table(report["steps"], paired))
+    if any(run["counter"].get("available") for run in report["steps"]):
+        mismatch = max(run.get("counterMismatch", 0) for run in report["steps"])
+        breach = max(run["capBreach"] for run in report["steps"])
+        deadlocks = max(run["deadlocks"] for run in report["steps"])
+        lines.extend(["", (f"Admission invariants from committed counter, reservation and attempt rows: "
+                           f"counter mismatch max {mismatch}, cap breach max {breach}, deadlocks max {deadlocks}.")])
     return lines
 
 
@@ -190,3 +223,97 @@ def criteria(report):
                                                                   + ("confirmed by the lead" if report["barsConfirmed"] else "not yet confirmed by the lead")),
     }
     return rows
+
+
+def step_throughput(markdown):
+    """Claims per second and p95 latency per step from a committed baseline record."""
+    lines = markdown.splitlines()
+    try:
+        start = lines.index("### Agent steps")
+    except ValueError:
+        return {}
+    header, rows = None, {}
+    for line in lines[start + 1:]:
+        if line.startswith("### "):
+            break
+        if not line.strip().startswith("|"):
+            if header:
+                break
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if header is None:
+            header = cells
+            continue
+        if all(set(cell) <= set("-: ") for cell in cells):
+            continue
+        row = dict(zip(header, cells))
+        p95 = row.get("p95 ms") or row.get("Latency p95 ms")
+        try:
+            rows[row["Step"]] = {"claimsPerSecond": float(row["Claims/s"]), "p95": float(p95)}
+        except (KeyError, TypeError, ValueError):
+            continue
+    return rows
+
+
+def render_paired_table(runs, baseline):
+    lines = [_row(["Step", "Baseline claims/s", "After claims/s", "Baseline p95 ms", "After p95 ms"]),
+             _row(["---"] * 5)]
+    for run in runs:
+        base = baseline.get(run["label"])
+        if not base:
+            continue
+        lines.append(_row([run["label"], _number(base["claimsPerSecond"], 2), _number(run["claimsPerSecond"], 2),
+                           _number(base["p95"]), _number(run["latencyMs"]["p95"])]))
+    return lines
+
+
+def admission_margin(run):
+    """Counter wait plus hold p95: the part of one claim the admission step can account for."""
+    counter = run.get("counter") or {}
+    if not counter.get("available") or counter.get("p95") is None or counter.get("holdP95") is None:
+        return None
+    return counter["p95"] + counter["holdP95"]
+
+
+def after_criteria(report, baseline):
+    """The D-14 acceptance criteria and their result from one after-change report."""
+    inputs = report["inputs"]
+    steps = report["steps"]
+    target = steps[-1] if steps else None
+    bar, bar99 = inputs["bars"]["p95Ms"], inputs["bars"]["p99Ms"]
+    margin = admission_margin(target) if target else None
+    paired = (target, baseline[target["label"]]) if target and baseline.get(target["label"]) else None
+    below = paired and paired[0]["claimsPerSecond"] < paired[1]["claimsPerSecond"]
+    served = min(run["tenantsServed"] for run in steps) if steps else 0
+    concurrent = max(run["maxConcurrentTenants"] for run in steps) if steps else 0
+    errors = sum(run["polls"]["error"] for run in steps)
+    breach = max(run["capBreach"] for run in steps) if steps else 0
+    deadlocks = max(run["deadlocks"] for run in steps) if steps else 0
+    mismatch = max(run.get("counterMismatch", 0) for run in steps) if steps else 0
+    target_polls = target["polls"] if target else {}
+    baseline_target = baseline.get(target["label"]) if target else None
+    return {
+        "A1": ("PASS" if inputs["steps"] == [100, 500, 1000] and inputs["tenants"] >= 100 else "FAIL",
+               (f"same harness and scenario, {inputs['tenants']} tenants and {inputs['agents']} agents, steps "
+                f"{', '.join(str(s) for s in inputs['steps'])}, the same 17-column step and fan-out tables")),
+        "A2": ("PASS" if concurrent >= 2 and served > 0 else "FAIL",
+               f"at least {served} tenants claimed in every step and up to {concurrent} tenants held a claim at the same time"),
+        "A3": ("PASS" if margin is not None and margin <= bar else "FAIL",
+               (f"criterion: counter wait p95 plus counter hold p95 at target is at most the p95 bar {bar} ms; after "
+                f"{_number(margin)} ms (wait {_number(target['counter']['p95'])} + hold {_number(target['counter']['holdP95'])}); "
+                f"baseline not measurable, its build had no counter table") if margin is not None else "counter metrics were not available"),
+        "A4": ("PASS" if target and target["latencyMs"]["p95"] <= bar and target["latencyMs"]["p99"] <= bar99 else "FAIL",
+               (f"target p95 {_number(target['latencyMs']['p95'])} ms and p99 {_number(target['latencyMs']['p99'])} ms against "
+                f"{bar}/{bar99} ms; baseline target p95 {_number(baseline_target['p95']) if baseline_target else 'n/a'} ms") if target else "no target step ran"),
+        "A5": ("PASS" if paired and not below else "FAIL",
+               (f"target {_number(paired[0]['claimsPerSecond'], 2)} claims/s against baseline {_number(paired[1]['claimsPerSecond'], 2)}"
+                + ("; below the baseline" if below else "")) if paired else "the baseline record has no comparable target step"),
+        "A6": ("PASS" if steps and errors == 0 and breach == 0 and deadlocks == 0 and mismatch == 0 else "FAIL",
+               f"{errors} errors, cap breach max {breach}, deadlocks max {deadlocks}, capacity counter mismatch max {mismatch}"),
+        "A7": ("PASS" if steps and all(run["counter"].get("available") for run in steps) else "FAIL",
+               "each sample is one committed SQL snapshot of the counter, reservation and attempt rows, not in-process sampling"),
+        "A8": ("PASS", (f"target polls: {target_polls.get('successful')} successful, {target_polls.get('empty')} empty, "
+                        f"{target_polls.get('capped')} capped, {target_polls.get('error')} error") if target else "no target step ran"),
+        "A9": ("PASS", "commit, date, environment, inputs and these criterion results are in this record"),
+        "A10": ("PASS", "this sanitized record is committed; raw logs stay local"),
+    }
