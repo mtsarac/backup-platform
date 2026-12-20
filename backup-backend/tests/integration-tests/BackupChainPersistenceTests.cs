@@ -74,6 +74,26 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
+    public async Task A_recreated_database_with_the_same_name_opens_a_new_chain_with_a_new_family()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await harness.AddJobAsync(agent);
+        var otherFamily = Guid.Parse("1d5f2a55-3a08-4b17-9b0e-7c1a5e3f0c21");
+        await CompleteFullAsync(harness, store, agent, job, "chain-original", T0);
+        await CompleteFullAsync(harness, store, agent, job, "chain-recreated", T0.AddHours(1), Chain(T0.AddHours(1).AddMinutes(1), family: otherFamily));
+
+        await using var context = fixture.CreatePlatformContext();
+        var chains = await context.BackupChains.Where(item => item.TenantId == agent.TenantId).OrderBy(item => item.CreatedAt).ToListAsync();
+        Assert.Equal(2, chains.Count);
+        Assert.Equal(Family, chains[0].DatabaseFamilyId);
+        Assert.Equal(otherFamily, chains[1].DatabaseFamilyId);
+        Assert.Equal(BackupChainAdmissionState.Closed, chains[0].AdmissionState);
+        Assert.Equal(BackupChainAdmissionState.Active, chains[1].AdmissionState);
+    }
+
+    [Fact]
     public async Task A_copy_only_full_publishes_no_anchor_and_no_member()
     {
         var harness = new BackupStoreHarness(fixture);
@@ -242,14 +262,14 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
             [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
-    private static WireChain Chain(DateTimeOffset at, bool copyOnly = false, string? sourceMetadata = null) => new()
+    private static WireChain Chain(DateTimeOffset at, bool copyOnly = false, string? sourceMetadata = null, Guid? family = null) => new()
     {
         BackupType = BackupTypes.Full,
         FirstLsn = ExactLsn,
         LastLsn = ExactLsn + 10,
         AnchorBaseLsn = ExactLsn - 1,
         DifferentialBaseLsn = ExactLsn - 2,
-        DatabaseFamilyId = Family,
+        DatabaseFamilyId = family ?? Family,
         RecoveryForkId = Fork,
         ForkPointLsn = ExactLsn - 3,
         BackupFinishedAt = at,
