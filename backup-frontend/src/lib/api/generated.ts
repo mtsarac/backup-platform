@@ -15319,6 +15319,17 @@ export interface components {
             targetState?: string;
             result?: null | components["schemas"]["RestoreTaskResult"];
         };
+        RestoreTaskPartOutcome: {
+            /** Format: int32 */
+            ordinal: number;
+            /** Format: uuid */
+            artifactId: string;
+            /** Format: uuid */
+            replicaId: string;
+            backupType: string;
+            outcome: string;
+            failureCode?: null | string;
+        };
         RestoreTaskResult: {
             preCheck?: components["schemas"]["RestorePreCheckItemResult"][];
             warnings?: components["schemas"]["RestoreWarningResult"][];
@@ -15340,6 +15351,7 @@ export interface components {
             targetStateNote?: null | string;
             verification?: null | components["schemas"]["RestoreVerificationResult"];
             retainedDatabaseName?: null | string;
+            parts?: components["schemas"]["RestoreTaskPartOutcome"][];
         };
         RestoreVerificationResult: {
             checks?: components["schemas"]["RestorePreCheckItemResult"][];
