@@ -247,6 +247,58 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
             item.TenantId == agent.TenantId && item.FirstLsn <= ExactLsn && item.LastLsn >= ExactLsn));
     }
 
+    [Fact]
+    public async Task A_break_is_stored_with_its_reason_and_the_earlier_member_stays_restorable()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await harness.AddJobAsync(agent);
+        await CompleteFullAsync(harness, store, agent, job, "chain-break", T0);
+
+        Guid chainId;
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+            chain.Break(BackupChainBreakReason.ExternalFull, T0.AddHours(1));
+            await context.SaveChangesAsync();
+            chainId = chain.Id;
+        }
+
+        await using var reloaded = fixture.CreatePlatformContext();
+        var broken = await reloaded.BackupChains.SingleAsync(item => item.Id == chainId);
+        Assert.Equal(BackupChainAdmissionState.Broken, broken.AdmissionState);
+        Assert.Equal("external-full", broken.BrokenReason);
+        Assert.Equal(T0.AddHours(1), broken.ClosedAt);
+        Assert.Single(await reloaded.BackupArtifacts.Where(item => item.ChainId == chainId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_simple_switch_records_no_break_and_a_closed_chain_accepts_no_member()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await harness.AddJobAsync(agent);
+        await CompleteFullAsync(harness, store, agent, job, "chain-simple", T0);
+
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+        var observed = chain.ObserveRecoveryModel("Simple");
+        Assert.Equal(BackupChainAdmissionOutcome.Recorded, observed.Outcome);
+        Assert.Equal(BackupChainAdmissionEvent.SimpleRecoveryModel, observed.Event);
+        Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
+        Assert.Null(chain.BrokenReason);
+
+        chain.Close(T0.AddHours(1));
+        Assert.Throws<InvalidOperationException>(() => chain.RecordMember(T0.AddHours(1)));
+        await context.SaveChangesAsync();
+
+        var closed = await context.BackupChains.AsNoTracking().SingleAsync(item => item.Id == chain.Id);
+        Assert.Equal(BackupChainAdmissionState.Closed, closed.AdmissionState);
+        Assert.Null(closed.BrokenReason);
+    }
+
     private static async Task CompleteFullAsync(BackupStoreHarness harness, RunStoreFacade store, StoreAgent agent, BackupJob job,
         string key, DateTimeOffset at, WireChain? chain = null, string sourceMetadata = "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}")
     {

@@ -38,4 +38,10 @@ public sealed record BackupChainPosition
         if (log.LastLsn <= CoveredThroughLsn) return BackupChainJoinOutcome.NoForwardProgress;
         return log.FirstLsn == CoveredThroughLsn ? BackupChainJoinOutcome.Extended : BackupChainJoinOutcome.Replay;
     }
+
+    public bool IsResetFork(BackupChainMetadata log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        return log.RecoveryForkId != RecoveryForkId && log.ForkPointLsn is { } forkPoint && forkPoint > CoveredThroughLsn;
+    }
 }
