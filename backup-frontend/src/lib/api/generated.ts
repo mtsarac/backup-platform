@@ -13038,6 +13038,48 @@ export interface components {
             /** Format: date-time */
             reportedAt: string;
         };
+        BackupChainMetadata: {
+            backupType?: string;
+            /** Format: double */
+            firstLsn?: number;
+            /** Format: double */
+            lastLsn?: number;
+            /** Format: double */
+            anchorBaseLsn?: null | number;
+            /** Format: double */
+            differentialBaseLsn?: null | number;
+            /** Format: uuid */
+            databaseFamilyId?: null | string;
+            /** Format: uuid */
+            recoveryForkId?: null | string;
+            /** Format: double */
+            forkPointLsn?: null | number;
+            /** Format: date-time */
+            backupFinishedAt?: string;
+            /** Format: date-time */
+            lastValidRestoreTime?: null | string;
+            recoveryModel?: string;
+            hasBulkLoggedData?: boolean;
+            isCopyOnly?: boolean;
+            databaseName?: string;
+        };
+        BackupChainView: {
+            /** Format: uuid */
+            id: string;
+            admissionState: string;
+            /** Format: uuid */
+            anchorArtifactId: string;
+            databaseName: string;
+            /** Format: uuid */
+            databaseFamilyId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: date-time */
+            lastMemberAt: string;
+            brokenReason: null | string;
+        };
         BackupDeletionPauseRequest: {
             paused?: null | boolean;
         };
@@ -13176,6 +13218,7 @@ export interface components {
             archivedAt?: null | string;
             /** @default false */
             agentRevoked: boolean;
+            chain?: null | components["schemas"]["BackupChainView"];
         };
         BackupLastRunView: {
             /** Format: uuid */
@@ -13495,6 +13538,7 @@ export interface components {
             encryptionKeyVersion?: null | number;
             encryptionWrappedDekBase64?: null | string;
             encryptionRecipients?: components["schemas"]["BackupTaskArtifactRecipient"][];
+            chain?: null | components["schemas"]["BackupChainMetadata"];
         };
         BackupTaskArtifactRecipient: {
             type?: string;
