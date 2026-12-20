@@ -79,7 +79,8 @@ public sealed record RestoreBackupHeader(
     bool HasChecksums,
     bool IsCompressed,
     bool IsEncrypted,
-    Guid? FamilyGuid);
+    Guid? FamilyGuid,
+    bool HasBulkLoggedData = false);
 
 public enum RestoreFileKind
 {
@@ -287,24 +288,32 @@ public sealed record RestorePlanResult
     public RestorePlan? Plan { get; }
 }
 
+public sealed record DatabaseRestoreStep(DatabaseServerPath ServerFile, RestoreBackupInspection Inspection, AgentPath? AgentFile = null);
+
 public sealed record DatabaseRestoreRequest
 {
     public static readonly TimeSpan DefaultRestoreTimeout = TimeSpan.FromHours(12);
 
     public DatabaseRestoreRequest(
         string databaseName,
-        DatabaseServerPath serverFile,
+        IReadOnlyList<DatabaseRestoreStep> steps,
         DatabaseRestoreMode mode,
         bool terminateActiveConnections,
-        RestoreBackupInspection inspection,
         RestorePlan plan,
         TimeSpan? restoreTimeout = null,
-        AgentPath? agentFile = null)
+        DateTimeOffset? stopAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
-        ArgumentNullException.ThrowIfNull(serverFile);
-        ArgumentNullException.ThrowIfNull(inspection);
+        ArgumentNullException.ThrowIfNull(steps);
         ArgumentNullException.ThrowIfNull(plan);
+        if (steps.Count == 0 || steps.Any(step => step is null))
+        {
+            throw new ArgumentException("A restore has at least one step.", nameof(steps));
+        }
+        if (steps[0].Inspection.Header.Kind != RestoreBackupKind.Database)
+        {
+            throw new ArgumentException("A restore starts with a full database backup.", nameof(steps));
+        }
         if (!Enum.IsDefined(mode))
         {
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown restore mode.");
@@ -317,24 +326,21 @@ public sealed record DatabaseRestoreRequest
         }
 
         DatabaseName = databaseName;
-        ServerFile = serverFile;
-        AgentFile = agentFile;
+        Steps = steps;
         Mode = mode;
         TerminateActiveConnections = terminateActiveConnections;
-        Inspection = inspection;
         Plan = plan;
         RestoreTimeout = TimeSpan.FromSeconds(Math.Ceiling(timeout.TotalSeconds));
+        StopAt = stopAt;
     }
 
     public string DatabaseName { get; }
-    public DatabaseServerPath ServerFile { get; }
-
-    public AgentPath? AgentFile { get; }
+    public IReadOnlyList<DatabaseRestoreStep> Steps { get; }
     public DatabaseRestoreMode Mode { get; }
     public bool TerminateActiveConnections { get; }
-    public RestoreBackupInspection Inspection { get; }
     public RestorePlan Plan { get; }
     public TimeSpan RestoreTimeout { get; }
+    public DateTimeOffset? StopAt { get; init; }
     public FileRestoreSelection? Files { get; init; }
 }
 
@@ -351,7 +357,8 @@ public sealed record DatabaseRestoreResult
         DateTimeOffset? restoreFinishedAt,
         IReadOnlyList<RestoreFileMapping> fileMappings,
         IEnumerable<BackupWarning> warnings,
-        string? retainedDatabaseName = null)
+        string? retainedDatabaseName = null,
+        IEnumerable<DatabaseRestoreStepOutcome>? stepOutcomes = null)
     {
         if (!Enum.IsDefined(status))
         {
@@ -394,6 +401,7 @@ public sealed record DatabaseRestoreResult
         }
 
         RetainedDatabaseName = retainedDatabaseName;
+        StepOutcomes = stepOutcomes?.ToArray() ?? [];
     }
 
     public DatabaseRestoreStatus Status { get; }
@@ -411,7 +419,11 @@ public sealed record DatabaseRestoreResult
     public IReadOnlyList<BackupWarning> Warnings { get; }
 
     public string? RetainedDatabaseName { get; }
+
+    public IReadOnlyList<DatabaseRestoreStepOutcome> StepOutcomes { get; }
 }
+
+public sealed record DatabaseRestoreStepOutcome(int Ordinal, RestoreBackupKind Kind, string Outcome, string? FailureCode = null);
 
 public static class RestoreReasonCodes
 {

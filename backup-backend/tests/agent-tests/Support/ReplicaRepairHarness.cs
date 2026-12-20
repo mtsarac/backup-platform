@@ -158,7 +158,7 @@ internal sealed class RepairStorage : ITaskStorageProviderFactory
     }
 
     public IStorageProvider CreateBackup(BackupTaskSnapshot task, BackupDestinationContract destination) => throw new NotSupportedException();
-    public IStorageProvider CreateRestore(RestoreTaskSnapshot task) => throw new NotSupportedException();
+    public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part) => throw new NotSupportedException();
 }
 
 internal sealed class MemoryRepairProvider(string providerId, string name, ConcurrentQueue<string> events) : IStorageProvider, IScopedDriveRecordSource

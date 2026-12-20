@@ -19,11 +19,11 @@ public sealed class RestoreTaskRequestFactory(
     public async ValueTask<DatabaseRestorePipelineRequest> CreateAsync(RestoreTaskSnapshot task, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(task);
+        var staging = ValidateAndResolveStaging(task);
         if (task.Purpose is not ("Execution" or "Precheck" or "Verification"))
         {
             throw new RestoreTaskRequestException(RestoreAgentFailureCodes.InvalidConfiguration);
         }
-        var staging = ValidateAndResolveStaging(task);
         var verification = task.Purpose == "Verification";
         if (verification && (task.Mode != "NewDatabase" || !RestoreDatabaseNames.IsVerificationName(task.DatabaseName)))
         {
@@ -31,24 +31,43 @@ public sealed class RestoreTaskRequestFactory(
         }
         var mode = verification ? DatabaseRestoreMode.IsolatedVerification : ParseMode(task.Mode);
 
+        var parts = new List<DatabaseRestorePartRequest>(task.Parts.Count);
+        foreach (var part in task.Parts.OrderBy(part => part.Ordinal))
+        {
+            try
+            {
+                var decryption = part.Source.Format == ArtifactFormats.Bpe2
+                    ? new ArtifactDecryption(new ContentChecksum(ChecksumAlgorithm.Sha256, part.Source.SourceChecksum),
+                        token => artifactKeys!
+                            .UnwrapAsync(task.AttemptId, task.LeaseToken, task.OperationId, token))
+                    : null;
+                if (part.Source.Format == ArtifactFormats.Bpe2 && artifactKeys is null) throw new ArgumentException("Encrypted backups are not supported by this agent.");
+                parts.Add(new DatabaseRestorePartRequest
+                {
+                    Storage = new StorageProviderId(part.Source.StorageProvider),
+                    StorageKey = new StorageObjectKey(part.Source.StorageKey),
+                    ExpectedSizeBytes = part.Source.SizeBytes,
+                    ExpectedChecksum = new ContentChecksum(ChecksumAlgorithm.Sha256, part.Source.Checksum),
+                    Decryption = decryption,
+                    BackupType = part.BackupType,
+                    StorageOverride = part.Source.Access is "BackendRelayed" or "AgentDirect"
+                        ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
+                        : centralUpload && part.Source.Access == "CentralStorage"
+                            ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
+                            : LocalVolumeOverride(part.Source)
+                });
+            }
+            catch (ArgumentException)
+            {
+                throw new RestoreTaskRequestException(RestoreAgentFailureCodes.InvalidConfiguration);
+            }
+        }
+
         DatabaseConnectionSettings connection;
-        StorageProviderId storage;
-        StorageObjectKey key;
-        ContentChecksum checksum;
-        ArtifactDecryption? decryption = null;
         try
         {
             connection = new DatabaseConnectionSettings(new DatabaseEndpoint(task.Target.Host, task.Target.Port),
                 new DatabaseConnectionOptions(requireEncryption: task.Target.Encrypt, trustServerCertificate: task.Target.TrustServerCertificate));
-            storage = new StorageProviderId(task.Source.StorageProvider);
-            key = new StorageObjectKey(task.Source.StorageKey);
-            checksum = new ContentChecksum(ChecksumAlgorithm.Sha256, task.Source.Checksum);
-            if (task.Source.Format == ArtifactFormats.Bpe2)
-            {
-                var keys = artifactKeys ?? throw new ArgumentException("Encrypted backups are not supported by this agent.");
-                decryption = new ArtifactDecryption(new ContentChecksum(ChecksumAlgorithm.Sha256, task.Source.SourceChecksum),
-                    token => keys.UnwrapAsync(task.AttemptId, task.LeaseToken, task.OperationId, token));
-            }
         }
         catch (ArgumentException)
         {
@@ -60,24 +79,20 @@ public sealed class RestoreTaskRequestFactory(
             : await ResolveCredentialAsync(task.Target.DatabaseCredentialReference!, cancellationToken).ConfigureAwait(false);
         if (task.Engine == "postgres" && credential is not PasswordDatabaseCredential)
             throw new RestoreTaskRequestException(RestoreAgentFailureCodes.InvalidConfiguration);
+
         try
         {
             return new DatabaseRestorePipelineRequest(
-                new DatabaseEngineId(task.Engine), connection, credential, task.DatabaseName, mode, staging, storage, key, task.TenantId,
-                task.Source.SizeBytes, checksum,
+                new DatabaseEngineId(task.Engine), connection, credential, task.DatabaseName, mode, staging, task.TenantId, parts,
                 task.Options.TerminateActiveConnections, task.Options.VerifyChecksum, task.Options.VerifyBackup,
                 purpose: task.Purpose switch
                 {
                     "Precheck" => RestorePipelinePurpose.Precheck,
                     "Verification" => RestorePipelinePurpose.Verification,
                     _ => RestorePipelinePurpose.Execution
-                })
+                },
+                stopAt: task.StopAt)
             {
-                StorageOverride = task.Source.Access is "BackendRelayed" or "AgentDirect" ? storageFactory!.CreateRestore(task)
-                    : centralUpload && task.Source.Access == "CentralStorage"
-                        ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task)
-                        : LocalVolumeOverride(task.Source),
-                Decryption = decryption,
                 Files = task.Options.Files is { } files ? new FileRestoreSelection(files.Paths, files.RelativeDirectory) : null
             };
         }
@@ -147,7 +162,7 @@ public sealed class RestoreTaskRequestFactory(
     }
 
     private static bool HasValidIdentityAndTarget(RestoreTaskSnapshot task) =>
-        task.Version == 1 && task.OperationId != Guid.Empty && task.AttemptId != Guid.Empty && task.TenantId != Guid.Empty
+        task.OperationId != Guid.Empty && task.AttemptId != Guid.Empty && task.TenantId != Guid.Empty
         && DatabaseEngineKeys.IsValid(task.Engine)
         && task.LeaseToken != Guid.Empty && task.Target is not null
         && (task.Engine != "postgres" || !task.Target.IntegratedSecurity)
@@ -157,12 +172,15 @@ public sealed class RestoreTaskRequestFactory(
 
     private StagingArea ValidateAndResolveStaging(RestoreTaskSnapshot task)
     {
+        if (!RestoreTaskProtocol.IsSupported(task.Version))
+        {
+            throw new RestoreTaskRequestException(RestoreAgentFailureCodes.ProtocolVersionUnsupported);
+        }
+
         if (!HasValidIdentityAndTarget(task)
-            || task.ArtifactId == Guid.Empty || task.ReplicaId == Guid.Empty
-            || task.Source is null || task.Options is null
+            || task.Options is null || !HasValidParts(task.Parts)
             || string.IsNullOrWhiteSpace(task.DatabaseName) || task.DatabaseName.Length > MaxDatabaseNameLength || task.DatabaseName.Any(char.IsControl)
             || task.Engine == "postgres" && System.Text.Encoding.UTF8.GetByteCount(task.DatabaseName) > 63
-            || !HasValidSource(task.Source)
             || task.Engine == DatabaseEngineKeys.FileSystem && (task.Target.Host != "localhost" || task.Target.Port is not null || !task.Target.IntegratedSecurity || task.Options.TerminateActiveConnections)
             || task.Engine != DatabaseEngineKeys.FileSystem && task.Options.Files is not null)
         {
@@ -176,6 +194,11 @@ public sealed class RestoreTaskRequestFactory(
 
         return _staging ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured);
     }
+
+    private bool HasValidParts(IReadOnlyList<RestoreTaskPart> parts) =>
+        parts.Count > 0
+        && parts.Select((part, index) => part.Ordinal == index + 1).All(valid => valid)
+        && parts.All(part => part.ArtifactId != Guid.Empty && part.ReplicaId != Guid.Empty && part.Source is not null && HasValidSource(part.Source));
 
     private bool HasValidSource(RestoreTaskSource source) =>
         source.SizeBytes > 0

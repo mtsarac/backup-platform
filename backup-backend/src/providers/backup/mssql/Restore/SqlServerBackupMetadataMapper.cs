@@ -49,7 +49,8 @@ internal static class SqlServerBackupMetadataMapper
             HasChecksums: Flag(row, "HasBackupChecksums"),
             IsCompressed: Flag(row, "Compressed") || Flag(row, "IsCompressed"),
             IsEncrypted: IsEncrypted(row),
-            FamilyGuid: GuidValue(row, "FamilyGUID"));
+            FamilyGuid: GuidValue(row, "FamilyGUID"),
+            HasBulkLoggedData: Flag(row, "HasBulkLoggedData"));
     }
 
     public static RestoreBackupFile? MapFile(IReadOnlyDictionary<string, object?> row)

@@ -90,16 +90,17 @@ public sealed class PresignedS3ReadTests
         var task = new RestoreTaskSnapshot
         {
             OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), TenantId = Guid.NewGuid(), LeaseToken = Guid.NewGuid(),
-            Source = new RestoreTaskSource
-            {
-                Access = "AgentDirect", StorageProvider = "s3", StorageTarget = Guid.NewGuid().ToString("D"),
-                StorageKey = "backups/replica.bak", SizeBytes = Payload.Length, Checksum = new string('a', 64)
-            },
+            Parts = [new RestoreTaskPart { Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
+                Source = new RestoreTaskSource
+                {
+                    Access = "AgentDirect", StorageProvider = "s3", StorageTarget = Guid.NewGuid().ToString("D"),
+                    StorageKey = "backups/replica.bak", SizeBytes = Payload.Length, Checksum = new string('a', 64)
+                } }],
             Target = new RestoreTaskTarget { Host = "database.test" }
         };
-        var provider = factory.CreateRestore(task);
+        var provider = factory.CreateRestore(task, task.Parts[0]);
 
-        await using (var stream = await provider.OpenReadAsync(new StorageObjectKey(task.Source.StorageKey), default))
+        await using (var stream = await provider.OpenReadAsync(new StorageObjectKey(task.Parts[0].Source.StorageKey), default))
         using (var copy = new MemoryStream())
         {
             await stream.CopyToAsync(copy);

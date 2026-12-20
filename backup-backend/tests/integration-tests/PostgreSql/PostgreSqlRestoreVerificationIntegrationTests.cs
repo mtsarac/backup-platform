@@ -15,7 +15,7 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         var plan = await fixture.Restore.PlanRestoreAsync(fixture.Settings, login, new RestorePlanRequest(name, DatabaseRestoreMode.IsolatedVerification, false, inspection), CancellationToken.None);
         Assert.True(plan.Report.CanProceed, string.Join("; ", plan.Report.Items.Where(item => item.Status == BackupPreCheckStatus.Failed).Select(item => item.ReasonCode + ": " + item.Message)));
         Assert.Contains(plan.Report.Items, item => item.CheckId == "postgres.verification-scope" && item.Status == BackupPreCheckStatus.Warning);
-        return new DatabaseRestoreRequest(name, file.ServerPath, DatabaseRestoreMode.IsolatedVerification, false, inspection, plan.Plan!, agentFile: file.AgentPath);
+        return new DatabaseRestoreRequest(name, [new DatabaseRestoreStep(file.ServerPath, inspection, file.AgentPath)], DatabaseRestoreMode.IsolatedVerification, false, plan.Plan!);
     }
 
     private Task<DatabaseRestoreResult> RestoreAsync(DatabaseRestoreRequest request, PasswordDatabaseCredential login, IProgress<RestoreProgress>? progress = null) =>
@@ -130,7 +130,7 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
         var damaged = Path.Combine(fixture.DirectoryPath, "verification-truncated.dump");
         var bytes = await File.ReadAllBytesAsync(file.AgentPath.Value);
         await File.WriteAllBytesAsync(damaged, bytes[..(bytes.Length - 128)]);
-        request = new DatabaseRestoreRequest(name, new DatabaseServerPath(damaged), DatabaseRestoreMode.IsolatedVerification, false, inspection, request.Plan, agentFile: new AgentPath(damaged));
+        request = new DatabaseRestoreRequest(name, [new DatabaseRestoreStep(new DatabaseServerPath(damaged), inspection, new AgentPath(damaged))], DatabaseRestoreMode.IsolatedVerification, false, request.Plan);
 
         var result = await RestoreAsync(request, login);
 
@@ -168,7 +168,7 @@ public sealed class PostgreSqlRestoreVerificationIntegrationTests(PostgreSqlProv
 
         var request = await VerificationRequestAsync(fixture.Name(RestoreDatabaseNames.NewVerificationName()), file, creator, inspection);
         var reserved = fixture.Name(RestoreDatabaseNames.NewVerificationName());
-        var hijack = new DatabaseRestoreRequest(reserved, file.ServerPath, DatabaseRestoreMode.NewDatabase, false, inspection, request.Plan, agentFile: file.AgentPath);
+        var hijack = new DatabaseRestoreRequest(reserved, [new DatabaseRestoreStep(file.ServerPath, inspection, file.AgentPath)], DatabaseRestoreMode.NewDatabase, false, request.Plan);
         var result = await fixture.Restore.ExecuteRestoreAsync(fixture.Settings, fixture.Credential, hijack, null, CancellationToken.None);
         Assert.Equal(RestoreReasonCodes.TargetProtected, result.Failure!.ReasonCode);
         Assert.Equal(DatabaseRestoreTargetState.NotModified, result.TargetState);

@@ -11,6 +11,7 @@ internal sealed class DatabaseRestoreInspection(DatabaseRestoreContext context)
     {
         const RestoreExecutionStage stage = RestoreExecutionStage.InspectingBackup;
         _context.Tracker.Enter(stage);
+        var part = _context.Current;
 
         RestoreInspectionResult result;
         try
@@ -18,8 +19,8 @@ internal sealed class DatabaseRestoreInspection(DatabaseRestoreContext context)
             result = await provider.InspectBackupAsync(
                 _context.Request.Connection,
                 _context.Request.Credential,
-                new RestoreInspectionRequest(_context.Request.Staging.ServerDirectory.Combine(_context.StagedName!), _context.Request.VerifyBackup, _context.Request.VerifyTimeout,
-                    new AgentPath(_context.Staging.FilePath(_context.StagedName!))),
+                new RestoreInspectionRequest(_context.Request.Staging.ServerDirectory.Combine(part.StagedName!), _context.Request.VerifyBackup, _context.Request.VerifyTimeout,
+                    new AgentPath(_context.Staging.FilePath(part.StagedName!))),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not RestoreStageFailedException)
@@ -34,11 +35,55 @@ internal sealed class DatabaseRestoreInspection(DatabaseRestoreContext context)
             throw _context.ProviderFailure(failure);
         }
 
-        _context.Inspection = result.Inspection!;
-        _context.BackupVerified = _context.Request.VerifyBackup && _context.Inspection.VerifyOnlyPassed;
-        if (_context.Request.VerifyBackup && !_context.BackupVerified)
+        part.Inspection = result.Inspection!;
+        part.BackupVerified = _context.Request.VerifyBackup && part.Inspection.VerifyOnlyPassed;
+        if (_context.Request.VerifyBackup && !part.BackupVerified)
         {
             _context.Warnings.Add(new BackupWarning("backup-not-verified", "The engine's own verification of the backup did not report a result."));
+        }
+
+        CheckLayoutAgainstAnchor(part);
+        CheckDeclaredType(part);
+    }
+
+    private void CheckDeclaredType(DatabaseRestorePartRun part)
+    {
+        var declared = part.Part.BackupType switch
+        {
+            "Full" => RestoreBackupKind.Database,
+            "Differential" => RestoreBackupKind.Differential,
+            "TransactionLog" => RestoreBackupKind.TransactionLog,
+            _ => (RestoreBackupKind?)null
+        };
+        if (declared is null || declared != part.Inspection!.Header.Kind)
+        {
+            throw _context.Fail(RestoreExecutionStage.InspectingBackup, RestoreAgentFailureCodes.BackupTypeUnsupported,
+                RestorePipelineReasons.BackupTypeUnsupported,
+                "The backup in this part is not the type the restore plan ordered, so the parts cannot be applied in order.");
+        }
+    }
+
+    private void CheckLayoutAgainstAnchor(DatabaseRestorePartRun part)
+    {
+        if (part.Ordinal == 1)
+        {
+            if (part.Inspection!.Header.Kind != RestoreBackupKind.Database)
+            {
+                throw _context.Fail(RestoreExecutionStage.InspectingBackup, RestoreAgentFailureCodes.BackupTypeUnsupported,
+                    RestorePipelineReasons.BackupTypeUnsupported, "A restore starts with a full database backup.");
+            }
+
+            return;
+        }
+
+        var anchor = _context.Parts[0].Inspection!;
+        var anchorFiles = anchor.Files.Select(file => (file.LogicalName, file.Kind)).OrderBy(file => file.LogicalName, StringComparer.OrdinalIgnoreCase).ToArray();
+        var partFiles = part.Inspection!.Files.Select(file => (file.LogicalName, file.Kind)).OrderBy(file => file.LogicalName, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!anchorFiles.SequenceEqual(partFiles))
+        {
+            throw _context.Fail(RestoreExecutionStage.InspectingBackup, RestoreAgentFailureCodes.UnsupportedLayout,
+                RestorePipelineReasons.UnsupportedLayout,
+                "A later backup in this chain has a different file layout than the full backup, so it cannot be restored onto the same database.");
         }
     }
 
@@ -51,7 +96,7 @@ internal sealed class DatabaseRestoreInspection(DatabaseRestoreContext context)
             result = await provider.PlanRestoreAsync(
                 _context.Request.Connection,
                 _context.Request.Credential,
-                new RestorePlanRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections, _context.Inspection!),
+                new RestorePlanRequest(_context.Request.DatabaseName, _context.Request.Mode, _context.Request.TerminateActiveConnections, _context.Parts[0].Inspection!),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not RestoreStageFailedException)

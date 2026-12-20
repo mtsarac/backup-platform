@@ -33,6 +33,8 @@ public static class RestoreAgentFailureCodes
     public const string InternalError = "InternalError";
     public const string VerificationFailed = "VerificationFailed";
     public const string ServerCertificateUntrusted = "ServerCertificateUntrusted";
+    public const string ProtocolVersionUnsupported = "ProtocolVersionUnsupported";
+    public const string UnsupportedLayout = "UnsupportedLayout";
 
     public const string Cancelled = "Cancelled";
 
@@ -42,7 +44,8 @@ public static class RestoreAgentFailureCodes
         BackupInvalid, BackupTypeUnsupported, IncompatibleVersion, FileMappingFailed,
         PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
         SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,
-        InvalidConfiguration, UnsupportedCapability, StagingInvalid, InternalError, VerificationFailed, ServerCertificateUntrusted, AgentNotConfigured
+        InvalidConfiguration, UnsupportedCapability, StagingInvalid, InternalError, VerificationFailed, ServerCertificateUntrusted, AgentNotConfigured,
+        ProtocolVersionUnsupported, UnsupportedLayout
     ];
 }
 
@@ -79,6 +82,9 @@ public static class RestorePipelineReasons
     public const string VerificationFailed = "verification-failed";
     public const string CleanupFailed = "cleanup-failed";
     public const string Timeout = "timeout";
+    public const string BackupTypeUnsupported = "backup-type-unsupported";
+    public const string ProtocolVersionUnsupported = "protocol-version-unsupported";
+    public const string UnsupportedLayout = "unsupported-layout";
 
     public static class Checks
     {

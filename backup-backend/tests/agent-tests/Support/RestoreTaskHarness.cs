@@ -45,12 +45,18 @@ internal sealed class RestoreTaskHarness : IAsyncDisposable
         {
             OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), AttemptNumber = 1, TenantId = tenant,
             LeaseToken = Guid.NewGuid(), LeaseExpiresAt = Time.GetUtcNow().AddSeconds(120),
-            ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
-            Source = new RestoreTaskSource
-            {
-                StorageProvider = "local", StorageTarget = "local", StorageKey = key, StorageExecutionLocation = "Agent",
-                SizeBytes = 4096, Checksum = new string('a', 64), Access = "AgentLocal"
-            },
+            Parts =
+            [
+                new RestoreTaskPart
+                {
+                    Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(), BackupType = "Full",
+                    Source = new RestoreTaskSource
+                    {
+                        StorageProvider = "local", StorageTarget = "local", StorageKey = key, StorageExecutionLocation = "Agent",
+                        SizeBytes = 4096, Checksum = new string('a', 64), Access = "AgentLocal"
+                    }
+                }
+            ],
             Target = new RestoreTaskTarget
             {
                 Host = "sql.example.test", Port = 1433, IntegratedSecurity = integrated,

@@ -126,4 +126,25 @@ public sealed class RestoreTaskResultMapperTests
         Assert.Null(failure.Result!.SourceBackup);
         Assert.Empty(failure.Result.FileMappings);
     }
+
+    [Fact]
+    public void Each_part_reports_its_own_outcome()
+    {
+        var task = Task();
+        task = task with { Parts = [task.Parts[0], task.Parts[0] with { Ordinal = 2, BackupType = "TransactionLog" }] };
+        var result = Result(harness => harness.Success() with
+        {
+            StepOutcomes =
+            [
+                new DatabaseRestoreStepOutcome(1, RestoreBackupKind.Database, "Applied"),
+                new DatabaseRestoreStepOutcome(2, RestoreBackupKind.TransactionLog, "Failed", "restore-failed")
+            ]
+        });
+
+        var mapped = RestoreTaskResultMapper.Map(task, result);
+
+        Assert.Equal(["Applied", "Failed"], mapped.Result!.Parts.Select(part => part.Outcome));
+        Assert.Null(mapped.Result.Parts[0].FailureCode);
+        Assert.Equal("restore-failed", mapped.Result.Parts[1].FailureCode);
+    }
 }

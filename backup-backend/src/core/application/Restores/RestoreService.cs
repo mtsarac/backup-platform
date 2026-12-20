@@ -4,6 +4,7 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.Application.Restores;
@@ -171,19 +172,25 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         var operation = claim.Operation;
         var attempt = claim.Attempt;
         var replica = claim.Replica;
+        var source = new RestoreTaskSource
+        {
+            StorageProvider = replica.StorageProvider, StorageTarget = replica.StorageTarget, StorageKey = replica.Key,
+            StorageExecutionLocation = replica.ExecutionLocation.ToString(), SizeBytes = replica.SizeBytes,
+            Checksum = replica.Checksum, ChecksumAlgorithm = replica.ChecksumAlgorithm, Access = operation.SourceAccess.ToString(),
+            Format = claim.ArtifactFormat, SourceChecksum = claim.SourceChecksum
+        };
+        var parts = operation.Parts.Count > 0
+            ? operation.Parts.OrderBy(part => part.Ordinal)
+                .Select(part => new RestoreTaskPart { Ordinal = part.Ordinal, ArtifactId = part.ArtifactId, ReplicaId = part.ReplicaId, BackupType = part.BackupType, Source = source })
+                .ToArray()
+            : [new RestoreTaskPart { Ordinal = 1, ArtifactId = operation.ArtifactId, ReplicaId = operation.ReplicaId, BackupType = BackupTypes.Full, Source = source }];
         return new RestoreTaskSnapshot
         {
             Engine = claim.Engine,
             OperationId = operation.Id, AttemptId = attempt.Id, AttemptNumber = attempt.Number, TenantId = operation.TenantId.Value, Purpose = operation.Purpose.ToString(),
             LeaseToken = attempt.LeaseToken!.Value, LeaseExpiresAt = attempt.LeaseExpiresAt!.Value,
-            ArtifactId = operation.ArtifactId, ReplicaId = operation.ReplicaId,
-            Source = new RestoreTaskSource
-            {
-                StorageProvider = replica.StorageProvider, StorageTarget = replica.StorageTarget, StorageKey = replica.Key,
-                StorageExecutionLocation = replica.ExecutionLocation.ToString(), SizeBytes = replica.SizeBytes,
-                Checksum = replica.Checksum, ChecksumAlgorithm = replica.ChecksumAlgorithm, Access = operation.SourceAccess.ToString(),
-                Format = claim.ArtifactFormat, SourceChecksum = claim.SourceChecksum
-            },
+            Parts = parts,
+            StopAt = operation.EffectiveTargetTime,
             Target = new RestoreTaskTarget
             {
                 Host = operation.Target.Host, Port = operation.Target.Port, IntegratedSecurity = operation.Target.IntegratedSecurity,

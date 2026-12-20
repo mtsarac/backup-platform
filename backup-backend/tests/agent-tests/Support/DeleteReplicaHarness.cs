@@ -105,7 +105,7 @@ internal sealed class DeletionScopedStorageFactory(IStorageProvider provider) : 
 {
     public ConcurrentQueue<DirectStorageScope> Scopes { get; } = new();
     public IStorageProvider CreateBackup(BackupTaskSnapshot task, BackupDestinationContract destination) => throw new NotSupportedException();
-    public IStorageProvider CreateRestore(BackupPlatform.Contracts.Restores.RestoreTaskSnapshot task) => throw new NotSupportedException();
+    public IStorageProvider CreateRestore(BackupPlatform.Contracts.Restores.RestoreTaskSnapshot task, BackupPlatform.Contracts.Restores.RestoreTaskPart part) => throw new NotSupportedException();
 
     public IStorageProvider CreateScoped(DirectStorageScope scope)
     {

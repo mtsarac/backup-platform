@@ -31,6 +31,19 @@ public sealed class RestoreTaskRequestFactoryTests
         await Assert.ThrowsAsync<RestoreTaskRequestException>(() => factory.CreateDiscoveryAsync(task with { Purpose = "Discovery" }, default).AsTask());
     }
 
+    [Fact]
+    public async Task ALegacyProtocolVersionIsRefusedBeforeAnyStorageAccess()
+    {
+        var task = CreateSnapshot("AgentDirect", "sftp", "Backend", Guid.NewGuid().ToString("D")) with { Version = 1 };
+        var storageFactory = new FakeTaskStorageProviderFactory(new StubStorageProvider());
+        var factory = new RestoreTaskRequestFactory(_credentials, [_staging], storageFactory);
+
+        var refused = await Assert.ThrowsAsync<RestoreTaskRequestException>(() => factory.CreateAsync(task, default).AsTask());
+
+        Assert.Equal(RestoreAgentFailureCodes.ProtocolVersionUnsupported, refused.FailureCode);
+        Assert.Equal(0, storageFactory.RestoreCalls);
+    }
+
     private sealed class FakeTaskStorageProviderFactory(IStorageProvider restoreProvider) : ITaskStorageProviderFactory
     {
         public int BackupCalls { get; private set; }
@@ -45,7 +58,7 @@ public sealed class RestoreTaskRequestFactoryTests
             return restoreProvider;
         }
 
-        public IStorageProvider CreateRestore(RestoreTaskSnapshot task)
+        public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part)
         {
             RestoreCalls++;
             LastRestoreTask = task;
@@ -83,19 +96,24 @@ public sealed class RestoreTaskRequestFactoryTests
             TenantId = tenant,
             LeaseToken = Guid.NewGuid(),
             LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2),
-            ArtifactId = Guid.NewGuid(),
-            ReplicaId = Guid.NewGuid(),
-            Source = new RestoreTaskSource
-            {
-                Access = access,
-                StorageProvider = provider,
-                StorageExecutionLocation = location,
-                StorageTarget = target,
-                StorageKey = "tenant/sales.bak",
-                SizeBytes = 2048,
-                Checksum = new string('b', 64),
-                ChecksumAlgorithm = "sha256"
-            },
+            Parts =
+            [
+                new RestoreTaskPart
+                {
+                    Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(), BackupType = "Full",
+                    Source = new RestoreTaskSource
+                    {
+                        Access = access,
+                        StorageProvider = provider,
+                        StorageExecutionLocation = location,
+                        StorageTarget = target,
+                        StorageKey = "tenant/sales.bak",
+                        SizeBytes = 2048,
+                        Checksum = new string('b', 64),
+                        ChecksumAlgorithm = "sha256"
+                    }
+                }
+            ],
             Target = new RestoreTaskTarget
             {
                 Host = "sql-host",
@@ -119,8 +137,8 @@ public sealed class RestoreTaskRequestFactoryTests
 
         var request = await requestFactory.CreateAsync(task, CancellationToken.None);
 
-        Assert.NotNull(request.StorageOverride);
-        Assert.Same(stubProvider, request.StorageOverride);
+        Assert.NotNull(request.Parts[0].StorageOverride);
+        Assert.Same(stubProvider, request.Parts[0].StorageOverride);
         Assert.Equal(1, factory.RestoreCalls);
         Assert.Same(task, factory.LastRestoreTask);
     }
@@ -144,7 +162,7 @@ public sealed class RestoreTaskRequestFactoryTests
 
         var request = await requestFactory.CreateAsync(task, CancellationToken.None);
 
-        Assert.Same(stubProvider, request.StorageOverride);
+        Assert.Same(stubProvider, request.Parts[0].StorageOverride);
         Assert.Equal(1, factory.RestoreCalls);
         Assert.Equal(purpose == "Verification" ? RestorePipelinePurpose.Verification : purpose == "Precheck" ? RestorePipelinePurpose.Precheck : RestorePipelinePurpose.Execution, request.Purpose);
     }
@@ -198,11 +216,11 @@ public sealed class RestoreTaskRequestFactoryTests
 
         var localTask = CreateSnapshot("AgentLocal", "local", "Agent", "local");
         var localRequest = await requestFactory.CreateAsync(localTask, CancellationToken.None);
-        Assert.Null(localRequest.StorageOverride);
+        Assert.Null(localRequest.Parts[0].StorageOverride);
 
         var centralTask = CreateSnapshot("CentralStorage", "central", "Backend", "default");
         var centralRequest = await requestFactory.CreateAsync(centralTask, CancellationToken.None);
-        Assert.Null(centralRequest.StorageOverride);
+        Assert.Null(centralRequest.Parts[0].StorageOverride);
 
         Assert.Equal(0, factory.RestoreCalls);
     }
@@ -217,8 +235,8 @@ public sealed class RestoreTaskRequestFactoryTests
         var central = await requestFactory.CreateAsync(CreateSnapshot("CentralStorage", "central", "Backend", "default"), CancellationToken.None);
         var local = await requestFactory.CreateAsync(CreateSnapshot("AgentLocal", "local", "Agent", "local"), CancellationToken.None);
 
-        Assert.Same(stubProvider, central.StorageOverride);
-        Assert.Null(local.StorageOverride);
+        Assert.Same(stubProvider, central.Parts[0].StorageOverride);
+        Assert.Null(local.Parts[0].StorageOverride);
         Assert.Equal(1, factory.RestoreCalls);
     }
 

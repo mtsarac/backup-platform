@@ -202,12 +202,19 @@ public sealed class ArtifactEncryptionTests
     private static Contracts.Restores.RestoreTaskSnapshot RestoreTask(string format, string sourceChecksum) => new()
     {
         OperationId = Guid.NewGuid(), AttemptId = Guid.NewGuid(), AttemptNumber = 1, TenantId = Guid.NewGuid(), LeaseToken = Guid.NewGuid(),
-        LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2), ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(),
-        Source = new Contracts.Restores.RestoreTaskSource
-        {
-            Access = "AgentLocal", StorageProvider = "local", StorageExecutionLocation = "Agent", StorageTarget = "local", StorageKey = "tenant/sales.bak",
-            SizeBytes = 2048, Checksum = new string('b', 64), ChecksumAlgorithm = "sha256", Format = format, SourceChecksum = sourceChecksum
-        },
+        LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2),
+        Parts =
+        [
+            new Contracts.Restores.RestoreTaskPart
+            {
+                Ordinal = 1, ArtifactId = Guid.NewGuid(), ReplicaId = Guid.NewGuid(), BackupType = "Full",
+                Source = new Contracts.Restores.RestoreTaskSource
+                {
+                    Access = "AgentLocal", StorageProvider = "local", StorageExecutionLocation = "Agent", StorageTarget = "local", StorageKey = "tenant/sales.bak",
+                    SizeBytes = 2048, Checksum = new string('b', 64), ChecksumAlgorithm = "sha256", Format = format, SourceChecksum = sourceChecksum
+                }
+            }
+        ],
         Target = new Contracts.Restores.RestoreTaskTarget { Host = "sql-host", Port = 1433, IntegratedSecurity = true },
         DatabaseName = "SalesRestored", Engine = "mssql", StagingReference = "default", Purpose = "Execution", Mode = "NewDatabase",
         Options = new Contracts.Restores.RestoreTaskOptions()
@@ -220,7 +227,7 @@ public sealed class ArtifactEncryptionTests
         var task = RestoreTask(ArtifactFormats.Bpe2, new string('c', 64));
         var request = await new RestoreTaskRequestFactory(new TaskCredentials(), [Staging], artifactKeys: keys).CreateAsync(task, default);
 
-        var decryption = request.Decryption!;
+        var decryption = request.Parts[0].Decryption!;
         Assert.Equal(new string('c', 64), decryption.SourceChecksum.Hex);
         Assert.Equal(32, (await decryption.UnwrapDek(default)).Length);
         Assert.Equal((task.AttemptId, task.LeaseToken, task.OperationId), keys.Call);
@@ -232,7 +239,7 @@ public sealed class ArtifactEncryptionTests
         var request = await new RestoreTaskRequestFactory(new TaskCredentials(), [Staging], artifactKeys: new RecordingKeys())
             .CreateAsync(RestoreTask(ArtifactFormats.Plain, ""), default);
 
-        Assert.Null(request.Decryption);
+        Assert.Null(request.Parts[0].Decryption);
     }
 
     [Theory]

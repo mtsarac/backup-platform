@@ -120,17 +120,17 @@ public sealed class RestoreModelsTests
         var header = new RestoreBackupHeader("Sales", RestoreBackupKind.Database, null, null, null, null, null, null, 1, 10, false, true, false, false, null);
         var inspection = new RestoreBackupInspection(header, [new RestoreBackupFile("Sales", "/x.mdf", RestoreFileKind.Data, null, 1)], false, null, null);
         var plan = new RestorePlan([Mapping()], Target());
-        var file = new DatabaseServerPath("/staging/x.bak");
+        var steps = new[] { new DatabaseRestoreStep(new DatabaseServerPath("/staging/x.bak"), inspection) };
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DatabaseRestoreRequest("Sales", file, (DatabaseRestoreMode)9, false, inspection, plan));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DatabaseRestoreRequest("Sales", file, DatabaseRestoreMode.NewDatabase, false, inspection, plan, TimeSpan.FromMilliseconds(10)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new DatabaseRestoreRequest("Sales", file, DatabaseRestoreMode.NewDatabase, false, inspection, plan, TimeSpan.FromDays(8)));
-        Assert.Throws<ArgumentException>(() => new DatabaseRestoreRequest(" ", file, DatabaseRestoreMode.NewDatabase, false, inspection, plan));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DatabaseRestoreRequest("Sales", steps, (DatabaseRestoreMode)9, false, plan));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DatabaseRestoreRequest("Sales", steps, DatabaseRestoreMode.NewDatabase, false, plan, TimeSpan.FromMilliseconds(10)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DatabaseRestoreRequest("Sales", steps, DatabaseRestoreMode.NewDatabase, false, plan, TimeSpan.FromDays(8)));
+        Assert.Throws<ArgumentException>(() => new DatabaseRestoreRequest(" ", steps, DatabaseRestoreMode.NewDatabase, false, plan));
 
-        var request = new DatabaseRestoreRequest("Sales", file, DatabaseRestoreMode.ReplaceExistingDatabase, true, inspection, plan, TimeSpan.FromMilliseconds(1500));
+        var request = new DatabaseRestoreRequest("Sales", steps, DatabaseRestoreMode.ReplaceExistingDatabase, true, plan, TimeSpan.FromMilliseconds(1500));
 
         Assert.Equal(TimeSpan.FromSeconds(2), request.RestoreTimeout);
-        Assert.Equal(DatabaseRestoreRequest.DefaultRestoreTimeout, new DatabaseRestoreRequest("Sales", file, DatabaseRestoreMode.NewDatabase, false, inspection, plan).RestoreTimeout);
+        Assert.Equal(DatabaseRestoreRequest.DefaultRestoreTimeout, new DatabaseRestoreRequest("Sales", steps, DatabaseRestoreMode.NewDatabase, false, plan).RestoreTimeout);
     }
 
     [Fact]

@@ -43,7 +43,7 @@ public sealed class MultiDestinationTaskTests
             Destinations.Add(destination);
             return new NullStorage(destination.StorageProvider);
         }
-        public IStorageProvider CreateRestore(RestoreTaskSnapshot task) => throw new NotSupportedException();
+        public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part) => throw new NotSupportedException();
         public IStorageProvider CreateScoped(DirectStorageScope scope) => throw new NotSupportedException();
     }
 

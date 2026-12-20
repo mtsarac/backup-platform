@@ -21,27 +21,34 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         IProgress<RestoreProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var statements = Prepare(request);
+        var sequence = Prepare(request);
         var startedAt = time.GetUtcNow();
         var reporter = new SqlServerRestoreProgressReporter(progress, time, logger);
         var run = new RestoreRun();
+        if (sequence.PreCheckFailure is { } refused)
+        {
+            run.Fail(refused, RestoreExecutionStage.PreparingTarget);
+        }
 
         SqlServerSession? session = null;
         try
         {
-            try
+            if (run.Failure is null)
             {
-                session = await SqlServerSession.OpenAsync(connection, credential, logger, cancellationToken).ConfigureAwait(false);
-            }
-            catch (DatabaseProviderException exception)
-            {
-                run.ConnectFailed = true;
-                run.Fail(SqlServerRestoreFailureClassifier.FromConnection(exception), reporter.CurrentStage);
+                try
+                {
+                    session = await SqlServerSession.OpenAsync(connection, credential, logger, cancellationToken).ConfigureAwait(false);
+                }
+                catch (DatabaseProviderException exception)
+                {
+                    run.ConnectFailed = true;
+                    run.Fail(SqlServerRestoreFailureClassifier.FromConnection(exception), reporter.CurrentStage);
+                }
             }
 
-            if (session is not null)
+            if (session is not null && run.Failure is null)
             {
-                await StepsAsync(session, statements, request, reporter, run, cancellationToken).ConfigureAwait(false);
+                await StepsAsync(session, sequence, request, reporter, run, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -64,7 +71,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         {
             if (run.AccessChanged && !run.RestoreSucceeded)
             {
-                await RestoreMultiUserAsync(session, connection, credential, request, statements, run).ConfigureAwait(false);
+                await RestoreMultiUserAsync(session, connection, credential, request, sequence, run).ConfigureAwait(false);
             }
 
             if (session is not null)
@@ -102,39 +109,105 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
 
         return new DatabaseRestoreResult(
             status, failure, outcome.TargetState, outcome.DatabaseState, startedAt, time.GetUtcNow(),
-            run.RestoreStartedAt, run.RestoreFinishedAt, request.Plan.Mappings, warnings);
+            run.RestoreStartedAt, run.RestoreFinishedAt, request.Plan.Mappings, warnings, stepOutcomes: run.StepOutcomes);
     }
 
-    private static RestoreStatements Prepare(DatabaseRestoreRequest request)
+    internal static RestoreSequence Prepare(DatabaseRestoreRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var steps = request.Steps;
+        var anchor = steps[0].Inspection;
 
-        var header = request.Inspection.Header;
-        if (header.Kind != RestoreBackupKind.Database)
-        {
-            throw new ArgumentException("Only a full database backup can be restored.", nameof(request));
-        }
-
-        var files = request.Inspection.Files;
         var mappings = request.Plan.Mappings;
         if (mappings.Any(mapping => mapping.Kind is not (RestoreFileKind.Data or RestoreFileKind.Log))
-            || files.Count != mappings.Count
-            || !files.All(file => mappings.Count(mapping =>
+            || anchor.Files.Count != mappings.Count
+            || !anchor.Files.All(file => mappings.Count(mapping =>
                 string.Equals(mapping.LogicalName, file.LogicalName, StringComparison.OrdinalIgnoreCase) && mapping.Kind == file.Kind) == 1))
         {
             throw new ArgumentException("The plan must map every data and log file of the backup exactly once and no other file.", nameof(request));
         }
 
+        var kinds = steps.Select(step => step.Inspection.Header.Kind).ToArray();
+        var firstLog = Array.IndexOf(kinds, RestoreBackupKind.TransactionLog);
+        var firstDifferential = Array.IndexOf(kinds, RestoreBackupKind.Differential);
+        if (kinds[0] != RestoreBackupKind.Database
+            || kinds.Skip(1).Any(kind => kind is not (RestoreBackupKind.Differential or RestoreBackupKind.TransactionLog))
+            || (firstLog >= 0 && kinds.Skip(firstLog).Any(kind => kind != RestoreBackupKind.TransactionLog))
+            || (firstDifferential >= 0 && firstLog >= 0 && firstDifferential > firstLog)
+            || kinds.Count(kind => kind == RestoreBackupKind.Differential) > 1)
+        {
+            throw new ArgumentException("A restore sequence is a full backup, an optional differential, then transaction logs.", nameof(request));
+        }
+
+        if (FindBulkLoggedInterior(request) is { } interior)
+        {
+            return new RestoreSequence([], string.Empty, string.Empty,
+                new SqlServerRestoreFailureInfo(RestoreFailureKind.PreCheckFailed, SqlServerRestoreReasons.BulkLoggedInteriorUnsupported,
+                    $"The restore time falls inside a transaction log that contains bulk-logged changes (part {interior}). Choose the end of that log or an earlier time.",
+                    BackupFailureCause.Unclassified));
+        }
+
         var replace = request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase;
-        return new RestoreStatements(
-            SqlServerRestoreCommandBuilder.BuildRestoreDatabase(request.DatabaseName, request.ServerFile, mappings, replace, header.HasChecksums, stats: true),
+        var statements = new List<RestoreStepStatement>();
+        for (var index = 0; index < steps.Count; index++)
+        {
+            var step = steps[index];
+            var final = index == steps.Count - 1;
+            var checksum = step.Inspection.Header.HasChecksums;
+            var sql = step.Inspection.Header.Kind switch
+            {
+                RestoreBackupKind.Database when index == 0 => SqlServerRestoreCommandBuilder.BuildRestoreDatabase(
+                    request.DatabaseName, step.ServerFile, mappings, replace, checksum, stats: true, withRecovery: final),
+                RestoreBackupKind.Differential => SqlServerRestoreCommandBuilder.BuildRestoreDifferential(
+                    request.DatabaseName, step.ServerFile, checksum, stats: true, withRecovery: final),
+                RestoreBackupKind.TransactionLog => SqlServerRestoreCommandBuilder.BuildRestoreLog(
+                    request.DatabaseName, step.ServerFile, checksum, stats: true, withRecovery: final,
+                    stopAt: request.StopAt is null ? null : request.StopAt),
+                _ => throw new ArgumentException("Only full, differential and transaction log backups can be restored.", nameof(request))
+            };
+            statements.Add(new RestoreStepStatement(index + 1, step.Inspection.Header.Kind, sql));
+        }
+
+        return new RestoreSequence(statements,
             SqlServerRestoreCommandBuilder.BuildSetSingleUser(request.DatabaseName),
-            SqlServerRestoreCommandBuilder.BuildSetMultiUser(request.DatabaseName));
+            SqlServerRestoreCommandBuilder.BuildSetMultiUser(request.DatabaseName), null);
+    }
+
+    private static int? FindBulkLoggedInterior(DatabaseRestoreRequest request)
+    {
+        if (request.StopAt is not { } stopAt)
+        {
+            return null;
+        }
+
+        for (var index = 0; index < request.Steps.Count; index++)
+        {
+            var step = request.Steps[index];
+            if (step.Inspection.Header.Kind != RestoreBackupKind.TransactionLog || !step.Inspection.Header.HasBulkLoggedData)
+            {
+                continue;
+            }
+
+            var finish = step.Inspection.Header.BackupFinishedAt;
+            if (finish is null)
+            {
+                continue;
+            }
+
+            var start = index == 0 ? (DateTime?)null : request.Steps[index - 1].Inspection.Header.BackupFinishedAt;
+            var finishedAt = new DateTimeOffset(DateTime.SpecifyKind(finish.Value, DateTimeKind.Utc));
+            if (stopAt < finishedAt && (start is null || stopAt > new DateTimeOffset(DateTime.SpecifyKind(start.Value, DateTimeKind.Utc))))
+            {
+                return index + 1;
+            }
+        }
+
+        return null;
     }
 
     private async Task StepsAsync(
         SqlServerSession session,
-        RestoreStatements statements,
+        RestoreSequence sequence,
         DatabaseRestoreRequest request,
         SqlServerRestoreProgressReporter reporter,
         RestoreRun run,
@@ -175,7 +248,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
             if (sessions is null or > 0)
             {
                 run.AccessChanged = true;
-                if (!await ExecuteStatementAsync(session, statements.SetSingleUser, settings.AccessChangeTimeout, null, SqlServerRestoreStatement.AccessChange, reporter, run, cancellationToken).ConfigureAwait(false))
+                if (!await ExecuteStatementAsync(session, sequence.SetSingleUser, settings.AccessChangeTimeout, null, SqlServerRestoreStatement.AccessChange, reporter, run, cancellationToken).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -188,14 +261,19 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
             }
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         reporter.EnterStage(RestoreExecutionStage.Restoring);
-        cancellationToken.ThrowIfCancellationRequested();
-        run.RestoreIssued = true;
-        run.RestoreStartedAt = time.GetUtcNow();
-        if (!await ExecuteStatementAsync(session, statements.Restore, request.RestoreTimeout, reporter.OnInfoMessage, SqlServerRestoreStatement.Restore, reporter, run, cancellationToken).ConfigureAwait(false))
+        foreach (var statement in sequence.Steps)
         {
-            return;
+            cancellationToken.ThrowIfCancellationRequested();
+            run.RestoreIssued = true;
+            run.RestoreStartedAt ??= time.GetUtcNow();
+            if (!await ExecuteStatementAsync(session, statement.Sql, request.RestoreTimeout, reporter.OnInfoMessage, SqlServerRestoreStatement.Restore, reporter, run, cancellationToken).ConfigureAwait(false))
+            {
+                run.MarkStep(statement.Ordinal, statement.Kind, "Failed", run.Failure?.ReasonCode);
+                return;
+            }
+
+            run.MarkStep(statement.Ordinal, statement.Kind, "Applied", null);
         }
 
         run.RestoreFinishedAt = time.GetUtcNow();
@@ -203,7 +281,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         reporter.ReportPercent(100);
 
         reporter.EnterStage(RestoreExecutionStage.Finalizing);
-        await NormalizeAccessAsync(session, request, statements, run).ConfigureAwait(false);
+        await NormalizeAccessAsync(session, request, sequence, run).ConfigureAwait(false);
     }
 
     private async Task<bool> ExecuteStatementAsync(
@@ -239,14 +317,14 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         }
     }
 
-    private async Task NormalizeAccessAsync(SqlServerSession session, DatabaseRestoreRequest request, RestoreStatements statements, RestoreRun run)
+    private async Task NormalizeAccessAsync(SqlServerSession session, DatabaseRestoreRequest request, RestoreSequence sequence, RestoreRun run)
     {
         try
         {
             var current = await SqlServerRestoreTargetReader.ObserveAsync(session, request.DatabaseName, CancellationToken.None).ConfigureAwait(false);
             if (current is { State: SqlServerDatabaseState.Online, UserAccess: not SqlServerUserAccess.MultiUser })
             {
-                await session.ExecuteAsync(statements.SetMultiUser, settings.AccessChangeTimeout, onInfoMessage: null, CancellationToken.None).ConfigureAwait(false);
+                await session.ExecuteAsync(sequence.SetMultiUser, settings.AccessChangeTimeout, onInfoMessage: null, CancellationToken.None).ConfigureAwait(false);
                 run.Warnings.Add(new BackupWarning(SqlServerRestoreWarningCodes.UserAccessNormalized,
                     "The restored database came back in a restricted access mode (the backup was taken from one); it was switched to MULTI_USER."));
             }
@@ -262,10 +340,10 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
         DatabaseRestoreRequest request,
-        RestoreStatements statements,
+        RestoreSequence sequence,
         RestoreRun run)
     {
-        if (existing is not null && await TryMultiUserAsync(existing, request, statements, run).ConfigureAwait(false))
+        if (existing is not null && await TryMultiUserAsync(existing, request, sequence, run).ConfigureAwait(false))
         {
             return;
         }
@@ -273,7 +351,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         try
         {
             await using var fresh = await SqlServerSession.OpenAsync(connection, credential, logger, CancellationToken.None).ConfigureAwait(false);
-            await TryMultiUserAsync(fresh, request, statements, run).ConfigureAwait(false);
+            await TryMultiUserAsync(fresh, request, sequence, run).ConfigureAwait(false);
         }
         catch (DatabaseProviderException exception)
         {
@@ -281,7 +359,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         }
     }
 
-    private async Task<bool> TryMultiUserAsync(SqlServerSession session, DatabaseRestoreRequest request, RestoreStatements statements, RestoreRun run)
+    private async Task<bool> TryMultiUserAsync(SqlServerSession session, DatabaseRestoreRequest request, RestoreSequence sequence, RestoreRun run)
     {
         try
         {
@@ -292,7 +370,7 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
                 return true;
             }
 
-            await session.ExecuteAsync(statements.SetMultiUser, settings.AccessChangeTimeout, onInfoMessage: null, CancellationToken.None).ConfigureAwait(false);
+            await session.ExecuteAsync(sequence.SetMultiUser, settings.AccessChangeTimeout, onInfoMessage: null, CancellationToken.None).ConfigureAwait(false);
             if (run.Before is { UserAccess: not SqlServerUserAccess.MultiUser and not SqlServerUserAccess.Unknown } before)
             {
                 run.Warnings.Add(new BackupWarning(SqlServerRestoreWarningCodes.UserAccessChanged,
@@ -331,7 +409,9 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         }
     }
 
-    private sealed record RestoreStatements(string Restore, string SetSingleUser, string SetMultiUser);
+    internal sealed record RestoreSequence(IReadOnlyList<RestoreStepStatement> Steps, string SetSingleUser, string SetMultiUser, SqlServerRestoreFailureInfo? PreCheckFailure);
+
+    internal sealed record RestoreStepStatement(int Ordinal, RestoreBackupKind Kind, string Sql);
 
     private sealed class RestoreRun
     {
@@ -345,6 +425,10 @@ internal sealed partial class SqlServerRestoreExecutor(ILogger logger, TimeProvi
         public DateTimeOffset? RestoreFinishedAt { get; set; }
         public SqlServerObservedDatabase? Before { get; set; }
         public List<BackupWarning> Warnings { get; } = [];
+        public List<DatabaseRestoreStepOutcome> StepOutcomes { get; } = [];
+
+        public void MarkStep(int ordinal, RestoreBackupKind kind, string outcome, string? failureCode) =>
+            StepOutcomes.Add(new DatabaseRestoreStepOutcome(ordinal, kind, outcome, failureCode));
 
         public void Fail(SqlServerRestoreFailureInfo info, RestoreExecutionStage stage) =>
             Failure ??= new RestoreFailure(info.Kind, stage, info.ReasonCode, info.Message, info.Cause);

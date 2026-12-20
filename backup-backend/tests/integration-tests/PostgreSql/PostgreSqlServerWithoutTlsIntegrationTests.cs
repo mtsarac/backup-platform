@@ -57,8 +57,9 @@ public sealed class PostgreSqlServerWithoutTlsIntegrationTests(PostgreSqlProvide
         var endpoint = portInHost ? new DatabaseEndpoint($"localhost:{fixture.Settings.Endpoint.Port}", 5432) : new DatabaseEndpoint("localhost", fixture.Settings.Endpoint.Port);
         var connection = new DatabaseConnectionSettings(endpoint, new DatabaseConnectionOptions(requireEncryption: true, trustServerCertificate: false));
         var request = new DatabaseRestorePipelineRequest(DatabaseEngineId.PostgreSql, connection, fixture.Credential, fixture.Name(),
-            DatabaseRestoreMode.NewDatabase, StagingArea.SameHost(fixture.DirectoryPath), storage.Id, key, tenant, 1,
-            new ContentChecksum(ChecksumAlgorithm.Sha256, new string('a', 64)), purpose: purpose);
+            DatabaseRestoreMode.NewDatabase, StagingArea.SameHost(fixture.DirectoryPath), tenant,
+            [new DatabaseRestorePartRequest { Storage = storage.Id, StorageKey = key, ExpectedSizeBytes = 1, ExpectedChecksum = new ContentChecksum(ChecksumAlgorithm.Sha256, new string('a', 64)) }],
+            purpose: purpose);
 
         var result = await pipeline.RunRestoreAsync(request, null, CancellationToken.None);
 

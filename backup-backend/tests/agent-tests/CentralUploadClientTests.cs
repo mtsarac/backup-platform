@@ -248,7 +248,7 @@ public sealed class CentralUploadClientTests
             return new HttpTaskStorageProviderFactory(new HttpClient(new FakeHttpHandler()), new AgentBackendEndpoint(new Uri("https://backup.example.test/")),
                 new FakeCredentialStore(TestIdentity.Create())).CreateBackup(task, destination);
         }
-        public IStorageProvider CreateRestore(RestoreTaskSnapshot task) => throw new NotSupportedException();
+        public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part) => throw new NotSupportedException();
         public IStorageProvider CreateScoped(DirectStorageScope scope) => throw new NotSupportedException();
     }
 

@@ -72,10 +72,10 @@ public sealed class RestoreTaskWorkerTests
         Assert.False(request.VerifyChecksum);
         Assert.False(request.VerifyBackup);
         Assert.Equal(task.TenantId, request.TenantId);
-        Assert.Equal("local", request.Storage.Value);
-        Assert.Equal(task.Source.StorageKey, request.StorageKey.Value);
-        Assert.Equal(4096, request.ExpectedSizeBytes);
-        Assert.Equal(new string('a', 64), request.ExpectedChecksum.Hex);
+        Assert.Equal("local", request.Parts[0].Storage.Value);
+        Assert.Equal(task.Parts[0].Source.StorageKey, request.Parts[0].StorageKey.Value);
+        Assert.Equal(4096, request.Parts[0].ExpectedSizeBytes);
+        Assert.Equal(new string('a', 64), request.Parts[0].ExpectedChecksum.Hex);
         Assert.Equal("sql.example.test", request.Connection.Endpoint.Host);
         Assert.Equal(14330, request.Connection.Endpoint.Port);
         var password = Assert.IsType<PasswordDatabaseCredential>(request.Credential);
@@ -347,7 +347,7 @@ public sealed class RestoreTaskWorkerTests
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = null }));
         Assert.False(harness.Worker.TryPublish(envelope with { Id = Guid.NewGuid().ToString() }));
         Assert.False(harness.Worker.TryPublish(envelope with { Id = "not-a-guid" }));
-        Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { Version = 2 } }));
+        Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { Version = RestoreTaskProtocol.CurrentVersion + 1 } }));
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { LeaseExpiresAt = harness.Time.GetUtcNow() } }));
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { LeaseToken = Guid.Empty } }));
         Assert.False(harness.Worker.TryPublish(envelope with { Restore = restore with { OperationId = Guid.Empty } }));
@@ -411,20 +411,23 @@ public sealed class RestoreTaskWorkerTests
         { "oversized host", t => t with { Target = t.Target with { Host = new string('h', 254) } } },
         { "host with whitespace", t => t with { Target = t.Target with { Host = "sql server" } } },
         { "port out of range", t => t with { Target = t.Target with { Port = 70000 } } },
-        { "invalid storage provider id", t => t with { Source = t.Source with { StorageProvider = "Local/../x" } } },
-        { "rooted storage key", t => t with { Source = t.Source with { StorageKey = "/etc/passwd" } } },
-        { "parent segment in storage key", t => t with { Source = t.Source with { StorageKey = "a/../b/c.bak" } } },
-        { "checksum that is not sha-256", t => t with { Source = t.Source with { Checksum = "abc" } } },
-        { "unknown checksum algorithm", t => t with { Source = t.Source with { ChecksumAlgorithm = "md5" } } },
-        { "zero size", t => t with { Source = t.Source with { SizeBytes = 0 } } },
-        { "agent-local access on central storage", t => t with { Source = t.Source with { StorageProvider = "central", StorageExecutionLocation = "Backend" } } },
-        { "central access on local storage", t => t with { Source = t.Source with { Access = "CentralStorage" } } },
-        { "central access with agent execution location", t => t with { Source = t.Source with { Access = "CentralStorage", StorageProvider = "central" } } },
-        { "unknown access", t => t with { Source = t.Source with { Access = "Anywhere" } } },
-        { "empty artifact id", t => t with { ArtifactId = Guid.Empty } },
-        { "empty replica id", t => t with { ReplicaId = Guid.Empty } },
+        { "invalid storage provider id", t => ChangeSource(t, s => s with { StorageProvider = "Local/../x" }) },
+        { "rooted storage key", t => ChangeSource(t, s => s with { StorageKey = "/etc/passwd" }) },
+        { "parent segment in storage key", t => ChangeSource(t, s => s with { StorageKey = "a/../b/c.bak" }) },
+        { "checksum that is not sha-256", t => ChangeSource(t, s => s with { Checksum = "abc" }) },
+        { "unknown checksum algorithm", t => ChangeSource(t, s => s with { ChecksumAlgorithm = "md5" }) },
+        { "zero size", t => ChangeSource(t, s => s with { SizeBytes = 0 }) },
+        { "agent-local access on central storage", t => ChangeSource(t, s => s with { StorageProvider = "central", StorageExecutionLocation = "Backend" }) },
+        { "central access on local storage", t => ChangeSource(t, s => s with { Access = "CentralStorage" }) },
+        { "central access with agent execution location", t => ChangeSource(t, s => s with { Access = "CentralStorage", StorageProvider = "central" }) },
+        { "unknown access", t => ChangeSource(t, s => s with { Access = "Anywhere" }) },
+        { "empty artifact id", t => t with { Parts = [(t.Parts[0] with { ArtifactId = Guid.Empty })] } },
+        { "empty replica id", t => t with { Parts = [(t.Parts[0] with { ReplicaId = Guid.Empty })] } },
     };
 
+
+    private static RestoreTaskSnapshot ChangeSource(RestoreTaskSnapshot task, Func<RestoreTaskSource, RestoreTaskSource> change) =>
+        task with { Parts = [task.Parts[0] with { Source = change(task.Parts[0].Source) }] };
     [Theory]
     [MemberData(nameof(InvalidSnapshots))]
     public async Task A_snapshot_the_agent_cannot_act_on_is_completed_failed_and_untouched_without_running_the_pipeline(
@@ -451,11 +454,11 @@ public sealed class RestoreTaskWorkerTests
         harness.Start();
         var envelope = harness.With(harness.Envelope(), t => t with
         {
-            Source = t.Source with { StorageProvider = "central", StorageExecutionLocation = "Backend", Access = "CentralStorage" }
+            Parts = [(t.Parts[0] with { Source = t.Parts[0].Source with { StorageProvider = "central", StorageExecutionLocation = "Backend", Access = "CentralStorage" } })]
         });
         Assert.True(harness.Worker.TryPublish(envelope));
         await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "central restore");
-        Assert.Equal("central", Assert.Single(harness.Pipeline.Calls).Storage.Value);
+        Assert.Equal("central", Assert.Single(harness.Pipeline.Calls).Parts[0].Storage.Value);
         Assert.Equal("Succeeded", Assert.Single(harness.Client.Completions).Status);
     }
 

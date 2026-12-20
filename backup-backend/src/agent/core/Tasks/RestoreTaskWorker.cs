@@ -48,12 +48,13 @@ public sealed partial class RestoreTaskWorker : IAgentTaskSink
     public bool TryPublish(AgentTaskEnvelope task)
     {
         var now = _time.GetUtcNow();
-        if (task is not { Restore: { Version: 1 } restore }
+        if (task is not { Restore: { } restore }
+            || !RestoreTaskProtocol.IsSupported(restore.Version)
             || !HasMatchingPurpose(task.Type, restore.Purpose)
             || !Guid.TryParse(task.Id, out var id) || id != restore.AttemptId
             || restore.AttemptId == Guid.Empty || restore.OperationId == Guid.Empty || restore.TenantId == Guid.Empty
             || restore.LeaseToken == Guid.Empty || restore.AttemptNumber < 1
-            || (restore.Purpose != "Discovery" && restore.Source is null) || restore.Target is null || restore.LeaseExpiresAt <= now)
+            || (restore.Purpose != "Discovery" && restore.Parts.Count == 0) || restore.Target is null || restore.LeaseExpiresAt <= now)
         {
             return false;
         }

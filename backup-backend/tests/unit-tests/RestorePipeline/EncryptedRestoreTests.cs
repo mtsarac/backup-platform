@@ -27,15 +27,13 @@ public sealed class EncryptedRestoreTests : IDisposable
         _ciphertext = output.ToArray();
         tamper?.Invoke(_ciphertext);
         _h.Storage.Objects[_h.Key.Value] = _ciphertext;
-        return _h.Request(size: _ciphertext.Length, checksum: RestorePipelineHarness.ChecksumOf(_ciphertext)) with
-        {
-            Decryption = new ArtifactDecryption(sourceChecksum ?? RestorePipelineHarness.ChecksumOf(RestorePipelineHarness.BackupBytes),
+        return _h.Request(size: _ciphertext.Length, checksum: RestorePipelineHarness.ChecksumOf(_ciphertext),
+            decryption: new ArtifactDecryption(sourceChecksum ?? RestorePipelineHarness.ChecksumOf(RestorePipelineHarness.BackupBytes),
                 _ =>
                 {
                     Unwraps++;
                     return Task.FromResult(unwrap?.Invoke() ?? (byte[])_dek.Clone());
-                })
-        };
+                }));
     }
 
     private int Unwraps { get; set; }
@@ -142,11 +140,10 @@ public sealed class EncryptedRestoreTests : IDisposable
     [Fact]
     public async Task AKeyServiceFailureFailsClosedAndNeverFallsBackToTheCiphertext()
     {
-        var request = (await EncryptedRequestAsync()) with
-        {
-            Decryption = new ArtifactDecryption(RestorePipelineHarness.ChecksumOf(RestorePipelineHarness.BackupBytes),
-                _ => throw new ArtifactKeyUnavailableException("refused"))
-        };
+        var encrypted = await EncryptedRequestAsync();
+        var request = _h.Request(size: encrypted.Parts[0].ExpectedSizeBytes, checksum: encrypted.Parts[0].ExpectedChecksum,
+            decryption: new ArtifactDecryption(RestorePipelineHarness.ChecksumOf(RestorePipelineHarness.BackupBytes),
+                _ => throw new ArtifactKeyUnavailableException("refused")));
 
         var result = await _h.RunAsync(request);
 
@@ -159,9 +156,9 @@ public sealed class EncryptedRestoreTests : IDisposable
     [Fact]
     public async Task APlainFileLabelledEncryptedIsRejectedAsNotAnArtifact()
     {
-        var decryption = (await EncryptedRequestAsync()).Decryption;
+        var decryption = (await EncryptedRequestAsync()).Parts[0].Decryption;
         _h.Storage.Objects[_h.Key.Value] = RestorePipelineHarness.BackupBytes;
-        var request = _h.Request() with { Decryption = decryption };
+        var request = _h.Request(decryption: decryption);
 
         var result = await _h.RunAsync(request);
 

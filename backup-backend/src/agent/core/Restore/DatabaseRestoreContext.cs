@@ -6,12 +6,27 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Agent.Core.Restore;
 
+internal sealed class DatabaseRestorePartRun(int ordinal, DatabaseRestorePartRequest part)
+{
+    public int Ordinal { get; } = ordinal;
+    public DatabaseRestorePartRequest Part { get; } = part;
+    public string? StagedName { get; set; }
+    public List<string> StagedFiles { get; } = [];
+    public long CopiedBytes { get; set; }
+    public bool CopyOverflow { get; set; }
+    public ContentChecksum? CopiedChecksum { get; set; }
+    public bool ChecksumVerified { get; set; }
+    public bool BackupVerified { get; set; }
+    public RestoreBackupInspection? Inspection { get; set; }
+    public DatabaseRestoreStepOutcome? Outcome { get; set; }
+}
+
 internal sealed class DatabaseRestoreContext
 {
     public DatabaseRestoreContext(
         DatabaseRestorePipelineRequest request,
         IDatabaseRestoreProvider? provider,
-        IStorageProvider? storage,
+        IReadOnlyList<IStorageProvider?> storages,
         RestoreStageTracker tracker,
         ILogger logger,
         TimeProvider time,
@@ -19,43 +34,67 @@ internal sealed class DatabaseRestoreContext
     {
         Request = request;
         Provider = provider;
-        Storage = storage;
+        Storages = storages;
         Tracker = tracker;
         Logger = logger;
         Time = time;
         Usage = usage;
         Staging = new AgentStagingDirectory(request.Staging.AgentDirectory);
+        Parts = [.. request.Parts.Select((part, index) => new DatabaseRestorePartRun(index + 1, part))];
     }
 
     public DatabaseRestorePipelineRequest Request { get; }
     public IDatabaseRestoreProvider? Provider { get; }
-    public IStorageProvider? Storage { get; }
+    public IReadOnlyList<IStorageProvider?> Storages { get; }
+
+    public IStorageProvider? StorageForCurrent => Storages[CurrentIndex];
     public RestoreStageTracker Tracker { get; }
     public ILogger Logger { get; }
     public TimeProvider Time { get; }
     public AgentStagingDirectory Staging { get; }
     public StagingUsageRegistry? Usage { get; }
 
+    public IReadOnlyList<DatabaseRestorePartRun> Parts { get; }
+    public int CurrentIndex { get; private set; } = -1;
+    public DatabaseRestorePartRun Current => Parts[CurrentIndex];
+
+    public DatabaseRestorePartRun Advance()
+    {
+        CurrentIndex++;
+        return Current;
+    }
+
+    public void Reset() => CurrentIndex = -1;
+
     public List<IDisposable> Holds { get; } = [];
+
     public List<BackupWarning> Warnings { get; } = [];
+
     public List<BackupPreCheckItem> PreCheck { get; } = [];
-    public List<string> StagedFiles { get; } = [];
 
     public DateTimeOffset StartedAt { get; set; }
-    public string? StagedName { get; set; }
-    public long CopiedBytes { get; set; }
-    public bool CopyOverflow { get; set; }
-    public ContentChecksum? CopiedChecksum { get; set; }
-    public bool ChecksumVerified { get; set; }
-    public bool BackupVerified { get; set; }
-    public RestoreBackupInspection? Inspection { get; set; }
+
+    public RestoreBackupInspection? Inspection => Parts[0].Inspection;
+
     public RestorePlan? Plan { get; set; }
+
     public bool ExecuteStarted { get; set; }
+
     public DatabaseRestoreResult? ExecuteResult { get; set; }
+
     public StagingCleanup StagingCleanup { get; set; } = StagingCleanup.NotNeeded;
+
     public RestoreVerificationReport? VerificationReport { get; set; }
+
     public VerificationCleanup VerificationCleanup { get; set; } = VerificationCleanup.NotCreated;
+
     public string? VerificationCleanupReason { get; set; }
+
+    public bool ChecksumVerified => Parts.All(part => part.ChecksumVerified);
+
+    public bool BackupVerified => Parts.All(part => part.BackupVerified);
+
+    public IEnumerable<string> StagedFiles => Parts.SelectMany(part => part.StagedFiles);
 
     public void Pass(string checkId, string reason, string message) =>
         PreCheck.Add(new BackupPreCheckItem(checkId, BackupPreCheckStatus.Passed, reason, message));

@@ -18,13 +18,13 @@ internal sealed class DatabaseRestoreExecution
     public DatabaseRestoreExecution(
         DatabaseRestorePipelineRequest request,
         IDatabaseRestoreProvider? provider,
-        IStorageProvider? storage,
+        IReadOnlyList<IStorageProvider?> storages,
         RestoreStageTracker tracker,
         ILogger logger,
         TimeProvider time,
         StagingUsageRegistry? usage = null)
     {
-        _context = new DatabaseRestoreContext(request, provider, storage, tracker, logger, time, usage);
+        _context = new DatabaseRestoreContext(request, provider, storages, tracker, logger, time, usage);
         _preparation = new DatabaseRestorePreparation(_context);
         _transfer = new DatabaseRestoreArtifactTransfer(_context);
         _inspection = new DatabaseRestoreInspection(_context);
@@ -98,18 +98,38 @@ internal sealed class DatabaseRestoreExecution
     private async Task RunStagesAsync(CancellationToken cancellationToken)
     {
         _context.Tracker.Enter(RestoreExecutionStage.Preparing);
-        var (provider, storage) = _preparation.ResolveProviders();
+
+        var provider = _preparation.ResolveProvider();
 
         cancellationToken.ThrowIfCancellationRequested();
-        await _preparation.PrepareAsync(provider, storage, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        await _transfer.DownloadAsync(storage, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        _transfer.VerifyChecksum();
-        cancellationToken.ThrowIfCancellationRequested();
-        await _transfer.DecryptAsync(cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        await _inspection.InspectAsync(provider, cancellationToken).ConfigureAwait(false);
+        await _preparation.PrepareAsync(provider, cancellationToken).ConfigureAwait(false);
+
+        foreach (var part in _context.Parts)
+        {
+            _context.Advance();
+            cancellationToken.ThrowIfCancellationRequested();
+            await _transfer.DownloadAsync(_context.Storages[part.Ordinal - 1]!, cancellationToken).ConfigureAwait(false);
+        }
+
+        _context.Reset();
+        foreach (var part in _context.Parts)
+        {
+            _context.Advance();
+            cancellationToken.ThrowIfCancellationRequested();
+            _transfer.VerifyChecksum();
+            cancellationToken.ThrowIfCancellationRequested();
+            await _transfer.DecryptAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        _context.Reset();
+        foreach (var part in _context.Parts)
+        {
+            _context.Advance();
+            cancellationToken.ThrowIfCancellationRequested();
+            await _inspection.InspectAsync(provider, cancellationToken).ConfigureAwait(false);
+        }
+
+        _context.Reset();
         cancellationToken.ThrowIfCancellationRequested();
         await _inspection.PlanAsync(provider, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -155,7 +175,8 @@ internal sealed class DatabaseRestoreExecution
             Verification = _context.Request.Purpose == RestorePipelinePurpose.Verification
                 ? new RestoreVerificationOutcome(_context.VerificationReport, _context.VerificationCleanup, _context.VerificationCleanupReason)
                 : null,
-            RetainedDatabaseName = executed?.RetainedDatabaseName
+            RetainedDatabaseName = executed?.RetainedDatabaseName,
+            StepOutcomes = executed?.StepOutcomes ?? []
         };
     }
 

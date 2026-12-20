@@ -35,9 +35,9 @@ public sealed class RestoreSecretLeakageTests : IAsyncLifetime
         var harness = new RestoreTaskHarness();
         _envelope = harness.With(harness.Envelope(integrated: false), task => task with
         {
-            Source = task.Source with { SizeBytes = content.Length, Checksum = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant() }
+            Parts = [task.Parts[0] with { Source = task.Parts[0].Source with { SizeBytes = content.Length, Checksum = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant() } }]
         });
-        var storage = new MemoryReadableStorage(new StorageObjectKey(_envelope.Restore!.Source.StorageKey), content);
+        var storage = new MemoryReadableStorage(new StorageObjectKey(_envelope.Restore!.Parts[0].Source.StorageKey), content);
         var factory = _logs.CreateFactory(LogLevel.Trace);
         var pipeline = new DatabaseRestorePipeline([_provider], [storage], factory.CreateLogger<DatabaseRestorePipeline>(), _time);
         _client = new RestoreClient(_time);

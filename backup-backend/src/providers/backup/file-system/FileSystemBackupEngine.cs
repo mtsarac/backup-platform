@@ -143,7 +143,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
         {
             RequireLocal(connection, credential);
             if (request.Mode == DatabaseRestoreMode.IsolatedVerification || !roots.TryGetValue(request.DatabaseName, out var root)) throw new ArgumentException("Unknown restore source reference.");
-            var path = request.AgentFile?.Value ?? throw new ArgumentException("Agent staging is required.");
+            var path = request.Steps[0].AgentFile?.Value ?? throw new ArgumentException("Agent staging is required.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.RestoreTimeout);
             await archives.RestoreAsync(path, root.RootDirectory, request.Mode == DatabaseRestoreMode.ReplaceExistingDatabase, request.Files?.Paths,
