@@ -1,3 +1,4 @@
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.Api.Backups;
@@ -160,4 +161,12 @@ public static class PhysicalVolumeIdentity
         }
         return builder.ToString();
     }
+}
+
+public static class CentralStorageAreas
+{
+    public static CentralAreaRoot CapacityRoot(StorageAreaEntry area) =>
+        new(area.Id.ToString("D"), area.RootDirectory, area.ReservedFreeBytes,
+            area.MountCheckRequired ? new CentralMountGuard(area.RootDirectory, expectedSource: area.MountSource) : null,
+            area.MountCheckRequired, area.MountSource);
 }

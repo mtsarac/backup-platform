@@ -1,3 +1,4 @@
+using BackupPlatform.Api.Storage;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Infrastructure.ManagedService;
 using BackupPlatform.Infrastructure.Backups;
@@ -100,10 +101,13 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         Directory.CreateDirectory(root);
         try
         {
-            var resolver = new ConfiguredBackupStorageResolver(new BackupStorageOptions
+            var options = new BackupStorageOptions
             {
                 Central = new BackupCentralStorageSettings { RootDirectory = root, TenantScopes = { [tenant.Value.ToString()] = "scope" } }
-            });
+            };
+            var catalog = new TestAreaCatalog();
+            catalog.Add(root, tenant.Value);
+            var resolver = new ConfiguredBackupStorageResolver(options, new StorageAreaWorkspaceResolver(catalog, options), catalog);
             var storage = resolver.Resolve(tenant, "central", "central")!;
             var temporary = new StorageObjectKey("run/partial");
             var final = new StorageObjectKey("run/final");

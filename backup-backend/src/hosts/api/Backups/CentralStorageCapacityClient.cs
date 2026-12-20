@@ -60,7 +60,14 @@ public sealed class CentralStorageCapacityClient(
         cancellationToken.ThrowIfCancellationRequested();
         var central = options.Central;
         var scope = central?.ScopeFor(connection.TenantId.Value);
-        if (central?.RootDirectory is not { } root || scope is null)
+        if (scope is null)
+            throw new InvalidOperationException("No authorized Central filesystem is configured for this tenant.");
+        if (storages?.Resolve(connection.TenantId, StorageProviderTypes.Central, StorageProviderTypes.Central) is CentralStorageProvider area)
+        {
+            var (areaTotal, areaUsed, areaFree) = _query(Path.Combine(area.Options.RootDirectory, "tenants", area.Options.TenantScope));
+            return Task.FromResult<(long?, long?, long?)>((areaTotal, areaUsed, areaFree));
+        }
+        if (central?.RootDirectory is not { } root)
             throw new InvalidOperationException("No authorized Central filesystem is configured for this tenant.");
         var configured = new CentralStorageOptions(root, scope);
         central.CreateGuard()?.EnsureMounted();

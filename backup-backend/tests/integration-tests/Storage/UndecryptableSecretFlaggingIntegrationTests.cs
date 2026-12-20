@@ -110,8 +110,9 @@ public sealed class UndecryptableSecretFlaggingIntegrationTests(PostgreSqlFixtur
         services.AddSingleton<ISecretProvider>(wrongRingSecrets);
         services.AddSingleton<IHttpClientFactory>(new StubHttpClientFactory());
         var provider = services.BuildServiceProvider();
-        return new ConfiguredBackupStorageResolver(
-            new BackupStorageOptions(),
+        var options = new BackupStorageOptions();
+        var catalog = new TestAreaCatalog();
+        return new ConfiguredBackupStorageResolver(options, new BackupPlatform.Api.Storage.StorageAreaWorkspaceResolver(catalog, options), catalog,
             provider.GetRequiredService<IServiceScopeFactory>(),
             new SftpConnectionProviderFactory(Network),
             network: new NetworkStorageConnectionProviderFactory(provider.GetRequiredService<IHttpClientFactory>()));

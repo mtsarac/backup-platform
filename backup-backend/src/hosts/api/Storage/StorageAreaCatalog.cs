@@ -24,6 +24,7 @@ public sealed class StorageAreaCatalogOptions
 public interface IStorageAreaCatalog
 {
     IReadOnlyList<StorageAreaEntry> Areas { get; }
+    IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds { get; }
     bool TryGetAreaForWorkspace(Guid workspaceId, out StorageAreaEntry area);
     bool IsAvailable(Guid areaId);
     int WorkspaceCount(Guid areaId);
@@ -55,6 +56,7 @@ public sealed class StorageAreaCatalog(
 
     public bool IsAvailable(Guid areaId) => _snapshot.AvailableAreaIds.Contains(areaId);
 
+    public IReadOnlyDictionary<Guid, Guid> WorkspaceAreaIds => _snapshot.WorkspaceAreaIds;
     public int WorkspaceCount(Guid areaId) => _snapshot.WorkspaceAreaIds.Count(pair => pair.Value == areaId);
 
     public async Task EnsureLoadedAsync(CancellationToken cancellationToken)

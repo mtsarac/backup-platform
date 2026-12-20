@@ -102,7 +102,7 @@ public sealed class BackupCentralStorageSettings
 
     public string? ScopeFor(Guid tenant) =>
         TenantScopes.FirstOrDefault(entry => Guid.TryParse(entry.Key, out var key) && key == tenant).Value
-        ?? (AllTenants && !string.IsNullOrWhiteSpace(RootDirectory) ? tenant.ToString("N") : null);
+        ?? (AllTenants ? tenant.ToString("N") : null);
 }
 
 public sealed class BackupLocalStorageSettings

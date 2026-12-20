@@ -74,6 +74,8 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
             ["Backups:Storage:Central:RootDirectory"] = directory,
             [$"Backups:Storage:Central:TenantScopes:{backup.TenantId}"] = "download-tenant"
         });
+        await StorageAreaFixture.BindAsync(fixture, backup.TenantId, directory);
+        await world.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>().RefreshAsync(default);
         var admin = await world.SignInAsync(backup.Backup.Setup.Account);
         return new(backup, world, admin, accepted, replicaId, directory, file, bytes);
     }

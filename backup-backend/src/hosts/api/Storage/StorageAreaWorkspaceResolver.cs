@@ -25,20 +25,24 @@ public sealed class StorageAreaWorkspaceResolver(IStorageAreaCatalog catalog, Ba
         var available = catalog.IsAvailable(area.Id);
         while (true)
         {
-            var current = _providers.GetOrAdd(area.Id, _ => new AreaProviders(area.RootDirectory, available));
-            if (current.Matches(area.RootDirectory, available)) return current.For(scope);
-            var replacement = new AreaProviders(area.RootDirectory, available);
+            var current = _providers.GetOrAdd(area.Id,
+                _ => new AreaProviders(area.RootDirectory, available, area.MountCheckRequired, area.MountSource));
+            if (current.Matches(area.RootDirectory, available, area.MountCheckRequired, area.MountSource)) return current.For(scope);
+            var replacement = new AreaProviders(area.RootDirectory, available, area.MountCheckRequired, area.MountSource);
             if (_providers.TryUpdate(area.Id, replacement, current)) return replacement.For(scope);
         }
     }
 
-    private sealed class AreaProviders(string rootDirectory, bool available)
+    private sealed class AreaProviders(string rootDirectory, bool available, bool mountCheckRequired, string? mountSource)
     {
         private readonly ConcurrentDictionary<string, IStorageProvider> _byScope = new(StringComparer.Ordinal);
+        private readonly CentralMountGuard? _guard =
+            mountCheckRequired ? new CentralMountGuard(rootDirectory, expectedSource: mountSource) : null;
 
-        public bool Matches(string root, bool isAvailable) => rootDirectory == root && available == isAvailable;
+        public bool Matches(string root, bool isAvailable, bool requiresMount, string? source) =>
+            rootDirectory == root && available == isAvailable && mountCheckRequired == requiresMount && mountSource == source;
 
         public IStorageProvider For(string scope) =>
-            _byScope.GetOrAdd(scope, value => new CentralStorageProvider(new CentralStorageOptions(rootDirectory, value)));
+            _byScope.GetOrAdd(scope, value => new CentralStorageProvider(new CentralStorageOptions(rootDirectory, value, _guard)));
     }
 }

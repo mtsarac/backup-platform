@@ -143,13 +143,17 @@ public sealed class BackupStorageOptionsTests
         var dir = Directory.CreateTempSubdirectory("bp_test_resolver_mount_").FullName;
         try
         {
-            var plain = new ConfiguredBackupStorageResolver(Central(dir, (TenantA.ToString(), "tenant-a"))).ManagedStorages.Single().Provider;
+            var plainCatalog = new TestAreaCatalog();
+            plainCatalog.Add(dir, TenantA);
+            var plain = TestStorageResolverFactory.Build(Central(dir, (TenantA.ToString(), "tenant-a")), plainCatalog).ManagedStorages.Single().Provider;
             await plain.PutAsync(new StorageObjectKey("ok.bak"), new MemoryStream([1]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None);
             Assert.True(File.Exists(Path.Combine(dir, "tenants", "tenant-a", "ok.bak")));
 
             var mountRequired = Central(dir, (TenantB.ToString(), "tenant-b"));
             mountRequired.Central!.RequireMount = true;
-            var guarded = new ConfiguredBackupStorageResolver(mountRequired).ManagedStorages.Single().Provider;
+            var mountCatalog = new TestAreaCatalog();
+            mountCatalog.Add(dir, TenantB, mountCheckRequired: true, mountSource: "/dev/not-mounted");
+            var guarded = TestStorageResolverFactory.Build(mountRequired, mountCatalog).ManagedStorages.Single().Provider;
             var failure = await Assert.ThrowsAsync<StorageException>(() =>
                 guarded.PutAsync(new StorageObjectKey("no.bak"), new MemoryStream([1]), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None));
 
