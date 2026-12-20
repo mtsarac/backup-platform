@@ -8,21 +8,24 @@ orig_args=("$@")
 full=false
 base_ref=
 build_args=()
+select_only=false
 
 while (($#)); do
     case "$1" in
         --full) full=true ;;
         --no-build) build_args+=(--no-build) ;;
+        --select-only) select_only=true ;;
         --base)
             (($# >= 2)) && [[ -n $2 && $2 != -* ]] || fail '--base needs a git ref.'
             base_ref=$2
             shift ;;
         -h|--help)
             printf '%s\n' \
-                'Usage: run-integration.sh [--full] [--base REF] [--no-build]' \
+                'Usage: run-integration.sh [--full] [--base REF] [--no-build] [--select-only]' \
                 'Runs integration test slices affected by paths changed since REF (default origin/main or main).' \
                 '--full runs the entire integration-tests project.' \
-                '--no-build reuses existing Release build output.'
+                '--no-build reuses existing Release build output.' \
+                '--select-only prints the resolved selection without running tests.'
             exit 0 ;;
         *) fail "Unknown option: $1" ;;
     esac
@@ -273,10 +276,23 @@ else
             esac
         done < <(integration_slices_for_path "$path")
     done
-    if [[ $run_all == false && ${#filter_tokens[@]} -eq 0 ]]; then
+    if [[ $select_only == false && $run_all == false && ${#filter_tokens[@]} -eq 0 ]]; then
         printf 'Local integration: command=`%s` passed=0 failed=0 (no integration tests affected) duration=0.0s\n' "$cmd_display"
         exit 0
     fi
+fi
+
+if [[ $select_only == true ]]; then
+    if [[ $run_all == true ]]; then
+        printf 'Integration selection: full\n'
+    elif ((${#filter_tokens[@]})); then
+        IFS='|' selection="${filter_tokens[*]}"
+        unset IFS
+        printf 'Integration selection: filter=%s\n' "$selection"
+    else
+        printf 'Integration selection: none\n'
+    fi
+    exit 0
 fi
 
 load_local_env

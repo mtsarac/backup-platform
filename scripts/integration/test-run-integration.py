@@ -170,6 +170,40 @@ class RunIntegrationTests(unittest.TestCase):
         self.assertIn("pg_restore", result.stdout + result.stderr)
         self.assertEqual(self.recorded_calls(), [])
 
+    def test_select_only_reports_the_selection_without_running_dotnet(self):
+        cases = [
+            (["backup-frontend/src/App.tsx"], "Integration selection: none"),
+            (
+                ["backup-backend/src/providers/backup/postgresql/PostgreSqlBackupProvider.cs"],
+                "Integration selection: filter=FullyQualifiedName~PostgreSql",
+            ),
+            (
+                ["backup-backend/src/core/infrastructure/Persistence/PlatformDbContext.cs"],
+                "Integration selection: full",
+            ),
+        ]
+        for changed, expected in cases:
+            with self.subTest(changed=changed):
+                self.calls_file.unlink(missing_ok=True)
+                repo = self.init_repo(changed)
+                result = self.invoke("--base", "main", "--select-only", cwd=repo)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+                self.assertEqual(self.recorded_calls(), [])
+
+        repo = self.init_repo(["backup-backend/src/providers/backup/postgresql/PostgreSqlBackupProvider.cs"])
+        no_tools = self.root / "select-only-no-tools"
+        no_tools.mkdir()
+        result = self.invoke(
+            "--base",
+            "main",
+            "--select-only",
+            cwd=repo,
+            env_overrides={"BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY": str(no_tools)},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("FullyQualifiedName~PostgreSql", result.stdout)
+
     def test_non_backend_changes_skip_dotnet_and_report_none_affected(self):
         repo = self.init_repo(
             ["backup-frontend/src/App.tsx", "docs/adr/0006-short-pr-ci.md", ".github/workflows/ci.yml"],
@@ -277,6 +311,7 @@ class RunIntegrationTests(unittest.TestCase):
         help_result = self.invoke("--help")
         self.assertEqual(help_result.returncode, 0, help_result.stderr)
         self.assertIn("Usage:", help_result.stdout)
+        self.assertIn("--select-only", help_result.stdout)
         self.assertEqual(self.recorded_calls(), [])
 
         repo = self.init_repo([
