@@ -11,7 +11,8 @@ public sealed class BackupScheduleServiceMappingTests
     private static readonly BackupSchedulingOptions Options = new();
 
     private static BackupJob Job(BackupSchedule? schedule, BackupOverlapPolicy overlap = BackupOverlapPolicy.Skip) =>
-        new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(), Configuration(), Now, null, overlap, schedule);
+        new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(), Configuration(), Now, null, overlap,
+            schedule is null ? null : [BackupPlanEntry.Create(BackupTypes.Full, schedule)]);
 
     [Fact]
     public void OmittedMembersTakeTheConfiguredDefaults()
@@ -82,14 +83,15 @@ public sealed class BackupScheduleServiceMappingTests
     {
         var schedule = BackupSchedule.Create(true, "30 3 * * *", "Europe/Istanbul", TimeSpan.FromMinutes(90), Now);
         var view = BackupOrchestrator.ToView(Job(schedule, BackupOverlapPolicy.Queue), Clock);
-        var shown = view.Schedule!;
-        Assert.Equal((true, "30 3 * * *", "Europe/Istanbul", 5400d, BackupOverlapPolicy.Queue), (shown.Enabled, shown.CronExpression, shown.TimeZone, shown.MissedRunGraceSeconds, shown.OverlapPolicy));
+        var shown = view.Plan!.Entries.Single().Schedule;
+        Assert.Equal((true, "30 3 * * *", "Europe/Istanbul", 5400d), (shown.Enabled, shown.CronExpression, shown.TimeZone, shown.MissedRunGraceSeconds));
+        Assert.Equal(BackupOverlapPolicy.Queue, view.OverlapPolicy);
         Assert.Equal(new DateTimeOffset(2026, 10, 6, 0, 30, 0, TimeSpan.Zero), shown.NextOccurrenceAt);
 
         var job = Job(schedule);
         job.Disable();
-        Assert.Null(BackupOrchestrator.ToView(job, Clock).Schedule!.NextOccurrenceAt);
-        Assert.Null(BackupOrchestrator.ToView(Job(null), Clock).Schedule);
+        Assert.Null(BackupOrchestrator.ToView(job, Clock).Plan!.Entries.Single().Schedule.NextOccurrenceAt);
+        Assert.False(BackupOrchestrator.ToView(Job(null), Clock).Plan!.Entries.Single().Schedule.Enabled);
         Assert.DoesNotContain("Fingerprint", string.Join(",", typeof(BackupScheduleView).GetProperties().Select(p => p.Name)));
     }
 

@@ -152,8 +152,8 @@ public sealed class AuditTrailCompletionIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal("backup_job", jobAudit.TargetType);
         }
 
-        using var scheduleResp = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/schedule",
-            new { cronExpression = "0 3 * * *", timeZone = "UTC", missedRunGraceSeconds = 300 });
+        using var scheduleResp = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/plan",
+            new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "0 3 * * *", timeZone = "UTC", missedRunGraceSeconds = 300 } } } });
         Assert.Equal(HttpStatusCode.OK, scheduleResp.StatusCode);
 
         using var disableResp = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/backup-jobs/{jobId}/disable");

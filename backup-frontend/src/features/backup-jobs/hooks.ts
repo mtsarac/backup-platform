@@ -6,7 +6,7 @@ import { isUncertainError, pendingKeys } from '@/lib/idempotency-key'
 import { getBackupJob, getBackupJobs, getOccurrences, saveBackupJob, setJobEnabled, startJobRun } from './api'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { isActiveRun } from '@/features/backups/presentation'
-import type { BackupJob, BackupJobInput } from './types'
+import type { BackupJob, BackupJobInput, Plan } from './types'
 
 export const backupJobQueryKeys = {
   all: (tenantId: string) => ['tenant', tenantId, 'backup-jobs'] as const,
@@ -59,8 +59,8 @@ export function useTrustJobCertificate() {
   const { tenantId } = useTenant()
   const invalidate = useInvalidateJobs()
   return useMutation({ mutationFn: async (id: string) => {
-    const { name, agentId, configuration, retryPolicy, overlapPolicy, schedule, retention } = await getBackupJob(tenantId, id)
-    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, schedule: schedule ?? null, retention }, id)
+    const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention } = await getBackupJob(tenantId, id)
+    await saveBackupJob(tenantId, { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan: (plan as Plan | null) ?? null, retention }, id)
     return startJobRun(tenantId, id, crypto.randomUUID())
   }, retry: false, onSettled: invalidate })
 }

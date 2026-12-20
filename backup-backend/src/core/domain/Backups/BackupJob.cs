@@ -5,16 +5,17 @@ namespace BackupPlatform.Domain.Backups;
 
 public sealed class BackupJob : ITenantOwned
 {
+    private readonly List<BackupPlanEntry> _plan = [];
+
     private BackupJob() { TenantId = null!; AgentId = null!; Name = null!; Configuration = null!; RetryPolicy = null!; RetentionPolicy = null!; }
     public BackupJob(Guid id, TenantId tenantId, string name, AgentId agentId, BackupConfiguration configuration, DateTimeOffset createdAt,
-        BackupRetryPolicy? retryPolicy = null, BackupOverlapPolicy overlapPolicy = BackupOverlapPolicy.Skip, BackupSchedule? schedule = null,
-        BackupRetentionPolicy? retentionPolicy = null, string backupType = BackupTypes.Full)
+        BackupRetryPolicy? retryPolicy = null, BackupOverlapPolicy overlapPolicy = BackupOverlapPolicy.Skip, IEnumerable<BackupPlanEntry>? plan = null,
+        BackupRetentionPolicy? retentionPolicy = null)
     {
         BackupGuard.Id(id);
         ArgumentNullException.ThrowIfNull(tenantId);
         ArgumentNullException.ThrowIfNull(agentId);
         BackupGuard.Text(name, 200);
-        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
         if (!Enum.IsDefined(overlapPolicy)) throw new ArgumentException("Unknown overlap policy.");
         Id = id;
         TenantId = tenantId;
@@ -24,8 +25,8 @@ public sealed class BackupJob : ITenantOwned
         RetryPolicy = (retryPolicy ?? BackupRetryPolicy.Default).Validate();
         RetentionPolicy = (retentionPolicy ?? BackupRetentionPolicy.Default).Validate();
         OverlapPolicy = overlapPolicy;
-        BackupType = backupType;
-        Schedule = schedule;
+        _plan.AddRange(plan ?? [BackupPlan.DefaultFull(createdAt)]);
+        BackupPlan.EnsureValid(_plan);
         CreatedAt = createdAt;
         Enabled = true;
     }
@@ -33,7 +34,9 @@ public sealed class BackupJob : ITenantOwned
     public TenantId TenantId { get; private set; }
     public AgentId AgentId { get; private set; }
     public string Name { get; private set; }
-    public string BackupType { get; private set; } = BackupTypes.Full;
+    public IReadOnlyList<BackupPlanEntry> Plan => _plan;
+    public BackupPlanEntry FullEntry => _plan.Single(entry => entry.BackupType == BackupTypes.Full);
+    public BackupPlanEntry? Entry(string backupType) => _plan.SingleOrDefault(entry => entry.BackupType == backupType);
     public BackupConfiguration Configuration { get; private set; }
     public BackupRetryPolicy RetryPolicy { get; private set; }
     public BackupRetentionPolicy RetentionPolicy { get; private set; }
@@ -42,9 +45,8 @@ public sealed class BackupJob : ITenantOwned
     public DateTimeOffset? ArchivedAt { get; private set; }
     public bool IsArchived => ArchivedAt is not null;
     public BackupOverlapPolicy OverlapPolicy { get; private set; }
-    public BackupSchedule? Schedule { get; private set; }
 
-    public bool IsScheduled => Enabled && Schedule is { Enabled: true };
+    public bool IsScheduled => Enabled && FullEntry.Schedule.Enabled;
 
     public string? IdempotencyKey { get; private set; }
     public string? RequestFingerprint { get; private set; }
@@ -78,7 +80,7 @@ public sealed class BackupJob : ITenantOwned
     public void Enable(DateTimeOffset now)
     {
         EnsureNotArchived();
-        if (!Enabled) Schedule = Schedule?.Reanchor(now);
+        if (!Enabled) Reanchor(now);
         Enabled = true;
     }
 
@@ -103,7 +105,7 @@ public sealed class BackupJob : ITenantOwned
         OverlapPolicy = overlapPolicy;
     }
 
-    public void ChangeSchedule(BackupSchedule? schedule, BackupOverlapPolicy? overlapPolicy = null)
+    public void ChangePlan(IEnumerable<BackupPlanEntry> plan, BackupOverlapPolicy? overlapPolicy = null)
     {
         EnsureNotArchived();
         if (overlapPolicy is { } overlap)
@@ -111,7 +113,35 @@ public sealed class BackupJob : ITenantOwned
             if (!Enum.IsDefined(overlap)) throw new ArgumentException("Unknown overlap policy.");
             OverlapPolicy = overlap;
         }
-        Schedule = schedule;
+        var next = plan.ToArray();
+        BackupPlan.EnsureValid(next);
+        _plan.Clear();
+        _plan.AddRange(next);
+    }
+
+    public void ChangeEntry(string backupType, BackupSchedule schedule)
+    {
+        EnsureNotArchived();
+        var index = _plan.FindIndex(entry => entry.BackupType == backupType);
+        if (index < 0)
+        {
+            if (backupType != BackupTypes.Full) throw new InvalidBackupScheduleException("plan", "entry_missing", "The plan has no entry of that type.");
+            _plan.Add(BackupPlanEntry.Create(backupType, schedule));
+            return;
+        }
+        _plan[index] = _plan[index].Change(schedule);
+    }
+
+    public void RemoveEntry(string backupType)
+    {
+        EnsureNotArchived();
+        if (backupType == BackupTypes.Full) throw new InvalidBackupScheduleException("plan", "full_entry_required", "The full entry cannot be removed.");
+        _plan.RemoveAll(entry => entry.BackupType == backupType);
+    }
+
+    private void Reanchor(DateTimeOffset now)
+    {
+        for (var index = 0; index < _plan.Count; index++) _plan[index] = _plan[index].Change(_plan[index].Schedule.Reanchor(now));
     }
 
     public void ChangeRetention(BackupRetentionPolicy policy)

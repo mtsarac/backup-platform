@@ -30,8 +30,7 @@ public static class BackupEndpoints
         tenant.MapDelete("/backup-jobs/{jobId:guid}", ArchiveJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync);
         tenant.MapGet("/dashboard", GetDashboardAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<DashboardResponse>();
         tenant.MapGet("/backup-jobs/{jobId:guid}", GetJobAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupJobView>();
-        tenant.MapPut("/backup-jobs/{jobId:guid}/schedule", ChangeScheduleAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
-        tenant.MapDelete("/backup-jobs/{jobId:guid}/schedule", RemoveScheduleAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
+        tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/enable", EnableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
@@ -76,7 +75,7 @@ public static class BackupEndpoints
                 case BackupJobCreateOutcome.Replayed:
                     return ReplayResult(created);
                 default:
-                    if (created.Job!.Schedule is not null) await schedules.TrySynchronizeAsync(tenant.TenantId!, created.Job.Id, cancellationToken);
+                    if (created.Job!.Plan?.Entries.Any(entry => entry.Schedule.Enabled) == true) await schedules.TrySynchronizeAsync(tenant.TenantId!, created.Job.Id, cancellationToken);
                     return Results.Created($"/api/tenants/{tenant.TenantId!.Value}/backup-jobs/{created.Job.Id}", created.Job);
             }
         }
@@ -180,21 +179,15 @@ public static class BackupEndpoints
             summary.Runs, summary.Artifacts, summary.RecentRuns, summary.UpcomingJobs));
     }
 
-    private static async Task<IResult> ChangeScheduleAsync(Guid jobId, BackupScheduleRequest request, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)
+    private static async Task<IResult> ChangePlanAsync(Guid jobId, BackupPlanRequest request, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         try
         {
-            var job = await schedules.ChangeScheduleAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
+            var job = await schedules.ChangePlanAsync(tenant.TenantId!, jobId, request, cancellationToken, currentUser.UserId!);
             return job is null ? Results.NotFound() : Results.Ok(job);
         }
         catch (InvalidBackupScheduleException exception) { return InvalidSchedule(exception); }
-        catch (ArgumentException) { return Invalid("Invalid schedule."); }
-    }
-
-    private static async Task<IResult> RemoveScheduleAsync(Guid jobId, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)
-    {
-        var job = await schedules.ChangeScheduleAsync(tenant.TenantId!, jobId, null, cancellationToken, currentUser.UserId!);
-        return job is null ? Results.NotFound() : Results.Ok(job);
+        catch (ArgumentException) { return Invalid("Invalid plan."); }
     }
 
     private static async Task<IResult> EnableAsync(Guid jobId, ITenantContext tenant, BackupScheduleService schedules, ICurrentUser currentUser, CancellationToken cancellationToken)

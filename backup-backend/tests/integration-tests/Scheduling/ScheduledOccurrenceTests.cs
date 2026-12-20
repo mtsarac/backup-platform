@@ -260,7 +260,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var run = await _kit.RunAsync(job, evaluation.CreatedRunId!.Value);
         Assert.Equal(H(6), run.ScheduledOccurrence);
         Assert.Equal(1, await _kit.Runs.CountRunsAsync(job.Id));
-        Assert.Equal(H(7), (await _kit.JobAsync(job)).Schedule!.NextOccurrenceAfter(H(6, 5)));
+        Assert.Equal(H(7), (await _kit.JobAsync(job)).FullEntry.Schedule.NextOccurrenceAfter(H(6, 5)));
     }
 
 

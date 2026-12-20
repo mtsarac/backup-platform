@@ -56,7 +56,7 @@ public sealed class StorageConnectionPlatformLockAdmissionIntegrationTests(Postg
         var configuration = BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Agent, local.Id);
         var schedule = BackupSchedule.Create(true, "0 * * * *", "UTC", TimeSpan.FromMinutes(30), ConnectionWorld.Now);
         var job = (await _world.Quota.RunStore().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Locked scheduled target",
-            agent.AgentId, configuration, ConnectionWorld.Now, null, BackupOverlapPolicy.Skip, schedule), default))!;
+            agent.AgentId, configuration, ConnectionWorld.Now, null, BackupOverlapPolicy.Skip, [BackupPlanEntry.Create(BackupTypes.Full, schedule)]), default))!;
         await using var api = await AgentWorld.CreateAsync(fixture);
         await LockAsync(await PlatformAsync(api), local.Id);
         await _schedule.SeenAsync(agent, H(1, 19));

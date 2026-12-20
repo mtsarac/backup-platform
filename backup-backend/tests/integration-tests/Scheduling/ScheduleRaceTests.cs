@@ -84,16 +84,16 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
             var job = await _kit.AddJobAsync(agent, overlap: BackupOverlapPolicy.Queue);
             var clock = new MutableClock(H(1, 5));
             var editing = _kit.Service(clock);
-            var request = new BackupScheduleRequest(true, "30 * * * *", "UTC", 1800, "Queue");
+            var request = new BackupPlanRequest([new BackupPlanEntryRequest(BackupTypes.Full, new BackupScheduleRequest(true, "30 * * * *", "UTC", 1800))]);
 
             await Task.WhenAll(
-                Task.Run(() => editing.ChangeScheduleAsync(job.TenantId, job.Id, request, default)),
+                Task.Run(() => editing.ChangePlanAsync(job.TenantId, job.Id, request, default)),
                 Task.Run(() => _kit.Store().EvaluateAsync(job.TenantId, job.Id, H(1, 5), default)));
 
             var runs = await _kit.RunsOfAsync(job);
             Assert.True(runs.Count <= 1, "one logical occurrence, at most one run");
             var current = await _kit.JobAsync(job);
-            Assert.Equal("30 * * * *", current.Schedule!.CronExpression);
+            Assert.Equal("30 * * * *", current.FullEntry.Schedule.CronExpression);
             if (runs.Count == 1)
             {
                 Assert.Equal(H(1), runs[0].ScheduledOccurrence);
@@ -101,7 +101,7 @@ public sealed class ScheduleRaceTests(PostgreSqlFixture fixture) : IClassFixture
                 ran++;
             }
             else dropped++;
-            Assert.Equal(H(1, 30), current.Schedule.NextOccurrenceAfter(H(0)));
+            Assert.Equal(H(1, 30), current.FullEntry.Schedule.NextOccurrenceAfter(H(0)));
             await _kit.SeenAsync(agent, H(1, 31));
             var next = await _kit.Store().EvaluateAsync(job.TenantId, job.Id, H(1, 31), default);
             Assert.NotNull(next.CreatedRunId);

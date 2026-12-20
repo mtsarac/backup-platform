@@ -8,8 +8,10 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
 {
     private readonly ScheduleKit _kit = new(fixture);
 
-    private static BackupScheduleRequest Request(string cron = "0 * * * *", string zone = "UTC", bool enabled = true, double grace = 1800, string? overlap = null) =>
-        new(enabled, cron, zone, grace, overlap);
+    private static BackupPlanRequest Request(string cron = "0 * * * *", string zone = "UTC", bool enabled = true, double grace = 1800) =>
+        new([new BackupPlanEntryRequest(BackupTypes.Full, new BackupScheduleRequest(enabled, cron, zone, grace))]);
+
+    private static BackupScheduleView Full(BackupJobView view) => view.Plan!.Entries.Single(entry => entry.BackupType == BackupTypes.Full).Schedule;
 
     [Fact]
     public async Task ChangingTheScheduleAimsTheWakeUpAtTheNextOccurrenceInTheJobsZone()
@@ -19,13 +21,13 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var scheduler = new RecordingCoordinator();
         var service = _kit.Service(new MutableClock(H(1, 20)), scheduler);
 
-        var view = await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("0 6 * * *", "Europe/Istanbul"), default);
+        var view = await service.ChangePlanAsync(job.TenantId, job.Id, Request("0 6 * * *", "Europe/Istanbul"), default);
 
         var held = Assert.Single(scheduler.Held).Value;
         Assert.Equal((job.Id, job.TenantId), (held.JobId, held.TenantId));
         Assert.Equal(new DateTimeOffset(2026, 10, 5, 3, 0, 0, TimeSpan.Zero), held.FireAt);
-        Assert.Equal(held.FireAt, view!.Schedule!.NextOccurrenceAt);
-        Assert.Equal(job.Id, view.Id);
+        Assert.Equal(held.FireAt, Full(view!).NextOccurrenceAt);
+        Assert.Equal(job.Id, view!.Id);
     }
 
     [Fact]
@@ -38,17 +40,17 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         await service.SynchronizeAsync(job.TenantId, job.Id, default);
         var original = scheduler.Held[job.Id];
 
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request(grace: 7200), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request(grace: 7200), default);
         Assert.Equal(original, scheduler.Held[job.Id]);
 
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("30 * * * *"), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request("30 * * * *"), default);
         Assert.NotEqual(original.Fingerprint, scheduler.Held[job.Id].Fingerprint);
         Assert.Equal(H(1, 30), scheduler.Held[job.Id].FireAt);
 
         var beforeZone = scheduler.Held[job.Id];
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("30 * * * *", "Asia/Kolkata"), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request("30 * * * *", "Asia/Kolkata"), default);
         Assert.NotEqual(beforeZone.Fingerprint, scheduler.Held[job.Id].Fingerprint);
-        Assert.Equal("Asia/Kolkata", (await _kit.JobAsync(job)).Schedule!.TimeZoneId);
+        Assert.Equal("Asia/Kolkata", (await _kit.JobAsync(job)).FullEntry.Schedule.TimeZoneId);
     }
 
     [Fact]
@@ -65,17 +67,17 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var disabled = await service.SetEnabledAsync(job.TenantId, job.Id, false, default);
         Assert.False(disabled!.Enabled);
         Assert.DoesNotContain(job.Id, scheduler.Held.Keys);
-        Assert.Null(disabled.Schedule!.NextOccurrenceAt);
+        Assert.Null(Full(disabled).NextOccurrenceAt);
 
         clock.Advance(TimeSpan.FromHours(4));
         var enabled = await service.SetEnabledAsync(job.TenantId, job.Id, true, default);
         Assert.True(enabled!.Enabled);
         Assert.Equal(H(6), scheduler.Held[job.Id].FireAt);
-        Assert.Equal(H(6), enabled.Schedule!.NextOccurrenceAt);
+        Assert.Equal(H(6), Full(enabled).NextOccurrenceAt);
     }
 
     [Fact]
-    public async Task DisablingOrRemovingTheScheduleDropsTheWakeUpAndAScheduleOffSwitchDoesToo()
+    public async Task DisablingTheFullEntryDropsTheWakeUpAndTheEntryCannotBeRemoved()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent);
@@ -83,20 +85,20 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var service = _kit.Service(new MutableClock(H(1, 20)), scheduler);
         await service.SynchronizeAsync(job.TenantId, job.Id, default);
 
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request(enabled: false), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request(enabled: false), default);
         Assert.Empty(scheduler.Held);
 
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request(enabled: true), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request(enabled: true), default);
         Assert.Single(scheduler.Held);
 
-        var removed = await service.ChangeScheduleAsync(job.TenantId, job.Id, null, default);
-        Assert.Empty(scheduler.Held);
-        Assert.Null(removed!.Schedule);
-        Assert.Null((await _kit.JobAsync(job)).Schedule);
+        var rejected = await Assert.ThrowsAsync<InvalidBackupScheduleException>(() =>
+            service.ChangePlanAsync(job.TenantId, job.Id, new BackupPlanRequest([]), default));
+        Assert.Equal(("plan", "full_entry_required"), (rejected.Field, rejected.Code));
+        Assert.Single(scheduler.Held);
     }
 
     [Fact]
-    public async Task APastRunHistoryIsUntouchedByAScheduleEditOrRemoval()
+    public async Task APastRunHistoryIsUntouchedByAScheduleEditOrDisable()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 1));
@@ -106,8 +108,8 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var created = await service.EvaluateAsync(job.TenantId, job.Id, default);
         var before = await _kit.RunAsync(job, created.CreatedRunId!.Value);
 
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("15 3 * * *", "America/New_York", grace: 600, overlap: "Queue"), default);
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, null, default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request("15 3 * * *", "America/New_York", grace: 600), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request(enabled: false), default);
 
         var after = await _kit.RunAsync(job, before.Id);
         Assert.Equal((before.TriggerType, before.ScheduledOccurrence, before.ClaimDeadline, before.OverlapPolicy, before.CreatedAt),
@@ -125,7 +127,7 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var job = await _kit.AddJobAsync(agent);
         var clock = new MutableClock(H(1, 5));
         var service = _kit.Service(clock, new RecordingCoordinator());
-        await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("30 * * * *"), default);
+        await service.ChangePlanAsync(job.TenantId, job.Id, Request("30 * * * *"), default);
 
         clock.Advance(TimeSpan.FromMinutes(1));
         var stale = await service.EvaluateAsync(job.TenantId, job.Id, default);
@@ -150,10 +152,10 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var stale = scheduler.Held[job.Id];
 
         scheduler.Failing = true;
-        var view = await service.ChangeScheduleAsync(job.TenantId, job.Id, Request("45 * * * *"), default);
+        var view = await service.ChangePlanAsync(job.TenantId, job.Id, Request("45 * * * *"), default);
 
         Assert.NotNull(view);
-        Assert.Equal("45 * * * *", (await _kit.JobAsync(job)).Schedule!.CronExpression);
+        Assert.Equal("45 * * * *", (await _kit.JobAsync(job)).FullEntry.Schedule.CronExpression);
         Assert.Equal(stale, scheduler.Held[job.Id]);
         Assert.False(await service.TrySynchronizeAsync(job.TenantId, job.Id, default));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.SynchronizeAsync(job.TenantId, job.Id, default));
@@ -254,12 +256,12 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var job = await _kit.AddJobAsync(owner);
         var service = _kit.Service(new MutableClock(H(1, 1)));
 
-        Assert.Null(await service.ChangeScheduleAsync(stranger.TenantId, job.Id, Request("5 * * * *"), default));
+        Assert.Null(await service.ChangePlanAsync(stranger.TenantId, job.Id, Request("5 * * * *"), default));
         Assert.Null(await service.SetEnabledAsync(stranger.TenantId, job.Id, false, default));
         Assert.Null(await service.ListOccurrencesAsync(stranger.TenantId, job.Id, 10, default));
         var untouched = await _kit.JobAsync(job);
         Assert.True(untouched.Enabled);
-        Assert.Equal("0 * * * *", untouched.Schedule!.CronExpression);
+        Assert.Equal("0 * * * *", untouched.FullEntry.Schedule.CronExpression);
     }
 
 
@@ -277,26 +279,32 @@ public sealed class ScheduleSynchronizationTests(PostgreSqlFixture fixture) : IC
         var service = _kit.Service(new MutableClock(H(1, 1)), scheduler);
 
         var rejected = await Assert.ThrowsAsync<InvalidBackupScheduleException>(() =>
-            service.ChangeScheduleAsync(job.TenantId, job.Id, Request(cron, zone, grace: grace), default));
+            service.ChangePlanAsync(job.TenantId, job.Id, Request(cron, zone, grace: grace), default));
 
         Assert.Equal((field, code), (rejected.Field, rejected.Code));
         var after = await _kit.JobAsync(job);
-        Assert.Equal("0 * * * *", after.Schedule!.CronExpression);
+        Assert.Equal("0 * * * *", after.FullEntry.Schedule.CronExpression);
         Assert.Equal(0, scheduler.Calls);
     }
 
     [Fact]
-    public async Task OmittedScheduleMembersTakeTheDocumentedDefaults()
+    public async Task OmittedScheduleMembersKeepTheSavedGraceAndANewEntryTakesTheDefault()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         var job = await _kit.AddJobAsync(agent, scheduleEnabled: false);
         var options = new BackupSchedulingOptions { DefaultMissedRunGrace = TimeSpan.FromMinutes(45) };
         var service = _kit.Service(new MutableClock(H(1, 1)), new RecordingCoordinator(), options: options);
 
-        var view = await service.ChangeScheduleAsync(job.TenantId, job.Id, new BackupScheduleRequest(CronExpression: "0 2 * * *", TimeZone: "UTC"), default);
+        var view = await service.ChangePlanAsync(job.TenantId, job.Id, new BackupPlanRequest([
+            new BackupPlanEntryRequest(BackupTypes.Full, new BackupScheduleRequest(CronExpression: "0 2 * * *", TimeZone: "UTC")),
+            new BackupPlanEntryRequest(BackupTypes.Differential)]), default);
 
-        Assert.True(view!.Schedule!.Enabled);
-        Assert.Equal(45 * 60, view.Schedule.MissedRunGraceSeconds);
-        Assert.Equal(BackupOverlapPolicy.Skip, view.Schedule.OverlapPolicy);
+        var full = Full(view!);
+        Assert.True(full.Enabled);
+        Assert.Equal(30 * 60, full.MissedRunGraceSeconds);
+        var differential = view!.Plan!.Entries.Single(entry => entry.BackupType == BackupTypes.Differential).Schedule;
+        Assert.False(differential.Enabled);
+        Assert.Equal(45 * 60, differential.MissedRunGraceSeconds);
+        Assert.Equal(BackupOverlapPolicy.Skip, view.OverlapPolicy);
     }
 }

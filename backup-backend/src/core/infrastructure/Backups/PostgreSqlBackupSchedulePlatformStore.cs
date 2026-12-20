@@ -40,13 +40,13 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
         var job = await context.BackupJobs.SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
         if (job is null) return BackupScheduleEvaluation.Missing;
         if (job.AgentId != owner) return null;
-        if (job.Schedule is null || await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken))
+        if (await context.Tenants.AnyAsync(tenant => tenant.Id == tenantId && tenant.DeletionRequestedAt != null, cancellationToken))
             return new BackupScheduleEvaluation([], null, null, false);
 
         var last = await context.BackupScheduleOccurrences.Where(occurrence => occurrence.TenantId == tenantId && occurrence.JobId == jobId)
             .MaxAsync(occurrence => (DateTimeOffset?)occurrence.ScheduledAt, cancellationToken);
         var active = job.OverlapPolicy == BackupOverlapPolicy.Skip ? await BackupRunQueries.ActiveRunIdAsync(context, tenantId, jobId, null, cancellationToken) : null;
-        var plan = BackupScheduleEvaluator.Plan(new BackupScheduleFacts(job.Schedule, job.Enabled, job.OverlapPolicy, last,
+        var plan = BackupScheduleEvaluator.Plan(new BackupScheduleFacts(job.FullEntry.Schedule, job.Enabled, job.OverlapPolicy, last,
             await AgentAvailableAsync(context, tenantId, owner, now, cancellationToken), active, now));
         if (plan.Resolutions.Count == 0 && plan.CreateRunFor is null) return new BackupScheduleEvaluation([], null, null, plan.Deferred is not null);
 
@@ -108,18 +108,18 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
     public async Task<IReadOnlyList<ScheduledJobReference>> FindDueJobsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var candidates = await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Schedule != null && job.Schedule.Enabled
+        var candidates = await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.BackupType == BackupTypes.Full && entry.Schedule.Enabled)
                 && !context.Tenants.Any(tenant => tenant.Id == job.TenantId && tenant.DeletionRequestedAt != null))
             .Select(job => new
             {
                 job.TenantId,
                 job.AgentId,
                 job.Id,
-                job.Schedule,
+                Plan = job.Plan,
                 Last = context.BackupScheduleOccurrences.Where(occurrence => occurrence.TenantId == job.TenantId && occurrence.JobId == job.Id)
                     .Max(occurrence => (DateTimeOffset?)occurrence.ScheduledAt)
             }).ToListAsync(cancellationToken);
-        var due = candidates.Where(candidate => BackupScheduleEvaluator.HasDueOccurrence(candidate.Schedule!, candidate.Last, now)).ToArray();
+        var due = candidates.Where(candidate => BackupScheduleEvaluator.HasDueOccurrence(candidate.Plan.Single(entry => entry.BackupType == BackupTypes.Full).Schedule, candidate.Last, now)).ToArray();
         var startable = new HashSet<Guid>();
         foreach (var candidate in due)
             if (await AgentAvailableAsync(context, candidate.TenantId, candidate.AgentId, now, cancellationToken)) startable.Add(candidate.Id);
@@ -130,7 +130,7 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
     public async Task<IReadOnlyList<BackupJob>> ListScheduledJobsAsync(CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Schedule != null && job.Schedule.Enabled
+        return await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.BackupType == BackupTypes.Full && entry.Schedule.Enabled)
             && !context.Tenants.Any(tenant => tenant.Id == job.TenantId && tenant.DeletionRequestedAt != null)).ToListAsync(cancellationToken);
     }
 

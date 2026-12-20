@@ -49,8 +49,8 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
 
     private static BackupHealthFactor Freshness(BackupHealthEvidence evidence, DateTimeOffset now)
     {
-        if (evidence.Job.Schedule is not { } schedule) return new(0, 40, "Unavailable", "schedule_unavailable");
-        if (evidence.LastSucceededAt is not { } last || last > now) return new(0, 40, "Unavailable", "backup_missing");
+        var schedule = evidence.Job.FullEntry.Schedule;
+        if (!schedule.Enabled || evidence.LastSucceededAt is not { } last || last > now) return new(0, 40, "Unavailable", schedule.Enabled ? "backup_missing" : "schedule_unavailable");
         var first = schedule.NextOccurrenceAfter(last);
         var second = first is { } occurrence ? schedule.NextOccurrenceAfter(occurrence) : null;
         if (first is null || second is null || second <= first) return new(0, 40, "Unavailable", "schedule_unavailable");

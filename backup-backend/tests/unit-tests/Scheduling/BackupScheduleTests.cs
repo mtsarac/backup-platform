@@ -295,7 +295,8 @@ public sealed class BackupScheduleTests
     }
 
 
-    private static BackupJob Job(BackupSchedule? schedule) => new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(), Configuration(), Now, null, BackupOverlapPolicy.Skip, schedule);
+    private static BackupJob Job(BackupSchedule? schedule) => new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(), Configuration(), Now, null, BackupOverlapPolicy.Skip,
+        schedule is null ? null : [BackupPlanEntry.Create(BackupTypes.Full, schedule)]);
 
     [Fact]
     public void AJobIsScheduledOnlyWhileBothTheJobAndItsScheduleAreEnabled()
@@ -316,8 +317,8 @@ public sealed class BackupScheduleTests
         job.Disable();
         var back = Utc(2026, 6, 1, 12, 20);
         job.Enable(back);
-        Assert.Equal(back, job.Schedule!.EffectiveFrom);
-        Assert.Equal(Utc(2026, 6, 1, 13), job.Schedule.NextOccurrenceAfter(Utc(2026, 1, 1)));
+        Assert.Equal(back, job.FullEntry.Schedule.EffectiveFrom);
+        Assert.Equal(Utc(2026, 6, 1, 13), job.FullEntry.Schedule.NextOccurrenceAfter(Utc(2026, 1, 1)));
     }
 
     [Fact]
@@ -325,15 +326,16 @@ public sealed class BackupScheduleTests
     {
         var job = Job(Schedule("0 * * * *"));
         job.Enable(Utc(2026, 6, 1));
-        Assert.Equal(Anchor, job.Schedule!.EffectiveFrom);
+        Assert.Equal(Anchor, job.FullEntry.Schedule.EffectiveFrom);
     }
 
     [Fact]
-    public void RemovingTheScheduleLeavesAnOnDemandJob()
+    public void DisablingTheFullEntryLeavesAnOnDemandJob()
     {
         var job = Job(Schedule("0 * * * *"));
-        job.ChangeSchedule(null);
-        Assert.Null(job.Schedule);
+        var schedule = job.FullEntry.Schedule;
+        job.ChangeEntry(BackupTypes.Full, schedule.Change(false, schedule.CronExpression, schedule.TimeZoneId, null, Now));
+        Assert.False(job.FullEntry.Schedule.Enabled);
         Assert.False(job.IsScheduled);
     }
 }

@@ -8,13 +8,21 @@ import { Select, TextInput } from '@/components/ui/text-input'
 import { Switch } from '@/components/ui/switch'
 import { FormGrid, PresetChoice, Question } from '@/features/backup-jobs/job-form-fields'
 import { keepForLabel, retentionPresets } from '@/features/backup-jobs/job-wizard-model'
+import { defaultSchedule, entryOf, withEntry, type PlanEntryValues } from '@/features/backup-jobs/job-form-values'
 import { hourlyIntervals, nextRun, readSchedule, weekDays, writeSchedule, type ScheduleModel } from '@/features/backup-jobs/schedule-model'
+import type { BackupType } from '@/features/backup-jobs/types'
 import type { JobFormState } from '@/features/backup-jobs/use-job-form'
 import { formatDateTimeInZone } from '@/lib/format'
 
 type Props = { form: JobFormState; headingLevel?: 2 | 3 }
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+
+const typeLabels: Record<BackupType, string> = {
+  Full: 'Tam yedek',
+  Differential: 'Fark yedeği',
+  TransactionLog: 'İşlem günlüğü yedeği',
+}
 
 function TimeField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (value: string) => void; disabled: boolean }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -38,68 +46,100 @@ function Segments<T extends string | number>({ label, value, options, disabled, 
   </div>
 }
 
-export function ScheduleQuestion({ form, headingLevel }: Props) {
+function ScheduleEntryEditor({ form, backupType, headingLevel }: Props & { backupType: BackupType }) {
   useLanguage()
   const { values, saved, set, errors } = form
-  const { scheduled, schedule } = values
-  const model = values.scheduleDraft ?? readSchedule(schedule.cronExpression)
   const titleId = useId()
   const switchId = useId()
+  const [now] = useState(() => new Date())
+  const entry = entryOf(values, backupType)
+  if (!entry) return null
+  const { schedule } = entry
+  const model = entry.draft ?? readSchedule(schedule.cronExpression)
   const time = model.kind === 'custom' ? '' : model.time
   const days = model.kind === 'days' ? model.days : []
   const dayLabels = [tx('Pzt'), tx('Sal'), tx('Çar'), tx('Per'), tx('Cum'), tx('Cmt'), tx('Paz')]
+  const apply = (change: (entry: PlanEntryValues) => Partial<PlanEntryValues>) =>
+    set(current => ({ plan: withEntry(current, backupType, change(entryOf(current, backupType)!)).plan }))
   const update = (next: ScheduleModel) => {
     const cron = writeSchedule(next)
-    set({ scheduleDraft: next, ...(cron ? { schedule: { ...schedule, cronExpression: cron } } : {}) })
+    apply(now => ({ draft: next, ...(cron ? { schedule: { ...now.schedule, cronExpression: cron } } : {}) }))
   }
-  const description = !scheduled ? tx('Kapalıyken iş yalnızca elle çalıştırılır.')
+  const savedEntry = entryOf(saved, backupType)
+  const savedNext = savedEntry?.schedule.nextOccurrenceAt
+  const unchanged = savedEntry !== undefined && schedule.cronExpression === savedEntry.schedule.cronExpression && schedule.timeZone === savedEntry.schedule.timeZone
+  const valid = model.kind !== 'days' || model.days.length > 0
+  const next = !schedule.enabled || !valid ? null : unchanged && savedNext ? new Date(savedNext) : nextRun(schedule.cronExpression, schedule.timeZone, now)
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  const daysError = errors[backupType === 'Full' ? 'scheduleDays' : `${backupType}.scheduleDays`]
+  const description = !schedule.enabled ? tx('Kapalıyken bu yedek türü çalışmaz; kaydedilmiş değerler korunur.')
     : model.kind === 'daily' ? tx('Her gün aynı saatte çalışır.')
     : model.kind === 'days' ? tx('Seçilen günlerde aynı saatte çalışır.')
     : model.kind === 'hourly' ? tx('Belirli aralıklarla gün boyunca çalışır.')
     : tx('Mevcut özel zamanlama olduğu gibi korunur.')
-  const savedNext = form.job?.schedule?.nextOccurrenceAt ?? form.job?.nextOccurrenceAt
-  const unchanged = schedule.cronExpression === saved.schedule.cronExpression && schedule.timeZone === saved.schedule.timeZone
-  const [now] = useState(() => new Date())
-  const valid = model.kind !== 'days' || model.days.length > 0
-  const next = !scheduled || !valid ? null : unchanged && savedNext ? new Date(savedNext) : nextRun(schedule.cronExpression, schedule.timeZone, now)
-  const Heading = headingLevel === 2 ? 'h2' : 'h3'
-  return <Card as="section" aria-labelledby={titleId} padding="lg">
-    <Heading id={titleId} className="flex items-center gap-2 text-lg font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</Heading>
-    <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-    <div className="mt-4">
-      <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!scheduled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')]]} onChange={kind => {
+  return <div className="space-y-4 border-t border-border pt-4 first:border-t-0 first:pt-0" aria-labelledby={titleId}>
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <Heading id={titleId} className="flex items-center gap-2 text-base font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx(typeLabels[backupType])}</Heading>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      </div>
+      <Switch id={switchId} aria-label={tx('{0} zamanlaması etkin', { '0': tx(typeLabels[backupType]) })} checked={schedule.enabled} onChange={event => apply(now => ({ schedule: { ...now.schedule, enabled: event.target.checked } }))} className="mt-1" />
+    </div>
+    <div>
+      <Segments<ScheduleModel['kind']> label={tx('Zamanlama türü')} value={model.kind} disabled={!schedule.enabled} options={[['daily', tx('Her gün')], ['days', tx('Seçili günler')], ['hourly', tx('Saat aralığıyla')]]} onChange={kind => {
         const at = time || '02:00'
         if (kind === 'daily') update({ kind: 'daily', time: at })
         else if (kind === 'days') update({ kind: 'days', time: at, days: model.kind === 'days' ? model.days : [...weekDays] })
         else if (kind === 'hourly') update({ kind: 'hourly', time: at, intervalHours: model.kind === 'hourly' ? model.intervalHours : 2 })
       }} />
     </div>
-    <div className="mt-5 space-y-5">
+    <div className="space-y-5">
       {model.kind === 'days' && <div className="space-y-2">
         <div role="group" aria-label={tx('Günler')} className="flex flex-wrap gap-2">
-          {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!scheduled} onClick={() => {
-            const nextDays = days.includes(day) ? days.filter(item => item !== day) : [...days, day].sort((a, b) => a - b)
-            update({ kind: 'days', days: nextDays, time: time || '02:00' })
-          }}>{dayLabels[index]}</Button>)}
+          {weekDays.map((day, index) => <Button key={day} type="button" size="sm" className="rounded-full" variant={days.includes(day) ? 'default' : 'outline'} aria-pressed={days.includes(day)} disabled={!schedule.enabled} onClick={() => apply(now => {
+            const currentModel = now.draft ?? readSchedule(now.schedule.cronExpression)
+            const currentDays = currentModel.kind === 'days' ? currentModel.days : [...weekDays]
+            const nextDays = currentDays.includes(day) ? currentDays.filter(item => item !== day) : [...currentDays, day].sort((a, b) => a - b)
+            const next: ScheduleModel = { kind: 'days', days: nextDays, time: currentModel.kind === 'custom' ? '02:00' : currentModel.time }
+            const cron = writeSchedule(next)
+            return { draft: next, ...(cron ? { schedule: { ...now.schedule, cronExpression: cron } } : {}) }
+          })}>{dayLabels[index]}</Button>)}
         </div>
-        {errors.scheduleDays && <p role="alert" className="text-sm text-destructive">{errors.scheduleDays}</p>}
+        {daysError && <p role="alert" className="text-sm text-destructive">{daysError}</p>}
       </div>}
       <div className="space-y-4">
-        <div className="max-w-xs"><TimeField label={model.kind === 'hourly' ? tx('Başlangıç saati') : tx('Saat')} value={time} disabled={!scheduled || model.kind === 'custom'} onChange={value => { if (model.kind !== 'custom') update({ ...model, time: value }) }} /></div>
+        <div className="max-w-xs"><TimeField label={model.kind === 'hourly' ? tx('Başlangıç saati') : tx('Saat')} value={time} disabled={!schedule.enabled || model.kind === 'custom'} onChange={value => { if (model.kind !== 'custom') update({ ...model, time: value }) }} /></div>
         {model.kind === 'hourly' && <div className="space-y-2">
           <p className="text-sm font-medium text-foreground">{tx('Aralık')}</p>
-          <Segments<number> label={tx('Aralık')} value={model.intervalHours} disabled={!scheduled} options={hourlyIntervals.map(hours => [hours, hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })] as const)} onChange={hours => update({ ...model, intervalHours: hours })} />
+          <Segments<number> label={tx('Aralık')} value={model.intervalHours} disabled={!schedule.enabled} options={hourlyIntervals.map(hours => [hours, hours === 1 ? tx('Her saat') : tx('Her {0} saat', { '0': hours })] as const)} onChange={hours => update({ ...model, intervalHours: hours })} />
         </div>}
       </div>
-      {scheduled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, schedule.timeZone), '1': schedule.timeZone })}</p>}
-      {scheduled && model.kind === 'custom' && !next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma kaydedilmiş zamanlamadan okunur.')}</p>}
-      <div className="flex items-start justify-between gap-4 border-t border-border pt-4">
-        <div className="min-w-0">
-          <label htmlFor={switchId} className="block text-sm font-medium text-foreground">{tx('Zamanlama etkin')}</label>
-          <p id={`${switchId}-hint`} className="text-sm text-muted-foreground">{tx('Kapalıyken iş yalnızca elle çalıştırılır.')}</p>
-        </div>
-        <Switch id={switchId} checked={scheduled} aria-describedby={`${switchId}-hint`} onChange={event => set({ scheduled: event.target.checked })} className="mt-1" />
-      </div>
+      {schedule.enabled && next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma: {0} ({1})', { '0': formatDateTimeInZone(next, schedule.timeZone), '1': schedule.timeZone })}</p>}
+      {schedule.enabled && model.kind === 'custom' && !next && <p className="text-sm text-muted-foreground">{tx('Sonraki çalışma kaydedilmiş zamanlamadan okunur.')}</p>}
+    </div>
+  </div>
+}
+
+export function ScheduleQuestion({ form, headingLevel }: Props) {
+  useLanguage()
+  const titleId = useId()
+  const { values, set } = form
+  const canType = values.configuration.engine === 'mssql'
+  const fullZone = entryOf(values, 'Full')?.schedule.timeZone ?? 'UTC'
+  const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  const add = (backupType: BackupType) => set(current => ({ plan: [...current.plan, { backupType, schedule: defaultSchedule(backupType, fullZone), draft: null }] }))
+  return <Card as="section" aria-labelledby={titleId} padding="lg">
+    <Heading id={titleId} className="flex items-center gap-2 text-lg font-semibold text-foreground"><Clock aria-hidden className="size-4" />{tx('Yedek zamanlaması')}</Heading>
+    <p className="mt-1 text-sm text-muted-foreground">{tx('Her yedek türünün kendi zamanlaması vardır. Tam yedek zorunludur; fark ve işlem günlüğü yedekleri isteğe bağlıdır.')}</p>
+    <div className="mt-5 space-y-6">
+      <ScheduleEntryEditor form={form} backupType="Full" headingLevel={headingLevel} />
+      {canType && ['Differential', 'TransactionLog'].map(type => {
+        const backupType = type as BackupType
+        const entry = entryOf(values, backupType)
+        return entry
+          ? <ScheduleEntryEditor key={backupType} form={form} backupType={backupType} headingLevel={headingLevel} />
+          : <Button key={backupType} type="button" variant="outline" onClick={() => add(backupType)}>{tx('{0} zamanlaması ekle', { '0': tx(typeLabels[backupType]) })}</Button>
+      })}
     </div>
   </Card>
 }

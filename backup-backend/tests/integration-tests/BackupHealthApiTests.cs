@@ -248,8 +248,8 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         await scenario.StartRunAsync(job);
         await scenario.SucceedNextAsync();
         var scheduledJob = await scenario.CreateJobAsync();
-        using (var schedule = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{scheduledJob}/schedule",
-            new { cronExpression = "* * * * *", timeZone = "UTC" }))
+        using (var schedule = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{scheduledJob}/plan",
+            new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "* * * * *", timeZone = "UTC" } } } }))
             Assert.Equal(HttpStatusCode.OK, schedule.StatusCode);
         Assert.Equal("Critical", (await HealthAsync(scenario, scheduledJob)).GetProperty("state").GetString());
         scenario.Clock.Advance(TimeSpan.FromMinutes(1));
@@ -411,7 +411,7 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
 
     private static async Task ConfigureScheduleAsync(BackupApiScenario scenario, Guid job, string cron = "0 0 * * *")
     {
-        using var response = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}/schedule", new { cronExpression = cron, timeZone = "UTC" });
+        using var response = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}/plan", new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = cron, timeZone = "UTC" } } } });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 

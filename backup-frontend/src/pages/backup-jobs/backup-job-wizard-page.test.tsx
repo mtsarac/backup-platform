@@ -112,7 +112,7 @@ beforeEach(() => {
 describe('iş formu', () => {
   const pinned = {
     enabled: true, overlapPolicy: 'Skip',
-    schedule: { enabled: true, cronExpression: '0 2 * * *', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, missedRunGraceSeconds: 1800, overlapPolicy: 'Skip' },
+    plan: { entries: [{ backupType: 'Full', schedule: { enabled: true, cronExpression: '0 2 * * *', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, missedRunGraceSeconds: 1800 } }] },
     retryPolicy: { maxAttempts: 3, initialDelaySeconds: 30, maxDelaySeconds: 600, backoff: 'Exponential', jitter: 0.2 },
     retention: { enabled: true, keepForSeconds: 2592000, deleteGracePeriodSeconds: 86400 },
   }
@@ -543,7 +543,7 @@ describe('adım adım sihirbaz', () => {
     const summary = within(screen.getByRole('complementary', { name: 'Canlı özet' }))
     expect(summary.getByText('Adım 2 / 4: Depolama')).toBeInTheDocument()
     expect(summary.getByText('ERP backup')).toBeInTheDocument()
-    expect(summary.getByText('Her gün 02:00')).toBeInTheDocument()
+    expect(summary.getByText(/Her gün 02:00/)).toBeInTheDocument()
     expect(summary.getByText('30 gün')).toBeInTheDocument()
     expect(summary.getByText('Açık')).toBeInTheDocument()
     next()
@@ -568,7 +568,7 @@ describe('adım adım sihirbaz', () => {
     expect(screen.getByLabelText('İş adı')).toHaveAttribute('aria-invalid', 'true')
     expect(saveBackupJob).not.toHaveBeenCalled()
   })
-  it('schedules every day at 02:00 by default, toggles a day with the keyboard and drops the schedule when switched off', async () => {
+  it('schedules every day at 02:00 by default, toggles a day with the keyboard and disables the schedule when switched off', async () => {
     vi.mocked(saveBackupJob).mockRejectedValue(new ApiError(400))
     renderPage()
     await reach(2)
@@ -588,13 +588,13 @@ describe('adım adım sihirbaz', () => {
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.schedule?.cronExpression).toBe('0 2 * * 2,3,4,5,6,0')
+    expect(vi.mocked(saveBackupJob).mock.calls[0]![1]!.plan?.entries[0]?.schedule.cronExpression).toBe('0 2 * * 2,3,4,5,6,0')
     fireEvent.click(await screen.findByRole('button', { name: 'Değiştir: Zamanlama' }))
-    fireEvent.click(screen.getByRole('switch', { name: 'Zamanlama etkin' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Tam yedek zamanlaması etkin' }))
     next(1)
     await submit()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(saveBackupJob).mock.calls[1]![1]!.schedule).toBeNull()
+    expect(vi.mocked(saveBackupJob).mock.calls[1]![1]!.plan?.entries[0]?.schedule.enabled).toBe(false)
   })
   it('shows the next hourly run in the schedule time zone', async () => {
     renderPage()
@@ -670,7 +670,7 @@ describe('adım adım sihirbaz', () => {
     next(1)
     expect(saveBackupJob).not.toHaveBeenCalled()
     expect(screen.getByText('ERP backup')).toBeInTheDocument()
-    expect(screen.getByText('Her gün 02:00')).toBeInTheDocument()
+    expect(screen.getByText(/Her gün 02:00/)).toBeInTheDocument()
     expect(screen.getByText('30 gün')).toBeInTheDocument()
     expect(screen.queryByText('0 2 * * *')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Teknik ayrıntılar' })).toBeNull()

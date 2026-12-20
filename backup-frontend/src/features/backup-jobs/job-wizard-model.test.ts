@@ -36,7 +36,7 @@ describe('step validation', () => {
     expect(validateStep('protection', values)).toEqual({})
   })
   it('starts a new job on every day at 02:00', () => {
-    expect(initialValues().schedule.cronExpression).toBe('0 2 * * *')
+    expect(initialValues().plan[0]!.schedule.cronExpression).toBe('0 2 * * *')
   })
   it('names a standard schedule from its type instead of calling it custom', () => {
     expect(schedulePresetLabel('0 2 * * *')).toBe('Her gün 02:00')
@@ -45,7 +45,7 @@ describe('step validation', () => {
     expect(schedulePresetLabel('0 5,17 * * *')).toBeUndefined()
   })
   it('blocks selected days with no day chosen, in the wizard and in the detail form', () => {
-    const empty = { ...values, scheduleDraft: { kind: 'days' as const, days: [], time: '02:00' } }
+    const empty = { ...values, plan: [{ ...values.plan[0]!, draft: { kind: 'days' as const, days: [], time: '02:00' } }] }
     expect(validateStep('schedule', empty).scheduleDays).toBeTruthy()
     expect(validateEdit('schedule', empty).scheduleDays).toBeTruthy()
   })
@@ -107,12 +107,12 @@ describe('editing an existing job', () => {
     expect(validateEdit('source', { ...values, sourceMode: 'manual' as const, name: 'n', configuration: { ...files, database: 'customerfiles' } })).toEqual({})
   })
   const standard = { ...initialValues().configuration, host: 'h', database: 'd' }
-  const job = { name: 'n', agentId: 'a', configuration: standard, retryPolicy: initialValues().retry, overlapPolicy: 'Skip', schedule: initialValues().schedule, retention: initialValues().retention } as BackupJob
+  const job = { name: 'n', agentId: 'a', configuration: standard, retryPolicy: initialValues().retry, overlapPolicy: 'Skip', plan: { entries: [{ backupType: 'Full' as const, schedule: initialValues().plan[0]!.schedule }] }, retention: initialValues().retention } as BackupJob
   it.each([
     ['a standard job', {}, false],
     ['a retry count', { retryPolicy: { ...job.retryPolicy, maxAttempts: 9 } }, true],
     ['a queueing overlap policy', { overlapPolicy: 'Queue' }, true],
-    ['a missed-run tolerance', { schedule: { ...job.schedule!, missedRunGraceSeconds: 5 } }, true],
+    ['a missed-run tolerance', { plan: { entries: [{ backupType: 'Full' as const, schedule: { ...job.plan!.entries[0]!.schedule, missedRunGraceSeconds: 5 } }] } }, true],
     ['a delete grace period', { retention: { ...job.retention!, deleteGracePeriodSeconds: 5 } }, true],
     ['a storage prefix', { configuration: { ...standard, storagePrefix: 'x' } }, true],
     ['a checksum policy', { configuration: { ...standard, checksumPolicy: 'Disabled' } }, true],

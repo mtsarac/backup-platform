@@ -84,8 +84,6 @@ public static class BackupInputValidation
         }
         try { _ = BackupOrchestrator.ToDomain(request.OverlapPolicy); }
         catch (ArgumentException) { throw new InvalidBackupJobException("overlapPolicy"); }
-        if (request.Schedule?.OverlapPolicy is { } scheduled && request.OverlapPolicy is { } overlap)
-            Check(string.Equals(scheduled, overlap, StringComparison.OrdinalIgnoreCase), "overlapPolicy", "conflicting_policy");
     }
 
     private static void Check(bool valid, string field, string code = "invalid_value")

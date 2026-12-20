@@ -6,7 +6,7 @@ import { canRetryRun } from '@/features/backups/presentation'
 export type JobStatus = 'revoked' | 'attention' | 'running' | 'first' | 'manual' | 'paused' | 'current'
 
 export interface JobStatusInput {
-  job: Pick<BackupJob, 'enabled' | 'schedule' | 'agentRevoked' | 'lastRun'>
+  job: Pick<BackupJob, 'enabled' | 'plan' | 'agentRevoked' | 'lastRun'>
   health: BackupJobHealth
   failedRecently: boolean
   hasSucceeded: boolean
@@ -19,8 +19,9 @@ const scheduleReasons = ['backup_missing', 'backup_stale', 'schedule_unavailable
 export function jobStatus({ job, health, failedRecently, hasSucceeded, offline, running }: JobStatusInput): JobStatus {
   if (job.agentRevoked) return 'revoked'
   const first = !hasSucceeded && !failedRecently
-  const paused = !job.enabled || job.schedule?.enabled === false
-  const manual = !job.schedule
+  const full = job.plan?.entries.find(entry => entry.backupType === 'Full')?.schedule
+  const paused = !job.enabled
+  const manual = !full || !full.enabled
   const lostPoints = Object.values(health.factors).filter(factor => factor.score < factor.maxScore).map(factor => factor.reason)
   const problem = health.state !== 'Healthy' && (paused || manual ? lostPoints.some(reason => !scheduleReasons.includes(reason)) : true)
   const lastFailed = manual && job.lastRun != null && canRetryRun(job.lastRun.status)

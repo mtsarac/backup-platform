@@ -105,7 +105,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         var deleteFailed = await artifacts.CountAsync(artifact => artifact.Replicas.Any(replica => replica.Status == BackupReplicaStatus.DeleteFailed), cancellationToken);
         var recent = await BackupRunQueries.Runs(context).AsNoTracking().Where(run => run.TenantId == tenantId)
             .OrderByDescending(run => run.CreatedAt).ThenBy(run => run.Id).Take(8).ToListAsync(cancellationToken);
-        return new(new(jobs.Count, jobs.Count(job => job.Enabled), jobs.Count(job => job.Enabled && job.Schedule is { Enabled: true })),
+        return new(new(jobs.Count, jobs.Count(job => job.Enabled), jobs.Count(job => job.Enabled && job.Plan is { } plan && plan.Entries.Any(entry => entry.BackupType == BackupTypes.Full && entry.Schedule.Enabled))),
             new(active, failed, successful.Count, running, retryPending, cancellationRequested, storageFailed, replicationInsufficient), new(total, size, pending, deleteFailed), await RunViewsAsync(context, tenantId, recent, cancellationToken),
             jobs.Where(job => job.NextOccurrenceAt is not null).OrderBy(job => job.NextOccurrenceAt).Take(5).ToArray());
     }
@@ -165,7 +165,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         {
             var view = BackupOrchestrator.ToView(row.Job, now);
             var last = row.LastRun;
-            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason), NextOccurrenceAt = view.Schedule?.NextOccurrenceAt };
+            return view with { AgentName = row.AgentName, AgentRevoked = row.AgentRevoked, LastRun = last is null ? null : new(last.Id, BackupOrchestrator.RunStatus(last.Status, last.CancellationRequestedAt), last.CreatedAt, last.StartedAt, last.CompletedAt, last.TerminalReason) };
         }).ToArray();
     }
 

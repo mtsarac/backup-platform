@@ -57,7 +57,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.Equal(H(2), Truncate(Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id)).StartTime));
 
         await _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target =>
-            target.ChangeSchedule(target.Schedule!.Change(true, "45 * * * *", "UTC", null, H(1, 20))), default);
+            target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(true, "45 * * * *", "UTC", null, H(1, 20))), default);
         var report = await ReconcileAsync(node);
 
         Assert.True(report.Rewritten >= 1);
@@ -76,7 +76,7 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.Equal(H(6), Truncate(Assert.Single(await QuartzNode.WakeUpsAsync(fixture, job.Id)).StartTime));
 
         await _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target =>
-            target.ChangeSchedule(target.Schedule!.Change(true, "0 6 * * *", "America/New_York", null, H(1, 20))), default);
+            target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(true, "0 6 * * *", "America/New_York", null, H(1, 20))), default);
         var report = await ReconcileAsync(node);
 
         Assert.True(report.Rewritten >= 1);
@@ -93,7 +93,10 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
         var before = await QuartzNode.WakeUpsAsync(fixture, job.Id);
 
         await _kit.Store().ModifyJobAsync(job.TenantId, job.Id, target =>
-            target.ChangeSchedule(target.Schedule!.Change(true, "0 * * * *", "UTC", TimeSpan.FromHours(4), H(1, 20)), BackupOverlapPolicy.Queue), default);
+        {
+            target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(true, "0 * * * *", "UTC", TimeSpan.FromHours(4), H(1, 20)));
+            target.ChangePlan(target.Plan, BackupOverlapPolicy.Queue);
+        }, default);
 
         Assert.False((await ReconcileAsync(node)).Changed);
         Assert.Equal(before, await QuartzNode.WakeUpsAsync(fixture, job.Id));
@@ -152,20 +155,20 @@ public sealed class QuartzSchedulerTests(PostgreSqlFixture fixture) : IClassFixt
     }
 
     [Fact]
-    public async Task AJobWhoseScheduleWasSwitchedOffOrRemovedLosesItsWakeUp()
+    public async Task AJobWhoseFullScheduleWasSwitchedOffLosesItsWakeUp()
     {
         await using var node = QuartzNode.Create(fixture, new MutableClock(H(1, 20)));
         var agent = await _kit.Runs.AddAgentAsync();
         var off = await _kit.AddJobAsync(agent);
-        var removed = await _kit.AddJobAsync(agent);
+        var planned = await _kit.AddJobAsync(agent);
         await ReconcileAsync(node);
-        await _kit.Store().ModifyJobAsync(off.TenantId, off.Id, target => target.ChangeSchedule(target.Schedule!.Change(false, "0 * * * *", "UTC", null, H(1, 20))), default);
-        await _kit.Store().ModifyJobAsync(removed.TenantId, removed.Id, target => target.ChangeSchedule(null), default);
+        await _kit.Store().ModifyJobAsync(off.TenantId, off.Id, target => target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(false, "0 * * * *", "UTC", null, H(1, 20))), default);
+        await _kit.Store().ModifyJobAsync(planned.TenantId, planned.Id, target => target.ChangePlan([target.FullEntry.Change(target.FullEntry.Schedule.Change(false, "0 * * * *", "UTC", null, H(1, 20)))]), default);
 
         await ReconcileAsync(node);
 
         Assert.Empty(await QuartzNode.WakeUpsAsync(fixture, off.Id));
-        Assert.Empty(await QuartzNode.WakeUpsAsync(fixture, removed.Id));
+        Assert.Empty(await QuartzNode.WakeUpsAsync(fixture, planned.Id));
     }
 
     [Fact]

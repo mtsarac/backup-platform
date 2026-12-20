@@ -26,7 +26,7 @@ public static class BackupJobFingerprint
         {
             Name = request.Name?.Trim(), request.AgentId, Configuration = request.Configuration with { DatabaseLogin = null },
             Login = login is null ? null : new { UserName = login.UserName.Trim(), login.Password },
-            request.RetryPolicy, request.OverlapPolicy, request.Schedule, request.Retention, request.Enabled
+            request.RetryPolicy, request.OverlapPolicy, request.Plan, request.Retention, request.Enabled
         });
         var input = Encoding.UTF8.GetBytes($"backup-job-request-v2:{tenantId.Value:N}:{idempotencyKey}:{canonical}");
         return new(idempotencyKey, Convert.ToHexStringLower(HMACSHA256.HashData(key, input)));

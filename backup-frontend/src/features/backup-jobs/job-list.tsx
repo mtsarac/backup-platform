@@ -15,7 +15,10 @@ export const statusFilters = { current: ['current'], attention: ['attention'], f
 export const statusFilterKeys = Object.keys(statusFilters) as (keyof typeof statusFilters)[]
 export const statusVariant: Record<JobStatus, StatusBadgeVariant> = { revoked: 'neutral', attention: 'error', running: 'running', first: 'neutral', manual: 'neutral', paused: 'neutral', current: 'success' }
 
-export const nextAt = ({ job }: ProtectionRow) => job.enabled && !job.agentRevoked && job.schedule?.enabled !== false ? job.nextOccurrenceAt ?? job.schedule?.nextOccurrenceAt : null
+export const nextAt = ({ job }: ProtectionRow) => {
+  const full = job.plan?.entries.find(entry => entry.backupType === 'Full')?.schedule
+  return job.enabled && !job.agentRevoked && full?.enabled !== false ? job.nextOccurrenceAt ?? full?.nextOccurrenceAt : null
+}
 
 export const order = (by: (a: ProtectionRow, b: ProtectionRow) => number) => (a: ProtectionRow, b: ProtectionRow) =>
   a.job.agentRevoked !== b.job.agentRevoked ? (a.job.agentRevoked ? Infinity : -Infinity) : by(a, b)
@@ -41,7 +44,7 @@ export function jobDetails(row: ProtectionRow) {
     { label: tx('Veritabanı türü'), value: job.configuration.engine },
     { label: tx('Sunucu'), value: job.configuration.host },
     { label: tx('Bağlantı noktası'), value: String(job.configuration.port) },
-    { label: tx('Zamanlama'), value: job.schedule?.cronExpression ?? '-' },
+    { label: tx('Zamanlama'), value: job.plan?.entries.find(entry => entry.backupType === 'Full')?.schedule.cronExpression ?? '-' },
     { label: tx('Oluşturulma zamanı'), value: formatDateTime(job.createdAt) },
   ]
 }

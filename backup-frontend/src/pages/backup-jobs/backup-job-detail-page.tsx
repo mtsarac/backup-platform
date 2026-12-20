@@ -18,7 +18,7 @@ import { useBackupJobs, useRunBackupJob, useToggleBackupJob } from '@/features/b
 import { jobStatus, jobStatusLabel, jobStatusLevel } from '@/features/backup-jobs/job-status'
 import { JobSections } from '@/features/backup-jobs/job-sections'
 import { editSections, type EditSection } from '@/features/backup-jobs/job-wizard-model'
-import type { BackupJob } from '@/features/backup-jobs/types'
+import { planEntry, type BackupJob } from '@/features/backup-jobs/types'
 import { useBackup, useBackups } from '@/features/backups/hooks'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
@@ -91,7 +91,7 @@ function JobDetail({ job }: { job: BackupJob }) {
     {startedRun && !(job.lastRun?.id === startedRun && !active) && <Notice tone="success" title={tx('Yedekleme denemesi başlatıldı')}><Link className={linkClass} to={`${base}/backup-runs/${startedRun}`}>{tx('Denemeyi aç')}</Link></Notice>}
     <div className="flex flex-wrap gap-2">
       {large && <Button disabled={run.isPending || run.blocked || !job.enabled || job.agentRevoked} onClick={event => { if (event.detail > 1) return; setActionError(null); setStartedRun(undefined); void run.run(job.id).then(result => { if (result) setStartedRun(result.id) }).catch(setActionError) }}>{tx('Şimdi yedekle')}</Button>}
-      {large && job.schedule && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
+      {large && planEntry(job, 'Full')?.schedule.enabled && <Button variant="outline" disabled={toggle.isPending || job.agentRevoked} onClick={() => { setActionError(null); toggle.mutate({ id: job.id, enabled: !job.enabled }, { onError: setActionError }) }}>{job.enabled ? tx('Zamanlamayı durdur') : tx('Zamanlamayı sürdür')}</Button>}
       {offline && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/agents/${job.agentId}`}>{tx('Bilgisayarı kontrol et')}</Link>}
       {!offline && reasons.includes('capacity_critical') && <Link className={buttonVariants({ variant: 'outline' })} to={`${base}/storage`}>{tx('Depolamayı yönet')}</Link>}
     </div>

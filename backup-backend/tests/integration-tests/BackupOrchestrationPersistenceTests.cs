@@ -412,8 +412,14 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
     {
         var seed = await SeedAsync();
         var store = Store();
-        var job = (await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), seed.TenantId, "Database", seed.AgentId, Configuration(), Now, backupType: backupType), default))!;
-        var run = (await store.StartRunAsync(seed.TenantId, job.Id, "backup-type", Now, default)).Run!;
+        var job = (await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), seed.TenantId, "Database", seed.AgentId, Configuration(), Now), default))!;
+        var run = new BackupRun(Guid.NewGuid(), seed.TenantId, job.Id, seed.AgentId, Configuration(), "backup-type", Now, backupType: backupType);
+        run.QueueFirstAttempt(Guid.NewGuid(), Now);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.BackupRuns.Add(run);
+            await context.SaveChangesAsync();
+        }
         Assert.Equal(backupType, run.BackupType);
         Assert.Equal(backupType, (await store.GetRunAsync(seed.TenantId, run.Id, default))!.BackupType);
         var artifactId = Guid.NewGuid();

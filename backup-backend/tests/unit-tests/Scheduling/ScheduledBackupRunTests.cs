@@ -9,7 +9,7 @@ public sealed class ScheduledBackupRunTests
     private static readonly DateTimeOffset Occurrence = new(2026, 10, 5, 10, 0, 0, TimeSpan.Zero);
 
     private static BackupJob ScheduledJob(TimeSpan? grace = null, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue) => new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(),
-        Configuration(), Now, Policy(), overlap, BackupSchedule.Create(true, "0 * * * *", "UTC", grace ?? TimeSpan.FromMinutes(30), Now));
+        Configuration(), Now, Policy(), overlap, [BackupPlanEntry.Create(BackupTypes.Full, BackupSchedule.Create(true, "0 * * * *", "UTC", grace ?? TimeSpan.FromMinutes(30), Now))]);
 
     private static BackupRun Scheduled(BackupJob? job = null, DateTimeOffset? created = null)
     {
@@ -33,7 +33,7 @@ public sealed class ScheduledBackupRunTests
     {
         var job = ScheduledJob(overlap: BackupOverlapPolicy.Skip);
         var run = Scheduled(job);
-        job.ChangeSchedule(null, BackupOverlapPolicy.Queue);
+        job.ChangePlan(job.Plan, BackupOverlapPolicy.Queue);
         Assert.Equal(BackupOverlapPolicy.Skip, run.OverlapPolicy);
         Assert.Equal(job.RetryPolicy, run.RetryPolicy);
         Assert.Equal(BackupTriggerTypes.Scheduled, run.TriggerType);

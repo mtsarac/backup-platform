@@ -29,10 +29,13 @@ vi.mock('@/features/backups/api')
 vi.mock('@/features/dashboard/api')
 
 const critical: BackupJobHealth = { ...healthyJobHealth, state: 'Critical', factors: { ...healthyJobHealth.factors, freshness: { ...healthyJobHealth.factors.freshness, score: 0, reason: 'backup_stale' } } }
-const schedule = { ...savedJob.schedule!, enabled: true }
+const full = savedJob.plan!.entries[0]!
+const schedule = { ...full.schedule, enabled: true }
+
+const noSchedule = { plan: { entries: [{ ...full, schedule: { ...schedule, enabled: false } }] } }
 
 function makeJob(id: string, name: string, day: number, patch: Partial<BackupJob> = {}): BackupJob {
-  return { ...savedJob, id, name, createdAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, schedule: { ...schedule, nextOccurrenceAt: `2026-12-${String(day).padStart(2, '0')}T02:00:00Z` }, ...patch } as BackupJob
+  return { ...savedJob, id, name, createdAt: `2026-10-${String(day).padStart(2, '0')}T08:00:00Z`, plan: { entries: [{ ...full, schedule: { ...schedule, nextOccurrenceAt: `2026-12-${String(day).padStart(2, '0')}T02:00:00Z` } }] }, ...patch } as BackupJob
 }
 const onComputer = (agentId: string, agentName: string) => ({ agentId, agentName })
 const onDatabase = (database: string, engine: 'mssql' | 'postgres' = 'mssql') => ({ configuration: { ...savedJob.configuration, database, engine } }) as Partial<BackupJob>
@@ -159,7 +162,7 @@ it('sorts by the next backup, soonest first on the first click', async () => {
 
 it.each(['asc', 'desc'])('puts jobs without a last or next backup at the end, sorted %s', async direction => {
   vi.mocked(getBackupJobs).mockResolvedValue([
-    makeJob('job-a', 'A', 1), makeJob('job-b', 'B', 2, { schedule: null }), makeJob('job-c', 'C', 3), makeJob('job-d', 'D', 4, { enabled: false }),
+    makeJob('job-a', 'A', 1), makeJob('job-b', 'B', 2, noSchedule), makeJob('job-c', 'C', 3), makeJob('job-d', 'D', 4, { enabled: false }),
   ])
   neverSucceeded = ['job-a', 'job-d']
   succeeded = { 'job-b': '2026-11-02T00:00:00Z', 'job-c': '2026-11-03T00:00:00Z' }
@@ -200,7 +203,7 @@ it.each([
 const statusJobs = () => [
   makeJob('job-current', 'Güncel iş', 1), makeJob('job-attention', 'Dikkatli iş', 2), makeJob('job-first', 'Yeni iş', 3),
   makeJob('job-running', 'Koşan iş', 4, { lastRun: { id: 'run-r', status: 'Running', createdAt: '', startedAt: null, completedAt: null, reasonCode: null } }),
-  makeJob('job-paused', 'Duran iş', 5, { enabled: false }), makeJob('job-manual', 'Elle iş', 6, { schedule: null }),
+  makeJob('job-paused', 'Duran iş', 5, { enabled: false }), makeJob('job-manual', 'Elle iş', 6, noSchedule),
 ]
 
 it.each([

@@ -300,8 +300,8 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         await scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>().StopAsync(default);
         var tenant = scenario.Setup.Tenant.Id;
         var job = await scenario.CreateJobAsync();
-        using (var schedule = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}/schedule",
-            new { cronExpression = "0 0 * * *", timeZone = "UTC" }))
+        using (var schedule = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}/plan",
+            new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "0 0 * * *", timeZone = "UTC" } } } }))
             Assert.Equal(HttpStatusCode.OK, schedule.StatusCode);
         await _world.AddEmailAsync(tenant);
         await _world.ConfigureSmtpAsync(smtp.Port);

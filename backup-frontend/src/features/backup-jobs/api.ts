@@ -12,10 +12,10 @@ export const getBackupJob = (tenantId: string, id: string, signal?: AbortSignal)
 export const getBackupJobHealth = (tenantId: string, id: string, signal?: AbortSignal) => apiRequest<BackupJobHealth>(`${jobPath(tenantId, id)}/health`, { signal })
 export const getOccurrences = (tenantId: string, id: string, signal?: AbortSignal) => apiRequest<Occurrence[]>(`${jobPath(tenantId, id)}/schedule/occurrences?limit=10`, { signal })
 export function saveBackupJob(tenantId: string, input: BackupJobInput, id?: string, idempotencyKey?: string) {
-  const { schedule, ...rest } = input
-  const wireSchedule = schedule ? { enabled: schedule.enabled, cronExpression: schedule.cronExpression, timeZone: schedule.timeZone, missedRunGraceSeconds: schedule.missedRunGraceSeconds, overlapPolicy: schedule.overlapPolicy } : undefined
-  if (!id) return apiRequest<BackupJob>(jobPath(tenantId), { method: 'POST', json: { ...rest, ...(wireSchedule ? { schedule: wireSchedule } : {}) }, ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
-  return apiRequest<BackupJob>(jobPath(tenantId, id), { method: 'PUT', json: { ...rest, ...(wireSchedule ? { schedule: wireSchedule } : { removeSchedule: true }) } })
+  const { plan, ...rest } = input
+  const wirePlan = plan ? { entries: plan.entries.map(entry => ({ backupType: entry.backupType, schedule: { enabled: entry.schedule.enabled, cronExpression: entry.schedule.cronExpression, timeZone: entry.schedule.timeZone, missedRunGraceSeconds: entry.schedule.missedRunGraceSeconds } })) } : undefined
+  if (!id) return apiRequest<BackupJob>(jobPath(tenantId), { method: 'POST', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}) }, ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
+  return apiRequest<BackupJob>(jobPath(tenantId, id), { method: 'PUT', json: { ...rest, ...(wirePlan ? { plan: wirePlan } : {}) } })
 }
 export const setJobEnabled = (tenantId: string, id: string, enabled: boolean) => apiRequest<BackupJob>(`${jobPath(tenantId, id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' })
 export const startJobRun = (tenantId: string, id: string, key: string) => apiRequest<BackupRun>(`${jobPath(tenantId, id)}/runs`, { method: 'POST', headers: { 'Idempotency-Key': key } })
