@@ -11,8 +11,8 @@ public sealed class RestoreOperationTests
 
     private static void AssertPinReleasedAt(RestoreOperation operation, DateTimeOffset at)
     {
-        Assert.False(operation.Pin.IsActive);
-        Assert.Equal(at, operation.Pin.ReleasedAt);
+        Assert.False(operation.Pins[0].IsActive);
+        Assert.Equal(at, operation.Pins[0].ReleasedAt);
         Assert.True(operation.IsTerminal);
         Assert.False(operation.IsActive);
         Assert.Equal(at, operation.CompletedAt);
@@ -54,13 +54,37 @@ public sealed class RestoreOperationTests
         Assert.Empty(operation.Attempts);
         Assert.True(operation.IsActive);
         Assert.False(operation.IsTerminal);
-        Assert.True(operation.Pin.IsActive);
-        Assert.Null(operation.Pin.ReleasedAt);
-        Assert.Equal(id, operation.Pin.OperationId);
-        Assert.Equal(replicaId, operation.Pin.ReplicaId);
-        Assert.Equal(tenant, operation.Pin.TenantId);
-        Assert.Equal(Now, operation.Pin.CreatedAt);
+        Assert.True(operation.Pins[0].IsActive);
+        Assert.Null(operation.Pins[0].ReleasedAt);
+        Assert.Equal(id, operation.Pins[0].OperationId);
+        Assert.Equal(replicaId, operation.Pins[0].ReplicaId);
+        Assert.Equal(tenant, operation.Pins[0].TenantId);
+        Assert.Equal(Now, operation.Pins[0].CreatedAt);
     }
+
+    [Fact]
+    public void APinSetPinsEveryPartAndEndingTheRestoreReleasesAllOfThem()
+    {
+        var operation = Queued();
+        var first = operation.Pins[0];
+        var second = operation.PinReplica(Guid.NewGuid(), Now.AddSeconds(1));
+
+        Assert.Equal(2, operation.Pins.Count);
+        Assert.Equal(1, first.Ordinal);
+        Assert.Equal(2, second.Ordinal);
+        Assert.True(operation.PinsAreActive);
+
+        operation.RequestCancellation(Now.AddSeconds(2));
+
+        Assert.All(operation.Pins, pin =>
+        {
+            Assert.False(pin.IsActive);
+            Assert.Equal(Now.AddSeconds(2), pin.ReleasedAt);
+        });
+        Assert.False(operation.PinsAreActive);
+        Assert.Throws<InvalidOperationException>(() => operation.PinReplica(Guid.NewGuid(), Now.AddSeconds(3)));
+    }
+
 
     [Fact]
     public void ExplicitOptionsAreKeptAndOmittedOptionsAreTheCarefulDefault()
@@ -333,7 +357,7 @@ public sealed class RestoreOperationTests
         Assert.Equal(at + Lease, operation.CurrentAttempt.LeaseExpiresAt);
         Assert.True(operation.CurrentAttempt.HasLease(token, at));
         Assert.True(operation.IsActive);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         Assert.Null(operation.StartedAt);
     }
 
@@ -381,7 +405,7 @@ public sealed class RestoreOperationTests
         Assert.Equal("1.2.3", operation.CurrentAttempt.SoftwareVersion);
         Assert.Equal("1.0", operation.CurrentAttempt.ProtocolVersion);
         Assert.Equal("Linux", operation.CurrentAttempt.Platform);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
     }
 
     [Fact]
@@ -690,7 +714,7 @@ public sealed class RestoreOperationTests
         var token = Claim(operation);
         Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now.AddSeconds(1), Success()));
         Assert.Equal(RestoreStatus.Leased, operation.Status);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
     }
 
     [Fact]
@@ -701,7 +725,7 @@ public sealed class RestoreOperationTests
         Assert.Throws<InvalidOperationException>(() => operation.Complete(Guid.Empty, Now.AddSeconds(1), Success()));
         Assert.Throws<InvalidOperationException>(() => operation.Complete(token, Now + Lease, Success()));
         Assert.Equal(RestoreStatus.Running, operation.Status);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         Assert.Null(operation.CompletedAt);
     }
 
@@ -724,14 +748,14 @@ public sealed class RestoreOperationTests
     {
         var operation = Running(out var token);
         operation.Complete(token, Now.AddSeconds(30), completion);
-        var pinReleasedAt = operation.Pin.ReleasedAt;
+        var pinReleasedAt = operation.Pins[0].ReleasedAt;
 
         operation.Complete(token, Now.AddMinutes(10), completion with { });
 
         Assert.Equal(expected, operation.Status);
         Assert.Equal(Now.AddSeconds(30), operation.CompletedAt);
         Assert.Equal(Now.AddSeconds(30), operation.CurrentAttempt.CompletedAt);
-        Assert.Equal(pinReleasedAt, operation.Pin.ReleasedAt);
+        Assert.Equal(pinReleasedAt, operation.Pins[0].ReleasedAt);
         Assert.Equal(completion.ResultJson, operation.ResultJson);
     }
 
@@ -777,7 +801,7 @@ public sealed class RestoreOperationTests
         var rejected = Running(out var otherToken);
         Assert.Throws<ArgumentException>(() => rejected.Complete(otherToken, Now.AddSeconds(1), Success(new string('x', RestoreOperation.MaxResultJsonLength + 1))));
         Assert.Equal(RestoreStatus.Running, rejected.Status);
-        Assert.True(rejected.Pin.IsActive);
+        Assert.True(rejected.Pins[0].IsActive);
     }
 
     [Fact]
@@ -833,7 +857,7 @@ public sealed class RestoreOperationTests
         Assert.Equal(at, operation.CancellationRequestedAt);
         Assert.Equal(RestoreStatus.Leased, operation.Status);
         Assert.True(operation.IsActive);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         Assert.Null(operation.CompletedAt);
         Assert.Null(operation.TargetState);
         Assert.True(operation.CurrentAttempt.HasLease(token, at));
@@ -850,7 +874,7 @@ public sealed class RestoreOperationTests
         Assert.Equal(RestoreStatus.Running, operation.Status);
         Assert.Equal(RestoreStatus.Running, operation.CurrentAttempt.Status);
         Assert.True(operation.IsActive);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         Assert.Equal(RestoreStages.Restoring, operation.CurrentAttempt.ProgressStage);
         Assert.Null(operation.FailureCode);
     }
@@ -921,7 +945,7 @@ public sealed class RestoreOperationTests
 
         Assert.False(operation.Expire(Now + Lease - OneTick));
         Assert.Equal(RestoreStatus.Leased, operation.Status);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         Assert.Null(operation.CompletedAt);
 
         Assert.True(operation.Expire(Now + Lease));
@@ -970,7 +994,7 @@ public sealed class RestoreOperationTests
         var pending = Queued();
         Assert.False(pending.Expire(Now.AddDays(30)));
         Assert.Equal(RestoreStatus.Pending, pending.Status);
-        Assert.True(pending.Pin.IsActive);
+        Assert.True(pending.Pins[0].IsActive);
 
         var done = Running(out var token);
         done.Complete(token, Now.AddSeconds(10), Success());
@@ -1020,7 +1044,7 @@ public sealed class RestoreOperationTests
 
         Assert.False(operation.ExpireUnclaimed(Now + Hour - OneTick, Hour));
         Assert.Equal(RestoreStatus.Pending, operation.Status);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
 
         Assert.True(operation.ExpireUnclaimed(Now + Hour, Hour));
         Assert.Equal(RestoreStatus.Cancelled, operation.Status);
@@ -1055,18 +1079,18 @@ public sealed class RestoreOperationTests
     public void ThePinIsActiveFromCreationThroughEveryActiveState()
     {
         var operation = Operation();
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         operation.QueueFirstAttempt(Guid.NewGuid(), Now);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         var token = Claim(operation);
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         operation.Start(token, Now, "1", "1", "Linux");
-        Assert.True(operation.Pin.IsActive);
+        Assert.True(operation.Pins[0].IsActive);
         operation.Progress(token, Now.AddSeconds(1), RestoreStages.Restoring, 10);
         operation.Renew(token, Now.AddSeconds(2), Lease);
         operation.RequestCancellation(Now.AddSeconds(3));
-        Assert.True(operation.Pin.IsActive);
-        Assert.Null(operation.Pin.ReleasedAt);
+        Assert.True(operation.Pins[0].IsActive);
+        Assert.Null(operation.Pins[0].ReleasedAt);
     }
 
     [Fact]
@@ -1106,6 +1130,6 @@ public sealed class RestoreOperationTests
         operation.Complete(token, Now.AddSeconds(50), Success());
         operation.RequestCancellation(Now.AddSeconds(60));
         operation.Expire(Now.AddDays(1));
-        Assert.Equal(Now.AddSeconds(1), operation.Pin.ReleasedAt);
+        Assert.Equal(Now.AddSeconds(1), operation.Pins[0].ReleasedAt);
     }
 }

@@ -9,14 +9,16 @@ public sealed class RestoreOperation : ITenantOwned
     public const int MaxResultJsonLength = 65536;
     private static readonly HashSet<string> SystemDatabases = new(StringComparer.OrdinalIgnoreCase) { "master", "model", "msdb", "tempdb", "mssqlsystemresource" };
 
+    private readonly List<RestoreReplicaPin> _pins = [];
     private readonly List<RestoreAttempt> _attempts = [];
     private readonly List<RestorePart> _parts = [];
+    private IReadOnlyList<RestoreReplicaPin>? _pinView;
     private IReadOnlyList<RestoreAttempt>? _attemptView;
     private IReadOnlyList<RestorePart>? _partView;
 
     private RestoreOperation()
     {
-        TenantId = null!; AgentId = null!; Target = null!; DatabaseName = null!; Options = null!; IdempotencyKey = null!; RequestFingerprint = null!; Pin = null!; Cleanup = RestoreCleanup.None;
+        TenantId = null!; AgentId = null!; Target = null!; DatabaseName = null!; Options = null!; IdempotencyKey = null!; RequestFingerprint = null!; Cleanup = RestoreCleanup.None;
     }
 
     public RestoreOperation(Guid id, TenantId tenantId, Guid artifactId, Guid replicaId, RestoreSourceAccess sourceAccess, AgentId agentId,
@@ -74,7 +76,7 @@ public sealed class RestoreOperation : ITenantOwned
         RequestedByUserId = requestedByUserId;
         CreatedAt = BackupGuard.Timestamp(createdAt);
         Status = RestoreStatus.Pending;
-        Pin = new RestoreReplicaPin(Guid.NewGuid(), tenantId, id, replicaId, createdAt);
+        _pins.Add(new RestoreReplicaPin(Guid.NewGuid(), tenantId, id, 1, replicaId, createdAt));
         RequestedTargetTime = requestedTargetTime is { } requested ? BackupGuard.Timestamp(requested) : null;
         EffectiveTargetTime = effectiveTargetTime is { } effective ? BackupGuard.Timestamp(effective) : null;
         if (chainId == Guid.Empty) throw new ArgumentException("A chain reference is nonempty.");
@@ -106,7 +108,8 @@ public sealed class RestoreOperation : ITenantOwned
     public string? FailureCode { get; private set; }
     public RestoreTargetState? TargetState { get; private set; }
     public string? ResultJson { get; private set; }
-    public RestoreReplicaPin Pin { get; private set; }
+    public IReadOnlyList<RestoreReplicaPin> Pins => _pinView ??= _pins.AsReadOnly();
+    public bool PinsAreActive => _pins.Count > 0 && _pins.All(pin => pin.IsActive);
     public RestoreCleanup Cleanup { get; private set; }
     public IReadOnlyList<RestoreAttempt> Attempts => _attemptView ??= _attempts.AsReadOnly();
     public IReadOnlyList<RestorePart> Parts => _partView ??= _parts.AsReadOnly();
@@ -159,14 +162,27 @@ public sealed class RestoreOperation : ITenantOwned
         return part;
     }
 
-    public bool SwitchReplica(BackupReplica newReplica, RestoreSourceAccess access)
+    public RestoreReplicaPin PinReplica(Guid replicaId, DateTimeOffset now)
     {
-        if (IsTerminal || Status != RestoreStatus.Pending || !Pin.IsActive || CancellationRequestedAt is not null) return false;
-        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId) return false;
-        ReplicaId = newReplica.Id;
-        SourceAccess = access;
-        Pin.SwitchReplica(newReplica.Id);
-        foreach (var part in _parts.Where(part => !part.IsTerminal)) part.SwitchReplica(newReplica.Id);
+        if (IsTerminal || Status != RestoreStatus.Pending) throw new InvalidOperationException("Only a pending restore can take a pin.");
+        var pin = new RestoreReplicaPin(Guid.NewGuid(), TenantId, Id, _pins.Count + 1, replicaId, now);
+        _pins.Add(pin);
+        return pin;
+    }
+
+    public bool SwitchReplica(BackupReplica newReplica, RestoreSourceAccess access, int ordinal = 1)
+    {
+        var pin = _pins.SingleOrDefault(pin => pin.Ordinal == ordinal);
+        var part = _parts.SingleOrDefault(part => part.Ordinal == ordinal);
+        if (IsTerminal || Status != RestoreStatus.Pending || pin is null || !pin.IsActive || CancellationRequestedAt is not null) return false;
+        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != (part?.ArtifactId ?? ArtifactId)) return false;
+        if (ordinal == 1)
+        {
+            ReplicaId = newReplica.Id;
+            SourceAccess = access;
+        }
+        pin.SwitchReplica(newReplica.Id);
+        foreach (var pending in _parts.Where(pending => pending.Ordinal == ordinal && !pending.IsTerminal)) pending.SwitchReplica(newReplica.Id);
         return true;
     }
 
@@ -237,7 +253,7 @@ public sealed class RestoreOperation : ITenantOwned
         TargetState = targetState;
         ResultJson = resultJson;
         CompletedAt = BackupGuard.Timestamp(now);
-        Pin.Release(now);
+        foreach (var pin in _pins) pin.Release(now);
         var partOutcome = status switch
         {
             RestoreStatus.Succeeded => RestorePartOutcome.Applied,

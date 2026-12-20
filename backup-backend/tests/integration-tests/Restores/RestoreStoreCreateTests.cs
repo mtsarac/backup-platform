@@ -140,8 +140,8 @@ public sealed class RestoreStoreCreateTests(PostgreSqlFixture fixture) : IClassF
         var attempt = Assert.Single(stored.Attempts);
         Assert.Equal(1, attempt.Number);
         Assert.Equal(RestoreStatus.Pending, attempt.Status);
-        Assert.True(stored.Pin.IsActive);
-        Assert.Equal(seed.ReplicaId, stored.Pin.ReplicaId);
+        Assert.True(stored.Pins[0].IsActive);
+        Assert.Equal(seed.ReplicaId, stored.Pins[0].ReplicaId);
         Assert.Equal(1, await _world.ActivePinsAsync(seed.ReplicaId));
     }
 

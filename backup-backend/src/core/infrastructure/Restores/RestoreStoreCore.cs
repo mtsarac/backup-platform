@@ -100,6 +100,8 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             engine, command.RequestedTargetTime, effectiveTargetTime);
         operation.QueueFirstAttempt(Guid.NewGuid(), command.Now);
         if (command.Purpose == RestorePurpose.Execution) operation.QueuePart(Guid.NewGuid(), source.BackupType, command.Now);
+        foreach (var part in operation.Parts)
+            if (operation.Pins.All(pin => pin.Ordinal != part.Ordinal)) operation.PinReplica(part.ReplicaId, command.Now);
         context.RestoreOperations.Add(operation);
         AddAudit(context, operation, command.Now, command.RequestedByUserId, command.Purpose switch
         {
@@ -312,7 +314,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
         foreach (var next in pending.Where(operation => operation.Status == RestoreStatus.Pending))
         {
-            if (!next.Pin.IsActive || !await LockArtifactAsync(context, tenantId, next.ArtifactId, cancellationToken)) continue;
+            if (!next.PinsAreActive || !await LockArtifactAsync(context, tenantId, next.ArtifactId, cancellationToken)) continue;
 
             var artifact = await context.BackupArtifacts.AsNoTracking().Include(entity => entity.Replicas)
                 .SingleAsync(entity => entity.TenantId == tenantId && entity.Id == next.ArtifactId, cancellationToken);
@@ -402,7 +404,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         }
 
         var op = await Operations(context).SingleOrDefaultAsync(o => o.TenantId == tenantId && o.Id == operationId && o.AgentId == agentId, cancellationToken);
-        if (op is null || op.Status != RestoreStatus.Pending || !op.Pin.IsActive || op.CancellationRequestedAt is not null)
+        if (op is null || op.Status != RestoreStatus.Pending || !op.PinsAreActive || op.CancellationRequestedAt is not null)
         {
             await transaction.CommitAsync(cancellationToken);
             return new(ClaimFinalizeOutcome.Retry);
@@ -458,7 +460,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
         var token = Guid.NewGuid();
         op.Claim(token, now, leaseDuration);
-        if (op.Pin.IsActive && lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending)
+        if (op.PinsAreActive && lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending)
         {
             var claim = new RestoreClaim(op, op.CurrentAttempt, lockedReplica, engine, artifact.Format, artifact.SourceChecksum);
             AddTerminalAudits(context);
@@ -778,7 +780,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
     }
 
     private static IQueryable<RestoreOperation> Operations(PlatformDbContext context) =>
-        context.RestoreOperations.Include(operation => operation.Attempts).Include(operation => operation.Parts).Include(operation => operation.Pin).AsSplitQuery();
+        context.RestoreOperations.Include(operation => operation.Attempts).Include(operation => operation.Parts).Include(operation => operation.Pins).AsSplitQuery();
 
     private static async Task<bool> LockArtifactAsync(PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {

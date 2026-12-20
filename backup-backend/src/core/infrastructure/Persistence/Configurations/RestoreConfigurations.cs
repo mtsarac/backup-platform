@@ -100,8 +100,9 @@ internal sealed class RestoreOperationConfiguration : IEntityTypeConfiguration<R
         builder.HasMany(operation => operation.Parts).WithOne().HasForeignKey(part => new { part.OperationId, part.TenantId })
             .HasPrincipalKey(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.Navigation(operation => operation.Parts).HasField("_parts").UsePropertyAccessMode(PropertyAccessMode.Field);
-        builder.HasOne(operation => operation.Pin).WithOne().HasForeignKey<RestoreReplicaPin>(pin => new { pin.OperationId, pin.TenantId })
-            .HasPrincipalKey<RestoreOperation>(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict).IsRequired();
+        builder.HasMany(operation => operation.Pins).WithOne().HasForeignKey(pin => new { pin.OperationId, pin.TenantId })
+            .HasPrincipalKey(operation => new { operation.Id, operation.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Navigation(operation => operation.Pins).HasField("_pins").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(operation => new { operation.TenantId, operation.ArtifactId, operation.Purpose, operation.IdempotencyKey }).IsUnique();
         builder.HasIndex(operation => new { operation.TenantId, operation.CreatedAt });
         builder.HasIndex(operation => new { operation.TenantId, operation.ArtifactId, operation.CreatedAt });
@@ -183,5 +184,6 @@ internal sealed class RestoreReplicaPinConfiguration : IEntityTypeConfiguration<
         builder.HasOne<BackupReplica>().WithMany().HasForeignKey(pin => new { pin.ReplicaId, pin.TenantId })
             .HasPrincipalKey(replica => new { replica.Id, replica.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(pin => pin.ReplicaId).HasDatabaseName("ix_restore_replica_pins_active").HasFilter("\"ReleasedAt\" IS NULL");
+        builder.HasIndex(pin => new { pin.OperationId, pin.Ordinal, pin.TenantId }).IsUnique();
     }
 }
