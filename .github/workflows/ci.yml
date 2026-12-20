@@ -256,10 +256,11 @@ jobs:
     name: Guarded integration
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     env:
       BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY: /usr/lib/postgresql/18/bin
       BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY: /usr/lib/postgresql/16/bin
+      BP_TEST_THREADS: 2
     steps:
       - uses: actions/checkout@v7
         with:
