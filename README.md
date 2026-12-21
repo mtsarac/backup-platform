@@ -13,6 +13,18 @@ Browser -> nginx or Traefik -> frontend / API and scheduler -> PostgreSQL
 
 The API coordinates jobs, identities, storage connections and audit records. Agents connect outward to the API and report their capabilities. Storage execution differs by provider: not every payload bypasses the API. nginx or Traefik can terminate TLS; the API must trust only the configured proxy and validate forwarded client certificates.
 
+## Screenshots
+
+The web console, running with sample data:
+
+| Backup jobs | Backup history |
+|---|---|
+| ![Backup jobs](docs/images/backup-jobs.png) | ![Backup history](docs/images/backup-runs.png) |
+
+| Restore | Storage targets |
+|---|---|
+| ![Restore](docs/images/restore.png) | ![Storage targets](docs/images/storage-targets.png) |
+
 ## Capabilities
 
 Backup Platform backs up files, PostgreSQL and Microsoft SQL Server databases from Windows and Linux computers, keeps the copies encrypted in the destinations a tenant chooses, and restores them on demand. A central API schedules and tracks the work, and an agent on each computer runs it.
