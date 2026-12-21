@@ -142,8 +142,23 @@ commit 'security: hide token'
 commit 'chore!: remove old tool'
 commit "feat: keep $(printf '\u2014') dash"
 printf '# Changelog\n\n%s\n\n## [0.4.0] - 2025-12-01\n\n### Added\n- old release\n' "$real_notes" > CHANGELOG.md
+dry=$(python3 "$script" --from v0.4.1 --to HEAD --version 0.5.0 --date 2026-01-02)
+while IFS= read -r line; do
+  case "$line" in
+    '- '*) grep -Fqx -- "$line" <<<"$dry" || { echo "dry run is missing a curated entry: $line" >&2; exit 1; } ;;
+  esac
+done <<<"$real_notes"
+first=$(grep -m1 -A1 '^### Changed$' <<<"$dry" | tail -n1)
+if [ "$first" != '- storage: central storage is declared only by platform storage areas, and the central root, reserve and mount environment settings are removed' ]; then
+  echo "curated entries do not lead their section: $first" >&2
+  exit 1
+fi
 python3 "$script" --from v0.4.1 --to HEAD --version 0.5.0 --write CHANGELOG.md --date 2026-01-02 >/dev/null
 section=$(python3 "$script" --extract 0.5.0 --file CHANGELOG.md)
+if [ "$dry" != "$section" ]; then
+  echo 'the dry run differs from what was written' >&2
+  exit 1
+fi
 for line in '- api: add endpoint' '- keep - dash' '- core: faster query' '- **breaking:** remove old tool' '- Maintenance: 3 updates' '- ui: repair button' '- hide token'; do
   grep -Fqx -- "$line" <<<"$section" || { echo "missing changelog line: $line" >&2; exit 1; }
 done
@@ -189,5 +204,38 @@ if python3 "$script" --from v0.4.1 --to HEAD --version 0.5.0 --write CHANGELOG.m
   echo 'wrote a section for an already tagged version' >&2
   exit 1
 fi
+
+cd "$work"
+git init -q noise
+cd noise
+git config user.email test@example.com
+git config user.name Test
+commit 'chore: initialize'
+git tag v0.4.1
+commit 'feat(frontend): migrate shares list to the shared data table'
+commit 'fix(api): reject a blank share name'
+commit 'fix(i18n): add the storage area audit label to the catalog'
+commit 'fix(ci): run the guarded integration gate with two test threads (#864)'
+commit 'ci: wait on a route both the pinned release and the current API serve (#864)'
+commit 'test(e2e): record the paired claim runs in the quiet window'
+commit 'feat(e2e): add the claim path load scenario'
+commit 'fix(frontend): restore the cn import after the rebase'
+commit 'fix(frontend): address the table review round'
+commit 'chore(deps): bump lodash from 1 to 2'
+commit 'fix(access): keep the abort cleanup inside the allowlisted stores (#854)'
+commit 'fix(frontend): add the abort cleanup audit text to the catalog (#854)'
+commit 'fix: regenerate the API contract and allow-list the upload grant store'
+commit 'fix(audit): label the storage area audit action'
+commit 'feat(storage): add the storage area record, catalog and platform create/list API (#916)'
+notes=$(python3 "$script" --to HEAD --bump auto)
+for line in '- frontend: migrate shares list to the shared data table' '- api: reject a blank share name' '- access: keep the abort cleanup inside the allowlisted stores (#854)' '- storage: add the storage area record, catalog and platform create/list API (#916)' '- Maintenance: 10 updates'; do
+  grep -Fqx -- "$line" <<<"$notes" || { echo "missing planned line: $line" >&2; exit 1; }
+done
+for noisy in 'audit label to the catalog' 'guarded integration gate' 'pinned release and the current API' 'paired claim runs' 'claim path load scenario' 'cn import after the rebase' 'table review round' 'bump lodash' 'abort cleanup audit text' 'regenerate the API contract' 'label the storage area audit action'; do
+  if grep -Fq -- "$noisy" <<<"$notes"; then
+    echo "noisy subject kept: $noisy" >&2
+    exit 1
+  fi
+done
 
 echo 'generate changelog passed'
