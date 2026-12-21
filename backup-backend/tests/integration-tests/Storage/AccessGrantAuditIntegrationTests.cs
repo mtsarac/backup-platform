@@ -99,9 +99,11 @@ public sealed class AccessGrantAuditIntegrationTests(PostgreSqlFixture fixture) 
 
         using (var wrongLease = await AccessAsync(arrangement, Guid.NewGuid(), null))
             Assert.Equal(HttpStatusCode.Conflict, wrongLease.StatusCode);
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
         using (var wrongDestination = await AccessAsync(arrangement, arrangement.Claim.LeaseToken, Guid.NewGuid()))
             Assert.Equal(HttpStatusCode.Conflict, wrongDestination.StatusCode);
 
+        scenario.Clock.Advance(TimeSpan.FromSeconds(1));
         await using (var db = fixture.CreatePlatformContext())
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE backup_run_attempts SET \"LeaseExpiresAt\" = {DateTimeOffset.UtcNow.AddMinutes(-1)} WHERE \"Id\" = {arrangement.Claim.AttemptId}");
