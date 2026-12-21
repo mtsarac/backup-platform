@@ -975,6 +975,7 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Depolama alanı devre dışı bırakıldı": {"tr":"Depolama alanı devre dışı bırakıldı","en":"Storage area disabled"},
   "Depolama alanı etkinleştirildi": {"tr":"Depolama alanı etkinleştirildi","en":"Storage area enabled"},
   "Depolama alanı silindi": {"tr":"Depolama alanı silindi","en":"Storage area deleted"},
+  "Platform uyarı ayarları değiştirildi": {"tr":"Platform uyarı ayarları değiştirildi","en":"Platform alert settings changed"},
   "Çalışma alanı depolama alanına atandı": {"tr":"Çalışma alanı depolama alanına atandı","en":"Workspace assigned to storage area"},
   "Çalışma alanı taşıma isteği oluşturuldu": {"tr":"Çalışma alanı taşıma isteği oluşturuldu","en":"Workspace move requested"},
   "Çalışma alanı taşıma başlatıldı": {"tr":"Çalışma alanı taşıma başlatıldı","en":"Workspace move started"},

@@ -12,6 +12,7 @@ using BackupPlatform.Domain.Discovery;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
+using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
@@ -139,6 +140,9 @@ public class PlatformDbContext : DbContext
     public DbSet<DemoRequest> DemoRequests => Set<DemoRequest>();
     public DbSet<DemoRequestEmailOptIn> DemoRequestEmailOptIns => Set<DemoRequestEmailOptIn>();
     public DbSet<NotificationTransportSettings> NotificationTransports => Set<NotificationTransportSettings>();
+    public DbSet<PlatformAlertCondition> PlatformAlertConditions => Set<PlatformAlertCondition>();
+    public DbSet<PlatformAlertDelivery> PlatformAlertDeliveries => Set<PlatformAlertDelivery>();
+    public DbSet<PlatformAlertSettings> PlatformAlertSettings => Set<PlatformAlertSettings>();
     public DbSet<DiscoveryAgentState> DiscoveryAgentStates => Set<DiscoveryAgentState>();
     public DbSet<DiscoveredInstance> DiscoveredInstances => Set<DiscoveredInstance>();
     public DbSet<DiscoveredDatabase> DiscoveredDatabases => Set<DiscoveredDatabase>();

@@ -1,6 +1,7 @@
 using BackupPlatform.Agents.Platform;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Storage;
+using BackupPlatform.Application.Monitoring;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Storage;
 
@@ -10,7 +11,12 @@ public sealed record SystemStatusResponse(
     DateTimeOffset GeneratedAt,
     IReadOnlyList<SystemStatusArea> Areas,
     SystemStatusAgentSection Agents,
-    long FailedRunsLast24Hours);
+    long FailedRunsLast24Hours,
+    IReadOnlyList<SystemStatusAlert> Alerts);
+
+public sealed record SystemStatusAlert(
+    string Key, string Kind, string Subject, string Severity, string State,
+    DateTimeOffset? FirstSeenAt, DateTimeOffset? LastNotifiedAt, int SuppressedCount);
 
 public sealed record SystemStatusAgentSection(int Silent, int SilentThresholdMinutes);
 
@@ -31,15 +37,33 @@ public sealed record SystemStatusAreaCapacity(
     bool Available,
     string? UnavailableReason);
 
+public interface IPlatformStatusSnapshotSource
+{
+    Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken);
+}
+
 public sealed class SystemStatusService(
     StorageAreaCatalog catalog,
     CentralStorageCapacityClient capacity,
     PlatformAgentQueryService agents,
     IPlatformAdministrationStore platform,
+    IPlatformAlertStore alerts,
     MonitoringOptions monitoring,
-    TimeProvider time)
+    TimeProvider time) : IPlatformStatusSnapshotSource
 {
     public async Task<SystemStatusResponse> GetAsync(CancellationToken cancellationToken)
+    {
+        var document = await CollectAsync(cancellationToken);
+        var conditions = await alerts.ListActiveConditionsAsync(cancellationToken);
+        return document with
+        {
+            Alerts = conditions.Select(condition => new SystemStatusAlert(condition.Key, condition.Kind.ToString(), condition.SubjectName,
+                condition.Severity.ToString(), condition.State.ToString(), condition.FirstSeenAt, condition.LastNotifiedAt,
+                condition.SuppressedCount)).ToList()
+        };
+    }
+
+    public async Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         await catalog.EnsureLoadedAsync(cancellationToken);
@@ -73,6 +97,6 @@ public sealed class SystemStatusService(
         var silentAgents = await agents.CountSilentAsync(monitoring.SilentAgentAfter, cancellationToken);
         var failedRuns = await platform.CountFailedRunsAsync(now, cancellationToken);
         return new SystemStatusResponse(
-            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), failedRuns);
+            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), failedRuns, []);
     }
 }

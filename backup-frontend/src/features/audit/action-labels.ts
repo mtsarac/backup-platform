@@ -46,6 +46,7 @@ const actionLabels: Record<string, string> = {
   get 'storage_move.failed'() { return tx("Çalışma alanı taşıması başarısız oldu") },
   get 'storage_move.cleanup_failed'() { return tx("Çalışma alanı taşıma temizliği başarısız oldu") },
   get 'storage_move.cleanup_retried'() { return tx("Çalışma alanı taşıma temizliği yeniden denendi") },
+  get 'platform_alert_settings.changed'() { return tx("Platform uyarı ayarları değiştirildi") },
   get 'storage_connection.created'() { return tx("Depolama bağlantısı oluşturuldu") },
   get 'storage_connection.updated'() { return tx("Depolama bağlantısı güncellendi") },
   get 'storage_connection.enabled'() { return tx("Depolama bağlantısı etkinleştirildi") },

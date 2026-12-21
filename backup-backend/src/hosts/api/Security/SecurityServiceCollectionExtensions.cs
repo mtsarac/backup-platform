@@ -336,6 +336,16 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<BackupPlatform.Api.Monitoring.SystemStatusService>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformStatusSnapshotSource>(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.SystemStatusService>());
+        services.AddScoped<BackupPlatform.Application.Monitoring.IPlatformAlertStore, BackupPlatform.Infrastructure.Notifications.PostgreSqlPlatformAlertStore>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
+        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryProcessor>();
+        services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertSweepWorker>());
+        services.AddSingleton<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.PlatformAlertDeliveryWorker>());
         services.TryAddSingleton(provider =>
         {
             var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:Move");
