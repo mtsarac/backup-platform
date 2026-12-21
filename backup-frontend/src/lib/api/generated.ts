@@ -7887,7 +7887,9 @@ export interface paths {
         put?: never;
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    backupType?: string;
+                };
                 header?: never;
                 path: {
                     jobId: string;
@@ -13467,6 +13469,8 @@ export interface components {
         };
         BackupPlanRequest: {
             entries: components["schemas"]["BackupPlanEntryRequest"][];
+            /** @default false */
+            confirmNextFullIsAnchor: boolean;
         };
         BackupPlanView: {
             entries: components["schemas"]["BackupPlanEntryView"][];
