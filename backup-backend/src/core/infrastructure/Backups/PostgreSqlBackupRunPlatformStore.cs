@@ -177,8 +177,9 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             {
                 if (completion.Outcome == "Succeeded" && completion.Artifact?.ChainMetadata is { } chain && chain.BackupType != BackupTypes.Full && !chain.IsCopyOnly)
                 {
-                    chainAnchorMissing = !await context.BackupChains.AsNoTracking().AnyAsync(item => item.TenantId == run.TenantId && item.JobId == run.JobId
-                        && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Active, cancellationToken);
+                    var active = await ActiveChainAsync(context, run, chain.DatabaseName, cancellationToken);
+                    chainAnchorMissing = active is null
+                        || chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken);
                 }
                 var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
                     capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
@@ -395,19 +396,36 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
 
     private static async Task PublishChainAsync(PlatformDbContext context, BackupRun run, bool wasTerminal, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (wasTerminal || run.Status != BackupStatus.Succeeded || run.BackupType != BackupTypes.Full) return;
+        if (wasTerminal || run.Status != BackupStatus.Succeeded) return;
         if (run.Configuration.Files is not null || run.Configuration.Engine != DatabaseEngines.MsSql) return;
         var artifact = context.ChangeTracker.Entries<BackupArtifact>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity).SingleOrDefault();
-        if (artifact?.ChainMetadata is not { } metadata || metadata.IsCopyOnly || metadata.BackupType != BackupTypes.Full) return;
+        if (artifact?.ChainMetadata is not { } metadata || metadata.IsCopyOnly) return;
+        if (metadata.BackupType == BackupTypes.Differential)
+        {
+            var active = await ActiveChainAsync(context, run, metadata.DatabaseName, cancellationToken);
+            if (active is null) return;
+            var anchor = await context.BackupArtifacts.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.TenantId == run.TenantId && item.Id == active.AnchorArtifactId, cancellationToken);
+            if (anchor is null || StoredChainMetadata(anchor) is not { } anchorMetadata) return;
+            var admission = active.AdmitDifferential(metadata, anchorMetadata);
+            if (admission.Outcome is BackupChainAdmissionOutcome.Accepted or BackupChainAdmissionOutcome.Replay)
+            {
+                artifact.AttachToChain(active.Id);
+            }
+
+            return;
+        }
+
+        if (metadata.BackupType != BackupTypes.Full) return;
         if (metadata.DatabaseFamilyId is not { } family) throw new InvalidOperationException("A chain anchor needs a database family identifier.");
-        var active = await context.BackupChains.Where(chain => chain.TenantId == run.TenantId && chain.AgentId == run.AgentId
+        var chains = await context.BackupChains.Where(chain => chain.TenantId == run.TenantId && chain.AgentId == run.AgentId
             && chain.DatabaseName == metadata.DatabaseName && chain.AdmissionState == BackupChainAdmissionState.Active)
             .OrderByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id).ToListAsync(cancellationToken);
-        var otherJobIds = active.Where(chain => chain.JobId != run.JobId).Select(chain => chain.JobId).Distinct().ToArray();
+        var otherJobIds = chains.Where(chain => chain.JobId != run.JobId).Select(chain => chain.JobId).Distinct().ToArray();
         var chainEnabledJobIds = otherJobIds.Length == 0 ? [] : (await context.BackupJobs.AsNoTracking()
             .Where(job => job.TenantId == run.TenantId && otherJobIds.Contains(job.Id)).ToListAsync(cancellationToken))
             .Where(job => job.IsChainEnabled).Select(job => job.Id).ToHashSet();
-        foreach (var chain in active)
+        foreach (var chain in chains)
         {
             if (chain.JobId == run.JobId) chain.Close(now);
             else if (chain.DatabaseFamilyId == family && chainEnabledJobIds.Contains(chain.JobId)) chain.Break(BackupChainBreakReason.ExternalFull, now);
@@ -416,6 +434,36 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         context.BackupChains.Add(created);
         artifact.AttachToChain(created.Id);
     }
+
+    private static Task<BackupChain?> ActiveChainAsync(PlatformDbContext context, BackupRun run, string databaseName, CancellationToken cancellationToken) =>
+        context.BackupChains
+            .Where(chain => chain.TenantId == run.TenantId && chain.JobId == run.JobId
+                && chain.DatabaseName.ToLower() == databaseName.ToLower() && chain.AdmissionState == BackupChainAdmissionState.Active)
+            .OrderByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private static async Task<bool> DifferentialAnchorMatchesAsync(PlatformDbContext context, BackupChain chain,
+        BackupPlatform.Contracts.Backups.BackupChainMetadata differential, CancellationToken cancellationToken)
+    {
+        if (differential.DatabaseFamilyId != chain.DatabaseFamilyId || differential.DifferentialBaseLsn is null) return false;
+        var anchor = await context.BackupArtifacts.AsNoTracking()
+            .Where(item => item.TenantId == chain.TenantId && item.Id == chain.AnchorArtifactId
+                && item.BackupType == BackupTypes.Full && item.IsCopyOnly != true && item.FirstLsn == differential.DifferentialBaseLsn)
+            .Select(item => item.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (anchor == Guid.Empty) return false;
+        return await context.BackupReplicas.AsNoTracking().AnyAsync(replica => replica.TenantId == chain.TenantId && replica.ArtifactId == anchor
+            && replica.VerificationState == "Verified" && replica.Status == BackupReplicaStatus.Available, cancellationToken);
+    }
+
+    private static BackupPlatform.Domain.Backups.BackupChainMetadata? StoredChainMetadata(BackupArtifact artifact) =>
+        artifact.FirstLsn is { } first && artifact.LastLsn is { } last && artifact.BackupFinishedAt is { } finished
+            && artifact.DatabaseFamilyId is { } family && artifact.RecoveryForkId is { } fork
+            && artifact.RecoveryModel is { } recovery && artifact.SourceDatabaseName is { } databaseName
+            ? new BackupPlatform.Domain.Backups.BackupChainMetadata(artifact.BackupType, first, last, artifact.AnchorBaseLsn,
+                artifact.DifferentialBaseLsn, family, fork, artifact.ForkPointLsn, finished, artifact.LastValidRestoreTime, recovery,
+                artifact.HasBulkLoggedData ?? false, artifact.IsCopyOnly ?? false, databaseName)
+            : null;
 
     private static BackupPlatform.Domain.Backups.BackupChainMetadata? ToDomainChain(BackupPlatform.Contracts.Backups.BackupChainMetadata? chain) =>
         chain is null ? null : new BackupPlatform.Domain.Backups.BackupChainMetadata(chain.BackupType, chain.FirstLsn, chain.LastLsn, chain.AnchorBaseLsn, chain.DifferentialBaseLsn,

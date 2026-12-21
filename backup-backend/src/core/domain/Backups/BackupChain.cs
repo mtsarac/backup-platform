@@ -135,9 +135,9 @@ public sealed class BackupChain : ITenantOwned
     {
         ArgumentNullException.ThrowIfNull(differential);
         if (AdmissionState != BackupChainAdmissionState.Active) return BackupChainAdmissionResult.Skipped();
-        if (anchor is null || differential.DatabaseFamilyId != DatabaseFamilyId || anchor.DatabaseFamilyId != DatabaseFamilyId
-            || differential.DifferentialBaseLsn is null || anchor.AnchorBaseLsn is null
-            || differential.DifferentialBaseLsn != anchor.AnchorBaseLsn)
+        if (anchor is null || anchor.IsCopyOnly || differential.DatabaseFamilyId != DatabaseFamilyId || anchor.DatabaseFamilyId != DatabaseFamilyId
+            || differential.DifferentialBaseLsn is null
+            || differential.DifferentialBaseLsn != anchor.FirstLsn)
             return BreakFor(BackupChainBreakReason.DifferentialBase, differential.BackupFinishedAt);
         return Admit(differential);
     }

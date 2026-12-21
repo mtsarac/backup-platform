@@ -71,7 +71,7 @@ public sealed class AgentCapabilityCatalog
         Supported(DiscoveryProtocol.Capability),
         Supported(BackupPlatform.Contracts.Storage.CapacityProbeProtocol.Capability),
         Supported(BackupPlatform.Contracts.Files.FileBrowseProtocol.Capability),
-        Unsupported(SqlServerCapabilityIds.DifferentialBackup.Value),
+        sql(SqlServerCapabilityIds.DifferentialBackup.Value),
         Unsupported(SqlServerCapabilityIds.LogBackup.Value)
     ]);
     }

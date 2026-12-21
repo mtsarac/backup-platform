@@ -18,8 +18,6 @@ internal sealed record SqlServerVerifyOutcome(bool Passed, string? ReasonCode, s
 
 internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvider time, SqlServerExecutionSettings settings)
 {
-    private readonly ISqlServerBackupType _type = SqlServerBackupTypes.For(DatabaseBackupType.Full);
-
     public async Task<FullBackupResult> ExecuteAsync(
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
@@ -31,10 +29,10 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         var reporter = new BackupProgressReporter(progress, time, logger);
         var state = new FullBackupExecutionState();
         var agent = new AgentStagingDirectory(request.Staging.AgentDirectory);
-
+        var type = SqlServerBackupTypes.For(request.Type);
         try
         {
-            await RunAsync(connection, credential, request, agent, reporter, state, cancellationToken).ConfigureAwait(false);
+            await RunAsync(connection, credential, request, type, agent, reporter, state, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -75,6 +73,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
         FullBackupRequest request,
+        ISqlServerBackupType type,
         AgentStagingDirectory agent,
         BackupProgressReporter reporter,
         FullBackupExecutionState state,
@@ -119,11 +118,11 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         var resolution = SqlServerBackupOptionResolver.Resolve(request.Options, capabilities);
         var serverFile = request.Staging.ServerDirectory.Combine(request.StagedFileName);
         var context = new SqlServerBackupContext(request.DatabaseName, serverFile, instance, database, capabilities, resolution);
-        state.Source = _type.HeaderMetadata(context);
+        state.Source = type.HeaderMetadata(context);
         state.Options = resolution.Outcome;
         state.AddWarnings(resolution.Warnings);
 
-        if (_type.PreCheck(context) is { } failure)
+        if (type.PreCheck(context) is { } failure)
         {
             state.Fail(BackupFailureKind.PreCheckFailed, BackupExecutionStage.Preparing, failure.ReasonCode, failure.Message);
             return;
@@ -168,7 +167,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (!await BackUpAsync(session, request, agent, reporter, state, context, cancellationToken).ConfigureAwait(false))
+        if (!await BackUpAsync(session, request, type, agent, reporter, state, context, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
@@ -207,6 +206,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
     private async Task<bool> BackUpAsync(
         SqlServerSession session,
         FullBackupRequest request,
+        ISqlServerBackupType type,
         AgentStagingDirectory agent,
         BackupProgressReporter reporter,
         FullBackupExecutionState state,
@@ -214,7 +214,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         CancellationToken cancellationToken)
     {
         reporter.EnterStage(BackupExecutionStage.BackingUp);
-        var command = _type.BuildCommand(context);
+        var command = type.BuildCommand(context);
 
         using var statementCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         state.BackupIssued = true;

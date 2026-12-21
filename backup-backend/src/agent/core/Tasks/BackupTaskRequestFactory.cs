@@ -48,6 +48,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
             staging, primary.Storage, prefix, options)
         {
             StorageOverride = primary.StorageOverride,
+            BackupType = ParseBackupType(task.BackupType),
             UploadStallTimeout = uploadStallTimeout ?? DatabaseBackupPipelineRequest.DefaultUploadStallTimeout,
             MaxArtifactBytes = task.MaxArtifactBytes,
             Destinations = targets,
@@ -204,6 +205,13 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
         "Preferred" => BackupOptionMode.IfSupported,
         "Required" => BackupOptionMode.Required,
         _ => throw new ArgumentException("The backup option policy is unsupported.")
+    };
+
+    private static DatabaseBackupType ParseBackupType(string value) => value switch
+    {
+        DatabaseBackupTypeNames.Full => DatabaseBackupType.Full,
+        DatabaseBackupTypeNames.Differential => DatabaseBackupType.Differential,
+        _ => throw new ArgumentException("The backup type is unsupported.")
     };
 }
 
