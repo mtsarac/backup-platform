@@ -182,7 +182,7 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
 
             var firstPartBytes = payload.AsMemory(0, (int)first.PartSizeBytes).ToArray();
             using (var partResponse = await s3Http.PutAsync(new Uri(renewed.Url), new ByteArrayContent(firstPartBytes)))
-                Assert.True(partResponse.IsSuccessStatusCode, "The S3 target refused a granted part.");
+                Assert.True(partResponse.IsSuccessStatusCode, $"The S3 target refused a granted part: {(int)partResponse.StatusCode} {await partResponse.Content.ReadAsStringAsync()}");
 
             using (var wrongDestination = await GrantPartsRawAsync(http, scenario, claim, Guid.NewGuid(), key, first.UploadId, [1]))
                 Assert.Equal(HttpStatusCode.Conflict, wrongDestination.StatusCode);

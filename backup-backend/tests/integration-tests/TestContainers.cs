@@ -125,7 +125,7 @@ internal static class TestContainers
             .WithNetwork(Network)
             .WithPortBinding(8333, assignRandomHostPort: true)
             .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(config), FilePath.Of("/etc/seaweedfs/s3.json"))
-            .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data")
+            .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-volume.max=1000")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Start Seaweed S3 API Server"))
             .Build());
         return new S3TargetServer(container.Hostname, container.GetMappedPublicPort(8333), S3AccessKey, S3SecretKey);
