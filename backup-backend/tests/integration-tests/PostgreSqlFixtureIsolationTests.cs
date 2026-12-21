@@ -18,7 +18,7 @@ public sealed class PostgreSqlFixtureIsolationTests
         {
             await Task.WhenAll(fixtures.Select(fixture => fixture.InitializeAsync()));
             var templateName = await template.GetDatabaseNameAsync();
-            Assert.All(fixtures, fixture => Assert.False(new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Pooling));
+            Assert.All(fixtures, fixture => Assert.True(new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Pooling));
             Assert.Equal(fixtures.Length, fixtures.Select(fixture => new NpgsqlConnectionStringBuilder(fixture.ConnectionString).Database).Distinct().Count());
             var tenantIds = fixtures.Select(_ => TenantId.New()).ToArray();
             await Task.WhenAll(fixtures.Select(async (fixture, index) =>

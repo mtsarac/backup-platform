@@ -275,7 +275,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         var now = DateTimeOffset.UtcNow;
         var url = S3Presigner.Presign(options, credential, HttpMethod.Put, new StorageObjectKey(key), null, now.AddMinutes(5), now);
         using var response = await s3.PutAsync(url, new ByteArrayContent(Encoding.UTF8.GetBytes(body)));
-        Assert.True(response.IsSuccessStatusCode, "The S3 object could not be seeded.");
+        Assert.True(response.IsSuccessStatusCode, $"The S3 object could not be seeded: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
     }
 
     private static async Task<HttpStatusCode> HeadAsync(HttpClient s3, S3StorageOptions options, S3Credential credential, string key)
