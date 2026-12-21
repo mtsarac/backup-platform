@@ -16,6 +16,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.IntegrationTests.Quota;
+using BackupPlatform.Domain.Storage;
 using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Central;
@@ -226,6 +227,25 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("lease_conflict", ErrorOf(response));
+        Assert.False(File.Exists(a.PathOf(key)));
+        Assert.Empty(await StatesAsync(a));
+    }
+
+    [Fact]
+    public async Task AFencedWorkspaceRefusesTheUploadAndKeepsNothing()
+    {
+        await using var a = await ArrangeAsync();
+        var key = a.NewKey();
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.WorkspaceFences.Add(new WorkspaceFence(a.Scenario.Setup.Tenant.Id, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), key);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("storage_moving", ErrorOf(response));
         Assert.False(File.Exists(a.PathOf(key)));
         Assert.Empty(await StatesAsync(a));
     }

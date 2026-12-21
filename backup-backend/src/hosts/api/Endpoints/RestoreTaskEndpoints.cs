@@ -2,6 +2,7 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
 using Microsoft.AspNetCore.Mvc;
@@ -26,14 +27,20 @@ public static class RestoreTaskEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> StartAsync(Guid attemptId, BackupTaskStartRequest request, ICurrentAgent agent, RestoreService service, CancellationToken cancellationToken)
+    private static async Task<IResult> StartAsync(Guid attemptId, BackupTaskStartRequest request, ICurrentAgent agent, RestoreService service,
+        IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(agent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null) return BackupTaskEndpoints.StorageMoving();
         try { return Lease(await service.StartAttemptAsync(agent.Identity!, attemptId, request, cancellationToken)); }
         catch (ArgumentException) { return BackupTaskEndpoints.Invalid(); }
     }
 
-    private static async Task<IResult> RenewAsync(Guid attemptId, BackupTaskLeaseRequest request, ICurrentAgent agent, RestoreService service, CancellationToken cancellationToken)
+    private static async Task<IResult> RenewAsync(Guid attemptId, BackupTaskLeaseRequest request, ICurrentAgent agent, RestoreService service,
+        IWorkspaceOperationGate gate, CancellationToken cancellationToken)
     {
+        await using var workspaceOperation = await gate.TryEnterAsync(agent.Identity!.TenantId, cancellationToken);
+        if (workspaceOperation is null) return BackupTaskEndpoints.StorageMoving();
         try { return Lease(await service.RenewLeaseAsync(agent.Identity!, attemptId, request, cancellationToken)); }
         catch (ArgumentException) { return BackupTaskEndpoints.Invalid(); }
     }

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.StorageProviders.Abstractions;
@@ -8,13 +9,14 @@ using BackupPlatform.StorageProviders.Central;
 
 namespace BackupPlatform.Api.Storage;
 
-public sealed class StorageAreaWorkspaceResolver(IStorageAreaCatalog catalog, BackupStorageOptions options) : IWorkspaceStorageResolver
+public sealed class StorageAreaWorkspaceResolver(IStorageAreaCatalog catalog, BackupStorageOptions options, IWorkspaceOperationGate? gate = null) : IWorkspaceStorageResolver
 {
     private readonly ConcurrentDictionary<Guid, AreaProviders> _providers = new();
 
     public IStorageProvider? Resolve(TenantId workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        if (gate?.IsFenced(workspaceId.Value) == true) return null;
         if (options.Central?.ScopeFor(workspaceId.Value) is not { } scope) return null;
         if (!catalog.TryGetAreaForWorkspace(workspaceId.Value, out var area)) return null;
         return ProviderFor(area, scope);

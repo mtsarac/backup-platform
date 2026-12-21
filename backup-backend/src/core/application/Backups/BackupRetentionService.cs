@@ -1,6 +1,7 @@
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging;
+using BackupPlatform.Application.Storage;
 
 namespace BackupPlatform.Application.Backups;
 
@@ -8,7 +9,7 @@ public sealed record RetentionCycleResult(int ArtifactsExamined, int ReplicasMar
 
 public sealed class BackupRetentionService(
     IBackupRetentionPlatformStore store, IBackupStorageResolver storages, BackupRetentionOptions options, BackupNodeIdentity node, TimeProvider time,
-    ILogger<BackupRetentionService> logger)
+    IWorkspaceOperationGate gate, ILogger<BackupRetentionService> logger)
 {
     public async Task<RetentionCycleResult> RunCycleAsync(CancellationToken cancellationToken)
     {
@@ -95,6 +96,8 @@ public sealed class BackupRetentionService(
     {
         try
         {
+            await using var operation = await gate.TryEnterAsync(claim.TenantId, cancellationToken);
+            if (operation is null) return BackupDeleteFailureCodes.StorageMoving;
             var provider = storages.Resolve(claim.TenantId, claim.StorageProvider, claim.StorageTarget);
             if (provider is null) return BackupDeleteFailureCodes.StorageNotConfigured;
             if (!provider.Capabilities.Supports(StorageCapabilityIds.Delete)) return BackupDeleteFailureCodes.DeleteNotSupported;

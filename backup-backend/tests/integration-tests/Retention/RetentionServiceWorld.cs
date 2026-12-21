@@ -2,6 +2,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Platform;
 using BackupPlatform.Domain.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
@@ -50,7 +51,7 @@ internal sealed class RetentionServiceWorld : IDisposable
     public RetentionStoreFacade Store(BackupRetentionOptions? options = null) => new(DbOptions(), options);
 
     public BackupRetentionService Service(string node, TimeProvider clock, IBackupRetentionPlatformStore? store = null, BackupRetentionOptions? options = null) =>
-        new(store ?? Store(options), Resolver, options ?? new BackupRetentionOptions(), new BackupNodeIdentity(node), clock, NullLogger<BackupRetentionService>.Instance);
+        new(store ?? Store(options), Resolver, options ?? new BackupRetentionOptions(), new BackupNodeIdentity(node), clock, new OpenWorkspaceGate(), NullLogger<BackupRetentionService>.Instance);
 
     public BackupStorageSweeper Sweeper(TimeProvider clock, BackupRetentionOptions? options = null) =>
         new(Store(), Resolver, options ?? new BackupRetentionOptions(), clock, NullLogger<BackupStorageSweeper>.Instance);
@@ -290,4 +291,29 @@ internal sealed class FlakyRetentionStore(IBackupRetentionPlatformStore inner) :
         inner.CompleteSweptDeletionAsync(cleanupId, leaseToken, now, cancellationToken);
     public Task<int> PruneScheduleOccurrencesAsync(DateTimeOffset decidedBefore, int limit, CancellationToken cancellationToken) =>
         inner.PruneScheduleOccurrencesAsync(decidedBefore, limit, cancellationToken);
+}
+
+internal sealed class OpenWorkspaceGate : IWorkspaceOperationGate
+{
+    public bool IsFenced(Guid workspaceId) => false;
+
+    public Task<IWorkspaceOperationLease?> TryEnterAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IWorkspaceOperationLease?>(new Lease());
+
+    public Task<WorkspaceFenceOutcome> AcquireAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult(WorkspaceFenceOutcome.Acquired);
+
+    public Task ReleaseAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<IWorkspaceMountAccessLease?> TryEnterMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IWorkspaceMountAccessLease?>(null);
+
+    private sealed class Lease : IWorkspaceOperationLease
+    {
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }
