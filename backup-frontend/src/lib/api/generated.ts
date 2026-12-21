@@ -5242,6 +5242,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/alert-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformAlertSettingsView"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["PlatformAlertSettingsCommand"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlatformAlertSettingsView"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/storage-providers": {
         parameters: {
             query?: never;
@@ -14833,6 +14891,22 @@ export interface components {
             /** Format: date-time */
             enrolledAt: null | string;
         };
+        PlatformAlertSettingsCommand: {
+            /** Format: int32 */
+            reminderHours: null | number;
+            /** Format: int32 */
+            hourlyCap: null | number;
+            recoveryNotificationsEnabled: null | boolean;
+        };
+        PlatformAlertSettingsView: {
+            /** Format: int32 */
+            reminderHours: number;
+            /** Format: int32 */
+            hourlyCap: number;
+            recoveryNotificationsEnabled: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         PlatformAuditEntryResponse: {
             /** Format: uuid */
             id: string;
@@ -15909,6 +15983,19 @@ export interface components {
             /** Format: int32 */
             silentThresholdMinutes: number;
         };
+        SystemStatusAlert: {
+            key: string;
+            kind: string;
+            subject: string;
+            severity: string;
+            state: string;
+            /** Format: date-time */
+            firstSeenAt: null | string;
+            /** Format: date-time */
+            lastNotifiedAt: null | string;
+            /** Format: int32 */
+            suppressedCount: number;
+        };
         SystemStatusArea: {
             /** Format: uuid */
             id: string;
@@ -15939,6 +16026,7 @@ export interface components {
             agents: components["schemas"]["SystemStatusAgentSection"];
             /** Format: int64 */
             failedRunsLast24Hours: number;
+            alerts: components["schemas"]["SystemStatusAlert"][];
         };
         TaskStorageCatalogRecord: {
             fileId: string;

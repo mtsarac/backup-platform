@@ -102,6 +102,7 @@ app.MapManagedServicePlatformEndpoints();
 app.MapQuotaEndpoints();
 app.MapPlatformStorageAreaEndpoints();
 app.MapPlatformSystemStatusEndpoints();
+app.MapPlatformAlertSettingsEndpoints();
 app.MapStorageConnectionEndpoints();
 app.MapLocalDiskEndpoints();
 app.MapNotificationEndpoints();

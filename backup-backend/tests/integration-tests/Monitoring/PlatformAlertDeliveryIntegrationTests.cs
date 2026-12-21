@@ -1,0 +1,200 @@
+using BackupPlatform.Domain.Monitoring;
+using BackupPlatform.Domain.Notifications;
+using BackupPlatform.Domain.Storage;
+using BackupPlatform.UnitTests.Notifications.Support;
+
+namespace BackupPlatform.IntegrationTests.Monitoring;
+
+public sealed class PlatformAlertDeliveryIntegrationTests
+{
+    private static async Task WithWorldAsync(Func<PlatformAlertWorld, Task> test)
+    {
+        var database = new PostgreSqlFixture();
+        await database.InitializeAsync();
+        try { await test(new PlatformAlertWorld(database)); }
+        finally { await database.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task A_critical_area_sends_one_email_and_repeated_sweeps_and_a_restart_send_nothing()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
+
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
+            Assert.Single(smtp.Messages);
+            Assert.Contains("Storage area is nearly full", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).Subject);
+
+            Assert.Equal(0, await world.Service(source).SweepAsync(default));
+            Assert.Equal(0, await world.Processor().ProcessAsync("owner-2", default));
+            Assert.Single(smtp.Messages);
+        });
+    }
+
+    [Fact]
+    public async Task Clearing_the_condition_sends_one_recovery_when_enabled()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var areaId = Guid.NewGuid();
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical, areaId)) };
+            await world.Service(source).SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-1", default);
+
+            source.Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Available, areaId));
+            Assert.Equal(1, await world.Service(source).SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
+
+            Assert.Equal(2, smtp.Messages.Count);
+            Assert.Contains("recovered", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
+            Assert.Equal(0, await world.Service(source).SweepAsync(default));
+        });
+    }
+
+    [Fact]
+    public async Task An_area_warning_is_recorded_without_a_message()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Warning)) };
+
+            Assert.Equal(0, await world.Service(source).SweepAsync(default));
+            var condition = Assert.Single(await world.ConditionsAsync());
+            Assert.Equal((PlatformAlertState.Active, NotificationSeverity.Warning), (condition.State, condition.Severity));
+            Assert.Empty(await world.DeliveriesAsync());
+            Assert.Equal(0, await world.Processor().ProcessAsync("owner-1", default));
+            Assert.Empty(smtp.Messages);
+        });
+    }
+
+    [Fact]
+    public async Task The_hourly_cap_bounds_a_burst_and_records_the_overflow()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            world.Monitoring.AlertHourlyCap = 2;
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource
+            {
+                Document = PlatformAlertWorld.Snapshot(areas:
+                [
+                    PlatformAlertWorld.Area(StorageCapacityStatus.Critical),
+                    PlatformAlertWorld.Area(StorageCapacityStatus.Critical),
+                    PlatformAlertWorld.Area(StorageCapacityStatus.Critical)
+                ])
+            };
+
+            await world.Service(source).SweepAsync(default);
+
+            var deliveries = await world.DeliveriesAsync();
+            Assert.Equal(3, deliveries.Count);
+            Assert.Equal(2, deliveries.Count(delivery => delivery.Status == NotificationDeliveryStatus.Pending));
+            Assert.Equal("hourly_cap", Assert.Single(deliveries, delivery => delivery.Status == NotificationDeliveryStatus.Suppressed).ErrorCode);
+            Assert.Contains(await world.ConditionsAsync(), condition => condition.SuppressedCount == 1);
+            Assert.Equal(2, await world.Processor().ProcessAsync("owner-1", default));
+            Assert.Equal(2, smtp.Messages.Count);
+        });
+    }
+
+    [Fact]
+    public async Task Only_platform_administrators_receive_alerts()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("admin@example.com");
+            await world.AddPlatformAdminAsync("disabled@example.com", disabled: true);
+            await world.AddTenantUserAsync("tenant@example.com");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
+
+            await world.Service(source).SweepAsync(default);
+            var delivery = Assert.Single(await world.DeliveriesAsync());
+            Assert.Equal("admin@example.com", delivery.Recipient);
+        });
+    }
+
+    [Fact]
+    public async Task A_failing_recipient_is_retried_independently_and_does_not_resend_the_successful_one()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            world.Monitoring.DeliveryMaxAttempts = 3;
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("good@example.com");
+            await world.AddPlatformAdminAsync("slow@example.com");
+            smtp.RejectedRecipients["slow@example.com"] = 450;
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical)) };
+            await world.Service(source).SweepAsync(default);
+
+            Assert.Equal(2, await world.Processor().ProcessAsync("owner-1", default));
+            Assert.Single(smtp.Messages);
+            var first = await world.DeliveriesAsync();
+            var good = Assert.Single(first, delivery => delivery.Recipient == "good@example.com");
+            Assert.Equal((NotificationDeliveryStatus.Sent, 1), (good.Status, good.AttemptCount));
+            var slow = Assert.Single(first, delivery => delivery.Recipient == "slow@example.com");
+            Assert.Equal((NotificationDeliveryStatus.Pending, 1), (slow.Status, slow.AttemptCount));
+
+            smtp.RejectedRecipients.Clear();
+            world.Clock.Advance(TimeSpan.FromMinutes(10));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
+
+            Assert.Equal(2, smtp.Messages.Count);
+            var after = await world.DeliveriesAsync();
+            Assert.Equal((NotificationDeliveryStatus.Sent, 1), (
+                Assert.Single(after, delivery => delivery.Recipient == "good@example.com").Status,
+                Assert.Single(after, delivery => delivery.Recipient == "good@example.com").AttemptCount));
+            Assert.Equal((NotificationDeliveryStatus.Sent, 2), (
+                Assert.Single(after, delivery => delivery.Recipient == "slow@example.com").Status,
+                Assert.Single(after, delivery => delivery.Recipient == "slow@example.com").AttemptCount));
+        });
+    }
+
+    [Fact]
+    public async Task Pruning_old_rows_never_replays_an_active_condition()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var areaId = Guid.NewGuid();
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Critical, areaId)) };
+            var service = world.Service(source);
+            await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-1", default);
+            Assert.Single(smtp.Messages);
+
+            Assert.Equal(0, await service.PruneAsync(world.Clock.GetUtcNow().AddDays(40), default));
+            Assert.Single(await world.ConditionsAsync());
+            Assert.Single(await world.DeliveriesAsync());
+
+            Assert.Equal(0, await service.SweepAsync(default));
+            Assert.Single(smtp.Messages);
+
+            source.Document = PlatformAlertWorld.Snapshot(areas: PlatformAlertWorld.Area(StorageCapacityStatus.Available, areaId));
+            await service.SweepAsync(default);
+            await world.Processor().ProcessAsync("owner-2", default);
+            Assert.Equal(3, await service.PruneAsync(world.Clock.GetUtcNow().AddDays(40), default));
+            Assert.Empty(await world.ConditionsAsync());
+            Assert.Empty(await world.DeliveriesAsync());
+
+            Assert.Equal(0, await service.SweepAsync(default));
+            Assert.Equal(2, smtp.Messages.Count);
+        });
+    }
+}

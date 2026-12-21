@@ -4557,6 +4557,58 @@
         }
       }
     },
+    "/api/platform/alert-settings": {
+      "get": {
+        "tags": [
+          "PlatformAlertSettingsEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PlatformAlertSettingsEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PlatformAlertSettingsCommand"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -18796,6 +18848,62 @@
           }
         }
       },
+      "PlatformAlertSettingsCommand": {
+        "required": [
+          "reminderHours",
+          "hourlyCap",
+          "recoveryNotificationsEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "reminderHours": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "hourlyCap": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "recoveryNotificationsEnabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "PlatformAlertSettingsView": {
+        "required": [
+          "reminderHours",
+          "hourlyCap",
+          "recoveryNotificationsEnabled",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reminderHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hourlyCap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recoveryNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PlatformAuditEntryResponse": {
         "required": [
           "id",
@@ -22918,6 +23026,54 @@
           }
         }
       },
+      "SystemStatusAlert": {
+        "required": [
+          "key",
+          "kind",
+          "subject",
+          "severity",
+          "state",
+          "firstSeenAt",
+          "lastNotifiedAt",
+          "suppressedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastNotifiedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "suppressedCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SystemStatusArea": {
         "required": [
           "id",
@@ -23007,7 +23163,8 @@
           "generatedAt",
           "areas",
           "agents",
-          "failedRunsLast24Hours"
+          "failedRunsLast24Hours",
+          "alerts"
         ],
         "type": "object",
         "properties": {
@@ -23027,6 +23184,12 @@
           "failedRunsLast24Hours": {
             "type": "integer",
             "format": "int64"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemStatusAlert"
+            }
           }
         }
       },
@@ -24193,6 +24356,9 @@
     },
     {
       "name": "PlatformSystemStatusEndpoints"
+    },
+    {
+      "name": "PlatformAlertSettingsEndpoints"
     },
     {
       "name": "LocalDiskEndpoints"

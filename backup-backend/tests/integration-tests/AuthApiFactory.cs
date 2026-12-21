@@ -42,6 +42,7 @@ internal sealed class AuthApiFactory(
             ["ManagedService:Quota:MaintenanceEnabled"] = "false",
             ["ManagedService:BackupDeletion:Enabled"] = "false",
             ["Notifications:Enabled"] = "false",
+            ["Monitoring:AlertsEnabled"] = "false",
             ["Notifications:PublicBaseUrl"] = "https://backup.example.com",
             ["Authentication:Passkeys:RelyingPartyId"] = "localhost",
             ["Authentication:Passkeys:Origins:0"] = "http://localhost"

@@ -126,6 +126,7 @@ internal sealed class TestSmtpServer : IAsyncDisposable
     public string DataReply { get; set; } = "250 queued";
     public List<string> Messages { get; } = [];
     public List<string> AuthAttempts { get; } = [];
+    public Dictionary<string, int> RejectedRecipients { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     private async Task AcceptAsync()
     {
@@ -193,6 +194,10 @@ internal sealed class TestSmtpServer : IAsyncDisposable
                         lock (AuthAttempts) AuthAttempts.Add(decoded.Length == 3 ? decoded[1] : "?");
                         var ok = Credentials is { } expected && decoded.Length == 3 && decoded[1] == expected.User && decoded[2] == expected.Password;
                         await SendAsync(stream, ok ? "235 authenticated" : "535 authentication failed");
+                        break;
+                    case "RCPT":
+                        var recipient = line.Split(':', 2).ElementAtOrDefault(1)?.Trim().Trim('<', '>') ?? "";
+                        await SendAsync(stream, RejectedRecipients.TryGetValue(recipient, out var rejection) ? $"{rejection} rejected" : "250 ok");
                         break;
                     case "DATA":
                         data = true;
