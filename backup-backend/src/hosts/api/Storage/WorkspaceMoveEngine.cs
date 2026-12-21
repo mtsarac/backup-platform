@@ -17,6 +17,14 @@ public enum WorkspaceMoveOutcome
 }
 
 public sealed record WorkspaceMoveStartResult(WorkspaceMoveOutcome Outcome, Guid MoveId = default, string? Code = null);
+
+public enum WorkspaceMoveRetryOutcome
+{
+    Retried,
+    AlreadyCleaned,
+    NotFound,
+    NotRetryable
+}
 public sealed class WorkspaceMoveEngine(
 
     DbContextOptions<PlatformDbContext> options,
@@ -34,19 +42,25 @@ public sealed class WorkspaceMoveEngine(
         TenantId workspaceId, Guid targetAreaId, UserId actor, bool maintenanceConfirmed, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
-        if (!maintenanceConfirmed) return Refused(WorkspaceMoveCodes.MaintenanceNotConfirmed);
+        if (!maintenanceConfirmed)
+            return await RefuseAsync(workspaceId, targetAreaId, null, actor, WorkspaceMoveCodes.MaintenanceNotConfirmed, null, cancellationToken);
         await catalog.EnsureLoadedAsync(cancellationToken);
         var target = catalog.Areas.FirstOrDefault(area => area.Id == targetAreaId);
-        if (target is null) return Refused(WorkspaceMoveCodes.AreaNotFound);
-        if (!target.Enabled) return Refused(WorkspaceMoveCodes.AreaDisabled);
+        if (target is null)
+            return await RefuseAsync(workspaceId, targetAreaId, null, actor, WorkspaceMoveCodes.AreaNotFound, null, cancellationToken);
+        if (!target.Enabled)
+            return await RefuseAsync(workspaceId, targetAreaId, null, actor, WorkspaceMoveCodes.AreaDisabled, null, cancellationToken);
         if (!catalog.WorkspaceAreaIds.TryGetValue(workspaceId.Value, out var sourceId)
             || catalog.Areas.FirstOrDefault(area => area.Id == sourceId) is not { } source)
-            return Refused(WorkspaceMoveCodes.StorageUnavailable);
-        if (source.Id == target.Id) return Refused(WorkspaceMoveCodes.SameArea);
-        if (ScopeFor(workspaceId) is not { } scope) return Refused(WorkspaceMoveCodes.StorageUnavailable);
+            return await RefuseAsync(workspaceId, targetAreaId, null, actor, WorkspaceMoveCodes.StorageUnavailable, null, cancellationToken);
+        if (source.Id == target.Id)
+            return await RefuseAsync(workspaceId, targetAreaId, source.Id, actor, WorkspaceMoveCodes.SameArea, null, cancellationToken);
+        if (ScopeFor(workspaceId) is not { } scope)
+            return await RefuseAsync(workspaceId, targetAreaId, source.Id, actor, WorkspaceMoveCodes.StorageUnavailable, null, cancellationToken);
         var sourcePath = WorkspacePath(source, scope);
         var targetPath = WorkspacePath(target, scope);
-        if (Directory.Exists(targetPath)) return Refused(WorkspaceMoveCodes.StorageUnavailable);
+        if (Directory.Exists(targetPath))
+            return await RefuseAsync(workspaceId, targetAreaId, source.Id, actor, WorkspaceMoveCodes.StorageUnavailable, null, cancellationToken);
         var total = DirectorySize(sourcePath);
         var moveId = Guid.NewGuid();
 
@@ -54,21 +68,30 @@ public sealed class WorkspaceMoveEngine(
         {
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
             await WorkspaceLockAsync(context, workspaceId, cancellationToken);
-            if (await context.WorkspaceMoves.AnyAsync(move => move.TenantId == workspaceId && move.State != WorkspaceMoveState.Completed && move.State != WorkspaceMoveState.Failed, cancellationToken))
-                return Refused(WorkspaceMoveCodes.MoveInProgress);
-            if (await context.WorkspaceMoves.AnyAsync(move => move.TenantId == workspaceId
-                && move.State == WorkspaceMoveState.Failed && move.CleanupState != WorkspaceMoveCleanupState.Done, cancellationToken))
-                return Refused(WorkspaceMoveCodes.PreviousMoveUncleaned);
-            if (await HasRunningAttemptAsync(context, workspaceId, cancellationToken))
-                return Refused(WorkspaceMoveCodes.WorkspaceBusy);
-            if (await HasOpenUploadAsync(context, workspaceId, cancellationToken))
-                return Refused(WorkspaceMoveCodes.WorkspaceBusy);
-            if (await context.WorkspaceMountAccesses.AnyAsync(access => access.WorkspaceId == workspaceId, cancellationToken))
-                return Refused(WorkspaceMoveCodes.MountAccessActive);
-            if (!capacity.TryReserveMove(moveId, target.Id, total))
-                return Refused(WorkspaceMoveCodes.InsufficientSpace);
-
             var now = time.GetUtcNow();
+            string? refusal = null;
+            if (await context.WorkspaceMoves.AnyAsync(move => move.TenantId == workspaceId && move.State != WorkspaceMoveState.Completed && move.State != WorkspaceMoveState.Failed, cancellationToken))
+                refusal = WorkspaceMoveCodes.MoveInProgress;
+            else if (await context.WorkspaceMoves.AnyAsync(move => move.TenantId == workspaceId
+                && move.State == WorkspaceMoveState.Failed && move.CleanupState != WorkspaceMoveCleanupState.Done, cancellationToken))
+                refusal = WorkspaceMoveCodes.PreviousMoveUncleaned;
+            else if (await HasRunningAttemptAsync(context, workspaceId, cancellationToken))
+                refusal = WorkspaceMoveCodes.WorkspaceBusy;
+            else if (await HasOpenUploadAsync(context, workspaceId, cancellationToken))
+                refusal = WorkspaceMoveCodes.WorkspaceBusy;
+            else if (await context.WorkspaceMountAccesses.AnyAsync(access => access.WorkspaceId == workspaceId, cancellationToken))
+                refusal = WorkspaceMoveCodes.MountAccessActive;
+            else if (!capacity.TryReserveMove(moveId, target.Id, total))
+                refusal = WorkspaceMoveCodes.InsufficientSpace;
+            if (refusal is not null)
+            {
+                context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.StorageMoveRequested,
+                    workspaceId, "workspace", workspaceId.ToString(), RefusalDetails(workspaceId, source.Id, target.Id, refusal, total)));
+                await context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return Refused(refusal);
+            }
+
             var move = new WorkspaceMove(moveId, workspaceId, source.Id, target.Id, StagingIdentity(moveId), total, now);
             context.WorkspaceMoves.Add(move);
             context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.StorageMoveRequested,
@@ -163,19 +186,30 @@ public sealed class WorkspaceMoveEngine(
         return active.Count;
     }
 
-    public async Task<bool> RetryCleanupAsync(Guid moveId, UserId actor, CancellationToken cancellationToken)
+    public async Task<WorkspaceMove?> FindAsync(Guid moveId, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await context.WorkspaceMoves.AsNoTracking().SingleOrDefaultAsync(item => item.Id == moveId, cancellationToken);
+    }
+
+    public async Task<WorkspaceMoveRetryOutcome> RetryCleanupAsync(Guid moveId, UserId actor, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var move = await context.WorkspaceMoves.SingleOrDefaultAsync(item => item.Id == moveId, cancellationToken);
-        if (move is null || move.State != WorkspaceMoveState.Cleaning || move.CleanupState != WorkspaceMoveCleanupState.Failed) return false;
+        if (move is null) return WorkspaceMoveRetryOutcome.NotFound;
+        if (move.State == WorkspaceMoveState.Completed && move.CleanupState == WorkspaceMoveCleanupState.Done)
+            return WorkspaceMoveRetryOutcome.AlreadyCleaned;
+        if (move.State != WorkspaceMoveState.Cleaning || move.CleanupState != WorkspaceMoveCleanupState.Failed)
+            return WorkspaceMoveRetryOutcome.NotRetryable;
         var now = time.GetUtcNow();
         move.Enter(WorkspaceMoveState.Cleaning, "cleanup", now);
+        move.CleanupStarted(now);
         context.RecordAudit(AuditEvent.Record(now, actor, actor == UserId.System ? AuditActorKind.System : AuditActorKind.PlatformAdmin,
             AuditActions.StorageMoveCleanupRetried, move.TenantId, "workspace_move", move.Id.ToString("D"), Details(move, "cleanup_retried")));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return WorkspaceMoveRetryOutcome.Retried;
     }
 
     private async Task<bool> BeginCopyAsync(Guid moveId, CancellationToken cancellationToken)
@@ -559,6 +593,32 @@ public sealed class WorkspaceMoveEngine(
         ["copiedBytes"] = move.CopiedBytes,
         ["outcome"] = outcome
     };
+
+    private async Task<WorkspaceMoveStartResult> RefuseAsync(
+        TenantId workspaceId, Guid targetAreaId, Guid? sourceAreaId, UserId actor, string code, long? bytes,
+        CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor, AuditActorKind.PlatformAdmin, AuditActions.StorageMoveRequested,
+            workspaceId, "workspace", workspaceId.ToString(), RefusalDetails(workspaceId, sourceAreaId, targetAreaId, code, bytes)));
+        await context.SaveChangesAsync(cancellationToken);
+        return Refused(code);
+    }
+
+    private static Dictionary<string, object?> RefusalDetails(
+        TenantId workspaceId, Guid? sourceAreaId, Guid targetAreaId, string code, long? bytes)
+    {
+        var details = new Dictionary<string, object?>
+        {
+            ["workspaceId"] = workspaceId.ToString(),
+            ["targetAreaId"] = targetAreaId.ToString("D"),
+            ["outcome"] = "refused",
+            ["code"] = code
+        };
+        if (sourceAreaId is { } source) details["sourceAreaId"] = source.ToString("D");
+        if (bytes is { } value) details["bytes"] = value;
+        return details;
+    }
 
     private static WorkspaceMoveStartResult Refused(string code, Guid moveId = default) =>
         new(WorkspaceMoveOutcome.Refused, moveId, code);

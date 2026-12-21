@@ -11,6 +11,7 @@ using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Endpoints;
 using BackupPlatform.Application.Backups;
+using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Capabilities;
@@ -245,7 +246,9 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), key);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("storage_moving", ErrorOf(response));
+        var refusal = AgentWorld.ReadJson(response);
+        Assert.Equal(WorkspaceFenceRefusal.StorageMoving, refusal.GetProperty("error").GetString());
+        Assert.Equal(WorkspaceFenceRefusal.StorageMovingMessage, refusal.GetProperty("message").GetString());
         Assert.False(File.Exists(a.PathOf(key)));
         Assert.Empty(await StatesAsync(a));
     }

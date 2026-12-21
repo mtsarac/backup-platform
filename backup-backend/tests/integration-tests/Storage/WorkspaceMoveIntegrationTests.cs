@@ -273,7 +273,7 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.True(Directory.Exists(scenario.SourcePath));
 
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        Assert.True(await engine.RetryCleanupAsync(started.MoveId, UserId.System, CancellationToken.None));
+        Assert.Equal(WorkspaceMoveRetryOutcome.Retried, await engine.RetryCleanupAsync(started.MoveId, UserId.System, CancellationToken.None));
         Assert.True(await engine.ProcessAsync(started.MoveId, CancellationToken.None));
 
         var completed = await MoveAsync(started.MoveId);

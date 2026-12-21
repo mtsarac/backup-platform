@@ -4538,6 +4538,101 @@
         }
       }
     },
+    "/api/platform/storage/moves": {
+      "post": {
+        "tags": [
+          "PlatformStorageMoveEndpoints"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WorkspaceMoveRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMoveRequestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/storage/moves/{moveId}": {
+      "get": {
+        "tags": [
+          "PlatformStorageMoveEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "moveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMoveView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/storage/moves/{moveId}/retry-cleanup": {
+      "post": {
+        "tags": [
+          "PlatformStorageMoveEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "moveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceMoveRetryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/system-status": {
       "get": {
         "tags": [
@@ -24251,6 +24346,154 @@
           "UserAdmin"
         ]
       },
+      "WorkspaceMoveRequest": {
+        "type": "object",
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAreaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "maintenanceConfirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkspaceMoveRequestResponse": {
+        "required": [
+          "moveId",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "moveId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceMoveRetryResponse": {
+        "required": [
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkspaceMoveView": {
+        "required": [
+          "id",
+          "workspaceId",
+          "sourceAreaId",
+          "targetAreaId",
+          "state",
+          "phase",
+          "cleanupState",
+          "totalBytes",
+          "copiedBytes",
+          "verifiedBytes",
+          "reservedBytes",
+          "attemptCount",
+          "lastError",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "committedAt",
+          "completedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceAreaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAreaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "cleanupState": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "copiedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verifiedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "committedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "WrapKeyListResponse": {
         "required": [
           "items"
@@ -24366,6 +24609,9 @@
     },
     {
       "name": "PlatformStorageAreaEndpoints"
+    },
+    {
+      "name": "PlatformStorageMoveEndpoints"
     },
     {
       "name": "PlatformSystemStatusEndpoints"
