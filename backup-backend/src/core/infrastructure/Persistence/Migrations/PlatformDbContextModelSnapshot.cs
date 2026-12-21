@@ -4370,6 +4370,93 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMove", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CleanupState")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CommittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("CopiedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ReservedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("SourceAreaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StagingIdentity")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TargetAreaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("TotalBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("VerifiedBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceAreaId")
+                        .HasDatabaseName("ix_workspace_moves_source");
+
+                    b.HasIndex("TargetAreaId")
+                        .HasDatabaseName("ix_workspace_moves_target");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_workspace_moves_active")
+                        .HasFilter("\"State\" NOT IN (6, 7)");
+
+                    b.ToTable("workspace_moves", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_workspace_moves_areas", "\"SourceAreaId\" <> \"TargetAreaId\"");
+
+                            t.HasCheckConstraint("ck_workspace_moves_bytes", "\"CopiedBytes\" >= 0 AND \"VerifiedBytes\" >= 0 AND \"ReservedBytes\" >= 0 AND \"CopiedBytes\" <= \"TotalBytes\" AND \"VerifiedBytes\" <= \"TotalBytes\" AND \"ReservedBytes\" <= \"TotalBytes\"");
+
+                            t.HasCheckConstraint("ck_workspace_moves_workspace", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
             modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceStorageBinding", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -6016,6 +6103,27 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BackupPlatform.Domain.Storage.WorkspaceMove", b =>
+                {
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageArea", null)
+                        .WithMany()
+                        .HasForeignKey("SourceAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Storage.StorageArea", null)
+                        .WithMany()
+                        .HasForeignKey("TargetAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BackupPlatform.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

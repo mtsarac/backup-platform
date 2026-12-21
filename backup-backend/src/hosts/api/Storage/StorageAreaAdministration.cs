@@ -23,7 +23,8 @@ public enum StorageAreaOutcome
     RootTaken,
     MountMismatch,
     AreaNotFound,
-    AreaHasWorkspaces
+    AreaHasWorkspaces,
+    AreaHasPendingMove
 }
 
 public sealed record StorageAreaCreation(StorageAreaOutcome Outcome, StorageAreaEntry? Area = null, string? Field = null, string? Code = null);
@@ -174,6 +175,8 @@ public sealed class StorageAreaAdministrationService(
                 return new(StorageAreaOutcome.MountMismatch, Field: "mountSource", Code: "mount_mismatch");
         }
 
+        if (rootChanged && await HasActiveMoveAsync(context, areaId, cancellationToken))
+            return new(StorageAreaOutcome.AreaHasPendingMove, Field: "rootDirectory", Code: "area_has_pending_move");
         if (rootChanged
             && await context.WorkspaceStorageBindings.AnyAsync(binding => binding.StorageAreaId == areaId, cancellationToken))
             return new(StorageAreaOutcome.AreaHasWorkspaces, Field: "rootDirectory", Code: "area_has_workspaces");
@@ -230,6 +233,8 @@ public sealed class StorageAreaAdministrationService(
         await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({StorageLocks.WorkspaceBinding})", cancellationToken);
         var area = await context.StorageAreas.SingleOrDefaultAsync(item => item.Id == areaId, cancellationToken);
         if (area is null) return new(StorageAreaOutcome.AreaNotFound);
+        if (await HasActiveMoveAsync(context, areaId, cancellationToken))
+            return new(StorageAreaOutcome.AreaHasPendingMove, Field: "areaId", Code: "area_has_pending_move");
         if (await context.WorkspaceStorageBindings.AnyAsync(binding => binding.StorageAreaId == areaId, cancellationToken))
             return new(StorageAreaOutcome.AreaHasWorkspaces, Field: "areaId", Code: "area_has_workspaces");
 
@@ -250,6 +255,10 @@ public sealed class StorageAreaAdministrationService(
         await RefreshAsync(cancellationToken);
         return new(StorageAreaOutcome.Deleted, area.ToEntry());
     }
+
+    private static Task<bool> HasActiveMoveAsync(PlatformDbContext context, Guid areaId, CancellationToken cancellationToken) =>
+        context.WorkspaceMoves.AnyAsync(move => (move.SourceAreaId == areaId || move.TargetAreaId == areaId)
+            && move.State != WorkspaceMoveState.Completed && move.State != WorkspaceMoveState.Failed, cancellationToken);
 
     public async Task<StorageAreaEntry?> FindAsync(Guid areaId, CancellationToken cancellationToken)
     {

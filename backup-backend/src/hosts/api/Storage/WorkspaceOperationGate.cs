@@ -14,12 +14,18 @@ public sealed class WorkspaceMoveOptions
 
     public int DrainTimeoutSeconds { get; set; } = DefaultDrainTimeoutSeconds;
 
+    public int PollSeconds { get; set; } = 5;
+
+    public bool WorkerEnabled { get; set; } = true;
+
     public TimeSpan DrainTimeout => TimeSpan.FromSeconds(DrainTimeoutSeconds);
 
     public void ThrowIfInvalid()
     {
         if (DrainTimeoutSeconds is < 1 or > MaximumDrainTimeoutSeconds)
             throw new InvalidOperationException($"Storage:Move:DrainTimeoutSeconds must be between 1 and {MaximumDrainTimeoutSeconds}.");
+        if (PollSeconds is < 1 or > 3600)
+            throw new InvalidOperationException("Storage:Move:PollSeconds must be between 1 and 3600.");
     }
 }
 
