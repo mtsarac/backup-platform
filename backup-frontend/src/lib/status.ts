@@ -203,6 +203,7 @@ const dictionary = {
     MissedSuperseded: { level: 'neutral', get label() { return tx("Kaçırıldı: daha yeni zamanlama geçerli") } },
     JobDisabled: { level: 'neutral', get label() { return tx("Atlandı: iş kapalı") } },
     AdmissionDenied: { level: 'urgent', get label() { return tx("Başlatma reddedildi") } },
+    SkippedNoChain: { level: 'attention', get label() { return tx("Atlandı: etkin yedek zinciri yok") } },
   },
   occurrenceReason: {
     run_created: { level: 'neutral', get label() { return tx("Zamanlanan yedekleme denemesi oluşturuldu.") } },
@@ -212,6 +213,7 @@ const dictionary = {
     superseded_by_later_occurrence: { level: 'neutral', get label() { return tx("Daha yeni bir zamanlama onun yerini aldı.") } },
     job_disabled: { level: 'neutral', get label() { return tx("İş kapalıydı.") } },
     schedule_disabled: { level: 'neutral', get label() { return tx("Zamanlama kapalıydı.") } },
+    no_active_chain: { level: 'attention', get label() { return tx("Etkin bir yedek zinciri yok; yeni bir tam yedek gerekir.") } },
   },
   share: {
     Active: { level: 'safe', get label() { return tx("Aktif") } },

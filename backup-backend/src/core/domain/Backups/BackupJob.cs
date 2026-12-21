@@ -48,7 +48,7 @@ public sealed class BackupJob : ITenantOwned
     public bool IsArchived => ArchivedAt is not null;
     public BackupOverlapPolicy OverlapPolicy { get; private set; }
 
-    public bool IsScheduled => Enabled && FullEntry.Schedule.Enabled;
+    public bool IsScheduled => Enabled && Plan.Any(entry => entry.Schedule.Enabled);
 
     public string? IdempotencyKey { get; private set; }
     public string? RequestFingerprint { get; private set; }

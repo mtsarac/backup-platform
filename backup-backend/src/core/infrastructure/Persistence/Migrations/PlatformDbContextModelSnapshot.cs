@@ -1429,15 +1429,15 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "JobId", "IdempotencyKey")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "JobId", "ScheduledOccurrence")
-                        .IsUnique()
-                        .HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
-
                     b.HasIndex("TenantId", "SizeAnomalyStatus", "CompletedAt");
 
                     b.HasIndex("TenantId", "Status", "CreatedAt");
 
                     b.HasIndex("TenantId", "AgentId", "Status", "CreatedAt");
+
+                    b.HasIndex("TenantId", "JobId", "BackupType", "ScheduledOccurrence")
+                        .IsUnique()
+                        .HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
 
                     b.ToTable("backup_runs", null, t =>
                         {
@@ -1602,6 +1602,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BackupType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTimeOffset>("DecidedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1651,14 +1656,16 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"Outcome\" = 'RunCreated'");
 
-                    b.HasIndex("TenantId", "JobId", "ScheduledAt")
+                    b.HasIndex("TenantId", "JobId", "BackupType", "ScheduledAt")
                         .IsUnique();
 
                     b.ToTable("backup_schedule_occurrences", null, t =>
                         {
-                            t.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied')");
+                            t.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied','SkippedNoChain')");
 
                             t.HasCheckConstraint("ck_backup_occurrence_run", "(\"Outcome\" IN ('RunCreated','SkippedOverlap')) = (\"RunId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_backup_occurrence_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
 
                             t.HasCheckConstraint("ck_backup_schedule_occurrences_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
