@@ -23,13 +23,21 @@ public sealed class PostgreSqlPlatformAdministrationStore(DbContextOptions<Platf
     public async Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var since = now.AddHours(-24);
         return new PlatformCounts(
             await context.Tenants.LongCountAsync(cancellationToken),
             await context.Users.LongCountAsync(cancellationToken),
             await context.BackupJobs.LongCountAsync(job => job.Enabled && !context.Agents.Any(agent => agent.TenantId == job.TenantId && agent.Id == job.AgentId && agent.Status == AgentStatus.Revoked), cancellationToken),
-            await context.BackupRuns.LongCountAsync(run => run.CompletedAt >= since && (run.Status == BackupStatus.Failed || run.Status == BackupStatus.AgentLost), cancellationToken));
+            await FailedRunsSince(context, now.AddHours(-24)).LongCountAsync(cancellationToken));
     }
+
+    public async Task<long> CountFailedRunsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        return await FailedRunsSince(context, now.AddHours(-24)).LongCountAsync(cancellationToken);
+    }
+
+    private static IQueryable<BackupRun> FailedRunsSince(PlatformDbContext context, DateTimeOffset since) =>
+        context.BackupRuns.Where(run => run.CompletedAt >= since && (run.Status == BackupStatus.Failed || run.Status == BackupStatus.AgentLost));
 
     private sealed class TenantRow
     {

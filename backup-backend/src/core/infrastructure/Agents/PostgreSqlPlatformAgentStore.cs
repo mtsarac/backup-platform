@@ -109,4 +109,16 @@ public sealed class PostgreSqlPlatformAgentStore(DbContextOptions<PlatformDbCont
             Disabled: Count((status, _) => status == AgentStatus.Disabled),
             Revoked: Count((status, _) => status == AgentStatus.Revoked));
     }
+
+    public async Task<int> CountSilentAsync(DateTimeOffset now, TimeSpan silentAfter, CancellationToken cancellationToken)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var cutoff = (now - silentAfter).ToUniversalTime();
+        return await (from agent in context.Agents.AsNoTracking()
+                      join record in context.AgentConnectivity.AsNoTracking() on agent.Id equals record.AgentId
+                      where agent.Status == AgentStatus.Active
+                         && record.LastHeartbeatAt != null
+                         && record.LastHeartbeatAt <= cutoff
+                      select agent.Id).CountAsync(cancellationToken);
+    }
 }

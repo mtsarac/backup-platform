@@ -1,0 +1,78 @@
+using BackupPlatform.Agents.Platform;
+using BackupPlatform.Api.Backups;
+using BackupPlatform.Api.Storage;
+using BackupPlatform.Application.Platform;
+using BackupPlatform.Domain.Storage;
+
+namespace BackupPlatform.Api.Monitoring;
+
+public sealed record SystemStatusResponse(
+    DateTimeOffset GeneratedAt,
+    IReadOnlyList<SystemStatusArea> Areas,
+    SystemStatusAgentSection Agents,
+    long FailedRunsLast24Hours);
+
+public sealed record SystemStatusAgentSection(int Silent, int SilentThresholdMinutes);
+
+public sealed record SystemStatusArea(
+    Guid Id,
+    string Name,
+    bool Enabled,
+    bool SharedVolume,
+    string State,
+    SystemStatusAreaCapacity Capacity);
+
+public sealed record SystemStatusAreaCapacity(
+    long? TotalBytes,
+    long? UsedBytes,
+    long? FreeBytes,
+    long AllocatableBytes,
+    long ReservedFreeBytes,
+    bool Available,
+    string? UnavailableReason);
+
+public sealed class SystemStatusService(
+    StorageAreaCatalog catalog,
+    CentralStorageCapacityClient capacity,
+    PlatformAgentQueryService agents,
+    IPlatformAdministrationStore platform,
+    MonitoringOptions monitoring,
+    TimeProvider time)
+{
+    public async Task<SystemStatusResponse> GetAsync(CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        await catalog.EnsureLoadedAsync(cancellationToken);
+        var areas = catalog.Areas;
+        var probes = new Dictionary<string, (CentralAreaCapacity Capacity, bool SharedVolume)>(StringComparer.Ordinal);
+        if (areas.Count > 0)
+        {
+            foreach (var volume in capacity.ProbeVolumes(areas.Select(CentralStorageAreas.CapacityRoot).ToList()))
+            {
+                foreach (var area in volume.Areas)
+                {
+                    probes[area.AreaId] = (area, volume.Shared);
+                }
+            }
+        }
+        var areaEntries = areas.Select(area =>
+        {
+            probes.TryGetValue(area.Id.ToString("D"), out var probe);
+            var measured = probe.Capacity;
+            return new SystemStatusArea(
+                area.Id,
+                area.Name,
+                area.Enabled,
+                probe.SharedVolume,
+                measured?.Status ?? StorageCapacityStatus.CapacityUnavailable,
+                measured is null
+                    ? new SystemStatusAreaCapacity(null, null, null, 0, area.ReservedFreeBytes ?? 0, false, StorageAreaUnavailableReason.Unreadable)
+                    : new SystemStatusAreaCapacity(measured.TotalBytes, measured.UsedBytes, measured.FreeBytes,
+                        measured.AllocatableBytes, measured.ReservedFreeBytes, measured.Available, measured.UnavailableReason));
+        }).ToList();
+        var silentAgents = await agents.CountSilentAsync(monitoring.SilentAgentAfter, cancellationToken);
+        var failedRuns = await platform.CountFailedRunsAsync(now, cancellationToken);
+        return new SystemStatusResponse(
+            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), failedRuns);
+    }
+}

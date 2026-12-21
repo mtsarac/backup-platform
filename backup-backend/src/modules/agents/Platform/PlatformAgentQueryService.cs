@@ -20,6 +20,8 @@ public interface IPlatformAgentStore
         PlatformAgentFilter filter, ListQuery query, DateTimeOffset now, TimeSpan offlineTimeout, CancellationToken cancellationToken);
 
     Task<AgentConnectivitySummary> SummarizeAsync(TenantId? tenantId, DateTimeOffset now, TimeSpan offlineTimeout, CancellationToken cancellationToken);
+
+    Task<int> CountSilentAsync(DateTimeOffset now, TimeSpan silentAfter, CancellationToken cancellationToken);
 }
 
 public sealed class PlatformAgentQueryService(
@@ -39,4 +41,7 @@ public sealed class PlatformAgentQueryService(
 
     public Task<AgentConnectivitySummary> SummarizeAsync(TenantId? tenantId, CancellationToken cancellationToken) =>
         store.SummarizeAsync(tenantId, timeProvider.GetUtcNow(), options.OfflineTimeout, cancellationToken);
+
+    public Task<int> CountSilentAsync(TimeSpan silentAfter, CancellationToken cancellationToken) =>
+        store.CountSilentAsync(timeProvider.GetUtcNow(), silentAfter, cancellationToken);
 }

@@ -5207,6 +5207,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/system-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SystemStatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenants/{tenantId}/storage-providers": {
         parameters: {
             query?: never;
@@ -15867,6 +15902,43 @@ export interface components {
         };
         /** @enum {unknown} */
         SubscriptionStatus: "Active" | "Suspended" | "Expired" | "Superseded";
+        SystemStatusAgentSection: {
+            /** Format: int32 */
+            silent: number;
+            /** Format: int32 */
+            silentThresholdMinutes: number;
+        };
+        SystemStatusArea: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            enabled: boolean;
+            sharedVolume: boolean;
+            state: string;
+            capacity: components["schemas"]["SystemStatusAreaCapacity"];
+        };
+        SystemStatusAreaCapacity: {
+            /** Format: int64 */
+            totalBytes: null | number;
+            /** Format: int64 */
+            usedBytes: null | number;
+            /** Format: int64 */
+            freeBytes: null | number;
+            /** Format: int64 */
+            allocatableBytes: number;
+            /** Format: int64 */
+            reservedFreeBytes: number;
+            available: boolean;
+            unavailableReason: null | string;
+        };
+        SystemStatusResponse: {
+            /** Format: date-time */
+            generatedAt: string;
+            areas: components["schemas"]["SystemStatusArea"][];
+            agents: components["schemas"]["SystemStatusAgentSection"];
+            /** Format: int64 */
+            failedRunsLast24Hours: number;
+        };
         TaskStorageCatalogRecord: {
             fileId: string;
             parentFolderId: string;
