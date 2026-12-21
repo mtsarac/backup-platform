@@ -27,6 +27,7 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
         connectionString = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
         {
             MaxPoolSize = 1,
+            NoResetOnClose = true,
             ApplicationName = $"session-settings-{Guid.NewGuid():N}"
         }.ConnectionString;
         return new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options;
@@ -171,7 +172,7 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
     [Fact]
     public async Task ConcurrentTenantsOnASmallPoolOnlyEverSeeTheirOwnIdentity()
     {
-        var connectionString = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { MaxPoolSize = 3, ApplicationName = "session-settings-concurrency" }.ConnectionString;
+        var connectionString = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { MaxPoolSize = 3, NoResetOnClose = true, ApplicationName = "session-settings-concurrency" }.ConnectionString;
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options;
 
         await Task.WhenAll(Enumerable.Range(0, 60).Select(async index =>
