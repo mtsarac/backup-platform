@@ -41,12 +41,14 @@ public class PlatformDbContext : DbContext
         ArgumentNullException.ThrowIfNull(tenantContext);
         _options = options;
         _tenantId = tenantContext.TenantId;
+        Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
     }
 
     private protected PlatformDbContext(DbContextOptions<PlatformDbContext> options) : base(options)
     {
         _options = options;
         _platformOperations = true;
+        Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
     }
 
     public static PlatformDbContext ForTenant(DbContextOptions<PlatformDbContext> options, ITenantContext tenant, TenantId? expected = null)
@@ -65,6 +67,12 @@ public class PlatformDbContext : DbContext
     internal TenantId? CurrentTenantId => _tenantId;
     private Guid CurrentTenantGuid => _tenantId?.Value ?? Guid.Empty;
     internal bool IsPlatformOperations => _platformOperations;
+    private protected TenantId? SharedTenantId { get; init; }
+    internal (TenantId? Tenant, bool PlatformOperation) SessionScope =>
+        SharedTenantId is { } shared ? (shared, false) : (_tenantId, _platformOperations);
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.AddInterceptors(DatabaseSessionSettings.Interceptors);
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<User> Users => Set<User>();
@@ -157,7 +165,7 @@ public class PlatformDbContext : DbContext
             ?? throw new InvalidOperationException("The platform-operations companion joins the business transaction, which must be open.");
         if (_companion is null)
         {
-            _companion = PlatformOperationsDbContext.CreateSharing(_options, Database.GetDbConnection());
+            _companion = PlatformOperationsDbContext.CreateSharing(_options, Database.GetDbConnection(), CurrentTenantId);
             _companion.Database.UseTransaction(transaction.GetDbTransaction());
         }
         return _companion;
