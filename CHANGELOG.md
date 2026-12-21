@@ -13,6 +13,7 @@ The format is based on Keep a Changelog.
 - recovery: old `BPSHARE1:` share files are refused explicitly; the kit reset is procedural, with no migration or old reader
 - recovery: keep the matching old kit and `bp-recovery` executable for a retained artifact until it is retired, and get owner approval before resetting retained data
 - backup: run admission refuses a system database or snapshot on a chain plan, a copy-only chain plan, a second chain-enabled job on one database, a missing agent backup capability, and a typed manual run without a chain; a manual run accepts a backup type
+- backup: every plan entry keeps its own cron, time zone, grace and effective-from, occurrences are recorded per backup type, and coinciding due types are admitted full, then differential, then log while the others are recorded as overlap skips
 
 ### Added
 - platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set

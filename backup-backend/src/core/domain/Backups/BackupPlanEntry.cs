@@ -25,8 +25,16 @@ public sealed class BackupPlanEntry
 public static class BackupPlan
 {
     public const string DefaultCron = "0 2 * * *";
+    public const string DefaultDifferentialCron = "0 */6 * * *";
+    public const string DefaultTransactionLogCron = "*/15 * * * *";
     public const string DefaultTimeZone = "UTC";
 
+    public static string DefaultCronFor(string backupType) => backupType switch
+    {
+        BackupTypes.Differential => DefaultDifferentialCron,
+        BackupTypes.TransactionLog => DefaultTransactionLogCron,
+        _ => DefaultCron
+    };
     public static readonly string[] Types = [BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog];
 
     public static BackupPlanEntry DefaultFull(DateTimeOffset now) =>
@@ -50,6 +58,19 @@ public static class BackupPlan
     }
     public static bool IsChainPlan(IEnumerable<BackupPlanEntry> entries) =>
         entries.Any(entry => !entry.IsFull && entry.Schedule.Enabled);
+
+    public static int Priority(string backupType) => Array.IndexOf(Types, backupType);
+
+    public static DateTimeOffset? NextOccurrence(IEnumerable<BackupPlanEntry> entries, DateTimeOffset now)
+    {
+        DateTimeOffset? next = null;
+        foreach (var entry in entries)
+        {
+            if (!entry.Schedule.Enabled || entry.Schedule.NextOccurrenceAfter(now) is not { } occurrence) continue;
+            if (next is null || occurrence < next) next = occurrence;
+        }
+        return next;
+    }
 
     public static void EnsureCopyOnlyCompatible(IEnumerable<BackupPlanEntry> entries, bool copyOnly)
     {

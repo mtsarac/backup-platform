@@ -49,7 +49,17 @@ public sealed class ScheduledBackupRunTests
         var other = BackupRun.ForScheduledOccurrence(Guid.NewGuid(), job, Occurrence.AddHours(1), Occurrence.AddHours(1));
         Assert.Equal(first.IdempotencyKey, second.IdempotencyKey);
         Assert.NotEqual(first.IdempotencyKey, other.IdempotencyKey);
-        Assert.Equal("scheduled-20261005T100000000Z", first.IdempotencyKey);
+        Assert.Equal("scheduled-Full-20261005T100000000Z", first.IdempotencyKey);
+    }
+
+    [Fact]
+    public void TheIdempotencyKeyIncludesTheBackupTypeSoTypesAtOneInstantDoNotCollide()
+    {
+        var job = ScheduledJob();
+        var full = BackupRun.ForScheduledOccurrence(Guid.NewGuid(), job, job.FullEntry, Occurrence, Occurrence);
+        var differential = BackupRun.ForScheduledOccurrence(Guid.NewGuid(), job,
+            BackupPlanEntry.Create(BackupTypes.Differential, job.FullEntry.Schedule), Occurrence, Occurrence);
+        Assert.NotEqual(full.IdempotencyKey, differential.IdempotencyKey);
     }
 
     [Fact]
@@ -137,6 +147,19 @@ public sealed class ScheduledBackupRunTests
     }
 
     [Fact]
+    public void ARetryKeepsTheRunsBackupTypeAndOccurrenceIdentity()
+    {
+        var job = ScheduledJob();
+        var run = BackupRun.ForScheduledOccurrence(Guid.NewGuid(), job, BackupPlanEntry.Create(BackupTypes.Differential, job.FullEntry.Schedule), Occurrence, Occurrence);
+        run.QueueFirstAttempt(Guid.NewGuid(), Occurrence);
+        Fail(run, BackupFailureCodes.DatabaseUnavailable, Occurrence.AddMinutes(5));
+
+        Assert.True(run.StartScheduledRetry(Guid.NewGuid(), Occurrence.AddHours(2)));
+
+        Assert.Equal((BackupTypes.Differential, Occurrence), (run.BackupType, run.ScheduledOccurrence));
+    }
+
+    [Fact]
     public void AManualRunNeverExpires()
     {
         var run = NewRun();
@@ -154,7 +177,7 @@ public sealed class ScheduledBackupRunTests
     }
 
 
-    private static BackupScheduleOccurrence Record(BackupOccurrenceOutcome outcome, Guid? runId) => new(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), Occurrence, outcome,
+    private static BackupScheduleOccurrence Record(BackupOccurrenceOutcome outcome, Guid? runId) => new(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), BackupTypes.Full, Occurrence, outcome,
         BackupOccurrenceReasons.ActiveRun, runId, Occurrence.AddSeconds(7));
 
     [Theory]
@@ -170,6 +193,7 @@ public sealed class ScheduledBackupRunTests
     [InlineData(BackupOccurrenceOutcome.MissedGraceExpired)]
     [InlineData(BackupOccurrenceOutcome.MissedSuperseded)]
     [InlineData(BackupOccurrenceOutcome.JobDisabled)]
+    [InlineData(BackupOccurrenceOutcome.SkippedNoChain)]
     public void OutcomesThatCreatedNothingMustNotNameARun(BackupOccurrenceOutcome outcome)
     {
         Assert.Throws<ArgumentException>(() => Record(outcome, Guid.NewGuid()));
@@ -181,7 +205,7 @@ public sealed class ScheduledBackupRunTests
     [InlineData(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported)]
     public void UnsafeQuotaAdmissionCanBeRecordedWithoutClaimingTheQuotaIsFull(string reason)
     {
-        var occurrence = new BackupScheduleOccurrence(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), Occurrence,
+        var occurrence = new BackupScheduleOccurrence(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), BackupTypes.Full, Occurrence,
             BackupOccurrenceOutcome.AdmissionDenied, reason, null, Occurrence.AddSeconds(7));
         Assert.Equal(reason, occurrence.Reason);
         Assert.Null(occurrence.RunId);

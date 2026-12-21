@@ -10,7 +10,8 @@ public enum BackupOccurrenceOutcome
     MissedGraceExpired = 3,
     MissedSuperseded = 4,
     JobDisabled = 5,
-    AdmissionDenied = 6
+    AdmissionDenied = 6,
+    SkippedNoChain = 7
 }
 
 public static class BackupOccurrenceReasons
@@ -69,12 +70,13 @@ public static class BackupTriggerTypes
 
 public sealed class BackupScheduleOccurrence : ITenantOwned
 {
-    private BackupScheduleOccurrence() { TenantId = null!; Outcome = default; Reason = null!; }
-    public BackupScheduleOccurrence(Guid id, TenantId tenantId, Guid jobId, DateTimeOffset scheduledAt, BackupOccurrenceOutcome outcome, string reason, Guid? runId, DateTimeOffset decidedAt)
+    private BackupScheduleOccurrence() { TenantId = null!; BackupType = null!; Outcome = default; Reason = null!; }
+    public BackupScheduleOccurrence(Guid id, TenantId tenantId, Guid jobId, string backupType, DateTimeOffset scheduledAt, BackupOccurrenceOutcome outcome, string reason, Guid? runId, DateTimeOffset decidedAt)
     {
         BackupGuard.Id(id);
         BackupGuard.Id(jobId);
         ArgumentNullException.ThrowIfNull(tenantId);
+        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
         if (!Enum.IsDefined(outcome)) throw new ArgumentException("Unknown occurrence outcome.");
         BackupGuard.Reference(reason);
         if ((outcome is BackupOccurrenceOutcome.RunCreated or BackupOccurrenceOutcome.SkippedOverlap) != runId.HasValue)
@@ -82,6 +84,7 @@ public sealed class BackupScheduleOccurrence : ITenantOwned
         Id = id;
         TenantId = tenantId;
         JobId = jobId;
+        BackupType = backupType;
         ScheduledAt = BackupGuard.Timestamp(scheduledAt);
         Outcome = outcome;
         Reason = reason;
@@ -91,6 +94,7 @@ public sealed class BackupScheduleOccurrence : ITenantOwned
     public Guid Id { get; private set; }
     public TenantId TenantId { get; private set; }
     public Guid JobId { get; private set; }
+    public string BackupType { get; private set; }
     public DateTimeOffset ScheduledAt { get; private set; }
     public BackupOccurrenceOutcome Outcome { get; private set; }
     public string Reason { get; private set; }

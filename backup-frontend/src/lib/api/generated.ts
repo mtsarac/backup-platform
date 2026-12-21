@@ -13481,6 +13481,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             scheduledAt: string;
+            backupType: string;
             outcome: string;
             reason: string;
             /** Format: uuid */

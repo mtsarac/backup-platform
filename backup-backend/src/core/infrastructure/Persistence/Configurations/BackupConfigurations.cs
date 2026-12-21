@@ -161,7 +161,7 @@ internal sealed class BackupRunConfiguration : IEntityTypeConfiguration<BackupRu
         builder.HasIndex(run => new { run.TenantId, run.JobId, run.CreatedAt });
         builder.HasIndex(run => new { run.TenantId, run.JobId }).IsUnique().HasFilter("\"OverlapPolicy\" = 'Skip' AND \"Status\" IN (1,2,3,8,9)");
         builder.HasIndex(run => new { run.NextAttemptAt, run.Id }).HasFilter("\"Status\" = 8");
-        builder.HasIndex(run => new { run.TenantId, run.JobId, run.ScheduledOccurrence }).IsUnique().HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
+        builder.HasIndex(run => new { run.TenantId, run.JobId, run.BackupType, run.ScheduledOccurrence }).IsUnique().HasFilter("\"ScheduledOccurrence\" IS NOT NULL");
         builder.HasIndex(run => new { run.ClaimDeadline, run.Id }).HasFilter("\"Status\" = 1 AND \"ClaimDeadline\" IS NOT NULL");
         builder.HasIndex(run => new { run.TenantId, run.SizeAnomalyStatus, run.CompletedAt });
     }
@@ -424,16 +424,18 @@ internal sealed class BackupScheduleOccurrenceConfiguration : IEntityTypeConfigu
         BackupMapping.Base(builder, "backup_schedule_occurrences");
         builder.ToTable("backup_schedule_occurrences", table =>
         {
-            table.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied')");
+            table.HasCheckConstraint("ck_backup_occurrence_outcome", "\"Outcome\" IN ('RunCreated','SkippedOverlap','MissedGraceExpired','MissedSuperseded','JobDisabled','AdmissionDenied','SkippedNoChain')");
             table.HasCheckConstraint("ck_backup_occurrence_run", "(\"Outcome\" IN ('RunCreated','SkippedOverlap')) = (\"RunId\" IS NOT NULL)");
+            table.HasCheckConstraint("ck_backup_occurrence_type", "\"BackupType\" IN ('Full','Differential','TransactionLog')");
         });
+        builder.Property(occurrence => occurrence.BackupType).HasMaxLength(16).IsRequired();
         builder.Property(occurrence => occurrence.Outcome).HasConversion<string>().HasMaxLength(24).IsRequired();
         builder.Property(occurrence => occurrence.Reason).HasMaxLength(64).IsRequired();
         builder.HasOne<BackupJob>().WithMany().HasForeignKey(occurrence => new { occurrence.JobId, occurrence.TenantId })
             .HasPrincipalKey(job => new { job.Id, job.TenantId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<BackupRun>().WithMany().HasForeignKey(occurrence => new { occurrence.RunId, occurrence.TenantId })
             .HasPrincipalKey(run => new { run.Id, run.TenantId }).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(occurrence => new { occurrence.TenantId, occurrence.JobId, occurrence.ScheduledAt }).IsUnique();
+        builder.HasIndex(occurrence => new { occurrence.TenantId, occurrence.JobId, occurrence.BackupType, occurrence.ScheduledAt }).IsUnique();
         builder.HasIndex(occurrence => new { occurrence.TenantId, occurrence.RunId }).IsUnique().HasFilter("\"Outcome\" = 'RunCreated'");
         builder.HasIndex(occurrence => occurrence.DecidedAt).HasDatabaseName("ix_backup_occurrences_decided");
     }

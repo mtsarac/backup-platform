@@ -13813,6 +13813,7 @@
         "required": [
           "id",
           "scheduledAt",
+          "backupType",
           "outcome",
           "reason",
           "runId",
@@ -13828,6 +13829,9 @@
           "scheduledAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "backupType": {
+            "type": "string"
           },
           "outcome": {
             "type": "string"

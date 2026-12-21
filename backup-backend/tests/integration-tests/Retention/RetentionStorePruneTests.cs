@@ -145,7 +145,7 @@ public sealed class RetentionStorePruneTests
                 BackupOccurrenceOutcome.SkippedOverlap => BackupOccurrenceReasons.ActiveRun,
                 _ => BackupOccurrenceReasons.GraceElapsed
             };
-            var occurrence = new BackupScheduleOccurrence(Guid.NewGuid(), agent.TenantId, job.Id, scheduledAt, decided, reason, runId, decidedAt);
+            var occurrence = new BackupScheduleOccurrence(Guid.NewGuid(), agent.TenantId, job.Id, BackupTypes.Full, scheduledAt, decided, reason, runId, decidedAt);
             await using var context = Harness.Database.CreatePlatformContext();
             context.BackupScheduleOccurrences.Add(occurrence);
             await context.SaveChangesAsync();

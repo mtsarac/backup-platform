@@ -4,12 +4,20 @@ public sealed record BackupScheduleFacts(
     BackupSchedule Schedule, bool JobEnabled, BackupOverlapPolicy OverlapPolicy, DateTimeOffset? LastRecordedOccurrence,
     bool AgentAvailable, Guid? ActiveRunId, DateTimeOffset Now);
 
-public sealed record OccurrenceResolution(DateTimeOffset ScheduledAt, BackupOccurrenceOutcome Outcome, string Reason, Guid? RunId = null);
+public sealed record BackupScheduleEntryFacts(string BackupType, BackupSchedule Schedule, DateTimeOffset? LastRecordedOccurrence);
+
+public sealed record BackupScheduleSetFacts(
+    IReadOnlyList<BackupScheduleEntryFacts> Entries, bool JobEnabled, BackupOverlapPolicy OverlapPolicy,
+    bool AgentAvailable, Guid? ActiveRunId, DateTimeOffset Now);
+
+public sealed record OccurrenceResolution(DateTimeOffset ScheduledAt, BackupOccurrenceOutcome Outcome, string Reason, Guid? RunId = null, string BackupType = BackupTypes.Full);
 
 public sealed record BackupSchedulePlan(IReadOnlyList<OccurrenceResolution> Resolutions, DateTimeOffset? CreateRunFor, DateTimeOffset? Deferred)
 {
     public static BackupSchedulePlan Nothing { get; } = new([], null, null);
 }
+
+public sealed record BackupScheduleSet(IReadOnlyList<OccurrenceResolution> Resolutions, IReadOnlyList<OccurrenceResolution> Candidates);
 
 public static class BackupScheduleEvaluator
 {
@@ -67,5 +75,22 @@ public static class BackupScheduleEvaluator
         var floor = now - Lookback;
         var after = lastRecordedOccurrence is { } recorded && recorded > floor ? recorded : floor;
         return schedule.OccurrencesBetween(after, now).Any();
+    }
+
+    public static BackupScheduleSet PlanSet(BackupScheduleSetFacts facts)
+    {
+        var resolutions = new List<OccurrenceResolution>();
+        var candidates = new List<OccurrenceResolution>();
+        foreach (var entry in facts.Entries.OrderBy(entry => BackupPlan.Priority(entry.BackupType)))
+        {
+            var single = Plan(new BackupScheduleFacts(entry.Schedule, facts.JobEnabled, facts.OverlapPolicy, entry.LastRecordedOccurrence,
+                facts.AgentAvailable, facts.ActiveRunId, facts.Now));
+            resolutions.AddRange(single.Resolutions.Select(resolution => resolution with { BackupType = entry.BackupType }));
+            if (single.CreateRunFor is { } instant)
+                candidates.Add(new OccurrenceResolution(instant, BackupOccurrenceOutcome.RunCreated, BackupOccurrenceReasons.RunCreated, null, entry.BackupType));
+            if (single.Deferred is { } deferred)
+                candidates.Add(new OccurrenceResolution(deferred, BackupOccurrenceOutcome.RunCreated, BackupOccurrenceReasons.RunCreated, null, entry.BackupType));
+        }
+        return new BackupScheduleSet(resolutions, candidates);
     }
 }

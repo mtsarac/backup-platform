@@ -370,7 +370,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     public static BackupJobView ToView(BackupJob job, DateTimeOffset now) => new(job.Id, job.AgentId.Value, job.Name, job.OverlapPolicy,
         ToView(job.RetryPolicy), job.Enabled, job.CreatedAt, ToWire(job.Configuration), BackupScheduleService.ToView(job, now), ToView(job.RetentionPolicy), ArchivedAt: job.ArchivedAt,
-        NextOccurrenceAt: job.IsScheduled ? job.FullEntry.Schedule.NextOccurrenceAfter(now) : null);
+        NextOccurrenceAt: job.IsScheduled ? BackupPlan.NextOccurrence(job.Plan, now) : null);
 
     private static BackupOverlapPolicy ResolveOverlap(CreateBackupJobRequest request) =>
         request.OverlapPolicy is null ? BackupOverlapPolicy.Skip : ToDomain(request.OverlapPolicy);
