@@ -169,11 +169,17 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             return MutateAsync(command, run => run.Pause(command.LeaseToken, command.Now, reason), cancellationToken);
         }
         CentralUploadEvidence? centralEvidence = null;
+        var chainAnchorMissing = false;
         var connections = new Dictionary<string, Guid>(StringComparer.Ordinal);
         IReadOnlyList<BackupArtifactResult> retained = [];
-        return MutateAsync(command, run => run.Complete(command.LeaseToken, command.Now, MapCompletion(command, ApplyCentralEvidence(completion, centralEvidence), run, connections, retained), Jitter()), cancellationToken,
+        return MutateAsync(command, run => run.Complete(command.LeaseToken, command.Now, MapCompletion(command, ApplyCentralEvidence(chainAnchorMissing ? ChainFailed(completion) : completion, centralEvidence), run, connections, retained), Jitter()), cancellationToken,
             async (context, run) =>
             {
+                if (completion.Outcome == "Succeeded" && completion.Artifact?.ChainMetadata is { } chain && chain.BackupType != BackupTypes.Full && !chain.IsCopyOnly)
+                {
+                    chainAnchorMissing = !await context.BackupChains.AsNoTracking().AnyAsync(item => item.TenantId == run.TenantId && item.JobId == run.JobId
+                        && item.DatabaseName.ToLower() == chain.DatabaseName.ToLower() && item.AdmissionState == BackupChainAdmissionState.Active, cancellationToken);
+                }
                 var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
                     capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
                     && capability.Identifier == BackupTaskProtocol.CentralUploadCapability
@@ -384,6 +390,9 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             logger.LogError(exception, "Size anomaly evaluation failed for backup run {RunId}; the run completes without an anomaly verdict.", run.Id);
         }
     }
+    private static ApplicationCompletion ChainFailed(ApplicationCompletion completion) =>
+        completion with { Outcome = "Failed", ReasonCode = BackupFailureCodes.ChainAnchorMissing, Artifact = null, Destinations = null };
+
     private static async Task PublishChainAsync(PlatformDbContext context, BackupRun run, bool wasTerminal, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (wasTerminal || run.Status != BackupStatus.Succeeded || run.BackupType != BackupTypes.Full) return;
@@ -391,10 +400,18 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         var artifact = context.ChangeTracker.Entries<BackupArtifact>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity).SingleOrDefault();
         if (artifact?.ChainMetadata is not { } metadata || metadata.IsCopyOnly || metadata.BackupType != BackupTypes.Full) return;
         if (metadata.DatabaseFamilyId is not { } family) throw new InvalidOperationException("A chain anchor needs a database family identifier.");
-        var active = await context.BackupChains.Where(chain => chain.TenantId == run.TenantId && chain.JobId == run.JobId
+        var active = await context.BackupChains.Where(chain => chain.TenantId == run.TenantId && chain.AgentId == run.AgentId
             && chain.DatabaseName == metadata.DatabaseName && chain.AdmissionState == BackupChainAdmissionState.Active)
             .OrderByDescending(chain => chain.CreatedAt).ThenByDescending(chain => chain.Id).ToListAsync(cancellationToken);
-        foreach (var chain in active) chain.Close(now);
+        var otherJobIds = active.Where(chain => chain.JobId != run.JobId).Select(chain => chain.JobId).Distinct().ToArray();
+        var chainEnabledJobIds = otherJobIds.Length == 0 ? [] : (await context.BackupJobs.AsNoTracking()
+            .Where(job => job.TenantId == run.TenantId && otherJobIds.Contains(job.Id)).ToListAsync(cancellationToken))
+            .Where(job => job.IsChainEnabled).Select(job => job.Id).ToHashSet();
+        foreach (var chain in active)
+        {
+            if (chain.JobId == run.JobId) chain.Close(now);
+            else if (chain.DatabaseFamilyId == family && chainEnabledJobIds.Contains(chain.JobId)) chain.Break(BackupChainBreakReason.ExternalFull, now);
+        }
         var created = new BackupChain(Guid.NewGuid(), run.TenantId, run.JobId, run.AgentId, metadata.DatabaseName, family, artifact.Id, metadata.BackupFinishedAt);
         context.BackupChains.Add(created);
         artifact.AttachToChain(created.Id);

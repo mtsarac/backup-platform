@@ -22,6 +22,7 @@ public static class BackupOccurrenceReasons
     public const string SupersededByLater = "superseded_by_later_occurrence";
     public const string JobDisabled = "job_disabled";
     public const string ScheduleDisabled = "schedule_disabled";
+    public const string NoActiveChain = "no_active_chain";
 }
 
 public static class BackupAdmissionDenialCodes
@@ -39,9 +40,24 @@ public static class BackupAdmissionDenialCodes
     public const string DestinationCombinationUnsupported = "destination_combination_unsupported";
     public const string ThreeTwoOneUnsatisfied = "three_two_one_unsatisfied";
     public const string AgentEngineUnsupported = "agent_engine_unsupported";
+    public const string SystemDatabaseMaster = "system_database_master";
+    public const string SystemDatabaseTempdb = "system_database_tempdb";
+    public const string SystemDatabaseModel = "system_database_model";
+    public const string DatabaseSnapshot = "database_snapshot";
+    public const string ChainCopyOnly = "chain_copy_only";
+    public const string ChainJobExists = "chain_job_exists";
+    public const string ChainRequired = "chain_required";
+    public const string ChainAnchorMissing = "chain_anchor_missing";
+    public const string RecoveryModelSimple = "recovery_model_simple";
+    public const string RecoveryModelUnknown = "recovery_model_unknown";
+    public const string AgentBackupTypeUnsupported = "agent_backup_type_unsupported";
+    public const string BackupTypeNotInPlan = "backup_type_not_in_plan";
+    public const string CopyOnlyConfirmationRequired = "copy_only_confirmation_required";
 
     public static bool IsKnown(string? code) => code is SubscriptionRequired or QuotaExceeded or QuotaSizeUnknown or StorageConnectionDisabled or StorageConnectionUnavailable
-        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported;
+        or MultiDestinationExecutionNotSupported or AgentMultiDestinationUnsupported or AgentCentralUploadUnsupported or AgentEngineUnsupported or DestinationCombinationUnsupported or ThreeTwoOneUnsatisfied or QuotaBoundedUploadUnsupported
+        or SystemDatabaseMaster or SystemDatabaseTempdb or SystemDatabaseModel or DatabaseSnapshot or ChainCopyOnly or ChainJobExists or ChainRequired or ChainAnchorMissing
+        or RecoveryModelSimple or RecoveryModelUnknown or AgentBackupTypeUnsupported or BackupTypeNotInPlan or CopyOnlyConfirmationRequired;
 }
 
 public static class BackupTriggerTypes

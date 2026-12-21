@@ -7,7 +7,7 @@ namespace BackupPlatform.Application.Backups;
 public sealed record BackupScheduleRequest(bool? Enabled = null, string? CronExpression = null, string? TimeZone = null, double? MissedRunGraceSeconds = null);
 public sealed record BackupScheduleView(bool Enabled, string CronExpression, string TimeZone, double MissedRunGraceSeconds, DateTimeOffset EffectiveFrom, DateTimeOffset? NextOccurrenceAt);
 public sealed record BackupPlanEntryRequest(string BackupType, BackupScheduleRequest? Schedule = null);
-public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries);
+public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries, bool ConfirmNextFullIsAnchor = false);
 public sealed record BackupPlanEntryView(string BackupType, BackupScheduleView Schedule);
 public sealed record BackupPlanView(IReadOnlyList<BackupPlanEntryView> Entries);
 public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
@@ -88,6 +88,13 @@ public sealed class BackupScheduleService(
         {
             var plan = ToPlanDomain(request, target, now, options);
             BackupPlan.EnsureSupportedTypes(target.Configuration.Engine, plan);
+            if (request is not null && target.Configuration.CopyOnly && BackupPlan.IsChainPlan(plan))
+            {
+                if (!request.ConfirmNextFullIsAnchor)
+                    throw new InvalidBackupScheduleException("copyOnly", "copy_only_confirmation_required",
+                        "Enabling differential or log backups turns copy-only off and makes the next full the chain anchor; confirm it first.");
+                target.Reconfigure(target.Configuration with { CopyOnly = false });
+            }
             target.ChangePlan(plan);
         }, cancellationToken, actor, now);
         if (job is null) return null;

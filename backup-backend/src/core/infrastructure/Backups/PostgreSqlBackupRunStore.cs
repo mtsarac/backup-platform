@@ -36,6 +36,8 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         if (!await BackupRunQueries.LockAgentAsync(context, job.TenantId, job.AgentId, cancellationToken)) return null;
         if (!await context.Agents.AnyAsync(agent => agent.Id == job.AgentId && agent.TenantId == job.TenantId && agent.Status == AgentStatus.Active, cancellationToken)) return null;
         await StorageTargetGate.EnsureJobTargetAsync(context, job.TenantId, job.Configuration, cancellationToken);
+        if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))
+            throw new InvalidBackupScheduleException("plan", "chain_job_exists", "Another chain-enabled job already protects this database on this agent.");
         context.BackupJobs.Add(job);
         BackupAudit.AddJobEvent(context, job, actor, job.CreatedAt, AuditActions.BackupJobCreated);
         try { await context.SaveChangesAsync(cancellationToken); }
@@ -86,21 +88,23 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         update.ObserveBeforeUpdate?.Invoke(job);
         job.Update(update.Name, update.AgentId, update.Configuration, update.RetryPolicy ?? job.RetryPolicy, update.OverlapPolicy ?? job.OverlapPolicy);
         update.ApplyUnderLock?.Invoke(job);
+        if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))
+            throw new InvalidBackupScheduleException("plan", "chain_job_exists", "Another chain-enabled job already protects this database on this agent.");
         BackupAudit.RecordJobChanges(context, job, before, actor, now);
         await BackupAudit.CancelWaitingRunsOfDisabledJobAsync(context, job, before.Enabled, actor, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (job, false);
     }
-    public async Task<BackupStartResult> StartRunAsync(TenantId tenantId, Guid jobId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null)
+    public async Task<BackupStartResult> StartRunAsync(TenantId tenantId, Guid jobId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null, string backupType = BackupTypes.Full)
     {
         while (true)
         {
-            var result = await StartRunOnceAsync(tenantId, jobId, idempotencyKey, now, cancellationToken, actor);
+            var result = await StartRunOnceAsync(tenantId, jobId, idempotencyKey, now, cancellationToken, actor, backupType);
             if (result is not null) return result;
         }
     }
-    private async Task<BackupStartResult?> StartRunOnceAsync(TenantId tenantId, Guid jobId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor)
+    private async Task<BackupStartResult?> StartRunOnceAsync(TenantId tenantId, Guid jobId, string idempotencyKey, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor, string backupType)
     {
         await using var context = Open(tenantId);
         var owner = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && job.Id == jobId).Select(job => job.AgentId).SingleOrDefaultAsync(cancellationToken);
@@ -113,8 +117,19 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         if (job is not null && job.AgentId != owner) return null;
         if (job is null || !await context.Agents.AnyAsync(agent => agent.Id == owner && agent.TenantId == tenantId && agent.Status == AgentStatus.Active, cancellationToken))
             return new BackupStartResult(BackupStartOutcome.NotFound, null);
+        if (backupType != BackupTypes.Full && job.Entry(backupType) is not { Schedule.Enabled: true })
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new BackupStartResult(BackupStartOutcome.AdmissionDenied, null, null, BackupAdmissionDenialCodes.BackupTypeNotInPlan);
+        }
         if (job.OverlapPolicy == BackupOverlapPolicy.Skip && await BackupRunQueries.ActiveRunIdAsync(context, tenantId, jobId, null, cancellationToken) is { } active)
             return new BackupStartResult(BackupStartOutcome.SkippedOverlap, null, active);
+        var eligibility = await BackupRunEligibility.DecideForManualRunAsync(context, job, backupType, cancellationToken);
+        if (!eligibility.IsAdmitted)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new BackupStartResult(BackupStartOutcome.AdmissionDenied, null, null, eligibility.Code);
+        }
         var target = await StorageTargetGate.ForNewRunAsync(context, tenantId, owner, job.Configuration, now, cancellationToken, flags);
         if (!target.Allowed)
         {
@@ -131,7 +146,7 @@ public sealed class PostgreSqlBackupRunStore(DbContextOptions<PlatformDbContext>
         }
         try
         {
-            var run = new BackupRun(runId, tenantId, job.Id, owner, target.Configuration!, idempotencyKey, now, job.RetryPolicy, job.OverlapPolicy, retentionPolicy: job.RetentionPolicy, backupType: BackupTypes.Full);
+            var run = new BackupRun(runId, tenantId, job.Id, owner, target.Configuration!, idempotencyKey, now, job.RetryPolicy, job.OverlapPolicy, retentionPolicy: job.RetentionPolicy, backupType: backupType);
             run.QueueFirstAttempt(Guid.NewGuid(), now);
             context.BackupRuns.Add(run);
             context.RecordAudit(AuditEvent.Record(

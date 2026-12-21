@@ -33,6 +33,7 @@ public static class BackupFailureCodes
     public const string Cancelled = "Cancelled";
     public const string AgentLost = "AgentLost";
     public const string ScheduleGraceExpired = "ScheduleGraceExpired";
+    public const string ChainAnchorMissing = "ChainAnchorMissing";
 
     private static readonly Dictionary<string, bool> AgentReported = new(StringComparer.Ordinal)
     {
@@ -60,7 +61,8 @@ public static class BackupFailureCodes
         [ServerTlsUnavailable] = false,
         [AgentNotConfigured] = false,
         [StagingInvalid] = false,
-        [SnapshotFailed] = true
+        [SnapshotFailed] = true,
+        [ChainAnchorMissing] = false
     };
 
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;

@@ -38,6 +38,8 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
             if (job.AgentId != owner) continue;
             var before = BackupAudit.Capture(job);
             change(job);
+            if (job.IsChainEnabled && await BackupRunEligibility.AnotherChainJobAsync(context, job, cancellationToken))
+                throw new InvalidBackupScheduleException("plan", "chain_job_exists", "Another chain-enabled job already protects this database on this agent.");
             BackupAudit.RecordJobChanges(context, job, before, actor, at);
             await BackupAudit.CancelWaitingRunsOfDisabledJobAsync(context, job, before.Enabled, actor, at, cancellationToken);
             await context.SaveChangesAsync(cancellationToken);
