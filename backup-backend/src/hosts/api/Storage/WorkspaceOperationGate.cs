@@ -88,6 +88,7 @@ public sealed class WorkspaceOperationGate(
         await _restored.Task.WaitAsync(cancellationToken);
         var slot = Slot(workspaceId.Value);
         Task drained;
+        DateTimeOffset acquiredAt;
         await slot.Gate.WaitAsync(cancellationToken);
         try
         {
@@ -99,10 +100,10 @@ public sealed class WorkspaceOperationGate(
             }
             if (await MountAccessEnabledAsync(context, workspaceId, cancellationToken) || slot.MountActive > 0)
                 return WorkspaceFenceOutcome.MountAccessActive;
-            var now = time.GetUtcNow();
+            acquiredAt = time.GetUtcNow();
             var inserted = await context.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO workspace_fences ("WorkspaceId", "AcquiredAt")
-                VALUES ({workspaceId.Value}, {now})
+                VALUES ({workspaceId.Value}, {acquiredAt})
                 ON CONFLICT DO NOTHING
                 """, cancellationToken);
             if (inserted == 0)
@@ -124,12 +125,12 @@ public sealed class WorkspaceOperationGate(
         }
         catch (TimeoutException)
         {
-            await ReleaseAsync(workspaceId, CancellationToken.None);
+            await ReleaseOwnedAsync(workspaceId, acquiredAt);
             return WorkspaceFenceOutcome.Busy;
         }
         catch (OperationCanceledException)
         {
-            await ReleaseAsync(workspaceId, CancellationToken.None);
+            await ReleaseOwnedAsync(workspaceId, acquiredAt);
             throw;
         }
         return WorkspaceFenceOutcome.Acquired;
@@ -141,6 +142,15 @@ public sealed class WorkspaceOperationGate(
         await using var context = PlatformOperationsDbContext.Create(options);
         await context.WorkspaceFences.Where(fence => fence.WorkspaceId == workspaceId).ExecuteDeleteAsync(cancellationToken);
         _fenced.TryRemove(workspaceId.Value, out _);
+    }
+
+    private async Task ReleaseOwnedAsync(TenantId workspaceId, DateTimeOffset acquiredAt)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        var deleted = await context.WorkspaceFences
+            .Where(fence => fence.WorkspaceId == workspaceId && fence.AcquiredAt == acquiredAt)
+            .ExecuteDeleteAsync(CancellationToken.None);
+        if (deleted > 0) _fenced.TryRemove(workspaceId.Value, out _);
     }
 
     public async Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken)
