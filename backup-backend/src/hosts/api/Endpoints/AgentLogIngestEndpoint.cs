@@ -4,6 +4,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 using NpgsqlTypes;
@@ -27,16 +28,16 @@ internal static class AgentLogIngestEndpoint
             return Results.BadRequest();
         var identity = current.Identity!;
         await using var db = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        await connection.OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var dbTransaction = (NpgsqlTransaction)transaction.GetDbTransaction();
         foreach (var entry in entries)
         {
             await using var command = new NpgsqlCommand("""
                 INSERT INTO agent_logs ("Id", "TenantId", "AgentId", "Timestamp", "Code", "Message", "Level", "JobId", "RunId")
                 VALUES (@id, @tenant, @agent, @at, @code, @message, @level, @job, @run)
                 ON CONFLICT DO NOTHING
-                """, connection, transaction);
+                """, connection, dbTransaction);
             command.Parameters.AddWithValue("id", entry.Id);
             command.Parameters.AddWithValue("tenant", identity.TenantId.Value);
             command.Parameters.AddWithValue("agent", identity.AgentId.Value);

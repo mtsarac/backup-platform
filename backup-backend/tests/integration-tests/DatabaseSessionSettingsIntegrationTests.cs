@@ -297,6 +297,27 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
     }
 
     [Fact]
+    public async Task AgentLogsWrittenAndReadOutsideEfPassAPolicyOverTheSettings()
+    {
+        await fixture.ExecuteAsync($"""
+            ALTER TABLE agent_logs ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE agent_logs FORCE ROW LEVEL SECURITY;
+            CREATE POLICY isolation ON agent_logs
+                USING ("TenantId" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql});
+            """);
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var agent = scenario.Agent;
+        var id = Guid.NewGuid();
+        var entries = new[] { new { id, timestamp = DateTimeOffset.UtcNow, code = "agent.started", jobId = (Guid?)null, runId = (Guid?)null } };
+
+        using (var accepted = await scenario.World.SendAgentAsync(HttpMethod.Post, "/api/agent/logs", agent.CredentialId, agent.Secret, body: entries))
+            Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+        using var response = await scenario.Admin.GetAsync(scenario.Root + $"/agent-logs?agentId={agent.AgentId}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(id, Assert.Single(AgentWorld.ReadJson(response).EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task TheDatabaseReceivesTheTenantOfTheMembershipAndNothingTheClientSends()
     {
         await CreateProbeAsync();
