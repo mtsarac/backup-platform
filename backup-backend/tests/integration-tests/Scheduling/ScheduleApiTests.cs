@@ -23,6 +23,7 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         new { backupType, schedule = new { enabled, cronExpression = cron, timeZone = zone, missedRunGraceSeconds = grace } };
 
     private static object Plan(params object[] entries) => new { entries };
+    private static object ConfirmedPlan(params object[] entries) => new { entries, confirmNextFullIsAnchor = true };
 
     private static object Body(Guid agentId, object? plan, string? overlap = null, string engine = "mssql") => new
     {
@@ -188,7 +189,7 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal([true, false, false], entries.Select(entry => entry.GetProperty("schedule").GetProperty("enabled").GetBoolean()));
 
         using var enabled = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}/plan",
-            Plan(Entry(BackupTypes.Full), Entry(BackupTypes.Differential, enabled: true)));
+            ConfirmedPlan(Entry(BackupTypes.Full), Entry(BackupTypes.Differential, enabled: true)));
         var differential = AgentWorld.ReadJson(enabled).GetProperty("plan").GetProperty("entries").EnumerateArray().Single(entry => entry.GetProperty("backupType").GetString() == BackupTypes.Differential);
         Assert.True(differential.GetProperty("schedule").GetProperty("enabled").GetBoolean());
         Assert.Equal(("0 */6 * * *", "Europe/Istanbul", 900d), (differential.GetProperty("schedule").GetProperty("cronExpression").GetString(),

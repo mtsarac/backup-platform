@@ -58,25 +58,33 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
         BackupRun? run = null;
         if (plan.CreateRunFor is { } instant)
         {
-            var runId = Guid.NewGuid();
-            var target = await StorageTargetGate.ForNewRunAsync(context, tenantId, owner, job.Configuration, now, cancellationToken, flags);
-            var decision = target.Allowed
-                ? await BackupAdmissionGate.AdmitAsync(admission, context, new BackupAdmissionRequest(tenantId, jobId, runId, BackupTriggerTypes.Scheduled, now) { Configuration = target.Configuration }, cancellationToken)
-                : BackupAdmissionDecision.Denied(target.DenialCode!);
-            if (decision.Allowed)
+            var eligibility = await BackupRunEligibility.DecideForScheduledOccurrenceAsync(context, job, BackupTypes.Full, cancellationToken);
+            if (!eligibility.IsAdmitted)
             {
-                run = BackupRun.ForScheduledOccurrence(runId, job, instant, now, target.Configuration);
-                run.QueueFirstAttempt(Guid.NewGuid(), now);
-                context.BackupRuns.Add(run);
-                context.RecordAudit(AuditEvent.Record(
-                    now, UserId.System, AuditActorKind.System, AuditActions.BackupRunTriggered, tenantId,
-                    "backup_run", run.Id.ToString("D"),
-                    new Dictionary<string, object?> { ["jobId"] = jobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["trigger"] = "Scheduled", ["result"] = "started", ["scheduledFor"] = instant, ["attemptId"] = run.CurrentAttempt.Id.ToString("D") }));
-                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.RunCreated, BackupOccurrenceReasons.RunCreated, run.Id, now));
+                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.AdmissionDenied, eligibility.Code!, null, now));
             }
             else
             {
-                recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.AdmissionDenied, decision.DenialCode!, null, now));
+                var runId = Guid.NewGuid();
+                var target = await StorageTargetGate.ForNewRunAsync(context, tenantId, owner, job.Configuration, now, cancellationToken, flags);
+                var decision = target.Allowed
+                    ? await BackupAdmissionGate.AdmitAsync(admission, context, new BackupAdmissionRequest(tenantId, jobId, runId, BackupTriggerTypes.Scheduled, now) { Configuration = target.Configuration }, cancellationToken)
+                    : BackupAdmissionDecision.Denied(target.DenialCode!);
+                if (decision.Allowed)
+                {
+                    run = BackupRun.ForScheduledOccurrence(runId, job, instant, now, target.Configuration);
+                    run.QueueFirstAttempt(Guid.NewGuid(), now);
+                    context.BackupRuns.Add(run);
+                    context.RecordAudit(AuditEvent.Record(
+                        now, UserId.System, AuditActorKind.System, AuditActions.BackupRunTriggered, tenantId,
+                        "backup_run", run.Id.ToString("D"),
+                        new Dictionary<string, object?> { ["jobId"] = jobId.ToString("D"), ["runId"] = run.Id.ToString("D"), ["trigger"] = "Scheduled", ["result"] = "started", ["scheduledFor"] = instant, ["attemptId"] = run.CurrentAttempt.Id.ToString("D") }));
+                    recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.RunCreated, BackupOccurrenceReasons.RunCreated, run.Id, now));
+                }
+                else
+                {
+                    recorded.Add(new BackupScheduleOccurrence(Guid.NewGuid(), tenantId, jobId, instant, BackupOccurrenceOutcome.AdmissionDenied, decision.DenialCode!, null, now));
+                }
             }
         }
         context.BackupScheduleOccurrences.AddRange(recorded);

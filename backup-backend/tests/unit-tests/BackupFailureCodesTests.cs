@@ -65,7 +65,7 @@ public sealed class BackupFailureCodesTests
     [Fact]
     public void EveryDeclaredCodeIsClassifiedInTheRetryableOrNonRetryableTable()
     {
-        var classified = Retryable.Concat(NonRetryable).Concat([BackupFailureCodes.Cancelled, BackupFailureCodes.AgentLost, BackupFailureCodes.ScheduleGraceExpired]);
+        var classified = Retryable.Concat(NonRetryable).Concat([BackupFailureCodes.Cancelled, BackupFailureCodes.AgentLost, BackupFailureCodes.ScheduleGraceExpired, BackupFailureCodes.ChainAnchorMissing]);
         Assert.Equal(AllDeclaredCodes().Order(StringComparer.Ordinal), classified.Order(StringComparer.Ordinal));
     }
 
@@ -81,6 +81,15 @@ public sealed class BackupFailureCodesTests
     {
         Assert.False(BackupFailureCodes.IsAgentReportable(BackupFailureCodes.ScheduleGraceExpired));
         Assert.False(BackupFailureCodes.IsRetryable(BackupFailureCodes.ScheduleGraceExpired));
+    }
+
+    [Fact]
+    public void APlatformGeneratedChainFailureIsValidButNeverAgentReportableOrRetryable()
+    {
+        Assert.True(BackupFailureCodes.IsPlatformGenerated(BackupFailureCodes.ChainAnchorMissing));
+        Assert.False(BackupFailureCodes.IsAgentReportable(BackupFailureCodes.ChainAnchorMissing));
+        Assert.False(BackupFailureCodes.IsRetryable(BackupFailureCodes.ChainAnchorMissing));
+        Assert.False(BackupFailureCodes.IsPlatformGenerated(BackupFailureCodes.SqlBackupFailed));
     }
 
     [Theory]

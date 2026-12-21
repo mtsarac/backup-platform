@@ -219,12 +219,13 @@ public static class BackupEndpoints
         return occurrences is null ? Results.NotFound() : Results.Ok(occurrences);
     }
 
-    private static async Task<IResult> StartRunAsync(Guid jobId, HttpContext context, ITenantContext tenant, BackupOrchestrator service,
+    private static async Task<IResult> StartRunAsync(Guid jobId, string? backupType, HttpContext context, ITenantContext tenant, BackupOrchestrator service,
         IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var keys = context.Request.Headers["Idempotency-Key"];
         if (keys.Count != 1 || !BackupInputValidation.IsValidKey(keys[0])) return Invalid("A valid Idempotency-Key is required (1-128 printable ASCII characters).");
-        var result = await service.StartRunAsync(tenant.TenantId!, jobId, keys[0]!, cancellationToken, currentUser.UserId!);
+        if (backupType is not null && !BackupTypes.IsKnown(backupType)) return Invalid("Unknown backup type.");
+        var result = await service.StartRunAsync(tenant.TenantId!, jobId, keys[0]!, cancellationToken, currentUser.UserId!, backupType ?? BackupTypes.Full);
         switch (result.Outcome)
         {
             case BackupStartOutcome.NotFound:

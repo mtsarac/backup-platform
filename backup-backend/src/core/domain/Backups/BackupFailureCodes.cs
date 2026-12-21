@@ -33,6 +33,7 @@ public static class BackupFailureCodes
     public const string Cancelled = "Cancelled";
     public const string AgentLost = "AgentLost";
     public const string ScheduleGraceExpired = "ScheduleGraceExpired";
+    public const string ChainAnchorMissing = "ChainAnchorMissing";
 
     private static readonly Dictionary<string, bool> AgentReported = new(StringComparer.Ordinal)
     {
@@ -66,6 +67,8 @@ public static class BackupFailureCodes
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;
 
     public static bool IsAgentReportable(string? code) => code is not null && AgentReported.ContainsKey(code);
+
+    public static bool IsPlatformGenerated(string? code) => code is ChainAnchorMissing;
 
     public static bool IsRetryable(string? code) => code switch
     {

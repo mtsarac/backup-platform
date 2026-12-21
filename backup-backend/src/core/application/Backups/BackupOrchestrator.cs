@@ -97,12 +97,20 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         var schedulingOptions = scheduling ?? new BackupSchedulingOptions();
         var retentionOptions = retention ?? new BackupRetentionOptions();
         string? previousReference = null;
+        var wasCopyOnly = false;
         void ApplyRest(BackupJob target)
         {
             if (request.Plan is not null)
             {
                 var plan = BackupScheduleService.ToPlanDomain(request.Plan, target, now, schedulingOptions);
                 BackupPlan.EnsureSupportedTypes(target.Configuration.Engine, plan);
+                if ((target.Configuration.CopyOnly || wasCopyOnly) && BackupPlan.IsChainPlan(plan))
+                {
+                    if (!request.Plan.ConfirmNextFullIsAnchor)
+                        throw new InvalidBackupScheduleException("copyOnly", "copy_only_confirmation_required",
+                            "Enabling differential or log backups turns copy-only off and makes the next full the chain anchor; confirm it first.");
+                    if (target.Configuration.CopyOnly) target.Reconfigure(target.Configuration with { CopyOnly = false });
+                }
                 target.ChangePlan(plan);
             }
             if (request.Retention is not null)
@@ -115,7 +123,11 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         }
         var command = new BackupJobUpdate(request.Name, new AgentId(request.AgentId), ToDomain(request.Configuration),
             request.RetryPolicy is null ? null : ToDomain(request.RetryPolicy),
-            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ApplyRest, previous => previousReference = previous.Configuration.DatabaseCredentialReference);
+            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ApplyRest, previous =>
+            {
+                previousReference = previous.Configuration.DatabaseCredentialReference;
+                wasCopyOnly = previous.Configuration.CopyOnly;
+            });
         var job = await store.UpdateJobAsync(tenantId, jobId, command, cancellationToken, actor, now);
         if (job is null) return null;
         return new BackupJobUpdated(ToView(job, now), previousReference is not null && previousReference != job.Configuration.DatabaseCredentialReference ? previousReference : null);
@@ -147,13 +159,14 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         };
     }
 
-    public Task<BackupStartResult> StartRunAsync(TenantId tenantId, Guid jobId, string key, CancellationToken cancellationToken, UserId? actor = null)
+    public Task<BackupStartResult> StartRunAsync(TenantId tenantId, Guid jobId, string key, CancellationToken cancellationToken, UserId? actor = null, string backupType = BackupTypes.Full)
     {
         if (!BackupInputValidation.IsValidKey(key))
         {
             throw new ArgumentException("A bounded Idempotency-Key is required.");
         }
-        return store.StartRunAsync(tenantId, jobId, key, time.GetUtcNow(), cancellationToken, actor);
+        if (!BackupTypes.IsKnown(backupType)) throw new ArgumentException("Unknown backup type.", nameof(backupType));
+        return store.StartRunAsync(tenantId, jobId, key, time.GetUtcNow(), cancellationToken, actor, backupType);
     }
 
     public Task<BackupRun?> CancelAsync(TenantId tenantId, Guid runId, CancellationToken cancellationToken, UserId? actor = null) =>
