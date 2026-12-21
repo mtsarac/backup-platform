@@ -16,10 +16,14 @@ GROUPS = {
 ORDER = ['Added', 'Changed', 'Fixed', 'Security']
 PATCH_TYPES = {'fix', 'perf', 'refactor', 'security'}
 MAINTENANCE_TYPES = {'chore', 'ci', 'docs', 'test', 'style', 'build', 'wip'}
+NOISE_SCOPES = {'ci', 'e2e', 'test', 'i18n', 'docs', 'build', 'chore', 'deps'}
+NOISE_SUBJECT = re.compile(r'\b(review|rebase|fixup)\b', re.I)
+BOOKKEEPING_SUBJECT = re.compile(r'\b(label|labels|catalog|regenerate)\b', re.I)
 SUBJECT = re.compile(r'^(?P<type>[a-z]+)(?:\((?P<scope>[^)]+)\))?(?P<bang>!)?: (?P<description>.+)$')
 TAG = re.compile(r'^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
 EXACT = re.compile(r'^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
 FOOTER = re.compile(r'^BREAKING[ -]CHANGE:', re.M)
+TICKET = re.compile(r'\(#(\d+)\)')
 SECTION = re.compile(r'^## \[(?P<version>[^\]]+)\](?: - (?P<date>[^\n]+))?[ \t]*$', re.M)
 GROUP_HEADING = re.compile(r'^### (?P<name>[A-Za-z]+)[ \t]*$', re.M)
 EM_DASH = '\u2014'
@@ -90,10 +94,18 @@ def entry(change):
     return f'**breaking:** {text}' if change['breaking'] else text
 
 
+def is_maintenance(change):
+    scope = (change['scope'] or '').lower()
+    if scope in NOISE_SCOPES or NOISE_SUBJECT.search(change['description']):
+        return True
+    return change['type'] == 'fix' and bool(BOOKKEEPING_SUBJECT.search(change['description']))
+
+
 def collect(start, end):
     grouped = {name: [] for name in ORDER}
     seen = set()
-    maintenance = 0
+    tickets = set()
+    maintenance = set()
     best = 0
     for subject, body in commit_records(start, end):
         if subject in seen:
@@ -101,13 +113,19 @@ def collect(start, end):
         seen.add(subject)
         change = parse(subject, body)
         best = max(best, strength(change))
+        ticket = TICKET.search(subject)
         if change['breaking']:
             grouped[GROUPS.get(change['type'], 'Changed')].append(entry(change))
-        elif dependency(change) or change['type'] in MAINTENANCE_TYPES:
-            maintenance += 1
+        elif dependency(change) or change['type'] in MAINTENANCE_TYPES or is_maintenance(change):
+            maintenance.add(ticket.group(1) if ticket else subject)
         elif change['type'] in GROUPS:
-            grouped[GROUPS[change['type']]].append(entry(change))
-    return grouped, maintenance, best
+            group = GROUPS[change['type']]
+            if ticket:
+                if (group, ticket.group(1)) in tickets:
+                    continue
+                tickets.add((group, ticket.group(1)))
+            grouped[group].append(entry(change))
+    return grouped, len(maintenance), best
 
 
 def exact_version(previous, exact):
@@ -211,18 +229,31 @@ def covers(old, new):
     return True
 
 
+def merge_curated(text, grouped):
+    merged = {name: [] for name in ORDER}
+    seen = set()
+    for group, item in curated_entries(text):
+        if item not in seen:
+            merged[group].append(item)
+            seen.add(item)
+    for name in ORDER:
+        for item in grouped[name]:
+            if item not in seen:
+                merged[name].append(item)
+                seen.add(item)
+    return merged
+
+
+def planned_section(text, version, date, grouped, maintenance):
+    return render(merge_curated(text, grouped), maintenance, version, date)
+
+
 def write_section(path, version, date, grouped, maintenance):
     target = pathlib.Path(path)
     text = target.read_text() if target.exists() else '# Changelog\n'
     if git('tag', '--list', f'v{version}').strip():
         raise SystemExit(f'v{version} is already tagged')
-    merged = {name: list(grouped[name]) for name in ORDER}
-    seen = {item for name in ORDER for item in merged[name]}
-    for group, item in curated_entries(text):
-        if item not in seen:
-            merged[group].append(item)
-            seen.add(item)
-    section = render(merged, maintenance, version, date)
+    section = planned_section(text, version, date, grouped, maintenance)
     matches = [item for item in sections(text) if item['version'] == version]
     if matches:
         for extra in reversed(matches[1:]):
@@ -289,7 +320,12 @@ def main(argv=None):
         changed = write_section(args.write, version, args.date, grouped, maintenance)
         print('written' if changed else 'unchanged')
         return 0
-    print(render(grouped, maintenance, version, args.date), end='')
+    if version:
+        path = pathlib.Path(args.file)
+        text = path.read_text() if path.exists() else ''
+        print(planned_section(text, version, args.date, grouped, maintenance), end='')
+    else:
+        print(render(grouped, maintenance), end='')
     return 0
 
 

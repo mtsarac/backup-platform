@@ -100,7 +100,10 @@ def plan(args):
     previous = module.previous_tag(sha)
     grouped, maintenance, best = module.collect(previous or '', sha)
     version, reason = module.plan_version(previous, args.bump, best, args.next_version)
-    section = module.render(grouped, maintenance, version, args.date or datetime.date.today().isoformat())
+    date = args.date or datetime.date.today().isoformat()
+    path = pathlib.Path('CHANGELOG.md')
+    text = path.read_text() if path.exists() else ''
+    section = module.planned_section(text, version, date, grouped, maintenance)
     print(f'previous-tag: {previous or "none"}')
     print(f'version: {version}')
     print(f'reason: {reason}')
