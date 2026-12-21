@@ -330,6 +330,14 @@ public static class SecurityServiceCollectionExtensions
         services.AddHostedService<BackupPlatform.Api.Storage.StorageAreaCatalogRefreshService>();
         services.TryAddSingleton(provider =>
         {
+            var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Monitoring");
+            var options = configuration.Get<BackupPlatform.Api.Monitoring.MonitoringOptions>() ?? new BackupPlatform.Api.Monitoring.MonitoringOptions();
+            options.ThrowIfInvalid();
+            return options;
+        });
+        services.AddScoped<BackupPlatform.Api.Monitoring.SystemStatusService>();
+        services.TryAddSingleton(provider =>
+        {
             var configuration = provider.GetRequiredService<IConfiguration>().GetSection("Storage:Move");
             var options = configuration.Get<BackupPlatform.Api.Storage.WorkspaceMoveOptions>() ?? new BackupPlatform.Api.Storage.WorkspaceMoveOptions();
             options.ThrowIfInvalid();

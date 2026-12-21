@@ -4538,6 +4538,25 @@
         }
       }
     },
+    "/api/platform/system-status": {
+      "get": {
+        "tags": [
+          "PlatformSystemStatusEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -22878,6 +22897,135 @@
           "Superseded"
         ]
       },
+      "SystemStatusAgentSection": {
+        "required": [
+          "silent",
+          "silentThresholdMinutes"
+        ],
+        "type": "object",
+        "properties": {
+          "silent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "silentThresholdMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SystemStatusArea": {
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "sharedVolume",
+          "state",
+          "capacity"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sharedVolume": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/SystemStatusAreaCapacity"
+          }
+        }
+      },
+      "SystemStatusAreaCapacity": {
+        "required": [
+          "totalBytes",
+          "usedBytes",
+          "freeBytes",
+          "allocatableBytes",
+          "reservedFreeBytes",
+          "available",
+          "unavailableReason"
+        ],
+        "type": "object",
+        "properties": {
+          "totalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "usedBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "freeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "allocatableBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reservedFreeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SystemStatusResponse": {
+        "required": [
+          "generatedAt",
+          "areas",
+          "agents",
+          "failedRunsLast24Hours"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemStatusArea"
+            }
+          },
+          "agents": {
+            "$ref": "#/components/schemas/SystemStatusAgentSection"
+          },
+          "failedRunsLast24Hours": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "TaskStorageCatalogRecord": {
         "required": [
           "fileId",
@@ -24038,6 +24186,9 @@
     },
     {
       "name": "PlatformStorageAreaEndpoints"
+    },
+    {
+      "name": "PlatformSystemStatusEndpoints"
     },
     {
       "name": "LocalDiskEndpoints"

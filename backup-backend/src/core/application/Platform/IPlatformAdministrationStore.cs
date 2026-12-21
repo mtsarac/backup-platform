@@ -51,6 +51,7 @@ public sealed record PlatformChange<T>(PlatformChangeOutcome Outcome, T? Value =
 public interface IPlatformAdministrationStore
 {
     Task<PlatformCounts> GetCountsAsync(DateTimeOffset now, CancellationToken cancellationToken);
+    Task<long> CountFailedRunsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
     Task<PagedResult<PlatformTenantItem>> ListTenantsAsync(ListQuery query, PlatformTenantFilter filter, CancellationToken cancellationToken);
     Task<PlatformTenantDetail?> GetTenantAsync(TenantId tenantId, CancellationToken cancellationToken);

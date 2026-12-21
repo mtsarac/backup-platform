@@ -67,6 +67,7 @@ if (!isBootstrap && !isDocumentGeneration)
     await DatabaseRuntimeRolePosture.ValidateAsync(PlatformConnectionString.ResolveRuntime(app.Configuration));
 _ = app.Services.GetRequiredService<BackupPlatform.Notifications.NotificationOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Agents.Connectivity.AgentConnectivityOptions>();
+_ = app.Services.GetRequiredService<BackupPlatform.Api.Monitoring.MonitoringOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupExecutionOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupSchedulingOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Restores.RestoreExecutionOptions>();
@@ -100,6 +101,7 @@ app.MapDemoRequestEndpoints();
 app.MapManagedServicePlatformEndpoints();
 app.MapQuotaEndpoints();
 app.MapPlatformStorageAreaEndpoints();
+app.MapPlatformSystemStatusEndpoints();
 app.MapStorageConnectionEndpoints();
 app.MapLocalDiskEndpoints();
 app.MapNotificationEndpoints();

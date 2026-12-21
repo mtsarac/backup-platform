@@ -5,6 +5,7 @@ public sealed class PlatformAdministrationOpenApiContractTests
     public static TheoryData<string, string, string> FrontendOperations => new()
     {
         { "/api/platform/summary", "get", "200" },
+        { "/api/platform/system-status", "get", "200" },
         { "/api/platform/tenants", "get", "200" },
         { "/api/platform/tenants", "post", "201" },
         { "/api/platform/tenants/{tenantId}", "get", "200" },
