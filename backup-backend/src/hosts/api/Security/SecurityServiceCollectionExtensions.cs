@@ -347,6 +347,8 @@ public static class SecurityServiceCollectionExtensions
         services.TryAddSingleton<BackupPlatform.Application.Storage.IWorkspaceOperationGate>(provider =>
             provider.GetRequiredService<BackupPlatform.Api.Storage.WorkspaceOperationGate>());
         services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.WorkspaceOperationGate>());
+        services.AddScoped<BackupPlatform.Api.Storage.WorkspaceMoveEngine>();
+        services.AddHostedService<BackupPlatform.Api.Storage.WorkspaceMoveWorker>();
         services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAdministrationService>();
         services.TryAddSingleton(provider =>
         {

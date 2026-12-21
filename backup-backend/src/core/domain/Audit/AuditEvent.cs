@@ -114,6 +114,14 @@ public static class AuditActions
     public const string StorageAreaEnabled = "storage_area.enabled";
     public const string StorageAreaDeleted = "storage_area.deleted";
 
+    public const string StorageMoveRequested = "storage_move.requested";
+    public const string StorageMoveStarted = "storage_move.started";
+    public const string StorageMoveFailed = "storage_move.failed";
+    public const string StorageMoveCompleted = "storage_move.completed";
+    public const string StorageMoveCommitted = "storage_move.committed";
+    public const string StorageMoveCleanupFailed = "storage_move.cleanup_failed";
+    public const string StorageMoveCleanupRetried = "storage_move.cleanup_retried";
+
 }
 
 public sealed class AuditEvent

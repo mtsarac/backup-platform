@@ -74,6 +74,8 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Storage/StorageCapacityPeriodicProbeWorker.cs",
         "hosts/api/Storage/StorageConnectionTestWorker.cs",
         "hosts/api/Storage/WorkspaceOperationGate.cs",
+        "hosts/api/Storage/WorkspaceMoveEngine.cs",
+        "hosts/api/Storage/WorkspaceMoveWorker.cs",
     ];
 
     private static readonly string[] CompanionAllowed =

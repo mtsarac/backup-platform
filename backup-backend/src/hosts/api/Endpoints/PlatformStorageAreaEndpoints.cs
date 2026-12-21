@@ -133,10 +133,12 @@ public static class PlatformStorageAreaEndpoints
             StorageAreaOutcome.RootTaken => "root_taken",
             StorageAreaOutcome.MountMismatch => "mount_mismatch",
             StorageAreaOutcome.AreaHasWorkspaces => "area_has_workspaces",
+            StorageAreaOutcome.AreaHasPendingMove => "area_has_pending_move",
             _ => "invalid_request"
         };
         var body = new { error, field = change.Field };
         return change.Outcome is StorageAreaOutcome.NameTaken or StorageAreaOutcome.RootTaken or StorageAreaOutcome.AreaHasWorkspaces
+            or StorageAreaOutcome.AreaHasPendingMove
             ? Results.Conflict(body)
             : Results.BadRequest(body);
     }

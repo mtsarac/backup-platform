@@ -117,6 +117,7 @@ public class PlatformDbContext : DbContext
     public DbSet<WorkspaceStorageBinding> WorkspaceStorageBindings => Set<WorkspaceStorageBinding>();
     public DbSet<WorkspaceFence> WorkspaceFences => Set<WorkspaceFence>();
     public DbSet<WorkspaceMountAccess> WorkspaceMountAccesses => Set<WorkspaceMountAccess>();
+    public DbSet<WorkspaceMove> WorkspaceMoves => Set<WorkspaceMove>();
     public DbSet<StorageCapacitySnapshot> StorageCapacitySnapshots => Set<StorageCapacitySnapshot>();
     public DbSet<StorageCapacityTask> StorageCapacityTasks => Set<StorageCapacityTask>();
     public DbSet<GoogleDriveOAuthState> GoogleDriveOAuthStates => Set<GoogleDriveOAuthState>();

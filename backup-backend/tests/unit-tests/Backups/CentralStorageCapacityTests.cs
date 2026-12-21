@@ -286,6 +286,46 @@ public sealed class CentralStorageCapacityTests : IDisposable
         Assert.Equal(Path.Combine(areaRoot, "tenants", "scope"), Assert.Single(probed));
     }
 
+    [Fact]
+    public void AMoveReservationCompetesWithUploadsOnItsVolumeAndTracksProgress()
+    {
+        var first = Subdirectory("move-first");
+        var second = Subdirectory("move-second");
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ => (1000, 0, 500),
+            areas: Areas(new CentralAreaRoot(firstId.ToString("D"), first, 100), new CentralAreaRoot(secondId.ToString("D"), second, 100)));
+        var move = Guid.NewGuid();
+
+        Assert.True(client.TryReserveMove(move, firstId, 200));
+        Assert.Equal(100, Assert.Single(client.ProbeVolumes()).AllocatableBytes);
+        Assert.Equal(CentralSpaceDecision.InsufficientSpace, client.TryReserveUpload(Provider(second), 101, out _));
+        Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(second), 100, out var upload));
+        upload!.Dispose();
+
+        Assert.True(client.ReduceMoveReservation(move, 100));
+        Assert.Equal(200, Assert.Single(client.ProbeVolumes()).AllocatableBytes);
+
+        client.ReleaseMoveReservation(move);
+        Assert.Equal(300, Assert.Single(client.ProbeVolumes()).AllocatableBytes);
+    }
+
+    [Fact]
+    public void AMoveOnOneVolumeDoesNotConsumeAnotherVolumesBudget()
+    {
+        var first = Subdirectory("move-volume-a");
+        var second = Subdirectory("move-volume-b");
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var client = new CentralStorageCapacityClient(Options(), queryCapacity: _ => (1000, 0, 500),
+            areas: Areas(new CentralAreaRoot(firstId.ToString("D"), first, 100), new CentralAreaRoot(secondId.ToString("D"), second, 100)),
+            volumeIdentity: root => root == first ? "volume-a" : "volume-b");
+
+        Assert.True(client.TryReserveMove(Guid.NewGuid(), firstId, 400));
+        Assert.Equal(CentralSpaceDecision.Accepted, client.TryReserveUpload(Provider(second), 400, out var upload));
+        upload!.Dispose();
+    }
+
     private sealed class FixedStorages(IStorageProvider provider) : IBackupStorageResolver
     {
         public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget) =>
