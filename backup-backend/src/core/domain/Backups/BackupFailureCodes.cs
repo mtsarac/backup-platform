@@ -61,13 +61,14 @@ public static class BackupFailureCodes
         [ServerTlsUnavailable] = false,
         [AgentNotConfigured] = false,
         [StagingInvalid] = false,
-        [SnapshotFailed] = true,
-        [ChainAnchorMissing] = false
+        [SnapshotFailed] = true
     };
 
     public static IReadOnlyCollection<string> AgentReportable => AgentReported.Keys;
 
     public static bool IsAgentReportable(string? code) => code is not null && AgentReported.ContainsKey(code);
+
+    public static bool IsPlatformGenerated(string? code) => code is ChainAnchorMissing;
 
     public static bool IsRetryable(string? code) => code switch
     {

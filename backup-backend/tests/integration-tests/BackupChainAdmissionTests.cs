@@ -28,7 +28,7 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
         var harness = new BackupStoreHarness(fixture);
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
-        var job = await AddJobAsync(harness, agent, database);
+        var job = await AddJobAsync(harness, agent, database, copyOnly: false, chain: true);
 
         var result = await store.StartRunAsync(job.TenantId, job.Id, "system-database", T0, default);
 
@@ -43,7 +43,7 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
         await SeedDiscoveryAsync(agent, "SnapshotDb", "database-snapshot");
-        var job = await AddJobAsync(harness, agent, "SnapshotDb");
+        var job = await AddJobAsync(harness, agent, "SnapshotDb", copyOnly: false, chain: true);
 
         var result = await store.StartRunAsync(job.TenantId, job.Id, "snapshot", T0, default);
 
@@ -118,7 +118,7 @@ public sealed class BackupChainAdmissionTests(PostgreSqlFixture fixture) : IClas
 
         var result = await store.StartRunAsync(job.TenantId, job.Id, "capability", T0, default);
 
-        Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.AgentBackupTypeUnsupported), (result.Outcome, result.DenialCode));
+        Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.AgentEngineUnsupported), (result.Outcome, result.DenialCode));
     }
 
     [Fact]

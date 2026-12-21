@@ -12,6 +12,7 @@ The format is based on Keep a Changelog.
 - recovery: split the kit's shares with the vetted SecretSharingDotNet library in a versioned `BPSHARE2:` format
 - recovery: old `BPSHARE1:` share files are refused explicitly; the kit reset is procedural, with no migration or old reader
 - recovery: keep the matching old kit and `bp-recovery` executable for a retained artifact until it is retired, and get owner approval before resetting retained data
+- backup: run admission refuses a system database or snapshot on a chain plan, a copy-only chain plan, a second chain-enabled job on one database, a missing agent backup capability, and a typed manual run without a chain; a manual run accepts a backup type
 
 ### Added
 - platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set

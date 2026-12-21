@@ -13,16 +13,17 @@ public sealed class BackupRunAdmissionTests
     [InlineData("model", BackupAdmissionDenialCodes.SystemDatabaseModel)]
     public void A_system_database_is_refused_with_its_own_reason(string database, string code)
     {
-        var decision = BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = database });
+        var decision = BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = database, PlanEnablesChain = true });
         Assert.Equal((BackupRunAdmissionOutcome.Refused, code), (decision.Outcome, decision.Code));
     }
 
     [Fact]
     public void A_database_snapshot_is_refused_with_its_own_reason()
     {
-        var decision = BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = "Database_snapshot", IsSnapshot = true });
+        var decision = BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = "Database_snapshot", IsSnapshot = true, PlanEnablesChain = true });
         Assert.Equal((BackupRunAdmissionOutcome.Refused, BackupAdmissionDenialCodes.DatabaseSnapshot), (decision.Outcome, decision.Code));
-        Assert.True(BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = "Database_snapshot" }).IsAdmitted);
+        Assert.True(BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = "Database_snapshot", PlanEnablesChain = true }).IsAdmitted);
+        Assert.True(BackupRunAdmission.DecideForManualRun(Facts() with { SourceDatabase = "master" }).IsAdmitted);
     }
 
     [Fact]
@@ -71,7 +72,7 @@ public sealed class BackupRunAdmissionTests
     [Fact]
     public void A_run_is_refused_when_the_agent_does_not_report_the_capability()
     {
-        var decision = BackupRunAdmission.DecideForManualRun(Facts() with { AgentSupportsType = false });
+        var decision = BackupRunAdmission.DecideForManualRun(Facts() with { BackupType = BackupTypes.Differential, AgentSupportsType = false });
         Assert.Equal((BackupRunAdmissionOutcome.Refused, BackupAdmissionDenialCodes.AgentBackupTypeUnsupported), (decision.Outcome, decision.Code));
     }
 

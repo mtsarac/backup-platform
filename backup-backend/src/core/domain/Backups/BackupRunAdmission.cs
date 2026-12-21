@@ -65,14 +65,14 @@ public static class BackupRunAdmission
             return scheduled ? BackupRunAdmissionDecision.NoChainSkipped() : BackupRunAdmissionDecision.Refused(BackupAdmissionDenialCodes.ChainRequired);
         if (facts.BackupType == BackupTypes.TransactionLog && RecoveryRefusal(facts.AnchorRecoveryModel) is { } recovery)
             return BackupRunAdmissionDecision.Refused(recovery);
-        if (!facts.AgentSupportsType) return BackupRunAdmissionDecision.Refused(BackupAdmissionDenialCodes.AgentBackupTypeUnsupported);
+        if (facts.BackupType != BackupTypes.Full && !facts.AgentSupportsType) return BackupRunAdmissionDecision.Refused(BackupAdmissionDenialCodes.AgentBackupTypeUnsupported);
         if (facts.PlanEnablesChain && facts.AnotherChainJob) return BackupRunAdmissionDecision.Refused(BackupAdmissionDenialCodes.ChainJobExists);
         return BackupRunAdmissionDecision.Admitted;
     }
 
     private static string? SourceDatabaseRefusal(BackupRunAdmissionFacts facts)
     {
-        if (facts.Engine != DatabaseEngines.MsSql) return null;
+        if (facts.Engine != DatabaseEngines.MsSql || (facts.BackupType == BackupTypes.Full && !facts.PlanEnablesChain)) return null;
         var name = facts.SourceDatabase.Trim();
         if (name.Equals("master", StringComparison.OrdinalIgnoreCase)) return BackupAdmissionDenialCodes.SystemDatabaseMaster;
         if (name.Equals("tempdb", StringComparison.OrdinalIgnoreCase)) return BackupAdmissionDenialCodes.SystemDatabaseTempdb;

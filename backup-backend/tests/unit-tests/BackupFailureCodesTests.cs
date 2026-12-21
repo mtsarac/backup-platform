@@ -35,8 +35,7 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.StorageHostKeyMismatch,
         BackupFailureCodes.ServerCertificateUntrusted,
         BackupFailureCodes.ServerTlsUnavailable,
-        BackupFailureCodes.AgentNotConfigured,
-        BackupFailureCodes.ChainAnchorMissing
+        BackupFailureCodes.AgentNotConfigured
     ];
 
     public static TheoryData<string> RetryableAgentCodes => new(Retryable);
@@ -47,7 +46,7 @@ public sealed class BackupFailureCodesTests
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
         "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
-        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured", "ChainAnchorMissing"
+        "ServerCertificateUntrusted", "ServerTlsUnavailable", "AgentNotConfigured"
     ];
 
     private static IEnumerable<string> AllDeclaredCodes() => typeof(BackupFailureCodes)
@@ -66,7 +65,7 @@ public sealed class BackupFailureCodesTests
     [Fact]
     public void EveryDeclaredCodeIsClassifiedInTheRetryableOrNonRetryableTable()
     {
-        var classified = Retryable.Concat(NonRetryable).Concat([BackupFailureCodes.Cancelled, BackupFailureCodes.AgentLost, BackupFailureCodes.ScheduleGraceExpired]);
+        var classified = Retryable.Concat(NonRetryable).Concat([BackupFailureCodes.Cancelled, BackupFailureCodes.AgentLost, BackupFailureCodes.ScheduleGraceExpired, BackupFailureCodes.ChainAnchorMissing]);
         Assert.Equal(AllDeclaredCodes().Order(StringComparer.Ordinal), classified.Order(StringComparer.Ordinal));
     }
 
@@ -82,6 +81,15 @@ public sealed class BackupFailureCodesTests
     {
         Assert.False(BackupFailureCodes.IsAgentReportable(BackupFailureCodes.ScheduleGraceExpired));
         Assert.False(BackupFailureCodes.IsRetryable(BackupFailureCodes.ScheduleGraceExpired));
+    }
+
+    [Fact]
+    public void APlatformGeneratedChainFailureIsValidButNeverAgentReportableOrRetryable()
+    {
+        Assert.True(BackupFailureCodes.IsPlatformGenerated(BackupFailureCodes.ChainAnchorMissing));
+        Assert.False(BackupFailureCodes.IsAgentReportable(BackupFailureCodes.ChainAnchorMissing));
+        Assert.False(BackupFailureCodes.IsRetryable(BackupFailureCodes.ChainAnchorMissing));
+        Assert.False(BackupFailureCodes.IsPlatformGenerated(BackupFailureCodes.SqlBackupFailed));
     }
 
     [Theory]
