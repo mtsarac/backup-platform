@@ -54,6 +54,14 @@ jobs:
           python3 scripts/integration/test-agent-update.py
           python3 scripts/integration/test-upgrade-from-release.py
           python3 scripts/e2e/test_lab_record.py
+          bash .github/scripts/test-generate-changelog.sh
+          bash .github/scripts/test-cut-release.sh
+          shellcheck .github/scripts/test-generate-changelog.sh .github/scripts/test-cut-release.sh
+      - name: Workflow lint
+        working-directory: .
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint .github/workflows/*.yml
       - name: No code comments
         working-directory: .
         run: |
@@ -162,7 +170,7 @@ jobs:
         working-directory: e2e
       - name: Typecheck
         working-directory: e2e
-        run: ../backup-frontend/node_modules/.bin/tsc --noEmit --skipLibCheck --target esnext --module esnext --moduleResolution bundler --types bun *.ts tests/*/*.ts tests/*.ts
+        run: ../backup-frontend/node_modules/.bin/tsc --noEmit --skipLibCheck --target esnext --module esnext --moduleResolution bundler --types bun ./*.ts tests/*/*.ts tests/*.ts
       - name: Lint
         working-directory: e2e
         run: ../backup-frontend/node_modules/.bin/oxlint .
