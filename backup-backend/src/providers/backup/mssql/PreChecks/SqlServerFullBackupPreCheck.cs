@@ -41,6 +41,7 @@ public static class SqlServerPreCheckReasons
     public const string DatabaseTdeEnabled = "database-tde-enabled";
     public const string RecoveryModelKnown = "recovery-model-known";
     public const string RecoveryModelUnknown = "recovery-model-unknown";
+    public const string RecoveryModelSimple = "recovery-model-simple";
     public const string PermissionGranted = "backup-permission-granted";
     public const string PermissionDenied = "backup-permission-denied";
     public const string PermissionUnknown = "backup-permission-unknown";
@@ -142,8 +143,8 @@ internal static class SqlServerFullBackupPreCheck
 
         items.Add(Passed(BackupPreCheckIds.DatabaseExists, SqlServerPreCheckReasons.Ok, "The database exists."));
         items.Add(CheckState(database));
-        items.Add(CheckRecoveryModel(database));
-        items.Add(FromCapability(BackupPreCheckIds.BackupCapability, SqlServerCapabilityIds.FullBackup, capabilities));
+        items.Add(CheckRecoveryModel(database, request.BackupType));
+        items.Add(FromCapability(BackupPreCheckIds.BackupCapability, BackupCapabilityId(request.BackupType), capabilities));
         items.Add(database.State == SqlServerDatabaseState.Online
             ? CheckPermission(facts.Permission)
             : Skipped(BackupPreCheckIds.BackupPermission));
@@ -228,11 +229,28 @@ internal static class SqlServerFullBackupPreCheck
         }
     }
 
-    private static BackupPreCheckItem CheckRecoveryModel(SqlServerDatabaseInfo database) =>
-        database.RecoveryModel == SqlServerRecoveryModel.Unknown
+    private static DatabaseCapabilityId BackupCapabilityId(DatabaseBackupType backupType) =>
+        backupType == DatabaseBackupType.TransactionLog ? SqlServerCapabilityIds.LogBackup : SqlServerCapabilityIds.FullBackup;
+
+    private static BackupPreCheckItem CheckRecoveryModel(SqlServerDatabaseInfo database, DatabaseBackupType backupType)
+    {
+        if (backupType == DatabaseBackupType.TransactionLog)
+        {
+            return database.RecoveryModel switch
+            {
+                SqlServerRecoveryModel.Simple => Failed(RecoveryModelCheckId, SqlServerPreCheckReasons.RecoveryModelSimple,
+                    "Transaction log backups need the FULL or BULK_LOGGED recovery model. The database is in SIMPLE recovery."),
+                SqlServerRecoveryModel.Unknown => Failed(RecoveryModelCheckId, SqlServerPreCheckReasons.RecoveryModelUnknown,
+                    "The recovery model could not be read, so a transaction log backup is refused. A connected server can report it."),
+                _ => Passed(RecoveryModelCheckId, SqlServerPreCheckReasons.RecoveryModelKnown, "The recovery model allows transaction log backups.")
+            };
+        }
+
+        return database.RecoveryModel == SqlServerRecoveryModel.Unknown
             ? new(RecoveryModelCheckId, BackupPreCheckStatus.Warning, SqlServerPreCheckReasons.RecoveryModelUnknown,
                 "The recovery model could not be read; transaction log backup decisions need it.")
             : Passed(RecoveryModelCheckId, SqlServerPreCheckReasons.RecoveryModelKnown, "The recovery model is known.");
+    }
 
     private static BackupPreCheckItem CheckPermission(SqlServerBackupPermission permission) => permission switch
     {

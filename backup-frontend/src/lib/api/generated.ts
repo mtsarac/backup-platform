@@ -13283,6 +13283,9 @@ export interface components {
             replication?: null | components["schemas"]["BackupReplicationView"];
             encryption?: null | components["schemas"]["ArtifactEncryptionView"];
             sourcePaths?: null | string[];
+            /** Format: date-time */
+            lastValidRestoreTime?: null | string;
+            hasBulkLoggedData?: null | boolean;
         };
         BackupAttemptView: {
             /** Format: uuid */

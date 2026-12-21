@@ -14,7 +14,7 @@ internal sealed partial class DatabaseBackupExecution
             _preCheck = await provider.PreCheckFullBackupAsync(
                 _request.Connection,
                 _request.Credential,
-                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging) { Files = _request.Options.Files },
+                new FullBackupPreCheckRequest(_request.DatabaseName, staging: _request.Staging) { Files = _request.Options.Files, BackupType = _request.BackupType },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException and not StageFailedException)

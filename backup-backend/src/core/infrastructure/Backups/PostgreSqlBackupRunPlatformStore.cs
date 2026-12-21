@@ -400,6 +400,26 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         if (run.Configuration.Files is not null || run.Configuration.Engine != DatabaseEngines.MsSql) return;
         var artifact = context.ChangeTracker.Entries<BackupArtifact>().Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity).SingleOrDefault();
         if (artifact?.ChainMetadata is not { } metadata || metadata.IsCopyOnly) return;
+        if (metadata.BackupType == BackupTypes.TransactionLog)
+        {
+            var active = await ActiveChainAsync(context, run, metadata.DatabaseName, cancellationToken);
+            if (active is null) return;
+            var members = await context.BackupArtifacts.AsNoTracking()
+                .Where(item => item.TenantId == run.TenantId && item.ChainId == active.Id)
+                .ToListAsync(cancellationToken);
+            var latest = members.Where(item => item.LastLsn is not null)
+                .OrderByDescending(item => item.LastLsn).ThenByDescending(item => item.BackupFinishedAt).FirstOrDefault();
+            var fork = latest?.RecoveryForkId ?? metadata.RecoveryForkId;
+            if (fork is null) return;
+            var coveredThrough = members.Select(item => item.LastLsn ?? 0).DefaultIfEmpty(0).Max();
+            var admission = active.AdmitLog(metadata, new BackupChainPosition(active.DatabaseFamilyId, fork.Value, coveredThrough));
+            if (admission.Outcome is BackupChainAdmissionOutcome.Accepted or BackupChainAdmissionOutcome.Replay)
+            {
+                artifact.AttachToChain(active.Id);
+            }
+
+            return;
+        }
         if (metadata.BackupType == BackupTypes.Differential)
         {
             var active = await ActiveChainAsync(context, run, metadata.DatabaseName, cancellationToken);

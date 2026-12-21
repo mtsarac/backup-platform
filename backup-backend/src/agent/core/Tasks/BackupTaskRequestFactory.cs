@@ -211,6 +211,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
     {
         DatabaseBackupTypeNames.Full => DatabaseBackupType.Full,
         DatabaseBackupTypeNames.Differential => DatabaseBackupType.Differential,
+        DatabaseBackupTypeNames.TransactionLog => DatabaseBackupType.TransactionLog,
         _ => throw new ArgumentException("The backup type is unsupported.")
     };
 }
