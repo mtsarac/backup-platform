@@ -1,9 +1,17 @@
 using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -22,11 +30,11 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
     }
 
     private static async Task<(PostgreSqlFixture Fixture, AgentWorld World, BrowserSession Admin)> IsolatedWorldAsync(
-        MutableClock clock, IReadOnlyDictionary<string, string?>? configuration = null)
+        MutableClock clock, IReadOnlyDictionary<string, string?>? configuration = null, Action<IServiceCollection>? configureServices = null)
     {
         var isolated = new PostgreSqlFixture();
         await isolated.InitializeAsync();
-        var world = await AgentWorld.CreateAsync(isolated, clock: clock, configuration: configuration);
+        var world = await AgentWorld.CreateAsync(isolated, clock: clock, configuration: configuration, configureServices: configureServices);
         return (isolated, world, await PlatformAdminAsync(world));
     }
 
@@ -162,6 +170,203 @@ public sealed class PlatformSystemStatusIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(summary, (await StatusAsync(admin)).GetProperty("failedRunsLast24Hours").GetInt64());
     }
 
+    [Fact]
+    public async Task No_public_https_endpoint_produces_no_certificate_line()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture);
+        var admin = await PlatformAdminAsync(world);
+        Assert.Equal(0, (await StatusAsync(admin)).GetProperty("certificates").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_closed_public_https_port_is_unreachable()
+    {
+        var clock = new MutableClock();
+        var port = FreePort();
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock, new Dictionary<string, string?>
+        {
+            ["Monitoring:PublicHttps:Endpoint"] = $"https://127.0.0.1:{port}",
+            ["Monitoring:PublicHttps:TimeoutSeconds"] = "2"
+        });
+        await using var _ = isolated;
+        await using var __ = world;
+        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
+        Assert.Equal(PublicHttpsCertificateStates.Unreachable, entry.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task A_silent_public_https_endpoint_times_out_as_unreachable()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var clock = new MutableClock();
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock, new Dictionary<string, string?>
+        {
+            ["Monitoring:PublicHttps:Endpoint"] = $"https://127.0.0.1:{port}",
+            ["Monitoring:PublicHttps:TimeoutSeconds"] = "1"
+        });
+        await using var _ = isolated;
+        await using var __ = world;
+        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
+        Assert.Equal(PublicHttpsCertificateStates.Unreachable, entry.GetProperty("state").GetString());
+        Assert.Equal(PublicHttpsCertificateObserver.TimeoutDetail, entry.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task A_certificate_that_fails_ordinary_validation_is_unreachable()
+    {
+        using var certificate = SelfSignedCertificate(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        await using var server = TlsTestServer.Start(certificate);
+        var (isolated, world, admin) = await IsolatedWorldAsync(new MutableClock(), new Dictionary<string, string?>
+        {
+            ["Monitoring:PublicHttps:Endpoint"] = $"https://127.0.0.1:{server.Port}",
+            ["Monitoring:PublicHttps:TimeoutSeconds"] = "5"
+        });
+        await using var _ = isolated;
+        await using var __ = world;
+        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
+        Assert.Equal(PublicHttpsCertificateStates.Unreachable, entry.GetProperty("state").GetString());
+        Assert.Equal(PublicHttpsCertificateObserver.ValidationFailedDetail, entry.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task An_expired_certificate_is_reported_as_expired()
+    {
+        using var certificate = SelfSignedCertificate(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        await using var server = TlsTestServer.Start(certificate);
+        var clock = new MutableClock();
+        clock.Advance(TimeSpan.FromDays(40));
+        var (isolated, world, admin) = await IsolatedWorldAsync(clock, new Dictionary<string, string?>
+        {
+            ["Monitoring:PublicHttps:Endpoint"] = $"https://127.0.0.1:{server.Port}",
+            ["Monitoring:PublicHttps:TimeoutSeconds"] = "5"
+        });
+        await using var _ = isolated;
+        await using var __ = world;
+        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
+        Assert.Equal(PublicHttpsCertificateStates.Expired, entry.GetProperty("state").GetString());
+        Assert.NotEqual(JsonValueKind.Null, entry.GetProperty("expiresAt").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(PublicHttpsCertificateStates.Valid)]
+    [InlineData(PublicHttpsCertificateStates.Expiring)]
+    [InlineData(PublicHttpsCertificateStates.Expired)]
+    [InlineData(PublicHttpsCertificateStates.Unreachable)]
+    [InlineData(PublicHttpsCertificateStates.Unknown)]
+    public async Task Every_public_https_state_appears_as_its_own_certificate_line(string state)
+    {
+        var (isolated, world, admin) = await IsolatedWorldAsync(new MutableClock(), new Dictionary<string, string?>
+        {
+            ["Monitoring:PublicHttps:Endpoint"] = "https://public.example.com"
+        }, services =>
+        {
+            services.RemoveAll<IPublicHttpsCertificateObserver>();
+            services.AddSingleton<IPublicHttpsCertificateObserver>(new StubCertificateObserver(state));
+        });
+        await using var _ = isolated;
+        await using var __ = world;
+        var entry = Assert.Single((await StatusAsync(admin)).GetProperty("certificates").EnumerateArray());
+        Assert.Equal(PublicHttpsCertificateObserver.Source, entry.GetProperty("source").GetString());
+        Assert.Equal(state, entry.GetProperty("state").GetString());
+        Assert.Equal(14, entry.GetProperty("warningDays").GetInt32());
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static X509Certificate2 SelfSignedCertificate(DateTimeOffset notBefore, DateTimeOffset notAfter)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("localhost");
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        return request.CreateSelfSigned(notBefore, notAfter);
+    }
+
+    private sealed class StubCertificateObserver(string state) : IPublicHttpsCertificateObserver
+    {
+        public Task<SystemStatusCertificate> ObserveAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new SystemStatusCertificate(PublicHttpsCertificateObserver.Source, state, "public.example.com", null, null, 14, null));
+    }
+
+    private sealed class TlsTestServer : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly X509Certificate2 _certificate;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _accept;
+
+        private TlsTestServer(TcpListener listener, X509Certificate2 certificate)
+        {
+            _listener = listener;
+            _certificate = certificate;
+            Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            _accept = AcceptAsync();
+        }
+
+        public int Port { get; }
+
+        public static TlsTestServer Start(X509Certificate2 certificate)
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return new TlsTestServer(listener, certificate);
+        }
+
+        private async Task AcceptAsync()
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                }
+                catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException or SocketException)
+                {
+                    return;
+                }
+                _ = HandleAsync(client);
+            }
+        }
+
+        private async Task HandleAsync(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    await using var tls = new SslStream(client.GetStream());
+                    await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = _certificate }, _stop.Token);
+                }
+                catch (Exception exception) when (exception is IOException or AuthenticationException or OperationCanceledException or ObjectDisposedException)
+                {
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            _listener.Stop();
+            try
+            {
+                await _accept;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            _stop.Dispose();
+        }
+    }
     private static string NewDirectory(string root, string name)
     {
         var path = Path.Combine(root, name);

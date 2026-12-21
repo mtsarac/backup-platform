@@ -14,12 +14,12 @@ public sealed class PlatformAlertService(
     ILogger<PlatformAlertService> logger)
 {
     private static readonly TimeSpan CapWindow = TimeSpan.FromHours(1);
-    private static readonly PlatformAlertKind[] CoveredKinds = [PlatformAlertKind.AreaCapacity, PlatformAlertKind.SilentAgents];
+    private static readonly PlatformAlertKind[] CoveredKinds = [PlatformAlertKind.AreaCapacity, PlatformAlertKind.SilentAgents, PlatformAlertKind.CertificateExpiry];
 
     public async Task<int> SweepAsync(CancellationToken cancellationToken)
     {
         var document = await status.CollectAsync(cancellationToken);
-        var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent);
+        var observations = PlatformAlertEvaluator.Evaluate(document.Areas, document.Agents.Silent, document.Certificates);
         var settings = await store.GetSettingsAsync(Defaults, cancellationToken);
         var now = time.GetUtcNow();
         var written = await store.InSessionAsync(async session =>

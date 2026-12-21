@@ -17,7 +17,7 @@ namespace BackupPlatform.IntegrationTests.Monitoring;
 
 internal sealed class FakeStatusSource : IPlatformStatusSnapshotSource
 {
-    public SystemStatusResponse Document { get; set; } = new(DateTimeOffset.UnixEpoch, [], new SystemStatusAgentSection(0, 15), 0, []);
+    public SystemStatusResponse Document { get; set; } = new(DateTimeOffset.UnixEpoch, [], new SystemStatusAgentSection(0, 15), [], 0, []);
 
     public Task<SystemStatusResponse> CollectAsync(CancellationToken cancellationToken) => Task.FromResult(Document);
 }
@@ -50,8 +50,11 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
         id ?? Guid.NewGuid(), $"area-{Guid.NewGuid():N}"[..12], true, false, state,
         new SystemStatusAreaCapacity(1000, 900, 100, 100, 0, state != StorageCapacityStatus.CapacityUnavailable, null));
 
-    public static SystemStatusResponse Snapshot(int silentAgents = 0, params SystemStatusArea[] areas) =>
-        new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), 0, []);
+    public static SystemStatusResponse Snapshot(int silentAgents = 0, IReadOnlyList<SystemStatusCertificate>? certificates = null, params SystemStatusArea[] areas) =>
+        new(DateTimeOffset.UnixEpoch, areas, new SystemStatusAgentSection(silentAgents, 15), certificates ?? [], 0, []);
+
+    public static SystemStatusCertificate Certificate(string state, DateTimeOffset? expiresAt = null, int? daysRemaining = null) => new(
+        PublicHttpsCertificateObserver.Source, state, "public.example.com", expiresAt, daysRemaining, 14, null);
 
     public async Task ConfigureSmtpAsync(int port)
     {

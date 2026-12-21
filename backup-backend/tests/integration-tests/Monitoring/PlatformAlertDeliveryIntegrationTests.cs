@@ -1,3 +1,4 @@
+using BackupPlatform.Api.Monitoring;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Storage;
@@ -195,6 +196,66 @@ public sealed class PlatformAlertDeliveryIntegrationTests
 
             Assert.Equal(0, await service.SweepAsync(default));
             Assert.Equal(2, smtp.Messages.Count);
+        });
+    }
+
+    [Fact]
+    public async Task No_public_https_certificate_raises_no_condition()
+    {
+        await WithWorldAsync(async world =>
+        {
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource { Document = PlatformAlertWorld.Snapshot() };
+            Assert.Equal(0, await world.Service(source).SweepAsync(default));
+            Assert.Empty(await world.ConditionsAsync());
+        });
+    }
+
+    [Fact]
+    public async Task An_expiring_public_https_certificate_raises_its_own_warning_without_a_message()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource
+            {
+                Document = PlatformAlertWorld.Snapshot(certificates: [PlatformAlertWorld.Certificate(PublicHttpsCertificateStates.Expiring, daysRemaining: 3)])
+            };
+
+            Assert.Equal(0, await world.Service(source).SweepAsync(default));
+            var condition = Assert.Single(await world.ConditionsAsync());
+            Assert.Equal(("certificate:public_https:expiry", PlatformAlertKind.CertificateExpiry), (condition.Key, condition.Kind));
+            Assert.Equal((PlatformAlertState.Active, NotificationSeverity.Warning), (condition.State, condition.Severity));
+            Assert.Empty(await world.DeliveriesAsync());
+            Assert.Empty(smtp.Messages);
+        });
+    }
+
+    [Fact]
+    public async Task An_expired_public_https_certificate_is_delivered_and_recovery_is_sent_when_it_becomes_valid()
+    {
+        await using var smtp = new TestSmtpServer();
+        await WithWorldAsync(async world =>
+        {
+            await world.ConfigureSmtpAsync(smtp.Port);
+            await world.AddPlatformAdminAsync("ops@example.com");
+            var source = new FakeStatusSource
+            {
+                Document = PlatformAlertWorld.Snapshot(certificates: [PlatformAlertWorld.Certificate(PublicHttpsCertificateStates.Expired, world.Clock.GetUtcNow().AddDays(-1), -1)])
+            };
+            var service = world.Service(source);
+
+            Assert.Equal(1, await service.SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-1", default));
+            Assert.Contains("Public HTTPS certificate has expired", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).Subject);
+
+            source.Document = PlatformAlertWorld.Snapshot(certificates: [PlatformAlertWorld.Certificate(PublicHttpsCertificateStates.Valid, world.Clock.GetUtcNow().AddDays(30), 30)]);
+            Assert.Equal(1, await service.SweepAsync(default));
+            Assert.Equal(1, await world.Processor().ProcessAsync("owner-2", default));
+            Assert.Equal(2, smtp.Messages.Count);
+            Assert.Contains("recovered", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[1]))).Subject);
         });
     }
 }
