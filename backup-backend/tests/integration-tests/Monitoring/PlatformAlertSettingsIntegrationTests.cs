@@ -97,6 +97,36 @@ public sealed class PlatformAlertSettingsIntegrationTests
         Assert.Equal(0, await context.PlatformAlertDeliveries.CountAsync());
     }
 
+    [Fact]
+    public async Task An_agent_silent_for_fifteen_minutes_raises_the_aggregate_alert()
+    {
+        var (isolated, world, _, admin) = await IsolatedWorldAsync();
+        await using var _ = isolated;
+        await using var __ = world;
+        var setup = await world.CreateTenantAsync();
+        var agent = await world.EnrollAsync(setup);
+        using (var heartbeat = await world.HeartbeatAsync(agent)) Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
+
+        world.Clock.Advance(TimeSpan.FromMinutes(14));
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PlatformAlertService>().SweepAsync(default);
+        }
+        using (var early = await admin.GetAsync(StatusPath))
+        {
+            Assert.Empty(AgentWorld.ReadJson(early).GetProperty("alerts").EnumerateArray());
+        }
+
+        world.Clock.Advance(TimeSpan.FromMinutes(1));
+        await using (var scope = world.Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PlatformAlertService>().SweepAsync(default);
+        }
+        using var response = await admin.GetAsync(StatusPath);
+        var alert = Assert.Single(AgentWorld.ReadJson(response).GetProperty("alerts").EnumerateArray());
+        Assert.Equal(("agents:silent", "Critical"), (alert.GetProperty("key").GetString(), alert.GetProperty("severity").GetString()));
+    }
+
     private static async Task<string> AreaKeyAsync(PostgreSqlFixture fixture)
     {
         await using var context = fixture.CreatePlatformContext();
