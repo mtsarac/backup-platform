@@ -3,7 +3,8 @@ namespace BackupPlatform.BackupProviders.Abstractions.Database;
 public enum DatabaseBackupType
 {
     Full = 1,
-    Differential
+    Differential,
+    TransactionLog
 }
 
 public enum BackupExecutionStage

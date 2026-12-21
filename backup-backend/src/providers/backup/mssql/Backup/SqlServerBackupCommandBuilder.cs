@@ -10,6 +10,8 @@ internal static class SqlServerBackupCommandBuilder
 
     public const string DifferentialBackupSetName = "BackupPlatform differential backup";
 
+    public const string LogBackupSetName = "BackupPlatform transaction log backup";
+
     public static string QuoteIdentifier(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -35,7 +37,7 @@ internal static class SqlServerBackupCommandBuilder
         AppliedFullBackupOptions applied,
         bool compressionCapabilitySupported,
         bool stats) =>
-        BuildBackup(databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, BackupSetName, copyOnly: applied.CopyOnly, differential: false);
+        BuildBackup("DATABASE", databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, BackupSetName, copyOnly: applied.CopyOnly, differential: false);
 
     public static string BuildDifferentialBackup(
         string databaseName,
@@ -43,9 +45,18 @@ internal static class SqlServerBackupCommandBuilder
         AppliedFullBackupOptions applied,
         bool compressionCapabilitySupported,
         bool stats) =>
-        BuildBackup(databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, DifferentialBackupSetName, copyOnly: false, differential: true);
+        BuildBackup("DATABASE", databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, DifferentialBackupSetName, copyOnly: false, differential: true);
+
+    public static string BuildLogBackup(
+        string databaseName,
+        DatabaseServerPath serverFilePath,
+        AppliedFullBackupOptions applied,
+        bool compressionCapabilitySupported,
+        bool stats) =>
+        BuildBackup("LOG", databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, LogBackupSetName, copyOnly: false, differential: false);
 
     private static string BuildBackup(
+        string target,
         string databaseName,
         DatabaseServerPath serverFilePath,
         AppliedFullBackupOptions applied,
@@ -84,7 +95,7 @@ internal static class SqlServerBackupCommandBuilder
             options.Add("STATS = 1");
         }
 
-        return $"BACKUP DATABASE {QuoteIdentifier(databaseName)} TO DISK = {QuoteStringLiteral(serverFilePath.Value)} WITH {string.Join(", ", options)};";
+        return $"BACKUP {target} {QuoteIdentifier(databaseName)} TO DISK = {QuoteStringLiteral(serverFilePath.Value)} WITH {string.Join(", ", options)};";
     }
 
     public static string BuildVerifyOnly(DatabaseServerPath serverFilePath, bool checksumApplied)

@@ -32,7 +32,7 @@ public sealed record BackupArtifactView(Guid Id, long SizeBytes, string SourceCh
     string State = "Available", DateTimeOffset? AcceptedAt = null, DateTimeOffset? RetentionExpiresAt = null, DateTimeOffset? RetentionPinnedAt = null, DateTimeOffset? DeleteAfter = null, string? DeleteReason = null,
     Guid? RunId = null, Guid? JobId = null, Guid? AttemptId = null, string? JobName = null, string? DatabaseName = null, string? AgentName = null, bool CancelDeleteAllowed = false, Guid? AgentId = null, string BackupType = "Full", BackupMetadataView? BackupMetadata = null,
     BackupReplicationView? Replication = null, ArtifactEncryptionView? Encryption = null,
-    IReadOnlyList<string>? SourcePaths = null);
+    IReadOnlyList<string>? SourcePaths = null, DateTimeOffset? LastValidRestoreTime = null, bool? HasBulkLoggedData = null);
 public sealed record ArtifactEncryptionView(string Format, string KeyId, int KeyVersion, IReadOnlyList<ArtifactRecipientView> Recipients);
 public sealed record ArtifactRecipientView(string Type, string KeyId, int KeyVersion);
 public sealed record BackupReplicaView(Guid Id, string StorageProvider, string StorageTarget, string Key, long SizeBytes, string Checksum, string ChecksumAlgorithm, string VerificationState, string VerificationMethod, DateTimeOffset CreatedAt, DateTimeOffset? VerifiedAt,
@@ -352,7 +352,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
             BackupMetadata: BackupMetadataProjection.Read(artifact.SourceMetadataJson, artifact.AppliedOptionsJson),
             Replication: snapshot is null ? null : ToView(BackupReplicationEvaluator.ForArtifact(snapshot, artifact.Replicas)),
             Encryption: ToEncryptionView(artifact),
-            SourcePaths: snapshot?.Files?.Paths.ToArray());
+            SourcePaths: snapshot?.Files?.Paths.ToArray(), LastValidRestoreTime: artifact.LastValidRestoreTime, HasBulkLoggedData: artifact.HasBulkLoggedData);
     }
 
     private static ArtifactEncryptionView? ToEncryptionView(BackupArtifact artifact)

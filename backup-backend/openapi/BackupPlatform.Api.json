@@ -12841,6 +12841,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "lastValidRestoreTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hasBulkLoggedData": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

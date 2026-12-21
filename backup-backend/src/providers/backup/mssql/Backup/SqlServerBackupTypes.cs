@@ -5,7 +5,7 @@ namespace BackupPlatform.BackupProviders.MSSQL.Backup;
 internal static class SqlServerBackupTypes
 {
     private static readonly Dictionary<DatabaseBackupType, ISqlServerBackupType> Registered =
-        new ISqlServerBackupType[] { new SqlServerFullBackupType(), new SqlServerDifferentialBackupType() }.ToDictionary(type => type.Type);
+        new ISqlServerBackupType[] { new SqlServerFullBackupType(), new SqlServerDifferentialBackupType(), new SqlServerLogBackupType() }.ToDictionary(type => type.Type);
 
     public static IReadOnlyCollection<ISqlServerBackupType> RegisteredTypes => Registered.Values;
 

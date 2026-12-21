@@ -46,7 +46,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
     public bool TryPublish(AgentTaskEnvelope task)
     {
         var now = _time.GetUtcNow();
-        if (task is not { Type: "database-backup", Backup: { Version: 1, BackupType: "Full" or "Differential" } backup }
+        if (task is not { Type: "database-backup", Backup: { Version: 1, BackupType: "Full" or "Differential" or "TransactionLog" } backup }
             || !Guid.TryParse(task.Id, out var id) || id != backup.AttemptId
             || backup.AttemptId == Guid.Empty || backup.RunId == Guid.Empty || backup.JobId == Guid.Empty
             || backup.TenantId == Guid.Empty || backup.LeaseToken == Guid.Empty || backup.AttemptNumber < 1

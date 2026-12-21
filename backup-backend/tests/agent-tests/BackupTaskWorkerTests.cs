@@ -387,6 +387,24 @@ public sealed class BackupTaskWorkerTests
     }
 
     [Fact]
+    public async Task A_transaction_log_snapshot_is_executed_with_its_type()
+    {
+        await using var harness = new BackupTaskHarness();
+        var original = harness.Envelope();
+        var envelope = original with { Backup = original.Backup! with { BackupType = "TransactionLog" } };
+        DatabaseBackupPipelineRequest? seen = null;
+        harness.Pipeline.Execute = (request, _, _) =>
+        {
+            seen = request;
+            return Task.FromResult(harness.Success(request));
+        };
+        harness.Start();
+        Assert.True(harness.Worker.TryPublish(envelope));
+        await Wait.UntilAsync(() => harness.Client.Completions.Count == 1, "log completion");
+        Assert.Equal(DatabaseBackupType.TransactionLog, seen!.BackupType);
+    }
+
+    [Fact]
     public async Task Queue_capacity_is_bounded_and_a_second_attempt_waits_for_the_active_provider()
     {
         await using var harness = new BackupTaskHarness();
