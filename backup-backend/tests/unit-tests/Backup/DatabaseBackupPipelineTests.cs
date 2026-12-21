@@ -80,6 +80,16 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task ADifferentialRunCarriesItsTypeThroughThePipeline()
+    {
+        var result = await _h.RunAsync(_h.Request() with { BackupType = DatabaseBackupType.Differential });
+
+        Assert.Equal(DatabaseBackupStatus.Succeeded, result.Status);
+        Assert.Equal(DatabaseBackupType.Differential, result.BackupType);
+        Assert.Equal(DatabaseBackupType.Differential, Assert.Single(_h.Provider.Requests).Type);
+    }
+
+    [Fact]
     public async Task StagingIsReleasedOnlyAfterTheReplicaWasVerified()
     {
         var result = await _h.RunAsync();

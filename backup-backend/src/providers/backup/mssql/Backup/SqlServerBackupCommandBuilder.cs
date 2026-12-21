@@ -8,6 +8,8 @@ internal static class SqlServerBackupCommandBuilder
 
     public const string BackupSetName = "BackupPlatform full backup";
 
+    public const string DifferentialBackupSetName = "BackupPlatform differential backup";
+
     public static string QuoteIdentifier(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -32,13 +34,36 @@ internal static class SqlServerBackupCommandBuilder
         DatabaseServerPath serverFilePath,
         AppliedFullBackupOptions applied,
         bool compressionCapabilitySupported,
-        bool stats)
+        bool stats) =>
+        BuildBackup(databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, BackupSetName, copyOnly: applied.CopyOnly, differential: false);
+
+    public static string BuildDifferentialBackup(
+        string databaseName,
+        DatabaseServerPath serverFilePath,
+        AppliedFullBackupOptions applied,
+        bool compressionCapabilitySupported,
+        bool stats) =>
+        BuildBackup(databaseName, serverFilePath, applied, compressionCapabilitySupported, stats, DifferentialBackupSetName, copyOnly: false, differential: true);
+
+    private static string BuildBackup(
+        string databaseName,
+        DatabaseServerPath serverFilePath,
+        AppliedFullBackupOptions applied,
+        bool compressionCapabilitySupported,
+        bool stats,
+        string backupSetName,
+        bool copyOnly,
+        bool differential)
     {
         ArgumentNullException.ThrowIfNull(serverFilePath);
         ArgumentNullException.ThrowIfNull(applied);
 
-        var options = new List<string> { "INIT", "NAME = " + QuoteStringLiteral(BackupSetName) };
-        if (applied.CopyOnly)
+        var options = new List<string> { "INIT", "NAME = " + QuoteStringLiteral(backupSetName) };
+        if (differential)
+        {
+            options.Add("DIFFERENTIAL");
+        }
+        else if (copyOnly)
         {
             options.Add("COPY_ONLY");
         }

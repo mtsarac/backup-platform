@@ -136,6 +136,18 @@ public sealed class BackupChainAdmissionTests
         Assert.Equal(BackupChainAdmissionOutcome.Replay, chain.AdmitLog(Log(120m, 180m), new BackupChainPosition(Family, Fork, 150m)).Outcome);
     }
 
+    [Fact]
+    public void A_copy_only_full_is_never_a_differential_base() =>
+        Assert.Equal(BackupChainBreakReason.DifferentialBase, BreakOf(chain => chain.AdmitDifferential(Differential(100m), Full(100m, copyOnly: true))));
+
+    [Fact]
+    public void A_differential_must_match_both_the_anchor_base_lsn_and_the_database_family()
+    {
+        Assert.Equal(BackupChainBreakReason.DifferentialBase, BreakOf(chain => chain.AdmitDifferential(Differential(200m), Full(100m))));
+        Assert.Equal(BackupChainBreakReason.DifferentialBase,
+            BreakOf(chain => chain.AdmitDifferential(Differential(100m, family: OtherFamily), Full(100m))));
+    }
+
     private static BackupChainBreakReason BreakOf(Func<BackupChain, BackupChainAdmissionResult> observe)
     {
         var chain = Chain();
@@ -149,12 +161,12 @@ public sealed class BackupChainAdmissionTests
     private static BackupChain Chain() =>
         new(Guid.NewGuid(), new TenantId(Guid.NewGuid()), Guid.NewGuid(), new AgentId(Guid.NewGuid()), "Sales", Family, Guid.NewGuid(), T0);
 
-    private static BackupChainMetadata Full(decimal anchorBase) =>
+    private static BackupChainMetadata Full(decimal anchorBase, bool copyOnly = false) =>
         new(BackupTypes.Full, anchorBase, anchorBase + 10m, anchorBase, null, Family, Fork, null,
-            Finish, null, BackupRecoveryModels.Full, false, false, "Sales");
+            Finish, null, BackupRecoveryModels.Full, false, copyOnly, "Sales");
 
-    private static BackupChainMetadata Differential(decimal baseLsn) =>
-        new(BackupTypes.Differential, baseLsn, baseLsn + 50m, null, baseLsn, Family, Fork, null,
+    private static BackupChainMetadata Differential(decimal baseLsn, Guid? family = null) =>
+        new(BackupTypes.Differential, baseLsn, baseLsn + 50m, null, baseLsn, family ?? Family, Fork, null,
             Finish, null, BackupRecoveryModels.Full, false, false, "Sales");
 
     private static BackupChainMetadata Log(decimal first, decimal last, Guid? family = null, Guid? fork = null, decimal? forkPoint = null) =>

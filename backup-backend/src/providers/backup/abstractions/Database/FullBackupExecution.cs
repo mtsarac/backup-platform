@@ -2,7 +2,8 @@ namespace BackupPlatform.BackupProviders.Abstractions.Database;
 
 public enum DatabaseBackupType
 {
-    Full = 1
+    Full = 1,
+    Differential
 }
 
 public enum BackupExecutionStage
@@ -212,7 +213,8 @@ public sealed record FullBackupRequest
         FullBackupOptions? options = null,
         TimeSpan? backupTimeout = null,
         TimeSpan? verifyTimeout = null,
-        StagingFailurePolicy onFailure = StagingFailurePolicy.Delete)
+        StagingFailurePolicy onFailure = StagingFailurePolicy.Delete,
+        DatabaseBackupType type = DatabaseBackupType.Full)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
         ArgumentNullException.ThrowIfNull(staging);
@@ -227,6 +229,11 @@ public sealed record FullBackupRequest
             throw new ArgumentOutOfRangeException(nameof(onFailure), onFailure, "Unknown staging failure policy.");
         }
 
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown backup type.");
+        }
+
         DatabaseName = databaseName;
         Staging = staging;
         StagedFileName = stagedFileName;
@@ -234,6 +241,7 @@ public sealed record FullBackupRequest
         BackupTimeout = ValidateTimeout(backupTimeout ?? DefaultBackupTimeout, nameof(backupTimeout));
         VerifyTimeout = ValidateTimeout(verifyTimeout ?? DefaultVerifyTimeout, nameof(verifyTimeout));
         OnFailure = onFailure;
+        Type = type;
     }
 
     public string DatabaseName { get; }
@@ -248,6 +256,8 @@ public sealed record FullBackupRequest
     public TimeSpan VerifyTimeout { get; }
 
     public StagingFailurePolicy OnFailure { get; }
+
+    public DatabaseBackupType Type { get; }
 
     private static TimeSpan ValidateTimeout(TimeSpan value, string name) =>
         value < MinimumTimeout || value > MaximumTimeout

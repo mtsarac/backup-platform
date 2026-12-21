@@ -299,6 +299,103 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         Assert.Null(closed.BrokenReason);
     }
 
+    [Fact]
+    public async Task Two_differentials_off_the_same_full_both_join_the_active_chain()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "differential-anchor", T0);
+        var first = T0.AddHours(1);
+        var second = T0.AddHours(2);
+        await CompleteDifferentialAsync(harness, store, agent, job, "differential-one", first, Chain(first.AddMinutes(1), type: BackupTypes.Differential));
+        await CompleteDifferentialAsync(harness, store, agent, job, "differential-two", second, Chain(second.AddMinutes(1), type: BackupTypes.Differential));
+
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+        Assert.Equal(BackupChainAdmissionState.Active, chain.AdmissionState);
+        var artifacts = await context.BackupArtifacts.Where(item => item.TenantId == agent.TenantId).OrderBy(item => item.CreatedAt).ToListAsync();
+        Assert.Equal(3, artifacts.Count);
+        Assert.All(artifacts, artifact => Assert.Equal(chain.Id, artifact.ChainId));
+        Assert.Equal(chain.AnchorArtifactId, artifacts.Single(artifact => artifact.BackupType == BackupTypes.Full).Id);
+        Assert.Equal(2, artifacts.Count(artifact => artifact.BackupType == BackupTypes.Differential));
+        Assert.Equal(second.AddMinutes(1), chain.LastMemberAt);
+    }
+
+    [Fact]
+    public async Task A_duplicate_differential_completion_creates_no_second_member()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "duplicate-anchor", T0);
+        var at = T0.AddHours(1);
+        var claim = await StartDifferentialAsync(store, agent, job, "duplicate-differential", at);
+        var completion = Success(at.AddMinutes(1), Chain(at.AddMinutes(1), type: BackupTypes.Differential));
+        await BackupStoreHarness.CompleteAsync(store, claim, completion, at.AddMinutes(1));
+        await BackupStoreHarness.CompleteAsync(store, claim, completion, at.AddMinutes(1));
+
+        await using var context = fixture.CreatePlatformContext();
+        var chain = await context.BackupChains.SingleAsync(item => item.TenantId == agent.TenantId);
+        Assert.Equal(2, await context.BackupArtifacts.CountAsync(item => item.TenantId == agent.TenantId && item.ChainId == chain.Id));
+    }
+
+    [Theory]
+    [InlineData("base")]
+    [InlineData("family")]
+    public async Task A_differential_whose_header_matches_no_conventional_full_is_refused(string mismatch)
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "mismatch-anchor", T0);
+        var at = T0.AddHours(1);
+        var otherFamily = Guid.Parse("1d5f2a55-3a08-4b17-9b0e-7c1a5e3f0c21");
+        var chain = Chain(at.AddMinutes(1), type: BackupTypes.Differential) with
+        {
+            DifferentialBaseLsn = mismatch == "base" ? ExactLsn - 99 : ExactLsn,
+            DatabaseFamilyId = mismatch == "family" ? otherFamily : Family
+        };
+        var claim = await StartDifferentialAsync(store, agent, job, "mismatch", at);
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+
+        var run = await store.GetRunAsync(job.TenantId, claim.Run.Id, default);
+        Assert.Equal(BackupStatus.Failed, run!.Status);
+        Assert.Equal(BackupFailureCodes.ChainAnchorMissing, run.TerminalReason);
+        await using var context = fixture.CreatePlatformContext();
+        Assert.Single(await context.BackupArtifacts.Where(item => item.TenantId == agent.TenantId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_differential_is_refused_when_the_anchor_has_no_verified_replica()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "replica-anchor", T0);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            foreach (var replica in await context.BackupReplicas.Where(item => item.TenantId == agent.TenantId).ToListAsync())
+            {
+                replica.RequestDelete(T0.AddHours(1), BackupDeleteReason.Manual, TimeSpan.Zero, null);
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var at = T0.AddHours(1);
+        var claim = await StartDifferentialAsync(store, agent, job, "replica-gone", at);
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), Chain(at.AddMinutes(1), type: BackupTypes.Differential)), at.AddMinutes(1));
+
+        var run = await store.GetRunAsync(job.TenantId, claim.Run.Id, default);
+        Assert.Equal(BackupStatus.Failed, run!.Status);
+        Assert.Equal(BackupFailureCodes.ChainAnchorMissing, run.TerminalReason);
+    }
+
     private static async Task CompleteFullAsync(BackupStoreHarness harness, RunStoreFacade store, StoreAgent agent, BackupJob job,
         string key, DateTimeOffset at, WireChain? chain = null, string sourceMetadata = "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}")
     {
@@ -308,19 +405,54 @@ public sealed class BackupChainPersistenceTests(PostgreSqlFixture fixture) : ICl
         await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain ?? Chain(at.AddMinutes(1)), sourceMetadata), at.AddMinutes(1));
     }
 
+    private static async Task CompleteDifferentialAsync(BackupStoreHarness harness, RunStoreFacade store, StoreAgent agent, BackupJob job,
+        string key, DateTimeOffset at, WireChain chain)
+    {
+        var claim = await StartDifferentialAsync(store, agent, job, key, at);
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+    }
+
+    private static async Task<BackupClaim> StartDifferentialAsync(RunStoreFacade store, StoreAgent agent, BackupJob job, string key, DateTimeOffset at)
+    {
+        var started = await store.StartRunAsync(job.TenantId, job.Id, key, at, default, null, BackupTypes.Differential);
+        Assert.Equal(BackupStartOutcome.Started, started.Outcome);
+        var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
+        await BackupStoreHarness.StartAttemptAsync(store, claim, at);
+        return claim;
+    }
+
+    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent)
+    {
+        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
+        var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
+            true, false, "default", "", false, "Preferred", "Preferred")
+        { Destinations = [new BackupDestination("local", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
+        BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
+        var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.Differential, Schedule()) };
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
+                "mssql.backup.differential", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
+            await context.SaveChangesAsync();
+        }
+
+        return (await harness.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Chain job", agent.AgentId, configuration, T0, plan: plan), default))!;
+    }
+
     private static Completion Success(DateTimeOffset at, WireChain chain, string sourceMetadata = "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}") =>
         new("Succeeded", null, new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", at, sourceMetadata,
             "{\"CopyOnly\":false}",
             [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
-    private static WireChain Chain(DateTimeOffset at, bool copyOnly = false, string? sourceMetadata = null, Guid? family = null) => new()
+    private static WireChain Chain(DateTimeOffset at, bool copyOnly = false, string? sourceMetadata = null, Guid? family = null,
+        string type = BackupTypes.Full) => new()
     {
-        BackupType = BackupTypes.Full,
+        BackupType = type,
         FirstLsn = ExactLsn,
         LastLsn = ExactLsn + 10,
         AnchorBaseLsn = ExactLsn - 1,
-        DifferentialBaseLsn = ExactLsn - 2,
+        DifferentialBaseLsn = type == BackupTypes.Differential ? ExactLsn : ExactLsn - 2,
         DatabaseFamilyId = family ?? Family,
         RecoveryForkId = Fork,
         ForkPointLsn = ExactLsn - 3,

@@ -24,12 +24,11 @@ public sealed class SqlServerBackupTypeTests
             [], unsupportedRequired ?? [], compressionSupported);
 
     [Fact]
-    public void FullIsTheOnlyRegisteredExecutionPath()
+    public void FullAndDifferentialAreTheRegisteredExecutionPaths()
     {
-        var registered = Assert.Single(SqlServerBackupTypes.RegisteredTypes);
-
-        Assert.Equal(DatabaseBackupType.Full, registered.Type);
-        Assert.Same(registered, SqlServerBackupTypes.For(DatabaseBackupType.Full));
+        Assert.Equal([DatabaseBackupType.Full, DatabaseBackupType.Differential], SqlServerBackupTypes.RegisteredTypes.Select(type => type.Type).Order());
+        Assert.Same(SqlServerBackupTypes.For(DatabaseBackupType.Full), SqlServerBackupTypes.For(DatabaseBackupType.Full));
+        Assert.Same(SqlServerBackupTypes.For(DatabaseBackupType.Differential), SqlServerBackupTypes.For(DatabaseBackupType.Differential));
     }
 
     [Fact]
@@ -41,6 +40,13 @@ public sealed class SqlServerBackupTypeTests
         Assert.Equal(
             "BACKUP DATABASE [Sales] TO DISK = N'/var/opt/mssql/bp-staging/a.bak' WITH INIT, NAME = N'BackupPlatform full backup', COPY_ONLY, CHECKSUM, NO_COMPRESSION, STATS = 1;",
             new SqlServerFullBackupType().BuildCommand(
+                Context(options: Resolution(new AppliedFullBackupOptions(true, true, false), compressionSupported: true))));
+
+    [Fact]
+    public void TheDifferentialCommandSeamBuildsTheDifferentialDatabaseBackupWithoutCopyOnly() =>
+        Assert.Equal(
+            "BACKUP DATABASE [Sales] TO DISK = N'/var/opt/mssql/bp-staging/a.bak' WITH INIT, NAME = N'BackupPlatform differential backup', DIFFERENTIAL, CHECKSUM, NO_COMPRESSION, STATS = 1;",
+            new SqlServerDifferentialBackupType().BuildCommand(
                 Context(options: Resolution(new AppliedFullBackupOptions(true, true, false), compressionSupported: true))));
 
     [Fact]
@@ -94,6 +100,16 @@ public sealed class SqlServerBackupTypeTests
     }
 
     [Fact]
-    public void TheFullPreCheckPassesAHealthyOnlineDatabase() =>
-        Assert.Null(new SqlServerFullBackupType().PreCheck(Context()));
+    public void TheDifferentialPreCheckRefusesWhenTheServerCannotTakeDifferentialBackups()
+    {
+        var capabilities = new DatabaseCapabilitySet(
+        [
+            new DatabaseCapability(SqlServerCapabilityIds.DifferentialBackup, DatabaseCapabilitySupport.Unsupported, "unsupported", "This server cannot take differential backups.")
+        ]);
+
+        var failure = new SqlServerDifferentialBackupType().PreCheck(Context(capabilities: capabilities));
+
+        Assert.Equal(SqlServerBackupReasons.BackupNotSupported, failure!.ReasonCode);
+        Assert.Null(new SqlServerDifferentialBackupType().PreCheck(Context()));
+    }
 }
