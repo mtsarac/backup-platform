@@ -7868,6 +7868,7 @@ export interface paths {
                     from?: string;
                     to?: string;
                     at?: string;
+                    latest?: boolean;
                 };
                 header?: never;
                 path: {
@@ -15536,6 +15537,13 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        RestorePointExclusion: {
+            /** Format: date-time */
+            fromAt: string;
+            /** Format: date-time */
+            toAt: string;
+            reason: string;
+        };
         RestorePointMember: {
             /** Format: uuid */
             artifactId: string;
@@ -15572,6 +15580,7 @@ export interface components {
             brokenReason: null | string;
             members: components["schemas"]["RestorePointMember"][];
             points: components["schemas"]["RestorePoint"][];
+            excludedRanges: components["schemas"]["RestorePointExclusion"][];
         };
         /** @enum {unknown} */
         RestorePointPathKind: "LogBacked" | "DataOnly";
@@ -15590,7 +15599,7 @@ export interface components {
         RestorePointTargetResolution: {
             outcome: components["schemas"]["RestorePointTargetOutcome"];
             /** Format: date-time */
-            requestedAt: string;
+            requestedAt: null | string;
             /** Format: date-time */
             effectiveAt: null | string;
             /** Format: uuid */
