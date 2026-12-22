@@ -216,6 +216,21 @@ public sealed class RestorePlanPrecheckTests
         Assert.Contains("\"outcome\":\"Valid\"", json);
     }
 
+
+    [Fact]
+    public void A_differential_part_advances_coverage_for_the_following_log()
+    {
+        var full = Member(NewId(), BackupTypes.Full, T0.AddMinutes(1), 100, 200);
+        var differential = Member(NewId(), BackupTypes.Differential, T0.AddMinutes(10), 100, 250);
+        var log = Member(NewId(), BackupTypes.TransactionLog, T0.AddHours(1), 250, 300);
+        var resolution = Resolve([full, differential, log], T0.AddMinutes(30));
+
+        var check = RestorePlanValidator.Check(resolution, [full, differential, log]);
+
+        Assert.Equal(RestorePlanCheckOutcome.Valid, check.Outcome);
+        Assert.Null(check.Reason);
+        Assert.Equal([BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog], check.Plan!.Parts.Select(part => part.BackupType));
+    }
     private static Guid NewId() => Guid.NewGuid();
 
     private static RestoreChainMember Member(Guid id, string type, DateTimeOffset at, decimal first, decimal last, bool bulkLogged = false,

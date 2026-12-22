@@ -40,6 +40,12 @@ public sealed class RestoreServiceTests
 
     private static StartRestoreRequest Request() => new(AgentGuid, new RestoreTargetRequest("sql01.corp.local", 1433, false, "sql-cred_1"), "Sales_Restored");
 
+    private static readonly Guid JobGuid = Guid.Parse("12121212-0000-0000-0000-000000000001");
+    private static readonly Guid PrecheckGuid = Guid.Parse("13131313-0000-0000-0000-000000000002");
+
+    private static StartChainRestoreRequest ChainRequest(string? mode = null, string? confirm = null, string databaseName = "Sales_Restored") =>
+        new(PrecheckGuid, AgentGuid, new RestoreTargetRequest("sql01.corp.local", 1433, false, "sql-cred_1"), databaseName, mode, confirm);
+
     private static AgentIdentity Identity() => new(new AgentId(AgentGuid), Tenant, Guid.Parse("99999999-0000-0000-0000-000000000009"), 3);
 
     private static RestoreOperation Terminal(RestoreCompletion completion)
@@ -1033,5 +1039,74 @@ public sealed class RestoreServiceTests
         Assert.DoesNotContain(operation.IdempotencyKey, json);
         Assert.DoesNotContain(operation.RequestFingerprint, json);
         Assert.DoesNotContain(RequestedUserId.ToString(), json);
+    }
+    [Fact]
+    public async Task AChainStartCreatesAJobLevelRestoreWithItsPrecheckAndNoArtifact()
+    {
+        var h = new Harness();
+        var operation = Queued();
+        h.Store.OnCreateChain = _ => new RestoreChainCreateResult(RestoreChainCreateOutcome.Created, operation);
+
+        var result = await h.Service.StartChainAsync(Tenant, JobGuid, "key-1", User, ChainRequest(), default);
+
+        Assert.Equal(RestoreStartOutcome.Started, result.Outcome);
+        Assert.Equal(operation.Id, result.Restore!.Id);
+        var command = Assert.Single(h.Store.CreatedChains);
+        Assert.Equal(Tenant, command.TenantId);
+        Assert.Equal(JobGuid, command.JobId);
+        Assert.Equal(PrecheckGuid, command.PrecheckId);
+        Assert.Equal(new AgentId(AgentGuid), command.AgentId);
+        Assert.Equal("key-1", command.IdempotencyKey);
+        Assert.Equal(User, command.RequestedByUserId);
+        Assert.Equal(64, command.RequestFingerprint.Length);
+        Assert.Empty(h.Store.Created);
+    }
+
+    [Fact]
+    public async Task AChangedChainPlanReturnsTheFreshPrecheckInsteadOfStarting()
+    {
+        var h = new Harness();
+        var fresh = new RestorePlanPrecheckView(Guid.NewGuid(), RestorePlanCheckOutcome.Changed, RestorePlanReasons.NewerLog, Guid.NewGuid(), Guid.NewGuid(), "Sales",
+            Now, Now.AddMinutes(1), [], null, null, RequiresConfirmation: true);
+        h.Store.OnCreateChain = _ => new RestoreChainCreateResult(RestoreChainCreateOutcome.PlanChanged, FreshPrecheck: fresh);
+
+        var result = await h.Service.StartChainAsync(Tenant, JobGuid, "key-1", User, ChainRequest(), default);
+
+        Assert.Equal(RestoreStartOutcome.PrecheckRejected, result.Outcome);
+        Assert.Equal("plan_changed", result.Code);
+        Assert.Same(fresh, result.Precheck);
+        Assert.Null(result.Restore);
+    }
+
+    [Fact]
+    public async Task AChainReplaceRequiresTheExactOverwriteConfirmation()
+    {
+        var h = new Harness();
+
+        var missing = await Assert.ThrowsAsync<InvalidRestoreRequestException>(() =>
+            h.Service.StartChainAsync(Tenant, JobGuid, "key-1", User, ChainRequest("ReplaceExistingDatabase"), default));
+        var mismatch = await Assert.ThrowsAsync<InvalidRestoreRequestException>(() =>
+            h.Service.StartChainAsync(Tenant, JobGuid, "key-1", User, ChainRequest("ReplaceExistingDatabase", "Other"), default));
+
+        Assert.Equal("confirmOverwrite", missing.Field);
+        Assert.Equal("confirmation_required", missing.Code);
+        Assert.Equal("confirmOverwrite", mismatch.Field);
+        Assert.Equal("confirmation_mismatch", mismatch.Code);
+        Assert.Empty(h.Store.CreatedChains);
+    }
+    [Fact]
+    public void ADifferentialArtifactIsRejectedWithAPointerToTheChainRestoreWhileAFullStillRestores()
+    {
+        var differential = Artifact(backupType: BackupTypes.Differential);
+        var differentialReplica = AddTo(differential, CentralReplica(differential));
+        var full = Artifact();
+        var fullReplica = AddTo(full, CentralReplica(full));
+
+        var rejected = RestoreSourceEvaluator.Evaluate(differential, differentialReplica, AgentId.New(), Now);
+        var admitted = RestoreSourceEvaluator.Evaluate(full, fullReplica, AgentId.New(), Now);
+
+        Assert.Equal(RestoreSourceRejection.BackupTypeUnsupported, rejected.Rejection);
+        Assert.Contains("chain restore", RestoreService.RejectionMessage(rejected.Rejection!.Value), StringComparison.OrdinalIgnoreCase);
+        Assert.True(admitted.Eligible);
     }
 }

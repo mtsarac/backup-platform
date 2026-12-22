@@ -16,6 +16,7 @@ internal sealed class RestoreStoreFacade(DbContextOptions<PlatformDbContext> opt
     private IRestoreStore For(TenantId tenantId) => new PostgreSqlRestoreStore(options, new MutableTenantContext(tenantId), storage);
 
     public Task<RestoreCreateResult> CreateAsync(RestoreCommand command, CancellationToken cancellationToken) => For(command.TenantId).CreateAsync(command, cancellationToken);
+    public Task<RestoreChainCreateResult> CreateChainAsync(RestoreChainCommand command, CancellationToken cancellationToken) => For(command.TenantId).CreateChainAsync(command, cancellationToken);
     public Task<RestoreOperation?> GetAsync(TenantId tenantId, Guid restoreId, CancellationToken cancellationToken) => For(tenantId).GetAsync(tenantId, restoreId, cancellationToken);
     public Task<RestorePage> ListAsync(TenantId tenantId, RestoreQuery query, CancellationToken cancellationToken) => For(tenantId).ListAsync(tenantId, query, cancellationToken);
     public Task<RestoreOperation?> RequestCancellationAsync(TenantId tenantId, Guid restoreId, DateTimeOffset now, CancellationToken cancellationToken, Guid? requestedByUserId = null) => For(tenantId).RequestCancellationAsync(tenantId, restoreId, now, cancellationToken, requestedByUserId);
