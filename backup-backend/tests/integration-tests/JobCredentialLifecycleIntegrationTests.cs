@@ -48,8 +48,7 @@ public sealed class JobCredentialLifecycleIntegrationTests(PostgreSqlFixture fix
 
     private async Task<NpgsqlConnection> LockAgentAsync(Guid agentId)
     {
-        var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await new NpgsqlCommand("BEGIN", connection).ExecuteNonQueryAsync();
         await new NpgsqlCommand($"SELECT \"Id\" FROM agents WHERE \"Id\" = '{agentId}' FOR UPDATE", connection).ExecuteNonQueryAsync();
         return connection;

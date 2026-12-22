@@ -50,8 +50,8 @@ public static class MappedTableInventory
             "read and write: TenantId equals the session tenant, or a platform operation",
             "a tenant audit row belongs to one tenant; platform audit rows carry no tenant and are read only by platform operations"),
         new("backup_capacity_counters", MappedTableAccess.TenantSensitiveSpecialCase,
-            "read and write: TenantId equals the session tenant, or a platform operation",
-            "capacity counters are per tenant and are written by platform admission"),
+            "read and write: TenantId equals the session tenant, the row is the global scope, or a platform operation",
+            "tenant and agent counters belong to one tenant; the global counter is shared admission state guarded by row locks"),
         new("backup_deletion_records", MappedTableAccess.TenantSensitiveSpecialCase,
             "read and write: TenantId equals the session tenant, or a platform operation",
             "deletion records are tenant data with their own tenant filter"),
@@ -77,9 +77,6 @@ public static class MappedTableInventory
     public static MappedTable For(string table) =>
         Tables.FirstOrDefault(entry => entry.Name == table)
         ?? throw new InvalidOperationException($"Mapped table \"{table}\" is missing from the inventory.");
-
-    public static IReadOnlyList<MappedTable> Protected { get; } =
-        Tables.Where(entry => entry.Access != MappedTableAccess.SharedPlatform).ToArray();
 
     private static MappedTable[] Build() =>
         TenantPolicyTables.Select(name => new MappedTable(name, MappedTableAccess.TenantPolicy, TenantPolicyText, TenantPolicyBasis))

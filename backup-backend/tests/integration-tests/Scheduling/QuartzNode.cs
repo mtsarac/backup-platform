@@ -69,8 +69,7 @@ internal sealed class QuartzNode : IAsyncDisposable
 
     public static async Task<IReadOnlyList<QuartzWakeUp>> WakeUpsAsync(PostgreSqlFixture database, Guid? jobId = null)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         await using var command = new NpgsqlCommand("""
             SELECT trigger_name, job_name, start_time, next_fire_time, trigger_state, trigger_type
             FROM quartz.qrtz_triggers WHERE trigger_group = 'backup-schedule' AND (@job::text IS NULL OR job_name = @job)
@@ -89,8 +88,7 @@ internal sealed class QuartzNode : IAsyncDisposable
 
     public static async Task<IReadOnlyList<string>> JobDetailsAsync(PostgreSqlFixture database, Guid? jobId = null)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         await using var command = new NpgsqlCommand("SELECT job_name FROM quartz.qrtz_job_details WHERE job_group = 'backup-schedule' AND (@job::text IS NULL OR job_name = @job) ORDER BY job_name", connection);
         command.Parameters.AddWithValue("job", jobId is { } id ? id.ToString("N") : DBNull.Value);
         var names = new List<string>();
@@ -101,16 +99,14 @@ internal sealed class QuartzNode : IAsyncDisposable
 
     public static async Task<long> ScalarAsync(PostgreSqlFixture database, string sql)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public static async Task ExecuteAsync(PostgreSqlFixture database, string sql)
     {
-        await using var connection = new NpgsqlConnection(database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(database.ConnectionString);
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
     }

@@ -83,8 +83,7 @@ public sealed class RetentionLastBackupTests
             var older = await RetentionKit.SeedAsync(harness, agent, job, RetentionWorld.Accepted);
             var newer = await RetentionKit.SeedAsync(harness, agent, job, RetentionWorld.Accepted.AddHours(1));
             var now = RetentionWorld.Accepted.AddDays(2);
-            await using var connection = new NpgsqlConnection(harness.Database.ConnectionString);
-            await connection.OpenAsync();
+            await using var connection = await RuntimeSession.OpenPlatformAsync(harness.Database.ConnectionString);
             await using var transaction = await connection.BeginTransactionAsync();
             await using (var hold = new NpgsqlCommand("SELECT 1 FROM backup_artifacts WHERE \"Id\" = @id FOR UPDATE", connection, transaction))
             {

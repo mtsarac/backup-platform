@@ -85,7 +85,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public PlatformDbContext CreatePlatformContext() => PlatformOperationsDbContext.Create(Options);
 
-    public PlatformDbContext CreateMigrationContext() => CreateOwnerContext();
+    public PlatformDbContext CreateMigrationContext() => new(OwnerOptions, new MutableTenantContext(null));
 
     public PlatformDbContext CreateOwnerContext() => PlatformOperationsDbContext.Create(OwnerOptions);
 

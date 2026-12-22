@@ -403,8 +403,7 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
         await BacklogAsync(kit, freeAgent, 1);
         var store = kit.Store(Limits(agent: 5, tenant: 5, global: 5));
 
-        await using var connection = new NpgsqlConnection(kit.Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(kit.Database.ConnectionString);
         await using var transaction = await connection.BeginTransactionAsync();
         await using (var lockedJob = new NpgsqlCommand($"SELECT 1 FROM backup_jobs WHERE \"Id\" = '{backlog.Job.Id}' FOR UPDATE", connection, transaction))
             await lockedJob.ExecuteNonQueryAsync();
@@ -433,8 +432,7 @@ public sealed class BackupConcurrencyLimitTests(PostgreSqlFixture fixture) : ICl
 
     private static async Task<Peaks> MonitorPeaksAsync(string connectionString, CancellationToken stop)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         Peaks peak = new(0, 0, 0);
         while (!stop.IsCancellationRequested)
         {

@@ -14,7 +14,7 @@ public static class DatabaseRuntimeRolePosture
         var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false };
         await using var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
-        await ValidateAsync(connection, MappedTables(builder.ConnectionString), cancellationToken);
+        await ValidateAsync(connection, MappedTableNames(builder.ConnectionString), cancellationToken);
     }
 
     public static async Task ValidateAsync(NpgsqlConnection connection, IReadOnlyCollection<string>? mappedTables = null, CancellationToken cancellationToken = default)
@@ -187,7 +187,7 @@ public static class DatabaseRuntimeRolePosture
         }
     }
 
-    private static IReadOnlyCollection<string> MappedTables(string connectionString)
+    private static IReadOnlyCollection<string> MappedTableNames(string connectionString)
     {
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options;
         using var context = new PlatformDbContext(options, UnresolvedTenantContext.Instance);
@@ -278,19 +278,15 @@ public static class DatabaseRuntimeRolePosture
                     failures.Add($"protected table \"{entry.Name}\" read policy is not for SELECT");
                 else if (row.Name == TenantPolicyConvention.WritePolicy && row.Command != "ALL")
                     failures.Add($"protected table \"{entry.Name}\" write policy is not for ALL");
-                else if (row.Name == TenantPolicyConvention.ReadPolicy && !UsesSessionSettings(row.Qual))
+                else if (row.Name == TenantPolicyConvention.ReadPolicy && !DatabaseSessionSettings.ScopeExpressionUsesSessionSettings(row.Qual))
                     failures.Add($"protected table \"{entry.Name}\" read policy does not use the tenant identity and platform bypass settings");
-                else if (row.Name == TenantPolicyConvention.WritePolicy && (!UsesSessionSettings(row.Qual) || !UsesSessionSettings(row.WithCheck)))
+                else if (row.Name == TenantPolicyConvention.WritePolicy && (!DatabaseSessionSettings.ScopeExpressionUsesSessionSettings(row.Qual) || !DatabaseSessionSettings.ScopeExpressionUsesSessionSettings(row.WithCheck)))
                     failures.Add($"protected table \"{entry.Name}\" write policy does not use the tenant identity and platform bypass settings");
             }
         }
     }
 
     private sealed record RoleRow(string Name, bool Superuser, bool BypassRls, bool CreateDatabase, bool CreateRole, bool Replication);
-    private static bool UsesSessionSettings(string? expression) =>
-        expression is not null
-        && expression.Contains("app.tenant_id", StringComparison.Ordinal)
-        && expression.Contains("app.platform_operation", StringComparison.Ordinal);
 
     private sealed record PolicyRow(string Name, string Permissive, string[] Roles, string Command, string? Qual, string? WithCheck);
 }

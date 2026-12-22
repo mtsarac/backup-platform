@@ -54,8 +54,7 @@ internal sealed class ScheduleKit(PostgreSqlFixture database)
 
     public async Task SeenAsync(StoreAgent agent, DateTimeOffset at)
     {
-        await using var connection = new NpgsqlConnection(Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(Database.ConnectionString);
         await using var command = new NpgsqlCommand("""
             INSERT INTO agent_connectivity ("AgentId", "TenantId", "LastSeenAt") VALUES (@agent, @tenant, @at)
             ON CONFLICT ("AgentId") DO UPDATE SET "LastSeenAt" = EXCLUDED."LastSeenAt"

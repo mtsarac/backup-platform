@@ -96,8 +96,7 @@ public sealed class BackupPlanUpgradeTests(PostgreSqlFixture fixture) : IClassFi
 
     private static async Task AssertUpgradedAsync(string connectionString)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(connectionString);
         await using var command = new NpgsqlCommand("""
             SELECT
                 (SELECT count(*) FROM backup_plan_entries),

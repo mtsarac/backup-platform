@@ -8,6 +8,8 @@ public static class TenantPolicyConvention
     public static string Predicate(string table) => table switch
     {
         "tenants" => $"(\"Id\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql})",
+        "backup_capacity_counters" =>
+            $"(\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR \"Scope\" = 'global' OR {DatabaseSessionSettings.PlatformOperationSql})",
         "backup_plan_entries" =>
             $"EXISTS (SELECT 1 FROM public.\"backup_jobs\" AS plan_entry_job WHERE plan_entry_job.\"Id\" = \"JobId\" AND (plan_entry_job.\"TenantId\" = {DatabaseSessionSettings.TenantIdSql} OR {DatabaseSessionSettings.PlatformOperationSql}))",
         "user_notifications" =>

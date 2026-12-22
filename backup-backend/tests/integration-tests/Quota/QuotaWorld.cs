@@ -150,8 +150,7 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
 
     public async Task<(long Logical, long Physical)> SourceUsageAsync(TenantId tenantId, string? provider = null)
     {
-        await using var connection = new NpgsqlConnection(Database.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(Database.ConnectionString);
         await using var command = new NpgsqlCommand("""
             SELECT
               COALESCE((SELECT SUM(a."SizeBytes") FROM backup_artifacts a WHERE a."TenantId" = @t AND EXISTS (

@@ -23,6 +23,7 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Backups/PostgreSqlJobCredentialClaims.cs",
         "core/infrastructure/Backups/PostgreSqlReplicaMissingReporter.cs",
         "core/infrastructure/Backups/PostgreSqlReplicaRepairPlatformStore.cs",
+        "core/infrastructure/Backups/PostgreSqlReplicaRepairStore.cs",
         "core/infrastructure/Backups/PostgreSqlTenantRecoveryKeyPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlTenantWrapKeyPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlUploadBandwidthPlatformStore.cs",
@@ -85,7 +86,6 @@ public sealed class PlatformOperationsContextTests
     [
         "core/infrastructure/Backups/BackupShareQueries.cs",
         "core/infrastructure/Backups/PostgreSqlBackupShareStore.cs",
-        "core/infrastructure/Backups/ReplicaRepairStoreCore.cs",
         "core/infrastructure/Discovery/DiscoveryStoreCore.cs",
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Storage/StorageConnectionStoreCore.cs",

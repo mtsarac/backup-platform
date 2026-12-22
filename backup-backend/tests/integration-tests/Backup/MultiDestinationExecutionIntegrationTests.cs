@@ -479,8 +479,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
         var artifactId = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().Id;
 
-        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
-        await connection.OpenAsync();
+        await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await using var duplicate = new NpgsqlCommand("""
             INSERT INTO backup_replicas ("Id","TenantId","ArtifactId","StorageProvider","StorageTarget","StorageConnectionId","ExecutionLocation","Key","SizeBytes","Checksum","ChecksumAlgorithm",
                 "VerificationState","VerificationMethod","CreatedAt","VerifiedAt","Status","DeleteAttempts")
