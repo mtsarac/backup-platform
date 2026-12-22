@@ -21,6 +21,24 @@ public sealed class SqlServerRestoreVerifierTests
     public void EngineFailureKindsMapToStableReasonCodes(DatabaseFailureKind kind, string expected) =>
         Assert.Equal(expected, SqlServerVerificationReasons.ForKind(kind));
 
+    [Theory]
+    [InlineData(8939, "integrity-check-failed")]
+    [InlineData(8928, "integrity-check-failed")]
+    [InlineData(824, "integrity-check-failed")]
+    [InlineData(-2, "integrity-check-timeout")]
+    [InlineData(229, "permission-denied")]
+    [InlineData(701, "unexpected-error")]
+    [InlineData(8645, "unexpected-error")]
+    [InlineData(1222, "unexpected-error")]
+    [InlineData(10054, "connection-failed")]
+    [InlineData(4060, "authentication-failed")]
+    public void IntegrityFailuresNameTheirRealCause(int number, string expected)
+    {
+        var check = SqlServerRestoreVerifier.IntegrityCheckFrom(number);
+
+        Assert.Equal((RestoreVerificationCheck.Integrity, false, expected), (check.CheckId, check.Passed, check.ReasonCode));
+    }
+
     [Fact]
     public async Task OnlyTheVerificationKindCanBeDroppedAndNothingIsContactedForTheOther()
     {
