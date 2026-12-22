@@ -15,6 +15,7 @@ import { ConnectionState, LastTest, SecretStatus } from './connection-parts'
 import type { ConnectionOps } from './hooks'
 import type { ConnectionView, ProviderDescriptor } from './types'
 import { formatBytes } from '@/lib/format'
+import { statusLabel } from '@/lib/status'
 import { useState } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
@@ -31,8 +32,8 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
     { key: 'enabled', card: 'status', header: tx('Durum'), sortable: true, wrap: true, render: (row) => <ConnectionState connection={row} /> },
     ...(showTenant ? [{ key: 'tenant', header: tx('Çalışma alanı'), sortable: true, wrap: true, render: (row: ConnectionView) => <Link className={linkClass} to={platformPaths.tenant(row.tenantId)}>{row.tenantName ?? tx('Çalışma alanı')}</Link> }] : []),
     { key: 'provider', header: tx('Depolama sağlayıcısı'), sortable: true, wrap: true, hideBelowWide: true, render: (row) => tx(row.providerDisplayName) },
-    { key: 'ownership', header: tx('Sahiplik'), sortable: true, hideBelowWide: true, render: (row) => <StatusBadge domain="ownership" status={row.ownership} /> },
-    { key: 'lastTest', header: tx('Son test'), wrap: true, hideBelowWide: true, render: (row) => <LastTest test={row.lastTest} /> },
+    { key: 'ownership', header: tx('Sahiplik'), sortable: true, hideBelowWide: true, render: (row) => <StatusBadge domain="ownership" status={row.ownership}>{row.ownership === 'PlatformManaged' ? tx('Platform') : tx('Müşteri')}</StatusBadge> },
+    { key: 'lastTest', header: tx('Son test'), hideBelowWide: true, render: (row) => <LastTest test={row.lastTest} /> },
     { key: 'size', header: tx('Saklanan veri'), hideBelowWide: true, render: (row) => <span title={row.storedBytes.toLocaleString(currentLocale())}>{formatBytes(row.storedBytes)}</span> },
     { key: 'createdAt', header: tx('Oluşturulma'), sortable: true, hideBelowWide: true, render: (row) => <RelativeTime value={row.createdAt} /> },
     { key: 'secret', card: 'hidden', header: tx('Kimlik bilgisi'), wrap: true, hideBelowWide: true, render: (row) => <SecretStatus connection={row} /> },
@@ -45,6 +46,7 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
     { label: tx("Kota kapsamı"), value: row.quotaScope },
     { label: tx("Replica"), value: `${row.replicaCount.toLocaleString(currentLocale())} ${tx("Replica")}` },
     { label: tx("Tam boyut (bayt)"), value: row.storedBytes.toLocaleString(currentLocale()) },
+    { label: tx("Sahiplik"), value: statusLabel('ownership', row.ownership) },
   ]
   return <>
     <DataTable caption={tx("Depolama hedefleri")} rows={rows} columns={columns} sort={sort} toolbar={toolbar} keyExtractor={(row) => row.id} emptyMessage={emptyMessage} isPending={isPending} error={error} onRetry={onRetry} onClearFilters={onClearFilters} emptyAction={emptyAction} pagination={pagination}

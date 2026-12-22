@@ -67,7 +67,7 @@ describe('platform storage targets list', () => {
     expect(screen.getAllByRole('button', { name: /^Sahiplik/ })[0]).toHaveTextContent('Platform yönetimli')
     expect(screen.getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     const row = rowOf('Merkezi depolama')
-    expect(row.getByText('Platform yönetimli')).toBeInTheDocument()
+    expect(row.getByText('Platform')).toBeInTheDocument()
     expect(row.getByText('Etkin')).toBeInTheDocument()
     expect(row.getByText('Başarılı')).toBeInTheDocument()
     expect(row.getByText('123 MB')).toBeVisible()
