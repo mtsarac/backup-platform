@@ -26,7 +26,7 @@ function ChannelDialogs({ channel, dialog, onClose }: { channel: NotificationCha
   const remove = useDeleteChannel()
   return <>
     {dialog === 'edit' && <EditChannelDialog channel={channel} onClose={onClose} />}
-    <ConfirmDialog open={dialog === 'clearSecret'} onClose={onClose} title={tx("“{0}” secret’ı temizlensin mi?", { "0": channel.name })} confirmLabel={tx("Secret’ı temizle")}
+    <ConfirmDialog destructive open={dialog === 'clearSecret'} onClose={onClose} title={tx("“{0}” secret’ı temizlensin mi?", { "0": channel.name })} confirmLabel={tx("Secret’ı temizle")}
       consequence={{
         what: tx("Kayıtlı gizli değer silinir; yeniden ayarlanana kadar bu kanala yapılan gönderimler başarısız olur."),
         who: tx("Bu kanalı kullanan tüm bildirimler etkilenir."),

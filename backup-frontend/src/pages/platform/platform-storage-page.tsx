@@ -193,7 +193,7 @@ export function PlatformStoragePage() {
           pagination={data && { page: state.page, pageSize: state.pageSize, totalCount: data.totalCount, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, disabled: query.isFetching }} />
       </>}
 
-      <ConfirmDialog
+      <ConfirmDialog destructive={false}
         open={Boolean(activeReconcile)}
         onClose={() => setActiveReconcile(null)}
         title={tx("Depolama eşitlemesi çalıştırılsın mı?")}
@@ -208,7 +208,7 @@ export function PlatformStoragePage() {
         onConfirm={runReconcile}
       />
 
-      <ConfirmDialog
+      <ConfirmDialog destructive={false}
         open={Boolean(activeRebuild)}
         name={activeRebuild?.tenantName ?? ''}
         onClose={() => setActiveRebuild(null)}

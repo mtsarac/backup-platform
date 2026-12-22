@@ -64,7 +64,7 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
                 { label: tx('Oluşturulma zamanı'), value: formatDateTime(key.createdAt) },
               ]
             }} />}
-    <ConfirmDialog open={rotating} onClose={() => setRotating(false)} title={tx("Anahtar döndürülsün mü?")}
+    <ConfirmDialog destructive={false} open={rotating} onClose={() => setRotating(false)} title={tx("Anahtar döndürülsün mü?")}
       consequence={{
         what: tx("“{0}” için yeni bir anahtar sürümü etkin olur; şu anki anahtar yalnızca çözme için kalır.", { "0": tenantName }),
         who: tx("Bundan sonra alınacak şifreli yedekler yeni anahtarı kullanır; eski yedekler değişmez ve okunmaya devam eder."),
@@ -72,7 +72,7 @@ export function WrapKeysSection({ tenantId, tenantName, editable = true }: { ten
       }}
       confirmLabel={tx("Döndür")} pending={rotate.isPending} error={rotate.error}
       onConfirm={() => rotate.mutate(undefined, { onSuccess: () => setRotating(false) })} />
-    <ConfirmDialog open={Boolean(retiring)} onClose={() => setRetiring(null)} name={tenantName} title={tx("Anahtar emekli edilsin mi?")}
+    <ConfirmDialog destructive open={Boolean(retiring)} onClose={() => setRetiring(null)} name={tenantName} title={tx("Anahtar emekli edilsin mi?")}
       consequence={{
         what: retiring && <div className="space-y-3">
           <p>{tx("{0} yedek artık uygulamada açılamaz. Bu dosyalar yalnızca kurtarma özel anahtarıyla çevrimdışı çözülebilir; bu anahtar yoksa erişim kaybolur.", { "0": retiring.artifactCount })}</p>

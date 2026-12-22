@@ -69,7 +69,7 @@ export function SessionsPage({ embedded = false }: { embedded?: boolean }) {
     {embedded && <Section tone="danger" title={tx('Tehlikeli bölge')} description={tx('Geri alınamayan oturum işlemleri.')}>
       <div className="space-y-4"><AllSessionsAction /></div>
     </Section>}
-    <ConfirmDialog open={selected !== null} onClose={() => setSelected(null)} title={all ? tx('Tüm oturumlar sonlandırılsın mı?') : tx('Oturum sonlandırılsın mı?')} consequence={{ what: all ? tx('Tüm oturumlarınız sonlandırılır.') : tx('Seçilen oturum sonlandırılır.'), who: all ? tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.') : selected?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={pending} error={error} onConfirm={() => { void revoke() }} confirmLabel={all ? tx('Tüm oturumları sonlandır') : tx('Oturumu sonlandır')} />
+    <ConfirmDialog destructive={false} open={selected !== null} onClose={() => setSelected(null)} title={all ? tx('Tüm oturumlar sonlandırılsın mı?') : tx('Oturum sonlandırılsın mı?')} consequence={{ what: all ? tx('Tüm oturumlarınız sonlandırılır.') : tx('Seçilen oturum sonlandırılır.'), who: all ? tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.') : selected?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={pending} error={error} onConfirm={() => { void revoke() }} confirmLabel={all ? tx('Tüm oturumları sonlandır') : tx('Oturumu sonlandır')} />
   </div>
 }
 
@@ -94,7 +94,7 @@ export function AllSessionsAction() {
   return <>
     <p className="text-sm text-muted-foreground">{tx('Bu cihaz dahil tüm cihazlardan çıkış yapılır.')}</p>
     <Button variant="destructive" disabled={!sessions.data?.length || pending} onClick={() => { setError(null); setConfirming(true) }}>{tx('Tüm oturumları sonlandır')}</Button>
-    <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} title={tx('Tüm oturumlar sonlandırılsın mı?')}
+    <ConfirmDialog destructive={false} open={confirming} onClose={() => setConfirming(false)} title={tx('Tüm oturumlar sonlandırılsın mı?')}
       consequence={{ what: tx('Tüm oturumlarınız sonlandırılır.'), who: tx('Bu cihaz dahil tüm cihazlarda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }}
       pending={pending} error={error} onConfirm={() => { void revokeAll() }} confirmLabel={tx('Tüm oturumları sonlandır')} />
   </>

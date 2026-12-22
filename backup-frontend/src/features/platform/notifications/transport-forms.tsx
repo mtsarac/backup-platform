@@ -63,7 +63,7 @@ function SecretControl({ label, transport, onSet, onClear }: {
       </div>
       {Boolean(error) && <ErrorNotice error={error} />}
     </form>
-    <ConfirmDialog open={confirmClear} onClose={() => setConfirmClear(false)} title={tx("{0} temizlensin mi?", { "0": label })}
+    <ConfirmDialog destructive open={confirmClear} onClose={() => setConfirmClear(false)} title={tx("{0} temizlensin mi?", { "0": label })}
       consequence={{
         what: tx("Kayıtlı kimlik bilgisi silinir; yeni bir değer ayarlanana kadar kimlik doğrulaması gerektiren bildirim gönderimleri başarısız olabilir."),
         who: tx("Bu kanaldan bildirim alan tüm çalışma alanları etkilenir."),

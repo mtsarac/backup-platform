@@ -79,7 +79,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
 
     {dialog === 'edit' && <EditConnectionDialog connection={connection} configFields={descriptor?.configFields ?? []} ops={ops} onClose={close} />}
     {dialog === 'secret' && <SecretDialog connection={connection} fields={secretFields} ops={ops} onClose={close} />}
-    <ConfirmDialog open={dialog === 'clearSecret'} onClose={close} title={tx("“{0}” kimlik bilgisi temizlensin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Kimlik bilgisini temizle")}
+    <ConfirmDialog destructive open={dialog === 'clearSecret'} onClose={close} title={tx("“{0}” kimlik bilgisi temizlensin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Kimlik bilgisini temizle")}
       consequence={{
         what: tx("Kayıtlı kimlik bilgisi silinir. Yeniden ayarlanana kadar bu depolamaya erişim gerektiren işlemler başarısız olabilir."),
         who: tx("Bu depolamayı kullanan yedekleme işleri ve geri yüklemeler etkilenir."),
@@ -87,7 +87,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
       }}
       pending={ops.clearSecret.isPending} error={ops.clearSecret.error} errorScope="storageConnection"
       onConfirm={() => ops.clearSecret.mutate(connection, { onSuccess: close })} />
-    <ConfirmDialog open={dialog === 'toggle'} onClose={close} title={ops.scope === 'platform' ? `“${connectionDisplayName(connection)}”: ${toggleLabel.toLocaleLowerCase(currentLocale())}?` : connection.enabled ? tx("“{0}” devre dışı bırakılsın mı?", { "0": connectionDisplayName(connection) }) : tx("“{0}” etkinleştirilsin mi?", { "0": connectionDisplayName(connection) })}
+    <ConfirmDialog destructive={false} open={dialog === 'toggle'} onClose={close} title={ops.scope === 'platform' ? `“${connectionDisplayName(connection)}”: ${toggleLabel.toLocaleLowerCase(currentLocale())}?` : connection.enabled ? tx("“{0}” devre dışı bırakılsın mı?", { "0": connectionDisplayName(connection) }) : tx("“{0}” etkinleştirilsin mi?", { "0": connectionDisplayName(connection) })}
       confirmLabel={toggleLabel}
       consequence={{
         what: <>
@@ -109,7 +109,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
       }}
       pending={ops.remove.isPending} error={ops.remove.error} errorScope="storageConnection"
       onConfirm={() => ops.remove.mutate(connection, { onSuccess: close })} />
-    <ConfirmDialog open={dialog === 'disconnectGoogle'} onClose={close} title={tx("“{0}” Google bağlantısı kesilsin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Bağlantıyı kes")}
+    <ConfirmDialog destructive={false} open={dialog === 'disconnectGoogle'} onClose={close} title={tx("“{0}” Google bağlantısı kesilsin mi?", { "0": connectionDisplayName(connection) })} confirmLabel={tx("Bağlantıyı kes")}
       consequence={{
         what: tx("Kayıtlı Google erişim izni iptal edilir. Yeniden yetkilendirilene kadar bu depolamaya erişim gerektiren işlemler başarısız olabilir."),
         who: tx("Aynı Google hesabını ve uygulamayı kullanan diğer bağlantıların da erişimi iptal olabilir; bunların yeniden yetkilendirilmesi gerekir."),

@@ -148,6 +148,6 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     </PopoverContent>
     </Popover>
     {selected && <NotificationDetailPanel item={selected} href={selectedTarget?.href ?? null} linkLabel={selectedTarget?.label ?? null} userId={userId} onClose={() => setSelectedId(null)} onSignOutRequest={() => { setConfirmItem(selected); setSelectedId(null) }} />}
-    {confirmItem && <ConfirmDialog open onClose={() => setConfirmItem(null)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: confirmSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />}
+    {confirmItem && <ConfirmDialog destructive={false} open onClose={() => setConfirmItem(null)} title={tx('Oturum sonlandırılsın mı?')} consequence={{ what: tx('Seçilen oturum sonlandırılır.'), who: confirmSession?.isCurrent ? tx('Bu cihazda çıkış yapılır.') : tx('Seçilen cihazda çıkış yapılır.'), reversible: tx('Yeniden giriş yapabilirsiniz.') }} pending={signOut.isPending} error={signOut.error} onConfirm={() => signOut.mutate()} confirmLabel={tx('Oturumu sonlandır')} />}
   </>
 }

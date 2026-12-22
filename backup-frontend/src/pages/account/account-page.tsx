@@ -62,7 +62,7 @@ export function AccountPage({ embedded = false }: { embedded?: boolean }) {
         {deletionError ? <ErrorNotice error={deletionError} /> : null}
       </div>
     </Section>
-    <ConfirmDialog open={confirming} onClose={() => setConfirming(false)}
+    <ConfirmDialog destructive open={confirming} onClose={() => setConfirming(false)}
       title={tx('Hesabınız silinsin mi?')}
       consequence={{ what: tx('Hesabınız devre dışı bırakılır ve tüm oturumlarınız sonlandırılır.'), who: tx('Bu işlem hesabınızı ve erişiminizi etkiler.'), reversible: tx('30 gün içinde talep iptal edilirse hesabınız geri açılır; iptal edilen paylaşımlar yeniden açılmaz.') }}
       pending={deletionPending} error={deletionError} onConfirm={() => { void requestDeletion() }} confirmLabel={tx('Silme talebini gönder')} />

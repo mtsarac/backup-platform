@@ -105,7 +105,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
         )}
       </QueryState>
 
-      <ConfirmDialog
+      <ConfirmDialog destructive={false}
         open={confirmOp === 'reconcile'}
         onClose={() => setConfirmOp(null)}
         title={tx("Depolama kullanımı doğrulansın mı (Reconcile)?")}
@@ -120,7 +120,7 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
         onConfirm={runReconcile}
       />
 
-      <ConfirmDialog
+      <ConfirmDialog destructive={false}
         open={confirmOp === 'rebuild'}
         name={tenantName}
         onClose={() => setConfirmOp(null)}
