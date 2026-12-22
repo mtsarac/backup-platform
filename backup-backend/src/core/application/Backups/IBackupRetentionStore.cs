@@ -15,8 +15,8 @@ public sealed record BackupArtifactQuery(ListQuery List, Guid? JobId = null, Gui
 public sealed record ClaimedReplicaDeletion(
     Guid ReplicaId, TenantId TenantId, Guid ArtifactId, string StorageProvider, string StorageTarget, string Key, Guid LeaseToken, int Attempt);
 
-public enum BackupArtifactDeleteKind { NotFound = 1, Requested, AlreadyInProgress, AlreadyDeleted }
-public sealed record BackupArtifactDeleteResult(BackupArtifactDeleteKind Kind, BackupArtifactRecord? Artifact);
+public enum BackupArtifactDeleteKind { NotFound = 1, Requested, AlreadyInProgress, AlreadyDeleted, NeededByRestorePath }
+public sealed record BackupArtifactDeleteResult(BackupArtifactDeleteKind Kind, BackupArtifactRecord? Artifact, string? Reason = null);
 
 public enum BackupArtifactCancelKind { NotFound = 1, Restored, NothingToCancel, QuotaExceeded }
 public sealed record BackupArtifactCancelResult(BackupArtifactCancelKind Kind, BackupArtifactRecord? Artifact);

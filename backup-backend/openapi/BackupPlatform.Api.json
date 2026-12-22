@@ -21470,6 +21470,10 @@
               "null",
               "string"
             ]
+          },
+          "exceedsKeepFor": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

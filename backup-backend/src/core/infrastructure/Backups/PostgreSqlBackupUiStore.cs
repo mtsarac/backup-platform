@@ -180,7 +180,7 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
             if (windowStart is { } start)
             {
                 var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, start, now, now, cancellationToken);
-                window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths);
+                window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths, rows.FirstOrDefault()?.Job.RetentionPolicy.KeepFor);
             }
         }
         return rows.Select(row =>

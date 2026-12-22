@@ -37,8 +37,17 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
                     now, actorId, actorKind, AuditActions.BackupArtifactDeleteRequested, tenantId,
                     "backup_artifact", artifactId.ToString("D"),
                     new Dictionary<string, object?> { ["result"] = "delete_pending", ["reason"] = "Manual" }));
+            },
+            refuse: async (context, artifact, token) =>
+            {
+                if (artifact.ChainId is null) return null;
+                var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
+                if (jobId is not { } id) return null;
+                var pinned = await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token);
+                return await RetentionPaths.IsNeededAsync(context, tenantId, id, artifactId, now, pinned, token) ? "restore_path" : null;
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);
+        if (result.Refusal is { } refusal) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NeededByRestorePath, null, refusal);
         var kind = result.Outcome switch
         {
             BackupArtifactDeleteOutcome.Requested => BackupArtifactDeleteKind.Requested,
@@ -186,10 +195,10 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
         return new([.. ids.Select(id => RetentionArtifacts.ToRecord(loaded[id], owners))], page.TotalCount, page.Page, page.PageSize);
     }
 
-    private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord? Record, bool Refused = false);
+    private sealed record Mutation<TOutcome>(TOutcome Outcome, BackupArtifactRecord? Record, bool Refused = false, string? Refusal = null);
 
     private async Task<Mutation<TOutcome>?> MutateArtifactAsync<TOutcome>(TenantId tenantId, Guid artifactId, Func<BackupArtifact, TOutcome> mutate, CancellationToken cancellationToken, Action<PlatformDbContext, BackupArtifact, TOutcome>? onCommit = null,
-        Func<PlatformDbContext, TOutcome, Task<bool>>? admit = null)
+        Func<PlatformDbContext, TOutcome, Task<bool>>? admit = null, Func<PlatformDbContext, BackupArtifact, CancellationToken, Task<string?>>? refuse = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -200,6 +209,11 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             var artifact = await context.BackupArtifacts.Include(entity => entity.Replicas)
                 .SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == artifactId, cancellationToken);
             if (artifact is null) return null;
+            if (refuse is not null && await refuse(context, artifact, cancellationToken) is { } refusal)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new Mutation<TOutcome>(default!, null, Refusal: refusal);
+            }
             var outcome = mutate(artifact);
             onCommit?.Invoke(context, artifact, outcome);
             try

@@ -83,6 +83,8 @@ public static class RestorePointResolver
         return new(paths, (latest || target is not null) ? ResolveTarget(paths, target, now, latest) : null);
     }
 
+    public static IReadOnlyList<RestorePointPath> Paths(IReadOnlyList<RestoreChainMember> members) => BuildPaths(members);
+
     private static IReadOnlyList<RestorePointPath> BuildPaths(IReadOnlyList<RestoreChainMember> members)
     {
         var paths = new List<RestorePointPath>();
@@ -172,7 +174,7 @@ public static class RestorePointResolver
         return new(RestorePointTargetOutcome.Uncovered, requested, null, null, [], before, after, reason);
     }
 
-    private static IEnumerable<RestorePointRange> Segments(RestorePointPath path)
+    public static IEnumerable<RestorePointRange> Segments(RestorePointPath path)
     {
         var ranges = new List<RestorePointRange>();
         var start = path.Members[0].At;
