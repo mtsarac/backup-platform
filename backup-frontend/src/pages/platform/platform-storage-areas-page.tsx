@@ -12,7 +12,7 @@ import { getAreaWorkspaces } from '@/features/platform/storage/api'
 import { useStorageAreas } from '@/features/platform/storage/hooks'
 import { WorkspaceMoveDialog } from '@/features/platform/storage/workspace-storage-section'
 import { useLargeScreen } from '@/hooks/use-large-screen'
-import { PAGE_SIZES, pageParam, pageSizeParam, useUrlParams } from '@/features/lists/url-params'
+import { PAGE_SIZES, oneOf, pageParam, pageSizeParam, useUrlParams } from '@/features/lists/url-params'
 
 interface AreaWorkspaceRow { id: string; name: string; areaId: string; areaName: string }
 
@@ -32,7 +32,7 @@ export function PlatformStorageAreasPage() {
   const { get, update } = useUrlParams()
   const search = get('search')
   const areaFilter = get('area')
-  const sortKey = get('sort') || 'name'
+  const sortKey = oneOf(get('sort'), ['name', 'areaName'] as const) ?? 'name'
   const sortDirection = get('dir') === 'desc' ? 'desc' as const : 'asc' as const
   const page = pageParam(get('page'))
   const pageSize = pageSizeParam(get('page-size'))
