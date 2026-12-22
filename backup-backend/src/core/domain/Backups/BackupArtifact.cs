@@ -227,7 +227,8 @@ public sealed class BackupArtifact : ITenantOwned
             if (keeper is not null) candidates.Remove(keeper);
         }
         var moved = candidates.Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
-        RetentionAppliedAt ??= BackupGuard.Timestamp(now);
+        if (moved > 0 || !_replicas.Any(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"))
+            RetentionAppliedAt ??= BackupGuard.Timestamp(now);
         return moved;
     }
 

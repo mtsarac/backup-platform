@@ -21,13 +21,19 @@ public sealed record RestorePointWindowView(DateTimeOffset EarliestAt, DateTimeO
 
 public static class RestorePointWindow
 {
-    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, TimeSpan? keepFor = null)
+    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, TimeSpan? keepFor = null, DateTimeOffset? now = null)
     {
         if (paths.Count == 0) return null;
         var latest = paths.MaxBy(path => path.LatestAt)!;
         var earliest = paths.Min(path => path.EarliestAt);
-        return new(earliest, latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason,
-            keepFor is { } keep && latest.LatestAt - earliest > keep);
+        var exceeds = false;
+        if (keepFor is { } keep)
+        {
+            var keepFrom = (now ?? latest.LatestAt) - keep;
+            exceeds = RetentionPathGuard.Merge(paths.SelectMany(RestorePointResolver.Segments))
+                .Any(range => range.EarliestAt < keepFrom && range.LatestAt >= keepFrom);
+        }
+        return new(earliest, latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason, exceeds);
     }
 }
 

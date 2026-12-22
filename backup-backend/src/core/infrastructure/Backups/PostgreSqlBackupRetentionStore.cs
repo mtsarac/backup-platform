@@ -42,9 +42,10 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             {
                 if (artifact.ChainId is null) return null;
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
-                if (jobId is not { } id) return null;
+                if (jobId is null) return null;
                 var pinned = await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token);
-                return await RetentionPaths.IsNeededAsync(context, tenantId, id, artifactId, now, pinned, token) ? "restore_path" : null;
+                var keepFrom = RetentionPaths.KeepFrom(now, artifact.AcceptedAt, artifact.RetentionExpiresAt);
+                return await RetentionPaths.IsNeededAsync(context, tenantId, jobId.Value, artifactId, now, keepFrom, pinned, token) ? "restore_path" : null;
             });
         if (result is null) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NotFound, null);
         if (result.Refusal is { } refusal) return new BackupArtifactDeleteResult(BackupArtifactDeleteKind.NeededByRestorePath, null, refusal);

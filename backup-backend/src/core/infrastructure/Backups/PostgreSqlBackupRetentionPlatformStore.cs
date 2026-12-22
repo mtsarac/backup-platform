@@ -40,49 +40,61 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
         now = now.ToUniversalTime();
         await using var scan = PlatformOperationsDbContext.Create(options);
         var ids = await RetentionCandidatesAsync(scan, now, Math.Clamp(limit, 1, MaxScanBatch), null, cancellationToken);
-        var candidates = await scan.BackupArtifacts.AsNoTracking()
-            .Where(artifact => ids.Contains(artifact.Id))
-            .Select(artifact => new { artifact.TenantId, artifact.Id }).ToDictionaryAsync(artifact => artifact.Id, cancellationToken);
-        var orderedCandidates = ids.Where(candidates.ContainsKey).Select(id => candidates[id]);
+        var candidates = await (from artifact in scan.BackupArtifacts.AsNoTracking()
+                                join attempt in scan.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
+                                join run in scan.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
+                                where ids.Contains(artifact.Id)
+                                select new { artifact.TenantId, artifact.Id, run.JobId, artifact.ChainId, artifact.AcceptedAt, artifact.RetentionExpiresAt, run.AgentId })
+            .ToListAsync(cancellationToken);
         var moved = 0;
-        foreach (var candidate in orderedCandidates)
+        foreach (var group in candidates.GroupBy(candidate => new { candidate.TenantId, candidate.JobId }))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 await using var context = PlatformOperationsDbContext.Create(options);
                 await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-                await RetentionArtifacts.LockRetentionAsync(context, candidate.TenantId, cancellationToken);
-                if ((await RetentionCandidatesAsync(context, now, 1, candidate.Id, cancellationToken)).Count == 0) continue;
-                if (!await RetentionArtifacts.LockArtifactAsync(context, candidate.TenantId, candidate.Id, skipLocked: true, cancellationToken)) continue;
-                var artifact = await context.BackupArtifacts.Include(candidateArtifact => candidateArtifact.Replicas)
-                    .SingleOrDefaultAsync(entity => entity.TenantId == candidate.TenantId && entity.Id == candidate.Id, cancellationToken);
-                if (artifact is null) continue;
-                IReadOnlySet<Guid> pinnedReplicaIds = new HashSet<Guid>();
-                var neededByPath = false;
-                if (artifact.ChainId is not null
-                    && await RetentionPaths.JobIdAsync(context, candidate.TenantId, artifact.AttemptId, cancellationToken) is { } jobId)
+                await RetentionArtifacts.LockRetentionAsync(context, group.Key.TenantId, cancellationToken);
+                var artifacts = new List<BackupArtifact>();
+                foreach (var candidate in group)
                 {
-                    pinnedReplicaIds = await RetentionPaths.PinnedReplicaIdsAsync(context, candidate.TenantId, cancellationToken);
-                    neededByPath = await RetentionPaths.IsNeededAsync(context, candidate.TenantId, jobId, artifact.Id, now, pinnedReplicaIds, cancellationToken);
+                    if ((await RetentionCandidatesAsync(context, now, 1, candidate.Id, cancellationToken)).Count == 0) continue;
+                    if (!await RetentionArtifacts.LockArtifactAsync(context, group.Key.TenantId, candidate.Id, skipLocked: true, cancellationToken)) continue;
+                    var artifact = await context.BackupArtifacts.Include(candidateArtifact => candidateArtifact.Replicas)
+                        .SingleOrDefaultAsync(entity => entity.TenantId == candidate.TenantId && entity.Id == candidate.Id, cancellationToken);
+                    if (artifact is not null) artifacts.Add(artifact);
                 }
-                var previouslyApplied = artifact.RetentionAppliedAt;
-                var applied = neededByPath
-                    ? artifact.ApplyRetention(now, keepOneUsable: true, protectedReplicaIds: pinnedReplicaIds)
-                    : artifact.ApplyRetention(now);
-                if (previouslyApplied is null && artifact.RetentionAppliedAt is not null)
-                    context.RecordAudit(AuditEvent.Record(
-                        now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactRetentionApplied, artifact.TenantId,
-                        "backup_artifact", artifact.Id.ToString("D"),
-                        new Dictionary<string, object?>
-                        {
-                            ["result"] = applied > 0 ? "delete_pending" : "no_available_replicas",
-                            ["reason"] = "RetentionExpired",
-                            ["replicasMoved"] = applied
-                        }));
+                if (artifacts.Count == 0) continue;
+                IReadOnlySet<Guid> pinnedReplicaIds = new HashSet<Guid>();
+                IReadOnlySet<Guid> neededArtifactIds = new HashSet<Guid>();
+                if (artifacts.Any(artifact => artifact.ChainId is not null))
+                {
+                    pinnedReplicaIds = await RetentionPaths.PinnedReplicaIdsAsync(context, group.Key.TenantId, cancellationToken);
+                    var pinnedArtifacts = await RetentionPaths.PinnedArtifactIdsAsync(context, group.Key.TenantId, pinnedReplicaIds, cancellationToken);
+                    var members = await RetentionPaths.MembersAsync(context, group.Key.TenantId, group.Key.JobId, now, cancellationToken);
+                    var keepFrom = RetentionPaths.KeepFrom(now, artifacts[0].AcceptedAt, artifacts[0].RetentionExpiresAt);
+                    neededArtifactIds = RetentionPathGuard.Decide(members, keepFrom, now, pinnedArtifacts).NeededArtifactIds;
+                }
+                foreach (var artifact in artifacts)
+                {
+                    var previouslyApplied = artifact.RetentionAppliedAt;
+                    var applied = artifact.ChainId is not null && neededArtifactIds.Contains(artifact.Id)
+                        ? artifact.ApplyRetention(now, keepOneUsable: true, protectedReplicaIds: pinnedReplicaIds)
+                        : artifact.ApplyRetention(now);
+                    if (previouslyApplied is null && artifact.RetentionAppliedAt is not null)
+                        context.RecordAudit(AuditEvent.Record(
+                            now, UserId.System, AuditActorKind.System, AuditActions.BackupArtifactRetentionApplied, artifact.TenantId,
+                            "backup_artifact", artifact.Id.ToString("D"),
+                            new Dictionary<string, object?>
+                            {
+                                ["result"] = applied > 0 ? "delete_pending" : "no_available_replicas",
+                                ["reason"] = "RetentionExpired",
+                                ["replicasMoved"] = applied
+                            }));
+                    moved += applied;
+                }
                 await context.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
-                moved += applied;
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -159,41 +171,55 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                                   join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
                                   join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                                   where artifactIds.Contains(artifact.Id)
-                                  select new { artifact.Id, artifact.TenantId, artifact.ChainId, run.JobId }).ToListAsync(cancellationToken);
+                                  select new { artifact.Id, artifact.TenantId, artifact.ChainId, run.JobId, run.AgentId, artifact.AcceptedAt, artifact.RetentionExpiresAt })
+            .ToListAsync(cancellationToken);
         var chainArtifactIds = artifactRows.Where(row => row.ChainId is not null).Select(row => row.Id).ToArray();
         var needed = new HashSet<Guid>();
-        var remaining = new Dictionary<Guid, int>();
         if (chainArtifactIds.Length != 0)
         {
             var pinnedArtifacts = (await context.BackupReplicas.AsNoTracking().Where(replica => pinned.Contains(replica.Id))
                 .Select(replica => replica.ArtifactId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
-            var restorableCounts = await context.BackupReplicas.AsNoTracking()
-                .Where(replica => chainArtifactIds.Contains(replica.ArtifactId) && replica.VerificationState == "Verified"
-                    && (replica.Status == BackupReplicaStatus.Available || (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
-                .GroupBy(replica => replica.ArtifactId).Select(group => new { ArtifactId = group.Key, Count = group.Count() })
-                .ToDictionaryAsync(row => row.ArtifactId, row => row.Count, cancellationToken);
-            var membersByJob = new Dictionary<(TenantId, Guid), IReadOnlyList<RestoreChainMember>>();
+            var plansByJob = new Dictionary<(TenantId, Guid), RetentionPathDecision>();
             foreach (var artifact in artifactRows.Where(row => row.ChainId is not null))
             {
-                if (!membersByJob.TryGetValue((artifact.TenantId, artifact.JobId), out var members))
-                    membersByJob[(artifact.TenantId, artifact.JobId)] = members = await RetentionPaths.MembersAsync(context, artifact.TenantId, artifact.JobId, now, cancellationToken);
-                if (!RetentionPathGuard.IsNeededByRestorePath(members, artifact.Id, pinnedArtifacts)) continue;
-                needed.Add(artifact.Id);
-                remaining[artifact.Id] = Math.Max(0, restorableCounts.GetValueOrDefault(artifact.Id) - 1);
+                if (!plansByJob.TryGetValue((artifact.TenantId, artifact.JobId), out var plan))
+                {
+                    var members = await RetentionPaths.MembersAsync(context, artifact.TenantId, artifact.JobId, now, cancellationToken);
+                    var keepFrom = RetentionPaths.KeepFrom(now, artifact.AcceptedAt, artifact.RetentionExpiresAt);
+                    plansByJob[(artifact.TenantId, artifact.JobId)] = plan = RetentionPathGuard.Decide(members, keepFrom, now, pinnedArtifacts);
+                }
+                if (plan.NeededArtifactIds.Contains(artifact.Id)) needed.Add(artifact.Id);
             }
         }
-        var allowed = new HashSet<Guid>();
-        foreach (var row in replicaArtifacts)
+        var claimedIds = ids.ToHashSet();
+        var agentByArtifact = artifactRows.ToDictionary(row => row.Id, row => row.AgentId.Value);
+        var survivorRows = await context.BackupReplicas.AsNoTracking()
+            .Where(replica => chainArtifactIds.Contains(replica.ArtifactId) && !claimedIds.Contains(replica.Id) && replica.VerificationState == "Verified"
+                && (replica.Status == BackupReplicaStatus.Available || (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
+            .Select(replica => new { replica.ArtifactId, replica.ExecutionLocation, replica.OwningAgentId }).ToListAsync(cancellationToken);
+        var survivors = survivorRows
+            .Where(row => row.ExecutionLocation != BackupStorageExecutionLocation.Agent || row.OwningAgentId == agentByArtifact[row.ArtifactId])
+            .GroupBy(row => row.ArtifactId).ToDictionary(group => group.Key, group => group.Count());
+        var replicas = await context.BackupReplicas.Where(replica => ids.Contains(replica.Id)).ToListAsync(cancellationToken);
+        var replicaById = replicas.ToDictionary(replica => replica.Id);
+        var order = ids.Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
+        var keepers = new HashSet<Guid>();
+        foreach (var artifactId in needed.Where(id => survivors.GetValueOrDefault(id) == 0))
         {
-            if (!needed.Contains(row.ArtifactId)) { allowed.Add(row.ReplicaId); continue; }
-            if (remaining[row.ArtifactId] <= 0) continue;
-            remaining[row.ArtifactId]--;
-            allowed.Add(row.ReplicaId);
+            var keeper = replicaArtifacts.Where(row => row.ArtifactId == artifactId)
+                .OrderByDescending(row => CanServeRestore(replicaById[row.ReplicaId], agentByArtifact[artifactId]))
+                .ThenByDescending(row => replicaById[row.ReplicaId].Status == BackupReplicaStatus.Available)
+                .ThenBy(row => order[row.ReplicaId]).Select(row => (Guid?)row.ReplicaId).FirstOrDefault();
+            if (keeper is { } id) keepers.Add(id);
         }
-        ids = [.. ids.Where(allowed.Contains)];
+        bool CanServeRestore(BackupReplica replica, Guid agentId) =>
+            replica.VerificationState == "Verified"
+            && (replica.Status == BackupReplicaStatus.Available || (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now))
+            && (replica.ExecutionLocation != BackupStorageExecutionLocation.Agent || replica.OwningAgentId == agentId);
+        ids = [.. ids.Where(id => !keepers.Contains(id))];
         if (ids.Count == 0) return [];
         var position = ids.Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
-        var replicas = await context.BackupReplicas.Where(replica => ids.Contains(replica.Id)).ToListAsync(cancellationToken);
+        replicas = [.. replicas.Where(replica => ids.Contains(replica.Id))];
         var agentReplicaIds = replicas.Where(replica => replica.OwningAgentId is not null).Select(replica => replica.Id).ToArray();
         HashSet<Guid> revokedReplicas = [];
         if (agentReplicaIds.Length != 0)

@@ -1,24 +1,52 @@
 namespace BackupPlatform.Domain.Restores;
 
+public sealed record RetentionPathDecision(IReadOnlySet<Guid> NeededArtifactIds, IReadOnlySet<Guid> RemovableArtifactIds);
+
 public static class RetentionPathGuard
 {
-    public static IReadOnlyList<RestorePointRange> PromisedCoverage(IReadOnlyList<RestoreChainMember> members)
+    public static RetentionPathDecision Decide(IReadOnlyList<RestoreChainMember> members, DateTimeOffset keepFrom, DateTimeOffset now,
+        IReadOnlySet<Guid>? pinnedArtifactIds = null)
     {
         ArgumentNullException.ThrowIfNull(members);
-        return Merge(RestorePointResolver.Paths(members).SelectMany(RestorePointResolver.Segments));
+        var active = members.Where(member => !member.IsCommittedForRemoval).ToList();
+        var promised = PromisedCoverage(active, keepFrom, now);
+        var needed = new HashSet<Guid>();
+        var removable = new HashSet<Guid>();
+        foreach (var candidate in active.OrderBy(member => member.BackupFinishedAt).ThenBy(member => member.ArtifactId))
+        {
+            if (pinnedArtifactIds?.Contains(candidate.ArtifactId) == true)
+            {
+                needed.Add(candidate.ArtifactId);
+                continue;
+            }
+            var remaining = active.Where(member => member.ArtifactId != candidate.ArtifactId).ToList();
+            if (!PromisedCoverage(remaining, keepFrom, now).SequenceEqual(promised))
+            {
+                needed.Add(candidate.ArtifactId);
+                continue;
+            }
+            removable.Add(candidate.ArtifactId);
+            active = remaining;
+        }
+        return new(needed, removable);
     }
 
-    public static bool IsNeededByRestorePath(IReadOnlyList<RestoreChainMember> members, Guid artifactId, IReadOnlySet<Guid>? pinnedArtifactIds = null)
+    public static bool IsNeededByRestorePath(IReadOnlyList<RestoreChainMember> members, Guid artifactId, IReadOnlySet<Guid>? pinnedArtifactIds = null) =>
+        Decide(members, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, pinnedArtifactIds).NeededArtifactIds.Contains(artifactId);
+
+    public static IReadOnlyList<RestorePointRange> PromisedCoverage(IReadOnlyList<RestoreChainMember> members) => Merge(Coverage(members));
+
+    public static IReadOnlyList<RestorePointRange> PromisedCoverage(IReadOnlyList<RestoreChainMember> members, DateTimeOffset keepFrom, DateTimeOffset now) =>
+        Merge(Coverage(members).Select(range => Clip(range, keepFrom, now)).OfType<RestorePointRange>());
+
+    private static IEnumerable<RestorePointRange> Coverage(IReadOnlyList<RestoreChainMember> members) =>
+        RestorePointResolver.Paths(members).SelectMany(RestorePointResolver.Segments);
+
+    private static RestorePointRange? Clip(RestorePointRange range, DateTimeOffset keepFrom, DateTimeOffset now)
     {
-        ArgumentNullException.ThrowIfNull(members);
-        if (pinnedArtifactIds?.Contains(artifactId) == true) return true;
-        var family = members.FirstOrDefault(member => member.ArtifactId == artifactId)?.DatabaseFamilyId;
-        if (family is not { } familyId) return false;
-        var familyMembers = members.Where(member => member.DatabaseFamilyId == familyId).ToArray();
-        var promised = PromisedCoverage(familyMembers);
-        if (promised.Count == 0) return false;
-        var remaining = familyMembers.Where(member => member.ArtifactId != artifactId).ToArray();
-        return !promised.SequenceEqual(PromisedCoverage(remaining));
+        var earliest = range.EarliestAt > keepFrom ? range.EarliestAt : keepFrom;
+        var latest = range.LatestAt < now ? range.LatestAt : now;
+        return earliest <= latest ? new(earliest, latest) : null;
     }
 
     public static IReadOnlyList<RestorePointRange> Merge(IEnumerable<RestorePointRange> ranges)

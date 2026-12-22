@@ -26,7 +26,7 @@ public sealed class RetentionPathGuardTests
     };
 
     [Fact]
-    public void A_member_is_needed_only_when_removing_it_shrinks_the_promised_coverage()
+    public void The_plan_never_removes_a_member_the_promised_coverage_needs()
     {
         var anchorA = Guid.NewGuid();
         var anchorB = Guid.NewGuid();
@@ -41,12 +41,14 @@ public sealed class RetentionPathGuardTests
             Member(anchorB, anchorB, BackupTypes.Full, T0.AddHours(1), 100, 120),
             Member(logB1, anchorB, BackupTypes.TransactionLog, T0.AddHours(2), 120, 130)
         ];
+        var promised = RetentionPathGuard.PromisedCoverage(members);
+        var decision = RetentionPathGuard.Decide(members, DateTimeOffset.MinValue, DateTimeOffset.MaxValue);
+        var remaining = members.Where(member => !decision.RemovableArtifactIds.Contains(member.ArtifactId)).ToArray();
 
-        Assert.True(RetentionPathGuard.IsNeededByRestorePath(members, logA1));
-        Assert.False(RetentionPathGuard.IsNeededByRestorePath(members, logA2));
-        Assert.False(RetentionPathGuard.IsNeededByRestorePath(members, logB1));
-        Assert.True(RetentionPathGuard.IsNeededByRestorePath(members, anchorA));
-        Assert.False(RetentionPathGuard.IsNeededByRestorePath(members, anchorB));
+        Assert.Equal(promised, RetentionPathGuard.PromisedCoverage(remaining));
+        Assert.Contains(anchorA, decision.NeededArtifactIds);
+        Assert.Contains(logA1, decision.NeededArtifactIds);
+        Assert.NotEmpty(decision.RemovableArtifactIds);
     }
 
     [Fact]
@@ -98,7 +100,59 @@ public sealed class RetentionPathGuardTests
         ];
         var pinned = new HashSet<Guid> { anchorB };
 
-        Assert.False(RetentionPathGuard.IsNeededByRestorePath(members, anchorB));
-        Assert.True(RetentionPathGuard.IsNeededByRestorePath(members, anchorB, pinned));
+        var decision = RetentionPathGuard.Decide(members, DateTimeOffset.MinValue, DateTimeOffset.MaxValue);
+        Assert.Single(new[] { anchorA, anchorB }, id => decision.NeededArtifactIds.Contains(id));
+        Assert.Contains(anchorB, RetentionPathGuard.Decide(members, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, pinned).NeededArtifactIds);
+    }
+
+    [Fact]
+    public void Two_logs_covering_the_same_interval_are_not_both_removable()
+    {
+        var anchor = Guid.NewGuid();
+        var logA = Guid.NewGuid();
+        var logB = Guid.NewGuid();
+        RestoreChainMember[] members =
+        [
+            Member(anchor, anchor, BackupTypes.Full, T0, 100, 120),
+            Member(logA, anchor, BackupTypes.TransactionLog, T0.AddHours(2), 120, 130),
+            Member(logB, anchor, BackupTypes.TransactionLog, T0.AddHours(2), 120, 130)
+        ];
+
+        Assert.Equal(1, new[] { logA, logB }.Count(id => !RetentionPathGuard.IsNeededByRestorePath(members, id)));
+    }
+
+    [Fact]
+    public void A_marked_alternative_no_longer_protects_a_second_removal()
+    {
+        var anchor = Guid.NewGuid();
+        var logA = Guid.NewGuid();
+        var logB = Guid.NewGuid();
+        RestoreChainMember[] members =
+        [
+            Member(anchor, anchor, BackupTypes.Full, T0, 100, 120),
+            Member(logA, anchor, BackupTypes.TransactionLog, T0.AddHours(2), 120, 130) with { IsCommittedForRemoval = true },
+            Member(logB, anchor, BackupTypes.TransactionLog, T0.AddHours(2), 120, 130)
+        ];
+
+        var decision = RetentionPathGuard.Decide(members, DateTimeOffset.MinValue, DateTimeOffset.MaxValue);
+
+        Assert.Contains(logB, decision.NeededArtifactIds);
+        Assert.DoesNotContain(logA, decision.NeededArtifactIds);
+        Assert.DoesNotContain(logA, decision.RemovableArtifactIds);
+    }
+
+    [Fact]
+    public void A_chain_older_than_the_keep_period_is_not_needed_but_is_needed_while_the_period_reaches_it()
+    {
+        var anchor = Guid.NewGuid();
+        var log = Guid.NewGuid();
+        RestoreChainMember[] members =
+        [
+            Member(anchor, anchor, BackupTypes.Full, T0, 100, 110),
+            Member(log, anchor, BackupTypes.TransactionLog, T0.AddHours(1), 110, 120)
+        ];
+
+        Assert.Contains(anchor, RetentionPathGuard.Decide(members, T0.AddMinutes(-1), T0.AddHours(2)).NeededArtifactIds);
+        Assert.Empty(RetentionPathGuard.Decide(members, T0.AddHours(2), T0.AddDays(3)).NeededArtifactIds);
     }
 }

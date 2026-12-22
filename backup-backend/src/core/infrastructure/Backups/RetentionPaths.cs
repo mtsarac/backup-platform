@@ -18,6 +18,11 @@ internal static class RetentionPaths
         CancellationToken cancellationToken) =>
         RestorePointMemberQuery.LoadAsync(context, tenantId, jobId, DateTimeOffset.MinValue, now, now, cancellationToken);
 
+    internal static DateTimeOffset KeepFrom(DateTimeOffset now, DateTimeOffset? acceptedAt, DateTimeOffset? expiresAt) =>
+        acceptedAt is { } accepted && expiresAt is { } expires && expires > accepted
+            ? now - (expires - accepted)
+            : DateTimeOffset.MinValue;
+
     internal static async Task<IReadOnlySet<Guid>> PinnedReplicaIdsAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
         (await context.Database.SqlQuery<Guid>($"""
             SELECT DISTINCT pin."ReplicaId" AS "Value"
@@ -26,18 +31,22 @@ internal static class RetentionPaths
             WHERE pin."ReleasedAt" IS NULL AND pin."TenantId" = {tenantId.Value}
             """).ToListAsync(cancellationToken)).ToHashSet();
 
+    internal static async Task<IReadOnlySet<Guid>> PinnedArtifactIdsAsync(PlatformDbContext context, TenantId tenantId, IReadOnlySet<Guid> pinnedReplicaIds,
+        CancellationToken cancellationToken) =>
+        pinnedReplicaIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await context.BackupReplicas.AsNoTracking()
+                .Where(replica => replica.TenantId == tenantId && pinnedReplicaIds.Contains(replica.Id))
+                .Select(replica => replica.ArtifactId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+
     internal static async Task<bool> IsNeededAsync(PlatformDbContext context, TenantId tenantId, Guid jobId, Guid artifactId, DateTimeOffset now,
-        IReadOnlySet<Guid>? pinnedReplicaIds, CancellationToken cancellationToken)
+        DateTimeOffset keepFrom, IReadOnlySet<Guid>? pinnedReplicaIds, CancellationToken cancellationToken)
     {
         var members = await MembersAsync(context, tenantId, jobId, now, cancellationToken);
         if (members.Count == 0) return false;
-        HashSet<Guid> pinnedArtifacts = [];
-        if (pinnedReplicaIds is { Count: > 0 })
-        {
-            pinnedArtifacts = (await context.BackupReplicas.AsNoTracking()
-                .Where(replica => replica.TenantId == tenantId && pinnedReplicaIds.Contains(replica.Id))
-                .Select(replica => replica.ArtifactId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
-        }
-        return RetentionPathGuard.IsNeededByRestorePath(members, artifactId, pinnedArtifacts);
+        var pinnedArtifacts = pinnedReplicaIds is null
+            ? new HashSet<Guid>()
+            : await PinnedArtifactIdsAsync(context, tenantId, pinnedReplicaIds, cancellationToken);
+        return RetentionPathGuard.Decide(members, keepFrom, now, pinnedArtifacts).NeededArtifactIds.Contains(artifactId);
     }
 }

@@ -173,15 +173,8 @@ public sealed class PostgreSqlBackupUiStore(DbContextOptions<PlatformDbContext> 
         RestorePointWindowView? window = null;
         if (jobId is not null)
         {
-            var windowStart = await context.BackupChains.AsNoTracking()
-                .Where(item => item.TenantId == tenantId && item.JobId == jobId)
-                .OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
-                .Select(item => (DateTimeOffset?)item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-            if (windowStart is { } start)
-            {
-                var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, start, now, now, cancellationToken);
-                window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths, rows.FirstOrDefault()?.Job.RetentionPolicy.KeepFor);
-            }
+            var members = await RestorePointMemberQuery.LoadAsync(context, tenantId, jobId.Value, DateTimeOffset.MinValue, now, now, cancellationToken);
+            window = RestorePointWindow.From(RestorePointResolver.Resolve(members, null, now).Paths, rows.FirstOrDefault()?.Job.RetentionPolicy.KeepFor, now);
         }
         return rows.Select(row =>
         {
