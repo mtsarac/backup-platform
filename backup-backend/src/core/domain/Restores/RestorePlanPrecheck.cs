@@ -70,8 +70,12 @@ public static class RestorePlanValidator
                 if (member.FirstLsn > covered) return new(RestorePlanCheckOutcome.Invalid, null, RestorePlanReasons.OutOfOrderPart, target.NearestBefore, target.NearestAfter);
                 if (member.LastLsn > covered) covered = member.LastLsn;
             }
-            else if (byId is not null && byId.TryGetValue(member.ArtifactId, out var differential) && differential.DifferentialBaseLsn != anchor.FirstLsn)
-                return new(RestorePlanCheckOutcome.Invalid, null, RestorePlanReasons.OutOfOrderPart, target.NearestBefore, target.NearestAfter);
+            else
+            {
+                if (byId is not null && byId.TryGetValue(member.ArtifactId, out var differential) && differential.DifferentialBaseLsn != anchor.FirstLsn)
+                    return new(RestorePlanCheckOutcome.Invalid, null, RestorePlanReasons.OutOfOrderPart, target.NearestBefore, target.NearestAfter);
+                if (member.LastLsn > covered) covered = member.LastLsn;
+            }
         }
         var logBacked = target.Members.Any(member => member.IsLog);
         if (logBacked && target.Members.Any(member => member.IsLog && string.Equals(member.RecoveryModel, BackupRecoveryModels.Simple, StringComparison.OrdinalIgnoreCase)))

@@ -18,6 +18,7 @@ public static class RestoreInputValidation
     public const int MaxWarnings = 64;
     public const int MaxFileMappings = 256;
     public const int MaxVerificationChecks = 16;
+    public const int MaxRestoreParts = 512;
     private static readonly string[] PreCheckStatuses = ["Passed", "Warning", "Failed", "Skipped"];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -255,7 +256,7 @@ public static class RestoreInputValidation
         Require(Safe(result.DatabaseState, 64) && Safe(result.TargetStateNote, 512));
         if (result.Parts is { Count: > 0 } parts)
         {
-            Require(parts.Count <= 512);
+            Require(parts.Count <= MaxRestoreParts);
             foreach (var part in parts)
                 Require(part is not null && part.Ordinal >= 1 && Safe(part.BackupType, 32, required: true) && Safe(part.Outcome, 16, required: true) && Safe(part.FailureCode, 64));
         }

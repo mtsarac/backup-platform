@@ -461,25 +461,22 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
             if (chosenCandidate is not null)
             {
-                var access = chosenCandidate.Id == next.ReplicaId ? next.SourceAccess : RestoreSourceEvaluator.Evaluate(artifact, chosenCandidate, agentId, now, direct).Access;
-                var partReplicas = await ResolvePartReplicasAsync(context, next, agentId, now, direct, cancellationToken);
-                if (partReplicas is null && next.Parts.Count > 0)
-                {
-                    var partFailToken = Guid.NewGuid();
-                    next.Claim(partFailToken, now, leaseDuration);
-                    next.Complete(partFailToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
-                    AddTerminalAudits(context);
-                    await context.SaveChangesAsync(cancellationToken);
-                    continue;
-                }
+                var decision = chosenCandidate.Id == next.ReplicaId ? null : RestoreSourceEvaluator.Evaluate(artifact, chosenCandidate, agentId, now, direct);
+                var access = decision?.Access ?? next.SourceAccess;
                 if (chosenCandidate.ExecutionLocation == BackupStorageExecutionLocation.Agent || storage is null || access == RestoreSourceAccess.AgentDirect)
                 {
                     var token = Guid.NewGuid();
-                    if (chosenCandidate.Id != next.ReplicaId)
+                    if (chosenCandidate.Id != next.ReplicaId && next.SwitchReplica(chosenCandidate, decision!.Access!.Value))
+                        AddAudit(context, next, now, null, "restore.replica_fallback");
+                    var partReplicas = await ResolvePartReplicasAsync(context, next, agentId, now, direct, cancellationToken);
+                    if (partReplicas is null && next.Parts.Count > 0)
                     {
-                        var decision = RestoreSourceEvaluator.Evaluate(artifact, chosenCandidate, agentId, now, direct);
-                        if (next.SwitchReplica(chosenCandidate, decision.Access!.Value))
-                            AddAudit(context, next, now, null, "restore.replica_fallback");
+                        var partFailToken = Guid.NewGuid();
+                        next.Claim(partFailToken, now, leaseDuration);
+                        next.Complete(partFailToken, now, new RestoreCompletion(RestoreStatus.Failed, RestoreFailureCodes.ReplicaUnavailable, RestoreTargetState.NotModified, null, TemporaryDatabaseRemoved: true));
+                        AddTerminalAudits(context);
+                        await context.SaveChangesAsync(cancellationToken);
+                        continue;
                     }
                     next.Claim(token, now, leaseDuration);
                     var claim = new RestoreClaim(next, next.CurrentAttempt, chosenCandidate, engine, artifact.Format, artifact.SourceChecksum, partReplicas);

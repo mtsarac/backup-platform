@@ -188,6 +188,10 @@ const actionLabels: Record<string, string> = {
   get 'restore.discovery.completed'() { return tx("Geri yükleme hedefi taraması tamamlandı") },
   get 'restore.verification.requested'() { return tx("Geri yükleme doğrulaması istendi") },
   get 'restore.verification.completed'() { return tx("Geri yükleme doğrulaması tamamlandı") },
+  get 'restore.chain.requested'() { return tx("Zincir geri yüklemesi istendi") },
+  get 'restore.chain_refused'() { return tx("Zincir geri yüklemesi reddedildi") },
+  get 'restore.part.applied'() { return tx("Geri yükleme parçası uygulandı") },
+  get 'restore.part.refused'() { return tx("Geri yükleme parçası uygulanmadı") },
 }
 
 export function auditActionLabel(action: string): string | null {

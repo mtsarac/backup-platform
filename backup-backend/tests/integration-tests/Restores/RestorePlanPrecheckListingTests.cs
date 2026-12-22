@@ -147,6 +147,45 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
     }
 
     [Fact]
+    public async Task A_data_only_differential_after_a_log_gap_is_dispatched_as_an_ordered_part()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent, BackupStorageExecutionLocation.Agent);
+        await CompleteFullAsync(harness, store, agent, job, "differential-full", T0, Chain(T0.AddMinutes(1), first: ExactLsn, last: ExactLsn + 10));
+        var differentialAt = T0.AddMinutes(5);
+        await CompleteDifferentialAsync(store, agent, job, "differential-one", differentialAt,
+            Chain(differentialAt.AddMinutes(1), type: BackupTypes.Differential, first: ExactLsn, last: ExactLsn + 15));
+        var logAt = T0.AddMinutes(10);
+        await CompleteLogAsync(store, agent, job, "differential-log", logAt,
+            Chain(logAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 15, last: ExactLsn + 25));
+        await EnableRestoreAsync(agent);
+        var now = T0.AddHours(3);
+        var target = T0.AddMinutes(8);
+        var listing = await new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now))
+            .ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0.AddDays(-1), now, target), default);
+        Assert.Equal(RestorePointTargetOutcome.Covered, listing.Target!.Outcome);
+        Assert.Equal(3, listing.Target.Members.Count);
+        var members = await new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId))
+            .ListMembersAsync(agent.TenantId, job.Id, T0.AddDays(-1), now, now, default);
+        var direct = RestorePlanValidator.Check(listing, members);
+        Assert.True(direct.IsValid, direct.Reason);
+        var precheck = await Service(agent.TenantId, now).PrecheckAsync(agent.TenantId, job.Id, new RestorePlanPrecheckRequest(At: target), default);
+        Assert.Equal([BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog], precheck.Parts.Select(part => part.BackupType));
+        var restoreStore = new RestoreStoreFacade(fixture.Options);
+
+        var created = await restoreStore.CreateChainAsync(ChainCommand(agent, job, precheck.PrecheckId!.Value, now: now), default);
+
+        Assert.Equal(RestoreChainCreateOutcome.Created, created.Outcome);
+        Assert.Equal([BackupTypes.Full, BackupTypes.Differential, BackupTypes.TransactionLog],
+            created.Operation!.Parts.OrderBy(part => part.Ordinal).Select(part => part.BackupType));
+        var claim = await RestoreWorld.MustClaimAsync(restoreStore, agent, now);
+        Assert.Equal(3, claim.PartReplicas!.Count);
+        Assert.Equal(3, RestoreService.ToSnapshot(claim).Parts.Count);
+    }
+
+    [Fact]
     public async Task A_newer_log_refuses_the_chain_start_and_returns_a_fresh_precheck()
     {
         var harness = new BackupStoreHarness(fixture);
@@ -360,6 +399,15 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
     }
 
+    private static async Task CompleteDifferentialAsync(RunStoreFacade store, StoreAgent agent, BackupJob job, string key, DateTimeOffset at, WireChain chain)
+    {
+        var started = await store.StartRunAsync(job.TenantId, job.Id, key, at, default, null, BackupTypes.Differential);
+        Assert.Equal(BackupStartOutcome.Started, started.Outcome);
+        var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
+        await BackupStoreHarness.StartAttemptAsync(store, claim, at);
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+    }
+
     private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent,
         BackupStorageExecutionLocation execution = BackupStorageExecutionLocation.Backend)
     {
@@ -368,11 +416,13 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
             true, false, "default", "", false, "Preferred", "Preferred")
         { Destinations = [new BackupDestination("local", connection.Id, true) { StorageExecutionLocation = execution }] };
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
-        var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
+        var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.Differential, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
         await using (var context = fixture.CreatePlatformContext())
         {
             context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
                 "mssql.backup.log", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
+                "mssql.backup.differential", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
             await context.SaveChangesAsync();
         }
         return (await harness.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Chain job", agent.AgentId, configuration, T0, plan: plan), default))!;

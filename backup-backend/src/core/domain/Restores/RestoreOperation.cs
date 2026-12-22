@@ -223,11 +223,12 @@ public sealed class RestoreOperation : ITenantOwned
 
     private void ValidatePartReports(RestoreCompletion completion)
     {
+        var ordinals = _parts.Select(part => part.Ordinal).ToHashSet();
         var seen = new HashSet<int>();
         foreach (var report in completion.PartReports)
         {
             if (!report.IsTerminal) throw new InvalidOperationException("A part report needs a terminal outcome.");
-            if (!seen.Add(report.Ordinal) || _parts.All(part => part.Ordinal != report.Ordinal)) throw new InvalidOperationException("A part report names an unknown or repeated part.");
+            if (!seen.Add(report.Ordinal) || !ordinals.Contains(report.Ordinal)) throw new InvalidOperationException("A part report names an unknown or repeated part.");
             if (completion.Status == RestoreStatus.Succeeded && report.Outcome != RestorePartOutcome.Applied)
                 throw new InvalidOperationException("A successful restore cannot report an unapplied part.");
         }
