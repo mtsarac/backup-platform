@@ -16354,11 +16354,24 @@ export interface components {
             available: boolean;
             unavailableReason: null | string;
         };
+        SystemStatusCertificate: {
+            source: string;
+            state: string;
+            subject: string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            /** Format: int32 */
+            daysRemaining: null | number;
+            /** Format: int32 */
+            warningDays: number;
+            detail: null | string;
+        };
         SystemStatusResponse: {
             /** Format: date-time */
             generatedAt: string;
             areas: components["schemas"]["SystemStatusArea"][];
             agents: components["schemas"]["SystemStatusAgentSection"];
+            certificates: components["schemas"]["SystemStatusCertificate"][];
             /** Format: int64 */
             failedRunsLast24Hours: number;
             alerts: components["schemas"]["SystemStatusAlert"][];

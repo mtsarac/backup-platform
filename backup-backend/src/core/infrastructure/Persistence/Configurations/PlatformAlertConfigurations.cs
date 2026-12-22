@@ -13,7 +13,7 @@ internal sealed class PlatformAlertConditionConfiguration : IEntityTypeConfigura
         {
             table.HasCheckConstraint("ck_platform_alert_conditions_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
             table.HasCheckConstraint("ck_platform_alert_conditions_key", $"length(\"Key\") BETWEEN 1 AND {PlatformAlertCondition.MaximumKeyLength}");
-            table.HasCheckConstraint("ck_platform_alert_conditions_kind", "\"Kind\" IN ('AreaCapacity','SilentAgents')");
+            table.HasCheckConstraint("ck_platform_alert_conditions_kind", "\"Kind\" IN ('AreaCapacity','SilentAgents','CertificateExpiry')");
             table.HasCheckConstraint("ck_platform_alert_conditions_state", "\"State\" IN ('Active','Resolved')");
             table.HasCheckConstraint("ck_platform_alert_conditions_severity", $"\"Severity\" IN ({NotificationMapping.Severities}) AND \"NotifiedSeverity\" IN ({NotificationMapping.Severities})");
             table.HasCheckConstraint("ck_platform_alert_conditions_activations", "\"Activations\" >= 0 AND \"Sequence\" >= 0 AND \"SuppressedCount\" >= 0");
@@ -22,7 +22,7 @@ internal sealed class PlatformAlertConditionConfiguration : IEntityTypeConfigura
         builder.Property(condition => condition.Id).ValueGeneratedNever();
         builder.Property<uint>("xmin").IsRowVersion();
         builder.Property(condition => condition.Key).HasMaxLength(PlatformAlertCondition.MaximumKeyLength).IsRequired();
-        builder.Property(condition => condition.Kind).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.Property(condition => condition.Kind).HasConversion<string>().HasMaxLength(24).IsRequired();
         builder.Property(condition => condition.SubjectKind).HasMaxLength(32).IsRequired();
         builder.Property(condition => condition.SubjectName).HasMaxLength(PlatformAlertCondition.MaximumSubjectLength).IsRequired();
         builder.Property(condition => condition.Severity).HasConversion<string>().HasMaxLength(16).IsRequired();

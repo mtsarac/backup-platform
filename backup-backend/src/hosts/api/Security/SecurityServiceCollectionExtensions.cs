@@ -336,6 +336,7 @@ public static class SecurityServiceCollectionExtensions
             return options;
         });
         services.AddScoped<BackupPlatform.Api.Monitoring.SystemStatusService>();
+        services.TryAddSingleton<BackupPlatform.Api.Monitoring.IPublicHttpsCertificateObserver, BackupPlatform.Api.Monitoring.PublicHttpsCertificateObserver>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformStatusSnapshotSource>(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.SystemStatusService>());
         services.AddScoped<BackupPlatform.Application.Monitoring.IPlatformAlertStore, BackupPlatform.Infrastructure.Notifications.PostgreSqlPlatformAlertStore>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();

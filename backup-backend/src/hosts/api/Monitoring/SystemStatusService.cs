@@ -11,8 +11,18 @@ public sealed record SystemStatusResponse(
     DateTimeOffset GeneratedAt,
     IReadOnlyList<SystemStatusArea> Areas,
     SystemStatusAgentSection Agents,
+    IReadOnlyList<SystemStatusCertificate> Certificates,
     long FailedRunsLast24Hours,
     IReadOnlyList<SystemStatusAlert> Alerts);
+
+public sealed record SystemStatusCertificate(
+    string Source,
+    string State,
+    string Subject,
+    DateTimeOffset? ExpiresAt,
+    int? DaysRemaining,
+    int WarningDays,
+    string? Detail);
 
 public sealed record SystemStatusAlert(
     string Key, string Kind, string Subject, string Severity, string State,
@@ -49,7 +59,8 @@ public sealed class SystemStatusService(
     IPlatformAdministrationStore platform,
     IPlatformAlertStore alerts,
     MonitoringOptions monitoring,
-    TimeProvider time) : IPlatformStatusSnapshotSource
+    TimeProvider time,
+    IPublicHttpsCertificateObserver publicHttps) : IPlatformStatusSnapshotSource
 {
     public async Task<SystemStatusResponse> GetAsync(CancellationToken cancellationToken)
     {
@@ -96,7 +107,12 @@ public sealed class SystemStatusService(
         }).ToList();
         var silentAgents = await agents.CountSilentAsync(monitoring.SilentAgentAfter, cancellationToken);
         var failedRuns = await platform.CountFailedRunsAsync(now, cancellationToken);
+        var certificates = new List<SystemStatusCertificate>();
+        if (monitoring.PublicHttps.EndpointUri is not null)
+        {
+            certificates.Add(await publicHttps.ObserveAsync(cancellationToken));
+        }
         return new SystemStatusResponse(
-            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), failedRuns, []);
+            now, areaEntries, new SystemStatusAgentSection(silentAgents, monitoring.SilentAgentAfterMinutes), certificates, failedRuns, []);
     }
 }

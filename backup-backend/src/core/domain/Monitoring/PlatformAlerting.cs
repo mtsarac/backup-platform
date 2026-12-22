@@ -7,7 +7,8 @@ namespace BackupPlatform.Domain.Monitoring;
 public enum PlatformAlertKind
 {
     AreaCapacity = 1,
-    SilentAgents = 2
+    SilentAgents = 2,
+    CertificateExpiry = 3
 }
 
 public enum PlatformAlertDecision

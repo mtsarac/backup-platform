@@ -23886,11 +23886,59 @@
           }
         }
       },
+      "SystemStatusCertificate": {
+        "required": [
+          "source",
+          "state",
+          "subject",
+          "expiresAt",
+          "daysRemaining",
+          "warningDays",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "daysRemaining": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "warningDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SystemStatusResponse": {
         "required": [
           "generatedAt",
           "areas",
           "agents",
+          "certificates",
           "failedRunsLast24Hours",
           "alerts"
         ],
@@ -23908,6 +23956,12 @@
           },
           "agents": {
             "$ref": "#/components/schemas/SystemStatusAgentSection"
+          },
+          "certificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemStatusCertificate"
+            }
           },
           "failedRunsLast24Hours": {
             "type": "integer",

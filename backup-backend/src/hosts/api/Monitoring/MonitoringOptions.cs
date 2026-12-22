@@ -6,6 +6,8 @@ public sealed class MonitoringOptions
     public const int DefaultSweepIntervalSeconds = 300;
     public const int DefaultReminderHours = 24;
     public const int DefaultAlertHourlyCap = 20;
+    public const int DefaultPublicHttpsTimeoutSeconds = 10;
+    public const int DefaultPublicHttpsWarningDays = 14;
     public const int DefaultConditionRetentionDays = 30;
     public const int DefaultDeliveryMaxAttempts = 6;
     public const int DefaultDeliveryRetryBaseSeconds = 30;
@@ -31,6 +33,8 @@ public sealed class MonitoringOptions
 
     public int DeliveryRetryMaxSeconds { get; set; } = DefaultDeliveryRetryMaxSeconds;
 
+    public PublicHttpsMonitoringOptions PublicHttps { get; set; } = new();
+
     public TimeSpan SilentAgentAfter => TimeSpan.FromMinutes(SilentAgentAfterMinutes);
 
     public TimeSpan SweepInterval => TimeSpan.FromSeconds(SweepIntervalSeconds);
@@ -40,6 +44,10 @@ public sealed class MonitoringOptions
     public TimeSpan DeliveryRetryBase => TimeSpan.FromSeconds(DeliveryRetryBaseSeconds);
 
     public TimeSpan DeliveryRetryMax => TimeSpan.FromSeconds(DeliveryRetryMaxSeconds);
+
+    public TimeSpan PublicHttpsTimeout => TimeSpan.FromSeconds(PublicHttps.TimeoutSeconds);
+
+    public TimeSpan PublicHttpsWarning => TimeSpan.FromDays(PublicHttps.WarningDays);
 
     public void ThrowIfInvalid()
     {
@@ -71,5 +79,31 @@ public sealed class MonitoringOptions
         {
             throw new InvalidOperationException("Monitoring:DeliveryRetryBaseSeconds must be at least 1 and not exceed Monitoring:DeliveryRetryMaxSeconds.");
         }
+        if (!string.IsNullOrWhiteSpace(PublicHttps.Endpoint))
+        {
+            if (!Uri.TryCreate(PublicHttps.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(endpoint.Host) || endpoint.Port is < 1 or > 65535)
+            {
+                throw new InvalidOperationException("Monitoring:PublicHttps:Endpoint must be an absolute https URL.");
+            }
+        }
+        if (PublicHttps.TimeoutSeconds is < 1 or > 300)
+        {
+            throw new InvalidOperationException($"Monitoring:PublicHttps:TimeoutSeconds must be between 1 and 300 (was {PublicHttps.TimeoutSeconds}).");
+        }
+        if (PublicHttps.WarningDays is < 0 or > 3650)
+        {
+            throw new InvalidOperationException($"Monitoring:PublicHttps:WarningDays must be between 0 and 3650 (was {PublicHttps.WarningDays}).");
+        }
     }
+}
+
+public sealed class PublicHttpsMonitoringOptions
+{
+    public string? Endpoint { get; set; }
+
+    public int TimeoutSeconds { get; set; } = MonitoringOptions.DefaultPublicHttpsTimeoutSeconds;
+
+    public int WarningDays { get; set; } = MonitoringOptions.DefaultPublicHttpsWarningDays;
+
+    public Uri? EndpointUri => string.IsNullOrWhiteSpace(Endpoint) ? null : new Uri(Endpoint, UriKind.Absolute);
 }
