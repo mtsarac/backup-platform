@@ -1,0 +1,90 @@
+namespace BackupPlatform.Infrastructure.Persistence;
+
+public enum MappedTableAccess
+{
+    TenantPolicy,
+    SharedPlatform,
+    TenantSensitiveSpecialCase
+}
+
+public sealed record MappedTable(string Name, MappedTableAccess Access, string Policy, string AuthorizationBasis);
+
+public static class MappedTableInventory
+{
+    private const string TenantPolicyText = "read and write: TenantId equals the session tenant, or a platform operation";
+    private const string TenantPolicyBasis = "the row carries the owning tenant identifier";
+    private const string SharedPolicyText = "none, no row level security";
+    private const string SharedBasis = "a platform-wide row without a tenant identifier, reached through the platform operations context or before a tenant identity exists";
+
+    private static readonly string[] TenantPolicyTables =
+    [
+        "agent_capabilities", "agent_connectivity", "agent_credentials", "agent_enrollment_tokens", "agents",
+        "backup_artifacts", "backup_capacity_reservations", "backup_chains", "backup_destination_outcomes",
+        "backup_jobs", "backup_lifecycle_facts", "backup_replicas", "backup_run_attempts", "backup_runs",
+        "backup_schedule_occurrences", "backup_shares", "backup_storage_cleanups", "bandwidth_profile_assignments",
+        "bandwidth_profiles", "discovery_agent_states", "discovery_databases", "discovery_instances",
+        "download_sessions", "google_drive_file_metadata", "google_drive_oauth_states", "notification_channels",
+        "notification_conditions", "notification_deliveries", "notification_policies", "quota_reservations",
+        "replica_repair_operations", "restore_attempts", "restore_operations", "restore_parts",
+        "restore_plan_prechecks", "restore_replica_pins", "storage_capacity_snapshots", "storage_capacity_tasks",
+        "storage_connections", "tenant_agent_enrollment_policies", "tenant_recovery_keys", "tenant_storage_usage",
+        "tenant_subscriptions", "tenant_wrap_keys", "transfer_checkpoints", "upload_bandwidth_grants",
+        "upload_bandwidth_limits", "workspace_moves", "workspace_storage_bindings"
+    ];
+
+    private static readonly string[] SharedPlatformTables =
+    [
+        "account_email_tokens", "backup_transfer_leases", "demo_request_email_optins", "demo_requests",
+        "google_drive_staging_reservations", "job_credential_claims", "known_sign_ins", "login_throttle_entries",
+        "notification_history_settings", "notification_transport_settings", "passkey_challenges",
+        "passkey_credentials", "password_credentials", "plans", "platform_agent_settings",
+        "platform_alert_conditions", "platform_alert_deliveries", "platform_alert_settings",
+        "platform_audit_retention_settings", "platform_secrets", "quota_policies", "recovery_codes",
+        "storage_areas", "totp_credentials", "transfer_schedule_windows", "user_sessions", "users",
+        "workspace_fences", "workspace_mount_access"
+    ];
+
+    private static readonly MappedTable[] SpecialCases =
+    [
+        new("audit_events", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: TenantId equals the session tenant, or a platform operation",
+            "a tenant audit row belongs to one tenant; platform audit rows carry no tenant and are read only by platform operations"),
+        new("backup_capacity_counters", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: TenantId equals the session tenant, or a platform operation",
+            "capacity counters are per tenant and are written by platform admission"),
+        new("backup_deletion_records", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: TenantId equals the session tenant, or a platform operation",
+            "deletion records are tenant data with their own tenant filter"),
+        new("backup_plan_entries", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: the backup job of the row is visible to the session tenant, or a platform operation",
+            "a plan entry has no tenant column; it inherits the tenant of its backup job"),
+        new("notification_events", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: TenantId equals the session tenant, or a platform operation",
+            "a notification event belongs to one tenant; platform-wide events carry no tenant"),
+        new("tenant_memberships", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: TenantId equals the session tenant, or a platform operation",
+            "the bootstrap membership lookup runs in the platform operations context before a tenant identity exists; afterwards a tenant sees only its own memberships"),
+        new("tenants", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: Id equals the session tenant, or a platform operation",
+            "the tenant record itself; the tenant is learned from the authenticated membership lookup in the platform operations context, and a tenant may only address its own row"),
+        new("user_notifications", MappedTableAccess.TenantSensitiveSpecialCase,
+            "read and write: the notification event of the row is visible to the session tenant, or a platform operation",
+            "a user notification has no tenant column; its event carries the tenant and the API further limits rows to the signed-in recipient")
+    ];
+
+    public static IReadOnlyList<MappedTable> Tables { get; } = Build();
+
+    public static MappedTable For(string table) =>
+        Tables.FirstOrDefault(entry => entry.Name == table)
+        ?? throw new InvalidOperationException($"Mapped table \"{table}\" is missing from the inventory.");
+
+    public static IReadOnlyList<MappedTable> Protected { get; } =
+        Tables.Where(entry => entry.Access != MappedTableAccess.SharedPlatform).ToArray();
+
+    private static MappedTable[] Build() =>
+        TenantPolicyTables.Select(name => new MappedTable(name, MappedTableAccess.TenantPolicy, TenantPolicyText, TenantPolicyBasis))
+            .Concat(SharedPlatformTables.Select(name => new MappedTable(name, MappedTableAccess.SharedPlatform, SharedPolicyText, SharedBasis)))
+            .Concat(SpecialCases)
+            .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+            .ToArray();
+}

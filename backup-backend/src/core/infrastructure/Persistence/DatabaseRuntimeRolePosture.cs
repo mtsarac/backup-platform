@@ -1,3 +1,6 @@
+using BackupPlatform.Application.Tenancy;
+using BackupPlatform.Domain.Identity;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace BackupPlatform.Infrastructure.Persistence;
@@ -11,10 +14,10 @@ public static class DatabaseRuntimeRolePosture
         var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false };
         await using var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
-        await ValidateAsync(connection, cancellationToken);
+        await ValidateAsync(connection, MappedTables(builder.ConnectionString), cancellationToken);
     }
 
-    public static async Task ValidateAsync(NpgsqlConnection connection, CancellationToken cancellationToken = default)
+    public static async Task ValidateAsync(NpgsqlConnection connection, IReadOnlyCollection<string>? mappedTables = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
         var currentUser = await ReadCurrentUserAsync(connection, cancellationToken);
@@ -37,6 +40,8 @@ public static class DatabaseRuntimeRolePosture
         await CheckRelationsAsync(connection, currentUser, reachable, failures, cancellationToken);
         await CheckSchemasAsync(connection, currentUser, reachable, failures, cancellationToken);
         await CheckDatabaseAsync(connection, currentUser, reachable, failures, cancellationToken);
+        await CheckRowLevelSecurityAsync(connection, failures, cancellationToken);
+        if (mappedTables is not null) CheckInventory(mappedTables, failures);
 
         var distinct = failures.Distinct(StringComparer.Ordinal).ToArray();
         if (distinct.Length > 0)
@@ -182,5 +187,110 @@ public static class DatabaseRuntimeRolePosture
         }
     }
 
+    private static IReadOnlyCollection<string> MappedTables(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(connectionString).Options;
+        using var context = new PlatformDbContext(options, UnresolvedTenantContext.Instance);
+        return context.Model.GetEntityTypes()
+            .Where(entity => entity.FindPrimaryKey() is not null)
+            .Select(entity => entity.GetTableName())
+            .Where(name => name is not null)
+            .Select(name => name!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static void CheckInventory(IReadOnlyCollection<string> mappedTables, List<string> failures)
+    {
+        var mapped = mappedTables.ToHashSet(StringComparer.Ordinal);
+        var inventory = MappedTableInventory.Tables.Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var table in mapped.Except(inventory).Order(StringComparer.Ordinal))
+            failures.Add($"mapped table \"{table}\" is missing from the inventory");
+        foreach (var table in inventory.Except(mapped).Order(StringComparer.Ordinal))
+            failures.Add($"inventory table \"{table}\" is not mapped by the model");
+    }
+
+    private sealed class UnresolvedTenantContext : ITenantContext
+    {
+        internal static readonly UnresolvedTenantContext Instance = new();
+
+        private UnresolvedTenantContext() { }
+
+        public TenantId? TenantId => null;
+    }
+
+    private static async Task CheckRowLevelSecurityAsync(NpgsqlConnection connection, List<string> failures, CancellationToken cancellationToken)
+    {
+        var protection = new Dictionary<string, (bool Enabled, bool Forced)>(StringComparer.Ordinal);
+        await using (var command = new NpgsqlCommand("""
+            SELECT relation.relname, relation.relrowsecurity, relation.relforcerowsecurity
+            FROM pg_class relation
+            JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public' AND relation.relkind IN ('r', 'p')
+            """, connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+                protection[reader.GetString(0)] = (reader.GetBoolean(1), reader.GetBoolean(2));
+        }
+
+        var policies = new Dictionary<string, List<PolicyRow>>(StringComparer.Ordinal);
+        await using (var command = new NpgsqlCommand("SELECT tablename, policyname, permissive, roles, cmd, qual, with_check FROM pg_policies WHERE schemaname = 'public'", connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var table = reader.GetString(0);
+                if (!policies.TryGetValue(table, out var rows)) policies[table] = rows = [];
+                rows.Add(new PolicyRow(reader.GetString(1), reader.GetString(2), reader.GetFieldValue<string[]>(3), reader.GetString(4),
+                    reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6)));
+            }
+        }
+
+        foreach (var entry in MappedTableInventory.Tables)
+        {
+            if (entry.Access == MappedTableAccess.SharedPlatform)
+            {
+                if (protection.TryGetValue(entry.Name, out var shared) && shared.Enabled)
+                    failures.Add($"shared platform table \"{entry.Name}\" has row level security");
+                continue;
+            }
+            if (!protection.TryGetValue(entry.Name, out var state))
+            {
+                failures.Add($"protected table \"{entry.Name}\" is missing from the database");
+                continue;
+            }
+            if (!state.Enabled) failures.Add($"protected table \"{entry.Name}\" has row level security disabled");
+            if (!state.Forced) failures.Add($"protected table \"{entry.Name}\" has row level security not forced");
+            var actual = policies.TryGetValue(entry.Name, out var rows) ? rows : [];
+            foreach (var expected in new[] { TenantPolicyConvention.ReadPolicy, TenantPolicyConvention.WritePolicy })
+            {
+                if (actual.All(row => row.Name != expected))
+                    failures.Add($"protected table \"{entry.Name}\" is missing its expected policy \"{expected}\"");
+            }
+            foreach (var row in actual)
+            {
+                if (row.Name is not (TenantPolicyConvention.ReadPolicy or TenantPolicyConvention.WritePolicy))
+                    failures.Add($"protected table \"{entry.Name}\" has an unexpected policy \"{row.Name}\"");
+                else if (row.Permissive != "PERMISSIVE" || !row.Roles.Contains("public"))
+                    failures.Add($"protected table \"{entry.Name}\" policy \"{row.Name}\" is not a permissive public policy");
+                else if (row.Name == TenantPolicyConvention.ReadPolicy && row.Command != "SELECT")
+                    failures.Add($"protected table \"{entry.Name}\" read policy is not for SELECT");
+                else if (row.Name == TenantPolicyConvention.WritePolicy && row.Command != "ALL")
+                    failures.Add($"protected table \"{entry.Name}\" write policy is not for ALL");
+                else if (row.Name == TenantPolicyConvention.ReadPolicy && !UsesSessionSettings(row.Qual))
+                    failures.Add($"protected table \"{entry.Name}\" read policy does not use the tenant identity and platform bypass settings");
+                else if (row.Name == TenantPolicyConvention.WritePolicy && (!UsesSessionSettings(row.Qual) || !UsesSessionSettings(row.WithCheck)))
+                    failures.Add($"protected table \"{entry.Name}\" write policy does not use the tenant identity and platform bypass settings");
+            }
+        }
+    }
+
     private sealed record RoleRow(string Name, bool Superuser, bool BypassRls, bool CreateDatabase, bool CreateRole, bool Replication);
+    private static bool UsesSessionSettings(string? expression) =>
+        expression is not null
+        && expression.Contains("app.tenant_id", StringComparison.Ordinal)
+        && expression.Contains("app.platform_operation", StringComparison.Ordinal);
+
+    private sealed record PolicyRow(string Name, string Permissive, string[] Roles, string Command, string? Qual, string? WithCheck);
 }

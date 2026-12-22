@@ -87,13 +87,14 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public PlatformDbContext CreateMigrationContext() => CreateOwnerContext();
 
-    public PlatformDbContext CreateOwnerContext() => new(OwnerOptions, new MutableTenantContext(null));
+    public PlatformDbContext CreateOwnerContext() => PlatformOperationsDbContext.Create(OwnerOptions);
 
     public async Task ExecuteAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(_ownerConnectionString);
+        var connectionString = new NpgsqlConnectionStringBuilder(_ownerConnectionString) { Pooling = false }.ConnectionString;
+        await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(sql, connection);
+        await using var command = new NpgsqlCommand($"SELECT set_config('app.platform_operation', 'on', false);\n{sql}", connection);
         await command.ExecuteNonQueryAsync();
     }
 
