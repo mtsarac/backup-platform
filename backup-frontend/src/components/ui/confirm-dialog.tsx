@@ -19,7 +19,7 @@ interface ConfirmProps {
   onConfirm: () => void
   confirmLabel: string
   confirmDisabled?: boolean
-  destructive?: boolean
+  destructive: boolean
   children?: ReactNode
   name?: string
 }
@@ -63,7 +63,7 @@ function Body({ title, consequence, pending, error, errorScope, onConfirm, confi
 
 export function ConfirmDialog({ open, onClose, pending, ...body }: ConfirmProps) {
   useLanguage()
-  return <AlertDialog.Root open={open} onOpenChange={(next, details) => { if (!next && !pending && details.reason === 'close-press') onClose() }}>
+  return <AlertDialog.Root open={open} onOpenChange={(next, details) => { if (!next && !pending && (details.reason === 'close-press' || details.reason === 'escape-key')) onClose() }}>
     <AlertDialog.Portal>
       <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
       <Body pending={pending} {...body} />

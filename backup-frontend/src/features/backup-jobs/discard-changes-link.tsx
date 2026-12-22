@@ -19,7 +19,7 @@ function useLeaveGuard(dirty: boolean) {
 
 export function DiscardDialog({ open, title, onClose, onDiscard }: { open: boolean; title: string; onClose: () => void; onDiscard: () => void }) {
   useLanguage()
-  return <ConfirmDialog open={open} onClose={onClose} pending={false} title={title}
+  return <ConfirmDialog destructive open={open} onClose={onClose} pending={false} title={title}
     consequence={{ what: tx("Bu formda girdiğiniz değerler kaydedilmeden kapatılır."), who: tx("Yalnızca bu formu etkiler; kayıtlı işler ve yedekler değişmez."), reversible: tx("Hayır, değerleri yeniden girmeniz gerekir.") }}
     confirmLabel={tx("Değişiklikleri at")} onConfirm={onDiscard} />
 }

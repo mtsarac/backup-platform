@@ -196,7 +196,7 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
           reversible: tx("Evet, fiziksel silme başlamadan önce bu sayfadan “Silmeyi iptal et” ile vazgeçebilirsiniz. Süre dolunca silme geri alınamaz."),
         }}
         pending={requestDelete.isPending} error={requestDelete.error} confirmLabel={tx("Bekleme süresini başlat")} onConfirm={startDelete} />
-      <ConfirmDialog open={abandonReplicaId !== null} onClose={() => setAbandonReplicaId(null)} title={tx('Kopya silme denemeleri durdurulsun mu?')}
+      <ConfirmDialog destructive open={abandonReplicaId !== null} onClose={() => setAbandonReplicaId(null)} title={tx('Kopya silme denemeleri durdurulsun mu?')}
         consequence={{
           what: tx('Bu kopya için otomatik silme denemeleri durur. Dosyanın silindiği doğrulanmaz.'),
           who: tx('Kopya kaydı, depolama bağlantısı ve kota kullanımı korunur.'),
@@ -205,7 +205,7 @@ export function ArtifactDetail({ id, answers = true, verification = true, techni
         pending={abandonDelete.isPending} error={abandonDelete.error} confirmLabel={tx('Denemeleri durdur')} onConfirm={() => {
           if (abandonReplicaId) abandonDelete.mutate(abandonReplicaId, { onSuccess: () => { setAbandonReplicaId(null); setNotice(tx('Kopya için silme denemeleri durduruldu.')) } })
         }} />
-      <ConfirmDialog open={Boolean(repairDestination) && canRepair} onClose={() => setRepairDestination(null)} title={tx("Replika onarılsın mı?")}
+      <ConfirmDialog destructive={false} open={Boolean(repairDestination) && canRepair} onClose={() => setRepairDestination(null)} title={tx("Replika onarılsın mı?")}
         consequence={{
           what: <>{tx("Doğrulanmış bir kopyadan")}{' '}<strong>{repairDestination ? storageProviderLabel(repairDestination.storageProvider) : ''}</strong>{' '}{tx("hedefine yeni bir kopya aktarılır ve sağlama toplamı doğrulanır.")}</>,
           who: tx("Depolama alanı ve aktarım kotası kullanılır. Kaynak kopya korunur."),

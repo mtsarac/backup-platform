@@ -101,7 +101,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - Below 1024 px, a signed-in mutation MUST be hidden on pages, in dialogs and on direct links, and MUST send no request. (component test; pending #1029, #1030)
 - Below 1024 px MAY be offered: ending one session, ending all sessions, "this was not me", sign-in, password reset and email verification. (component test; pending #1029)
 - Account deletion and passkey add or remove MUST NOT be offered below 1024 px. The page MUST say to use a computer. (component test; pending #1029)
-- Mark-read actions MUST be hidden below 1024 px, and opening a notification MUST send no mark-read request. Whether opening may mark read is an open point for the owner. (component test; pending #1029)
+- Below 1024 px, opening a notification MUST mark it as read, as on the desktop. Other notification changes, such as mark all as read, MUST stay hidden below 1024 px. (component test; pending #1029)
 - If a workflow crosses below 1024 px, a new submission MUST NOT be possible, typed data MUST be kept or discarded only after asking, and the result of a request already sent MUST stay visible. (component test; pending #1030)
 
 ## Actions and dialogs

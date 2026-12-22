@@ -110,7 +110,7 @@ export function QuotaPolicyDialog({ policy, onClose }: Props) {
   }
 
   const errField = mutation.error instanceof ApiError ? mutation.error.field : undefined
-  if (confirmation && policy) return <ConfirmDialog open title={tx("Kota politikası değiştirilsin mi?")}
+  if (confirmation && policy) return <ConfirmDialog destructive={false} open title={tx("Kota politikası değiştirilsin mi?")}
     consequence={{
       what: <div className="space-y-2">
         <p>{tx("“{0}” için uyarı eşiği %{1} → %{2}, kritik eşik %{3} → %{4} olur.", { "0": policy.name, "1": policy.warningThresholdPercent, "2": confirmation.warningThresholdPercent, "3": policy.criticalThresholdPercent, "4": confirmation.criticalThresholdPercent })}</p>

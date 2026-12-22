@@ -210,7 +210,7 @@ export function TenantKeysSection({ tenantId, tenantName, encryption, platformVi
       </details>
     </Section>}
 
-    <ConfirmDialog open={removing} onClose={() => setRemoving(false)} name={tenantName} title={platformView ? tx("Kurtarma anahtarı kaldırılsın mı?") : tx("Kurtarma anahtarınız kaldırılsın mı?")}
+    <ConfirmDialog destructive={false} open={removing} onClose={() => setRemoving(false)} name={tenantName} title={platformView ? tx("Kurtarma anahtarı kaldırılsın mı?") : tx("Kurtarma anahtarınız kaldırılsın mı?")}
       consequence={{
         what: platformView ? tx("Sonraki şifreli yedeklere bu kurtarma anahtarı eklenmez. Bu yeni yedekler özel anahtarla kurtarılamaz.") : tx("Sonraki şifreli yedeklere bu kurtarma anahtarı eklenmez. Kendi özel anahtarınızla acil kurtarma yolunuz bu yeni yedeklerde kullanılamaz."),
         who: platformView ? tx("Yalnızca bundan sonra alınacak yedekler etkilenir; mevcut dosyalardaki kayıt değişmez ve özel anahtarla açılabilir.") : tx("Yalnızca bundan sonra alınacak yedekler etkilenir; mevcut dosyalardaki kayıt değişmez ve özel anahtarınız onları açmaya devam eder."),

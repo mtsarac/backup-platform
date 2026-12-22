@@ -19,7 +19,7 @@ export function OverrideDialog({ tenantId, tenantName, subscription, onClose }: 
     setValidation('')
     save.mutate(resolved.value, { onSuccess: onClose })
   }
-  return <ConfirmDialog open onClose={onClose} title={tx("Depolama limiti değiştirilsin mi?")} confirmLabel={tx("Kaydet")}
+  return <ConfirmDialog destructive={false} open onClose={onClose} title={tx("Depolama limiti değiştirilsin mi?")} confirmLabel={tx("Kaydet")}
     consequence={{
       what: tx("“{0}” çalışma alanının depolama limiti hemen değişir. Özel limit plan limitinin yerine geçer; “Yok” seçilirse plan limiti yeniden geçerli olur.", { "0": tenantName }),
       who: tx("Bu çalışma alanının tüm kullanıcıları ve yedekleme işleri etkilenir; yeni limitin üzerinde kalırsa yeni yedekler engellenebilir."),
