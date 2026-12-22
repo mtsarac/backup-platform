@@ -187,3 +187,19 @@ internal sealed class RestoreReplicaPinConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(pin => new { pin.OperationId, pin.Ordinal, pin.TenantId }).IsUnique();
     }
 }
+
+internal sealed class RestorePlanPrecheckConfiguration : IEntityTypeConfiguration<RestorePlanPrecheck>
+{
+    public void Configure(EntityTypeBuilder<RestorePlanPrecheck> builder)
+    {
+        BackupMapping.Base(builder, "restore_plan_prechecks");
+        builder.Property(precheck => precheck.Plan).HasConversion(
+            plan => System.Text.Json.JsonSerializer.Serialize(plan, (System.Text.Json.JsonSerializerOptions?)null),
+            json => System.Text.Json.JsonSerializer.Deserialize<RestorePlan>(json, (System.Text.Json.JsonSerializerOptions?)null)!)
+            .HasColumnType("jsonb").IsRequired();
+        builder.Ignore(precheck => precheck.IsSuperseded);
+        builder.HasOne<BackupJob>().WithMany().HasForeignKey(precheck => new { precheck.JobId, precheck.TenantId })
+            .HasPrincipalKey(job => new { job.Id, job.TenantId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(precheck => new { precheck.TenantId, precheck.JobId, precheck.CreatedAt });
+    }
+}

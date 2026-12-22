@@ -6990,6 +6990,46 @@
         }
       }
     },
+    "/api/tenants/{tenantId}/backup-jobs/{jobId}/restore-precheck": {
+      "post": {
+        "tags": [
+          "BackupEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestorePlanPrecheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestorePlanPrecheckView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/plan": {
       "put": {
         "tags": [
@@ -20802,6 +20842,177 @@
           }
         }
       },
+      "RestorePlanCheckOutcome": {
+        "enum": [
+          "Valid",
+          "Invalid",
+          "Changed"
+        ]
+      },
+      "RestorePlanPartView": {
+        "required": [
+          "ordinal",
+          "artifactId",
+          "backupType",
+          "firstLsn",
+          "lastLsn",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "ordinal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "backupType": {
+            "type": "string"
+          },
+          "firstLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "lastLsn": {
+            "type": "number",
+            "format": "double"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RestorePlanPrecheckRequest": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latest": {
+            "type": "boolean",
+            "default": false
+          },
+          "precheckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "anchorPrecheckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "RestorePlanPrecheckView": {
+        "required": [
+          "precheckId",
+          "outcome",
+          "reason",
+          "chainId",
+          "anchorArtifactId",
+          "databaseName",
+          "requestedAt",
+          "effectiveAt",
+          "parts",
+          "nearestBefore",
+          "nearestAfter",
+          "requiresConfirmation"
+        ],
+        "type": "object",
+        "properties": {
+          "precheckId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RestorePlanCheckOutcome"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "chainId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "anchorArtifactId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "databaseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePlanPartView"
+            }
+          },
+          "nearestBefore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "nearestAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RestorePointRange"
+              }
+            ]
+          },
+          "requiresConfirmation": {
+            "type": "boolean"
+          }
+        }
+      },
       "RestorePoint": {
         "required": [
           "artifactId",
@@ -20889,6 +21100,12 @@
           },
           "hasBulkLoggedData": {
             "type": "boolean"
+          },
+          "recoveryModel": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "isLog": {
             "type": "boolean"

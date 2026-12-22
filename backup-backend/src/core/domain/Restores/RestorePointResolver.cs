@@ -23,6 +23,7 @@ public sealed record RestoreChainMember
     public bool IsCopyOnly { get; init; }
     public bool IsRestorable { get; init; } = true;
     public BackupChainAdmissionState AdmissionState { get; init; } = BackupChainAdmissionState.Active;
+    public string? RecoveryModel { get; init; }
     public string? BrokenReason { get; init; }
 
     public DateTimeOffset ProvenThrough => LastValidRestoreTime is { } valid && valid < BackupFinishedAt ? valid : BackupFinishedAt;
@@ -35,7 +36,7 @@ public enum RestorePointPathKind
 }
 
 public sealed record RestorePointMember(Guid ArtifactId, string BackupType, int Ordinal, DateTimeOffset At, decimal FirstLsn, decimal LastLsn,
-    DateTimeOffset? LastValidRestoreTime, bool HasBulkLoggedData)
+    DateTimeOffset? LastValidRestoreTime, bool HasBulkLoggedData, string? RecoveryModel = null)
 {
     public bool IsLog => BackupType == BackupTypes.TransactionLog;
 }
@@ -130,7 +131,7 @@ public static class RestorePointResolver
             coveredThroughLsn = member.LastLsn;
         }
         var members = joined.Select((member, index) => new RestorePointMember(member.ArtifactId, member.BackupType, index + 1,
-            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData)).ToArray();
+            member.ProvenThrough, member.FirstLsn, member.LastLsn, member.LastValidRestoreTime, member.HasBulkLoggedData, member.RecoveryModel)).ToArray();
         var last = members[^1];
         var latest = last.At;
         var visiblePoints = points.Where(point => point.At <= latest).ToArray();
