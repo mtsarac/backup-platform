@@ -4,7 +4,7 @@ using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.Application.Backups;
 
-public sealed record ArtifactDeleteResponse(BackupArtifactDeleteKind Kind, BackupArtifactView? Artifact);
+public sealed record ArtifactDeleteResponse(BackupArtifactDeleteKind Kind, BackupArtifactView? Artifact, string? Reason = null);
 public sealed record ArtifactCancelDeleteResponse(BackupArtifactCancelKind Kind, BackupArtifactView? Artifact);
 public sealed record ArtifactAbandonDeleteResponse(BackupReplicaAbandonKind Kind, BackupArtifactView? Artifact);
 public sealed record ArtifactRetryDeleteResponse(BackupReplicaRetryKind Kind, BackupArtifactView? Artifact);
@@ -31,7 +31,7 @@ public sealed class BackupArtifactService(IBackupRetentionStore store, IBackupSc
     public async Task<ArtifactDeleteResponse> RequestDeleteAsync(TenantId tenantId, Guid artifactId, Guid? requestedByUserId, CancellationToken cancellationToken)
     {
         var result = await store.RequestDeleteAsync(tenantId, artifactId, requestedByUserId, time.GetUtcNow(), cancellationToken);
-        return new ArtifactDeleteResponse(result.Kind, ToView(result.Artifact));
+        return new ArtifactDeleteResponse(result.Kind, ToView(result.Artifact), result.Reason);
     }
 
     public async Task<ArtifactCancelDeleteResponse> CancelDeleteAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken, Guid? requestedByUserId = null)

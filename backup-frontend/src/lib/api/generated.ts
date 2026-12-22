@@ -15777,6 +15777,7 @@ export interface components {
             /** Format: int32 */
             pathCount: number;
             brokenReason: null | string;
+            exceedsKeepFor?: boolean;
         };
         RestorePreCheckItemResult: {
             checkId: string;

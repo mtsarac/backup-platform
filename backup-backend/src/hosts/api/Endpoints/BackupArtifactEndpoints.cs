@@ -58,6 +58,8 @@ public static class BackupArtifactEndpoints
                 Results.Accepted($"/api/tenants/{tenant.TenantId!.Value}/backup-artifacts/{artifactId}", response.Artifact),
             BackupArtifactDeleteKind.AlreadyDeleted =>
                 Results.Conflict(new { error = "already_deleted", message = "Every replica of this backup has already been deleted." }),
+            BackupArtifactDeleteKind.NeededByRestorePath =>
+                Results.Conflict(new { error = "needed_by_restore_path", reason = response.Reason, message = "A restorable backup path still needs this backup. Delete is refused until an alternative path covers the same restore window." }),
             _ => Results.NotFound()
         };
     }

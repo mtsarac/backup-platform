@@ -17,15 +17,17 @@ public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTime
     }
 }
 
-public sealed record RestorePointWindowView(DateTimeOffset EarliestAt, DateTimeOffset LatestAt, bool LatestIsConservative, int PathCount, string? BrokenReason);
+public sealed record RestorePointWindowView(DateTimeOffset EarliestAt, DateTimeOffset LatestAt, bool LatestIsConservative, int PathCount, string? BrokenReason, bool ExceedsKeepFor = false);
 
 public static class RestorePointWindow
 {
-    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths)
+    public static RestorePointWindowView? From(IReadOnlyList<RestorePointPath> paths, TimeSpan? keepFor = null)
     {
         if (paths.Count == 0) return null;
         var latest = paths.MaxBy(path => path.LatestAt)!;
-        return new(paths.Min(path => path.EarliestAt), latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason);
+        var earliest = paths.Min(path => path.EarliestAt);
+        return new(earliest, latest.LatestAt, latest.LatestIsConservative, paths.Count, latest.BrokenReason,
+            keepFor is { } keep && latest.LatestAt - earliest > keep);
     }
 }
 

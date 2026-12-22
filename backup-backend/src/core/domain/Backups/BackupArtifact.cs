@@ -214,10 +214,19 @@ public sealed class BackupArtifact : ITenantOwned
         : _replicas.Any(replica => replica.Status is BackupReplicaStatus.DeletePending or BackupReplicaStatus.Deleting or BackupReplicaStatus.DeleteFailed) ? BackupArtifactState.DeletePending
         : BackupArtifactState.Unverified;
 
-    public int ApplyRetention(DateTimeOffset now)
+    public int ApplyRetention(DateTimeOffset now, bool keepOneUsable = false, IReadOnlySet<Guid>? protectedReplicaIds = null)
     {
         if (!HasExpired(now) || RetentionPinnedAt is not null) return 0;
-        var moved = _replicas.Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
+        var candidates = _replicas.Where(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
+            && protectedReplicaIds?.Contains(replica.Id) != true).ToList();
+        if (keepOneUsable)
+        {
+            var keeper = _replicas.FirstOrDefault(replica => replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified"
+                    && protectedReplicaIds?.Contains(replica.Id) == true)
+                ?? candidates.FirstOrDefault();
+            if (keeper is not null) candidates.Remove(keeper);
+        }
+        var moved = candidates.Count(replica => replica.RequestDelete(now, BackupDeleteReason.RetentionExpired, RetentionGracePeriod, null));
         RetentionAppliedAt ??= BackupGuard.Timestamp(now);
         return moved;
     }
