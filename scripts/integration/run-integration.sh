@@ -301,6 +301,15 @@ if [[ $select_only == true ]]; then
     exit 0
 fi
 
+if [[ ${build_args[*]:-} == *--no-build* ]]; then
+    assembly="$checkout_root/backup-backend/tests/integration-tests/bin/Release/net10.0/BackupPlatform.IntegrationTests.dll"
+    if [[ -f $assembly ]]; then
+        newer_source="$(find "$checkout_root/backup-backend/src" "$checkout_root/backup-backend/tests/integration-tests" \
+            \( -name '*.cs' -o -name '*.csproj' \) -newer "$assembly" -print -quit 2>/dev/null || true)"
+        [[ -z $newer_source ]] || fail "Refusing --no-build: the integration test assembly is stale, ${newer_source#"$checkout_root"/} is newer than ${assembly#"$checkout_root"/}. Rebuild first or drop --no-build."
+    fi
+fi
+
 load_local_env
 require_command dotnet
 
