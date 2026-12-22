@@ -40,6 +40,7 @@ public sealed class PostgreSqlBackupRetentionStore(DbContextOptions<PlatformDbCo
             },
             refuse: async (context, artifact, token) =>
             {
+                if (artifact.ChainId is null) return null;
                 var jobId = await RetentionPaths.JobIdAsync(context, tenantId, artifact.AttemptId, token);
                 if (jobId is not { } id) return null;
                 var pinned = await RetentionPaths.PinnedReplicaIdsAsync(context, tenantId, token);

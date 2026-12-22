@@ -58,9 +58,14 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                 var artifact = await context.BackupArtifacts.Include(candidateArtifact => candidateArtifact.Replicas)
                     .SingleOrDefaultAsync(entity => entity.TenantId == candidate.TenantId && entity.Id == candidate.Id, cancellationToken);
                 if (artifact is null) continue;
-                var jobId = await RetentionPaths.JobIdAsync(context, candidate.TenantId, artifact.AttemptId, cancellationToken);
-                var pinnedReplicaIds = await RetentionPaths.PinnedReplicaIdsAsync(context, candidate.TenantId, cancellationToken);
-                var neededByPath = jobId is { } id && await RetentionPaths.IsNeededAsync(context, candidate.TenantId, id, artifact.Id, now, pinnedReplicaIds, cancellationToken);
+                IReadOnlySet<Guid> pinnedReplicaIds = new HashSet<Guid>();
+                var neededByPath = false;
+                if (artifact.ChainId is not null
+                    && await RetentionPaths.JobIdAsync(context, candidate.TenantId, artifact.AttemptId, cancellationToken) is { } jobId)
+                {
+                    pinnedReplicaIds = await RetentionPaths.PinnedReplicaIdsAsync(context, candidate.TenantId, cancellationToken);
+                    neededByPath = await RetentionPaths.IsNeededAsync(context, candidate.TenantId, jobId, artifact.Id, now, pinnedReplicaIds, cancellationToken);
+                }
                 var previouslyApplied = artifact.RetentionAppliedAt;
                 var applied = neededByPath
                     ? artifact.ApplyRetention(now, keepOneUsable: true, protectedReplicaIds: pinnedReplicaIds)
@@ -154,29 +159,35 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                                   join attempt in context.BackupRunAttempts.AsNoTracking() on new { artifact.AttemptId, artifact.TenantId } equals new { AttemptId = attempt.Id, attempt.TenantId }
                                   join run in context.BackupRuns.AsNoTracking() on new { attempt.RunId, attempt.TenantId } equals new { RunId = run.Id, run.TenantId }
                                   where artifactIds.Contains(artifact.Id)
-                                  select new { artifact.Id, artifact.TenantId, run.JobId }).ToListAsync(cancellationToken);
-        var pinnedArtifacts = (await context.BackupReplicas.AsNoTracking().Where(replica => pinned.Contains(replica.Id))
-            .Select(replica => replica.ArtifactId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
-        var restorableCounts = await context.BackupReplicas.AsNoTracking()
-            .Where(replica => artifactIds.Contains(replica.ArtifactId) && replica.VerificationState == "Verified"
-                && (replica.Status == BackupReplicaStatus.Available || (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
-            .GroupBy(replica => replica.ArtifactId).Select(group => new { ArtifactId = group.Key, Count = group.Count() })
-            .ToDictionaryAsync(row => row.ArtifactId, row => row.Count, cancellationToken);
-        var membersByJob = new Dictionary<(TenantId, Guid), IReadOnlyList<RestoreChainMember>>();
+                                  select new { artifact.Id, artifact.TenantId, artifact.ChainId, run.JobId }).ToListAsync(cancellationToken);
+        var chainArtifactIds = artifactRows.Where(row => row.ChainId is not null).Select(row => row.Id).ToArray();
         var needed = new HashSet<Guid>();
-        foreach (var artifact in artifactRows)
+        var remaining = new Dictionary<Guid, int>();
+        if (chainArtifactIds.Length != 0)
         {
-            if (!membersByJob.TryGetValue((artifact.TenantId, artifact.JobId), out var members))
-                membersByJob[(artifact.TenantId, artifact.JobId)] = members = await RetentionPaths.MembersAsync(context, artifact.TenantId, artifact.JobId, now, cancellationToken);
-            if (RetentionPathGuard.IsNeededByRestorePath(members, artifact.Id, pinnedArtifacts)) needed.Add(artifact.Id);
+            var pinnedArtifacts = (await context.BackupReplicas.AsNoTracking().Where(replica => pinned.Contains(replica.Id))
+                .Select(replica => replica.ArtifactId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+            var restorableCounts = await context.BackupReplicas.AsNoTracking()
+                .Where(replica => chainArtifactIds.Contains(replica.ArtifactId) && replica.VerificationState == "Verified"
+                    && (replica.Status == BackupReplicaStatus.Available || (replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteAfter > now)))
+                .GroupBy(replica => replica.ArtifactId).Select(group => new { ArtifactId = group.Key, Count = group.Count() })
+                .ToDictionaryAsync(row => row.ArtifactId, row => row.Count, cancellationToken);
+            var membersByJob = new Dictionary<(TenantId, Guid), IReadOnlyList<RestoreChainMember>>();
+            foreach (var artifact in artifactRows.Where(row => row.ChainId is not null))
+            {
+                if (!membersByJob.TryGetValue((artifact.TenantId, artifact.JobId), out var members))
+                    membersByJob[(artifact.TenantId, artifact.JobId)] = members = await RetentionPaths.MembersAsync(context, artifact.TenantId, artifact.JobId, now, cancellationToken);
+                if (!RetentionPathGuard.IsNeededByRestorePath(members, artifact.Id, pinnedArtifacts)) continue;
+                needed.Add(artifact.Id);
+                remaining[artifact.Id] = Math.Max(0, restorableCounts.GetValueOrDefault(artifact.Id) - 1);
+            }
         }
-        var remaining = restorableCounts.ToDictionary(row => row.Key, row => Math.Max(0, row.Value - 1));
         var allowed = new HashSet<Guid>();
         foreach (var row in replicaArtifacts)
         {
             if (!needed.Contains(row.ArtifactId)) { allowed.Add(row.ReplicaId); continue; }
-            if (!remaining.TryGetValue(row.ArtifactId, out var left) || left <= 0) continue;
-            remaining[row.ArtifactId] = left - 1;
+            if (remaining[row.ArtifactId] <= 0) continue;
+            remaining[row.ArtifactId]--;
             allowed.Add(row.ReplicaId);
         }
         ids = [.. ids.Where(allowed.Contains)];
