@@ -146,6 +146,55 @@ public sealed class DatabaseSessionSettingsIntegrationTests(PostgreSqlFixture fi
         Assert.Equal((Nothing, backend), await DirectAsync(connectionString));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AQueryThatFailsOrIsCancelledOutsideATransactionReleasesItsReader(bool cancel)
+    {
+        var options = SingleConnectionOptions(out var connectionString);
+        var tenant = TenantId.New();
+        var backend = (await DirectAsync(connectionString)).Backend;
+        await using (var context = Tenant(options, tenant))
+        {
+            await context.Database.OpenConnectionAsync();
+            using var cancellation = new CancellationTokenSource(cancel ? TimeSpan.FromMilliseconds(100) : Timeout.InfiniteTimeSpan);
+            var query = context.Database.SqlQueryRaw<string>(cancel
+                ? "SELECT pg_sleep(30)::text AS \"Value\""
+                : "SELECT (1 / floor(random() * 0))::text AS \"Value\"");
+            if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => query.ToListAsync(cancellation.Token));
+            else await Assert.ThrowsAsync<PostgresException>(() => query.ToListAsync());
+            Assert.Equal(Of(tenant), await SettingsAsync(context));
+            await context.Database.CloseConnectionAsync();
+        }
+
+        Assert.Equal((Nothing, backend), await DirectAsync(connectionString));
+    }
+
+    [Fact]
+    public async Task ACancellationWhileATransactionStartsReleasesItsConnection()
+    {
+        var options = SingleConnectionOptions(out var connectionString);
+        using var cancellation = new CancellationTokenSource();
+        var cancelling = new DbContextOptionsBuilder<PlatformDbContext>(options).AddInterceptors(new CancelOnTransactionStart(cancellation)).Options;
+        var backend = (await DirectAsync(connectionString)).Backend;
+        await using (var context = Tenant(cancelling, TenantId.New()))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.Database.BeginTransactionAsync(cancellation.Token));
+            Assert.Null(context.Database.CurrentTransaction);
+        }
+
+        Assert.Equal((Nothing, backend), await DirectAsync(connectionString));
+    }
+
+    private sealed class CancelOnTransactionStart(CancellationTokenSource cancellation) : DbTransactionInterceptor
+    {
+        public override ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+        {
+            cancellation.Cancel();
+            return ValueTask.FromResult(result);
+        }
+    }
+
     [Fact]
     public async Task ARetryAfterAFailedTransactionSetsTheScopeAgainOnTheSameConnection()
     {

@@ -62,14 +62,32 @@ public static class DatabaseSessionSettings
 
         public override DbDataReader ReaderExecuted(DbCommand command, CommandExecutedEventData eventData, DbDataReader result)
         {
-            if (IsEnclosed(command)) result.NextResult();
-            return result;
+            if (!IsEnclosed(command)) return result;
+            try
+            {
+                result.NextResult();
+                return result;
+            }
+            catch
+            {
+                result.Dispose();
+                throw;
+            }
         }
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (IsEnclosed(command)) await result.NextResultAsync(cancellationToken);
-            return result;
+            if (!IsEnclosed(command)) return result;
+            try
+            {
+                await result.NextResultAsync(cancellationToken);
+                return result;
+            }
+            catch
+            {
+                await result.DisposeAsync();
+                throw;
+            }
         }
 
         private static bool IsEnclosed(DbCommand command) => command.CommandText.StartsWith(PrefixStart, StringComparison.Ordinal);
