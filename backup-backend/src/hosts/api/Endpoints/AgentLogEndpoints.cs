@@ -5,6 +5,7 @@ using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 using NpgsqlTypes;
@@ -24,8 +25,8 @@ public static class AgentLogEndpoints
         string? level, DateTimeOffset? from, DateTimeOffset? to, string? text, CancellationToken cancellationToken)
     {
         if (text?.Length > 200 || (level is not null && level is not ("Information" or "Warning")) || (from > to)) return Results.BadRequest();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             SELECT "Id", "AgentId", "Timestamp", "Code", "Message", "Level", "JobId", "RunId" FROM agent_logs
             WHERE "TenantId" = @tenant AND (@agent IS NULL OR "AgentId" = @agent)
@@ -33,7 +34,7 @@ public static class AgentLogEndpoints
               AND (@level IS NULL OR "Level" = @level) AND (@from IS NULL OR "Timestamp" >= @from)
               AND (@to IS NULL OR "Timestamp" <= @to) AND (@text IS NULL OR position(lower(@text) in lower("Message")) > 0)
             ORDER BY "Timestamp" DESC, "Id" DESC LIMIT 1000
-            """, connection);
+            """, connection, (NpgsqlTransaction)transaction.GetDbTransaction());
         command.Parameters.AddWithValue("tenant", tenant.TenantId!.Value);
         command.Parameters.Add(new NpgsqlParameter("agent", NpgsqlDbType.Uuid) { Value = (object?)agentId ?? DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("job", NpgsqlDbType.Uuid) { Value = (object?)jobId ?? DBNull.Value });
