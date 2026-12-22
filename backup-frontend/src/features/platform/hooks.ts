@@ -32,6 +32,9 @@ export const platformKeys = {
   storageUsageList: (filters: StorageUsageFilters) => ['platform', 'storage', 'usage', filters] as const,
   tenantQuota: (tenantId: string) => ['platform', 'storage', 'tenant', tenantId] as const,
   quotaPolicies: ['platform', 'storage', 'policies'] as const,
+  storageAreas: ['platform', 'storage', 'areas'] as const,
+  areaWorkspaces: (areaId: string) => ['platform', 'storage', 'areas', areaId, 'workspaces'] as const,
+  workspaceMove: (moveId: string) => ['platform', 'storage', 'moves', moveId] as const,
   audit: ['platform', 'audit'] as const,
   auditList: (filters: AuditFilters) => ['platform', 'audit', 'list', filters] as const,
 }

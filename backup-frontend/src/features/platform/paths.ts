@@ -5,6 +5,7 @@ export const platformPaths = {
   plans: '/platform/plans',
   storage: '/platform/storage',
   storageConnections: '/platform/storage/connections',
+  storageAreas: '/platform/storage/areas',
   notificationTransports: '/platform/notification-transports',
   settings: '/platform/settings',
   agentSettings: '/platform/agent-settings',

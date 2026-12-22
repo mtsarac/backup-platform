@@ -10,6 +10,7 @@ export function PlatformStorageLayout() {
     <PageHeader title={tx("Depolama")} description={tx("Çalışma alanlarının depolama kullanımı ve yedeklerin yazıldığı depolama hedefleri.")} />
     <RouteTabs label={tx("Depolama bölümleri")} items={[
       { to: platformPaths.storage, label: tx('Kullanım'), end: true },
+      { to: platformPaths.storageAreas, label: tx('Alanlar') },
       { to: platformPaths.storageConnections, label: tx('Hedefler') },
     ]} />
     <Outlet />

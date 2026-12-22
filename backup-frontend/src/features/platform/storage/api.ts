@@ -35,3 +35,33 @@ export function createQuotaPolicy(input: CreateQuotaPolicyInput) {
 export function updateQuotaPolicy(policyId: string, input: QuotaPolicyInput) {
   return apiRequest<QuotaPolicyUpdateResult>(`platform/quota-policies/${encodeURIComponent(policyId)}`, { method: 'PUT', json: input })
 }
+
+export type StorageArea = components['schemas']['StorageAreaView']
+export type StorageAreaWorkspace = components['schemas']['StorageAreaWorkspaceView']
+export type WorkspaceMove = components['schemas']['WorkspaceMoveView']
+
+export interface WorkspaceMoveRequest {
+  workspaceId: string
+  targetAreaId: string
+  maintenanceConfirmed: boolean
+}
+
+export function getStorageAreas(signal?: AbortSignal) {
+  return apiRequest<components['schemas']['StorageAreaListResponse']>('platform/storage/areas', { signal })
+}
+
+export function getAreaWorkspaces(areaId: string, signal?: AbortSignal) {
+  return apiRequest<components['schemas']['StorageAreaWorkspaceListResponse']>(`platform/storage/areas/${encodeURIComponent(areaId)}/workspaces`, { signal })
+}
+
+export function requestWorkspaceMove(input: WorkspaceMoveRequest) {
+  return apiRequest<components['schemas']['WorkspaceMoveRequestResponse']>('platform/storage/moves', { method: 'POST', json: input })
+}
+
+export function getWorkspaceMove(moveId: string, signal?: AbortSignal) {
+  return apiRequest<WorkspaceMove>(`platform/storage/moves/${encodeURIComponent(moveId)}`, { signal })
+}
+
+export function retryWorkspaceMoveCleanup(moveId: string) {
+  return apiRequest<components['schemas']['WorkspaceMoveRetryResponse']>(`platform/storage/moves/${encodeURIComponent(moveId)}/retry-cleanup`, { method: 'POST' })
+}
