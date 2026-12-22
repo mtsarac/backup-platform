@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using BackupPlatform.Domain.Backups;
 
 namespace BackupPlatform.Domain.Restores;
@@ -25,17 +23,9 @@ public sealed record RestorePlanPart(int Ordinal, Guid ArtifactId, string Backup
 public sealed record RestorePlan(Guid ChainId, Guid AnchorArtifactId, string DatabaseName, Guid DatabaseFamilyId,
     DateTimeOffset? RequestedAt, DateTimeOffset EffectiveAt, IReadOnlyList<RestorePlanPart> Parts, IReadOnlyList<Guid> PathArtifactIds)
 {
-    public string Fingerprint
-    {
-        get
-        {
-            var canonical = new StringBuilder("restore-plan-v1:")
-                .Append(ChainId.ToString("D")).Append(':').Append(AnchorArtifactId.ToString("D")).Append(':')
-                .Append(RequestedAt?.ToUniversalTime().ToString("O") ?? "latest").Append(':').Append(EffectiveAt.ToUniversalTime().ToString("O")).Append(':');
-            foreach (var artifactId in PathArtifactIds) canonical.Append(artifactId.ToString("D")).Append(',');
-            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())));
-        }
-    }
+    public string Identity => string.Join(':', "restore-plan-v1", ChainId.ToString("D"), AnchorArtifactId.ToString("D"),
+        RequestedAt?.ToUniversalTime().ToString("O") ?? "latest", EffectiveAt.ToUniversalTime().ToString("O"),
+        string.Join(',', PathArtifactIds.Select(artifactId => artifactId.ToString("D"))));
 }
 
 public enum RestorePlanCheckOutcome
@@ -102,7 +92,7 @@ public static class RestorePlanValidator
         var byId = members.ToDictionary(member => member.ArtifactId);
         if (stored.PathArtifactIds.Any(id => !byId.ContainsKey(id))) return Changed(check, RestorePlanReasons.MemberRemoved);
         if (stored.PathArtifactIds.Any(id => !byId[id].IsRestorable)) return Changed(check, RestorePlanReasons.MemberUnverified);
-        if (check.Outcome == RestorePlanCheckOutcome.Valid && check.Plan!.Fingerprint == stored.Fingerprint) return check with { Plan = stored };
+        if (check.Outcome == RestorePlanCheckOutcome.Valid && check.Plan!.Identity == stored.Identity) return check with { Plan = stored };
         if (check.Plan is not null && check.Plan.PathArtifactIds.Any(id => !stored.PathArtifactIds.Contains(id))) return Changed(check, RestorePlanReasons.NewerLog);
         if (check.Outcome == RestorePlanCheckOutcome.Invalid) return Changed(check, check.Reason ?? RestorePlanReasons.PathRemoved);
         return Changed(check, RestorePlanReasons.OutOfOrderPart);

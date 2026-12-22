@@ -185,7 +185,7 @@ public sealed class RestorePlanPrecheckTests
         Assert.Equal(RestorePlanCheckOutcome.Changed, check.Outcome);
         Assert.Equal(RestorePlanReasons.NewerLog, check.Reason);
         Assert.NotNull(check.Plan);
-        Assert.NotEqual(stored.Fingerprint, check.Plan!.Fingerprint);
+        Assert.NotEqual(stored.Identity, check.Plan!.Identity);
     }
 
     [Fact]
