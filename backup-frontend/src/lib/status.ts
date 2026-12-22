@@ -239,7 +239,7 @@ const dictionary = {
     failed: { level: 'urgent', get label() { return tx("Başarısız") } },
   },
   storageMoveCleanup: {
-    none: { level: 'neutral', get label() { return tx("Yok") } },
+    none: { level: 'neutral', get label() { return tx("Henüz başlamadı") } },
     pending: { level: 'pending', get label() { return tx("Bekliyor") } },
     deleting: { level: 'running', get label() { return tx("Siliniyor") } },
     failed: { level: 'urgent', get label() { return tx("Başarısız") } },

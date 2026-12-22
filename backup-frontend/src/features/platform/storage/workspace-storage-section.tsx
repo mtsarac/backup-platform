@@ -154,7 +154,7 @@ export function WorkspaceStorageFacts({ tenantId, tenantName, editable }: { tena
               <StatusBadge variant={area.serving ? 'success' : 'warning'}>{area.serving ? tx('Hizmet veriyor') : tx('Kullanılamıyor')}</StatusBadge>
               {!area.enabled && <StatusBadge variant="neutral">{tx('Devre dışı')}</StatusBadge>}
             </div>
-            <p className="text-sm text-muted-foreground">{tx('Bu alandaki çalışma alanı: {0}. Kullanılabilir alan: {1}.', { '0': String(area.workspaceCount), '1': formatBytes(area.capacity.allocatableBytes) })}</p>
+            <p className="text-sm text-muted-foreground">{tx('Bu depolama alanındaki çalışma alanı: {0}. Kullanılabilir alan: {1}.', { '0': String(area.workspaceCount), '1': formatBytes(area.capacity.allocatableBytes) })}</p>
           </div>
           {editable && !moveActive && targets.length > 0 && <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}><HardDrive className="size-3.5" />{tx('Taşı')}</Button>}
         </div>}
