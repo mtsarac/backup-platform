@@ -173,8 +173,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         var configuration = RetentionApiSupport.WorkerConfiguration();
         foreach (var (key, value) in Configuration(workerEnabled: false)) configuration[key] = value;
         await using var scenario = await RestoreApiScenario.CreateAsync(fixture, configuration: configuration);
-        var account = await scenario.World.SeedUserAsync(platformAdmin: true);
-        var admin = await scenario.World.SignInAsync(account);
+        var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
         var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
         var backup = await scenario.AcceptBackupAsync();
         var stored = await PlaceArtifactAsync(scenario, source, backup);
