@@ -15,7 +15,7 @@ export function DemoNotificationPreference() {
     <QueryState isPending={query.isPending} error={query.error}>
       {query.data && <div className="space-y-3">
         <CheckField label={tx('Yeni demo taleplerinde bana bildirim gönder')} checked={save.isPending ? Boolean(save.variables) : query.data.enabled} disabled={save.isPending || !large} onChange={(event) => save.mutate(event.target.checked)} />
-        {!large && <p className="text-sm text-muted-foreground">{tx('Bu ayarı değiştirmek için bilgisayar kullanın.')}</p>}
+        {!large && <p className="text-sm text-muted-foreground">{tx('Bu ayarı değiştirmek için masaüstü kullanın.')}</p>}
         {save.error && <ErrorNotice error={save.error} />}
       </div>}
     </QueryState>

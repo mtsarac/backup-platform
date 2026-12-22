@@ -35,6 +35,8 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Yeni demo talebi": { tr: "Yeni demo talebi", en: "New demo request" },
   "Bu ayarı değiştirmek için bilgisayar kullanın.": { tr: "Bu ayarı değiştirmek için bilgisayar kullanın.", en: "Use a computer to change this setting." },
   "Hesabınızı silmek için bilgisayar kullanın.": { tr: "Hesabınızı silmek için bilgisayar kullanın.", en: "Use a computer to delete your account." },
+  "Bu ayarı değiştirmek için masaüstü kullanın.": { tr: "Bu ayarı değiştirmek için masaüstü kullanın.", en: "Use a desktop to change this setting." },
+  "İki faktörlü doğrulamayı ve kurtarma kodlarını değiştirmek için bilgisayar kullanın.": { tr: "İki faktörlü doğrulamayı ve kurtarma kodlarını değiştirmek için bilgisayar kullanın.", en: "Use a computer to change two-factor authentication and recovery codes." },
   "Filtrelere uygun demo talebi bulunamadı.": { tr: "Filtrelere uygun demo talebi bulunamadı.", en: "No demo requests match the filters." },
   "Ad, şirket, e-posta veya mesaj": { tr: "Ad, şirket, e-posta veya mesaj", en: "Name, company, email or message" },
   "Ürün sayfasından gelen demo talepleri, en yenisi üstte.": { tr: "Ürün sayfasından gelen demo talepleri, en yenisi üstte.", en: "Demo requests from the product page, newest first." },
