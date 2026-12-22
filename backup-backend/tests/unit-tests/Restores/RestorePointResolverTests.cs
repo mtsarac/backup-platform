@@ -40,9 +40,9 @@ public sealed class RestorePointResolverTests
     private static readonly Guid Anchor = Guid.Parse("9b2f7c1e-4a6d-4c3b-8e5f-1d2a3b4c5d6e");
 
     private static RestoreChainMember Full(DateTimeOffset at, bool restorable = true, Guid? family = null, BackupChainAdmissionState admission = BackupChainAdmissionState.Active,
-        string? brokenReason = null, Guid? id = null)
+        string? brokenReason = null, Guid? id = null, decimal first = 100m, decimal last = 200m)
     {
-        var member = Member(BackupTypes.Full, at, 100m, 200m, restorable: restorable, family: family, admission: admission, brokenReason: brokenReason, anchor: id);
+        var member = Member(BackupTypes.Full, at, first, last, restorable: restorable, family: family, admission: admission, brokenReason: brokenReason, anchor: id);
         return id is null ? member : member with { ArtifactId = id.Value, AnchorArtifactId = id.Value };
     }
 
@@ -50,8 +50,8 @@ public sealed class RestorePointResolverTests
         => Member(BackupTypes.Differential, at, 200m, 300m, differentialBase: baseLsn, restorable: restorable, family: family, anchor: anchor);
 
     private static RestoreChainMember Log(DateTimeOffset at, decimal first, decimal last, bool restorable = true, Guid? family = null, Guid? fork = null,
-        DateTimeOffset? lastValid = null)
-        => Member(BackupTypes.TransactionLog, at, first, last, restorable: restorable, family: family, fork: fork, lastValid: lastValid);
+        DateTimeOffset? lastValid = null, bool bulkLogged = false)
+        => Member(BackupTypes.TransactionLog, at, first, last, restorable: restorable, family: family, fork: fork, lastValid: lastValid, bulkLogged: bulkLogged);
 
     private static RestorePointPath SinglePath(RestorePointResolution resolution) => Assert.Single(resolution.Paths);
 
@@ -213,5 +213,124 @@ public sealed class RestorePointResolverTests
         Assert.Equal(2, resolution.Paths.Count);
         Assert.Equal([T0, T0.AddHours(1)], resolution.Paths.OrderBy(path => path.EarliestAt).Select(path => path.EarliestAt));
         Assert.All(resolution.Paths, path => Assert.Equal("Sales", path.DatabaseName));
+    }
+
+    [Fact]
+    public void A_bulk_logged_log_excludes_its_interior_and_offers_its_endpoint()
+    {
+        var full = Full(T0);
+        var first = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(15));
+        var bulk = Log(T0.AddMinutes(30), 300m, 400m, lastValid: T0.AddMinutes(30), bulkLogged: true);
+
+        var inside = RestorePointResolver.Resolve([full, first, bulk], T0.AddMinutes(20), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Uncovered, inside.Target!.Outcome);
+        Assert.Equal("bulk-logged", inside.Target.Reason);
+        Assert.Null(inside.Target.EffectiveAt);
+        Assert.Equal(T0.AddMinutes(30), inside.Target.NearestAfter!.EarliestAt);
+        Assert.Contains(SinglePath(inside).ExcludedRanges, range =>
+            range.Reason == "bulk-logged" && range.FromAt == T0.AddMinutes(15) && range.ToAt == T0.AddMinutes(30));
+
+        var endpoint = RestorePointResolver.Resolve([full, first, bulk], T0.AddMinutes(30), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Covered, endpoint.Target!.Outcome);
+        Assert.Equal(T0.AddMinutes(30), endpoint.Target.EffectiveAt);
+    }
+
+    [Fact]
+    public void A_target_past_the_engine_last_valid_restore_time_is_refused()
+    {
+        var full = Full(T0);
+        var log = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(10));
+        var resolution = RestorePointResolver.Resolve([full, log], T0.AddMinutes(12), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Uncovered, resolution.Target!.Outcome);
+        Assert.Null(resolution.Target.EffectiveAt);
+        Assert.Equal(T0.AddMinutes(10), resolution.Target.NearestBefore!.LatestAt);
+        Assert.False(SinglePath(resolution).LatestIsConservative);
+    }
+
+    [Fact]
+    public void A_target_past_a_log_finish_without_a_last_valid_restore_time_is_refused()
+    {
+        var full = Full(T0);
+        var log = Log(T0.AddMinutes(15), 200m, 300m);
+        var resolution = RestorePointResolver.Resolve([full, log], T0.AddMinutes(16), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Uncovered, resolution.Target!.Outcome);
+        Assert.Null(resolution.Target.EffectiveAt);
+        Assert.True(SinglePath(resolution).LatestIsConservative);
+    }
+
+    [Fact]
+    public void Explicit_latest_returns_the_effective_time_it_chose()
+    {
+        var full = Full(T0);
+        var log = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(15));
+        var resolution = RestorePointResolver.Resolve([full, log], null, Now, latest: true);
+
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+        Assert.Null(resolution.Target.RequestedAt);
+        Assert.Equal(T0.AddMinutes(15), resolution.Target.EffectiveAt);
+        Assert.Equal([full.ArtifactId, log.ArtifactId], resolution.Target.Members.Select(member => member.ArtifactId));
+    }
+
+    [Fact]
+    public void A_future_target_is_refused_and_never_clamped_to_the_latest_point()
+    {
+        var full = Full(T0);
+        var log = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(15));
+        var resolution = RestorePointResolver.Resolve([full, log], Now.AddMinutes(1), Now);
+
+        Assert.Equal(RestorePointTargetOutcome.Uncovered, resolution.Target!.Outcome);
+        Assert.Equal("future", resolution.Target.Reason);
+        Assert.Null(resolution.Target.EffectiveAt);
+    }
+
+    [Fact]
+    public void A_log_spanning_a_new_full_resolves_with_either_anchor_including_before_the_next_log()
+    {
+        var firstFull = Full(T0, first: 100m, last: 200m);
+        var firstLog = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(15));
+        var secondFull = Full(T0.AddMinutes(30), first: 300m, last: 350m);
+        var secondLog = Log(T0.AddMinutes(45), 300m, 400m, lastValid: T0.AddMinutes(45));
+        var resolution = RestorePointResolver.Resolve([firstFull, firstLog, secondFull, secondLog], T0.AddMinutes(40), Now);
+
+        Assert.Equal(2, resolution.Paths.Count);
+        Assert.All(resolution.Paths, path => Assert.Contains(path.Members, member => member.ArtifactId == secondLog.ArtifactId));
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+    }
+
+    [Fact]
+    public void When_the_newest_differential_is_unavailable_the_newest_older_one_resolves()
+    {
+        var full = Full(T0);
+        var older = Differential(T0.AddHours(1), full.ArtifactId);
+        var newer = Differential(T0.AddHours(2), full.ArtifactId, restorable: false);
+        var resolution = RestorePointResolver.Resolve([full, older, newer], T0.AddHours(1), Now);
+
+        var path = SinglePath(resolution);
+        Assert.Contains(path.Members, member => member.ArtifactId == older.ArtifactId);
+        Assert.DoesNotContain(path.Members, member => member.ArtifactId == newer.ArtifactId);
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+    }
+
+    [Fact]
+    public void A_differential_after_a_log_gap_stays_a_data_only_point()
+    {
+        var full = Full(T0);
+        var log = Log(T0.AddMinutes(15), 200m, 300m, lastValid: T0.AddMinutes(15));
+        var gap = Log(T0.AddMinutes(30), 500m, 600m, lastValid: T0.AddMinutes(30));
+        var differential = Differential(T0.AddMinutes(45), full.ArtifactId);
+        var resolution = RestorePointResolver.Resolve([full, log, gap, differential], T0.AddMinutes(45), Now);
+
+        var path = SinglePath(resolution);
+        Assert.Equal(RestorePointTargetOutcome.Covered, resolution.Target!.Outcome);
+        Assert.Equal([full.ArtifactId, differential.ArtifactId], resolution.Target.Members.Select(member => member.ArtifactId));
+        Assert.DoesNotContain(path.Members, member => member.ArtifactId == gap.ArtifactId);
+
+        var insideGap = RestorePointResolver.Resolve([full, log, gap, differential], T0.AddMinutes(20), Now);
+        Assert.Equal(T0.AddMinutes(15), insideGap.Target!.NearestBefore!.LatestAt);
+        Assert.Equal(T0.AddMinutes(45), insideGap.Target.NearestAfter!.EarliestAt);
     }
 }

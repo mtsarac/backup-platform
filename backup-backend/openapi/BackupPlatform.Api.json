@@ -6967,6 +6967,13 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "latest",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -20816,6 +20823,27 @@
           }
         }
       },
+      "RestorePointExclusion": {
+        "required": [
+          "fromAt",
+          "toAt",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "fromAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "RestorePointMember": {
         "required": [
           "artifactId",
@@ -20880,7 +20908,8 @@
           "memberCount",
           "brokenReason",
           "members",
-          "points"
+          "points",
+          "excludedRanges"
         ],
         "type": "object",
         "properties": {
@@ -20933,6 +20962,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RestorePoint"
+            }
+          },
+          "excludedRanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePointExclusion"
             }
           }
         }
@@ -21009,7 +21044,10 @@
             "$ref": "#/components/schemas/RestorePointTargetOutcome"
           },
           "requestedAt": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           },
           "effectiveAt": {

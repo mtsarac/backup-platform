@@ -121,14 +121,14 @@ public static class BackupEndpoints
         return job is null ? Results.NotFound() : Results.Ok(job);
     }
 
-    private static async Task<IResult> ListRestorePointsAsync(Guid jobId, DateTimeOffset? from, DateTimeOffset? to, DateTimeOffset? at, ITenantContext tenant,
+    private static async Task<IResult> ListRestorePointsAsync(Guid jobId, DateTimeOffset? from, DateTimeOffset? to, DateTimeOffset? at, bool? latest, ITenantContext tenant,
         RestorePointService service, TimeProvider time, CancellationToken cancellationToken)
     {
         var end = to ?? time.GetUtcNow();
         var start = from ?? end.AddDays(-30);
         try
         {
-            return Results.Ok(await service.ListAsync(tenant.TenantId!, new RestorePointQuery(jobId, start, end, at), cancellationToken));
+            return Results.Ok(await service.ListAsync(tenant.TenantId!, new RestorePointQuery(jobId, start, end, at, latest ?? false), cancellationToken));
         }
         catch (JobNotFoundException)
         {

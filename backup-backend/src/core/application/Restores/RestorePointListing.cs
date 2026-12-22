@@ -4,7 +4,7 @@ using BackupPlatform.Domain.Restores;
 
 namespace BackupPlatform.Application.Restores;
 
-public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTimeOffset To, DateTimeOffset? At = null)
+public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTimeOffset To, DateTimeOffset? At = null, bool Latest = false)
 {
     public const int MaximumDays = 366;
 
@@ -13,6 +13,7 @@ public sealed record RestorePointQuery(Guid JobId, DateTimeOffset From, DateTime
         if (JobId == Guid.Empty) throw new ArgumentException("A backup job is required.", nameof(JobId));
         if (To <= From) throw new ArgumentException("The end of the range must be after its start.", nameof(To));
         if (To - From > TimeSpan.FromDays(MaximumDays)) throw new ArgumentException($"The range cannot exceed {MaximumDays} days.", nameof(To));
+        if (At is not null && Latest) throw new ArgumentException("A target time and the latest choice are exclusive.", nameof(At));
     }
 }
 
@@ -44,7 +45,7 @@ public sealed class RestorePointService(IRestorePointStore store, TimeProvider t
         if (!await store.ExistsAsync(tenantId, query.JobId, cancellationToken)) throw new JobNotFoundException();
         var now = time.GetUtcNow();
         var members = await store.ListMembersAsync(tenantId, query.JobId, query.From, query.To, now, cancellationToken);
-        return RestorePointResolver.Resolve(members, query.At, now);
+        return RestorePointResolver.Resolve(members, query.At, now, query.Latest);
     }
 }
 

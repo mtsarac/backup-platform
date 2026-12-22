@@ -57,6 +57,10 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         Assert.NotNull(detail!.RestorableWindow);
         Assert.Equal(path.EarliestAt, detail.RestorableWindow!.EarliestAt);
         Assert.Equal(path.LatestAt, detail.RestorableWindow.LatestAt);
+        var latestListing = await service.ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0.AddMinutes(-1), now, Latest: true), default);
+        Assert.Equal(RestorePointTargetOutcome.Covered, latestListing.Target!.Outcome);
+        Assert.Null(latestListing.Target.RequestedAt);
+        Assert.Equal(path.LatestAt, latestListing.Target.EffectiveAt);
     }
 
     [Fact]
@@ -74,6 +78,60 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         Assert.Empty(await otherStore.ListMembersAsync(other, job.Id, T0.AddDays(-1), T0.AddDays(1), T0.AddHours(1), default));
         var service = new RestorePointService(otherStore, new FixedTime(T0.AddHours(1)));
         await Assert.ThrowsAsync<JobNotFoundException>(() => service.ListAsync(other, new RestorePointQuery(job.Id, T0.AddDays(-1), T0.AddDays(1)), default));
+    }
+
+    [Fact]
+    public async Task A_data_only_differential_survives_a_later_log_gap()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        await CompleteFullAsync(harness, store, agent, job, "gap-full", T0,
+            Chain(T0.AddMinutes(1), type: BackupTypes.Full, first: ExactLsn, last: ExactLsn + 10));
+        var logAt = T0.AddMinutes(10);
+        await CompleteLogAsync(store, agent, job, "gap-log", logAt,
+            Chain(logAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 10, last: ExactLsn + 20));
+        var differentialAt = T0.AddMinutes(20);
+        await CompleteDifferentialAsync(store, agent, job, "gap-differential", differentialAt,
+            Chain(differentialAt.AddMinutes(1), type: BackupTypes.Differential, first: ExactLsn + 20, last: ExactLsn + 30));
+        var gapAt = T0.AddMinutes(30);
+        await CompleteLogAsync(store, agent, job, "gap-missing-log", gapAt,
+            Chain(gapAt.AddMinutes(1), type: BackupTypes.TransactionLog, first: ExactLsn + 200, last: ExactLsn + 210));
+
+        var now = T0.AddHours(1);
+        var service = new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now));
+        var listing = await service.ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0.AddMinutes(-1), now, differentialAt.AddMinutes(1)), default);
+
+        Assert.Equal(RestorePointTargetOutcome.Covered, listing.Target!.Outcome);
+        Assert.Equal([BackupTypes.Full, BackupTypes.Differential], listing.Target.Members.Select(member => member.BackupType));
+        Assert.Single(listing.Paths.Single().Members, member => member.IsLog);
+    }
+
+    [Fact]
+    public async Task An_alternate_verified_replica_keeps_the_point_restorable_when_the_primary_is_gone()
+    {
+        var harness = new BackupStoreHarness(fixture);
+        var store = harness.Store();
+        var agent = await harness.AddAgentAsync();
+        var job = await AddChainJobAsync(harness, agent);
+        var at = T0;
+        var replicas = new BackupReplicaResult[]
+        {
+            new("local", "default", "tenant/job/run/attempt/primary.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Failed", "ReadBack", at, null),
+            new("local", "alternate", "tenant/job/run/attempt/alternate.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)
+        };
+        await harness.StartRunAsync(store, job, "replica-full", at);
+        var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
+        await BackupStoreHarness.StartAttemptAsync(store, claim, at);
+        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), Chain(at.AddMinutes(1)), replicas), at.AddMinutes(1));
+
+        var now = T0.AddHours(1);
+        var service = new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now));
+        var listing = await service.ListAsync(agent.TenantId, new RestorePointQuery(job.Id, T0.AddMinutes(-1), now, T0.AddMinutes(1)), default);
+
+        Assert.Single(listing.Paths);
+        Assert.Equal(RestorePointTargetOutcome.Covered, listing.Target!.Outcome);
     }
 
     private static async Task CompleteFullAsync(BackupStoreHarness harness, RunStoreFacade store, StoreAgent agent, BackupJob job,
@@ -125,10 +183,10 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         return (await harness.Store().CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Chain job", agent.AgentId, configuration, T0, plan: plan), default))!;
     }
 
-    private static Completion Success(DateTimeOffset at, WireChain chain) =>
+    private static Completion Success(DateTimeOffset at, WireChain chain, IReadOnlyList<BackupReplicaResult>? replicas = null) =>
         new("Succeeded", null, new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", at,
             "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
-            [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
+            replicas ?? [new BackupReplicaResult("local", "default", "tenant/job/run/attempt/backup.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)],
             ChainMetadata: chain));
 
     private static WireChain Chain(DateTimeOffset at, string type = BackupTypes.Full, decimal? first = null, decimal? last = null) => new()
