@@ -25,6 +25,7 @@ export const SharesPage = lazy(() => import('./pages/shares/shares-page').then((
 export const PlatformDashboardPage = lazy(() => import('./pages/platform/platform-dashboard-page').then((m) => ({ default: m.PlatformDashboardPage })))
 export const PlatformPlansPage = lazy(() => import('./pages/platform/platform-plans-page').then((m) => ({ default: m.PlatformPlansPage })))
 export const PlatformStoragePage = lazy(() => import('./pages/platform/platform-storage-page').then((m) => ({ default: m.PlatformStoragePage })))
+export const PlatformStorageAreasPage = lazy(() => import('./pages/platform/platform-storage-areas-page').then((m) => ({ default: m.PlatformStorageAreasPage })))
 export const PlatformStorageConnectionsPage = lazy(() => import('./pages/platform/platform-storage-connections-page').then((m) => ({ default: m.PlatformStorageConnectionsPage })))
 export const PlatformStorageLayout = lazy(() => import('./pages/platform/platform-storage-layout').then((m) => ({ default: m.PlatformStorageLayout })))
 export const PlatformStorageConnectionsRedirect = lazy(() => import('./pages/platform/platform-storage-layout').then((m) => ({ default: m.PlatformStorageConnectionsRedirect })))

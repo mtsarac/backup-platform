@@ -19,6 +19,7 @@ vi.mock('@/features/platform/api')
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/artifact-encryption/api')
 vi.mock('@/features/platform/storage/api')
+import type { StorageArea, WorkspaceMove } from '@/features/platform/storage/api'
 
 const tenant: PlatformTenantDetail = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 2, enabledBackupJobs: 5, agents: { total: 4, online: 2, offline: 1, unknown: 0, disabled: 1, revoked: 0 }, enrollment: { enabled: true, changedAt: '2026-10-05T09:00:00Z' } }
 const ayse: PlatformMembership = { userId: 'user-1', displayName: 'Ayşe Yılmaz', loginIdentifier: 'ayse' }
@@ -45,6 +46,7 @@ beforeEach(() => {
   vi.mocked(encryptionApi.getWrapKeys).mockResolvedValue({ items: [] })
   vi.mocked(encryptionApi.getTenantEncryption).mockRejectedValue(new ApiError(403))
   vi.mocked(storageApi.getPlatformTenantQuota).mockRejectedValue(new ApiError(503))
+  vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [] })
 })
 
 async function pickUser(name: string) {
@@ -474,6 +476,115 @@ describe('platform tenant detail', () => {
     expect(within(storageSection).getByText('Abonelik yok').closest('[data-variant]')).toHaveAttribute('data-variant', 'neutral')
     expect(within(storageSection).getByText('Kalan').nextElementSibling).toHaveTextContent('-')
     expect(await axeViolations(container)).toEqual([])
+  })
+})
+
+function makeArea(id: string, name: string, overrides: Partial<StorageArea> = {}): StorageArea {
+  return {
+    id, name, rootDirectory: `/srv/${id}`, volumeIdentity: `volume-${id}`, reservedFreeBytes: 0, enabled: true,
+    mountCheckRequired: false, mountSource: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z',
+    workspaceCount: 0, serving: true,
+    capacity: { totalBytes: 1000, usedBytes: 100, freeBytes: 900, allocatableBytes: 800, status: 'ok', available: true, unavailableReason: null, diagnostic: null },
+    ...overrides,
+  }
+}
+
+function makeMove(overrides: Partial<WorkspaceMove> = {}): WorkspaceMove {
+  return {
+    id: 'move-1', workspaceId: 'tenant-a', sourceAreaId: 'area-source', targetAreaId: 'area-target',
+    state: 'copying', phase: 'copy', cleanupState: 'none', totalBytes: 2048, copiedBytes: 1024, verifiedBytes: 512, reservedBytes: 2048,
+    attemptCount: 1, lastError: null, createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:01:00Z',
+    publishedAt: null, committedAt: null, completedAt: null, ...overrides,
+  }
+}
+
+describe('workspace storage move', () => {
+  beforeEach(() => {
+    const source = makeArea('area-source', 'Kaynak Alan', { workspaceCount: 1 })
+    const target = makeArea('area-target', 'Hedef Alan')
+    vi.mocked(storageApi.getStorageAreas).mockResolvedValue({ items: [source, target] })
+    vi.mocked(storageApi.getAreaWorkspaces).mockImplementation(async (areaId) => ({ items: areaId === source.id ? [{ id: 'tenant-a', name: 'Acme A.Ş.' }] : [] }))
+  })
+
+  async function startMove() {
+    await userEvent.click(await screen.findByRole('button', { name: 'Taşı' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Hedef depolama alanı' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Hedef Alan/ }))
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Bu çalışma alanı için bakım penceresini onaylıyorum.' }))
+    return dialog
+  }
+
+  it('shows the assigned area, requires maintenance confirmation and renders the polled progress', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockResolvedValue({ moveId: 'move-1', state: 'pending' })
+    vi.mocked(storageApi.getWorkspaceMove).mockResolvedValue(makeMove())
+    const { container } = mount('storage')
+
+    expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
+    const dialog = await startMove()
+    expect(within(dialog).getByRole('button', { name: 'Taşımayı başlat' })).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    await waitFor(() => expect(storageApi.requestWorkspaceMove).toHaveBeenCalledWith({ workspaceId: 'tenant-a', targetAreaId: 'area-target', maintenanceConfirmed: true }))
+    expect(await within(dialog).findByText('Kopyalanan')).toBeInTheDocument()
+    expect(within(dialog).getByText('Kopyalanıyor')).toBeInTheDocument()
+    expect(within(dialog).getByText(/512 B/)).toBeInTheDocument()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('refreshes the binding shown once the move completes', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockResolvedValue({ moveId: 'move-1', state: 'pending' })
+    vi.mocked(storageApi.getWorkspaceMove).mockResolvedValue(makeMove({ state: 'completed', cleanupState: 'done' }))
+    mount('storage')
+
+    await screen.findByText('Kaynak Alan')
+    const dialog = await startMove()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    expect(await within(dialog).findByText('Taşıma tamamlandı; çalışma alanı yeni depolama alanına bağlandı.')).toBeInTheDocument()
+    await waitFor(() => expect(storageApi.getStorageAreas).toHaveBeenCalledTimes(2))
+  })
+
+  it.each([
+    ['workspace_busy', 'Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.'],
+    ['mount_access_active', 'Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.'],
+    ['insufficient_space', 'Depolamada yeterli boş alan yok.'],
+  ])('shows the %s refusal as its own text', async (code, message) => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockRejectedValue(new ApiError(409, { error: code }))
+    mount('storage')
+
+    await screen.findByText('Kaynak Alan')
+    const dialog = await startMove()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    expect(await within(dialog).findByText((content) => content.includes(message))).toBeInTheDocument()
+  })
+
+  it('shows a cleanup failure and retries it through the move endpoint', async () => {
+    setViewport(true)
+    vi.mocked(storageApi.requestWorkspaceMove).mockResolvedValue({ moveId: 'move-1', state: 'pending' })
+    vi.mocked(storageApi.getWorkspaceMove).mockResolvedValue(makeMove({ state: 'cleaning', cleanupState: 'failed' }))
+    vi.mocked(storageApi.retryWorkspaceMoveCleanup).mockResolvedValue({ outcome: 'retried' })
+    mount('storage')
+
+    await screen.findByText('Kaynak Alan')
+    const dialog = await startMove()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Taşımayı başlat' }))
+
+    expect(await within(dialog).findByText((content) => content.includes('Kaynak klasör temizlenemedi.'))).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Temizliği yeniden dene' }))
+    await waitFor(() => expect(storageApi.retryWorkspaceMoveCleanup).toHaveBeenCalledWith('move-1'))
+  })
+
+  it('offers no move control on small screens', async () => {
+    setViewport(false)
+    mount('storage')
+
+    expect(await screen.findByText('Kaynak Alan')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Taşı' })).not.toBeInTheDocument()
   })
 })
 

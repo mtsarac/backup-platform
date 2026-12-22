@@ -26,6 +26,7 @@ import {
   PlatformDashboardPage,
   PlatformPlansPage,
   PlatformStoragePage,
+  PlatformStorageAreasPage,
   PlatformStorageConnectionsPage,
   PlatformStorageLayout,
   PlatformStorageConnectionsRedirect,
@@ -102,6 +103,7 @@ export const platformRoutes = <>
   <Route path="plans" element={<PlatformPlansPage />} />
   <Route path="storage" element={<PlatformStorageLayout />}>
     <Route index element={<PlatformStoragePage />} />
+    <Route path="areas" element={<PlatformStorageAreasPage />} />
     <Route path="connections" element={<PlatformStorageConnectionsPage />} />
   </Route>
   <Route path="storage-connections" element={<PlatformStorageConnectionsRedirect />} />

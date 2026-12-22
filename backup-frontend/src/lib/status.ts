@@ -229,6 +229,22 @@ const dictionary = {
     Ready: { level: 'pending', get label() { return tx("Hazır") } },
     Preparing: { level: 'pending', get label() { return tx("Hazırlanıyor") } },
   },
+  storageMove: {
+    pending: { level: 'pending', get label() { return tx("Sırada bekliyor") } },
+    copying: { level: 'running', get label() { return tx("Kopyalanıyor") } },
+    verifying: { level: 'running', get label() { return tx("Doğrulanıyor") } },
+    committing: { level: 'running', get label() { return tx("Bağlama geçiriliyor") } },
+    cleaning: { level: 'running', get label() { return tx("Kaynak temizleniyor") } },
+    completed: { level: 'safe', get label() { return tx("Tamamlandı") } },
+    failed: { level: 'urgent', get label() { return tx("Başarısız") } },
+  },
+  storageMoveCleanup: {
+    none: { level: 'neutral', get label() { return tx("Yok") } },
+    pending: { level: 'pending', get label() { return tx("Bekliyor") } },
+    deleting: { level: 'running', get label() { return tx("Siliniyor") } },
+    failed: { level: 'urgent', get label() { return tx("Başarısız") } },
+    done: { level: 'safe', get label() { return tx("Tamamlandı") } },
+  },
 } as const satisfies Record<string, Record<string, StatusMeta>>
 
 export type StatusDomain = keyof typeof dictionary

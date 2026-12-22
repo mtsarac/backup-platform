@@ -18,6 +18,7 @@ import { usePlatformAudit, usePlatformTenant, useRenameTenant, useSetTenantEnrol
 import { bareListClass } from '@/features/lists/list-empty'
 import { platformPaths } from '@/features/platform/paths'
 import { TenantStorageSection } from '@/features/platform/storage/tenant-storage-section'
+import { WorkspaceStorageSection } from '@/features/platform/storage/workspace-storage-section'
 import { SubscriptionSection } from '@/features/platform/plans/subscription-section'
 import { linkClass } from '@/components/ui/form-styles'
 import { TextInput } from '@/components/ui/text-input'
@@ -139,6 +140,7 @@ function TenantTabs({ tenant }: { tenant: PlatformTenantDetail }) {
       {tab === 'people' && <MembershipsSection tenantId={tenant.tenantId} tenantName={tenant.name} />}
       {tab === 'subscription' && <SubscriptionSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />}
       {tab === 'storage' && <>
+        <WorkspaceStorageSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
         <TenantStorageSection tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
         <PlatformTenantConnections tenantId={tenant.tenantId} tenantName={tenant.name} editable={large} />
       </>}
