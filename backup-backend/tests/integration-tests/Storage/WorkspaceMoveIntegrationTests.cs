@@ -130,11 +130,9 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
         await using var world = scenario.World;
         WriteWorkspace(scenario.SourcePath);
         using var scope = world.Factory.Services.CreateScope();
-        var capacity = scope.ServiceProvider.GetRequiredService<CentralStorageCapacityClient>();
-        var allocatable = capacity.ProbeVolumes().SelectMany(volume => volume.Areas)
-            .Single(area => area.AreaId == scenario.Target.Id.ToString("D")).AllocatableBytes;
-        var blocker = Guid.NewGuid();
-        Assert.True(capacity.TryReserveMove(blocker, scenario.Target.Id, allocatable));
+        var catalog = scope.ServiceProvider.GetRequiredService<StorageAreaCatalog>();
+        await ReserveFreeBytesAsync(scenario.Target.Id, new DriveInfo(scenario.Target.RootDirectory).TotalSize);
+        await catalog.RefreshAsync(CancellationToken.None);
         var engine = scope.ServiceProvider.GetRequiredService<WorkspaceMoveEngine>();
 
         var result = await engine.StartAsync(scenario.Workspace, scenario.Target.Id, scenario.Tenant.Account.UserId, true, CancellationToken.None);
@@ -143,7 +141,14 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.Equal(scenario.Source.Id, await BindingAsync(scenario.Workspace));
         await using var context = fixture.CreatePlatformContext();
         Assert.False(await context.WorkspaceMoves.AnyAsync(move => move.TenantId == scenario.Workspace));
-        capacity.ReleaseMoveReservation(blocker);
+        await ReserveFreeBytesAsync(scenario.Target.Id, 0);
+    }
+
+    private async Task ReserveFreeBytesAsync(Guid areaId, long bytes)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        await context.StorageAreas.Where(area => area.Id == areaId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(area => area.ReservedFreeBytes, (long?)bytes));
     }
 
     [Fact]
@@ -206,6 +211,14 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
         Assert.False(Directory.Exists(staging));
         Assert.False(Directory.Exists(scenario.TargetPath));
         Assert.False(gate.IsFenced(scenario.Workspace.Value));
+        await using var context = fixture.CreatePlatformContext();
+        var audit = await context.AuditEvents.AsNoTracking().SingleAsync(item => item.Action == "storage_move.failed"
+            && item.TargetId == started.MoveId.ToString("D"));
+        Assert.Equal((UserId.System, BackupPlatform.Domain.Audit.AuditActorKind.System, "workspace_move"),
+            (audit.ActorUserId, audit.ActorKind, audit.TargetType));
+        using var details = System.Text.Json.JsonDocument.Parse(audit.DetailsJson);
+        Assert.Equal(WorkspaceMoveCodes.VerificationFailed, details.RootElement.GetProperty("outcome").GetString());
+        Assert.DoesNotContain(_root, audit.DetailsJson, StringComparison.Ordinal);
     }
 
     [Fact]
