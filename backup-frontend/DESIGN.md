@@ -9,7 +9,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - The UI MUST stay on Vite, Tailwind 4, React 19, shadcn (Base UI), TanStack Query and React Router. (human review)
 - Roles MUST stay PlatformAdmin and UserAdmin. One UserAdmin belongs to exactly one workspace; a workspace can have several. There is no tenant picker after sign-in. (human review)
 - Theme MUST default to `system`, with explicit light and dark. Language MUST be Turkish or English. (human review)
-- The desktop layout MUST come first. Below 1024 px the app is view-only, as the Mobile rules say. (browser check)
+- The desktop layout MUST come first. Below 1024 px the app is view-only: status, recent backups and errors, plus the allowed actions in Mobile. (browser check)
 - List and table pages MUST use the full content width. Settings and form pages MUST cap at about 960 px. (human review)
 
 ## Look and tokens
@@ -17,8 +17,8 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - The look MUST stay neutral, black, white and grays, with no extra brand or accent color. (human review)
 - Code MUST use only the shadcn neutral tokens and the Tailwind names they produce (`bg-background`, `text-muted-foreground`, `border-primary`, ...). (lint)
 - Code MUST NOT use a literal color, a hex value, `rgb()`, `hsl()`, `oklch()` or a default palette class such as `bg-red-500`. (lint)
-- Backdrops MAY use `bg-scrim`. It is the only extra color token and backdrops are its only use. (human review)
-- No new token MAY be added for surfaces, shadows or elevation. (human review)
+- Backdrops MAY use `bg-scrim`. It is the only backdrop color and backdrops are its only use. (human review)
+- Code MUST NOT add a token for surfaces, shadows or elevation. (human review)
 - Keyboard focus MUST use `ring`. (human review)
 - Type MUST be: page title 24 px semibold, section title 18 px semibold, body 14 px, supporting text 12 to 14 px. (human review)
 - Spacing MUST be 24 px page padding, 24 px between sections, 16 px between form fields, 8 px between related elements, 240 px sidebar. (human review)
@@ -29,23 +29,25 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - Color MUST carry status only, never decoration. (human review)
 - The only status colors MUST be success, warning, error or destructive, and in progress or info as neutral. (human review)
 - Status colors MAY appear in `StatusBadge`, in shared notices that ask for action, in invalid fields and in destructive actions. (human review)
+- Status colors MUST be defined once as status tokens next to the shadcn tokens in `src/index.css`, for light and dark, and consumed only as the color rules allow. (human review)
 - `StatusBadge` MUST be the only way to show a status, and it MUST show every status. (component test)
 - A status MUST NOT be color alone: always text, and an icon where space allows. (component test)
+- Backup result, integrity verification, verified copies and restore test MUST stay separate facts, each with its own badge or count. One MUST NOT imply another: a successful backup does not prove integrity, and a usable copy is not a verified copy. An unmeasured fact MUST show as such, never as zero or healthy. (component test)
 - Progress MUST stay neutral with visible text. (component test)
-- No chart MAY be added. (human review)
+- A chart MUST NOT be added. (human review)
 
 ## Prohibitions
 
-- No gradients. (lint; Tailwind 4 gradient utilities pending #1040)
-- No glassmorphism, backdrop blur or frosted panels. (lint)
-- No large shadows. Only the shadcn defaults on layers; a work surface MUST stay flat. (lint and human review)
-- No emoji as an icon. Icons MUST come from `lucide-react`. (human review; lint pending #1040)
-- No decorative animation. Only base component state transitions and loading indicators are allowed. (human review; lint pending #1040)
-- No card MAY frame a single value, a page or another card. (human review)
-- No page MAY define its own table, list, card or button. (human review)
-- No hand-written surface or control styling, and no raw `<input>`, `<button>` or `<select>` in feature code. (lint)
-- No decorative icon on a figure or empty state, and no icon bubble. (human review)
-- No nested collapsed content. (human review)
+- Code MUST NOT use a gradient. (lint; Tailwind 4 gradient utilities pending #1040)
+- Code MUST NOT use glassmorphism, backdrop blur or a frosted panel. (lint)
+- Code MUST NOT use a large shadow. Only the shadcn defaults on layers are allowed; a work surface MUST stay flat. (lint and human review)
+- Code MUST NOT use an emoji as an icon. Icons MUST come from `lucide-react`. (human review; lint pending #1040)
+- Code MUST NOT use decorative animation. Only base component state transitions and loading indicators are allowed. (human review; lint pending #1040)
+- A card MUST NOT frame a single value, a page or another card. (human review)
+- A page MUST NOT define its own table, list, card or button. (human review)
+- Feature code MUST NOT hand-write surface or control styling, and MUST NOT use a raw `<input>`, `<button>` or `<select>`. (lint)
+- A figure or empty state MUST NOT carry a decorative icon, and an icon MUST NOT sit in a bubble. (human review)
+- Collapsed content MUST NOT nest. (human review)
 
 ## Layers
 
@@ -56,16 +58,18 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - `src/pages/<route>` MUST own page assembly: the route entry, its data wiring and its layout. (human review)
 - `src/lib` and `src/hooks` MUST stay shared helpers with no UI layer of their own. (human review)
 - Dependencies MUST point toward shared code: pages to features, features to components, components to lib and hooks. `ui` and `data` MUST NOT import a feature or a page. The layout shell MAY read auth, tenant and notification context to draw the shell. (human review)
-- No folder MAY move. (human review)
+- A new base component MUST come from shadcn first. Only when shadcn has none is it written once in `src/components/ui`, with tokens only. (human review)
 
 ## Shared patterns
 
 - `PageHeader` MUST be used once per page and once per layout, above the tab content, holding the only `h1`, optional breadcrumbs, an optional meta row, the description and the right-side actions. Tabs MUST sit below it. (human review)
 - `Section` MUST be a bordered card from the shared component, never a border drawn by a page. It has a title, an optional description, an optional action on the same header row and the content. (component test; pending #1032, #1033, #1034)
-- The shared card MUST be introduced with the old default, pages MUST move over in groups, and only then MAY the card become the default. No step MAY leave a nested card. (component test; pending #1032, #1033, #1034)
+- The shared card MUST be introduced with the old default, pages MUST move over in groups, and the card MUST become the default only after that. A step MUST NOT leave a nested card. (component test; pending #1032, #1033, #1034)
 - A `Section` MUST NOT nest in another `Section` or in a card. A table MUST stand in its own frame instead of inside a section card. (human review; pending #1032)
-- Form fields MUST come from `Field` plus `components/ui` controls, with label, hint and error bound for accessibility. A dialog form MUST use the shared dialog pattern. (component test)
+- Filter and search controls MUST sit in one toolbar row above the list, wrapping only when space runs out. Active filters MUST be visible and cleared in one action. (component test)
+- Form fields MUST come from `Field` plus `components/ui` controls, with label, hint and error bound for accessibility. A dialog form MUST use the shared dialog pattern. A validation message MUST say what is wrong and how to fix it. (component test)
 - Errors MUST be mapped once in `src/lib/api/failure-messages.ts`. Known codes become plain field or inline messages; the technical banner is for 5xx and unknown codes only. (component test)
+- A known error code MUST never show its raw code, HTTP status or backend message. A code that falls through to the technical banner MUST be fixed in the mapping, not with a page-level banner. (component test)
 - `EmptyState` MUST be used when a list or section has no data: a title, one sentence, at most one action, no illustration. (component test)
 - `Toast` MUST be used for transient feedback only. A failure that needs a decision MUST stay on the page. (human review)
 - The sidebar MUST use the shadcn `Sidebar`, with an icon per item and short group labels, collapsing to icons only. There is no tenant switcher. (human review)
@@ -73,6 +77,8 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 ## Tables
 
 - `DataTable` MUST be the only table for records compared by columns. (lint no-raw-table and human review)
+- `DataTable` MUST handle loading (skeleton rows), empty (`EmptyState`) and error states inside the component. (component test)
+- A page MUST pass columns and data. It MUST NOT render a table or build a list or card grid for tabular data. (lint no-raw-table and human review)
 - File trees and activity feeds MAY use their own presentation. `src/features/file-browsing/file-tree-picker.tsx` is the tree example; a flat activity log may stay in `DataTable`. (human review)
 - Every table MUST have search, at least one filter, sorting and paging. Once every table has them, the `DataTable` interface MUST require them so a missing one fails the type check. (component test; pending #1036, #1037)
 - Loading, empty, no results, error, stale and unknown MUST be distinct states with distinct text. (component test)
@@ -96,11 +102,12 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - Below 1024 px MAY be offered: ending one session, ending all sessions, "this was not me", sign-in, password reset and email verification. (component test; pending #1029)
 - Account deletion and passkey add or remove MUST NOT be offered below 1024 px. The page MUST say to use a computer. (component test; pending #1029)
 - Mark-read actions MUST be hidden below 1024 px, and opening a notification MUST send no mark-read request. Whether opening may mark read is an open point for the owner. (component test; pending #1029)
-- If a workflow crosses below 1024 px, nothing new MAY be submitted, typed data MUST be kept or discarded only after asking, and the result of a request already sent MUST stay visible. (component test; pending #1030)
+- If a workflow crosses below 1024 px, a new submission MUST NOT be possible, typed data MUST be kept or discarded only after asking, and the result of a request already sent MUST stay visible. (component test; pending #1030)
 
 ## Actions and dialogs
 
 - One primary action per page MUST be the maximum, plus one per open dialog or wizard step. A card MUST NOT get its own. (human review)
+- A secondary action MUST be outline or ghost. (human review)
 - Every screen MUST be ordered as result, reason, action, detail. (human review)
 - A destructive action MUST use the destructive variant and `ConfirmDialog`, naming what happens, who is affected and whether it can be undone. A high-risk action MUST ask for the object name. (component test)
 - Every `ConfirmDialog` caller MUST state whether its action is destructive. A caller that does not MUST fail the type check; there is no default. (component test; pending #1028)
@@ -118,6 +125,7 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - A page description, hint or error MUST wrap and MUST NOT be cut. (browser check; pending #1038)
 - Switching Turkish and English MUST keep controls and table columns in place. (browser check; pending #1038)
 - Sizes, dates, durations and percentages MUST use the shared formatters in `src/lib/format.ts`. A missing or unknown value MUST show as such, never as zero. (component test; pending #1039 for remaining manual formatting)
+- At 200% text size, content and function MUST remain complete, with nothing lost. (browser check; pending #1038)
 
 ## Outcomes
 
@@ -126,9 +134,8 @@ Mechanics for these rules are in `INTERACTION.md`.
 - URL state: a navigable list SHOULD keep search, filter, sort and page in the URL; a transient edit MAY replace the history entry. (component test)
 - Back and Forward MUST restore the list state the user left, including an out-of-range page. (component test)
 - Unsaved changes: leaving a dirty form MUST ask first. Stay keeps the values; Discard leaves. (component test)
-- Permissions: an action outside the role MUST be hidden; a temporarily unavailable action MUST stay visible, disabled, with a reason. No access MUST be a page state, never an empty list. The backend is the authority. (human review)
+- Permissions: an action outside the role MUST be hidden; a temporarily unavailable action MUST stay visible, disabled, with a reason. The backend is the authority. (human review)
 - Focus: a dialog MUST start on its first safe control (Cancel when there is no typed name) and return focus to its opener. Sorting MUST keep focus, and removing a row MUST move focus meaningfully. (component test)
-- No access versus empty: a missing access message MUST be shown; never an empty list or a system error. (component test)
 
 ## System states
 
@@ -149,6 +156,11 @@ Each row is a MUST. A component test checks it where one exists; otherwise human
 - A freshness threshold MUST come from the backend or a domain rule, never an arbitrary frontend number. (component test)
 - An error message MUST name the problem and the way out, without a raw exception or sensitive data. (human review)
 
+## Checks
+
+- Every visual change MUST be checked in light and dark. (human review)
+- Every changed page MUST have a page test with an axe check. (component test)
+
 ## Lint today
 
 Lint is not the whole document. These are exactly the rules it checks today.
@@ -167,4 +179,4 @@ Lint is not the whole document. These are exactly the rules it checks today.
 
 - A change to the product's look MUST start here, in a pull request that edits this file before any code. (human review)
 - A rule MUST name its check, and a new lint rule MUST ship with valid and invalid cases. (human review)
-- Visual checks MUST use browser screenshots taken by hand. No screenshot baseline service and no new dependency MAY be added. (human review)
+- Visual checks MUST use browser screenshots taken by hand. A screenshot baseline service or a new dependency MUST NOT be added. (human review)
