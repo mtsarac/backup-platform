@@ -355,8 +355,7 @@ public sealed class GoogleDriveStagingReliabilityTests(PostgreSqlFixture fixture
             await db.SaveChangesAsync();
         }
 
-        await using var conn = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
-        await conn.OpenAsync();
+        await using var conn = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
         await using var tx = await conn.BeginTransactionAsync();
 
         await using (var lockCmd = new Npgsql.NpgsqlCommand($"SELECT pg_advisory_xact_lock({PostgreSqlGoogleDriveStagingStore.AdmissionLockKey});", conn, tx))
