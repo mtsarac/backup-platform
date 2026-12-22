@@ -98,10 +98,10 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 
 ## Mobile
 
-- Below 1024 px, a signed-in mutation MUST be hidden on pages, in dialogs and on direct links, and MUST send no request. (component test; pending #1029, #1030)
-- Below 1024 px MAY be offered: ending one session, ending all sessions, "this was not me", sign-in, password reset and email verification. (component test; pending #1029)
-- Account deletion and passkey add or remove MUST NOT be offered below 1024 px. The page MUST say to use a computer. (component test; pending #1029)
-- Below 1024 px, opening a notification MUST mark it as read, as on the desktop. Other notification changes, such as mark all as read, MUST stay hidden below 1024 px. (component test; pending #1029)
+- Below 1024 px, a signed-in mutation MUST be hidden on pages, in dialogs and on direct links, and MUST send no request. (component test; pending #1030)
+- Below 1024 px MAY be offered: ending one session, ending all sessions, "this was not me", sign-in, password reset and email verification. (component test)
+- Account deletion and passkey add or remove MUST NOT be offered below 1024 px. The page MUST say to use a computer. (component test)
+- Below 1024 px, opening a notification MUST mark it as read, as on the desktop. Other notification changes, such as mark all as read, MUST stay hidden below 1024 px. (component test)
 - If a workflow crosses below 1024 px, a new submission MUST NOT be possible, typed data MUST be kept or discarded only after asking, and the result of a request already sent MUST stay visible. (component test; pending #1030)
 
 ## Actions and dialogs
@@ -110,9 +110,9 @@ Every rule below is MUST, SHOULD or MAY and names its check: lint, component tes
 - A secondary action MUST be outline or ghost. (human review)
 - Every screen MUST be ordered as result, reason, action, detail. (human review)
 - A destructive action MUST use the destructive variant and `ConfirmDialog`, naming what happens, who is affected and whether it can be undone. A high-risk action MUST ask for the object name. (component test)
-- Every `ConfirmDialog` caller MUST state whether its action is destructive. A caller that does not MUST fail the type check; there is no default. (component test; pending #1028)
-- Idle Escape MUST act like Cancel and never confirm. Focus MUST return to the control that opened the dialog, or to the row menu button when a menu item opened it. (component test; pending #1028)
-- Escape MUST do nothing while the operation runs. An outside press MUST never close the dialog. (component test; pending #1028)
+- Every `ConfirmDialog` caller MUST state whether its action is destructive. A caller that does not MUST fail the type check; there is no default. (component test)
+- Idle Escape MUST act like Cancel and never confirm. Focus MUST return to the control that opened the dialog, or to the row menu button when a menu item opened it. (component test)
+- Escape MUST do nothing while the operation runs. An outside press MUST never close the dialog. (component test)
 - An option that can lose data MUST NOT be the default. A duplicate submit MUST be blocked while an action runs. (component test)
 - A button label MUST name the action, never a generic "OK". (human review)
 - A question heading MAY appear only in a wizard step and a confirmation dialog. (human review; pending #1032)

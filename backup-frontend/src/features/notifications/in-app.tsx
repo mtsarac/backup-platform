@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import { eventTypeLabels, shareEventTypes } from './labels'
 import { NotificationDetailPanel } from './notification-panel'
 import { notificationTarget } from './notification-target'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 type Tone = 'error' | 'warning' | 'neutral'
 const failureTypes = new Set(['backup_failed', 'agent_offline', 'quota_critical', 'storage_capacity_critical', 'replica_degraded'])
@@ -44,6 +45,7 @@ export function InAppNotifications({ userId }: { userId: string }) {
 
 function InAppNotificationsConnected({ userId, client }: { userId: string; client: QueryClient }) {
   useLanguage()
+  const large = useLargeScreen()
   const auth = useContext(AuthContext)
   const tenant = useContext(TenantContext)
   const inRouter = useInRouterContext()
@@ -119,7 +121,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
           <time dateTime={item.occurredAt} title={formatDateTime(item.occurredAt)}>{formatRelativeTime(item.occurredAt)}</time>
         </p>
       </div>
-      {isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
+      {large && isUnread && <Button variant="ghost" size="icon" className="relative z-10 -mr-2 shrink-0" disabled={markRead.isPending} aria-label={tx('Okundu olarak işaretle: {0}', { '0': title })} onClick={() => markRead.mutate([item.id])}><Check aria-hidden="true" /></Button>}
     </li>
   }
 
@@ -135,7 +137,7 @@ function InAppNotificationsConnected({ userId, client }: { userId: string; clien
     <PopoverContent align="end" sideOffset={8} collisionPadding={8} aria-label={tx('Bildirimler')} className="flex max-h-[min(80dvh,34rem)] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h2 className="font-medium text-foreground">{tx('Bildirimler')}</h2>
-        {unread > 0 && <Button variant="ghost" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(unreadItems.map((item) => item.id))}>{tx('Tümünü okundu işaretle')}</Button>}
+        {large && unread > 0 && <Button variant="ghost" size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(unreadItems.map((item) => item.id))}>{tx('Tümünü okundu işaretle')}</Button>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {markRead.error && <ErrorNotice className="m-3" error={markRead.error} />}

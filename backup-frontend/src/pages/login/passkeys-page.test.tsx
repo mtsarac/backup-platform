@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@/test/render'
 import { axeViolations } from '@/test/axe'
 import { AuthContext } from '@/features/auth/auth-context'
+import { setViewportWidth } from '@/test/viewport'
 import { PasskeysPage } from './passkeys-page'
 import type { Passkey } from '@/features/auth/types'
 
@@ -42,12 +43,12 @@ const mockPasskeys: Passkey[] = [
   { id: 'cred-2', name: 'MacBook Touch ID', createdAt: '2026-01-03T10:00:00Z', lastUsedAt: null }
 ]
 
-function mount(ui: ReactNode) {
+function mount(ui: ReactNode, path = '/') {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={cache}>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter>{ui}</MemoryRouter>
+        <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
       </AuthContext.Provider>
     </QueryClientProvider>
   )
@@ -251,5 +252,20 @@ describe('Passkeys management page', () => {
     expect(removePassword).toHaveAttribute('type', 'text')
     await userEvent.click(screen.getByRole('button', { name: 'Şifreyi gizle' }))
     expect(removePassword).toHaveAttribute('type', 'password')
+  })
+  it.each([1023, 1024])('offers passkey changes only from 1024 px on a direct link (%i)', async (width) => {
+    setViewportWidth(width)
+    mount(<PasskeysPage />, '/account/passkeys')
+    await screen.findByText('Work YubiKey')
+    if (width >= 1024) {
+      expect(screen.getByRole('button', { name: 'Geçiş anahtarı ekle' })).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: /İşlemler/ })).toHaveLength(2)
+    } else {
+      expect(screen.queryByRole('button', { name: 'Geçiş anahtarı ekle' })).not.toBeInTheDocument()
+      expect(screen.queryAllByRole('button', { name: /İşlemler/ })).toHaveLength(0)
+      expect(screen.getByText('Bu ayarı değiştirmek için masaüstü kullanın.')).toBeInTheDocument()
+    }
+    expect(api).not.toHaveBeenCalledWith('auth/passkeys/register/options', expect.anything())
+    expect(api.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(0)
   })
 })

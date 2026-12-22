@@ -12,6 +12,7 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { deviceName } from '@/pages/login/device-name'
 import type { InAppNotification } from './types'
 import { eventTypeLabels, severityLabels, shareEventTypes } from './labels'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 function reasonText(code: string | undefined): string {
   return code === 'agent_lost' ? tx('yedekleme bilgisayarıyla bağlantı kesildi')
@@ -86,6 +87,7 @@ function detailRows(item: InAppNotification): [string, string][] {
 
 export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose, onSignOutRequest }: { item: InAppNotification; href: string | null; linkLabel: string | null; userId: string; onClose: () => void; onSignOutRequest: () => void }) {
   useLanguage()
+  const large = useLargeScreen()
   const cache = useQueryClient()
   const inRouter = useInRouterContext()
   const facts = item.facts ?? {}
@@ -127,8 +129,8 @@ export function NotificationDetailPanel({ item, href, linkLabel, userId, onClose
           </dl>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-6 py-4">
-          {!recognizedAt && (canRecognize || sessionId) && <div className="flex flex-wrap gap-2 max-lg:hidden">
-            {canRecognize && <Button type="button" variant="outline" disabled={recognize.isPending} onClick={() => recognize.mutate()}>{tx('Bu bendim')}</Button>}
+          {!recognizedAt && ((large && canRecognize) || sessionId) && <div className="flex flex-wrap gap-2">
+            {large && canRecognize && <Button type="button" variant="outline" disabled={recognize.isPending} onClick={() => recognize.mutate()}>{tx('Bu bendim')}</Button>}
             {sessionId && <Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={onSignOutRequest}>{tx('Oturumu sonlandır')}</Button>}
           </div>}
           {primaryLink && <span className="ml-auto">{primaryLink}</span>}

@@ -11,6 +11,7 @@ import { AuthContext } from '@/features/auth/auth-context'
 import { SessionsPage } from './sessions-page'
 import { LoginPage } from './login-page'
 
+import { setViewportWidth } from '@/test/viewport'
 const api = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/client', async importOriginal => ({ ...await importOriginal<typeof client>(), apiRequest: api }))
 const clearAuth = vi.fn(async () => {})
@@ -97,5 +98,20 @@ describe('session management', () => {
     await userEvent.click(screen.getByLabelText('Beni hatırla'))
     await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
     await waitFor(() => expect(login).toHaveBeenCalledWith('owner', 'password', true))
+  })
+  it.each([1023, 1024])('can end one session at %i px', async (width) => {
+    setViewportWidth(width)
+    mount(<SessionsPage />)
+    expect(await screen.findByRole('button', { name: 'Tüm oturumları sonlandır' })).toBeInTheDocument()
+    const device = await screen.findByText(/Firefox · Linux/)
+    const row = device.closest('li, tr') as HTMLElement
+    if (width < 1024) {
+      await userEvent.click(within(row).getByRole('button', { name: 'Oturumu sonlandır' }))
+    } else {
+      await userEvent.click(within(row).getByRole('button', { name: /İşlemler/ }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Oturumu sonlandır' }))
+    }
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Oturumu sonlandır' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('auth/sessions/current', { method: 'DELETE' }))
   })
 })

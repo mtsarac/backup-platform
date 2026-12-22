@@ -10,6 +10,7 @@ import { InAppNotifications } from './in-app'
 import { axeViolations } from '@/test/axe'
 import { formatDateTime } from '@/lib/format'
 import type { InAppNotification } from './types'
+import { setViewportWidth } from '@/test/viewport'
 
 const hub = vi.hoisted(() => ({
   received: undefined as ((notification: InAppNotification) => void) | undefined,
@@ -245,8 +246,9 @@ describe('in-app notifications', () => {
     expect(await axeViolations(sheet)).toEqual([])
   })
 
-  it('shows IP and device for a suspicious login, hides mutating actions below desktop width, and recognizes the sign-in', async () => {
+  it('shows IP and device for a suspicious login and recognizes the sign-in at 1024 px', async () => {
     const user = userEvent.setup()
+    setViewportWidth(1024)
     records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
     mount()
     await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
@@ -256,12 +258,39 @@ describe('in-app notifications', () => {
     expect(within(sheet).getByText('85.105.22.14')).toBeInTheDocument()
     expect(within(sheet).getByText('Cihaz')).toBeInTheDocument()
     const recognize = within(sheet).getByRole('button', { name: 'Bu bendim' })
-    expect(recognize.closest('div')).toHaveClass('max-lg:hidden')
+    expect(recognize).toBeInTheDocument()
     expect(within(sheet).getByRole('link', { name: 'Oturumlara git' })).toHaveAttribute('href', '/account/sessions')
     await user.click(recognize)
     await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/s1/recognize', { method: 'POST' }))
     await waitFor(() => expect(within(sheet).queryByRole('button', { name: 'Bu bendim' })).not.toBeInTheDocument())
     expect(within(sheet).getByText('Sizin tarafınızdan onaylandı')).toBeInTheDocument()
+  })
+
+  it('marks a notification read on open at 1023 px but hides recognize and bulk read changes', async () => {
+    setViewportWidth(1023)
+    const user = userEvent.setup()
+    records = [{ ...first, id: 's1', type: 'security_suspicious_login', subjectName: 'Account security', severity: 'warning', facts: { sessionId: 'session-9', ipAddress: '85.105.22.14', device: 'Mozilla/5.0 Chrome' }, readAt: null, subjectKind: 'user_security', subjectId: 'user-a', tenantId: null }]
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === 'notifications/in-app') return [...records] as never
+      if (path.endsWith('/read')) return undefined as never
+      if (path === 'auth/sessions') return [{ id: 'session-9', device: 'Mozilla/5.0 Chrome', ipAddress: '85.105.22.14', lastActivityAt: '2026-01-01T12:00:00Z', isCurrent: false }] as never
+      if (path.startsWith('auth/sessions/')) return undefined as never
+      throw new Error('Unexpected request')
+    })
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    const panel = await screen.findByRole('dialog', { name: 'Bildirimler' })
+    expect(within(panel).queryByRole('button', { name: 'Tümünü okundu işaretle' })).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /Okundu olarak işaretle/ })).not.toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Hesap güvenliği' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Şüpheli giriş etkinliği' })
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('notifications/in-app/s1/read', { method: 'POST' }))
+    expect(within(sheet).queryByRole('button', { name: 'Bu bendim' })).not.toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Oturumu sonlandır' }))
+    const confirmTitle = await screen.findByText('Oturum sonlandırılsın mı?')
+    const confirm = confirmTitle.closest('[role="alertdialog"], [role="dialog"]') as HTMLElement
+    await user.click(within(confirm).getByRole('button', { name: 'Oturumu sonlandır' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('auth/sessions/session-9', { method: 'DELETE' }))
   })
 
   it('signs out the suspicious session only after confirmation', async () => {

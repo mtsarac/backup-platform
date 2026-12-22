@@ -17,10 +17,12 @@ import { usePageTitle } from '@/hooks/use-page-title'
 import type { RecoveryCodes, SecurityStatus, TotpSetup } from '@/features/auth/types'
 import { apiRequest } from '@/lib/api/client'
 import { tx, useLanguage } from '@/lib/i18n'
+import { useLargeScreen } from '@/hooks/use-large-screen'
 
 export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   usePageTitle(tx('Güvenlik ayarları'))
+  const large = useLargeScreen()
   const cache = useQueryClient()
   const security = useQuery({
     queryKey: ['auth', 'security'],
@@ -50,6 +52,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   const [regenError, setRegenError] = useState<unknown>(null)
 
   async function startSetup() {
+    if (!large) return
     setSetupError(null)
     setSetupPassword('')
     setSetupCode('')
@@ -66,6 +69,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function submitEnroll() {
+    if (!large) return
     if (!setupData) return
     setSetupPending(true)
     setSetupError(null)
@@ -93,6 +97,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function submitRemove() {
+    if (!large) return
     setRemovePending(true)
     setRemoveError(null)
     try {
@@ -115,6 +120,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function submitRegenerate() {
+    if (!large) return
     setRegenPending(true)
     setRegenError(null)
     try {
@@ -161,6 +167,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
                     : tx('Hesabınızı bir kimlik doğrulama uygulaması (Google Authenticator vb.) ile koruyun.')}
                 </p>
               </div>
+              {large && (
               <div>
                 {security.data?.hasTotp ? (
                   <Button variant="destructive" size="sm" onClick={() => { setRemoveError(null); setRemoveOpen(true) }}>
@@ -172,6 +179,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
                   </Button>
                 )}
               </div>
+              )}
             </div>
           </Card>
 
@@ -184,20 +192,22 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
                     {tx('Kalan kullanılabilir kurtarma kodu: {0}', { '0': security.data.remainingRecoveryCodes })}
                   </p>
                 </div>
+                {large && (
                 <div>
                   <Button variant="outline" size="sm" onClick={() => { setRegenError(null); setRegenOpen(true) }}>
                     {tx('Kurtarma kodlarını yeniden oluştur')}
                   </Button>
                 </div>
+                )}
               </div>
             </Card>
           )}
         </div>
       </QueryState>
 
-      <ChangePasswordCard />
+      {large && <ChangePasswordCard />}
 
-      {setupOpen && setupData && (
+      {large && setupOpen && setupData && (
         <FormDialog
           title={tx('İki faktörlü doğrulama kurulumu')}
           submitLabel={tx('Doğrula ve etkinleştir')}
@@ -250,9 +260,9 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         </FormDialog>
       )}
 
-      {codesModalOpen && <RecoveryCodesDialog codes={issuedCodes} onClose={() => setCodesModalOpen(false)} />}
+      {large && codesModalOpen && <RecoveryCodesDialog codes={issuedCodes} onClose={() => setCodesModalOpen(false)} />}
 
-      {removeOpen && (
+      {large && removeOpen && (
         <FormDialog
           destructive
           title={tx('İki faktörlü doğrulamayı kaldır')}
@@ -289,7 +299,7 @@ export function SecurityPage({ embedded = false }: { embedded?: boolean }) {
         </FormDialog>
       )}
 
-      {regenOpen && (
+      {large && regenOpen && (
         <FormDialog
           title={tx('Kurtarma kodlarını yeniden oluştur')}
           description={tx('Yeni kodlar oluşturulduğunda eski tüm kurtarma kodları geçersiz hale gelir. Güvenlik doğrulaması için şifrenizi veya TOTP kodunuzu girin.')}

@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { userEvent } from '@testing-library/user-event'
 import { axeViolations } from '@/test/axe'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { setViewportWidth } from '@/test/viewport'
 import { SecurityPage } from './security-page'
 import * as client from '@/lib/api/client'
 
@@ -281,5 +282,27 @@ describe('SecurityPage', () => {
     expect(password).toHaveAttribute('type', 'text')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Şifreyi gizle' }))
     expect(password).toHaveAttribute('type', 'password')
+  })
+  it.each([1023, 1024])('offers account security changes only from 1024 px (%i)', async (width) => {
+    setViewportWidth(width)
+    apiMock.mockImplementation(async (path) => {
+      if (path === 'auth/security') return { hasTotp: true, hasPasskeys: true, hasEmail: true, emailVerified: false, remainingRecoveryCodes: 3 }
+      if (path === 'auth/email-recovery') return { available: true }
+      return {}
+    })
+    mount()
+    await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
+    expect(await screen.findByRole('button', { name: 'Doğrulama e-postası gönder' })).toBeInTheDocument()
+    if (width >= 1024) {
+      expect(screen.getByRole('button', { name: 'TOTP’yi kaldır' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).toBeInTheDocument()
+      expect(screen.getByText('Şifre değiştir')).toBeInTheDocument()
+    } else {
+      expect(screen.queryByRole('button', { name: 'TOTP’yi kaldır' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Kurtarma kodlarını yeniden oluştur' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Şifre değiştir')).not.toBeInTheDocument()
+    }
+    expect(apiMock).not.toHaveBeenCalledWith('auth/security/totp/setup', expect.anything())
+    expect(apiMock).not.toHaveBeenCalledWith('auth/change-password', expect.anything())
   })
 })
