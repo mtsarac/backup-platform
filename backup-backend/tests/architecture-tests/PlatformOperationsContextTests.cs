@@ -62,7 +62,6 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Backups/StorageSecretReauthorizationMarker.cs",
         "hosts/api/Databases/IdempotencyFingerprintKey.cs",
         "hosts/api/Downloads/ShareRevocationCancellationWorker.cs",
-        "hosts/api/Endpoints/AgentLogIngestEndpoint.cs",
         "hosts/api/Endpoints/AgentLogRetentionWorker.cs",
         "hosts/api/Endpoints/AuditIntegrityEndpoint.cs",
         "hosts/api/Endpoints/UserNotificationEndpoints.cs",
